@@ -280,19 +280,33 @@ public enum PixelatedImageBridge {
         bandBottomY: [Int32],
         params: SkyTrackingParams = pib_sky_tracking_default_params()
     ) -> [Int32] {
+        skyTrackingHorizonWithFound(img, bandTopY: bandTopY, bandBottomY: bandBottomY, params: params).horizonY
+    }
+
+    /// As `skyTrackingHorizon`, also returning per column whether an edge was found
+    /// (1) or the column fell through to its band bottom (0).
+    public static func skyTrackingHorizonWithFound(
+        _ img: MatWrapper,
+        bandTopY: [Int32],
+        bandBottomY: [Int32],
+        params: SkyTrackingParams = pib_sky_tracking_default_params()
+    ) -> (horizonY: [Int32], found: [Int32]) {
         let width = Int32(img.cols)
         var result = [Int32](repeating: -1, count: Int(width))
-        guard bandTopY.count >= Int(width), bandBottomY.count >= Int(width) else { return result }
+        var found = [Int32](repeating: 0, count: Int(width))
+        guard bandTopY.count >= Int(width), bandBottomY.count >= Int(width) else { return (result, found) }
         var p = params
         bandTopY.withUnsafeBufferPointer { topBuf in
             bandBottomY.withUnsafeBufferPointer { botBuf in
                 result.withUnsafeMutableBufferPointer { outBuf in
-                    pib_sky_tracking_horizon(img.ref, topBuf.baseAddress, botBuf.baseAddress,
-                                             width, &p, outBuf.baseAddress)
+                    found.withUnsafeMutableBufferPointer { foundBuf in
+                        pib_sky_tracking_horizon(img.ref, topBuf.baseAddress, botBuf.baseAddress,
+                                                 width, &p, outBuf.baseAddress, foundBuf.baseAddress)
+                    }
                 }
             }
         }
-        return result
+        return (result, found)
     }
 }
 
