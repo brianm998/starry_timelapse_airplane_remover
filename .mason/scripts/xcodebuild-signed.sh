@@ -21,12 +21,75 @@ if [ -n "$dd" ]; then
   case "$dd" in /*) ;; *) dd="$PWD/$dd" ;; esac
   extra=("SYMROOT=$dd/Build/Products" "OBJROOT=$dd/Build/Intermediates.noindex")
 fi
-for a in "$@"; do
-  if [ "$a" = "test" ] && /usr/bin/pgrep -f /Applications/Star.app/Contents/MacOS/Star >/dev/null 2>&1; then
+istest=0
+for a in "$@"; do [ "$a" = "test" ] && istest=1; done
+if [ "$istest" = 1 ]; then
+  if /usr/bin/pgrep -f /Applications/Star.app/Contents/MacOS/Star >/dev/null 2>&1; then
     echo "xcodebuild-signed: note: /Applications/Star.app is running; the Debug test host is com.star.debug so it should not conflict (t485)" >&2
+    for p in $(/usr/bin/pgrep -f /Applications/Star.app/Contents/MacOS/Star); do
+      st=$(/bin/ps -o stat= -p "$p" 2>/dev/null | tr -d ' ')
+      case "$st" in T*) echo "xcodebuild-signed: warning: Star.app pid $p is SIGSTOPped (state $st); it can wedge the test run" >&2 ;; esac
+    done
+  fi
+  # Other test xcodebuilds (not ours) may hold the instruments server. Report only; never kill.
+  for p in $(/usr/bin/pgrep -x xcodebuild 2>/dev/null); do
+    [ "$p" = "$$" ] && continue
+    /bin/ps -o args= -p "$p" 2>/dev/null | grep -qw test || continue
+    echo "xcodebuild-signed: warning: another xcodebuild test is running: pid $p, elapsed $(/bin/ps -o etime= -p "$p" | tr -d ' '), cpu $(/bin/ps -o cputime= -p "$p" | tr -d ' ')" >&2
+  done
+fi
+# The shim in .mason/shims passes straight through when this is set (no loop back into it).
+export STAR_XCODEBUILD_SHIM_PASSED=1
+cmd=(xcodebuild "$@" ${extra[@]+"${extra[@]}"} CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$ident" "DEVELOPMENT_TEAM=$team")
+hang_after="${STAR_XCODEBUILD_HANG_AFTER_S-600}"
+hang_cpu="${STAR_XCODEBUILD_HANG_CPU_S-10}"
+poll="${STAR_XCODEBUILD_POLL_S-15}"
+if [ "$istest" != 1 ] || [ "$hang_after" = 0 ]; then
+  exec "${cmd[@]}"
+fi
+
+# Supervised test run. A wedged run waits in DVTLocalComputer primaryInstrumentsServer (testmanagerd)
+# at ~0 CPU until the suite times out. Detect it early: past hang_after seconds with less than
+# hang_cpu seconds of CPU across the whole xcodebuild tree. Kills only our own tree.
+tree() { # pid and all descendants
+  local c
+  echo "$1"
+  for c in $(/usr/bin/pgrep -P "$1" 2>/dev/null); do tree "$c"; done
+}
+cpu_total() { # seconds, whole tree
+  local p
+  for p in $(tree "$1"); do /bin/ps -o cputime= -p "$p" 2>/dev/null; done | awk '
+    { n = split($1, a, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]; t += s }
+    END { printf "%d\n", t }'
+}
+"${cmd[@]}" &
+pid=$!
+trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+SECONDS=0
+hung=0
+while kill -0 "$pid" 2>/dev/null; do
+  /bin/sleep "$poll" &
+  wait $! 2>/dev/null
+  kill -0 "$pid" 2>/dev/null || break
+  if [ "$SECONDS" -ge "$hang_after" ] && [ "$(cpu_total "$pid")" -lt "$hang_cpu" ]; then
+    hung=1
     break
   fi
 done
-# The shim in .mason/shims passes straight through when this is set (no loop back into it).
-export STAR_XCODEBUILD_SHIM_PASSED=1
-exec xcodebuild "$@" ${extra[@]+"${extra[@]}"} CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$ident" "DEVELOPMENT_TEAM=$team"
+if [ "$hung" = 1 ]; then
+  confirmed=no
+  /usr/bin/sample "$pid" 1 2>/dev/null | grep -q primaryInstrumentsServer && confirmed=yes
+  echo "xcodebuild-signed: HUNG: instruments server" >&2
+  echo "xcodebuild-signed: xcodebuild used under ${hang_cpu}s CPU in ${SECONDS}s (sample shows primaryInstrumentsServer: $confirmed)." >&2
+  echo "xcodebuild-signed: it is waiting on testmanagerd/instruments. Likely causes: a wedged /usr/libexec/testmanagerd," >&2
+  echo "xcodebuild-signed: a stray xcodebuild from another session, or a SIGSTOPped /Applications/Star.app." >&2
+  echo "xcodebuild-signed: owner recovery: stop the stray xcodebuild, kill -CONT or quit Star.app, restart testmanagerd." >&2
+  victims=$(tree "$pid" | sort -rn)
+  for p in $victims; do kill -TERM "$p" 2>/dev/null; done
+  /bin/sleep 2
+  for p in $victims; do kill -KILL "$p" 2>/dev/null; done
+  wait "$pid" 2>/dev/null
+  exit 75
+fi
+wait "$pid"
+exit $?
