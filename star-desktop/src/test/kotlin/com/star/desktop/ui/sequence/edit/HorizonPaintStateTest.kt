@@ -40,16 +40,15 @@ class HorizonPaintStateTest {
     @Test fun skyPaintedBelowTheBandSticks() {
         val state = stateWithHorizonAt(100, margin = 50)   // band 50..150
         stroke(state, 700, 90, 100, 110)
-        val range = state.lastGestureRange()!!
+        val cols = state.contradictedColumns(erasing = false)
         state.commitRefinementGesture(erasing = false)
-
-        val inputs = state.localBand(range, brush = range, erasing = false, taperWidth = 5)
+        val inputs = state.localBand(cols)
         for (x in 95..105) {
             assertTrue(inputs.bottom[x] > inputs.skyFloor[x], "column $x: the band does not reach down to the sky that was painted")
             assertTrue(inputs.groundCeiling[x] > inputs.skyFloor[x], "column $x: the ground ceiling is still above the painted sky")
         }
 
-        state.applyRefinedHorizon(solverAnswer(inputs, range), range, baseline = null, erasing = false)
+        state.applyRefinedHorizon(solverAnswer(inputs, cols.first()..cols.last()), cols, baseline = null, erasing = false)
         assertTrue(state.horizonAt(100) >= 700, "the horizon snapped back to ${state.horizonAt(100)} after painting sky at 700")
     }
 
@@ -58,15 +57,16 @@ class HorizonPaintStateTest {
         val state = stateWithHorizonAt(600, margin = 50)   // band 550..650
         stroke(state, 100, 90, 100, 110)
         val range = state.lastGestureRange()!!
+        val cols = state.contradictedColumns(erasing = true)
         state.commitRefinementGesture(erasing = true)
 
-        val inputs = state.localBand(range, brush = range, erasing = true, taperWidth = 5)
+        val inputs = state.localBand(cols)
         for (x in 95..105) {
             assertTrue(inputs.top[x] < inputs.groundCeiling[x], "column $x: the band does not reach up to the ground that was painted")
         }
         // A solver honouring the ground ceiling answers just above it.
         val answer = List(w) { x -> if (x in range) inputs.groundCeiling[x] - 1 else -1 }
-        state.applyRefinedHorizon(answer, range, baseline = null, erasing = true)
+        state.applyRefinedHorizon(answer, cols, baseline = null, erasing = true)
         assertTrue(state.horizonAt(100) < 150, "the horizon stayed at ${state.horizonAt(100)} after painting ground at 100")
     }
 
@@ -86,11 +86,76 @@ class HorizonPaintStateTest {
         // they do not cross in practice; force a crossing through two strokes at the same column to see the ordering.
         val state = stateWithHorizonAt(500, margin = 50)
         stroke(state, 700, 100)
+        val cols = state.contradictedColumns(erasing = false)
         state.commitRefinementGesture(erasing = false)
-        val rangeSky = state.lastGestureRange()!!
-        val sky = state.localBand(rangeSky, rangeSky, false, 5)
-        state.applyRefinedHorizon(List(w) { 720 }, rangeSky, null, erasing = false)
+        val sky = state.localBand(cols)
+        state.applyRefinedHorizon(List(w) { 720 }, cols, null, erasing = false)
         assertTrue(state.horizonAt(100) >= sky.skyFloor[100], "the sky stroke's floor was not honoured")
+    }
+}
+
+/** A refinement stroke changes the line only in the columns it contradicts. */
+class HorizonStrokeFootprintTest {
+    private val w = 300
+    private val h = 1000
+
+    private fun refining(row: Int): HorizonPaintState =
+        HorizonPaintState(w, h).also { it.brushRadius = 20; it.loadExistingHorizon(List(w) { row }, 100) }
+
+    private fun stroke(s: HorizonPaintState, y: Int, vararg xs: Int) {
+        s.beginStroke(); xs.forEach { s.paint(it, y) }; s.endStroke()
+    }
+
+    /** The finished stroke the way the view handles it; returns the columns that would be solved. */
+    private fun finish(s: HorizonPaintState, erasing: Boolean): List<Int> {
+        val cols = s.contradictedColumns(erasing)
+        s.commitRefinementGesture(erasing)
+        return cols
+    }
+
+    @Test fun skyStrokeAboveTheLineChangesNothing() {
+        val s = refining(500)
+        stroke(s, 300, 100, 150, 200)
+        val cols = finish(s, erasing = false)
+        assertTrue(cols.isEmpty(), "a stroke in the sky contradicted $cols")
+        assertEquals(List(w) { 500 }, s.solvedHorizonSnapshot())
+        assertEquals(List(w) { 500 }, s.horizonSnapshot())
+    }
+
+    @Test fun groundStrokeBelowTheLineChangesNothing() {
+        val s = refining(500)
+        s.isErasing = true
+        stroke(s, 700, 100, 150, 200)
+        val cols = finish(s, erasing = true)
+        assertTrue(cols.isEmpty(), "a stroke in the ground contradicted $cols")
+        assertEquals(List(w) { 500 }, s.solvedHorizonSnapshot())
+    }
+
+    @Test fun skyStrokeChangesOnlyContradictedColumns() {
+        val s = refining(500)
+        s.brushRadius = 30
+        // A disc centred 20 px above the line: only its middle columns (|dx| <= 22, bottom >= 500) dip to the line.
+        stroke(s, 480, 120)
+        val cols = finish(s, erasing = false)
+        assertEquals((98..142).toList(), cols)
+        val inputs = s.localBand(cols)
+        // A solver that answers 505 everywhere, even outside the columns it was asked about.
+        s.applyRefinedHorizon(List(w) { 505 }, cols, baseline = null, erasing = false)
+        val after = s.solvedHorizonSnapshot()
+        for (c in 0 until w) {
+            if (c in cols) assertTrue(after[c] >= inputs.skyFloor[c], "column $c ended at ${after[c]}, above the stroke's bottom")
+            else assertEquals(500, after[c], "column $c is outside the contradicted columns")
+        }
+    }
+
+    @Test fun solverValuesOutsideContradictedColumnsAreIgnored() {
+        val s = refining(500)
+        stroke(s, 560, 100)
+        val cols = finish(s, erasing = false)
+        s.applyRefinedHorizon(List(w) { 50 }, cols, baseline = null, erasing = false)
+        val after = s.solvedHorizonSnapshot()
+        for (c in 0 until w) if (c !in cols) assertEquals(500, after[c], "column $c")
+        for (c in cols) assertTrue(after[c] >= s.localBand(listOf(c)).skyFloor[c], "column $c lost the stroke's constraint")
     }
 }
 
@@ -198,9 +263,9 @@ class HorizonPainterDetailsTest {
         val s = refining(300)
         s.brushRadius = 40
         s.beginStroke(); s.paint(200, 400); s.endStroke()
-        val range = s.lastGestureRange()!!
+        val cols = s.contradictedColumns(erasing = false)
         s.commitRefinementGesture(erasing = false)
-        s.applyRefinedHorizon(List(w) { 420 }, range, baseline = null, erasing = false)
+        s.applyRefinedHorizon(List(w) { 420 }, cols, baseline = null, erasing = false)
         assertEquals(s.horizonAt(200), s.solvedHorizonSnapshot()[200])
     }
 
