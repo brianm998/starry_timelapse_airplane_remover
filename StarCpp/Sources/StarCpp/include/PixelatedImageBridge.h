@@ -155,18 +155,24 @@ typedef struct SkyTrackingParams {
     int boxWidth;       // Lab box blur width (9)
     int boxHeight;      // Lab box blur height (3)
     int medianWindow;   // median across columns (5)
+    int spikeMinHeight; // a run of columns this many px off its surroundings is a spike (20)
+    int spikeMaxWidth;  // spikes at most this many columns wide are removed; 0 = filter off (40)
+    int extendBelow;    // rows to keep searching below a band bottom; <0 = the band's own height (-1), 0 = none
 } SkyTrackingParams;
 
 SkyTrackingParams pib_sky_tracking_default_params(void);
 
 // bandTopY/bandBottomY: per column, -1 = no band (output -1, column untouched).
-// A column that never leaves the sky gets its bandBottomY.
+// A column that never leaves the sky (even after searching extendBelow rows below the band)
+// gets its bandBottomY. outFound (optional, width ints): 1 = an edge was found, 0 = fell
+// through (or no band); -1 band columns are 0.
 void pib_sky_tracking_horizon(MatWrapperRef img,
                               const int *bandTopY,
                               const int *bandBottomY,
                               int width,
                               const SkyTrackingParams *params,
-                              int *outHorizonY);
+                              int *outHorizonY,
+                              int *outFound);
 
 #ifdef __cplusplus
 }
