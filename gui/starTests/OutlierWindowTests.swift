@@ -275,6 +275,7 @@ final class OutlierWindowTests: XCTestCase {
     /// `observer` link is not attached (decision 1360).
     func testRefreshDecisionCountsReachesOwnObserverWithoutAttachedLink() async throws {
         let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
         await f.model.outlierWindowTask?.value
         f.model.currentIndex = 0
         await settle(f.model)
