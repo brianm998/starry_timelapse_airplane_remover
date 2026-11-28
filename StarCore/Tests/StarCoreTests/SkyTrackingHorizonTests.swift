@@ -38,7 +38,7 @@ final class SkyTrackingHorizonTests: XCTestCase {
         let data = UnsafeMutablePointer<UInt8>.allocate(capacity: px.count)
         for i in 0..<px.count { data[i] = px[i] }
         let mat = MatWrapper(width: w, height: h,
-                             cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: channels),
+                             cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: Int32(channels)),
                              bytesPerRow: w * channels, data: UnsafeMutableRawPointer(data), takeOwnership: true)
         data.deallocate()
         return mat
@@ -48,7 +48,7 @@ final class SkyTrackingHorizonTests: XCTestCase {
         let data = UnsafeMutablePointer<UInt16>.allocate(capacity: px.count)
         for i in 0..<px.count { data[i] = UInt16(px[i]) * 257 }
         let mat = MatWrapper(width: w, height: h,
-                             cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: channels),
+                             cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: Int32(channels)),
                              bytesPerRow: w * channels * 2, data: UnsafeMutableRawPointer(data), takeOwnership: true)
         data.deallocate()
         return mat
