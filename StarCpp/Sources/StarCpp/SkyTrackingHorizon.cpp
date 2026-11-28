@@ -165,6 +165,12 @@ void pib_sky_tracking_horizon(MatWrapperRef img,
                 if (!dev[i]) { i++; continue; }
                 int e = i;
                 while (e + 1 < n && dev[e + 1]) e++;
+                // A spike's flanks are smeared by the blur and often fall through without an
+                // edge; they belong to the run, not to its neighbours.
+                int s0 = i;
+                while (s0 > 0 && !hit[s0 - 1]) s0--;
+                while (e + 1 < n && !hit[e + 1]) e++;
+                i = s0;
                 const int width = e - i + 1;
                 if (width <= W) {
                     const bool hasL = i > 0 && hit[i - 1], hasR = e + 1 < n && hit[e + 1];
