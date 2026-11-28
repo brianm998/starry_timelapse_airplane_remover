@@ -741,11 +741,23 @@ public final class ImageSequenceViewModel {
 
     var isCurrentFrameExtracted: Bool { isExtracted(currentIndex) }
 
+    /// Frames the video has given up: their originals are on disk now, which a frame surveyed before they were cannot know.
+    private func framesExtracted(_ indices: IndexSet) {
+        extractedFrames.formUnion(indices)
+        for index in indices where index < frames.count { frames[index].originalExtracted() }
+    }
+
     /// Subscribes to the source's events, if frames are still arriving.  Frames the video has not given up yet are marked on their view
     /// models; as they arrive they are marked back, and their previews and thumbnails are queued.
     func startWatchingExtraction() {
-        guard let source = frameSource, !source.progress.isComplete, extractionWatch == nil else { return }
-        extractedFrames = source.availableFrames
+        guard let source = frameSource, extractionWatch == nil else { return }
+        guard !source.progress.isComplete else {
+            // It can finish while the sequence is still loading, after the first frames looked for their originals.
+            framesExtracted(source.availableFrames)
+            return
+        }
+        extractedFrames = IndexSet()
+        framesExtracted(source.availableFrames)
         extractionProgress = source.progress
         for index in 0..<frames.count where !extractedFrames.contains(index) { frames[index].isExtracted = false }
         // The frames the video already had when it was opened never had previews made for them as they arrived.
@@ -755,10 +767,13 @@ public final class ImageSequenceViewModel {
             for await event in source.events() {
                 guard let self else { return }
                 switch event {
-                case .snapshot: break
+                case .snapshot(let available, _, _):
+                    // What arrived between the look above and this subscription is only said here.
+                    let missed = available.subtracting(self.extractedFrames)
+                    self.framesExtracted(missed)
+                    self.queueMissingPreviews(for: missed)
                 case .framesAvailable(let set):
-                    self.extractedFrames.formUnion(set)
-                    for index in set where index < self.frames.count { self.frames[index].isExtracted = true }
+                    self.framesExtracted(set)
                     self.queueMissingPreviews(for: set)
                 case .progress(let progress):
                     self.extractionProgress = progress

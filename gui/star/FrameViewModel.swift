@@ -28,6 +28,12 @@ public class FrameViewModel {
     /// False while this frame's original has not been extracted from its video yet.
     var isExtracted = true
 
+    /// This frame's original has come out of its video.
+    func originalExtracted() {
+        isExtracted = true
+        existingImages.insert(.original)
+    }
+
     var existingImages: Set<FrameViewMode> = [] {
         didSet { reportAvailabilityChange(from: oldValue, to: existingImages) }
     }
