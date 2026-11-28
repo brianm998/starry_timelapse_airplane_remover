@@ -92,19 +92,13 @@ class HorizonPaintStateTest {
         state.applyRefinedHorizon(List(w) { 720 }, cols, null, erasing = false)
         assertTrue(state.horizonAt(100) >= sky.skyFloor[100], "the sky stroke's floor was not honoured")
     }
-}
 
-/** A refinement stroke changes the line only in the columns it contradicts. */
-class HorizonStrokeFootprintTest {
-    private val w = 300
-    private val h = 1000
+    // A refinement stroke changes the line only in the columns it contradicts.
+
+    private val fw = 300
 
     private fun refining(row: Int): HorizonPaintState =
-        HorizonPaintState(w, h).also { it.brushRadius = 20; it.loadExistingHorizon(List(w) { row }, 100) }
-
-    private fun stroke(s: HorizonPaintState, y: Int, vararg xs: Int) {
-        s.beginStroke(); xs.forEach { s.paint(it, y) }; s.endStroke()
-    }
+        HorizonPaintState(fw, h).also { it.brushRadius = 20; it.loadExistingHorizon(List(fw) { row }, 100) }
 
     /** The finished stroke the way the view handles it; returns the columns that would be solved. */
     private fun finish(s: HorizonPaintState, erasing: Boolean): List<Int> {
@@ -118,8 +112,8 @@ class HorizonStrokeFootprintTest {
         stroke(s, 300, 100, 150, 200)
         val cols = finish(s, erasing = false)
         assertTrue(cols.isEmpty(), "a stroke in the sky contradicted $cols")
-        assertEquals(List(w) { 500 }, s.solvedHorizonSnapshot())
-        assertEquals(List(w) { 500 }, s.horizonSnapshot())
+        assertEquals(List(fw) { 500 }, s.solvedHorizonSnapshot())
+        assertEquals(List(fw) { 500 }, s.horizonSnapshot())
     }
 
     @Test fun groundStrokeBelowTheLineChangesNothing() {
@@ -128,7 +122,7 @@ class HorizonStrokeFootprintTest {
         stroke(s, 700, 100, 150, 200)
         val cols = finish(s, erasing = true)
         assertTrue(cols.isEmpty(), "a stroke in the ground contradicted $cols")
-        assertEquals(List(w) { 500 }, s.solvedHorizonSnapshot())
+        assertEquals(List(fw) { 500 }, s.solvedHorizonSnapshot())
     }
 
     @Test fun skyStrokeChangesOnlyContradictedColumns() {
@@ -140,9 +134,9 @@ class HorizonStrokeFootprintTest {
         assertEquals((98..142).toList(), cols)
         val inputs = s.localBand(cols)
         // A solver that answers 505 everywhere, even outside the columns it was asked about.
-        s.applyRefinedHorizon(List(w) { 505 }, cols, baseline = null, erasing = false)
+        s.applyRefinedHorizon(List(fw) { 505 }, cols, baseline = null, erasing = false)
         val after = s.solvedHorizonSnapshot()
-        for (c in 0 until w) {
+        for (c in 0 until fw) {
             if (c in cols) assertTrue(after[c] >= inputs.skyFloor[c], "column $c ended at ${after[c]}, above the stroke's bottom")
             else assertEquals(500, after[c], "column $c is outside the contradicted columns")
         }
@@ -152,9 +146,9 @@ class HorizonStrokeFootprintTest {
         val s = refining(500)
         stroke(s, 560, 100)
         val cols = finish(s, erasing = false)
-        s.applyRefinedHorizon(List(w) { 50 }, cols, baseline = null, erasing = false)
+        s.applyRefinedHorizon(List(fw) { 50 }, cols, baseline = null, erasing = false)
         val after = s.solvedHorizonSnapshot()
-        for (c in 0 until w) if (c !in cols) assertEquals(500, after[c], "column $c")
+        for (c in 0 until fw) if (c !in cols) assertEquals(500, after[c], "column $c")
         for (c in cols) assertTrue(after[c] >= s.localBand(listOf(c)).skyFloor[c], "column $c lost the stroke's constraint")
     }
 }
