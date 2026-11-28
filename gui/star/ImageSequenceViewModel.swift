@@ -3719,6 +3719,22 @@ public final class ImageSequenceViewModel {
         }
     }
 
+    /// Recompute a frame's decision counts from its groups and write them straight onto the
+    /// frame view model's own observer (the one the status view reads), without going through
+    /// the frame's weak `observer` link.
+    @MainActor
+    func refreshDecisionCounts(frameIndex: Int) async {
+        guard frameIndex >= 0, frameIndex < frames.count else { return }
+        let view = frames[frameIndex]
+        guard let frame = view.frame else { return }
+        frame.set(observer: view.frameObserver)
+        guard let counts = await frame.decisionCounts() else { return }
+        view.frameObserver.set(numberOfPositiveOutliers: counts.positive)
+        view.frameObserver.set(numberOfNegativeOutliers: counts.negative)
+        view.frameObserver.set(numberOfUndecidedOutliers: counts.undecided)
+        view.frameObserver.set(numberOfTrashOutliers: counts.trash)
+    }
+
     /// Load a frame's outliers from disk and count its decisions the way the daemon's frame info does, so that fast advancement can
     /// tell whether to pass over it.  A frame with no outliers on disk stays unknown.
     private func loadOutlierCounts(of frameView: FrameViewModel) async {

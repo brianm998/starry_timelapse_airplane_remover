@@ -270,4 +270,29 @@ final class OutlierWindowTests: XCTestCase {
         let back = await snapshot(f.frames[11])
         XCTAssertEqual(back, stored,"frame 11 reloads the same stored groups")
     }
+
+    /// A click's toggle must reach the frame view model's own observer even when the frame's weak
+    /// `observer` link is not attached (decision 1360).
+    func testRefreshDecisionCountsReachesOwnObserverWithoutAttachedLink() async throws {
+        let f = try await fixture(count: 1)
+        await f.model.outlierWindowTask?.value
+        f.model.currentIndex = 0
+        await settle(f.model)
+        let direct = await f.frames[0].decisionCounts()
+        XCTAssertEqual(direct?.positive, 1)
+        XCTAssertEqual(direct?.negative, 1)
+        XCTAssertEqual(direct?.undecided, 1)
+
+        // the click: toggle the undecided group to keep-off (userSelected(false))
+        let groups = try XCTUnwrap(await f.frames[0].getOutlierGroups())
+        let third = try XCTUnwrap(await groups.members[3])
+        _ = await third.shouldRemove(.userSelected(false))
+
+        let view = f.model.frames[0]
+        view.frameObserver.set(numberOfNegativeOutliers: 0)
+        await f.model.refreshDecisionCounts(frameIndex: 0)
+        XCTAssertEqual(view.frameObserver.numberOfNegativeOutliers, 2)
+        XCTAssertEqual(view.frameObserver.numberOfUndecidedOutliers, 0)
+        XCTAssertEqual(view.frameObserver.numberOfPositiveOutliers, 1)
+    }
 }

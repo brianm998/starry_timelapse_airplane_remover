@@ -406,12 +406,15 @@ struct OutlierGroupView: View {
                     // update the outlier group in the background
                     _ = await outlier_group.shouldRemove(shouldRemove)
                     await frame.markAsChanged()
+                    await viewModel.refreshDecisionCounts(frameIndex: self.groupViewModel.group.frameIndex)
                     Task { @MainActor in
                         closure()
                     }
                 } else {
-                    Log.e("HOLY FUCK")
+                    Log.e("toggleRemoveReason: group \(self.groupViewModel.group.id) not found in frame \(self.groupViewModel.group.frameIndex)")
                 }
+            } else {
+                Log.e("toggleRemoveReason: no current frame or its outlier groups are not loaded (group \(self.groupViewModel.group.id))")
             }
         }
     }
