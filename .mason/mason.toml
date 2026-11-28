@@ -43,7 +43,7 @@ type = "agent"
 category = "developing"
 agent = "light"
 budget = "4h"
-next = "test"
+next = "review"
 
 [step.test]
 type = "test"
@@ -84,7 +84,8 @@ suites = [
 ]
 max_rounds = 3
 on_red = "develop"
-next = "review"
+# Review runs before test, so a review red does not re-run the test step after its fix.
+next = "land"
 
 [step.review]
 type = "agent"
@@ -92,7 +93,7 @@ category = "review"
 agent = "review"
 max_rounds = 2
 on_red = "develop"
-next = "land"
+next = "test"
 
 [step.land]
 type = "landing"
