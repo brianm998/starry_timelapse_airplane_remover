@@ -3727,7 +3727,7 @@ public final class ImageSequenceViewModel {
         guard frameIndex >= 0, frameIndex < frames.count else { return }
         let view = frames[frameIndex]
         guard let frame = view.frame else { return }
-        frame.set(observer: view.frameObserver)
+        await frame.set(observer: view.frameObserver)
         guard let counts = await frame.decisionCounts() else { return }
         view.frameObserver.set(numberOfPositiveOutliers: counts.positive)
         view.frameObserver.set(numberOfNegativeOutliers: counts.negative)
