@@ -29,7 +29,9 @@ def make(tmp_path: Path, body: str) -> tuple[Path, dict[str, str]]:
 
 
 def run(script: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["/bin/bash", str(script), *args], env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run(
+        ["/bin/bash", str(script), *args], check=False, env=env, capture_output=True, text=True, timeout=60
+    )
 
 
 @pytest.mark.parametrize("code", [0, 3])
