@@ -134,7 +134,7 @@ final class CorpusTests: XCTestCase {
             try sample("b", group: "g", split: "holdout"),
         ])
         XCTAssertThrowsError(try CorpusLoader.load(root: tmp, manifestPath: m)) {
-            XCTAssertTrue("\($0)".contains("scene group g"), "\($0)")
+            XCTAssertTrue("\($0)".contains("Scene group g"), "\($0)")
         }
     }
 
