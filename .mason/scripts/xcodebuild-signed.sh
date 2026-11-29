@@ -5,6 +5,7 @@
 # Manual signing with no -allowProvisioningUpdates: headless, no Xcode account dialog.
 # With -derivedDataPath, SYMROOT/OBJROOT are pinned under it: an Xcode custom build location
 # (IDECustomDerivedDataLocation) would otherwise send products to gui/DerivedData.
+# Also removes unsigned/invalid PlugIns/*.xctest bundles a failed test build left in the products.
 # Also links the gitignored build artifacts (link-artifacts.sh, idempotent) so the build works in
 # any worktree, including ledger worktrees that never ran the setup step. Failure is non-fatal.
 bash "$(dirname "$0")/link-artifacts.sh" >&2 || echo "xcodebuild-signed: link-artifacts failed; building anyway" >&2
@@ -20,6 +21,18 @@ extra=()
 if [ -n "$dd" ]; then
   case "$dd" in /*) ;; *) dd="$PWD/$dd" ;; esac
   extra=("SYMROOT=$dd/Build/Products" "OBJROOT=$dd/Build/Intermediates.noindex")
+fi
+# A test build that fails to compile leaves an empty, unsigned PlugIns/starTests.xctest in Star.app;
+# the next plain build then dies at "CodeSign Star.app" (t1397). Remove any bundle codesign rejects;
+# Xcode recreates it when a test build needs it. Valid bundles are kept.
+if [ -n "$dd" ]; then
+  for b in "$dd"/Build/Products/*/*.app/Contents/PlugIns/*.xctest; do
+    [ -e "$b" ] || continue
+    if ! /usr/bin/codesign --verify "$b" >/dev/null 2>&1; then
+      echo "xcodebuild-signed: removing unsigned/invalid $b (left by a failed test build)" >&2
+      rm -rf "$b"
+    fi
+  done
 fi
 istest=0
 for a in "$@"; do [ "$a" = "test" ] && istest=1; done

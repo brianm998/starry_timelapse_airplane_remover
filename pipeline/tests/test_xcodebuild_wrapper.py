@@ -60,6 +60,30 @@ def test_disabled_with_zero(tmp_path: Path) -> None:
     assert run(script, env, "test").returncode == 0
 
 
+def _stale_bundle(root: Path) -> Path:
+    b = root / "dd" / "Build" / "Products" / "Debug" / "Star.app" / "Contents" / "PlugIns" / "starTests.xctest"
+    (b / "Contents" / "MacOS").mkdir(parents=True)
+    return b
+
+
+def test_unsigned_test_bundle_is_removed(tmp_path: Path) -> None:
+    script, env = make(tmp_path, f"touch {tmp_path}/ran")
+    bundle = _stale_bundle(tmp_path)
+    done = run(script, env, "-derivedDataPath", str(tmp_path / "dd"), "build")
+    assert done.returncode == 0
+    assert not bundle.exists()
+    assert (tmp_path / "ran").exists()
+    assert "removing unsigned/invalid" in done.stderr
+
+
+def test_nothing_deleted_without_derived_data_path(tmp_path: Path) -> None:
+    script, env = make(tmp_path, "exit 0")
+    bundle = _stale_bundle(tmp_path)
+    done = run(script, env, "build")
+    assert done.returncode == 0
+    assert bundle.exists()
+
+
 def test_busy_run_is_not_killed(tmp_path: Path) -> None:
     script, env = make(tmp_path, "end=$((SECONDS+5)); while [ $SECONDS -lt $end ]; do :; done")
     env["STAR_XCODEBUILD_HANG_CPU_S"] = "1"
