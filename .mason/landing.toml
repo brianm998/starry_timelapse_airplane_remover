@@ -33,9 +33,10 @@ parallel = 1
 # test-gui, test-StarCpp and test-cli are in it too (task #680): pr-gate runs none of them (no xcodebuild, no StarCpp or
 # cli tests), so this tier is the one place they run whole before landing. Their suites say `whole_later = "batch"`, so a
 # task's test step runs only the narrowed classes and the whole suite runs once per batch, not in every round.
+# test-horizon_test_bench is here for the same reason: pr-gate runs no bench tests (task #1429, docs/decisions/1425).
 [[tier]]
 name = "batch"
-suites = ["test-desktop", "test-gui", "test-StarCpp", "test-cli"]
+suites = ["test-desktop", "test-gui", "test-StarCpp", "test-cli", "test-horizon_test_bench"]
 
 [on_red]
 # A red CI run is rerun once (the whole run: MASON does not tell an infrastructure red from a real one).

@@ -43,8 +43,9 @@ def test_the_expected_suites_are_found() -> None:
     assert set(_local_only()) == {
         "t0-proto-sync", "build-desktop", "test-desktop", "build-gui", "test-gui",
         "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-trail_tools",
-        "build-decision_tree_generator", "test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu",
+        "build-decision_tree_generator", "build-horizon_test_bench", "test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu",
         "test-StarCore", "test-daemon", "test-cli", "test-trail_tools", "test-decision_tree_generator",
+        "test-horizon_test_bench",
     }  # fmt: skip
 
 
