@@ -120,11 +120,27 @@ def run_mac_gui_evidence(tmp_path: Path, log: str | None) -> list[str]:
     if log is not None:
         (tmp_path / "gherkin-gui.log").write_text(log)
     env = {**os.environ, "RUNNER_TEMP": str(tmp_path), "HOME": str(tmp_path)}
+    env.pop("GITHUB_STEP_SUMMARY", None)
+    # what the earlier steps of a red run leave behind: the prove script's real output, and an xcresult summary
+    prove = subprocess.run(
+        ["/bin/bash", "gherkin/prove-xctest-features.sh", "gui", "gherkin-gui.log", "uiA"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert prove.stdout.startswith("::error::")
+    (tmp_path / "gui-prove.txt").write_text(prove.stdout)
+    (tmp_path / "gui-xcresult-summary.txt").write_text("  ::error file=a.swift::indented\n##[error]legacy\n")
+    # `shell: bash` on a runner
     done = subprocess.run(
-        ["/bin/bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False
+        ["/bin/bash", "-eo", "pipefail", "-c", script],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False,
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.splitlines()
+
+
+def error_commands(lines: list[str]) -> list[str]:
+    """The lines a runner would turn into an error annotation: `::error` after any indent, `##[error]` anywhere."""
+    return [line for line in lines if line.lstrip().startswith("::error") or "##[error]" in line]
 
 
 def test_mac_gui_evidence_ends_with_one_error_naming_the_failed_tests(tmp_path: Path) -> None:
@@ -136,8 +152,10 @@ def test_mac_gui_evidence_ends_with_one_error_naming_the_failed_tests(tmp_path: 
         "** TEST FAILED **\n"
     )
     lines = run_mac_gui_evidence(tmp_path, log)
-    errors = [line for line in lines if line.startswith("::error::")]
-    assert errors == [lines[-1]]
+    assert error_commands(lines) == [lines[-1]]
+    assert lines[-1].startswith("::error::")
+    # the replayed evidence is still there, only no longer a command
+    assert any(line.startswith("error: uiA: did not run") for line in lines)
     assert lines[-1].endswith("FAILED UI TESTS (1): testUiA")
     assert "testUiA: GuiFeatureRunner.swift:1: failed: boom" in lines[:-1]
     assert "FAILED UI TESTS (1): testUiA" in lines[:-1]
@@ -145,7 +163,8 @@ def test_mac_gui_evidence_ends_with_one_error_naming_the_failed_tests(tmp_path: 
 
 def test_mac_gui_evidence_without_a_log_says_so(tmp_path: Path) -> None:
     lines = run_mac_gui_evidence(tmp_path, None)
-    assert [line for line in lines if line.startswith("::error::")] == [lines[-1]]
+    assert error_commands(lines) == [lines[-1]]
+    assert lines[-1].startswith("::error::")
     assert "NO LOG" in lines[-1]
 
 

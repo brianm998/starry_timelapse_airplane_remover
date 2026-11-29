@@ -1511,24 +1511,27 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          echo "mac gui (macos-15) shard ${{ matrix.shard.name }} failed: evidence follows"
-          echo "=== prove output ==="
-          cat "$RUNNER_TEMP/gui-prove.txt" 2>/dev/null || echo "(none)"
-          echo "=== xcresult summary (first 60 lines) ==="
-          head -n 60 "$RUNNER_TEMP/gui-xcresult-summary.txt" 2>/dev/null || echo "(none)"
-          echo "=== gherkin-gui.log (last 60 lines) ==="
-          if [ -f gherkin-gui.log ]; then tail -n 60 gherkin-gui.log | cut -c1-400; else echo "(none)"; fi
-          echo "=== build errors (actool / error: lines) ==="
-          grep -n -E 'error:|actool|ibtoold' gherkin-gui.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
-          echo "=== crash markers ==="
-          grep -n -i -E 'Testing failed|TEST FAILED|crashed|Restarting after unexpected exit|jetsam|memory' gherkin-gui.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
-          echo "=== actool / asset catalogue errors ==="
-          grep -n -i -E 'actool|ibtoold|CompileAssetCatalog|error:' gherkin-gui.log gherkin-gui-first-attempt.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
-          echo "=== runner container tmp ==="
-          ls -la ~/Library/Containers/com.star-guiUITests.xctrunner/Data/tmp 2>&1 || true
-          echo "=== failed UI tests ==="
-          gherkin/summarize-xctest-failures.sh gherkin-gui.log > "$RUNNER_TEMP/gui-failed-tests.txt" 2>&1 || true
-          cat "$RUNNER_TEMP/gui-failed-tests.txt"
+          # replayed text (the prove script writes ::error:: lines) must not raise annotations of its own
+          {
+            echo "mac gui (macos-15) shard ${{ matrix.shard.name }} failed: evidence follows"
+            echo "=== prove output ==="
+            cat "$RUNNER_TEMP/gui-prove.txt" 2>/dev/null || echo "(none)"
+            echo "=== xcresult summary (first 60 lines) ==="
+            head -n 60 "$RUNNER_TEMP/gui-xcresult-summary.txt" 2>/dev/null || echo "(none)"
+            echo "=== gherkin-gui.log (last 60 lines) ==="
+            if [ -f gherkin-gui.log ]; then tail -n 60 gherkin-gui.log | cut -c1-400; else echo "(none)"; fi
+            echo "=== build errors (actool / error: lines) ==="
+            grep -n -E 'error:|actool|ibtoold' gherkin-gui.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
+            echo "=== crash markers ==="
+            grep -n -i -E 'Testing failed|TEST FAILED|crashed|Restarting after unexpected exit|jetsam|memory' gherkin-gui.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
+            echo "=== actool / asset catalogue errors ==="
+            grep -n -i -E 'actool|ibtoold|CompileAssetCatalog|error:' gherkin-gui.log gherkin-gui-first-attempt.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
+            echo "=== runner container tmp ==="
+            ls -la ~/Library/Containers/com.star-guiUITests.xctrunner/Data/tmp 2>&1 || true
+            echo "=== failed UI tests ==="
+            gherkin/summarize-xctest-failures.sh gherkin-gui.log > "$RUNNER_TEMP/gui-failed-tests.txt" 2>&1 || true
+            cat "$RUNNER_TEMP/gui-failed-tests.txt"
+          } 2>&1 | LC_ALL=C sed -e 's/::error::/error: /g' -e 's/::error /error /g' -e 's/##\[error\]/error: /g'
           echo "::error::mac gui (macos-15) shard ${{ matrix.shard.name }} failed: $(tail -n 1 "$RUNNER_TEMP/gui-failed-tests.txt")"
           exit 0
 

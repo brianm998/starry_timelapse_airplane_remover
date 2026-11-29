@@ -16,6 +16,8 @@ case "$last" in
 esac
 printf '%s\n' "$step" | grep -qF "$script gherkin-gui.log > \"\$RUNNER_TEMP/gui-failed-tests.txt\"" \
   || { echo "FAIL: the evidence step does not run the summary"; exit 1; }
+printf '%s\n' "$step" | grep -qF "} 2>&1 | LC_ALL=C sed -e 's/::error::/error: /g'" \
+  || { echo "FAIL: replayed ::error:: lines are not neutralised"; exit 1; }
 printf '%s\n' "$job" | grep -qF 'LC_ALL=C cut -c1-400 | tee "$RUNNER_TEMP/gui-xcresult-summary.txt"' \
   || { echo "FAIL: the xcresult summary lines are not cut"; exit 1; }
 

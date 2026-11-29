@@ -12,6 +12,9 @@ Decision, in the `mac-gui` job of `gherkin.yml` only:
 - The evidence step prints its evidence first (the old header is now a plain line), then the output of
   `gherkin/summarize-xctest-failures.sh`, and ends with its one `::error::` line, carrying the summary's last line
   (`FAILED UI TESTS (N): ...`, or `NO LOG: ...`).
+- Everything the step prints before that line goes through `sed`, which rewrites `::error` and `##[error]`:
+  `gui-prove.txt` holds the prove script's `::error::` lines, and replaying them would raise further annotations ahead
+  of the names.
 - The xcresult summary step cuts each line to 400 characters.
 
 The xcodebuild step's `EXIT` trap is unchanged. CI tooling only: no localization and no Kotlin change.
