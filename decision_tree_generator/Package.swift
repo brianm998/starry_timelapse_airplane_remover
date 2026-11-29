@@ -3,9 +3,6 @@
 
 import PackageDescription
 
-// Absolute: relative unsafeFlags paths break under swiftbuild (see cli/Package.swift).
-let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
-
 let package = Package(
     name: "decision_tree_generator",
     platforms: [
@@ -29,34 +26,38 @@ let package = Package(
             ],
             swiftSettings: [
               .unsafeFlags([
-                             // import libStarDecisionTrees.a for references at compile time
-                             "-l", "StarDecisionTrees",
-                             "-I", "\(dtRoot)/include/debug/macos"
+                             // headers for the pre compiled decision trees
+                             "-I", "../StarDecisionTrees/include/debug/macos"
                            ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             
+                             // no -ld_classic: the classic linker asserts in dylibToOrdinal here
                              // link in pre compiled .a file for the decision trees 
-                             "-L\(dtRoot)/lib/debug/macos",
-                             "-Xlinker", "\(dtRoot)/lib/debug/macos/libStarDecisionTrees.a"
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
-              .linkedLibrary("StarDecisionTrees")
             ]),
         .testTarget(
             name: "decision_tree_generatorTests",
-            dependencies: ["decision_tree_generator"],
+            dependencies: [
+              "decision_tree_generator",
+              .product(name: "StarCore", package: "StarCore"),
+            ],
             swiftSettings: [
-              // joined: SwiftPM passes a split "-I", "<path>" to the generated
-              // test runner module without its path ("unexpected input file")
-              .unsafeFlags(["-I\(dtRoot)/include/debug/macos"]),
+              .unsafeFlags([
+                             // the executable module imports StarDecisionTrees. One joined
+                             // argument: SwiftPM dedups flags it propagates to the test runner,
+                             // which strips the second copy of a separate path and leaves a bare -I
+                             "-I../StarDecisionTrees/include/debug/macos"
+                           ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             "-L\(dtRoot)/lib/debug/macos",
-                             "-Xlinker", "\(dtRoot)/lib/debug/macos/libStarDecisionTrees.a"
+                             // no -ld_classic, same as the executable
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
-              .linkedLibrary("StarDecisionTrees")
             ]),
     ]
 )
