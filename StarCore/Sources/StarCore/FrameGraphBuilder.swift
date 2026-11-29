@@ -325,19 +325,23 @@ public final actor FrameGraphBuilder {
                 }
                 if !orphaned.isEmpty {
                     if config.reprocessOnSettingsChange {
-                        Log.i("\(orphaned.count) output image(s) in \(config.outputPath) " +
-                              "have no record and none of their inputs in " +
-                              "\(config.tempOutputPath): they came from an earlier run, " +
-                              "rebuilding them")
+                        Log.i("""
+                              \(orphaned.count) output image(s) in \(config.outputPath) \
+                              have no record and none of their inputs in \
+                              \(config.tempOutputPath): they came from an earlier run, \
+                              rebuilding them
+                              """)
                         for frame in orphaned {
                             await frame.deleteMergeOutput()
                             await frame.resetStateFromDisk(config: config)
                         }
                     } else {
-                        Log.i("\(orphaned.count) output image(s) in \(config.outputPath) " +
-                              "have no record and none of their inputs in " +
-                              "\(config.tempOutputPath), but reprocessOnSettingsChange is " +
-                              "off: keeping them")
+                        Log.i("""
+                              \(orphaned.count) output image(s) in \(config.outputPath) \
+                              have no record and none of their inputs in \
+                              \(config.tempOutputPath), but reprocessOnSettingsChange is \
+                              off: keeping them
+                              """)
                     }
                 }
             }
