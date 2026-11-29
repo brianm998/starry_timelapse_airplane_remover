@@ -244,8 +244,7 @@ jobs:
 
       - name: Install apt prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          scripts/ci/apt-install-retry.sh \
             cmake make git pkg-config perl dpkg-dev zip \
             libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
             libcurl4-openssl-dev
@@ -1577,15 +1576,10 @@ jobs:
 
       - name: Install apt prerequisites
         run: |
-          # the mirrors time out now and then: three tries, then the step fails for real
-          for try in 1 2 3; do
-            if sudo apt-get update && sudo apt-get install -y --no-install-recommends \
-              cmake make git pkg-config perl dpkg-dev zip \
-              libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
-              libcurl4-openssl-dev gdb; then exit 0; fi
-            echo "::warning::apt prerequisites failed (try $try of 3)"; sleep $((try * 20))
-          done
-          exit 1
+          scripts/ci/apt-install-retry.sh \
+            cmake make git pkg-config perl dpkg-dev zip \
+            libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
+            libcurl4-openssl-dev gdb
 
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@latest

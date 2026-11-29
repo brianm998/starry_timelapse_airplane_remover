@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "gherkin.yml"
+REPO = Path(__file__).resolve().parents[2]
+WORKFLOW = REPO / ".github" / "workflows" / "gherkin.yml"
+APT_SCRIPT = REPO / "scripts" / "ci" / "apt-install-retry.sh"
+APT_PACKAGES = [
+    "cmake",
+    "make",
+    "git",
+    "pkg-config",
+    "perl",
+    "dpkg-dev",
+    "zip",
+    "libeigen3-dev",
+    "zlib1g-dev",
+    "libpng-dev",
+    "libtiff-dev",
+    "libjpeg-dev",
+    "libcurl4-openssl-dev",
+]
+APT_OPTS = "-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
 
 
 def job_text(name: str) -> str:
@@ -92,3 +112,66 @@ def test_desktop_linux_failure_evidence_step_is_last():
     assert len(callers) == 2
     for perms in callers:
         assert "actions: read" in perms
+
+
+@pytest.mark.parametrize(("job", "extra"), [("cli-linux", []), ("desktop-linux", ["gdb"])])
+def test_linux_apt_step_uses_the_retry_script(job: str, extra: list[str]) -> None:
+    body = job_text(job)
+    start = body.index("      - name: Install apt prerequisites\n")
+    step = body[start : body.index("      - name: ", start + 1)]
+    words = step.split("run: |", 1)[1].replace("\\\n", " ").split()
+    assert words == ["scripts/ci/apt-install-retry.sh", *APT_PACKAGES, *extra]
+    assert "apt-get " not in body.replace("sudo apt-get clean", "")
+
+
+def run_apt_script(tmp_path: Path, failures: int, *packages: str) -> tuple[int, list[str], list[str]]:
+    """Run the real script with a fake sudo, whose first `failures` calls fail, and a fake sleep: (exit, sudo calls, sleeps)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    sudo_log, sleep_log = tmp_path / "sudo.log", tmp_path / "sleep.log"
+    fakes = {
+        "sudo": f'echo "$*" >> "{sudo_log}"\n[ "$(grep -c . "{sudo_log}")" -gt {failures} ]\n',
+        "sleep": f'echo "$*" >> "{sleep_log}"\n',
+    }
+    for name, script in fakes.items():
+        path = bin_dir / name
+        path.write_text("#!/bin/sh\n" + script)
+        path.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    done = subprocess.run([str(APT_SCRIPT), *packages], env=env, capture_output=True, text=True, timeout=60, check=False)
+
+    def lines(log: Path) -> list[str]:
+        return log.read_text().splitlines() if log.exists() else []
+
+    return done.returncode, lines(sudo_log), lines(sleep_log)
+
+
+def test_apt_retry_succeeds_first_time(tmp_path: Path) -> None:
+    rc, calls, sleeps = run_apt_script(tmp_path, 0, "libeigen3-dev", "gdb")
+    assert rc == 0
+    assert calls == [
+        f"apt-get {APT_OPTS} update",
+        f"apt-get {APT_OPTS} install -y --no-install-recommends libeigen3-dev gdb",
+    ]
+    assert sleeps == []
+
+
+def test_apt_retry_recovers_after_two_failures(tmp_path: Path) -> None:
+    # one failed `update` ends an attempt, so two failed calls are two failed attempts
+    rc, calls, sleeps = run_apt_script(tmp_path, 2, "gdb")
+    assert rc == 0
+    assert [c.split()[7] for c in calls] == ["update", "update", "update", "install"]
+    assert sleeps == ["30", "60"]
+
+
+def test_apt_retry_gives_up_after_five_attempts(tmp_path: Path) -> None:
+    rc, calls, sleeps = run_apt_script(tmp_path, 1000, "gdb")
+    assert rc == 1
+    assert calls == [f"apt-get {APT_OPTS} update"] * 5
+    assert sleeps == ["30", "60", "120", "180"]
+
+
+def test_apt_retry_without_packages_never_runs_apt(tmp_path: Path) -> None:
+    rc, calls, sleeps = run_apt_script(tmp_path, 0)
+    assert rc != 0
+    assert calls == [] and sleeps == []
