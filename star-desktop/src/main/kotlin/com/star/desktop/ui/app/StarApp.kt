@@ -130,6 +130,9 @@ fun StarApp(vm: AppViewModel) {
                 pending?.let { ConfirmHorizonFrameChange(it, onConfirm = svm::confirmHorizonFrameChange, onCancel = svm::cancelHorizonFrameChange) }
             }
 
+            val horizonQuestion by vm.horizonSubmissionQuestion.showing.collectAsState()
+            if (horizonQuestion) com.star.desktop.ui.dialogs.HorizonSubmissionQuestionDialog(onAnswer = vm.horizonSubmissionQuestion::answer)
+
             // Over everything but the engine's own failure: leaving with work going is asked about wherever the user happens to be.
             val closeConfirmation by vm.closeConfirmation.collectAsState()
             closeConfirmation?.let { ConfirmCloseOverlay(it, onConfirm = vm::confirmClose, onCancel = vm::cancelClose) }

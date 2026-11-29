@@ -2320,10 +2320,14 @@ final public actor FrameHorizonProcessor {
     /// 3. Raw `horizon`
     ///
     /// Returns `nil` if no horizon data exists for this frame.
+    ///
+    /// This is what seeds the painter, so an automatic mask is kept here
+    /// (`captureAutomaticHorizon`) before the user can change it.
     public func loadBestExistingHorizonAsViewY(
         viewWidth:  Int,
         viewHeight: Int
     ) async throws -> [Int?]? {
+        await captureAutomaticHorizon()
         if let result = try await loadExistingHorizonReferenceAsViewY(
                viewWidth: viewWidth, viewHeight: viewHeight) {
             return result
@@ -2579,6 +2583,9 @@ final public actor FrameHorizonProcessor {
         viewWidth:  Int,
         viewHeight: Int
     ) async throws {
+        // A save that never seeded the painter still keeps what the app had before it.
+        await captureAutomaticHorizon()
+
         // 1. Load original image to get actual pixel dimensions.
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
@@ -2779,7 +2786,8 @@ final public actor FrameHorizonProcessor {
                 // band and the ridge detail it is there to recover are both in full-size rows.
                 horizonMask = try await CombinedHorizonDetector.detect(image: original, prior: prior)
             } else {
-                horizonMask = try await workingSizeCombinedDetection(of: original)
+                horizonMask = try await CombinedHorizonDetector.detectAtWorkingSize(
+                  image: original, label: "frame \(frameIndex)")
             }
         } else {
             // Legacy adaptive search: Otsu multi-crop + DP grid search
@@ -2819,43 +2827,6 @@ final public actor FrameHorizonProcessor {
         )
 
         await frame?.set(state: .horizonDetected)
-        return horizonMask
-    }
-
-    /// `CombinedHorizonDetector` on a copy of `original` shrunk to
-    /// `TemporalHorizonDetector.workingWidth`, answered at full size.
-    ///
-    /// Smaller is better here, not just cheaper.  The detector's base methods already work at
-    /// 512 px whatever they are given, but its Random Walker refines in bands whose brush radii
-    /// are fixed pixel counts — 40, 80 and 160 — so at 6000 px wide they are a sliver of the
-    /// frame and at 1600 a useful search.  Over 106 painted frames of six moving sequences,
-    /// with no references to guide it and the same search band either way, the mean error per
-    /// sequence went 1.23% → 0.38%, 1.65% → 0.60%, 1.11% → 0.35%, 0.84% → 0.62% and
-    /// 0.90% → 0.87%, and the worst single frame 7.7% → 2.5%.  The one sequence it made worse
-    /// moved 0.05% → 0.10%: two pixels to four.
-    ///
-    /// The answer is scaled straight back up.  Unlike `HorizonBoundaryRefiner`'s, the
-    /// detector's rows measured unbiased: moving them up a working row only added error.
-    private func workingSizeCombinedDetection(of original: PixelatedImage) async throws -> HorizonMask {
-        guard let working = await NativeWork.run({ TemporalHorizonDetector.workingImage(of: original) }),
-              working.width < original.width
-        else {
-            return try await CombinedHorizonDetector.detect(image: original)
-        }
-        let mask = try await CombinedHorizonDetector.detect(image: working)
-        let rows = CombinedHorizonDetector.extractHorizonY(from: mask.image)
-        let fullWidth = original.width, fullHeight = original.height
-        let scaleY = Double(fullHeight) / Double(working.height)
-        let full: [Int?] = (0..<fullWidth).map { x in
-            let source = min(working.width - 1, x * working.width / fullWidth)
-            return rows[source].map { min(fullHeight, Int((Double($0) * scaleY).rounded())) }
-        }
-        guard let fullMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
-                width: Int32(fullWidth), height: Int32(fullHeight), horizonY: full)),
-              let horizonMask = HorizonMask(fullMask)
-        else {
-            throw "frame \(frameIndex) cannot build a full-size mask from the working-size detection"
-        }
         return horizonMask
     }
 

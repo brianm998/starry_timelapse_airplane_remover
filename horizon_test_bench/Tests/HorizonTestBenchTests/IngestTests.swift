@@ -1,0 +1,553 @@
+import XCTest
+import StarCore
+import StarCppBridge
+@testable import horizon_test_bench
+
+final class IngestTests: XCTestCase {
+    var root = ""
+    var manifestPath = ""
+
+    override func setUpWithError() throws {
+        root = NSTemporaryDirectory() + "htb-ingest-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(
+            atPath: root + "/incoming", withIntermediateDirectories: true)
+        manifestPath = root + "/manifest.json"
+        try Ingest.writeManifest(CorpusManifest(schema: 1, samples: []), to: manifestPath)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(atPath: root) }
+
+    // MARK: - Fixtures
+
+    /// Writes a gray image whose values (0-255, scaled for 16 bit) come from `value`.
+    func writeImage(
+        _ path: String, width: Int, height: Int, bits: Int = 8, value: (Int, Int) -> Int
+    ) throws {
+        try FileManager.default.createDirectory(
+            atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        func wrap(_ data: UnsafeMutableRawPointer) -> MatWrapper {
+            MatWrapper(
+                width: width, height: height,
+                cvType: MatWrapper.cvType(forBitsPerComponent: Int32(bits), componentsPerPixel: 1),
+                bytesPerRow: width * bits / 8, data: data, takeOwnership: true)
+        }
+        let mat: MatWrapper
+        if bits == 8 {
+            var pixels = [UInt8](repeating: 0, count: width * height)
+            for y in 0..<height { for x in 0..<width { pixels[y * width + x] = UInt8(value(x, y)) } }
+            mat = pixels.withUnsafeMutableBytes { wrap($0.baseAddress!) }
+        } else {
+            var pixels = [UInt16](repeating: 0, count: width * height)
+            for y in 0..<height {
+                for x in 0..<width { pixels[y * width + x] = UInt16(value(x, y) * 257) }
+            }
+            mat = pixels.withUnsafeMutableBytes { wrap($0.baseAddress!) }
+        }
+        XCTAssertTrue(mat.write(to: path), path)
+    }
+
+    /// A submission with a flat horizon at 60% of the height.
+    @discardableResult
+    func submission(
+        _ id: String, group: String = "g", kind: String = "stationary", width: Int = 200,
+        height: Int = 100, ext: String = "png", bits: Int = 8, frames: Int = 2,
+        precision: String? = nil, tags: [String] = [], notes: String = "",
+        maskSize: (Int, Int)? = nil, maskValue: ((Int, Int) -> Int)? = nil
+    ) throws -> String {
+        let dir = "\(root)/incoming/\(id)"
+        let horizon = height * 6 / 10
+        var frameList: [[String: Any]] = []
+        var maskList: [[String: Any]] = []
+        let (mw, mh) = maskSize ?? (width, height)
+        for i in 0..<frames {
+            let name = "f\(i).\(ext)"
+            try writeImage("\(dir)/frames/\(name)", width: width, height: height, bits: bits) { x, y in
+                y < horizon ? 100 + (x * 7 / max(1, width / 20) + i) % 40 : 10
+            }
+            frameList.append([
+                "name": name, "index": i * 10, "role": "extra", "file": "frames/\(name)",
+                "sha256": try CorpusLoader.sha256Hex(path: "\(dir)/frames/\(name)"),
+            ])
+            if kind == "moving" || i == 0 {
+                let mask = kind == "moving" ? "masks/f\(i).png" : "masks/horizon.png"
+                try writeImage("\(dir)/\(mask)", width: mw, height: mh) { x, y in
+                    maskValue?(x, y) ?? (y < mh * 6 / 10 ? 255 : 0)
+                }
+                maskList.append([
+                    "file": mask, "applies_to": kind == "moving" ? name : "all",
+                    "sha256": try CorpusLoader.sha256Hex(path: "\(dir)/\(mask)"),
+                ])
+            }
+        }
+        var json: [String: Any] = [
+            "schema": 1, "id": id, "source": "user-upload", "scene_group": group,
+            "sequence": ["name": id, "kind": kind, "frame_count": 500, "format": ext, "bit_depth": bits],
+            "frames": frameList, "masks": maskList, "tags": tags, "notes": notes,
+            "licence": "kept as is",
+        ]
+        json["precision"] = precision ?? NSNull()
+        try writeJSON(json, "\(dir)/submission.json")
+        return dir
+    }
+
+    func readJSON(_ path: String) throws -> [String: Any] {
+        let data = try XCTUnwrap(FileManager.default.contents(atPath: path))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func writeJSON(_ json: [String: Any], _ path: String) throws {
+        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: path))
+    }
+
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+
+    @discardableResult
+    func accept(
+        _ id: String, precision: String? = "exact", tags: [String] = [], force: Bool = false
+    ) throws -> CorpusManifestSample {
+        try Ingest.accept(
+            id: id, root: root, manifestPath: manifestPath, precision: precision, tags: tags,
+            force: force, log: { _ in })
+    }
+
+    func codes(_ id: String, precision: String? = "exact") throws -> [CheckCode] {
+        let s = try Submission.load(directory: "\(root)/incoming/\(id)", id: id)
+        return try IngestChecks.run(
+            s, precision: precision, requirePrecision: true, corpusHashes: [:]
+        ).findings.map(\.code)
+    }
+
+    // MARK: - A1 review
+
+    func testReviewWritesOverlaysAndAnEscapedSheet() throws {
+        try submission("good", width: 2000, height: 1000, frames: 5, notes: "<script>x&y</script>")
+        try submission("move", group: "h", kind: "moving", ext: "tiff", bits: 16, frames: 3)
+        let broken = try submission("broken", group: "i")
+        try Data("not json".utf8).write(to: URL(fileURLWithPath: broken + "/submission.json"))
+        try FileManager.default.createDirectory(
+            atPath: root + "/incoming/._good", withIntermediateDirectories: true)
+        try Data([0]).write(to: URL(fileURLWithPath: root + "/incoming/rejected.log"))
+
+        let rows = try IngestReview.run(root: root, log: { _ in })
+
+        XCTAssertEqual(rows.map(\.id), ["broken", "good", "move"])
+        let good = rows[1]
+        XCTAssertEqual(good.findings, [])
+        XCTAssertEqual(good.format, "png 8-bit")
+        // stationary: first, middle, last; moving: one per mask
+        XCTAssertEqual(good.images, ["f0", "f2", "f4"].map { "good/review/\($0).png" })
+        XCTAssertEqual(rows[2].images.count, 3)
+        XCTAssertEqual(rows[2].format, "tiff 16-bit")
+        XCTAssertTrue(rows[0].findings.first?.contains("ERROR") == true)
+        for image in rows.flatMap(\.images) {
+            XCTAssertTrue(exists("\(root)/incoming/\(image)"), image)
+        }
+        let overlay = try XCTUnwrap(PixelatedImage(filename: root + "/incoming/good/review/f0.png"))
+        XCTAssertEqual(overlay.width, 1600)
+        XCTAssertEqual(overlay.height, 800)
+        XCTAssertEqual(overlay.componentsPerPixel, 3)
+
+        let sheet = try String(contentsOfFile: root + "/incoming/review.html", encoding: .utf8)
+        for text in ["good", "move", "broken", "stationary", "moving", "5 of 500", "png 8-bit",
+                     "tiff 16-bit", "&lt;script&gt;x&amp;y&lt;/script&gt;", "good/review/f0.png"] {
+            XCTAssertTrue(sheet.contains(text), text)
+        }
+        XCTAssertFalse(sheet.contains("<script>"))
+    }
+
+    func testReviewElsewhereLeavesTheCorpusRootAlone() throws {
+        let dir = try submission("a")
+        let out = root + "/out"
+        try IngestReview.run(root: root, out: out, log: { _ in })
+        XCTAssertTrue(exists(out + "/review.html"))
+        XCTAssertTrue(exists(out + "/a/review/f0.png"))
+        XCTAssertFalse(exists(dir + "/review"))
+        XCTAssertFalse(exists(root + "/incoming/review.html"))
+    }
+
+    func testReviewNeedsTheRoot() {
+        XCTAssertThrowsError(try IngestReview.run(root: root + "/nope", log: { _ in }))
+    }
+
+    // MARK: - A2 hard checks
+
+    /// Accept refuses, leaving folder and manifest untouched, and --force overrides.
+    func assertHard(
+        _ code: CheckCode, id: String, precision: String? = "exact", file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        XCTAssertEqual(try codes(id, precision: precision).filter(\.isHard), [code],
+                       file: file, line: line)
+        let dir = "\(root)/incoming/\(id)"
+        let json = FileManager.default.contents(atPath: dir + "/submission.json")
+        let manifest = FileManager.default.contents(atPath: manifestPath)
+        XCTAssertThrowsError(try accept(id, precision: precision), file: file, line: line)
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/submission.json"), json,
+                       file: file, line: line)
+        XCTAssertEqual(FileManager.default.contents(atPath: manifestPath), manifest,
+                       file: file, line: line)
+        XCTAssertFalse(exists("\(root)/corpus/stationary/\(id)"), file: file, line: line)
+        try accept(id, precision: precision, force: true)
+        XCTAssertTrue(exists("\(root)/corpus/stationary/\(id)"), file: file, line: line)
+        XCTAssertNoThrow(try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true),
+                         file: file, line: line)
+    }
+
+    func testMaskSizeIsHard() throws {
+        try submission("a", frames: 1, maskSize: (100, 50))
+        try assertHard(.maskSize, id: "a")
+    }
+
+    func testAllSky16BitMaskIsHard() throws {
+        let dir = try submission("a", frames: 1)
+        // the LRT_00790 trap: a uniform 16-bit mask must read as all sky, not be stretched away
+        try writeImage(dir + "/masks/horizon.png", width: 200, height: 100, bits: 16) { _, _ in 255 }
+        var json = try readJSON(dir + "/submission.json")
+        json["masks"] = [["file": "masks/horizon.png", "applies_to": "all",
+                          "sha256": try CorpusLoader.sha256Hex(path: dir + "/masks/horizon.png")]]
+        try writeJSON(json, dir + "/submission.json")
+        let s = try Submission.load(directory: dir, id: "a")
+        let report = try IngestChecks.run(
+            s, precision: "exact", requirePrecision: true, corpusHashes: [:])
+        XCTAssertTrue(report.findings.contains { $0.message.contains("all sky") })
+        try assertHard(.uniformMask, id: "a")
+    }
+
+    func testAllGroundMaskIsHard() throws {
+        try submission("a", frames: 1, maskValue: { _, _ in 0 })
+        try assertHard(.uniformMask, id: "a")
+    }
+
+    func testUndecodableFileIsHard() throws {
+        let dir = try submission("a")
+        try Data("not an image".utf8).write(to: URL(fileURLWithPath: dir + "/frames/f1.png"))
+        var json = try readJSON(dir + "/submission.json")
+        var frames = try XCTUnwrap(json["frames"] as? [[String: Any]])
+        frames[1]["sha256"] = try CorpusLoader.sha256Hex(path: dir + "/frames/f1.png")
+        json["frames"] = frames
+        try writeJSON(json, dir + "/submission.json")
+        try assertHard(.unreadable, id: "a")
+    }
+
+    func testMissingFileIsHardAndLeftOutWhenForced() throws {
+        let dir = try submission("a")
+        try FileManager.default.removeItem(atPath: dir + "/frames/f1.png")
+        try assertHard(.unreadable, id: "a")
+        let manifest = try Ingest.loadManifest(manifestPath)
+        XCTAssertEqual(manifest.samples[0].frames.map(\.file), ["frames/f0.png"])
+    }
+
+    func testShaMismatchIsHard() throws {
+        let dir = try submission("a")
+        try writeImage(dir + "/frames/f1.png", width: 200, height: 100) { x, _ in x % 200 }
+        try assertHard(.sha256, id: "a")
+    }
+
+    func testMissingPrecisionIsHard() throws {
+        try submission("a")
+        try assertHard(.precisionMissing, id: "a", precision: nil)
+        XCTAssertNil(try Ingest.loadManifest(manifestPath).samples[0].precision)
+    }
+
+    func testPrecisionFromTheSubmissionCounts() throws {
+        try submission("a", precision: "approximate")
+        XCTAssertEqual(try accept("a", precision: nil).precision, "approximate")
+    }
+
+    func testUnsafeAndInconsistentSubmissionsCannotBeForced() throws {
+        let cases: [(String, (inout [String: Any]) -> Void)] = [
+            ("escape", { $0["frames"] = [["file": "../escape/frames/f0.png"]] }),
+            ("absolute", { $0["frames"] = [["file": "/etc/hosts"]] }),
+            ("reducedmasked", {
+                $0["frames"] = [["file": "frames-reduced/f0.png", "role": "masked"]]
+            }),
+            ("reducedmask", {
+                $0["masks"] = [["file": "frames-reduced/horizon.png", "applies_to": "all"]]
+            }),
+            ("reviewextra", { $0["frames"] = [["file": "review/f0.png", "role": "extra"]] }),
+            ("reducedescape", {
+                $0["frames"] = [["file": "frames-reduced/../../f0.png", "role": "extra"]]
+            }),
+            ("reducedfolder", { $0["frames"] = [["file": "frames-reduced", "role": "extra"]] }),
+            ("kind", { $0["sequence"] = ["kind": "../moving"] }),
+            ("group", { $0["scene_group"] = "" }),
+            ("noframes", { $0["frames"] = [Any]() }),
+            ("nomasks", { $0["masks"] = [Any]() }),
+            ("applies", { $0["masks"] = [["file": "masks/horizon.png", "applies_to": "zz.png"]] }),
+            ("stems", { $0["frames"] = [["file": "frames/f0.png"], ["file": "frames/f0.jpg"]] }),
+        ]
+        for (id, change) in cases {
+            let dir = try submission(id)
+            var json = try readJSON(dir + "/submission.json")
+            change(&json)
+            try writeJSON(json, dir + "/submission.json")
+            XCTAssertThrowsError(try accept(id, force: true), id)
+            XCTAssertTrue(exists(dir), id)
+        }
+        let dir = try submission("link")
+        try FileManager.default.removeItem(atPath: dir + "/frames/f0.png")
+        try FileManager.default.createSymbolicLink(
+            atPath: dir + "/frames/f0.png", withDestinationPath: manifestPath)
+        XCTAssertThrowsError(try accept("link", force: true))
+        XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
+    }
+
+    // MARK: - A3 notches, and the other soft checks
+
+    func testNotchDetectorFlagsRectangularNotches() {
+        var line = [Int](repeating: 600, count: 2000)
+        for x in 500..<540 { line[x] = 660 }  // into the ground
+        for x in 1200..<1260 { line[x] = 500 }  // into the sky
+        XCTAssertEqual(IngestImage.notches(line: line, height: 1000), [500..<540, 1200..<1260])
+    }
+
+    func testNotchInAMaskFileIsSoft() throws {
+        try submission("a", width: 1000, height: 500, frames: 1) { x, y in
+            y < ((300..<320).contains(x) ? 360 : 300) ? 255 : 0
+        }
+        let found = try codes("a")
+        XCTAssertTrue(found.contains(.notch), "\(found)")
+        XCTAssertNoThrow(try accept("a"))
+    }
+
+    func testNotchDetectorIgnoresSmoothAndJaggedHorizons() {
+        let smooth = (0..<2000).map { 600 + Int(80 * sin(Double($0) / 150)) }
+        XCTAssertEqual(IngestImage.notches(line: smooth, height: 1000), [])
+        // trees: tall pointed crowns with steep but sloping sides, plus pixel noise
+        let treeline = (0..<2000).map { x -> Int in
+            let phase = x % 40
+            return 600 - 12 * (phase < 20 ? phase : 40 - phase) + (x * 13) % 9
+        }
+        XCTAssertEqual(IngestImage.notches(line: treeline, height: 1000), [])
+        // one cliff is a step, not a notch; a wide block is a building
+        let step = (0..<2000).map { $0 < 900 ? 600 : 500 }
+        XCTAssertEqual(IngestImage.notches(line: step, height: 1000), [])
+        let block = (0..<2000).map { (600..<1000).contains($0) ? 400 : 600 }
+        XCTAssertEqual(IngestImage.notches(line: block, height: 1000), [])
+    }
+
+    func testDarkGroundMarkedAsSkyIsFlaggedOnlyWhenNotExact() throws {
+        // the mask edge sits at row 60; make the frame's ground start at row 57
+        let dir = try submission("a", frames: 1)
+        try writeImage(dir + "/frames/f0.png", width: 200, height: 100) { _, y in y < 57 ? 100 : 10 }
+        XCTAssertTrue(try codes("a", precision: "approximate").contains(.darkSky))
+        XCTAssertFalse(try codes("a", precision: "exact").contains(.darkSky))
+        try submission("clean", frames: 1)
+        XCTAssertFalse(try codes("clean", precision: "approximate").contains(.darkSky))
+    }
+
+    func testNearDuplicateOfACorpusSampleIsShown() throws {
+        try submission("a")
+        try submission("b", group: "h")
+        try accept("a")
+        XCTAssertTrue(exists(root + "/corpus/stationary/a/hashes.json"))
+        func duplicates() throws -> [String] {
+            try IngestReview.run(root: root, log: { _ in })[0].findings
+                .filter { $0.contains("nearDuplicate") && $0.contains("corpus sample a") }
+        }
+        XCTAssertEqual(try duplicates().count, 1)
+        // computed from the frames when absent, and not written into corpus/
+        try FileManager.default.removeItem(atPath: root + "/corpus/stationary/a/hashes.json")
+        XCTAssertEqual(try duplicates().count, 1)
+        XCTAssertFalse(exists(root + "/corpus/stationary/a/hashes.json"))
+    }
+
+    // MARK: - A4 reduced copies
+
+    func testReducedCopiesKeepTheBitDepth() throws {
+        try submission("j", ext: "jpg", bits: 8, frames: 1)
+        try submission("jpeg8", group: "a", width: 4000, height: 120, ext: "jpg", bits: 8)
+        try submission("tiff16", group: "b", width: 120, height: 4000, ext: "tiff", bits: 16)
+        for (id, ext, bits, width, height) in [
+            ("jpeg8", "png", 8, 3200, 96), ("tiff16", "tiff", 16, 96, 3200),
+        ] {
+            let sample = try accept(id)
+            XCTAssertEqual(sample.bitDepth, bits)
+            XCTAssertEqual(sample.reducedFrames?.map(\.file),
+                           ["frames-reduced/f0.\(ext)", "frames-reduced/f1.\(ext)"])
+            let copy = try XCTUnwrap(PixelatedImage(
+                filename: "\(root)/corpus/stationary/\(id)/frames-reduced/f0.\(ext)"))
+            XCTAssertEqual(copy.bitsPerComponent, bits, id)
+            XCTAssertEqual(copy.width, width, id)
+            XCTAssertEqual(copy.height, height, id)
+        }
+        XCTAssertNil(try accept("j").reducedFrames)
+        XCTAssertFalse(exists(root + "/corpus/stationary/j/frames-reduced"))
+
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        let jpeg = try XCTUnwrap(loaded.first { $0.id == "jpeg8" })
+        XCTAssertEqual(jpeg.frames.map { ($0.reducedPath! as NSString).lastPathComponent },
+                       ["f0.png", "f1.png"])
+        XCTAssertNil(loaded.first { $0.id == "j" }?.frames[0].reducedPath)
+    }
+
+    /// A submission whose second frame, an extra, was sent only reduced.
+    func reducedOnlySubmission(_ id: String, extraSize: (Int, Int)) throws -> String {
+        let dir = try submission(id, width: 4000, height: 120)
+        try FileManager.default.removeItem(atPath: dir + "/frames/f1.png")
+        let file = "frames-reduced/f1.png"
+        try writeImage("\(dir)/\(file)", width: extraSize.0, height: extraSize.1) { x, y in
+            y < extraSize.1 * 6 / 10 ? 100 + x % 40 : 10
+        }
+        var json = try readJSON(dir + "/submission.json")
+        var frames = try XCTUnwrap(json["frames"] as? [[String: Any]])
+        frames[0]["role"] = "masked"
+        frames[1]["file"] = file
+        frames[1]["sha256"] = try CorpusLoader.sha256Hex(path: "\(dir)/\(file)")
+        json["frames"] = frames
+        try writeJSON(json, dir + "/submission.json")
+        return dir
+    }
+
+    func testAReducedOnlyExtraIsKeptAndListed() throws {
+        let dir = try reducedOnlySubmission("r", extraSize: (3200, 96))
+        // anything unlisted there is replaced
+        try writeImage(dir + "/frames-reduced/stray.png", width: 8, height: 8) { _, _ in 0 }
+        try writeImage(dir + "/frames-reduced/old/f0.png", width: 8, height: 8) { _, _ in 0 }
+        let extra = FileManager.default.contents(atPath: dir + "/frames-reduced/f1.png")
+        XCTAssertEqual(try codes("r").filter(\.isHard), [])
+
+        let sample = try accept("r")
+
+        let accepted = root + "/corpus/stationary/r/frames-reduced"
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: accepted).sorted(),
+                       ["f0.png", "f1.png"])
+        XCTAssertEqual(FileManager.default.contents(atPath: accepted + "/f1.png"), extra)
+        XCTAssertEqual(sample.frames.map(\.file), ["frames/f0.png", "frames-reduced/f1.png"])
+        XCTAssertEqual(sample.reducedFrames?.map(\.file),
+                       ["frames-reduced/f0.png", "frames-reduced/f1.png"])
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        XCTAssertEqual(loaded[0].frames[1].reducedPath, loaded[0].frames[1].path)
+    }
+
+    func testAWrongSizedReducedExtraIsHard() throws {
+        _ = try reducedOnlySubmission("r", extraSize: (3000, 90))
+        try assertHard(.maskSize, id: "r")
+    }
+
+    func testALinkedReducedFolderCannotBeForced() throws {
+        let dir = try reducedOnlySubmission("r", extraSize: (3200, 96))
+        try FileManager.default.moveItem(atPath: dir + "/frames-reduced", toPath: dir + "/other")
+        try FileManager.default.createSymbolicLink(
+            atPath: dir + "/frames-reduced", withDestinationPath: dir + "/other")
+        XCTAssertThrowsError(try accept("r", force: true))
+        XCTAssertTrue(exists(dir + "/other/f1.png"))
+    }
+
+    // MARK: - A5 accept
+
+    func testAcceptMovesUpdatesAndRecords() throws {
+        let dir = try submission("a", group: "shoot1", kind: "moving", tags: ["trees"])
+        try IngestReview.run(root: root, log: { _ in })
+        try accept("a", precision: "approximate", tags: ["moon", "trees"])
+
+        let moved = root + "/corpus/moving/a"
+        XCTAssertFalse(exists(dir))
+        XCTAssertFalse(exists(moved + "/review"))
+        let json = try readJSON(moved + "/submission.json")
+        XCTAssertEqual(json["precision"] as? String, "approximate")
+        XCTAssertEqual(json["tags"] as? [String], ["trees", "moon"])
+        XCTAssertEqual(json["licence"] as? String, "kept as is")
+
+        let sample = try XCTUnwrap(Ingest.loadManifest(manifestPath).samples.first)
+        XCTAssertEqual(sample.id, "a")
+        XCTAssertEqual(sample.path, "corpus/moving/a")
+        XCTAssertEqual(sample.split, "dev")
+        XCTAssertEqual(sample.sceneGroup, "shoot1")
+        XCTAssertEqual(sample.tags, ["trees", "moon"])
+        XCTAssertEqual(sample.frames.map(\.index), [0, 10])
+        XCTAssertEqual(sample.masks.map(\.appliesTo), ["f0.png", "f1.png"])
+
+        try submission("b", group: "shoot2")
+        try submission("c", group: "shoot1")
+        XCTAssertEqual(try accept("b").split, "holdout")
+        XCTAssertEqual(try accept("c").split, "dev")
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        XCTAssertEqual(loaded.map(\.id), ["a", "b", "c"])
+    }
+
+    func testAcceptRefusesAnExistingIdAndDestination() throws {
+        try submission("a")
+        try accept("a")
+        try submission("a")
+        XCTAssertThrowsError(try accept("a", force: true))
+        try submission("b")
+        try FileManager.default.createDirectory(
+            atPath: root + "/corpus/stationary/b", withIntermediateDirectories: true)
+        XCTAssertThrowsError(try accept("b", force: true))
+        XCTAssertTrue(exists(root + "/incoming/b"))
+    }
+
+    func testFailedManifestWriteMovesTheSubmissionBack() throws {
+        let dir = try submission("a")
+        let locked = root + "/locked"
+        try FileManager.default.createDirectory(atPath: locked, withIntermediateDirectories: true)
+        let manifest = locked + "/manifest.json"
+        try Ingest.writeManifest(CorpusManifest(schema: 1, samples: []), to: manifest)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked)
+        }
+        let json = FileManager.default.contents(atPath: dir + "/submission.json")
+        XCTAssertThrowsError(try Ingest.accept(
+            id: "a", root: root, manifestPath: manifest, precision: "exact", log: { _ in }))
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/submission.json"), json)
+        XCTAssertFalse(exists(root + "/corpus/stationary/a"))
+    }
+
+    func testSplitRule() {
+        var existing: [String: String] = [:]
+        var order: [String] = []
+        for i in 0..<20 {
+            let split = SplitAssignment.assign(newGroups: ["g\(i)"], existing: existing)["g\(i)"]!
+            existing["g\(i)"] = split
+            order.append(split)
+            let holdout = existing.values.filter { $0 == "holdout" }.count
+            if i >= 4 { XCTAssertLessThanOrEqual(holdout * 5, existing.count, "after \(i + 1)") }
+        }
+        XCTAssertEqual(Array(order.prefix(2)), ["dev", "holdout"])
+        // holdout resumes at the tenth group, the first that keeps it at 20%
+        XCTAssertEqual(order.enumerated().filter { $0.element == "holdout" }.map(\.offset), [1, 9, 14, 19])
+        XCTAssertEqual(SplitAssignment.assign(newGroups: ["g1"], existing: existing), ["g1": "holdout"])
+        let batch = ["x", "y", "z"]
+        XCTAssertEqual(SplitAssignment.assign(newGroups: batch, existing: [:]),
+                       SplitAssignment.assign(newGroups: batch.reversed(), existing: [:]))
+    }
+
+    // MARK: - A6 reject
+
+    func testRejectDeletesAndLogs() throws {
+        let a = try submission("a")
+        let b = try submission("b")
+        try Ingest.reject(id: "a", root: root, reason: "notched\nmask")
+        try Ingest.reject(id: "b", root: root)
+        XCTAssertFalse(exists(a))
+        XCTAssertFalse(exists(b))
+        let lines = try String(contentsOfFile: root + "/incoming/rejected.log", encoding: .utf8)
+            .split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].dropFirst(), ["a", "notched mask"])
+        XCTAssertEqual(lines[1].dropFirst(), ["b", ""])
+    }
+
+    func testRejectRefusesAnIdOutsideIncoming() throws {
+        try submission("a")
+        try FileManager.default.createDirectory(
+            atPath: root + "/corpus", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: root + "/incoming/link", withDestinationPath: root + "/corpus")
+        for id in ["..", ".", "", "../corpus", "a/frames", ".hidden", "link", "missing"] {
+            XCTAssertThrowsError(try Ingest.reject(id: id, root: root), id)
+        }
+        XCTAssertTrue(exists(root + "/corpus"))
+        XCTAssertTrue(exists(root + "/incoming/a/frames"))
+        XCTAssertFalse(exists(root + "/incoming/rejected.log"))
+    }
+
+    func testRejectKeepsTheFolderWhenTheLogCannotBeWritten() throws {
+        let dir = try submission("a")
+        try FileManager.default.createDirectory(
+            atPath: root + "/incoming/rejected.log", withIntermediateDirectories: true)
+        XCTAssertThrowsError(try Ingest.reject(id: "a", root: root))
+        XCTAssertTrue(exists(dir + "/submission.json"))
+    }
+}

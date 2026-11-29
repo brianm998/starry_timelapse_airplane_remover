@@ -55,11 +55,19 @@ final class CorpusTests: XCTestCase {
         XCTAssertTrue(CorpusLoader.summary(s).hasPrefix("Corpus: 0 samples, 0 scene groups, 0 frames"))
     }
 
-    func testCommittedManifestIsEmpty() throws {
+    // `ingest accept` fills it, so it is checked for consistency, not for being empty.
+    func testCommittedManifestIsConsistent() throws {
         let data = try XCTUnwrap(FileManager.default.contents(atPath: CorpusLoader.defaultManifestPath))
         let m = try JSONDecoder().decode(CorpusManifest.self, from: data)
         XCTAssertEqual(m.schema, 1)
-        XCTAssertTrue(m.samples.isEmpty)
+        XCTAssertEqual(Set(m.samples.map(\.id)).count, m.samples.count, "duplicate id")
+        for s in m.samples {
+            XCTAssertTrue(CorpusLoader.splits.contains(s.split), s.id)
+            XCTAssertTrue(CorpusLoader.kinds.contains(s.kind), s.id)
+        }
+        for (group, samples) in Dictionary(grouping: m.samples, by: \.sceneGroup) {
+            XCTAssertEqual(Set(samples.map(\.split)).count, 1, "scene group \(group) is in two splits")
+        }
     }
 
     func testFixtureCounts() throws {
@@ -126,7 +134,7 @@ final class CorpusTests: XCTestCase {
             try sample("b", group: "g", split: "holdout"),
         ])
         XCTAssertThrowsError(try CorpusLoader.load(root: tmp, manifestPath: m)) {
-            XCTAssertTrue("\($0)".contains("scene group g"), "\($0)")
+            XCTAssertTrue("\($0)".contains("Scene group g is in both dev and holdout"), "\($0)")
         }
     }
 

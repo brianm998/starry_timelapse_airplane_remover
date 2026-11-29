@@ -164,6 +164,7 @@ jobs:
         working-directory: pipeline
         run: |
           uv run ruff check .
+          uv run ruff check --config pyproject.toml ../.mason/extensions
           uv run pyright
           uv run pytest -q
 
@@ -219,8 +220,7 @@ jobs:
 
       - name: Install apt prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          .github/scripts/apt-install.sh --no-install-recommends \
             cmake make git pkg-config perl \
             libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
             libcurl4-openssl-dev

@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "ابھی کالعدم کیا گیا اسٹروک دوبارہ کریں ({0})",
   "ui.start_over": "نئے سرے سے شروع کریں",
   "ui.discard_the_horizon_and_paint_the_area_again": "افق کو ہٹائیں اور علاقے کو دوبارہ رنگیں",
-  "ui.go_back_to_the_first_detected_horizon_r": "پہلے دریافت شدہ افق پر واپس جائیں (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "پہلے دریافت شدہ افق پر واپس جائیں (R)",
+  "ui.help_improve_horizon_detection": "افق کی شناخت بہتر بنانے میں مدد کریں",
+  "ui.horizon_submission.question": "کیا آپ افق کی شناخت بہتر بنانے میں مدد کریں گے؟",
+  "ui.horizon_submission.explanation": "جب آپ کوئی افق پینٹ کر لیں تو star پوچھ سکتا ہے کہ خودکار افق شناخت بہتر بنانے کے لیے فریم اور آپ کا ماسک اس کے ڈویلپر کو بھیجا جائے یا نہیں۔ جب تک آپ ہر بار رضامندی نہ دیں، کچھ نہیں بھیجا جاتا۔",
+  "ui.horizon_submission.ask": "ہر بار پوچھیں",
+  "ui.horizon_submission.never": "کبھی نہیں",
+  "ui.horizon_submission.change_later": "آپ اسے ترجیحات میں بدل سکتے ہیں۔",
+  "ui.horizon_submission.privacy": "رازداری کی پالیسی"
 }

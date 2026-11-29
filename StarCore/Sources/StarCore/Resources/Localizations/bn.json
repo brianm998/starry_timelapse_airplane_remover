@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "এইমাত্র ফেরানো স্ট্রোকটি আবার করুন ({0})",
   "ui.start_over": "নতুন করে শুরু করুন",
   "ui.discard_the_horizon_and_paint_the_area_again": "দিগন্ত বাতিল করে এলাকাটি আবার রং করুন",
-  "ui.go_back_to_the_first_detected_horizon_r": "প্রথম শনাক্ত হওয়া দিগন্তে ফিরে যান (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "প্রথম শনাক্ত হওয়া দিগন্তে ফিরে যান (R)",
+  "ui.help_improve_horizon_detection": "দিগন্ত শনাক্তকরণ উন্নত করতে সাহায্য করুন",
+  "ui.horizon_submission.question": "দিগন্ত শনাক্তকরণ উন্নত করতে সাহায্য করবেন?",
+  "ui.horizon_submission.explanation": "আপনি দিগন্ত আঁকার পরে, স্বয়ংক্রিয় দিগন্ত শনাক্তকরণ উন্নত করার জন্য ফ্রেমটি ও আপনার মাস্ক ডেভেলপারের কাছে পাঠাবেন কি না, star তা জিজ্ঞাসা করতে পারে। প্রতিবার আপনি সম্মতি না দিলে কিছুই পাঠানো হয় না।",
+  "ui.horizon_submission.ask": "প্রতিবার জিজ্ঞাসা করুন",
+  "ui.horizon_submission.never": "কখনও না",
+  "ui.horizon_submission.change_later": "আপনি পছন্দসমূহে এটি বদলাতে পারবেন।",
+  "ui.horizon_submission.privacy": "গোপনীয়তা নীতি"
 }

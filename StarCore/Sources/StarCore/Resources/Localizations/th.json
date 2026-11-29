@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "ทำซ้ำเส้นแปรงที่เพิ่งเลิกทำ ({0})",
   "ui.start_over": "เริ่มใหม่",
   "ui.discard_the_horizon_and_paint_the_area_again": "ละทิ้งเส้นขอบฟ้าแล้วระบายพื้นที่ใหม่",
-  "ui.go_back_to_the_first_detected_horizon_r": "กลับไปยังเส้นขอบฟ้าแรกที่ตรวจพบ (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "กลับไปยังเส้นขอบฟ้าแรกที่ตรวจพบ (R)",
+  "ui.help_improve_horizon_detection": "ช่วยปรับปรุงการตรวจจับเส้นขอบฟ้า",
+  "ui.horizon_submission.question": "ต้องการช่วยปรับปรุงการตรวจจับเส้นขอบฟ้าหรือไม่",
+  "ui.horizon_submission.explanation": "หลังจากคุณระบายเส้นขอบฟ้าแล้ว star อาจถามว่าจะส่งเฟรมและมาสก์ของคุณให้ผู้พัฒนาเพื่อปรับปรุงการตรวจจับเส้นขอบฟ้าอัตโนมัติหรือไม่ จะไม่มีการส่งสิ่งใดเว้นแต่คุณจะยินยอมในแต่ละครั้ง",
+  "ui.horizon_submission.ask": "ถามทุกครั้ง",
+  "ui.horizon_submission.never": "ไม่ต้องเลย",
+  "ui.horizon_submission.change_later": "คุณเปลี่ยนตัวเลือกนี้ได้ในการตั้งค่า",
+  "ui.horizon_submission.privacy": "นโยบายความเป็นส่วนตัว"
 }
