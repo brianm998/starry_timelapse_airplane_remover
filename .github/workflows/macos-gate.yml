@@ -83,6 +83,7 @@ jobs:
           swift build --package-path daemon
 
       - name: StarCore tests
+        shell: bash
         run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
 
       - name: Prove tests ran (not a vacuous green)

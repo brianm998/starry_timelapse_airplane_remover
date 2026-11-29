@@ -256,11 +256,14 @@ jobs:
           swift build --package-path cli
           swift build --package-path daemon
 
-      # `tee` would hide swift test's exit status without pipefail; bash -e -o pipefail is the default shell here
+      # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
+      # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
       - name: StarCore tests
+        shell: bash
         run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
 
       - name: Daemon tests
+        shell: bash
         run: swift test --package-path daemon 2>&1 | tee daemon-test.log
 
       - name: Prove tests ran (not a vacuous green)
@@ -335,6 +338,7 @@ jobs:
           swift build --package-path daemon
 
       - name: StarCore tests
+        shell: bash
         run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
 
       - name: Prove tests ran (not a vacuous green)
