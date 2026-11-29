@@ -1,4 +1,15 @@
-# 1438 — one-character paths on Linux
+# 1438 — pr-gate test steps run with pipefail, and the Linux crash that exposed
+
+## pipefail
+
+- **Cause.** A step with no `shell:` runs under `bash -e {0}`, without pipefail, so `swift test ... | tee` passed
+  whatever the tests did. Only a build failure was caught, by the "at least one test ran" check.
+- **Per step.** Each such step sets `shell: bash`, as `wgpu.yml` does. Rejected: `defaults.run.shell` on the job,
+  which changes every other step and is easy to miss when a step is copied to another workflow.
+- **Skip without ffmpeg.** `CancellableFFmpegTests` throw `XCTSkip` where `external_binaries/bin/ffmpeg` is
+  absent, as the export end-to-end tests do. Rejected here: fetching ffmpeg in the CI job.
+
+## One-character paths on Linux
 
 - **Cause.** swift-corelibs Foundation 6.0.3 traps in `String._startOfLastPathComponent` unless the string has more
   than one character. `NSString.deletingLastPathComponent` of `"a"` reaches it and the process dies with SIGILL.
