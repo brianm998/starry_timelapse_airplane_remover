@@ -11,7 +11,8 @@ replaces its "Not mapped from StarCore, StarCpp or logging" point.
    depends on StarCore, so it needs the linked OpenCV/StarDecisionTrees) and both with
    `STAR_USE_GPU_FOR_MERGE=0`. The build suite passes `--build-tests`.
 2. `horizon_test_bench/**` builds and tests the bench. `logging/**`, `StarCpp/**` and `StarCore/**` build it
-   (test code included) but do not run its tests.
+   (test code included) but do not run its tests. Other gates may select the bench's paths too (the horizon
+   corpus gate, #1408), so the pipeline test pins only that these two are selected.
 3. `test-horizon_test_bench` is in the landing batch tier. pr-gate is unchanged: the test step and the batch
    cover "before landing" without adding CI minutes. So no GitHub workflow runs the bench's tests.
 4. `horizon_test_bench/Package.resolved` stays as #1430 committed it (the pins `trail_tools` has).
