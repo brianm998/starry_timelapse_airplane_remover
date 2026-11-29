@@ -1,8 +1,38 @@
-name = "star-horizon-relay-spike"
+name = "star-horizon-relay"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# secret, never here: GITHUB_TOKEN (wrangler secret put GITHUB_TOKEN [--env dev])
 [vars]
 GITHUB_OWNER = "brianm998"
 REPO = "star-horizon-test-data"
-# secret: GITHUB_TOKEN (wrangler secret put GITHUB_TOKEN)
+
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "RegistryObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RegistryObject"]
+
+[triggers]
+crons = ["17 * * * *"]
+
+# Dev Worker (`wrangler deploy --env dev`, name star-horizon-relay-dev) for e2e.mjs: small parts, so
+# a few MiB exercise multi-part upload, and room for repeated runs. Limits: see src/limits.js.
+[env.dev.vars]
+GITHUB_OWNER = "brianm998"
+REPO = "star-horizon-test-data"
+MAX_PART_BYTES = "1048576"
+SUBMISSIONS_PER_IP_PER_DAY = "100"
+
+[[env.dev.durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "RegistryObject"
+
+[[env.dev.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RegistryObject"]
+
+[env.dev.triggers]
+crons = ["17 * * * *"]

@@ -1,0 +1,8 @@
+{
+  "name": "star-horizon-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
