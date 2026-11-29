@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import tomllib
 from pathlib import Path
 
 from starpipe import adapter_star as star
@@ -54,6 +55,12 @@ def test_no_top_level_source_directory_is_unmapped() -> None:
                            check=True).stdout.splitlines()
     top = sorted({n.split("/", 1)[0] for n in names if "/" in n})
     assert impact.unmapped_top_levels(top) == []
+
+
+def test_the_horizon_corpus_selects_no_suites() -> None:
+    assert impact.unmapped_top_levels(["horizon_corpus"]) == []
+    mason = tomllib.loads((ROOT / ".mason" / "mason.toml").read_text())
+    assert mason["impact"]["horizon_corpus/**"] == []
 
 
 def test_a_check_id_with_a_slash_is_a_flat_log_name() -> None:
