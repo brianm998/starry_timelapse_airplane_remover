@@ -76,6 +76,12 @@ struct CorpusFrame: Sendable, Equatable {
     let role: String
 }
 
+struct CorpusMask: Sendable, Equatable {
+    let path: String
+    /// `all`, a frame name, or nil when the manifest does not say.
+    let appliesTo: String?
+}
+
 struct CorpusSample: Sendable, Equatable {
     let id: String
     let kind: String
@@ -84,7 +90,7 @@ struct CorpusSample: Sendable, Equatable {
     let precision: String?
     let tags: [String]
     let frames: [CorpusFrame]
-    let masks: [String]
+    let masks: [CorpusMask]
 }
 
 // MARK: - Loader
@@ -182,8 +188,10 @@ enum CorpusLoader {
                     path: p, reducedPath: reducedByStem[stem(f.file)],
                     index: f.index, role: f.role))
             }
-            var masks: [String] = []
-            for m in s.masks { masks.append(try resolve(m.file, m.sha256)) }
+            var masks: [CorpusMask] = []
+            for m in s.masks {
+                masks.append(CorpusMask(path: try resolve(m.file, m.sha256), appliesTo: m.appliesTo))
+            }
 
             out.append(CorpusSample(
                 id: s.id, kind: s.kind, sceneGroup: s.sceneGroup, split: s.split,

@@ -8,11 +8,17 @@ import PackageDescription
 // in unsafeFlags resolve beside the checkout. Artifacts are the release/<platform>
 // ones that StarDecisionTrees/release.sh and .mason/scripts/link-artifacts.sh provide
 // (same as cli/Package.swift).
+//
+// On macOS release is the default because every cli and daemon build uses those
+// artifacts, so they are kept current. STAR_DT_CONFIG=debug selects the ones
+// StarDecisionTrees/build_debug_lib.sh writes, which re-run.sh uses to verify the
+// trees it has just built.
 let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
 #if os(macOS)
-let dtInclude = "\(dtRoot)/include/release/macos"
-let dtLib     = "\(dtRoot)/lib/release/macos"
-let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
+let dtConfig  = Context.environment["STAR_DT_CONFIG"] ?? "release"
+let dtInclude = "\(dtRoot)/include/\(dtConfig)/macos"
+let dtLib     = "\(dtRoot)/lib/\(dtConfig)/macos"
+let dtLibFile = "\(dtLib)/libStarDecisionTrees.a"
 #elseif os(Linux)
 let dtInclude = "\(dtRoot)/include/release/linux"
 let dtLib     = "\(dtRoot)/lib/release/linux"

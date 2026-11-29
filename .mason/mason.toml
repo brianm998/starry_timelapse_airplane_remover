@@ -550,6 +550,7 @@ whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = []
+"horizon_corpus/**" = []
 "outlier_feature_data_classifier/**" = []
 "tile_extractor/**" = []
 "tools/**" = []
