@@ -271,6 +271,29 @@ public enum PixelatedImageBridge {
         }
         return result
     }
+
+    /// Band-limited sky-tracking horizon: per column, the first row inside the band where the
+    /// image stops looking like the sky above it. -1 band = column skipped, result -1.
+    public static func skyTrackingHorizon(
+        _ img: MatWrapper,
+        bandTopY: [Int32],
+        bandBottomY: [Int32],
+        params: SkyTrackingParams = pib_sky_tracking_default_params()
+    ) -> [Int32] {
+        let width = Int32(img.cols)
+        var result = [Int32](repeating: -1, count: Int(width))
+        guard bandTopY.count >= Int(width), bandBottomY.count >= Int(width) else { return result }
+        var p = params
+        bandTopY.withUnsafeBufferPointer { topBuf in
+            bandBottomY.withUnsafeBufferPointer { botBuf in
+                result.withUnsafeMutableBufferPointer { outBuf in
+                    pib_sky_tracking_horizon(img.ref, topBuf.baseAddress, botBuf.baseAddress,
+                                             width, &p, outBuf.baseAddress)
+                }
+            }
+        }
+        return result
+    }
 }
 
 // MARK: - Simple result types
