@@ -255,11 +255,25 @@ jobs:
           swift build --package-path cli
           swift build --package-path daemon
 
-      # `tee` would hide swift test's exit status without pipefail; bash -e -o pipefail is the default shell here
+      # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
+      # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
+      # The one exception is this StarCore step: on Linux the test process crashes (signal 4, in libFoundation), so
+      # it still runs without pipefail and the next step reports the crash. Add `shell: bash` here once that is fixed.
       - name: StarCore tests
         run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
 
+      - name: Report StarCore test failures (not fatal yet)
+        run: |
+          log=starcore-test.log
+          bad="unexpected signal code|Fatal error|Test Case '[^']+' failed"
+          if grep -Eq "$bad" "$log"; then
+            grep -E "$bad" "$log" || true
+            last=$(grep -E "Test Case '[^']+' started" "$log" | tail -1 || true)
+            echo "::warning::StarCore tests failed on Linux and the step passed. Last test start in the log: ${last:-none}"
+          fi
+
       - name: Daemon tests
+        shell: bash
         run: swift test --package-path daemon 2>&1 | tee daemon-test.log
 
       - name: Prove tests ran (not a vacuous green)
@@ -334,6 +348,7 @@ jobs:
           swift build --package-path daemon
 
       - name: StarCore tests
+        shell: bash
         run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
 
       - name: Prove tests ran (not a vacuous green)
