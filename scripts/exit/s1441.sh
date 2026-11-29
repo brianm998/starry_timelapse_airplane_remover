@@ -1,10 +1,11 @@
 #!/bin/bash
 # Exit check for s1441 (task #1449): the other workflows install apt packages with retries.
+# Since task #1450 (decision 1432) those steps call scripts/ci/apt-install-retry.sh, so that is the script checked.
 # No build, no star run, no network: sudo and apt-get are stubs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-script=.github/scripts/apt-install.sh
+script=scripts/ci/apt-install-retry.sh
 dir=.github/workflows
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -31,7 +32,7 @@ curl=libcurl4-openssl-dev
 # check <workflow> <job> <step name> <expected packages>
 check() {
   local file="$dir/$1.yml"
-  [ "$(grep -c "$script --no-install-recommends" "$file")" -eq 1 ] || fail "$file does not call the script once"
+  [ "$(grep -cE "^ +$script " "$file")" -eq 1 ] || fail "$file does not call the script once"
   /usr/bin/ruby -ryaml -e '
     file, job, name = ARGV
     steps = YAML.load_file(file).fetch("jobs").fetch(job).fetch("steps")
@@ -43,7 +44,8 @@ check() {
   ' "$file" "$2" "$3" > "$tmp/run.sh" || fail "$file: cannot read the step"
   : > "$tmp/log"
   PATH="$tmp/bin:$PATH" APT_LOG="$tmp/log" bash -e "$tmp/run.sh" || fail "$file: the step failed"
-  local want="-o Acquire::Retries=3 install -y --no-install-recommends $4"
+  local opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+  local want="$opts install -y --no-install-recommends $4"
   [ "$(grep ' install ' "$tmp/log")" = "$want" ] ||
     fail "$file installs: $(grep ' install ' "$tmp/log"), expected: $want"
 }

@@ -31,6 +31,7 @@ on:
       - 'trail_tools/**'
       - '.github/workflows/gherkin.yml'
       - '.github/workflows/gherkin-smoke.yml'
+      - 'scripts/ci/apt-install-retry.sh'
   pull_request:
     branches: [main, develop]
     paths:
@@ -45,6 +46,7 @@ on:
       - 'trail_tools/**'
       - '.github/workflows/gherkin.yml'
       - '.github/workflows/gherkin-smoke.yml'
+      - 'scripts/ci/apt-install-retry.sh'
   workflow_dispatch:
 
 # not the group gherkin.yml uses inside this call (it includes github.workflow, which is this workflow's name here): a caller and the

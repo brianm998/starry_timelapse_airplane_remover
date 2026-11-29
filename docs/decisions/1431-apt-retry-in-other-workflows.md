@@ -2,6 +2,9 @@
 
 Task #1449.
 
+The choice of script for these seven steps, and their paths filters, are superseded by
+[1432](1432-apt-retry-in-other-workflows.md).
+
 - Every workflow that ran apt directly now calls `.github/scripts/apt-install.sh` (from #1448), with
   `--no-install-recommends` and the packages it had. One retry policy, no copies in the YAML.
 - gherkin.yml keeps `scripts/ci/apt-install-retry.sh` (from #1447): it already retries and its own tests pin it.
