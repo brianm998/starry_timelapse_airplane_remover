@@ -47,7 +47,7 @@ jobs:
 
       - name: Install apt prerequisites
         run: |
-          .github/scripts/apt-install.sh --no-install-recommends \
+          scripts/ci/apt-install-retry.sh \
             cmake make git pkg-config perl dpkg-dev zip \
             libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
             libcurl4-openssl-dev
