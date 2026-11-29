@@ -372,6 +372,8 @@ final class HorizonPaintState {
         // Reset gesture bounds and per-column extent at the start of a new
         // segment so each gesture tracks only its own affected region.
         if isNewSegment {
+            // The state before this gesture, for Undo; pushed when the gesture ends.
+            pendingSnapshot = makeSnapshot()
             lastGestureBounds = nil
             let vw = Int(viewWidth)
             gestureColumnBottom = [Int](repeating: Int.min, count: vw)
@@ -416,6 +418,14 @@ final class HorizonPaintState {
     /// (from a fresh press) does not gap-fill back to the previous position.
     func endSegment() {
         isNewSegment = true
+        // The gesture is over: what it started from becomes one undo step, and a new
+        // stroke forgets whatever had been undone.
+        if let before = pendingSnapshot {
+            pendingSnapshot = nil
+            undoStack.append(before)
+            if undoStack.count > HorizonPaintState.maxUndoDepth { undoStack.removeFirst(undoStack.count - HorizonPaintState.maxUndoDepth) }
+            redoStack.removeAll()
+        }
     }
 
     /// Apply a batch of strokes to every per-column map, then rebuild the
@@ -692,6 +702,12 @@ final class HorizonPaintState {
         // above band = known sky, below band = known ground, band = unknown.
         knownSkyFloor      = bandColumnTop
         knownGroundCeiling = bandColumnBottom
+        // The first fit: what Reset returns to.  Band gestures are spent, so their undo
+        // steps go with them; the stacks from here on belong to refinement strokes.
+        pendingSnapshot = nil
+        undoStack.removeAll()
+        redoStack.removeAll()
+        firstFit = makeSnapshot()
     }
 
     /// Reset all painting data for a new frame while preserving brush settings.
@@ -736,7 +752,112 @@ final class HorizonPaintState {
         expansionGeneration += 1
         sessionGeneration   += 1
         isNewSegment = true
+        pendingSnapshot = nil
+        undoStack.removeAll()
+        redoStack.removeAll()
+        firstFit = nil
     }
+
+    // MARK: - Undo / redo
+
+    /// How many strokes Undo can go back through (and Redo forward through).
+    static let maxUndoDepth = 100
+
+    /// Every per-column array a stroke can change, and the phase: the state a gesture started from.
+    /// The stroke list rides along because `hasStrokes` and `horizonYPerColumn` read it.
+    struct Snapshot {
+        let phase: HorizonPainterPhase
+        let strokes: [Stroke]
+        let bandColumnTop: [Int?]
+        let bandColumnBottom: [Int?]
+        let knownSkyFloor: [Int?]
+        let knownGroundCeiling: [Int?]
+        let lastHorizonY: [Int?]?
+        let previewHorizonY: [Int?]?
+        let paintColumnTop: [Int?]
+        let paintColumnBottom: [Int?]
+    }
+
+    private(set) var undoStack: [Snapshot] = []
+    private(set) var redoStack: [Snapshot] = []
+
+    /// The state before the gesture now being drawn; moves onto `undoStack` when it ends.
+    @ObservationIgnored private var pendingSnapshot: Snapshot? = nil
+
+    /// The state at the start of refinement (the automatic result, or the horizon the painter
+    /// opened with): what ``resetToFirstFit()`` restores.
+    @ObservationIgnored private var firstFit: Snapshot? = nil
+
+    private func makeSnapshot() -> Snapshot {
+        Snapshot(phase: phase, strokes: strokes,
+                 bandColumnTop: bandColumnTop, bandColumnBottom: bandColumnBottom,
+                 knownSkyFloor: knownSkyFloor, knownGroundCeiling: knownGroundCeiling,
+                 lastHorizonY: lastHorizonY, previewHorizonY: previewHorizonY,
+                 paintColumnTop: paintColumnTop, paintColumnBottom: paintColumnBottom)
+    }
+
+    private func restore(_ s: Snapshot) {
+        strokes            = s.strokes
+        bandColumnTop      = s.bandColumnTop
+        bandColumnBottom   = s.bandColumnBottom
+        knownSkyFloor      = s.knownSkyFloor
+        knownGroundCeiling = s.knownGroundCeiling
+        lastHorizonY       = s.lastHorizonY
+        previewHorizonY    = s.previewHorizonY
+        paintColumnTop     = s.paintColumnTop
+        paintColumnBottom  = s.paintColumnBottom
+        paintedRegionPath  = HorizonPaintState.regionPath(top: s.paintColumnTop, bottom: s.paintColumnBottom)
+        expandedPath       = s.previewHorizonY.map { HorizonPaintState.skyPath(horizonY: $0) }
+        phase              = s.phase
+        detectionError     = nil
+        lastGestureBounds  = nil
+        let vw = Int(viewWidth)
+        gestureColumnBottom = [Int](repeating: Int.min, count: vw)
+        gestureColumnTop    = [Int](repeating: Int.max, count: vw)
+        isNewSegment = true
+        pendingSnapshot = nil
+        expansionGeneration += 1
+    }
+
+    /// Undo and Redo wait for a quiet painter: not while a solve is in flight (its result would land
+    /// on a state it was not computed for), not mid-gesture, not while the horizon is being computed.
+    private var undoRedoAllowed: Bool {
+        !isExpanding && isNewSegment && phase != .computing
+    }
+
+    var canUndo: Bool { undoRedoAllowed && !undoStack.isEmpty }
+    var canRedo: Bool { undoRedoAllowed && !redoStack.isEmpty }
+
+    /// Take back the last stroke (band or refinement).  Does nothing when ``canUndo`` is false.
+    /// Deliberately leaves ``sessionGeneration`` alone: with no solve in flight nothing can land late.
+    func undo() {
+        guard canUndo, let before = undoStack.popLast() else { return }
+        redoStack.append(makeSnapshot())
+        if redoStack.count > HorizonPaintState.maxUndoDepth { redoStack.removeFirst() }
+        restore(before)
+    }
+
+    /// Put back the stroke Undo took.  Does nothing when ``canRedo`` is false.
+    func redo() {
+        guard canRedo, let after = redoStack.popLast() else { return }
+        undoStack.append(makeSnapshot())
+        if undoStack.count > HorizonPaintState.maxUndoDepth { undoStack.removeFirst() }
+        restore(after)
+    }
+
+    /// Refinement's Reset: go back to the first fit and forget every undo step.  Unlike Undo this
+    /// may be pressed while a solve is running, so it starts a new session for that solve to be
+    /// dropped by.  Without a recorded first fit (never refined) it is ``clear()``.
+    func resetToFirstFit() {
+        guard phase == .refinement, let fit = firstFit else { clear(); return }
+        restore(fit)
+        undoStack.removeAll()
+        redoStack.removeAll()
+        sessionGeneration += 1
+    }
+
+    /// "Start over": discard the horizon and paint the area again.
+    func startOver() { clear() }
 
     // MARK: - Hit-testing
 

@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Los fotogramas ya procesados tienen otros ajustes, ¿quieres volver a procesarlos con estos ajustes nuevos?",
   "ui.reprocess_current_force": "Reprocesar el actual (forzar)",
   "ui.reset": "Restablecer",
-  "ui.reset_and_start_over_from_band_selection_r": "Restablecer y empezar de nuevo desde la selección de banda (R)",
   "ui.reset_and_start_over_r": "Restablecer y empezar de nuevo (R)",
   "ui.resolution": "Resolución",
   "ui.resolution_original": "Original",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Si la GPU de este equipo no es la causa, puedes volver a activarla en los ajustes de procesamiento.",
   "ui.output_jpeg_quality": "Calidad del JPEG de salida:",
   "ui.output_quality_same_as_input": "Igual que la entrada ({0}%)",
-  "setting_help.output_jpeg_quality": "La calidad con la que se escriben los fotogramas JPEG de salida. Empieza en la calidad de los fotogramas de entrada, así que la salida queda más o menos igual de nítida y de grande que lo que entró. Bájala para obtener archivos más pequeños; súbela para conservar más detalle, aunque superar la calidad de la entrada no recupera lo que la entrada ya perdió. Restablecer la devuelve a la calidad de la entrada. Cambiarla vuelve a escribir los fotogramas de salida y conserva la alineación. Solo se ofrece cuando los fotogramas son JPEG."
+  "setting_help.output_jpeg_quality": "La calidad con la que se escriben los fotogramas JPEG de salida. Empieza en la calidad de los fotogramas de entrada, así que la salida queda más o menos igual de nítida y de grande que lo que entró. Bájala para obtener archivos más pequeños; súbela para conservar más detalle, aunque superar la calidad de la entrada no recupera lo que la entrada ya perdió. Restablecer la devuelve a la calidad de la entrada. Cambiarla vuelve a escribir los fotogramas de salida y conserva la alineación. Solo se ofrece cuando los fotogramas son JPEG.",
+  "ui.undo": "Deshacer",
+  "ui.redo_stroke": "Rehacer",
+  "ui.undo_the_last_stroke": "Deshacer el último trazo ({0})",
+  "ui.redo_the_stroke_just_undone": "Rehacer el trazo que acaba de deshacer ({0})",
+  "ui.start_over": "Empezar de nuevo",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Descartar el horizonte y pintar la zona otra vez",
+  "ui.go_back_to_the_first_detected_horizon_r": "Volver al primer horizonte detectado (R)"
 }

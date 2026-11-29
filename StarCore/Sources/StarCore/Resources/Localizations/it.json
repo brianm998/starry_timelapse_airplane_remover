@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "I fotogrammi già elaborati hanno impostazioni diverse: vuoi rielaborarli con queste nuove impostazioni?",
   "ui.reprocess_current_force": "Rielabora l'attuale (forzato)",
   "ui.reset": "Ripristina",
-  "ui.reset_and_start_over_from_band_selection_r": "Ripristina e ricomincia dalla selezione della fascia (R)",
   "ui.reset_and_start_over_r": "Ripristina e ricomincia (R)",
   "ui.resolution": "Risoluzione",
   "ui.resolution_original": "Originale",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Se la GPU di questo computer non è la causa, puoi riattivarla nelle impostazioni di elaborazione.",
   "ui.output_jpeg_quality": "Qualità del JPEG in uscita:",
   "ui.output_quality_same_as_input": "Uguale all'ingresso ({0}%)",
-  "setting_help.output_jpeg_quality": "La qualità con cui vengono scritti i fotogrammi JPEG in uscita. Parte dalla qualità dei fotogrammi in ingresso, quindi l'uscita è nitida e grande più o meno quanto ciò che è entrato. Abbassala per file più piccoli; alzala per conservare più dettaglio, anche se superare la qualità dell'ingresso non restituisce ciò che l'ingresso aveva già perso. Ripristina la riporta alla qualità dell'ingresso. Cambiarla riscrive i fotogrammi in uscita e mantiene l'allineamento. Viene proposta solo quando i fotogrammi sono JPEG."
+  "setting_help.output_jpeg_quality": "La qualità con cui vengono scritti i fotogrammi JPEG in uscita. Parte dalla qualità dei fotogrammi in ingresso, quindi l'uscita è nitida e grande più o meno quanto ciò che è entrato. Abbassala per file più piccoli; alzala per conservare più dettaglio, anche se superare la qualità dell'ingresso non restituisce ciò che l'ingresso aveva già perso. Ripristina la riporta alla qualità dell'ingresso. Cambiarla riscrive i fotogrammi in uscita e mantiene l'allineamento. Viene proposta solo quando i fotogrammi sono JPEG.",
+  "ui.undo": "Annulla",
+  "ui.redo_stroke": "Ripeti",
+  "ui.undo_the_last_stroke": "Annulla l’ultimo tratto ({0})",
+  "ui.redo_the_stroke_just_undone": "Ripeti il tratto appena annullato ({0})",
+  "ui.start_over": "Ricomincia",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Scarta l’orizzonte e dipingi di nuovo l’area",
+  "ui.go_back_to_the_first_detected_horizon_r": "Torna al primo orizzonte rilevato (R)"
 }

@@ -146,16 +146,28 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
 
     // ---- painting ----
     fun beginStroke() { newSegment = true }
-    fun endStroke() { lastX = null; lastY = null; newSegment = true }
+    fun endStroke() {
+        lastX = null; lastY = null; newSegment = true
+        // The stroke is over: what it started from is one undo step, and a new stroke forgets what had been undone.
+        pending?.let {
+            pending = null
+            undoStack.addLast(it)
+            while (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+            redoStack.clear()
+            bump()
+        }
+    }
 
     /** Paint a brush stamp at image (x, y), gap-filling from the previous sample in the same stroke. */
     fun paint(x: Int, y: Int) {
         if (phase == HorizonPhase.COMPUTING) return
-        hasStrokes = true
         if (newSegment) {
             resetGesture()
+            // The state before this stroke, for Undo; it becomes an undo step when the stroke ends.
+            pending = snapshot()
             if (phase == HorizonPhase.REFINEMENT) preStrokeHorizon = horizonY.copyOf()
         }
+        hasStrokes = true
         val cy = y.coerceIn(0, imageHeight - 1)
         val lx = lastX
         val ly = lastY
@@ -354,6 +366,11 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
         hasStrokes = false
         resetGesture()
         endStroke()
+        // The first fit is what Reset returns to; the band's undo steps are spent with the band.
+        pending = null
+        undoStack.clear()
+        redoStack.clear()
+        firstFit = snapshot()
         bump()
     }
 
@@ -390,9 +407,97 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
         preStrokeHorizon = null
         gen++
         resetGesture()
+        pending = null
         endStroke()
+        undoStack.clear()
+        redoStack.clear()
+        firstFit = null
         bump()
     }
+
+    // ---- undo / redo ----
+
+    /** Every per-column array a stroke can change, plus the phase: the state a stroke started from. */
+    class Snapshot(
+        val phase: HorizonPhase,
+        val hasStrokes: Boolean,
+        val bandTop: IntArray,
+        val bandBottom: IntArray,
+        val knownSkyFloor: IntArray,
+        val knownGroundCeiling: IntArray,
+        val horizonY: IntArray,
+        val solvedHorizon: IntArray,
+    )
+
+    private val undoStack = ArrayDeque<Snapshot>()
+    private val redoStack = ArrayDeque<Snapshot>()
+    private var pending: Snapshot? = null     // the state before the stroke being painted
+    private var firstFit: Snapshot? = null    // the state refinement began in: what Reset restores
+
+    private fun snapshot() = Snapshot(
+        currentPhase, hasStrokes, bandTop.copyOf(), bandBottom.copyOf(), knownSkyFloor.copyOf(),
+        knownGroundCeiling.copyOf(), horizonY.copyOf(), solvedHorizon.copyOf(),
+    )
+
+    private fun restore(s: Snapshot) {
+        s.bandTop.copyInto(bandTop); s.bandBottom.copyInto(bandBottom)
+        s.knownSkyFloor.copyInto(knownSkyFloor); s.knownGroundCeiling.copyInto(knownGroundCeiling)
+        s.horizonY.copyInto(horizonY); s.solvedHorizon.copyInto(solvedHorizon)
+        phase = s.phase
+        hasStrokes = s.hasStrokes
+        preStrokeHorizon = null
+        pending = null
+        resetGesture()
+        lastX = null; lastY = null; newSegment = true
+        bump()
+    }
+
+    /** In-flight random-walker passes, counted by the view; Undo and Redo wait for them (a late answer must not land on a restored state). */
+    var solving by mutableStateOf(0)
+        private set
+    fun beginSolve() { solving++ }
+    fun endSolve() { solving = max(0, solving - 1) }
+    fun endAllSolves() { solving = 0 }
+
+    private val quiet: Boolean get() = solving == 0 && newSegment && currentPhase != HorizonPhase.COMPUTING
+    val canUndo: Boolean get() { version; return quiet && undoStack.isNotEmpty() }
+    val canRedo: Boolean get() { version; return quiet && redoStack.isNotEmpty() }
+
+    /** Take back the last stroke (band or refinement). Does nothing when [canUndo] is false. Leaves [generation] alone: nothing is in flight to drop. */
+    fun undo() {
+        if (!canUndo) return
+        val before = undoStack.removeLast()
+        redoStack.addLast(snapshot())
+        while (redoStack.size > MAX_UNDO) redoStack.removeFirst()
+        restore(before)
+    }
+
+    /** Put back the stroke Undo took. Does nothing when [canRedo] is false. */
+    fun redo() {
+        if (!canRedo) return
+        val after = redoStack.removeLast()
+        undoStack.addLast(snapshot())
+        while (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+        restore(after)
+    }
+
+    /**
+     * Refinement's Reset: back to the first fit (the detected horizon, or the one the painter opened with), forgetting
+     * every undo step. It may be pressed with a solve running, so it bumps [generation] for that solve to be dropped by.
+     * With no first fit recorded it is [clear].
+     */
+    fun resetToFirstFit() {
+        val fit = firstFit
+        if (currentPhase != HorizonPhase.REFINEMENT || fit == null) { clear(); return }
+        restore(fit)
+        undoStack.clear()
+        redoStack.clear()
+        gen++
+        bump()
+    }
+
+    /** "Start over": discard the horizon and paint the area again. */
+    fun startOver() = clear()
 
     /**
      * Reset per-frame paint data for a new frame while preserving the brush size and sky/ground mode
@@ -414,6 +519,7 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
         const val MIN_BRUSH = 5
         const val MAX_BRUSH = 500
         const val BRUSH_STEP = 10
+        const val MAX_UNDO = 100
 
         private fun fillEdgeNils(arr: List<Int>): List<Int> {
             val out = arr.toIntArray()

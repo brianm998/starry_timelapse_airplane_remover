@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "이미 처리된 프레임은 설정이 다릅니다. 새 설정으로 다시 처리할까요?",
   "ui.reprocess_current_force": "현재 항목 다시 처리(강제)",
   "ui.reset": "재설정",
-  "ui.reset_and_start_over_from_band_selection_r": "재설정하고 띠 선택부터 다시 시작(R)",
   "ui.reset_and_start_over_r": "재설정하고 다시 시작(R)",
   "ui.resolution": "해상도",
   "ui.resolution_original": "원본",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "이 컴퓨터의 GPU가 원인이 아니라면 처리 설정에서 다시 켤 수 있습니다.",
   "ui.output_jpeg_quality": "출력 JPEG 품질:",
   "ui.output_quality_same_as_input": "입력과 동일 ({0}%)",
-  "setting_help.output_jpeg_quality": "출력 JPEG 프레임을 기록할 때의 품질입니다. 입력 프레임의 품질에서 시작하므로 출력은 입력과 거의 같은 선명도와 크기가 됩니다. 파일을 작게 하려면 낮추고, 디테일을 더 남기려면 높이세요. 다만 입력 품질보다 높여도 입력이 이미 잃은 것은 되살아나지 않습니다. 재설정하면 입력의 품질로 돌아갑니다. 바꾸면 출력 프레임을 다시 기록하며 정렬은 유지됩니다. 프레임이 JPEG일 때만 표시됩니다."
+  "setting_help.output_jpeg_quality": "출력 JPEG 프레임을 기록할 때의 품질입니다. 입력 프레임의 품질에서 시작하므로 출력은 입력과 거의 같은 선명도와 크기가 됩니다. 파일을 작게 하려면 낮추고, 디테일을 더 남기려면 높이세요. 다만 입력 품질보다 높여도 입력이 이미 잃은 것은 되살아나지 않습니다. 재설정하면 입력의 품질로 돌아갑니다. 바꾸면 출력 프레임을 다시 기록하며 정렬은 유지됩니다. 프레임이 JPEG일 때만 표시됩니다.",
+  "ui.undo": "실행 취소",
+  "ui.redo_stroke": "다시 실행",
+  "ui.undo_the_last_stroke": "마지막 붓질 실행 취소 ({0})",
+  "ui.redo_the_stroke_just_undone": "방금 취소한 붓질 다시 실행 ({0})",
+  "ui.start_over": "처음부터 다시 시작",
+  "ui.discard_the_horizon_and_paint_the_area_again": "지평선을 버리고 영역을 다시 칠하기",
+  "ui.go_back_to_the_first_detected_horizon_r": "처음 감지된 지평선으로 되돌리기 (R)"
 }

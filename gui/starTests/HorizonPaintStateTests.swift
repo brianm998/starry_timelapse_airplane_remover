@@ -909,4 +909,146 @@ final class HorizonPaintStateTests: XCTestCase {
         XCTAssertNil(paint.expandedPath, "an empty horizon is not a result")
         XCTAssertTrue(paint.displayPath.contains(CGPoint(x: 100, y: 50)))
     }
+
+    // MARK: - undo / redo, Reset to the first fit, Start over
+
+    private let uw = 200
+    private let uh = 1000
+
+    private func refinedState(horizonAt row: Int = 100, margin: Int = 50) -> HorizonPaintState {
+        let paint = state(width: CGFloat(uw), height: CGFloat(uh))
+        paint.brushRadius = 30
+        paint.loadExistingHorizon([Int?](repeating: row, count: uw), margin: margin)
+        return paint
+    }
+
+    /// A sky stroke at `y` and the solve for it, the solver answering at the sky floor.
+    private func refine(_ paint: HorizonPaintState, y: Int) {
+        for x in [90, 100, 110] { paint.addStroke(at: CGPoint(x: x, y: y)) }
+        paint.endSegment()
+        let columns = paint.contradictedColumns(erasing: false)
+        paint.commitRefinementGesture(isErasing: false)
+        paint.beginExpanding()
+        let solved: [Int?] = (0..<uw).map { paint.knownSkyFloor[$0] }
+        paint.applyRefinedHorizon(solved, columns: columns, erasing: false)
+        paint.endExpanding()
+    }
+
+    private struct Print: Equatable {
+        let phase: HorizonPainterPhase
+        let strokes: Int
+        let band: [Int?], bandBottom: [Int?], sky: [Int?], ground: [Int?]
+        let line: [Int?]?, preview: [Int?]?, paintTop: [Int?], paintBottom: [Int?]
+    }
+    private func print(_ p: HorizonPaintState) -> Print {
+        Print(phase: p.phase, strokes: p.strokes.count,
+              band: p.bandColumnTop, bandBottom: p.bandColumnBottom,
+              sky: p.knownSkyFloor, ground: p.knownGroundCeiling,
+              line: p.lastHorizonY, preview: p.previewHorizonY,
+              paintTop: p.paintColumnTop, paintBottom: p.paintColumnBottom)
+    }
+
+    private func paintBand(_ paint: HorizonPaintState, y: Int = 100) {
+        paint.brushRadius = 30
+        paint.addStroke(at: CGPoint(x: 0, y: y))
+        paint.addStroke(at: CGPoint(x: uw - 1, y: y))
+        paint.endSegment()
+    }
+
+    func testUndoRedoRestoresStrokesExactly() {
+        let paint = refinedState()
+        let first = print(paint)
+        refine(paint, y: 400)
+        let afterOne = print(paint)
+        refine(paint, y: 700)
+        let afterTwo = print(paint)
+        XCTAssertNotEqual(afterOne, first)
+        XCTAssertNotEqual(afterTwo, afterOne)
+        let session = paint.sessionGeneration
+
+        paint.undo(); XCTAssertEqual(print(paint), afterOne)
+        paint.undo(); XCTAssertEqual(print(paint), first)
+        XCTAssertFalse(paint.canUndo)
+        paint.redo(); XCTAssertEqual(print(paint), afterOne)
+        paint.redo(); XCTAssertEqual(print(paint), afterTwo)
+        XCTAssertFalse(paint.canRedo)
+        XCTAssertEqual(paint.sessionGeneration, session, "Undo/Redo must not bump the session")
+    }
+
+    func testNewStrokeClearsRedo() {
+        let paint = refinedState()
+        refine(paint, y: 400)
+        paint.undo()
+        XCTAssertTrue(paint.canRedo)
+        refine(paint, y: 500)
+        XCTAssertFalse(paint.canRedo)
+    }
+
+    func testUndoDisabledWhileSolving() {
+        let paint = refinedState()
+        paint.addStroke(at: CGPoint(x: 100, y: 400))
+        paint.endSegment()
+        XCTAssertTrue(paint.canUndo)
+        paint.beginExpanding()
+        XCTAssertFalse(paint.canUndo)
+        let before = print(paint)
+        paint.undo()
+        XCTAssertEqual(print(paint), before, "Undo acted while a solve was in flight")
+        paint.endExpanding()
+        XCTAssertTrue(paint.canUndo)
+    }
+
+    func testUndoStackIsCappedAt100() {
+        let paint = refinedState()
+        for _ in 0..<105 { paint.addStroke(at: CGPoint(x: 100, y: 400)); paint.endSegment() }
+        var n = 0
+        while paint.canUndo { paint.undo(); n += 1 }
+        XCTAssertEqual(n, HorizonPaintState.maxUndoDepth)
+    }
+
+    func testResetReturnsToFirstFit() {
+        // the horizon the painter opened with
+        let loaded = refinedState()
+        let opened = print(loaded)
+        refine(loaded, y: 400); refine(loaded, y: 700)
+        loaded.resetToFirstFit()
+        XCTAssertEqual(print(loaded), opened)
+        XCTAssertEqual(loaded.phase, .refinement)
+        XCTAssertFalse(loaded.canUndo); XCTAssertFalse(loaded.canRedo)
+
+        // the automatic result
+        let detected = state(width: CGFloat(uw), height: CGFloat(uh))
+        paintBand(detected)
+        detected.transitionToRefinement(horizon: [Int?](repeating: 120, count: uw))
+        let fit = print(detected)
+        refine(detected, y: 500)
+        let session = detected.sessionGeneration
+        detected.resetToFirstFit()
+        XCTAssertEqual(print(detected), fit)
+        XCTAssertEqual(detected.phase, .refinement)
+        XCTAssertNotEqual(detected.sessionGeneration, session, "a solve in flight at Reset must be dropped")
+    }
+
+    func testStartOverReturnsToBandSelection() {
+        let paint = refinedState()
+        refine(paint, y: 400)
+        paint.startOver()
+        XCTAssertEqual(paint.phase, .bandSelection)
+        XCTAssertNil(paint.lastHorizonY)
+        XCTAssertFalse(paint.hasStrokes)
+        XCTAssertFalse(paint.canUndo)
+    }
+
+    func testUndoBandGesture() {
+        let paint = state(width: CGFloat(uw), height: CGFloat(uh))
+        paintBand(paint)
+        XCTAssertTrue(paint.hasStrokes)
+        XCTAssertGreaterThan(paint.bandCoverage, 0.9)
+        paint.undo()
+        XCTAssertFalse(paint.hasStrokes)
+        XCTAssertEqual(paint.bandCoverage, 0)
+        paint.redo()
+        XCTAssertTrue(paint.hasStrokes)
+        XCTAssertGreaterThan(paint.bandCoverage, 0.9)
+    }
 }

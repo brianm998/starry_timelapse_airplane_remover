@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -84,6 +85,7 @@ import com.star.desktop.ui.components.StarArt
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.HorizonBandMethod
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.StateFlow
@@ -202,6 +204,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
         val inputs = state.localBand(columns)
         val gen = state.generation()
         refining++
+        state.beginSolve()
         errorText = null
         try {
             val result = app.horizonRepo.computeInBand(
@@ -224,6 +227,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
             errorText = localized("ui.refinement_failed_try_another_stroke")
         } finally {
             refining = max(0, refining - 1)
+            state.endSolve()
         }
     }
 
@@ -281,7 +285,11 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     val fillColor = if (state.phase == HorizonPhase.REFINEMENT) StarColors.blue.copy(alpha = 0.30f) else StarColors.yellow.copy(alpha = 0.28f)
 
     // What the buttons do, also what Return, Esc and R do from the keyboard.
-    val doReset = { frameJob.cancelChildren(); refining = 0; state.clear() }
+    val doReset = {
+        frameJob.cancelChildren(); refining = 0; state.endAllSolves()
+        if (state.phase == HorizonPhase.REFINEMENT) state.resetToFirstFit() else state.clear()
+    }
+    val doStartOver = { frameJob.cancelChildren(); refining = 0; state.endAllSolves(); state.startOver() }
     val doSave = {
         val frameIdx = current
         scope.launch {
@@ -320,6 +328,8 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
             HorizonPainterKey.SKY -> if (state.phase == HorizonPhase.REFINEMENT) state.isErasing = false
             HorizonPainterKey.GROUND -> if (state.phase == HorizonPhase.REFINEMENT) state.isErasing = true
             HorizonPainterKey.RESET -> if (state.phase == HorizonPhase.REFINEMENT || state.hasBand()) doReset()
+            HorizonPainterKey.UNDO -> state.undo()
+            HorizonPainterKey.REDO -> state.redo()
             HorizonPainterKey.CANCEL -> doCancel()
             HorizonPainterKey.SAVE ->
                 if (canSaveHorizon(state.phase, state.hasSolvedHorizon(), refining, saving)) { if (startup) doContinue() else doSave() }
@@ -389,7 +399,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                     // A stroke that agrees with the line moves nothing and starts no solve.
                                     val columns = state.contradictedColumns(erasing)
                                     state.commitRefinementGesture(erasing)
-                                    if (columns.isNotEmpty()) scope.launch(frameJob) { runRefine(current, columns, erasing, baseline) }
+                                    if (columns.isNotEmpty()) scope.launch(frameJob, start = CoroutineStart.UNDISPATCHED) { runRefine(current, columns, erasing, baseline) }
                                 }
                             }
                             HorizonPhase.COMPUTING -> state.endStroke()
@@ -454,6 +464,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                 }
             },
             onReset = doReset,
+            onStartOver = doStartOver,
             onSave = doSave,
             onContinue = doContinue,
             onCancel = doCancel,
@@ -465,7 +476,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
 private const val ANT_DASH = 6f
 
 /** What a key does in the horizon painter (macOS `brushKeyboardHandlers` and `actionKeyboardHandlers`). */
-internal enum class HorizonPainterKey { SHRINK_BRUSH, GROW_BRUSH, TOGGLE_MODE, SKY, GROUND, RESET, CANCEL, SAVE }
+internal enum class HorizonPainterKey { SHRINK_BRUSH, GROW_BRUSH, TOGGLE_MODE, SKY, GROUND, RESET, CANCEL, SAVE, UNDO, REDO }
 
 /**
  * The painter's action for [event], or null if the key is not one of its own (it then goes on to the rest of the window).
@@ -477,6 +488,10 @@ internal enum class HorizonPainterKey { SHRINK_BRUSH, GROW_BRUSH, TOGGLE_MODE, S
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun painterKeyAction(event: KeyEvent): HorizonPainterKey? {
     if (event.type != KeyEventType.KeyDown) return null
+    // Ctrl+Z / Ctrl+Shift+Z (Cmd on a macOS host) undo and redo; every other modified key is someone else's.
+    if (event.key == Key.Z && (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed) {
+        return if (event.isShiftPressed) HorizonPainterKey.REDO else HorizonPainterKey.UNDO
+    }
     if (event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return null
     val typed = event.utf16CodePoint
     return when {
@@ -642,6 +657,7 @@ private fun HorizonControlBar(
     maxDownward: MaxDownward,
     onMaxDownwardStep: (Int) -> Unit,
     onReset: () -> Unit,
+    onStartOver: () -> Unit,
     onSave: () -> Unit,
     onContinue: () -> Unit,
     onCancel: () -> Unit,
@@ -702,9 +718,21 @@ private fun HorizonControlBar(
             }
         }
 
+        HoverTip(localized("ui.undo_the_last_stroke", "Ctrl+Z")) {
+            OutlinedButton(onClick = { state.undo() }, modifier = Modifier.testTag("painter.undo"), enabled = state.canUndo) { Text(localized("ui.undo")) }
+        }
+        HoverTip(localized("ui.redo_the_stroke_just_undone", "Ctrl+Shift+Z")) {
+            OutlinedButton(onClick = { state.redo() }, modifier = Modifier.testTag("painter.redo"), enabled = state.canRedo) { Text(localized("ui.redo_stroke")) }
+        }
+
         // Nothing to start over from until something is painted (macOS disables Reset in band selection until then).
-        HoverTip(localized(if (phase == HorizonPhase.REFINEMENT) "ui.reset_and_start_over_r" else "ui.reset_and_start_over_from_band_selection_r")) {
+        HoverTip(localized(if (phase == HorizonPhase.REFINEMENT) "ui.go_back_to_the_first_detected_horizon_r" else "ui.reset_and_start_over_r")) {
             OutlinedButton(onClick = onReset, modifier = Modifier.testTag("painter.reset"), enabled = phase == HorizonPhase.REFINEMENT || v.let { state.hasBand() }) { Text(localized("ui.reset")) }
+        }
+        if (phase == HorizonPhase.REFINEMENT) {
+            HoverTip(localized("ui.discard_the_horizon_and_paint_the_area_again")) {
+                OutlinedButton(onClick = onStartOver, modifier = Modifier.testTag("painter.start_over")) { Text(localized("ui.start_over")) }
+            }
         }
 
         Spacer(Modifier.weight(1f))

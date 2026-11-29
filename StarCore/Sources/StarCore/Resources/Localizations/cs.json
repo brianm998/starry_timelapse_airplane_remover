@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Již zpracované snímky mají jiná nastavení. Chcete je zpracovat znovu s těmito novými nastaveními?",
   "ui.reprocess_current_force": "Znovu zpracovat aktuální (vynutit)",
   "ui.reset": "Obnovit",
-  "ui.reset_and_start_over_from_band_selection_r": "Obnovit a začít znovu od výběru pásu (R)",
   "ui.reset_and_start_over_r": "Obnovit a začít znovu (R)",
   "ui.resolution": "Rozlišení",
   "ui.resolution_original": "Původní",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Pokud příčinou není GPU tohoto počítače, můžete je znovu zapnout v nastavení zpracování.",
   "ui.output_jpeg_quality": "Kvalita výstupního JPEG:",
   "ui.output_quality_same_as_input": "Stejná jako u vstupu ({0} %)",
-  "setting_help.output_jpeg_quality": "Kvalita, s jakou se zapisují výstupní snímky JPEG. Začíná na kvalitě vstupních snímků, takže výstup je zhruba stejně ostrý a velký jako vstup. Nižší hodnota dá menší soubory; vyšší zachová více detailů, ale kvalita nad úrovní vstupu nevrátí to, co vstup už ztratil. Tlačítko Obnovit vrátí kvalitu vstupu. Změna znovu zapíše výstupní snímky a zachová zarovnání. Nabízí se jen tehdy, když jsou snímky ve formátu JPEG."
+  "setting_help.output_jpeg_quality": "Kvalita, s jakou se zapisují výstupní snímky JPEG. Začíná na kvalitě vstupních snímků, takže výstup je zhruba stejně ostrý a velký jako vstup. Nižší hodnota dá menší soubory; vyšší zachová více detailů, ale kvalita nad úrovní vstupu nevrátí to, co vstup už ztratil. Tlačítko Obnovit vrátí kvalitu vstupu. Změna znovu zapíše výstupní snímky a zachová zarovnání. Nabízí se jen tehdy, když jsou snímky ve formátu JPEG.",
+  "ui.undo": "Zpět",
+  "ui.redo_stroke": "Znovu",
+  "ui.undo_the_last_stroke": "Vrátit poslední tah zpět ({0})",
+  "ui.redo_the_stroke_just_undone": "Znovu provést právě vrácený tah ({0})",
+  "ui.start_over": "Začít znovu",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Zahodit horizont a oblast namalovat znovu",
+  "ui.go_back_to_the_first_detected_horizon_r": "Vrátit se k prvnímu zjištěnému horizontu (R)"
 }

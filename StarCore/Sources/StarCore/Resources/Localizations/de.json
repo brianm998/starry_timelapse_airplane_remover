@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Bereits verarbeitete Bilder haben andere Einstellungen. Sollen sie mit diesen neuen Einstellungen neu verarbeitet werden?",
   "ui.reprocess_current_force": "Aktuelles neu verarbeiten (erzwingen)",
   "ui.reset": "Zurücksetzen",
-  "ui.reset_and_start_over_from_band_selection_r": "Zurücksetzen und bei der Bandauswahl neu beginnen (R)",
   "ui.reset_and_start_over_r": "Zurücksetzen und neu beginnen (R)",
   "ui.resolution": "Auflösung",
   "ui.resolution_original": "Original",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Wenn die GPU dieses Rechners nicht die Ursache ist, können Sie sie in den Verarbeitungseinstellungen wieder einschalten.",
   "ui.output_jpeg_quality": "Qualität der JPEG-Ausgabe:",
   "ui.output_quality_same_as_input": "Wie die Eingabe ({0} %)",
-  "setting_help.output_jpeg_quality": "Die Qualität, mit der die JPEG-Bilder der Ausgabe geschrieben werden. Sie beginnt bei der Qualität der Eingabebilder, sodass die Ausgabe etwa so scharf und so groß ist wie das, was hineinkam. Niedriger ergibt kleinere Dateien; höher bewahrt mehr Details, wobei eine Qualität über der der Eingabe nicht zurückbringt, was die Eingabe schon verloren hat. Zurücksetzen stellt die Qualität der Eingabe wieder her. Eine Änderung schreibt die Ausgabebilder neu und behält die Ausrichtung. Sie wird nur angeboten, wenn die Bilder JPEGs sind."
+  "setting_help.output_jpeg_quality": "Die Qualität, mit der die JPEG-Bilder der Ausgabe geschrieben werden. Sie beginnt bei der Qualität der Eingabebilder, sodass die Ausgabe etwa so scharf und so groß ist wie das, was hineinkam. Niedriger ergibt kleinere Dateien; höher bewahrt mehr Details, wobei eine Qualität über der der Eingabe nicht zurückbringt, was die Eingabe schon verloren hat. Zurücksetzen stellt die Qualität der Eingabe wieder her. Eine Änderung schreibt die Ausgabebilder neu und behält die Ausrichtung. Sie wird nur angeboten, wenn die Bilder JPEGs sind.",
+  "ui.undo": "Rückgängig",
+  "ui.redo_stroke": "Wiederholen",
+  "ui.undo_the_last_stroke": "Letzten Strich rückgängig machen ({0})",
+  "ui.redo_the_stroke_just_undone": "Soeben rückgängig gemachten Strich wiederholen ({0})",
+  "ui.start_over": "Neu beginnen",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Horizont verwerfen und den Bereich erneut malen",
+  "ui.go_back_to_the_first_detected_horizon_r": "Zum zuerst erkannten Horizont zurückkehren (R)"
 }

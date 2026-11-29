@@ -31,7 +31,7 @@ class PainterHoverTipsTest {
         for (key in plainTips) assertTrue("HoverTip(localized(\"$key\"))" in src, "$key has no hover text in the painter")
         // the same choice of key per state as the gui
         assertTrue(
-            "HoverTip(localized(if (phase == HorizonPhase.REFINEMENT) \"ui.reset_and_start_over_r\" else \"ui.reset_and_start_over_from_band_selection_r\"))" in src,
+            "HoverTip(localized(if (phase == HorizonPhase.REFINEMENT) \"ui.go_back_to_the_first_detected_horizon_r\" else \"ui.reset_and_start_over_r\"))" in src,
             "Reset does not pick its tip by phase",
         )
         assertTrue(
@@ -44,7 +44,7 @@ class PainterHoverTipsTest {
             assertTrue(n >= 2, "$key is on $n of the toggle's 2 buttons")
         }
         Strings.setOverride("en")
-        for (key in plainTips + listOf("ui.reset_and_start_over_r", "ui.reset_and_start_over_from_band_selection_r", "ui.save_horizon_continue", "ui.save_horizon_reference")) {
+        for (key in plainTips + listOf("ui.reset_and_start_over_r", "ui.go_back_to_the_first_detected_horizon_r", "ui.start_over", "ui.discard_the_horizon_and_paint_the_area_again", "ui.undo", "ui.redo_stroke", "ui.undo_the_last_stroke", "ui.redo_the_stroke_just_undone", "ui.save_horizon_continue", "ui.save_horizon_reference")) {
             assertNotEquals(key, localized(key), "$key is missing from the catalogue")
         }
     }
