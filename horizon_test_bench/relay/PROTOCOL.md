@@ -32,8 +32,8 @@ Body (at most 512 KiB):
 
 #### `files`
 
-- `path` is `thumbnail.jpg`, or `frames/<name>`, `frames-reduced/<name>` or `masks/<name>`. `<name>` is one
-  path component of 1-200 characters: no `/`, `\` or control character, no leading `.`. Paths are unique,
+- `path` is `thumbnail.jpg`, or `frames/<name>`, `frames-reduced/<name>`, `masks/<name>` or
+  `auto-masks/<name>`. `<name>` is one path component of 1-200 characters: no `/`, `\` or control character, no leading `.`. Paths are unique,
   also when case is ignored.
 - `size` is the exact byte count (≥ 1); `sha256` is of the whole file.
 - `thumbnail.jpg` is required: a small JPEG of a frame with the mask overlaid, at most 1,000,000 bytes (and
@@ -51,11 +51,11 @@ The corpus schema 1 (`README.md` in the corpus root):
 | `scene_group` | 1-500 characters |
 | `licence` | 1-2000 characters |
 | `precision` | `exact` or `approximate` (required in an upload) |
-| `frames[]` | `name` (plain file name, unique), `index` (≥ 0), `role` `masked` or `extra`, `file` in `frames/`, `sha256` equal to that of the file |
+| `frames[]` | `name` (plain file name, unique), `index` (≥ 0), `role` `masked` or `extra`, `file` in `frames/` (an `extra` may instead be in `frames-reduced/`), `sha256` equal to that of the file |
 | `masks[]` | `file` in `masks/`, `sha256`, `applies_to` |
 | stationary | at most 48 frames; exactly one mask, `applies_to: "all"` |
 | moving | exactly one mask per `masked` frame, `applies_to` its name; at least one |
-| `auto_mask` | absent, `null`, or `{ "file": "masks/...", "sha256": "..." }` |
+| `auto_mask` | absent, `null`, or a non-empty list of `{ "file": "auto-masks/...", "sha256": "...", "applies_to": "..." }`; `applies_to` is `all` (stationary) or a masked frame's name (moving) |
 | `star_version` | string of at most 100 characters, or `null` |
 | `tags` | optional, at most 30 strings of 1-64 characters |
 | `notes` | optional, at most 4000 characters |

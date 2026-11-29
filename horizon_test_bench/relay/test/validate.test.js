@@ -88,7 +88,9 @@ test("bad metadata is refused", () => {
     (b, s) => (s.frames[0].file = "frames/absent.tiff"),
     (b, s) => (s.masks = []),
     (b, s) => (s.masks[0].applies_to = s.frames[0].name),
-    (b, s) => (s.auto_mask = { file: "frames/image_1.tiff", sha256: b.files[0].sha256 }),
+    (b, s) => (s.auto_mask = [{ file: "frames/image_1.tiff", sha256: b.files[0].sha256, applies_to: "all" }]),
+    (b, s) => (s.auto_mask = []),
+    (b, s) => (s.auto_mask = { file: "auto-masks/reference.tif", sha256: "a".repeat(64) }),
     (b) => (b.files[0].sha256 = "xyz"),
     (b) => (b.files[0].size = 0),
     (b) => (b.files[0].size = 1.5),
@@ -112,11 +114,38 @@ test("stationary and moving mask rules", () => {
 
 test("an auto mask and reduced frames are accepted", () => {
   const r = check((b, s) => {
-    b.files.push({ path: "masks/auto.tiff", size: 5, sha256: "a".repeat(64) });
+    b.files.push({ path: "auto-masks/reference.tif", size: 5, sha256: "a".repeat(64) });
     b.files.push({ path: "frames-reduced/image_1.tiff", size: 5, sha256: "b".repeat(64) });
-    s.auto_mask = { file: "masks/auto.tiff", sha256: "a".repeat(64) };
+    s.auto_mask = [{ file: "auto-masks/reference.tif", sha256: "a".repeat(64), applies_to: "all" }];
   });
   assert.equal(r.error, undefined, r.message);
+});
+
+/** Moves frame `i` of the sample to frames-reduced/, as the packager does for a reduced-only extra. */
+const reducedOnly = (i) => (b, s) => {
+  const frame = s.frames[i];
+  const file = b.files.find((f) => f.path === frame.file);
+  frame.file = file.path = `frames-reduced/${frame.name}`;
+};
+
+test("an extra frame may be sent only reduced, a masked one may not", () => {
+  const sample = makeSample();
+  const extra = sample.body.submission.frames.findIndex((f) => f.role === "extra");
+  const masked = sample.body.submission.frames.findIndex((f) => f.role === "masked");
+  assert.ok(extra >= 0 && masked >= 0);
+  const r = check(reducedOnly(extra));
+  assert.equal(r.error, undefined, r.message);
+  refused(reducedOnly(masked), 400, "invalid");
+});
+
+test("a moving auto mask applies to a masked frame", () => {
+  const add = (appliesTo) => (b, s) => {
+    b.files.push({ path: "auto-masks/a.tif", size: 5, sha256: "a".repeat(64) });
+    s.auto_mask = [{ file: "auto-masks/a.tif", sha256: "a".repeat(64), applies_to: appliesTo(s) }];
+  };
+  const moving = { kind: "moving" };
+  assert.equal(check(add((s) => s.masks[0].applies_to), moving).error, undefined);
+  refused(add(() => "all"), 400, "invalid", moving);
 });
 
 test("unsafe paths are refused", () => {

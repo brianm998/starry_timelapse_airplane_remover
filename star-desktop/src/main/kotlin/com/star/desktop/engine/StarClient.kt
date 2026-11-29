@@ -11,6 +11,8 @@ import com.star.proto.ApplyDecisionTreeResponse
 import com.star.proto.ApplyOutlierAreaToolRequest
 import com.star.proto.ApplyOutlierAreaToolResponse
 import com.star.proto.BlobStepsResponse
+import com.star.proto.CancelHorizonSubmissionRequest
+import com.star.proto.CancelHorizonSubmissionResponse
 import com.star.proto.CancelResponse
 import com.star.proto.CleanMethod
 import com.star.proto.ClearReferenceHorizonRequest
@@ -23,6 +25,8 @@ import com.star.proto.Config
 import com.star.proto.ConfigChangePreview
 import com.star.proto.DeferRefinementResponse
 import com.star.proto.DetectionType
+import com.star.proto.EstimateHorizonSubmissionRequest
+import com.star.proto.EstimateHorizonSubmissionResponse
 import com.star.proto.ExportVideoRequest
 import com.star.proto.FindFrameOutliersRequest
 import com.star.proto.FrameInfo
@@ -49,6 +53,9 @@ import com.star.proto.HelloRequest
 import com.star.proto.HelloResponse
 import com.star.proto.HorizonReferenceUpdatedRequest
 import com.star.proto.HorizonReferenceUpdatedResponse
+import com.star.proto.HorizonSubmissionOptions
+import com.star.proto.HorizonSubmissionProgressEvent
+import com.star.proto.HorizonSubmissionProgressRequest
 import com.star.proto.HoughLineFinderArgs
 import com.star.proto.ImageRef
 import com.star.proto.KeypointDivisorAdvice
@@ -101,6 +108,8 @@ import com.star.proto.SetReferenceHorizonResponse
 import com.star.proto.SetTunedHorizonParametersRequest
 import com.star.proto.ShutdownRequest
 import com.star.proto.ShutdownResponse
+import com.star.proto.StartHorizonSubmissionRequest
+import com.star.proto.StartHorizonSubmissionResponse
 import com.star.proto.StartProcessingRequest
 import com.star.proto.StartProcessingResponse
 import com.star.proto.TunedHorizonParametersResponse
@@ -611,6 +620,38 @@ class StarClient(private val conn: StdioConnection) {
             GetBestHorizonRequest.newBuilder().setSessionId(sessionId).setFrameIndex(frameIndex)
                 .setSpaceWidth(spaceWidth).setSpaceHeight(spaceHeight).build(),
             GetBestHorizonResponse.parser(),
+        )
+
+    // ---- Horizon submissions ----
+
+    suspend fun estimateHorizonSubmission(sessionId: String, options: HorizonSubmissionOptions): EstimateHorizonSubmissionResponse =
+        call(
+            "Horizon.EstimateSubmission",
+            EstimateHorizonSubmissionRequest.newBuilder().setSessionId(sessionId).setOptions(options).build(),
+            EstimateHorizonSubmissionResponse.parser(),
+        )
+
+    /** Packages the submission and queues its upload; cancelling the call stops the packaging. */
+    suspend fun startHorizonSubmission(sessionId: String, options: HorizonSubmissionOptions): StartHorizonSubmissionResponse =
+        call(
+            "Horizon.StartSubmission",
+            StartHorizonSubmissionRequest.newBuilder().setSessionId(sessionId).setOptions(options).build(),
+            StartHorizonSubmissionResponse.parser(),
+        )
+
+    /** One upload's progress, or every upload's for an empty id; also resumes unfinished uploads. */
+    fun horizonSubmissionProgress(uploadId: String = ""): Flow<HorizonSubmissionProgressEvent> =
+        serverStream(
+            "Horizon.SubmissionProgress",
+            HorizonSubmissionProgressRequest.newBuilder().setUploadId(uploadId).build(),
+            HorizonSubmissionProgressEvent.parser(),
+        )
+
+    suspend fun cancelHorizonSubmission(uploadId: String): CancelHorizonSubmissionResponse =
+        call(
+            "Horizon.CancelSubmission",
+            CancelHorizonSubmissionRequest.newBuilder().setUploadId(uploadId).build(),
+            CancelHorizonSubmissionResponse.parser(),
         )
 
     // ---- helpers ----

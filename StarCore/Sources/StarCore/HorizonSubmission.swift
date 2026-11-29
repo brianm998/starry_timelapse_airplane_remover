@@ -36,8 +36,11 @@ public enum HorizonSubmissionPrecision: String, Sendable, CaseIterable {
 
 public struct HorizonSubmissionOptions: Sendable {
     public static let extraFrameChoices = [0, 8, 24, 48]
+    /// The most frames, painted and extra together, in a stationary submission.
+    public static let maxStationaryFrames = 48
 
-    /// Unpainted frames to add from a stationary sequence, one of `extraFrameChoices`.
+    /// Unpainted frames to add from a stationary sequence, one of `extraFrameChoices`; fewer
+    /// are added when the painted frames leave less room under `maxStationaryFrames`.
     /// A moving sequence sends only its painted frames.
     public var extraFrames: Int
     /// Send the extras at full resolution as well as reduced.
@@ -293,9 +296,13 @@ public struct HorizonSubmissionBuilder: Sendable {
               moving || references.contains(HorizonAutomaticMask.staticName)
         else { throw HorizonSubmissionError.nothingPainted }
 
-        let masked = painted.keys.sorted()
+        let limit = HorizonSubmissionOptions.maxStationaryFrames
+        // a stationary sequence has one mask, so painted frames past the limit add nothing
+        let masked = moving ? painted.keys.sorted()
+          : Self.evenlySpaced(limit, of: painted.keys.sorted())
         let unpainted = names.indices.filter { painted[$0] == nil }
-        let extras = moving ? [] : Self.evenlySpaced(options.extraFrames, of: unpainted)
+        let extras = moving ? [] : Self.evenlySpaced(
+          min(options.extraFrames, limit - masked.count), of: unpainted)
 
         let first = masked[0]
         let firstImage = try await decode(index: first, path: paths[first], name: names[first])
