@@ -12,4 +12,8 @@ Task #1453.
 - The prove step also fails on a failed test of those classes. The test steps pipe to `tee` with no `shell: bash`, so
   GitHub runs them as `bash -e` without pipefail and a failing `swift test` does not red them, whatever the comment
   there says. Making them do so affects every test in the job and the macOS one, so it is filed separately.
+- VideoConvertTests and VideoFrameSourceTests run again in a filtered step of their own, whose output is redirected so
+  that its exit status counts. The full Linux StarCore run's process crashes before it reaches them (#1458), which left
+  the prove step with nothing to read. Rejected: dropping the two classes from the prove step (they would be unchecked),
+  and fixing the crash here (its own task). Once #1458 is fixed they run twice; the step can then be folded back.
 - The macOS and desktop jobs are unchanged.

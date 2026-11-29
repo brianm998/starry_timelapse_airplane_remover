@@ -286,6 +286,14 @@ jobs:
       - name: Daemon tests
         run: swift test --package-path daemon 2>&1 | tee daemon-test.log
 
+      # The StarCore video tests also get a run of their own: on Linux the full StarCore run's process crashes before it
+      # reaches them (#1458). Redirected, not piped into `tee`, so that a failure or a crash here fails the step.
+      - name: StarCore video tests
+        run: |
+          swift test --package-path StarCore --filter 'VideoConvertTests|VideoFrameSourceTests' > starcore-video-test.log 2>&1 ||
+            { cat starcore-video-test.log; exit 1; }
+          cat starcore-video-test.log
+
       - name: Prove tests ran (not a vacuous green)
         run: |
           for log in starcore-test.log daemon-test.log; do
@@ -300,8 +308,8 @@ jobs:
             daemon-test.log:ExportSequenceTests \
             daemon-test.log:ExportVideoAudioTests \
             daemon-test.log:BackgroundExtractionSessionTests \
-            starcore-test.log:VideoConvertTests \
-            starcore-test.log:VideoFrameSourceTests; do
+            starcore-video-test.log:VideoConvertTests \
+            starcore-video-test.log:VideoFrameSourceTests; do
             log=${pair%:*}
             class=${pair#*:}
             grep -Eq "Test Case '[^']*$class[. ][^']*' passed" "$log" ||
