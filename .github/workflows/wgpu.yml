@@ -23,12 +23,14 @@ on:
       - 'StarCpp/**'
       - 'wgpu/**'
       - '.github/workflows/wgpu.yml'
+      - '.github/scripts/apt-install.sh'
   pull_request:
     branches: [main, develop]
     paths:
       - 'StarCpp/**'
       - 'wgpu/**'
       - '.github/workflows/wgpu.yml'
+      - '.github/scripts/apt-install.sh'
   workflow_dispatch:
 
 concurrency:
@@ -99,8 +101,7 @@ jobs:
 
       - name: Install apt prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          .github/scripts/apt-install.sh --no-install-recommends \
             cmake make git pkg-config perl \
             libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
             libcurl4-openssl-dev \
