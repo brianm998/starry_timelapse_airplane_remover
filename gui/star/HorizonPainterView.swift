@@ -249,7 +249,11 @@ struct HorizonPainterView: View {
                     // Task, a second gesture's addStroke (which also runs on the main
                     // actor) could reset gestureColumnBottom/Top before the Task even
                     // starts, causing commitRefinementGesture to read the wrong data.
+                    // The columns the stroke contradicts are read first, for the same reason.
+                    let columns = paintState.contradictedColumns(erasing: wasErasing)
                     paintState.commitRefinementGesture(isErasing: wasErasing)
+                    // A stroke that agrees with the line moves nothing and starts no solve.
+                    guard !columns.isEmpty else { break }
                     // Do not cancel a prior refinement task — it targets different
                     // columns and its result should still be applied.  Both tasks
                     // run concurrently; each merges only its own affected columns
@@ -257,6 +261,7 @@ struct HorizonPainterView: View {
                     Task {
                         await triggerObjectSelection(paintState: ps,
                                                      frameView: frameView,
+                                                     columns: columns,
                                                      isErasingGesture: wasErasing)
                     }
                 }
@@ -394,6 +399,7 @@ private func triggerBandComputation(
 private func triggerObjectSelection(
     paintState: HorizonPaintState,
     frameView: FrameViewModel,
+    columns: [Int],
     isErasingGesture: Bool = false
 ) async {
     let vw = Int(paintState.viewWidth)
@@ -415,84 +421,21 @@ private func triggerObjectSelection(
 
     paintState.beginExpanding()
 
-    // Determine the column range to re-solve: gesture footprint + 20 px margin
-    // on each side.  Columns outside this window keep their value from
-    // lastHorizonY unchanged, so a brush stroke never corrupts the horizon
-    // more than 20 pixels beyond where it actually touched.
-    let margin = 20
-    let affectedMin: Int
-    let affectedMax: Int
-    if let bounds = paintState.lastGestureBounds {
-        affectedMin = max(0,      Int(bounds.minX) - margin)
-        affectedMax = min(vw - 1, Int(bounds.maxX) + margin)
-    } else {
-        affectedMin = 0
-        affectedMax = vw - 1
-    }
-
-    // Build band/lock arrays with nil outside the affected range.
-    // The C++ Random Walker solver only processes columns with non-nil band values,
-    // so the diffusion stays local to the brush region.
+    // Solver inputs for the contradicted columns only (nil elsewhere, so the C++ solver
+    // processes nothing else).  No margin and no taper: a column the stroke did not contradict
+    // is never re-decided.
     var localBandTop    = [Int?](repeating: nil, count: vw)
     var localBandBot    = [Int?](repeating: nil, count: vw)
     var localSkyFloor   = [Int?](repeating: nil, count: vw)
     var localGndCeiling = [Int?](repeating: nil, count: vw)
-    for col in affectedMin...affectedMax {
+    for col in columns {
         localBandTop[col]    = bandTop[col]
         localBandBot[col]    = bandBot[col]
         localSkyFloor[col]   = skyFloor[col]
         localGndCeiling[col] = gndCeiling[col]
-    }
-
-    // Smooth the locked-region boundary at the brush X-edges.
-    //
-    // For a circular brush, the per-column locked-sky floor is `cy` at the
-    // leftmost touched column (only one pixel of the circle), so the value
-    // jumps discontinuously between the column just outside the footprint
-    // (skyFloor = bandTop, often dozens of rows higher) and the leftmost
-    // brush column.  The Random Walker's Gauss-Seidel diffusion produces
-    // a noisy probability profile in those step columns, and the
-    // scan-up-from-ground in RandomWalkerHorizon.cpp catches a stray
-    // prob >= 0.5 crossing *below* the real horizon — visible as a small
-    // downward dip right at each X-edge of the brush.
-    //
-    // Taper the locked-region boundary into half the margin so the solver
-    // sees a smooth ramp instead of a step.  Only the side that the
-    // gesture actually moved (sky floor for paint, ground ceiling for
-    // erase) needs to be tapered.  The taper never relaxes a constraint:
-    // on the sky side it pushes the floor down; on the ground side it
-    // pushes the ceiling up.
-    let taperWidth = max(1, margin / 2)
-    if let bounds = paintState.lastGestureBounds {
-        let brushLeft  = max(affectedMin, Int(bounds.minX))
-        let brushRight = min(affectedMax, Int(bounds.maxX))
-        if brushLeft <= brushRight {
-            if isErasingGesture {
-                taperLockedBoundary(&localGndCeiling,
-                                    brushLeft:  brushLeft,
-                                    brushRight: brushRight,
-                                    outerLeft:  affectedMin,
-                                    outerRight: affectedMax,
-                                    taperWidth: taperWidth,
-                                    pushDirection: .up)
-            } else {
-                taperLockedBoundary(&localSkyFloor,
-                                    brushLeft:  brushLeft,
-                                    brushRight: brushRight,
-                                    outerLeft:  affectedMin,
-                                    outerRight: affectedMax,
-                                    taperWidth: taperWidth,
-                                    pushDirection: .down)
-            }
-        }
-    }
-
-    // Keep the band consistent with the seeds it has to contain.  `commitRefinementGesture`
-    // widens the stored band under the brush itself, but the taper above pushes the locked
-    // boundary out into the margin columns as well, and the solver treats a column whose
-    // sky floor sits below its band bottom (or ground ceiling above its band top) as having
-    // no gap left to solve.
-    for col in affectedMin...affectedMax {
+        // Keep the band consistent with the seeds it has to contain: the solver treats a column
+        // whose sky floor sits below its band bottom (or ground ceiling above its band top) as
+        // having no gap left to solve.
         if let floor = localSkyFloor[col], let bottom = localBandBot[col], floor >= bottom {
             localBandBot[col] = min(vh - 1, floor + 1)
         }
@@ -528,98 +471,9 @@ private func triggerObjectSelection(
         return
     }
 
-    // Merge: replace the affected column range with fresh RW values;
-    // columns outside the range keep their value from lastHorizonY.
-    // This prevents a local brush stroke from corrupting the horizon in
-    // distant areas that were already detected correctly.
-    var merged: [Int?] = paintState.lastHorizonY ?? [Int?](repeating: nil, count: vw)
-    for col in affectedMin...affectedMax {
-        if let y = local[col] { merged[col] = y }
-    }
-
-    // Clamp every column so explicit paint/erase gestures are never
-    // overridden by the computation.
-    // • Paint (sky): knownSkyFloor[col] is the lowest sky row the user has
-    //   explicitly brushed — the horizon must be at or below that row.
-    // • Erase (ground): knownGroundCeiling[col] is the highest ground row —
-    //   the horizon must be above that row.
-    //
-    // The two constraints cannot both be satisfied if they ever cross, so apply the gesture
-    // that just happened *last* and let it win.  They should not cross —
-    // `commitRefinementGesture` retracts the opposing boundary and widens the band to make
-    // room — but the user's most recent stroke is the one instruction that must never be
-    // silently discarded, and ordering it last costs nothing when they agree.
-    for col in 0..<vw {
-        guard let y = merged[col] else { continue }
-        var clampedY = y
-        if isErasingGesture {
-            if let sf = skyFloor[col]   { clampedY = max(clampedY, sf) }
-            if let gc = gndCeiling[col] { clampedY = min(clampedY, gc - 1) }
-        } else {
-            if let gc = gndCeiling[col] { clampedY = min(clampedY, gc - 1) }
-            if let sf = skyFloor[col]   { clampedY = max(clampedY, sf) }
-        }
-        merged[col] = max(0, min(vh - 1, clampedY))
-    }
-
-    paintState.applyExpandedHorizonMask(merged)
+    // Merge and clamp only the contradicted columns; every other column keeps its value.
+    paintState.applyRefinedHorizon(local, columns: columns, erasing: isErasingGesture)
     paintState.endExpanding()
-}
-
-// MARK: - Locked-region taper helper
-
-/// Direction the taper pushes a locked-region boundary toward the brush
-/// edge value.  Sky uses `.down` (floor moves to a larger Y); ground uses
-/// `.up` (ceiling moves to a smaller Y).
-private enum BoundaryPushDirection { case up, down }
-
-/// Linearly interpolate a locked-region boundary from `outer` toward the
-/// brush edge value across `taperWidth` columns on each side of the brush
-/// footprint.  Never relaxes the existing constraint: when pushing
-/// `.down`, the new value is `max(prior, tapered)`; when pushing `.up`,
-/// it is `min(prior, tapered)`.
-///
-/// Required to fix a small downward dip in the detected horizon at the
-/// left/right edges of a refinement brush stroke — see the comment at the
-/// call site in `triggerObjectSelection`.
-private func taperLockedBoundary(_ array: inout [Int?],
-                                 brushLeft:  Int,
-                                 brushRight: Int,
-                                 outerLeft:  Int,
-                                 outerRight: Int,
-                                 taperWidth: Int,
-                                 pushDirection: BoundaryPushDirection) {
-    func combine(_ prior: Int, _ tapered: Int) -> Int {
-        switch pushDirection {
-        case .down: return max(prior, tapered)
-        case .up:   return min(prior, tapered)
-        }
-    }
-
-    if let edge = array[brushLeft] {
-        let extendStart = max(outerLeft, brushLeft - taperWidth)
-        let span = brushLeft - extendStart
-        if span > 0 {
-            for col in extendStart..<brushLeft {
-                guard let prior = array[col] else { continue }
-                let t = Double(col - extendStart) / Double(span)
-                let tapered = Int((1.0 - t) * Double(prior) + t * Double(edge))
-                array[col] = combine(prior, tapered)
-            }
-        }
-    }
-    if let edge = array[brushRight] {
-        let extendEnd = min(outerRight, brushRight + taperWidth)
-        let span = extendEnd - brushRight
-        if span > 0 {
-            for col in (brushRight + 1)...extendEnd {
-                guard let prior = array[col] else { continue }
-                let t = Double(extendEnd - col) / Double(span)
-                let tapered = Int((1.0 - t) * Double(prior) + t * Double(edge))
-                array[col] = combine(prior, tapered)
-            }
-        }
-    }
 }
 
 // MARK: - Toolbar (lives outside ZoomableView, always screen-sized)
