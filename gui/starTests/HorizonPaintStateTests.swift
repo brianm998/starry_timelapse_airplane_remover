@@ -566,6 +566,73 @@ final class HorizonPaintStateTests: XCTestCase {
                        "a gesture at x 150 must not move column 10")
     }
 
+    // MARK: - strokes change only the columns they contradict
+
+    private func refining(line: Int = 500) -> HorizonPaintState {
+        let paint = state(width: 300, height: 1000)
+        paint.loadExistingHorizon([Int?](repeating: line, count: 300), margin: 100)
+        paint.brushRadius = 20
+        return paint
+    }
+
+    func testSkyStrokeAboveTheLineChangesNothing() {
+        let paint = refining()
+        for x in stride(from: 100, through: 200, by: 25) { paint.addStroke(at: CGPoint(x: x, y: 300)) }
+        paint.endSegment()
+        XCTAssertEqual(paint.contradictedColumns(erasing: false), [],
+                       "a stroke wholly in the sky contradicts nothing, so no solve starts")
+        paint.commitRefinementGesture(isErasing: false)
+        XCTAssertEqual(paint.lastHorizonY ?? [], [Int?](repeating: 500, count: 300))
+    }
+
+    func testGroundStrokeBelowTheLineChangesNothing() {
+        let paint = refining()
+        paint.isErasing = true
+        for x in stride(from: 100, through: 200, by: 25) { paint.addStroke(at: CGPoint(x: x, y: 700)) }
+        paint.endSegment()
+        XCTAssertEqual(paint.contradictedColumns(erasing: true), [])
+        paint.commitRefinementGesture(isErasing: true)
+        XCTAssertEqual(paint.lastHorizonY ?? [], [Int?](repeating: 500, count: 300))
+    }
+
+    func testSkyStrokeChangesOnlyContradictedColumns() {
+        let paint = refining()
+        paint.brushRadius = 30
+        // A disc centred 20 px above the line: only |dx| <= 22 reaches the line.
+        paint.addStroke(at: CGPoint(x: 120, y: 480))
+        paint.endSegment()
+        let columns = paint.contradictedColumns(erasing: false)
+        XCTAssertEqual(columns, Array(98...142))
+        paint.commitRefinementGesture(isErasing: false)
+        // A solver that answers 505 everywhere, outside the columns it was asked about too.
+        paint.applyRefinedHorizon([Int?](repeating: 505, count: 300), columns: columns, erasing: false)
+        let line = paint.lastHorizonY ?? []
+        for col in 0..<300 {
+            if columns.contains(col) {
+                XCTAssertGreaterThanOrEqual(line[col] ?? -1, paint.knownSkyFloor[col] ?? 0, "column \(col)")
+            } else {
+                XCTAssertEqual(line[col], 500, "column \(col) is outside the contradicted columns")
+            }
+        }
+    }
+
+    func testSolverValuesOutsideContradictedColumnsAreIgnored() {
+        let paint = refining()
+        paint.addStroke(at: CGPoint(x: 100, y: 560))
+        paint.endSegment()
+        let columns = paint.contradictedColumns(erasing: false)
+        paint.commitRefinementGesture(isErasing: false)
+        paint.applyRefinedHorizon([Int?](repeating: 50, count: 300), columns: columns, erasing: false)
+        let line = paint.lastHorizonY ?? []
+        for col in 0..<300 where !columns.contains(col) {
+            XCTAssertEqual(line[col], 500, "column \(col)")
+        }
+        for col in columns {
+            XCTAssertGreaterThanOrEqual(line[col] ?? -1, paint.knownSkyFloor[col] ?? 0,
+                                        "column \(col) lost the stroke's constraint")
+        }
+    }
+
     // MARK: - the expansion counter
 
     /// A counter rather than a flag, so that a second gesture arriving mid-expansion keeps the

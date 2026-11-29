@@ -605,6 +605,51 @@ final class HorizonPaintState {
         }
     }
 
+    /// The columns of the just-finished refinement stroke that contradict the solved line
+    /// (`lastHorizonY`), ascending.  A sky stroke contradicts a column when its bottom there reaches
+    /// the line or below (`bottom >= line`); a ground stroke when its top reaches the line or above
+    /// (`top <= line`).  A column with no solved line yet counts as contradicted.  Every other column
+    /// of the footprint agrees with the line and must not move.
+    ///
+    /// Read it before the next gesture begins: it uses the gesture's per-column extent.
+    func contradictedColumns(erasing: Bool) -> [Int] {
+        let vw = Int(viewWidth)
+        var out: [Int] = []
+        for col in 0..<vw where gestureColumnBottom[col] != Int.min {
+            guard let line = lastHorizonY?[col] else { out.append(col); continue }
+            let contradicted = erasing ? gestureColumnTop[col] <= line
+                                       : gestureColumnBottom[col] >= line
+            if contradicted { out.append(col) }
+        }
+        return out
+    }
+
+    /// Merge a solver result into the line for just the `columns` the stroke contradicted, then clamp
+    /// those columns so the explicit stroke is never overridden.  Every other column keeps its exact
+    /// previous value, whatever the solver returned for it.
+    ///
+    /// The sky floor and ground ceiling cannot both hold if they ever cross, so the clamp for the
+    /// stroke that just happened (`erasing`: ground, else sky) is applied last and wins.
+    func applyRefinedHorizon(_ solved: [Int?], columns: [Int], erasing: Bool) {
+        let vw = Int(viewWidth)
+        let vh = Int(viewHeight)
+        var merged: [Int?] = lastHorizonY ?? [Int?](repeating: nil, count: vw)
+        for col in columns where col >= 0 && col < vw {
+            if col < solved.count, let y = solved[col] { merged[col] = y }
+            guard let y = merged[col] else { continue }
+            var clampedY = y
+            if erasing {
+                if let sf = knownSkyFloor[col]        { clampedY = max(clampedY, sf) }
+                if let gc = knownGroundCeiling[col]   { clampedY = min(clampedY, gc - 1) }
+            } else {
+                if let gc = knownGroundCeiling[col]   { clampedY = min(clampedY, gc - 1) }
+                if let sf = knownSkyFloor[col]        { clampedY = max(clampedY, sf) }
+            }
+            merged[col] = max(0, min(vh - 1, clampedY))
+        }
+        applyExpandedHorizonMask(merged)
+    }
+
     /// Skip band-selection and computation entirely by loading a pre-existing
     /// per-column horizon (e.g. from a saved reference mask on disk).
     ///

@@ -197,11 +197,9 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
         }
     }
 
-    // Refinement (macOS triggerObjectSelection): re-solve the random-walker over the brushed columns.
-    suspend fun runRefine(frameIdx: Int, brush: IntRange, erasing: Boolean, baseline: IntArray?) {
-        val margin = HorizonPaintState.REFINE_MARGIN
-        val expanded = max(0, brush.first - margin)..min(imgW - 1, brush.last + margin)
-        val inputs = state.localBand(expanded, brush, erasing, taperWidth = max(1, margin / 2))
+    // Refinement (macOS triggerObjectSelection): re-solve the random-walker over the columns the stroke contradicts.
+    suspend fun runRefine(frameIdx: Int, columns: List<Int>, erasing: Boolean, baseline: IntArray?) {
+        val inputs = state.localBand(columns)
         val gen = state.generation()
         refining++
         errorText = null
@@ -213,7 +211,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
             // Discard if the frame advanced or the paint was reset while the walker ran (shared state).
             if (vm.currentIndex.value != frameIdx || state.generation() != gen) return
             if (result != null) {
-                state.applyRefinedHorizon(result, expanded, baseline, erasing)
+                state.applyRefinedHorizon(result, columns, baseline, erasing)
             } else {
                 // Show the horizon the solver last gave, not the stroke's optimistic nudge that it did not confirm.
                 state.restoreSolvedHorizon()
@@ -388,8 +386,10 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                 val baseline = state.preStrokeBaseline()
                                 state.endStroke()
                                 if (range != null) {
+                                    // A stroke that agrees with the line moves nothing and starts no solve.
+                                    val columns = state.contradictedColumns(erasing)
                                     state.commitRefinementGesture(erasing)
-                                    scope.launch(frameJob) { runRefine(current, range, erasing, baseline) }
+                                    if (columns.isNotEmpty()) scope.launch(frameJob) { runRefine(current, columns, erasing, baseline) }
                                 }
                             }
                             HorizonPhase.COMPUTING -> state.endStroke()
