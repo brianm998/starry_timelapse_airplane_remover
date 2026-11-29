@@ -1,0 +1,145 @@
+# Horizon submission upload protocol, version 1
+
+How a client sends one horizon submission to the relay Worker. The relay stores it as a draft release
+`incoming-<id>` of `star-horizon-test-data` and, once complete, opens a review issue there.
+
+Flow: **create** → **upload parts** (in any order; resumable) → **complete**. All responses are JSON.
+There is no authentication: the id returned by create (64 random bits) is what lets a client work on its
+submission, so a client keeps it private.
+
+## Routes
+
+### `POST /v1/submissions` (create)
+
+Body (at most 512 KiB):
+
+```json
+{
+  "protocol": 1,
+  "submission": { "schema": 1, "...": "the corpus submission.json" },
+  "files": [ { "path": "frames/image_0001.tiff", "size": 123, "sha256": "<64 lowercase hex>" } ]
+}
+```
+
+`201`:
+
+```json
+{ "id": "0123456789abcdef", "part_size": 94371840,
+  "files": [ { "index": 0, "path": "frames/image_0001.tiff", "size": 123, "parts": 1 } ] }
+```
+
+`index` is the file's position in the request's `files`; part URLs use it.
+
+#### `files`
+
+- `path` is `thumbnail.jpg`, or `frames/<name>`, `frames-reduced/<name>` or `masks/<name>`. `<name>` is one
+  path component of 1-200 characters: no `/`, `\` or control character, no leading `.`. Paths are unique,
+  also when case is ignored.
+- `size` is the exact byte count (≥ 1); `sha256` is of the whole file.
+- `thumbnail.jpg` is required: a small JPEG of a frame with the mask overlaid, at most 1,000,000 bytes (and
+  at most one part). It is shown in the review issue.
+- Every other file must be referenced by `submission`, except those in `frames-reduced/`.
+
+#### `submission`
+
+The corpus schema 1 (`README.md` in the corpus root):
+
+| key | rule |
+|---|---|
+| `schema` | `1` |
+| `sequence` | `name` (1-500 characters), `kind` `stationary` or `moving`, `frame_count`, `width`, `height` (integers ≥ 1), `bit_depth` 8 or 16, `format` `jpg`, `jpeg`, `tif`, `tiff` or `png` |
+| `scene_group` | 1-500 characters |
+| `licence` | 1-2000 characters |
+| `precision` | `exact` or `approximate` (required in an upload) |
+| `frames[]` | `name` (plain file name, unique), `index` (≥ 0), `role` `masked` or `extra`, `file` in `frames/`, `sha256` equal to that of the file |
+| `masks[]` | `file` in `masks/`, `sha256`, `applies_to` |
+| stationary | at most 48 frames; exactly one mask, `applies_to: "all"` |
+| moving | exactly one mask per `masked` frame, `applies_to` its name; at least one |
+| `auto_mask` | absent, `null`, or `{ "file": "masks/...", "sha256": "..." }` |
+| `star_version` | string of at most 100 characters, or `null` |
+| `tags` | optional, at most 30 strings of 1-64 characters |
+| `notes` | optional, at most 4000 characters |
+| `created` | optional ISO 8601 string; the relay sets it if absent |
+
+Other keys are kept as sent. The relay **sets** `id` and `source: "user-upload"`, whatever was sent.
+
+### `PUT /v1/submissions/<id>/files/<index>/parts/<n>` (upload)
+
+The raw bytes `n * part_size` up to `min((n + 1) * part_size, size)` of the file, with `n` from 0.
+`Content-Length` is required and must be exactly that length.
+
+`200` `{ "file": 0, "part": 0 }`, with `"already": true` when the relay already had the part (the body is
+ignored). Send one part at a time: two uploads of the same part at once can break each other.
+
+Retry after a network error, `409 retry` or `502`; the relay removes what a broken attempt left behind.
+
+### `GET /v1/submissions/<id>/parts` (resume)
+
+```json
+{ "id": "...", "state": "open", "part_size": 94371840,
+  "files": [ { "index": 0, "path": "frames/image_0001.tiff", "size": 123, "parts": 1, "received": [0] } ] }
+```
+
+`state` is `creating`, `open`, `completing` or `complete`. Upload the part numbers missing from `received`.
+
+### `POST /v1/submissions/<id>/complete`
+
+No body. `200` `{ "id": "...", "issue": 12, "url": "https://github.com/.../issues/12" }`. Repeating it
+returns the same issue with `"already": true` and opens no second one. `409 incomplete` lists what is
+missing as `"missing": [ { "file": 0, "path": "...", "part": 1 } ]`. After a `502` or a lost connection,
+call it again (after `409 completing`, wait up to 5 minutes).
+
+### `DELETE /v1/submissions/<id>` (cancel)
+
+Deletes the draft release and frees the sender's concurrent slot. `200` `{ "id": "...", "state": "aborted" }`,
+also when already cancelled. Refused (`409 complete`) once complete. After a `502`, call it again.
+
+## Errors
+
+`{ "error": "<code>", "message"?: "...", ... }`
+
+| status | code | meaning |
+|---|---|---|
+| 400 | `unknown_schema` | `protocol` or `submission.schema` is not 1 |
+| 400 | `invalid` | bad metadata or file list; `message` says what |
+| 400 | `bad_json`, `bad_id` | unreadable body; the id is not 16 hex digits |
+| 400 | `length_required`, `wrong_length` | no `Content-Length`; part shorter than `expected` |
+| 404 | `not_found`, `no_such_part` | no such route or submission (also one the cron deleted); no such file or part |
+| 409 | `not_open` | the submission does not take parts or `complete` now (still creating, being cancelled, or complete) |
+| 409 | `incomplete`, `completing`, `complete`, `retry` | see the routes |
+| 409 | `id_taken` | id collision on create; create again |
+| 410 | `expired` | not completed within 24 h; start again |
+| 410 | `aborted` | cancelled |
+| 413 | `body_too_large`, `file_too_large`, `submission_too_large`, `too_many_parts`, `part_too_large` | over a limit |
+| 429 | `daily_limit`, `concurrent_limit` | per-IP limits |
+| 502 | `github` | GitHub failed; `status` is its HTTP status, 0 if it did not answer |
+| 500 | `internal` | a fault in the relay |
+
+## Limits
+
+| limit | value | Worker variable |
+|---|---|---|
+| part size | 90 MiB (94,371,840 bytes); use the `part_size` returned | `MAX_PART_BYTES` |
+| one file | 2,000,000,000 bytes | `MAX_FILE_BYTES` |
+| one submission | 20,000,000,000 bytes | `MAX_SUBMISSION_BYTES` |
+| parts per submission | 998 (a release holds 1000 assets) | `MAX_PARTS` |
+| submissions per IP in any 24 h, cancelled ones included | 3 | `SUBMISSIONS_PER_IP_PER_DAY` |
+| unfinished submissions per IP | 1 | `OPEN_PER_IP` |
+| time from create to complete | 24 h | `ABANDON_AFTER_HOURS` |
+| create body | 512 KiB | `MAX_BODY_BYTES` |
+| thumbnail | 1,000,000 bytes | `MAX_THUMBNAIL_BYTES` |
+
+An IPv6 address counts as its /64. Only a salted hash of the address is stored. A create that fails
+because of GitHub is not counted. An hourly cron deletes submissions older than 24 h that were never
+completed.
+
+## What the release holds (for the drain)
+
+- `submission.json`: as sent, with `id`, `source`, `created` and `auto_mask` set by the relay.
+- `files.json`: `{ protocol, id, part_size, files: [ { index, path, size, sha256, parts, assets } ] }`.
+  A file is its `assets` concatenated in order.
+- `f<index>.p<part>` assets (3 and 4 digits), and `thumbnail.jpg`.
+
+**The relay checks lengths, not contents.** Hashing would exceed the free plan's CPU time, so whoever
+downloads a submission must verify every file's sha256 against `files.json`, and must treat names and
+metadata as untrusted input. Extra assets not listed in `files.json` are to be ignored.

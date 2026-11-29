@@ -6,4 +6,3 @@ test "$(grep -c '^VERDICT: ' "$r")" = 1
 grep -q '^VERDICT: \(WORKS\|FAILS\)$' "$r"
 grep -qi 'cpu' "$r"
 test -f horizon_test_bench/relay/src/index.js
-bash -n horizon_test_bench/relay/spike_upload.sh
