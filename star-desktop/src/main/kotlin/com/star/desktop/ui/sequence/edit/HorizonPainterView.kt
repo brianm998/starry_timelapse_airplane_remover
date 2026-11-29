@@ -362,6 +362,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                             errorText = null // resuming painting clears any stale detection error
                             state.beginStroke()
                             val img = transform.canvasToImage(down.position, canvasSize)
+                            state.zoomScale = transform.scale(canvasSize).toDouble()
                             state.paint(img.x.roundToInt(), img.y.roundToInt())
                         }
                         down.consume()
@@ -372,7 +373,8 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                 hover = change.position
                                 if (change.pressed && state.phase != HorizonPhase.COMPUTING) {
                                     val img = transform.canvasToImage(change.position, canvasSize)
-                                    state.paint(img.x.roundToInt(), img.y.roundToInt())
+                                    state.zoomScale = transform.scale(canvasSize).toDouble()
+                            state.paint(img.x.roundToInt(), img.y.roundToInt())
                                     change.consume()
                                 }
                             }
@@ -428,12 +430,12 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                     drawPath(path, Color.White, style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ANT_DASH, ANT_DASH), phase)))
                     drawPath(path, Color.Black, style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ANT_DASH, ANT_DASH), phase + ANT_DASH)))
                 }
-                hover?.let { drawBrushCursor(it, state.brushRadius * s, cursorColor(state, refining > 0)) }
+                hover?.let { drawBrushCursor(it, state.activeBrushScreenRadius.toFloat(), cursorColor(state, refining > 0)) }
             }
 
             // What the pointer would do, beside the brush ring (macOS draws it to the ring's upper right).
             hover?.let { at ->
-                val ringR = state.brushRadius * transform.scale(canvasSize)
+                val ringR = state.activeBrushScreenRadius.toFloat()
                 Text(
                     cursorLabel(state, refining > 0),
                     color = cursorColor(state, refining > 0),
@@ -775,15 +777,15 @@ private fun BrushSizeControl(state: HorizonPaintState) {
         HoverTip(localized("ui.shrink_brush")) {
             OutlinedButton(
                 onClick = { state.shrinkBrush() },
-                enabled = state.brushRadius > state.minBrush,
+                enabled = state.activeBrushScreenRadius > state.minBrush,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) { Text("−") }
         }
-        Text("${state.brushRadius}px", color = StarColors.textSecondary, fontSize = 11.sp)
+        Text("${state.activeBrushScreenRadius}px", color = StarColors.textSecondary, fontSize = 11.sp)
         HoverTip(localized("ui.grow_brush")) {
             OutlinedButton(
                 onClick = { state.growBrush() },
-                enabled = state.brushRadius < state.maxBrush,
+                enabled = state.activeBrushScreenRadius < state.maxBrush,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) { Text("+") }
         }

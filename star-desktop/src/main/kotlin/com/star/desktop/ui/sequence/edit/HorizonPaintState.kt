@@ -56,12 +56,43 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
             if (value == HorizonPhase.BAND_SELECTION) isErasing = false
         }
 
-    // ---- brush (image px; the same sizes as macOS, whatever the image's size) ----
+    // ---- brush: sized on screen (points), one size per phase; image px are derived ----
+    var bandBrushScreenRadius by mutableStateOf(DEFAULT_BAND_BRUSH)
+    var refineBrushScreenRadius by mutableStateOf(DEFAULT_REFINE_BRUSH)
     val minBrush: Int get() = MIN_BRUSH
     val maxBrush: Int get() = MAX_BRUSH
-    var brushRadius by mutableStateOf(DEFAULT_BRUSH)
-    fun growBrush() { brushRadius = (brushRadius + BRUSH_STEP).coerceAtMost(maxBrush) }
-    fun shrinkBrush() { brushRadius = (brushRadius - BRUSH_STEP).coerceAtLeast(minBrush) }
+
+    /** Canvas pixels per image pixel; the view keeps it current so a zoom between strokes applies at once. */
+    var zoomScale: Double = 1.0
+        set(value) { if (value > 0) field = value }
+
+    /** Screen radius of the brush for the active phase (what the cursor ring and the readout show). */
+    var activeBrushScreenRadius: Int
+        get() = if (currentPhase == HorizonPhase.REFINEMENT) refineBrushScreenRadius else bandBrushScreenRadius
+        set(value) {
+            if (currentPhase == HorizonPhase.REFINEMENT) refineBrushScreenRadius = value else bandBrushScreenRadius = value
+        }
+
+    /**
+     * Brush radius in image px: the active screen radius over [zoomScale]. Assigning sets both phases'
+     * screen radius to `value * zoomScale`, for callers that do not care about phases.
+     */
+    var brushRadius: Int
+        get() = (activeBrushScreenRadius / zoomScale).roundToInt().coerceAtLeast(1)
+        set(value) {
+            val screen = (value * zoomScale).roundToInt()
+            bandBrushScreenRadius = screen
+            refineBrushScreenRadius = screen
+        }
+
+    fun growBrush() {
+        val r = activeBrushScreenRadius
+        activeBrushScreenRadius = max((r * BRUSH_FACTOR).roundToInt(), r + 1).coerceAtMost(MAX_BRUSH)
+    }
+    fun shrinkBrush() {
+        val r = activeBrushScreenRadius
+        activeBrushScreenRadius = min((r / BRUSH_FACTOR).roundToInt(), r - 1).coerceAtLeast(MIN_BRUSH)
+    }
 
     /**
      * Refinement only: false = paint sky (adds), true = paint ground (removes). Starts on Sky and returns to it with band selection, so
@@ -515,10 +546,11 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
 
     companion object {
         // macOS HorizonPaintState: radius in image pixels, adjusted by 10 between 5 and 500.
-        const val DEFAULT_BRUSH = 250
-        const val MIN_BRUSH = 5
-        const val MAX_BRUSH = 500
-        const val BRUSH_STEP = 10
+        const val DEFAULT_BAND_BRUSH = 50
+        const val DEFAULT_REFINE_BRUSH = 15
+        const val MIN_BRUSH = 3
+        const val MAX_BRUSH = 300
+        const val BRUSH_FACTOR = 1.25
         const val MAX_UNDO = 100
 
         private fun fillEdgeNils(arr: List<Int>): List<Int> {

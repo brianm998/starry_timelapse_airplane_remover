@@ -326,17 +326,55 @@ class HorizonPainterDetailsTest {
     private fun refining(row: Int = 300): HorizonPaintState =
         HorizonPaintState(w, h).also { it.loadExistingHorizon(List(w) { row }, margin = 50) }
 
-    /** The brush is the macOS one whatever the image: 250 px, 5 to 500, in steps of 10 (it used to scale with the width). */
-    @Test fun theBrushIsTheMacOSOne() {
-        assertEquals(250, HorizonPaintState(400, 300).brushRadius)
-        assertEquals(250, HorizonPaintState(8000, 6000).brushRadius)
+    /** The brush is sized on screen: 50 for the band, 15 for refinement, 3 to 300, in steps of x1.25. */
+    @Test fun brushStepsAreMultiplicative() {
         val s = HorizonPaintState(400, 300)
-        repeat(100) { s.growBrush() }
-        assertEquals(500, s.brushRadius)
-        repeat(100) { s.shrinkBrush() }
-        assertEquals(5, s.brushRadius)
+        assertEquals(50, s.bandBrushScreenRadius)
+        assertEquals(15, s.refineBrushScreenRadius)
+        s.bandBrushScreenRadius = 100
         s.growBrush()
-        assertEquals(15, s.brushRadius)
+        assertEquals(125, s.bandBrushScreenRadius)
+        s.shrinkBrush()
+        assertEquals(100, s.bandBrushScreenRadius)
+        s.bandBrushScreenRadius = 3
+        s.growBrush()
+        assertEquals(4, s.bandBrushScreenRadius)
+        s.shrinkBrush()
+        assertEquals(3, s.bandBrushScreenRadius)
+        repeat(60) { s.shrinkBrush() }
+        assertEquals(3, s.bandBrushScreenRadius)
+        repeat(60) { s.growBrush() }
+        assertEquals(300, s.bandBrushScreenRadius)
+    }
+
+    @Test fun bandAndRefineBrushesAreIndependent() {
+        val s = HorizonPaintState(400, 300)
+        s.growBrush()
+        assertEquals(63, s.bandBrushScreenRadius)
+        assertEquals(15, s.refineBrushScreenRadius)
+        s.loadExistingHorizon(List(400) { 150 }, margin = 20)
+        assertEquals(15, s.activeBrushScreenRadius)
+        s.shrinkBrush()
+        assertEquals(12, s.refineBrushScreenRadius)
+        assertEquals(63, s.bandBrushScreenRadius)
+    }
+
+    @Test fun strokeRadiusFollowsZoom() {
+        val s = HorizonPaintState(400, 300)
+        s.bandBrushScreenRadius = 20
+        s.zoomScale = 0.25
+        assertEquals(80, s.brushRadius)
+        s.zoomScale = 2.0
+        assertEquals(10, s.brushRadius)
+    }
+
+    @Test fun brushSizesSurviveFrameAdvance() {
+        val s = HorizonPaintState(400, 300)
+        s.bandBrushScreenRadius = 70
+        s.refineBrushScreenRadius = 9
+        s.resetForNewFrame()
+        assertEquals(70, s.bandBrushScreenRadius)
+        assertEquals(9, s.refineBrushScreenRadius)
     }
 
     /** H2 of the parity plan: painting the band is not paint to lose; the "change frame?" question starts with the first refinement stroke. */

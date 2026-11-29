@@ -183,7 +183,7 @@ struct HorizonPainterView: View {
         }
 
         // Draw the brush ring.
-        let r    = paintState.brushRadius
+        let r    = paintState.activeBrushScreenRadius / zoomScale
         let rect = CGRect(x: pos.x - r, y: pos.y - r, width: r * 2, height: r * 2)
         let ring = Path(ellipseIn: rect)
         context.stroke(ring, with: .color(.black.opacity(0.5)),
@@ -211,6 +211,7 @@ struct HorizonPainterView: View {
             .onChanged { gesture in
                 guard paintState.phase != .computing else { return }
                 isDragging = true
+                paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
                 paintState.addStroke(at: gesture.location)
                 mousePosition = gesture.location
             }
@@ -220,6 +221,7 @@ struct HorizonPainterView: View {
                     paintState.endSegment()
                     return
                 }
+                paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
                 paintState.addStroke(at: gesture.location)
                 paintState.endSegment()
 
@@ -816,7 +818,7 @@ struct HorizonPainterToolbarView: View {
             .buttonStyle(.bordered)
             .help(localized("ui.shrink_brush"))
 
-            Text("\(Int(paintState.brushRadius))px")
+            Text("\(Int(paintState.activeBrushScreenRadius))px")
                 .font(.system(.caption, design: .monospaced))
                 .foregroundColor(.secondary)
                 .frame(minWidth: 45, alignment: .center)
