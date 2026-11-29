@@ -18,6 +18,10 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "StarCore", package: "StarCore"),
             ]
-        )
+        ),
+        .testTarget(
+            name: "HorizonTestBenchTests",
+            dependencies: ["horizon_test_bench"]
+        ),
     ]
 )
