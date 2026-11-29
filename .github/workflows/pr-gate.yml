@@ -41,6 +41,15 @@ jobs:
     with:
       platforms: linux
 
+  # ─── star's own ffmpeg/ffprobe, for the tests that run them: built once per key by ffmpeg-gpu.yml (the cache gherkin.yml uses) ───
+  ffmpeg-linux:
+    name: ffmpeg (linux)
+    needs: changes
+    if: needs.changes.outputs.program == 'true'
+    uses: ./.github/workflows/ffmpeg-gpu.yml
+    with:
+      platforms: linux
+
   opencv-macos:
     name: OpenCV (macos)
     needs: changes
@@ -212,7 +221,7 @@ jobs:
   # ─── Linux ───────────────────────────────────────────────────────────────────
   linux:
     name: Linux build + tests (ubuntu-24.04)
-    needs: [changes, opencv-linux]
+    needs: [changes, opencv-linux, ffmpeg-linux]
     if: needs.changes.outputs.program == 'true'
     runs-on: ubuntu-24.04
     steps:
@@ -235,6 +244,21 @@ jobs:
         with:
           name: opencv-linux
           path: opencv
+
+      # ffmpeg/ffprobe for the video tests of StarCore and the daemon, which skip (or fail) without them.
+      - name: Fetch ffmpeg/ffprobe
+        uses: actions/download-artifact@v7
+        with:
+          name: ffmpeg-linux-x64
+          path: external_binaries/bin
+
+      # `-version` is not piped into head: a pipe would report head's exit status, or fail a working tool under pipefail.
+      - name: Make ffmpeg/ffprobe executable and point STAR_FFMPEG_DIR at them
+        run: |
+          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
+          external_binaries/bin/ffmpeg -hide_banner -version
+          external_binaries/bin/ffprobe -hide_banner -version
+          echo "STAR_FFMPEG_DIR=$GITHUB_WORKSPACE/external_binaries/bin" >> "$GITHUB_ENV"
 
       - name: Cache StarDecisionTrees
         uses: actions/cache@v5
@@ -268,6 +292,23 @@ jobs:
             n=$(grep -Eo 'Executed [0-9]+ tests' "$log" | tail -1 | grep -Eo '[0-9]+' || echo 0)
             echo "$log: $n tests"
             [ "$n" -ge 1 ] || { echo "::error::$log executed no tests"; exit 1; }
+          done
+          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure (the test
+          # steps' pipe to `tee` drops swift test's exit status). Matches both XCTest line formats.
+          for pair in \
+            daemon-test.log:CancellableFFmpegTests \
+            daemon-test.log:ExportSequenceTests \
+            daemon-test.log:ExportVideoAudioTests \
+            daemon-test.log:BackgroundExtractionSessionTests \
+            starcore-test.log:VideoConvertTests \
+            starcore-test.log:VideoFrameSourceTests; do
+            log=${pair%:*}
+            class=${pair#*:}
+            grep -Eq "Test Case '[^']*$class[. ][^']*' passed" "$log" ||
+              { echo "::error::no test of $class passed in $log"; exit 1; }
+            if grep -E "Test Case '[^']*$class[. ][^']*' failed" "$log"; then
+              echo "::error::a test of $class failed in $log"; exit 1
+            fi
           done
 
       - name: Keep the logs
