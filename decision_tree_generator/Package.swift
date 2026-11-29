@@ -3,6 +3,30 @@
 
 import PackageDescription
 
+// Absolute paths, not "../StarDecisionTrees/...": swiftbuild runs the Swift driver
+// with -working-directory at the repo root, so relative paths in unsafeFlags
+// resolve beside the checkout. Artifacts are the release/macos ones that
+// StarDecisionTrees/release.sh and .mason/scripts/link-artifacts.sh provide
+// (same as cli/Package.swift).
+let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
+#if os(macOS)
+let dtIncludeDebug   = "\(dtRoot)/include/release/macos"
+let dtLibDebug       = "\(dtRoot)/lib/release/macos"
+let dtLibDebugFile   = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
+#elseif os(Linux)
+let dtIncludeDebug   = "\(dtRoot)/include/release/linux"
+let dtLibDebug       = "\(dtRoot)/lib/release/linux"
+let dtLibDebugFile   = "\(dtRoot)/lib/release/linux/libStarDecisionTrees.a"
+#elseif os(Windows)
+let dtIncludeDebug   = "\(dtRoot)/include/release/windows"
+let dtLibDebug       = "\(dtRoot)/lib/release/windows"
+let dtLibDebugFile   = "\(dtRoot)/lib/release/windows/StarDecisionTrees.lib"
+#else
+let dtIncludeDebug   = "\(dtRoot)/include/debug"
+let dtLibDebug       = "\(dtRoot)/lib/debug"
+let dtLibDebugFile   = "\(dtRoot)/lib/debug/libStarDecisionTrees.a"
+#endif
+
 let package = Package(
     name: "decision_tree_generator",
     platforms: [
@@ -13,7 +37,6 @@ let package = Package(
         // .package(url: /* package url */, from: "1.0.0"),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.0.0"),
         .package(name: "StarCore", path: "../StarCore"),
-        .package(name: "StarDecisionTrees", path: "../StarDecisionTrees"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
@@ -28,7 +51,7 @@ let package = Package(
               .unsafeFlags([
                              // import libStarDecisionTrees.a for references at compile time
                              "-l", "StarDecisionTrees",
-                             "-I", "../StarDecisionTrees/include/debug"
+                             "-I", dtIncludeDebug
                            ]),
             ],
             linkerSettings: [
@@ -37,8 +60,8 @@ let package = Package(
                              "-Xlinker", "-ld_classic",
                              
                              // link in pre compiled .a file for the decision trees 
-                             "-L../StarDecisionTrees/lib/debug",
-                             "-Xlinker", "../StarDecisionTrees/lib/debug/libStarDecisionTrees.a"
+                             "-L\(dtLibDebug)",
+                             "-Xlinker", dtLibDebugFile
                            ]),
               .linkedLibrary("StarDecisionTrees")
             ]),
