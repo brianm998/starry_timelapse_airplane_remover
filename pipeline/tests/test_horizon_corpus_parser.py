@@ -1,0 +1,346 @@
+"""`.mason/extensions/horizon-corpus`: corpus-eval results judged against the horizon baseline (task #1407).
+
+The parser is run as MASON runs it, a subprocess started in its own folder with no MASON_WORKTREE. It is never
+imported, so no __pycache__ appears there to change the extension's approved hash.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+EXTENSION = Path(__file__).resolve().parents[2] / ".mason" / "extensions" / "horizon-corpus"
+
+EXACT = "stationary/per-frame/exact"
+TEMPORAL = "stationary/temporal/exact"
+APPROX = "moving/per-frame/approximate"
+
+TOLERANCES = {
+    "mean_error_pct": 0.5,
+    "p95_error_pct": 1.0,
+    "columns_off_pct": 2.0,
+    "signed_mean_pct": 0.25,
+    "sky_iou": 0.01,
+    "sky_miss_pct": 0.5,
+    "ground_leak_pct": 0.5,
+}
+
+Doc = dict[str, Any]
+
+
+def exact(**changes: float) -> dict[str, float]:
+    metrics = {
+        "mean_error_pct": 1.0,
+        "p95_error_pct": 3.0,
+        "columns_off_pct": 10.0,
+        "signed_mean_pct": -0.5,
+        "sky_iou": 0.95,
+    }
+    return metrics | changes
+
+
+def row(sample: str, path: str, metrics: dict[str, float]) -> Doc:
+    return {"id": sample, "path": path, "metrics": metrics, "frame_count": 3}
+
+
+def split(aggregates: dict[str, dict[str, float]], samples: list[Doc] | None = None) -> Doc:
+    out: Doc = {
+        "aggregates": {k: {"samples": 1, "frames": 3, "metrics": v} for k, v in aggregates.items()},
+        "tags": {"trees": {EXACT: {"samples": 1, "frames": 3, "metrics": exact()}}},
+    }
+    if samples is not None:
+        out["samples"] = samples
+    return out
+
+
+def baseline_doc() -> Doc:
+    return {
+        "schema": 1,
+        "tolerances": dict(TOLERANCES),
+        "splits": {
+            "dev": split(
+                {EXACT: exact(), TEMPORAL: exact()},
+                [row("a", "per-frame", exact()), row("a", "temporal", exact())],
+            ),
+            "holdout": split({EXACT: exact()}),
+        },
+    }
+
+
+def results_doc() -> Doc:
+    return baseline_doc() | {"star_sha": "abc"}
+
+
+def exchange(requests: list[Doc]) -> list[Doc]:
+    env = {k: v for k, v in os.environ.items() if k != "MASON_WORKTREE"}
+    done = subprocess.run(
+        [sys.executable, "parser.py"],
+        cwd=EXTENSION,
+        env=env | {"PYTHONDONTWRITEBYTECODE": "1"},
+        input="".join(json.dumps(r) + "\n" for r in requests),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    return [json.loads(line) for line in done.stdout.splitlines()]
+
+
+def parse_text(text: str) -> Doc:
+    request = {"jsonrpc": "2.0", "id": 1, "method": "parser.parse", "params": {"text": text}}
+    return exchange([request])[0]
+
+
+def write(tree: Path, results: Doc | None, baseline: Doc | None) -> Path:
+    """A worktree with a baseline and a run's results; the folder name has a space."""
+    out = tree / "work tree" / "corpus-eval-out" / "results.json"
+    out.parent.mkdir(parents=True)
+    if results is not None:
+        out.write_text(json.dumps(results))
+    if baseline is not None:
+        (tree / "work tree" / "horizon_corpus").mkdir()
+        (tree / "work tree" / "horizon_corpus" / "baseline.json").write_text(json.dumps(baseline))
+    return out
+
+
+def cases(tmp_path: Path, results: Doc, baseline: Doc | None = None) -> dict[str, Doc]:
+    out = write(tmp_path, results, baseline or baseline_doc())
+    reply = parse_text(f"building\nHORIZON-CORPUS-RESULTS {out}  \ndone\n")
+    tests: list[Doc] = reply["result"]["tests"]
+    named = {t["name"]: t for t in tests}
+    assert len(named) == len(tests), "case names must be unique"
+    return named
+
+
+def dev(results: Doc, sample_path: int = 0) -> dict[str, float]:
+    return results["splits"]["dev"]["samples"][sample_path]["metrics"]
+
+
+def test_unchanged_results_pass_one_case_per_category_and_dev_sample(tmp_path: Path) -> None:
+    got = cases(tmp_path, results_doc())
+    assert sorted(got) == [
+        f"category/dev/{EXACT}",
+        f"category/dev/{TEMPORAL}",
+        f"category/holdout/{EXACT}",
+        "sample/a",
+    ]
+    assert all(c == {"name": n, "status": "pass"} for n, c in got.items())
+
+
+@pytest.mark.parametrize(
+    ("metric", "value", "status"),
+    [
+        ("mean_error_pct", 1.6, "fail"),
+        ("mean_error_pct", 1.4, "pass"),
+        ("mean_error_pct", 1.5, "pass"),  # exactly at the tolerance
+        ("mean_error_pct", 0.0, "pass"),  # improvement
+        ("p95_error_pct", 4.1, "fail"),
+        ("columns_off_pct", 12.1, "fail"),
+        ("columns_off_pct", 0.0, "pass"),
+        ("sky_iou", 0.93, "fail"),
+        ("sky_iou", 0.94, "pass"),  # exactly at the tolerance, with float noise
+        ("sky_iou", 1.0, "pass"),
+        ("signed_mean_pct", -0.8, "fail"),  # further below zero
+        ("signed_mean_pct", 0.8, "fail"),  # further above zero
+        ("signed_mean_pct", 0.5, "pass"),  # same distance, other side
+        ("signed_mean_pct", 0.0, "pass"),
+    ],
+)
+def test_tolerance_and_direction(tmp_path: Path, metric: str, value: float, status: str) -> None:
+    results = results_doc()
+    dev(results)[metric] = value
+    results["splits"]["dev"]["aggregates"][EXACT]["metrics"][metric] = value
+    got = cases(tmp_path, results)
+    assert got["sample/a"]["status"] == status
+    assert got[f"category/dev/{EXACT}"]["status"] == status
+    assert got[f"category/holdout/{EXACT}"]["status"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("metric", "value", "status"),
+    [
+        ("sky_miss_pct", 2.6, "fail"),
+        ("sky_miss_pct", 2.5, "pass"),
+        ("ground_leak_pct", 2.6, "fail"),
+        ("ground_leak_pct", 0.0, "pass"),
+    ],
+)
+def test_approximate_metrics(tmp_path: Path, metric: str, value: float, status: str) -> None:
+    metrics = {"sky_miss_pct": 2.0, "ground_leak_pct": 2.0}
+    baseline = baseline_doc()
+    baseline["splits"]["dev"] = split({APPROX: metrics}, [row("m", "per-frame", metrics)])
+    changed = metrics | {metric: value}
+    results = results_doc()
+    results["splits"]["dev"] = split({APPROX: changed}, [row("m", "per-frame", changed)])
+    got = cases(tmp_path, results, baseline)
+    assert got["sample/m"]["status"] == status
+    assert got[f"category/dev/{APPROX}"]["status"] == status
+
+
+def test_failure_detail_names_every_regressed_metric(tmp_path: Path) -> None:
+    results = results_doc()
+    dev(results).update(mean_error_pct=2.0, sky_iou=0.5)
+    got = cases(tmp_path, results)
+    assert got["sample/a"]["detail"] == (
+        "[per-frame] mean_error_pct: baseline 1, current 2, delta +1 (tolerance 0.5); "
+        "[per-frame] sky_iou: baseline 0.95, current 0.5, delta -0.45 (tolerance 0.01)"
+    )
+
+
+def test_a_temporal_only_regression_fails_the_sample(tmp_path: Path) -> None:
+    results = results_doc()
+    dev(results, 1)["mean_error_pct"] = 9.0
+    got = cases(tmp_path, results)
+    assert got["sample/a"]["status"] == "fail"
+    assert got["sample/a"]["detail"].startswith("[temporal] mean_error_pct:")
+
+
+def test_a_metric_gone_from_the_results_fails(tmp_path: Path) -> None:
+    results = results_doc()
+    del dev(results)["sky_iou"]
+    got = cases(tmp_path, results)
+    assert got["sample/a"]["status"] == "fail"
+    assert "sky_iou" in got["sample/a"]["detail"]
+
+
+def test_new_category_sample_path_and_metric_pass_as_new(tmp_path: Path) -> None:
+    results = results_doc()
+    dev_split = results["splits"]["dev"]
+    dev_split["aggregates"][APPROX] = {"metrics": {"sky_miss_pct": 90.0}}
+    dev_split["samples"].append(row("b", "per-frame", exact(mean_error_pct=90.0)))
+    baseline = baseline_doc()
+    del baseline["splits"]["dev"]["samples"][1]  # a's temporal row
+    del baseline["splits"]["dev"]["samples"][0]["metrics"]["sky_iou"]
+    got = cases(tmp_path, results, baseline)
+    assert got[f"category/dev/{APPROX}"] == {
+        "name": f"category/dev/{APPROX}",
+        "status": "pass",
+        "detail": "new",
+    }
+    assert got["sample/b"] == {"name": "sample/b", "status": "pass", "detail": "new"}
+    assert got["sample/a"]["status"] == "pass"
+    assert got["sample/a"]["detail"] == "[per-frame] sky_iou: new; [temporal] new"
+
+
+def test_an_empty_baseline_makes_everything_new(tmp_path: Path) -> None:
+    got = cases(tmp_path, results_doc(), {"schema": 1, "tolerances": {}, "splits": {}})
+    assert len(got) == 4
+    assert all(c["status"] == "pass" and c["detail"] == "new" for c in got.values())
+
+
+def test_entries_only_in_the_baseline_emit_nothing(tmp_path: Path) -> None:
+    results = results_doc()
+    del results["splits"]["holdout"]
+    results["splits"]["dev"] = split({EXACT: exact()}, [])
+    assert list(cases(tmp_path, results)) == [f"category/dev/{EXACT}"]
+
+
+def test_holdout_yields_category_cases_only(tmp_path: Path) -> None:
+    results = results_doc()
+    baseline = baseline_doc()
+    secret = row("secret", "per-frame", exact(mean_error_pct=50.0))
+    results["splits"]["holdout"]["samples"] = [secret]
+    baseline["splits"]["holdout"]["samples"] = [row("secret", "per-frame", exact())]
+    results["splits"]["holdout"]["aggregates"][EXACT]["metrics"]["mean_error_pct"] = 9.0
+    got = cases(tmp_path, results, baseline)
+    assert [n for n in got if n.startswith("sample/")] == ["sample/a"]
+    assert not any("secret" in json.dumps(c) for c in got.values())
+    # The same category key in both splits is two cases, judged apart.
+    assert got[f"category/holdout/{EXACT}"]["status"] == "fail"
+    assert got[f"category/dev/{EXACT}"]["status"] == "pass"
+
+
+def test_the_last_results_line_wins(tmp_path: Path) -> None:
+    out = write(tmp_path, results_doc(), baseline_doc())
+    reply = parse_text(f"HORIZON-CORPUS-RESULTS /nowhere/results.json\nHORIZON-CORPUS-RESULTS {out}\n")
+    assert len(reply["result"]["tests"]) == 4
+
+
+def error_of(reply: Doc) -> str:
+    assert "result" not in reply
+    assert reply["error"]["code"] == -32002
+    return reply["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("all fine\n", "no `HORIZON-CORPUS-RESULTS"),
+        ("", "no `HORIZON-CORPUS-RESULTS"),
+        ("HORIZON-CORPUS-RESULTS corpus-eval-out/results.json\n", "must be absolute"),
+    ],
+)
+def test_output_without_a_usable_line_is_an_error(text: str, message: str) -> None:
+    assert message in error_of(parse_text(text))
+
+
+def broken(tmp_path: Path, results: Doc | None, baseline: Doc | None) -> str:
+    out = write(tmp_path, results, baseline)
+    return error_of(parse_text(f"HORIZON-CORPUS-RESULTS {out}\n"))
+
+
+def test_missing_results_is_an_error(tmp_path: Path) -> None:
+    assert "cannot read" in broken(tmp_path, None, baseline_doc())
+
+
+def test_missing_baseline_is_an_error(tmp_path: Path) -> None:
+    assert "baseline.json in any folder above" in broken(tmp_path, results_doc(), None)
+
+
+@pytest.mark.parametrize("which", ["results", "baseline"])
+def test_wrong_schema_is_an_error(tmp_path: Path, which: str) -> None:
+    docs = {"results": results_doc(), "baseline": baseline_doc()}
+    docs[which]["schema"] = 2
+    assert "schema is 2" in broken(tmp_path, docs["results"], docs["baseline"])
+
+
+def test_missing_tolerance_is_an_error(tmp_path: Path) -> None:
+    baseline = baseline_doc()
+    del baseline["tolerances"]["sky_iou"]
+    assert "no tolerance for sky_iou" in broken(tmp_path, results_doc(), baseline)
+
+
+def test_unknown_metric_is_an_error(tmp_path: Path) -> None:
+    results = results_doc()
+    dev(results)["mystery"] = 1.0
+    assert "unknown metric mystery" in broken(tmp_path, results, baseline_doc())
+
+
+def test_a_metric_that_is_not_a_number_is_an_error(tmp_path: Path) -> None:
+    results = results_doc()
+    dev(results)["sky_iou"] = float("nan")
+    assert "not a finite number" in broken(tmp_path, results, baseline_doc())
+
+
+def test_results_with_nothing_evaluated_are_an_error(tmp_path: Path) -> None:
+    results = results_doc()
+    results["splits"] = {"dev": split({}, []), "holdout": split({})}
+    assert "nothing was evaluated" in broken(tmp_path, results, baseline_doc())
+
+
+def test_protocol_matches_the_manifest() -> None:
+    manifest = tomllib.loads((EXTENSION / "manifest.toml").read_text())
+    assert manifest["provides"] == ["parser:horizon-corpus"]
+    assert manifest["name"] == EXTENSION.name
+    replies = exchange(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocol": 3}},
+            {"jsonrpc": "2.0", "method": "step.cancel", "params": {}},
+            {"jsonrpc": "2.0", "id": 2, "method": "no.such"},
+            {"jsonrpc": "2.0", "id": 3, "method": "shutdown"},
+        ]
+    )
+    assert [r["id"] for r in replies] == [1, 2, 3]
+    hello = replies[0]["result"]
+    assert {k: hello[k] for k in ("protocol", "name", "version", "provides")} == {
+        k: manifest[k] for k in ("protocol", "name", "version", "provides")
+    }
+    assert replies[1]["error"]["code"] == -32601
+    assert replies[2]["result"] is None

@@ -1,0 +1,5 @@
+name = "horizon-corpus"
+version = "1.0.0"
+protocol = 3
+provides = ["parser:horizon-corpus"]
+run = "python3 parser.py"
