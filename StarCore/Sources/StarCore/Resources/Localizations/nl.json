@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Reeds verwerkte beelden hebben andere instellingen. Wilt u ze opnieuw verwerken met deze nieuwe instellingen?",
   "ui.reprocess_current_force": "Huidige opnieuw verwerken (forceren)",
   "ui.reset": "Herstel",
-  "ui.reset_and_start_over_from_band_selection_r": "Herstellen en opnieuw beginnen bij de bandselectie (R)",
   "ui.reset_and_start_over_r": "Herstellen en opnieuw beginnen (R)",
   "ui.resolution": "Resolutie",
   "ui.resolution_original": "Origineel",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Als de GPU van deze computer niet de oorzaak is, kunt u het in de verwerkingsinstellingen weer aanzetten.",
   "ui.output_jpeg_quality": "Kwaliteit van de JPEG-uitvoer:",
   "ui.output_quality_same_as_input": "Gelijk aan de invoer ({0}%)",
-  "setting_help.output_jpeg_quality": "De kwaliteit waarmee de JPEG-beelden van de uitvoer worden geschreven. Ze begint bij de kwaliteit van de invoerbeelden, zodat de uitvoer ongeveer even scherp en even groot is als wat erin ging. Lager geeft kleinere bestanden; hoger behoudt meer detail, al brengt een kwaliteit boven die van de invoer niet terug wat de invoer al kwijt was. Herstel zet haar terug op de kwaliteit van de invoer. Wijzigen schrijft de uitvoerbeelden opnieuw en behoudt de uitlijning. Ze wordt alleen aangeboden als de beelden JPEG's zijn."
+  "setting_help.output_jpeg_quality": "De kwaliteit waarmee de JPEG-beelden van de uitvoer worden geschreven. Ze begint bij de kwaliteit van de invoerbeelden, zodat de uitvoer ongeveer even scherp en even groot is als wat erin ging. Lager geeft kleinere bestanden; hoger behoudt meer detail, al brengt een kwaliteit boven die van de invoer niet terug wat de invoer al kwijt was. Herstel zet haar terug op de kwaliteit van de invoer. Wijzigen schrijft de uitvoerbeelden opnieuw en behoudt de uitlijning. Ze wordt alleen aangeboden als de beelden JPEG's zijn.",
+  "ui.undo": "Ongedaan maken",
+  "ui.redo_stroke": "Opnieuw",
+  "ui.undo_the_last_stroke": "Laatste streek ongedaan maken ({0})",
+  "ui.redo_the_stroke_just_undone": "De zojuist ongedaan gemaakte streek opnieuw toepassen ({0})",
+  "ui.start_over": "Opnieuw beginnen",
+  "ui.discard_the_horizon_and_paint_the_area_again": "De horizon verwerpen en het gebied opnieuw schilderen",
+  "ui.go_back_to_the_first_detected_horizon_r": "Terug naar de eerst gedetecteerde horizon (R)"
 }

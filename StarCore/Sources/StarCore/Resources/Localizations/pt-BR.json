@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Os quadros já processados têm configurações diferentes. Quer reprocessá-los com estas novas configurações?",
   "ui.reprocess_current_force": "Reprocessar o atual (forçar)",
   "ui.reset": "Redefinir",
-  "ui.reset_and_start_over_from_band_selection_r": "Redefinir e recomeçar a partir da seleção de faixa (R)",
   "ui.reset_and_start_over_r": "Redefinir e recomeçar (R)",
   "ui.resolution": "Resolução",
   "ui.resolution_original": "Original",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Se a GPU deste computador não for a causa, você pode ativá-la novamente nos ajustes de processamento.",
   "ui.output_jpeg_quality": "Qualidade do JPEG de saída:",
   "ui.output_quality_same_as_input": "Igual à entrada ({0}%)",
-  "setting_help.output_jpeg_quality": "A qualidade com que os quadros JPEG de saída são gravados. Ela começa na qualidade dos quadros de entrada, então a saída fica mais ou menos tão nítida e tão grande quanto o que entrou. Diminua para obter arquivos menores; aumente para manter mais detalhes, embora passar da qualidade da entrada não recupere o que a entrada já perdeu. Redefinir a devolve à qualidade da entrada. Alterá-la grava os quadros de saída de novo e mantém o alinhamento. Ela só é oferecida quando os quadros são JPEG."
+  "setting_help.output_jpeg_quality": "A qualidade com que os quadros JPEG de saída são gravados. Ela começa na qualidade dos quadros de entrada, então a saída fica mais ou menos tão nítida e tão grande quanto o que entrou. Diminua para obter arquivos menores; aumente para manter mais detalhes, embora passar da qualidade da entrada não recupere o que a entrada já perdeu. Redefinir a devolve à qualidade da entrada. Alterá-la grava os quadros de saída de novo e mantém o alinhamento. Ela só é oferecida quando os quadros são JPEG.",
+  "ui.undo": "Desfazer",
+  "ui.redo_stroke": "Refazer",
+  "ui.undo_the_last_stroke": "Desfazer o último traço ({0})",
+  "ui.redo_the_stroke_just_undone": "Refazer o traço que acabou de desfazer ({0})",
+  "ui.start_over": "Recomeçar",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Descartar o horizonte e pintar a área novamente",
+  "ui.go_back_to_the_first_detected_horizon_r": "Voltar ao primeiro horizonte detectado (R)"
 }

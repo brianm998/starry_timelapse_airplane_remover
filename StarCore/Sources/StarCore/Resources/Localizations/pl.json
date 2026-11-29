@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Już przetworzone klatki mają inne ustawienia. Czy chcesz przetworzyć je ponownie z tymi nowymi ustawieniami?",
   "ui.reprocess_current_force": "Przetwórz bieżącą ponownie (wymuś)",
   "ui.reset": "Zeruj",
-  "ui.reset_and_start_over_from_band_selection_r": "Wyzeruj i zacznij od nowa od wyboru pasa (R)",
   "ui.reset_and_start_over_r": "Wyzeruj i zacznij od nowa (R)",
   "ui.resolution": "Rozdzielczość",
   "ui.resolution_original": "Oryginalna",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Jeśli przyczyną nie jest GPU tego komputera, możesz je ponownie włączyć w ustawieniach przetwarzania.",
   "ui.output_jpeg_quality": "Jakość wyjściowego JPEG:",
   "ui.output_quality_same_as_input": "Taka jak na wejściu ({0}%)",
-  "setting_help.output_jpeg_quality": "Jakość, z jaką zapisywane są wyjściowe klatki JPEG. Zaczyna od jakości klatek wejściowych, więc wynik jest mniej więcej tak samo ostry i tak samo duży jak to, co weszło. Obniż ją, aby uzyskać mniejsze pliki; podnieś, aby zachować więcej szczegółów, choć przekroczenie jakości wejścia nie przywróci tego, co wejście już utraciło. Zeruj przywraca jakość wejścia. Zmiana zapisuje klatki wyjściowe od nowa i zachowuje wyrównanie. Opcja jest dostępna tylko wtedy, gdy klatki to pliki JPEG."
+  "setting_help.output_jpeg_quality": "Jakość, z jaką zapisywane są wyjściowe klatki JPEG. Zaczyna od jakości klatek wejściowych, więc wynik jest mniej więcej tak samo ostry i tak samo duży jak to, co weszło. Obniż ją, aby uzyskać mniejsze pliki; podnieś, aby zachować więcej szczegółów, choć przekroczenie jakości wejścia nie przywróci tego, co wejście już utraciło. Zeruj przywraca jakość wejścia. Zmiana zapisuje klatki wyjściowe od nowa i zachowuje wyrównanie. Opcja jest dostępna tylko wtedy, gdy klatki to pliki JPEG.",
+  "ui.undo": "Cofnij",
+  "ui.redo_stroke": "Ponów",
+  "ui.undo_the_last_stroke": "Cofnij ostatnie pociągnięcie ({0})",
+  "ui.redo_the_stroke_just_undone": "Ponów właśnie cofnięte pociągnięcie ({0})",
+  "ui.start_over": "Zacznij od nowa",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Odrzuć horyzont i zamaluj obszar ponownie",
+  "ui.go_back_to_the_first_detected_horizon_r": "Wróć do pierwszego wykrytego horyzontu (R)"
 }

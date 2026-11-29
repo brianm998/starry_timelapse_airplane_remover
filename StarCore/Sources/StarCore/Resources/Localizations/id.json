@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Bingkai yang sudah diproses memakai pengaturan berbeda. Apakah Anda ingin memprosesnya ulang dengan pengaturan baru ini?",
   "ui.reprocess_current_force": "Proses ulang yang sekarang (paksa)",
   "ui.reset": "Atur ulang",
-  "ui.reset_and_start_over_from_band_selection_r": "Atur ulang dan mulai lagi dari pemilihan pita (R)",
   "ui.reset_and_start_over_r": "Atur ulang dan mulai lagi (R)",
   "ui.resolution": "Resolusi",
   "ui.resolution_original": "Asli",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Jika GPU mesin ini bukan penyebabnya, Anda dapat menyalakannya kembali di pengaturan pemrosesan.",
   "ui.output_jpeg_quality": "Kualitas JPEG keluaran:",
   "ui.output_quality_same_as_input": "Sama dengan masukan ({0}%)",
-  "setting_help.output_jpeg_quality": "Kualitas saat bingkai JPEG keluaran ditulis. Nilai awalnya mengikuti kualitas bingkai masukan, sehingga keluaran kurang lebih sama tajam dan sama besarnya dengan yang masuk. Turunkan untuk file yang lebih kecil; naikkan untuk menjaga lebih banyak detail, meski melampaui kualitas masukan tidak mengembalikan apa yang sudah hilang dari masukan. Atur ulang mengembalikannya ke kualitas masukan. Mengubahnya menulis ulang bingkai keluaran dan mempertahankan penyelarasan. Pengaturan ini hanya ditawarkan jika bingkainya JPEG."
+  "setting_help.output_jpeg_quality": "Kualitas saat bingkai JPEG keluaran ditulis. Nilai awalnya mengikuti kualitas bingkai masukan, sehingga keluaran kurang lebih sama tajam dan sama besarnya dengan yang masuk. Turunkan untuk file yang lebih kecil; naikkan untuk menjaga lebih banyak detail, meski melampaui kualitas masukan tidak mengembalikan apa yang sudah hilang dari masukan. Atur ulang mengembalikannya ke kualitas masukan. Mengubahnya menulis ulang bingkai keluaran dan mempertahankan penyelarasan. Pengaturan ini hanya ditawarkan jika bingkainya JPEG.",
+  "ui.undo": "Urungkan",
+  "ui.redo_stroke": "Ulangi",
+  "ui.undo_the_last_stroke": "Urungkan goresan terakhir ({0})",
+  "ui.redo_the_stroke_just_undone": "Ulangi goresan yang baru saja diurungkan ({0})",
+  "ui.start_over": "Mulai dari awal",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Buang cakrawala dan cat area itu lagi",
+  "ui.go_back_to_the_first_detected_horizon_r": "Kembali ke cakrawala pertama yang terdeteksi (R)"
 }

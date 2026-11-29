@@ -151,6 +151,121 @@ class HorizonPaintStateTest {
         for (c in 0 until fw) if (c !in cols) assertEquals(500, after[c], "column $c")
         for (c in cols) assertTrue(after[c] >= s.localBand(listOf(c)).skyFloor[c], "column $c lost the stroke's constraint")
     }
+    // ---- undo / redo, Reset to the first fit, Start over ----
+
+    /** A sky stroke at [y] with the solver answering as it would (at the sky floor): the whole of a refinement stroke. */
+    private fun refine(state: HorizonPaintState, y: Int) {
+        stroke(state, y, 90, 100, 110)
+        val cols = state.contradictedColumns(erasing = false)
+        state.commitRefinementGesture(erasing = false)
+        state.beginSolve()
+        val inputs = state.localBand(cols)
+        state.applyRefinedHorizon(solverAnswer(inputs, cols.first()..cols.last()), cols, baseline = null, erasing = false)
+        state.endSolve()
+    }
+
+    /** Everything a stroke can change, as values: the line, what was solved, the band, the known regions, the phase. */
+    private fun fingerprint(s: HorizonPaintState): List<Any> = listOf(
+        s.horizonSnapshot(), s.solvedHorizonSnapshot(), s.bandTopSnapshot(), s.bandBottomSnapshot(),
+        s.localBand((0 until w).toList()), s.phase, s.hasStrokes,
+    )
+
+    private fun paintBand(state: HorizonPaintState, y: Int = 100) {
+        state.brushRadius = 30
+        state.beginStroke()
+        state.paint(0, y)
+        state.paint(w - 1, y)
+        state.endStroke()
+    }
+
+    @Test fun undoRedoRestoresStrokesExactly() {
+        val state = stateWithHorizonAt(100)
+        val first = fingerprint(state)
+        refine(state, 400)
+        val afterOne = fingerprint(state)
+        refine(state, 700)
+        val afterTwo = fingerprint(state)
+        assertTrue(afterOne != first && afterTwo != afterOne)
+
+        state.undo(); assertEquals(afterOne, fingerprint(state))
+        state.undo(); assertEquals(first, fingerprint(state))
+        assertFalse(state.canUndo)
+        state.redo(); assertEquals(afterOne, fingerprint(state))
+        state.redo(); assertEquals(afterTwo, fingerprint(state))
+        assertFalse(state.canRedo)
+    }
+
+    @Test fun newStrokeClearsRedo() {
+        val state = stateWithHorizonAt(100)
+        refine(state, 400)
+        state.undo()
+        assertTrue(state.canRedo)
+        refine(state, 500)
+        assertFalse(state.canRedo)
+    }
+
+    @Test fun undoDisabledWhileSolving() {
+        val state = stateWithHorizonAt(100)
+        stroke(state, 400, 90, 100, 110)
+        assertTrue(state.canUndo)
+        state.beginSolve()
+        assertFalse(state.canUndo)
+        val before = fingerprint(state)
+        state.undo()
+        assertEquals(before, fingerprint(state), "Undo acted while a solve was in flight")
+        state.endSolve()
+        assertTrue(state.canUndo)
+    }
+
+    @Test fun undoStackIsCappedAt100() {
+        val state = stateWithHorizonAt(100)
+        repeat(105) { stroke(state, 400, 100) }
+        var n = 0
+        while (state.canUndo) { state.undo(); n++ }
+        assertEquals(HorizonPaintState.MAX_UNDO, n)
+    }
+
+    @Test fun resetReturnsToFirstFit() {
+        // the horizon the painter opened with
+        val loaded = stateWithHorizonAt(100)
+        val opened = fingerprint(loaded)
+        refine(loaded, 400); refine(loaded, 700)
+        loaded.resetToFirstFit()
+        assertEquals(opened, fingerprint(loaded))
+        assertEquals(HorizonPhase.REFINEMENT, loaded.phase)
+        assertFalse(loaded.canUndo); assertFalse(loaded.canRedo)
+
+        // the automatic result
+        val detected = HorizonPaintState(w, h)
+        paintBand(detected)
+        detected.transitionToRefinement(List(w) { 120 })
+        val fit = fingerprint(detected)
+        refine(detected, 500)
+        val gen = detected.generation()
+        detected.resetToFirstFit()
+        assertEquals(fit, fingerprint(detected))
+        assertEquals(HorizonPhase.REFINEMENT, detected.phase)
+        assertTrue(detected.generation() != gen, "a solve in flight at Reset must be dropped")
+    }
+
+    @Test fun startOverReturnsToBandSelection() {
+        val state = stateWithHorizonAt(100)
+        refine(state, 400)
+        state.startOver()
+        assertEquals(HorizonPhase.BAND_SELECTION, state.phase)
+        assertFalse(state.hasHorizon()); assertFalse(state.hasBand())
+        assertFalse(state.canUndo)
+    }
+
+    @Test fun undoBandGesture() {
+        val state = HorizonPaintState(w, h)
+        paintBand(state)
+        assertTrue(state.hasBand())
+        state.undo()
+        assertFalse(state.hasBand()); assertFalse(state.hasStrokes)
+        state.redo()
+        assertTrue(state.hasBand()); assertTrue(state.hasStrokes)
+    }
 }
 
 /** When the painter's Save / Next / Continue may be used. */

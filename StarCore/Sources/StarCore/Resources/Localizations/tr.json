@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "Zaten işlenmiş kareler farklı ayarlara sahip. Onları bu yeni ayarlarla yeniden işlemek ister misiniz?",
   "ui.reprocess_current_force": "Geçerli olanı yeniden işle (zorla)",
   "ui.reset": "Sıfırla",
-  "ui.reset_and_start_over_from_band_selection_r": "Sıfırla ve şerit seçiminden yeniden başla (R)",
   "ui.reset_and_start_over_r": "Sıfırla ve yeniden başla (R)",
   "ui.resolution": "Çözünürlük",
   "ui.resolution_original": "Orijinal",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "Bu bilgisayarın GPU'su neden değilse, işleme ayarlarından yeniden açabilirsiniz.",
   "ui.output_jpeg_quality": "Çıktı JPEG kalitesi:",
   "ui.output_quality_same_as_input": "Girdiyle aynı (%{0})",
-  "setting_help.output_jpeg_quality": "Çıktı JPEG karelerinin yazıldığı kalite. Girdi karelerinin kalitesinden başlar; bu yüzden çıktı, girenle yaklaşık aynı netlikte ve boyuttadır. Daha küçük dosyalar için düşürün; daha fazla ayrıntı korumak için yükseltin, ancak girdinin kalitesinin üstüne çıkmak girdinin zaten kaybettiğini geri getirmez. Sıfırla, girdinin kalitesine geri döner. Değiştirmek çıktı karelerini yeniden yazar ve hizalamayı korur. Yalnızca kareler JPEG olduğunda sunulur."
+  "setting_help.output_jpeg_quality": "Çıktı JPEG karelerinin yazıldığı kalite. Girdi karelerinin kalitesinden başlar; bu yüzden çıktı, girenle yaklaşık aynı netlikte ve boyuttadır. Daha küçük dosyalar için düşürün; daha fazla ayrıntı korumak için yükseltin, ancak girdinin kalitesinin üstüne çıkmak girdinin zaten kaybettiğini geri getirmez. Sıfırla, girdinin kalitesine geri döner. Değiştirmek çıktı karelerini yeniden yazar ve hizalamayı korur. Yalnızca kareler JPEG olduğunda sunulur.",
+  "ui.undo": "Geri al",
+  "ui.redo_stroke": "Yinele",
+  "ui.undo_the_last_stroke": "Son fırça darbesini geri al ({0})",
+  "ui.redo_the_stroke_just_undone": "Az önce geri alınan fırça darbesini yinele ({0})",
+  "ui.start_over": "Baştan başla",
+  "ui.discard_the_horizon_and_paint_the_area_again": "Ufku at ve alanı yeniden boya",
+  "ui.go_back_to_the_first_detected_horizon_r": "İlk algılanan ufka geri dön (R)"
 }

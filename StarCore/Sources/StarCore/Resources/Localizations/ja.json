@@ -835,7 +835,6 @@
   "ui.reprocess_already_processed_frames_question": "処理済みのフレームは設定が異なります。この新しい設定で処理し直しますか？",
   "ui.reprocess_current_force": "現在のものを再処理 (強制)",
   "ui.reset": "リセット",
-  "ui.reset_and_start_over_from_band_selection_r": "リセットして帯の選択からやり直す (R)",
   "ui.reset_and_start_over_r": "リセットしてやり直す (R)",
   "ui.resolution": "解像度",
   "ui.resolution_original": "オリジナル",
@@ -1304,5 +1303,12 @@
   "warning.gpu_merge_turned_off.suggestion": "このマシンのGPUが原因でない場合は、処理設定でオンに戻せます。",
   "ui.output_jpeg_quality": "出力JPEGの画質：",
   "ui.output_quality_same_as_input": "入力と同じ（{0}%）",
-  "setting_help.output_jpeg_quality": "出力するJPEGフレームを書き出すときの画質です。最初は入力フレームの画質になっているため、出力は入力とほぼ同じ鮮明さとサイズになります。ファイルを小さくしたいときは下げ、ディテールを残したいときは上げてください。ただし、入力の画質より高くしても、入力がすでに失ったものは戻りません。「リセット」を押すと入力の画質に戻ります。変更すると出力フレームが書き直され、アライメントはそのまま残ります。フレームがJPEGのときだけ表示されます。"
+  "setting_help.output_jpeg_quality": "出力するJPEGフレームを書き出すときの画質です。最初は入力フレームの画質になっているため、出力は入力とほぼ同じ鮮明さとサイズになります。ファイルを小さくしたいときは下げ、ディテールを残したいときは上げてください。ただし、入力の画質より高くしても、入力がすでに失ったものは戻りません。「リセット」を押すと入力の画質に戻ります。変更すると出力フレームが書き直され、アライメントはそのまま残ります。フレームがJPEGのときだけ表示されます。",
+  "ui.undo": "元に戻す",
+  "ui.redo_stroke": "やり直す",
+  "ui.undo_the_last_stroke": "直前のストロークを元に戻す ({0})",
+  "ui.redo_the_stroke_just_undone": "元に戻したストロークをやり直す ({0})",
+  "ui.start_over": "最初からやり直す",
+  "ui.discard_the_horizon_and_paint_the_area_again": "地平線を破棄して、領域をもう一度塗る",
+  "ui.go_back_to_the_first_detected_horizon_r": "最初に検出された地平線に戻す (R)"
 }

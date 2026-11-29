@@ -258,6 +258,9 @@ struct HorizonPainterView: View {
                     // columns and its result should still be applied.  Both tasks
                     // run concurrently; each merges only its own affected columns
                     // into lastHorizonY, so they compose safely.
+                    // The solve is counted in flight *now*, not when the Task starts, so Undo
+                    // cannot slip in between the stroke ending and the solve beginning.
+                    ps.beginExpanding()
                     Task {
                         await triggerObjectSelection(paintState: ps,
                                                      frameView: frameView,
@@ -266,6 +269,11 @@ struct HorizonPainterView: View {
                     }
                 }
             }
+    }
+
+    /// Reset: in refinement back to the first fit, in band selection start the band again.
+    private func resetPressed() {
+        if paintState.phase == .refinement { paintState.resetToFirstFit() } else { paintState.clear() }
     }
 
     // MARK: - Keyboard shortcuts (brush only)
@@ -307,8 +315,16 @@ struct HorizonPainterView: View {
         .keyboardShortcut("e", modifiers: [])
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
 
-        Button("") { paintState.clear() }
+        Button("") { resetPressed() }
             .keyboardShortcut("r", modifiers: [])
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+
+        Button("") { paintState.undo() }
+            .keyboardShortcut("z", modifiers: .command)
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+
+        Button("") { paintState.redo() }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
             .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 }
@@ -417,9 +433,11 @@ private func triggerObjectSelection(
     let skyFloor   = paintState.knownSkyFloor
     let gndCeiling = paintState.knownGroundCeiling
 
-    guard let frame = frameView.frame else { return }
-
-    paintState.beginExpanding()
+    // The caller has already counted this solve in flight (`beginExpanding`).
+    guard let frame = frameView.frame else {
+        paintState.endExpanding()
+        return
+    }
 
     // Solver inputs for the contradicted columns only (nil elsewhere, so the C++ solver
     // processes nothing else).  No margin and no taper: a column the stroke did not contradict
@@ -580,6 +598,8 @@ struct HorizonPainterToolbarView: View {
 
         Spacer()
 
+        undoRedoButtons
+
         Button {
             paintState.clear()
         } label: {
@@ -624,14 +644,25 @@ struct HorizonPainterToolbarView: View {
 
         paintEraseButtons
 
+        undoRedoButtons
+
         Button {
-            paintState.clear()
+            paintState.resetToFirstFit()
         } label: {
             Label(localized("ui.reset"), systemImage: "arrow.counterclockwise")
         }
         .buttonStyle(.bordered)
         .accessibilityIdentifier("painter.reset")
-        .help(localized("ui.reset_and_start_over_from_band_selection_r"))
+        .help(localized("ui.go_back_to_the_first_detected_horizon_r"))
+
+        Button {
+            paintState.startOver()
+        } label: {
+            Label(localized("ui.start_over"), systemImage: "arrow.uturn.backward.circle")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("painter.startOver")
+        .help(localized("ui.discard_the_horizon_and_paint_the_area_again"))
 
         Divider().frame(height: 24)
 
@@ -745,6 +776,31 @@ struct HorizonPainterToolbarView: View {
             .help(localized("ui.erase_sky_removes_from_the_selection_e"))
             .accessibilityIdentifier("painter.ground")
         }
+    }
+
+    // MARK: - Undo / redo buttons
+
+    @ViewBuilder
+    private var undoRedoButtons: some View {
+        Button {
+            paintState.undo()
+        } label: {
+            Label(localized("ui.undo"), systemImage: "arrow.uturn.backward")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("painter.undo")
+        .disabled(!paintState.canUndo)
+        .help(localized("ui.undo_the_last_stroke", "⌘Z"))
+
+        Button {
+            paintState.redo()
+        } label: {
+            Label(localized("ui.redo_stroke"), systemImage: "arrow.uturn.forward")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("painter.redo")
+        .disabled(!paintState.canRedo)
+        .help(localized("ui.redo_the_stroke_just_undone", "⇧⌘Z"))
     }
 
     // MARK: - Brush size controls
