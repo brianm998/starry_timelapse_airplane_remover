@@ -43,5 +43,20 @@ let package = Package(
                            ]),
               .linkedLibrary("StarDecisionTrees")
             ]),
+        .testTarget(
+            name: "decision_tree_generatorTests",
+            dependencies: ["decision_tree_generator"],
+            swiftSettings: [
+              // joined: SwiftPM passes a split "-I", "<path>" to the generated
+              // test runner module without its path ("unexpected input file")
+              .unsafeFlags(["-I\(dtRoot)/include/debug/macos"]),
+            ],
+            linkerSettings: [
+              .unsafeFlags([
+                             "-L\(dtRoot)/lib/debug/macos",
+                             "-Xlinker", "\(dtRoot)/lib/debug/macos/libStarDecisionTrees.a"
+                           ]),
+              .linkedLibrary("StarDecisionTrees")
+            ]),
     ]
 )
