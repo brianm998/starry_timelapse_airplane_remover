@@ -9,4 +9,4 @@
 - **Linux StarCore stays unguarded for now.** Turned on, it made batch #1012 red: the test process exits with
   signal 4 inside libFoundation. The log excerpt names no test and there is no Linux machine here, so the cause is
   not fixed. That one step keeps the default shell, and a following step raises a warning with the failing lines.
-  A filed follow-up fixes the crash and adds `shell: bash`. Rejected: guessing at a fix, and skipping tests blind.
+  Follow-up #1458 fixes the crash and adds `shell: bash`. Rejected: guessing at a fix, and skipping tests blind.
