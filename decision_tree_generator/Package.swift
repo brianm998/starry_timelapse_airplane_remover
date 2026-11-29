@@ -26,21 +26,38 @@ let package = Package(
             ],
             swiftSettings: [
               .unsafeFlags([
-                             // import libStarDecisionTrees.a for references at compile time
-                             "-l", "StarDecisionTrees",
-                             "-I", "../StarDecisionTrees/include/debug"
+                             // headers for the pre compiled decision trees
+                             "-I", "../StarDecisionTrees/include/debug/macos"
                            ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             // use old, slower linker for now to avoid so many linker warnings
-                             "-Xlinker", "-ld_classic",
-                             
+                             // no -ld_classic: the classic linker asserts in dylibToOrdinal here
                              // link in pre compiled .a file for the decision trees 
-                             "-L../StarDecisionTrees/lib/debug",
-                             "-Xlinker", "../StarDecisionTrees/lib/debug/libStarDecisionTrees.a"
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
-              .linkedLibrary("StarDecisionTrees")
+            ]),
+        .testTarget(
+            name: "decision_tree_generatorTests",
+            dependencies: [
+              "decision_tree_generator",
+              .product(name: "StarCore", package: "StarCore"),
+            ],
+            swiftSettings: [
+              .unsafeFlags([
+                             // the executable module imports StarDecisionTrees. One joined
+                             // argument: SwiftPM dedups flags it propagates to the test runner,
+                             // which strips the second copy of a separate path and leaves a bare -I
+                             "-I../StarDecisionTrees/include/debug/macos"
+                           ]),
+            ],
+            linkerSettings: [
+              .unsafeFlags([
+                             // no -ld_classic, same as the executable
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
+                           ]),
             ]),
     ]
 )
