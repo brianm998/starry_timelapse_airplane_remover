@@ -422,7 +422,7 @@ uses = { test-suite = 1 }
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
 parser = "xctest"
-min_tests = 1 # MEASURE
+min_tests = 48 # floor: ~90% of 53 test functions, none skipping (static count, 2026-11-29, #1429); re-measure on develop
 level = "t1"
 uses = { test-suite = 1 }
 
