@@ -79,7 +79,8 @@ cd ../decision_tree_generator
 # without a clean here the recompiled .a file from above gets missed
 rm -rf .build
 
-swift run -Xswiftc -O  decision_tree_generator -v /qp/star_validated/$1-test
+# STAR_DT_CONFIG=debug links the trees build_debug_lib.sh just built, not the release ones
+STAR_DT_CONFIG=debug swift run -Xswiftc -O  decision_tree_generator -v /qp/star_validated/$1-test
 
 date
 

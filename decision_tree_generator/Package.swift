@@ -3,6 +3,31 @@
 
 import PackageDescription
 
+// Paths for the pre-compiled StarDecisionTrees module and archive. macOS only: this
+// package imports Cocoa and mach.
+//
+// The release artifacts (StarDecisionTrees/release.sh) are the default: every cli and
+// daemon build uses them, so they are kept current. STAR_DT_CONFIG=debug selects the
+// ones StarDecisionTrees/build_debug_lib.sh writes, which re-run.sh uses to verify
+// the trees it has just built.
+//
+// Absolute, because swiftbuild resolves a relative unsafeFlags path from the repo
+// root rather than from this directory (see cli/Package.swift).
+let dtConfig = Context.environment["STAR_DT_CONFIG"] ?? "release"
+let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
+let dtInclude = "\(dtRoot)/include/\(dtConfig)/macos"
+let dtLib = "\(dtRoot)/lib/\(dtConfig)/macos"
+let dtLibFile = "\(dtLib)/libStarDecisionTrees.a"
+
+// link in the pre compiled .a file for the decision trees
+let dtLinkerSettings: [LinkerSetting] = [
+  .unsafeFlags([
+                 "-L\(dtLib)",
+                 "-Xlinker", dtLibFile
+               ]),
+  .linkedLibrary("StarDecisionTrees")
+]
+
 let package = Package(
     name: "decision_tree_generator",
     platforms: [
@@ -28,19 +53,23 @@ let package = Package(
               .unsafeFlags([
                              // import libStarDecisionTrees.a for references at compile time
                              "-l", "StarDecisionTrees",
-                             "-I", "../StarDecisionTrees/include/debug"
+                             "-I", dtInclude
                            ]),
             ],
-            linkerSettings: [
+            linkerSettings: dtLinkerSettings),
+        .testTarget(
+            name: "decision_tree_generatorTests",
+            dependencies: [
+              "decision_tree_generator",
+              .product(name: "StarCore", package: "StarCore"),
+            ],
+            // Joined `-I<path>`: SwiftPM appends `-plugin-path` right after a test
+            // target's unsafeFlags, and a trailing `-I` would swallow it.
+            swiftSettings: [
               .unsafeFlags([
-                             // use old, slower linker for now to avoid so many linker warnings
-                             "-Xlinker", "-ld_classic",
-                             
-                             // link in pre compiled .a file for the decision trees 
-                             "-L../StarDecisionTrees/lib/debug",
-                             "-Xlinker", "../StarDecisionTrees/lib/debug/libStarDecisionTrees.a"
+                             "-I\(dtInclude)"
                            ]),
-              .linkedLibrary("StarDecisionTrees")
-            ]),
+            ],
+            linkerSettings: dtLinkerSettings),
     ]
 )
