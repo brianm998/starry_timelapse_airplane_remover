@@ -45,7 +45,7 @@ struct HorizonTestBench: AsyncParsableCommand {
     nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "horizon_test_bench",
         abstract: "Benchmark and optimize horizon detection methods",
-        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self],
+        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self, CorpusList.self],
         defaultSubcommand: Benchmark.self
     )
 }
@@ -980,5 +980,31 @@ struct BandFit: AsyncParsableCommand {
         try? handle.close()
         await TaskWaiter.shared.finish()
         await logging.gremlin.finishLogging()
+    }
+}
+
+// MARK: - corpus-list
+
+struct CorpusList: ParsableCommand {
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
+        commandName: "corpus-list",
+        abstract: "Load the horizon corpus through its manifest and print counts per kind, split, precision and tag"
+    )
+
+    @Option(name: .long, help: "Corpus root (default: $STAR_HORIZON_CORPUS, else /mammoth/star_horizon_test_data)")
+    var corpusRoot: String?
+
+    @Option(name: .long, help: "Manifest (default: horizon_test_bench/corpus/manifest.json)")
+    var manifest: String?
+
+    @Flag(name: .long, help: "Also check the sha256 of every listed file")
+    var verify = false
+
+    mutating func run() throws {
+        let samples = try CorpusLoader.load(
+            root: CorpusLoader.resolveRoot(option: corpusRoot),
+            manifestPath: manifest ?? CorpusLoader.defaultManifestPath,
+            verify: verify)
+        print(CorpusLoader.summary(samples))
     }
 }
