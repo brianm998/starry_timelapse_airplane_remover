@@ -110,27 +110,39 @@ enum TestDataLoader {
             throw "No test samples found in \(rootDir)"
         }
 
-        // Deterministic shuffle and split
+        return split(allSamples, trainFraction: trainFraction, testFraction: testFraction, seed: seed)
+    }
+
+    /// Deterministic split of whole sequences: every sample of one `sequenceName` lands in the same
+    /// set, because frames of one sequence are near-duplicates and a per-frame split leaks.
+    static func split(
+        _ allSamples: [TestSample],
+        trainFraction: Double = 0.7,
+        testFraction: Double = 0.2,
+        seed: UInt64 = 42
+    ) -> TestDataSplit {
+        var bySequence: [String: [TestSample]] = [:]
+        for s in allSamples { bySequence[s.sequenceName, default: []].append(s) }
+        var names = bySequence.keys.sorted()
         var rng = SplitMix64(seed: seed)
-        var shuffled = allSamples
-        for i in stride(from: shuffled.count - 1, through: 1, by: -1) {
+        for i in stride(from: names.count - 1, through: 1, by: -1) {
             let j = Int(rng.next() % UInt64(i + 1))
-            shuffled.swapAt(i, j)
+            names.swapAt(i, j)
         }
 
-        let trainEnd = Int(Double(shuffled.count) * trainFraction)
-        let testEnd = trainEnd + Int(Double(shuffled.count) * testFraction)
-
-        let train = Array(shuffled[0..<trainEnd])
-        let test = Array(shuffled[trainEnd..<min(testEnd, shuffled.count)])
-        let validation = Array(shuffled[min(testEnd, shuffled.count)...])
-
-        return TestDataSplit(
-            train: train,
-            test: test,
-            validation: validation,
-            allSamples: allSamples
-        )
+        let total = Double(allSamples.count)
+        var train: [TestSample] = [], test: [TestSample] = [], validation: [TestSample] = []
+        for name in names {
+            let group = bySequence[name]!
+            if Double(train.count) < trainFraction * total {
+                train.append(contentsOf: group)
+            } else if Double(test.count) < testFraction * total {
+                test.append(contentsOf: group)
+            } else {
+                validation.append(contentsOf: group)
+            }
+        }
+        return TestDataSplit(train: train, test: test, validation: validation, allSamples: allSamples)
     }
 
     /// Load a stationary sequence: one horizon.tiff + N images.
