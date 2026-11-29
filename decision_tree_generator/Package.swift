@@ -3,6 +3,9 @@
 
 import PackageDescription
 
+// Absolute: relative unsafeFlags paths break under swiftbuild (see cli/Package.swift).
+let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
+
 let package = Package(
     name: "decision_tree_generator",
     platforms: [
@@ -28,7 +31,7 @@ let package = Package(
               .unsafeFlags([
                              // import libStarDecisionTrees.a for references at compile time
                              "-l", "StarDecisionTrees",
-                             "-I", "../StarDecisionTrees/include/debug"
+                             "-I", "\(dtRoot)/include/debug/macos"
                            ]),
             ],
             linkerSettings: [
@@ -37,8 +40,8 @@ let package = Package(
                              "-Xlinker", "-ld_classic",
                              
                              // link in pre compiled .a file for the decision trees 
-                             "-L../StarDecisionTrees/lib/debug",
-                             "-Xlinker", "../StarDecisionTrees/lib/debug/libStarDecisionTrees.a"
+                             "-L\(dtRoot)/lib/debug/macos",
+                             "-Xlinker", "\(dtRoot)/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
               .linkedLibrary("StarDecisionTrees")
             ]),
