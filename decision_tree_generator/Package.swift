@@ -65,5 +65,24 @@ let package = Package(
                            ]),
               .linkedLibrary("StarDecisionTrees")
             ]),
+        .testTarget(
+            name: "decision_tree_generatorTests",
+            dependencies: ["decision_tree_generator"],
+            // `@testable import decision_tree_generator` pulls in its `import
+            // StarDecisionTrees`, so the tests need the same include path and archive.
+            // Joined `-I<path>`, not `-I <path>`: SwiftPM appends `-plugin-path` for the
+            // testing library right after a test target's unsafeFlags, and a trailing
+            // `-I` swallows it (same as cli/Package.swift).
+            swiftSettings: [
+              .unsafeFlags(["-I\(dtIncludeDebug)"]),
+            ],
+            linkerSettings: [
+              .unsafeFlags([
+                             "-Xlinker", "-ld_classic",
+                             "-L\(dtLibDebug)",
+                             "-Xlinker", dtLibDebugFile
+                           ]),
+              .linkedLibrary("StarDecisionTrees")
+            ]),
     ]
 )
