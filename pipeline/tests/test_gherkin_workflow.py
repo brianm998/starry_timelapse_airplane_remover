@@ -99,6 +99,60 @@ def test_mac_gui_xcodebuild_step_ends_with_the_failed_tests() -> None:
     assert step.index(trap) < step.index("run_xcodebuild gherkin-gui.log")
 
 
+def mac_gui_step(name: str) -> str:
+    body = job_text("mac-gui")
+    start = body.index(f"      - name: {name}")
+    end = body.find("      - name: ", start + 1)
+    return body[start:] if end < 0 else body[start:end]
+
+
+def run_mac_gui_evidence(tmp_path: Path, log: str | None) -> list[str]:
+    """Run the evidence step's shell block as the runner would, in a scratch checkout: its output lines."""
+    block = mac_gui_step("Failure evidence").split("        run: |\n", 1)[1]
+    lines = []
+    for line in block.splitlines():
+        if line.strip() and not line.startswith("          "):
+            break
+        lines.append(line[10:])
+    script = "\n".join(lines).replace("${{ matrix.shard.name }}", "ui")
+    assert "${{" not in script
+    (tmp_path / "gherkin").symlink_to(REPO / "gherkin")
+    if log is not None:
+        (tmp_path / "gherkin-gui.log").write_text(log)
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path), "HOME": str(tmp_path)}
+    done = subprocess.run(
+        ["/bin/bash", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.splitlines()
+
+
+def test_mac_gui_evidence_ends_with_one_error_naming_the_failed_tests(tmp_path: Path) -> None:
+    test = "-[starUITests.GeneratedFeatureUITests testUiA]"
+    log = (
+        f"Test Case '{test}' started.\n"
+        f"/p/GuiFeatureRunner.swift:1: error: {test} : failed: boom\n"
+        f"Test Case '{test}' failed (1.0 seconds).\n"
+        "** TEST FAILED **\n"
+    )
+    lines = run_mac_gui_evidence(tmp_path, log)
+    errors = [line for line in lines if line.startswith("::error::")]
+    assert errors == [lines[-1]]
+    assert lines[-1].endswith("FAILED UI TESTS (1): testUiA")
+    assert "testUiA: GuiFeatureRunner.swift:1: failed: boom" in lines[:-1]
+    assert "FAILED UI TESTS (1): testUiA" in lines[:-1]
+
+
+def test_mac_gui_evidence_without_a_log_says_so(tmp_path: Path) -> None:
+    lines = run_mac_gui_evidence(tmp_path, None)
+    assert [line for line in lines if line.startswith("::error::")] == [lines[-1]]
+    assert "NO LOG" in lines[-1]
+
+
+def test_mac_gui_xcresult_summary_lines_are_cut() -> None:
+    assert "cut -c1-400" in mac_gui_step("Print the xcresult failure summary")
+
+
 def test_desktop_linux_failure_evidence_step_is_last():
     body = job_text("desktop-linux")
     names = re.findall(r"^      - name: (.+)$", body, re.MULTILINE)

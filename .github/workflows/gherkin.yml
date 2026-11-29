@@ -1471,7 +1471,7 @@ jobs:
         continue-on-error: true
         run: |
           x="$RUNNER_TEMP/gherkin-gui.xcresult"
-          { xcrun xcresulttool get test-results summary --path "$x" || xcrun xcresulttool get --legacy --path "$x" --format json | head -c 20000 || true; } 2>&1 | tee "$RUNNER_TEMP/gui-xcresult-summary.txt"
+          { xcrun xcresulttool get test-results summary --path "$x" || xcrun xcresulttool get --legacy --path "$x" --format json | head -c 20000 || true; } 2>&1 | LC_ALL=C cut -c1-400 | tee "$RUNNER_TEMP/gui-xcresult-summary.txt"
           exit 0
 
       # The screenshots in here are the only evidence of a GUI failure.
@@ -1504,12 +1504,14 @@ jobs:
           if-no-files-found: ignore
 
       # Last on purpose: the watch's "failed log tail" is the end of the job, so the evidence is printed after the uploads.
+      # The watch's excerpt ends at the ##[error] line, so nothing useful may follow it: the one ::error:: of this step is its final
+      # output and carries the failed UI test names (docs/decisions/1443).
       - name: Failure evidence (last, so the log tail shows it)
         if: failure()
         continue-on-error: true
         shell: bash
         run: |
-          echo "::error::mac gui (macos-15) shard ${{ matrix.shard.name }} failed: evidence follows"
+          echo "mac gui (macos-15) shard ${{ matrix.shard.name }} failed: evidence follows"
           echo "=== prove output ==="
           cat "$RUNNER_TEMP/gui-prove.txt" 2>/dev/null || echo "(none)"
           echo "=== xcresult summary (first 60 lines) ==="
@@ -1524,6 +1526,10 @@ jobs:
           grep -n -i -E 'actool|ibtoold|CompileAssetCatalog|error:' gherkin-gui.log gherkin-gui-first-attempt.log 2>/dev/null | cut -c1-400 | tail -n 40 || true
           echo "=== runner container tmp ==="
           ls -la ~/Library/Containers/com.star-guiUITests.xctrunner/Data/tmp 2>&1 || true
+          echo "=== failed UI tests ==="
+          gherkin/summarize-xctest-failures.sh gherkin-gui.log > "$RUNNER_TEMP/gui-failed-tests.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/gui-failed-tests.txt"
+          echo "::error::mac gui (macos-15) shard ${{ matrix.shard.name }} failed: $(tail -n 1 "$RUNNER_TEMP/gui-failed-tests.txt")"
           exit 0
 
   desktop-linux:
