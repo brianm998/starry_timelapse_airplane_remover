@@ -56,6 +56,9 @@ public final class ViewModel {
         set { UserPreferencesStore.shared.preferences = newValue }
     }
 
+    /// The gate the horizon submission prompt is offered through, and the one-time question `ContentView` shows for it.
+    let horizonSubmissionQuestion = HorizonSubmissionQuestion()
+
     /// The language every window is currently drawn in.
     ///
     /// Observable so that changing it redraws the UI immediately, with no relaunch. The

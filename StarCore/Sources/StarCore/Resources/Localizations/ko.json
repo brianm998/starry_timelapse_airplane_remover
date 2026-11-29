@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "방금 취소한 붓질 다시 실행 ({0})",
   "ui.start_over": "처음부터 다시 시작",
   "ui.discard_the_horizon_and_paint_the_area_again": "지평선을 버리고 영역을 다시 칠하기",
-  "ui.go_back_to_the_first_detected_horizon_r": "처음 감지된 지평선으로 되돌리기 (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "처음 감지된 지평선으로 되돌리기 (R)",
+  "ui.help_improve_horizon_detection": "지평선 감지 개선 돕기",
+  "ui.horizon_submission.question": "지평선 감지 개선을 도와주시겠어요?",
+  "ui.horizon_submission.explanation": "지평선을 칠한 뒤에 star는 자동 지평선 감지를 개선할 수 있도록 해당 프레임과 직접 만든 마스크를 개발자에게 보낼지 물어볼 수 있습니다. 매번 동의하지 않으면 아무것도 전송되지 않습니다.",
+  "ui.horizon_submission.ask": "매번 묻기",
+  "ui.horizon_submission.never": "안 함",
+  "ui.horizon_submission.change_later": "환경설정에서 바꿀 수 있습니다.",
+  "ui.horizon_submission.privacy": "개인정보 처리방침"
 }

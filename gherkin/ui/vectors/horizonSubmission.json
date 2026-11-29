@@ -1,0 +1,19 @@
+{
+  "comment": "The opt-in preference 'Help improve horizon detection' (gui HorizonSubmissionPreference, desktop HorizonSubmissionPreference): the key both clients keep it under in ~/.star.userprefs.json, how a stored value is read, and what offering the submission prompt does for each state. Each client's test checks its own code against this.",
+  "key": "horizonSubmissionPreference",
+  "privacyURL": "https://github.com/brianm998/starry_timelapse_airplane_remover/blob/develop/PRIVACY.md",
+  "read": [
+    { "stored": null, "state": "unset" },
+    { "stored": "", "state": "unset" },
+    { "stored": "unset", "state": "unset" },
+    { "stored": "always", "state": "unset" },
+    { "stored": "Ask", "state": "unset" },
+    { "stored": "ask", "state": "ask" },
+    { "stored": "never", "state": "never" }
+  ],
+  "gate": [
+    { "state": "unset", "offer": "question" },
+    { "state": "ask", "offer": "prompt" },
+    { "state": "never", "offer": "nothing" }
+  ]
+}

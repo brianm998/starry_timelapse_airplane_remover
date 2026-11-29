@@ -90,6 +90,7 @@
 		A81333772778FE35A59A5804 /* NoHardCodedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */; };
 		A897A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */; };
 		A866219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */; };
+		A8F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */; };
 		A86FA452C4F657E1682D318D /* OutlierTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76FA452C4F657E1682D318D /* OutlierTableTests.swift */; };
 		A8CDE0756A4E357F1117A7EC /* OutputLocationDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CDE0756A4E357F1117A7EC /* OutputLocationDecisionTests.swift */; };
 		A86A8A1A87462E7921650131 /* PreProcessingRenderFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76A8A1A87462E7921650131 /* PreProcessingRenderFlowTests.swift */; };
@@ -145,6 +146,7 @@
 		D39EEDF42C027AD800DD5BC4 /* ClearUndecidedButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D39EEDF32C027AD700DD5BC4 /* ClearUndecidedButton.swift */; };
 		D3A0D3AE2CF383DF00FD2E9E /* ExpandUpButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A0D3AD2CF383DF00FD2E9E /* ExpandUpButton.swift */; };
 		D3A54A6F29AFAD2C00C50709 /* UserPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A54A6E29AFAD2C00C50709 /* UserPreferences.swift */; };
+		A8F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */; };
 		D3B29C9E2B2FE23F00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29C9D2B2FE23F00754C10 /* StarCore */; };
 		D3B29CA42B2FE31800754C10 /* StarCppBridge in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CA32B2FE31800754C10 /* StarCppBridge */; };
 		D3B29CB12B2FE5BE00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CB02B2FE5BE00754C10 /* StarCore */; };
@@ -294,6 +296,7 @@
 		A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoHardCodedStringsTests.swift; sourceTree = "<group>"; };
 		A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFieldValidationTests.swift; sourceTree = "<group>"; };
 		A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierColumnsTests.swift; sourceTree = "<group>"; };
+		A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPreferenceTests.swift; sourceTree = "<group>"; };
 		A76FA452C4F657E1682D318D /* OutlierTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierTableTests.swift; sourceTree = "<group>"; };
 		A7CDE0756A4E357F1117A7EC /* OutputLocationDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputLocationDecisionTests.swift; sourceTree = "<group>"; };
 		A76A8A1A87462E7921650131 /* PreProcessingRenderFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreProcessingRenderFlowTests.swift; sourceTree = "<group>"; };
@@ -350,6 +353,7 @@
 		D39EEDF32C027AD700DD5BC4 /* ClearUndecidedButton.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ClearUndecidedButton.swift; sourceTree = "<group>"; };
 		D3A0D3AD2CF383DF00FD2E9E /* ExpandUpButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpandUpButton.swift; sourceTree = "<group>"; };
 		D3A54A6E29AFAD2C00C50709 /* UserPreferences.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UserPreferences.swift; sourceTree = "<group>"; };
+		A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPreference.swift; sourceTree = "<group>"; };
 		D3B373092D50857400B56342 /* ProcessRemainingFramesButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessRemainingFramesButton.swift; sourceTree = "<group>"; };
 		D3B886AC29B830BE003590A1 /* OutlierGroupTable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OutlierGroupTable.swift; sourceTree = "<group>"; };
 		D3CC7C662F5E1B2400CCCB59 /* HorizonPainterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPainterView.swift; sourceTree = "<group>"; };
@@ -540,6 +544,7 @@
 				D332F70429B64004009E2796 /* ShrinkingButton.swift */,
 				D332F6FE29B63DA2009E2796 /* InitialView.swift */,
 				D3A54A6E29AFAD2C00C50709 /* UserPreferences.swift */,
+				A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */,
 				D386FA12298B617300878B56 /* ContentView.swift */,
 				D31F9FBE299736730001CD0C /* OutlierGroupView.swift */,
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
@@ -592,6 +597,7 @@
 				A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */,
 				A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */,
 				A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */,
+				A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */,
 				A76FA452C4F657E1682D318D /* OutlierTableTests.swift */,
 				A7CDE0756A4E357F1117A7EC /* OutputLocationDecisionTests.swift */,
 				A76A8A1A87462E7921650131 /* PreProcessingRenderFlowTests.swift */,
@@ -840,6 +846,7 @@
 				D3A100012FB0000100000001 /* FrameImageLoader.swift in Sources */,
 				D3A7A0022F5000010000A001 /* StarArt.swift in Sources */,
 				D3A54A6F29AFAD2C00C50709 /* UserPreferences.swift in Sources */,
+				A8F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift in Sources */,
 				D33FFC122A2CF92900F38194 /* VideoPlaybackButtons.swift in Sources */,
 				D32F6DAA2A4D17CF00704870 /* ScrubSliderView.swift in Sources */,
 				D386FA13298B617300878B56 /* ContentView.swift in Sources */,
@@ -936,6 +943,7 @@
 				A81333772778FE35A59A5804 /* NoHardCodedStringsTests.swift in Sources */,
 				A897A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift in Sources */,
 				A866219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift in Sources */,
+				A8F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift in Sources */,
 				A86FA452C4F657E1682D318D /* OutlierTableTests.swift in Sources */,
 				A8CDE0756A4E357F1117A7EC /* OutputLocationDecisionTests.swift in Sources */,
 				A86A8A1A87462E7921650131 /* PreProcessingRenderFlowTests.swift in Sources */,

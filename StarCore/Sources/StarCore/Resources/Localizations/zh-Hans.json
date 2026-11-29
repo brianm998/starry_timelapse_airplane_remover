@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "重做刚撤销的一笔 ({0})",
   "ui.start_over": "重新开始",
   "ui.discard_the_horizon_and_paint_the_area_again": "放弃地平线并重新涂抹区域",
-  "ui.go_back_to_the_first_detected_horizon_r": "返回第一次检测到的地平线 (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "返回第一次检测到的地平线 (R)",
+  "ui.help_improve_horizon_detection": "帮助改进地平线检测",
+  "ui.horizon_submission.question": "要帮助改进地平线检测吗？",
+  "ui.horizon_submission.explanation": "在你绘制地平线之后，star 可能会询问是否将该帧和你的蒙版发送给开发者，以改进自动地平线检测。除非你每次都同意，否则不会发送任何内容。",
+  "ui.horizon_submission.ask": "每次询问",
+  "ui.horizon_submission.never": "从不",
+  "ui.horizon_submission.change_later": "你可以在偏好设置中更改此项。",
+  "ui.horizon_submission.privacy": "隐私政策"
 }

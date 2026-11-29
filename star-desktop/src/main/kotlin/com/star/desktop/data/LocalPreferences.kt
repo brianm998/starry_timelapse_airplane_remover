@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.star.desktop.domain.FrameRatePref
 import com.star.desktop.domain.GpuToggle
+import com.star.desktop.domain.HorizonSubmissionPreference
 import com.star.desktop.util.Log
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
@@ -134,6 +135,11 @@ class LocalPreferences {
     var showAlignmentInProcessingWindow: Boolean
         get() = bool("showAlignmentInProcessingWindow") ?: false
         set(value) = setBool("showAlignmentInProcessingWindow", value)
+
+    /** macOS `horizonSubmissionPreference`: "Help improve horizon detection". No key until the user has answered. */
+    var horizonSubmission: HorizonSubmissionPreference
+        get() = HorizonSubmissionPreference.fromStored(string(HorizonSubmissionPreference.KEY))
+        set(value) = setString(HorizonSubmissionPreference.KEY, value.stored)
 
     /**
      * What the user last chose in the Render Video dialog, under the keys the macOS app uses (`frameRate`, `codec`, `encoder`, `pixelFormat`,

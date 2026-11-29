@@ -218,6 +218,15 @@ struct UserPreferences: Codable, Sendable {
         didSet { self.save() }
     }
 
+    /// "Help improve horizon detection": "ask" or "never", nil until the one-time question or this preference has been answered.
+    /// Held as the text rather than the enum so that a value this version does not know leaves the file readable; read it through
+    /// `horizonSubmission`.
+    ///
+    /// Shared with the Kotlin client, which reads and writes the same key in the same `~/.star.userprefs.json`.
+    var horizonSubmissionPreference: String? {
+        didSet { self.save() }
+    }
+
     /// The language the user picked from the Language menu, or nil to follow the system.
     ///
     /// A BCP-47 tag rather than an index, so the file survives languages being added or
@@ -425,6 +434,11 @@ struct UserPreferences: Codable, Sendable {
 }
 
 extension UserPreferences {
+    var horizonSubmission: HorizonSubmissionPreference {
+        get { HorizonSubmissionPreference(stored: horizonSubmissionPreference) }
+        set { horizonSubmissionPreference = newValue.stored }
+    }
+
     /// The horizon line kinds to draw, when the horizon lines are shown at all.
     var visibleHorizonLineKinds: Set<HorizonThumbnailOverlay.Kind> {
         let hidden = Set(hiddenHorizonLineKinds ?? [])
