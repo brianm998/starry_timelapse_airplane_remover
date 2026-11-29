@@ -2,7 +2,7 @@
 
 Worker that streams chunked uploads into a draft release of `star-horizon-test-data`.
 
-1. Set `GITHUB_OWNER` in `wrangler.toml`.
+1. `GITHUB_OWNER` in `wrangler.toml` (set to `brianm998` for the spike).
 2. `wrangler secret put GITHUB_TOKEN` (fine-grained, that repo only, contents read/write).
 3. `wrangler deploy`
 4. `wrangler tail` in another terminal to read per-request CPU time.

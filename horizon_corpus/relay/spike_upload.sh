@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: spike_upload.sh RELAY_URL [size_mb=1024]; env GITHUB_TOKEN, GITHUB_OWNER (never printed).
 set -euo pipefail
+PATH=/usr/bin:/bin:$PATH  # MacPorts curl 7.46 on this Mac lacks working TLS roots
 relay=${1:?relay url}; mb=${2:-1024}
 : "${GITHUB_TOKEN:?}" "${GITHUB_OWNER:?}"
 repo=star-horizon-test-data
@@ -18,11 +19,11 @@ trap cleanup EXIT
 dd if=/dev/urandom of="$d/src.bin" bs=1048576 count="$mb" 2>/dev/null
 src=$(shasum -a 256 "$d/src.bin" | awk '{print $1}')
 mkdir "$d/parts"; split -b 90m "$d/src.bin" "$d/parts/p."
-id=$(curl -sf -X POST "$relay/v1/submissions" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['id'])")
+id=$(curl -sS -f -X POST "$relay/v1/submissions" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['id'])")
 echo "submission $id"
 n=0
 for p in "$d"/parts/p.*; do
-  out=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' -X PUT -H 'Content-Type: application/octet-stream' \
+  out=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' -X PUT -H 'Content-Type: application/octet-stream' \
     --data-binary @"$p" "$relay/v1/submissions/$id/parts/$n?name=src.bin")
   echo "part $n http/seconds: $out"
   case "$out" in 200*) ;; *) echo "part $n failed" >&2; exit 1;; esac
