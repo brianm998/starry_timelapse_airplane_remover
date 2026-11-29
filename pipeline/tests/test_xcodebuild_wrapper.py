@@ -85,6 +85,11 @@ def test_nothing_deleted_without_derived_data_path(tmp_path: Path) -> None:
 
 
 def test_busy_run_is_not_killed(tmp_path: Path) -> None:
-    script, env = make(tmp_path, "end=$((SECONDS+5)); while [ $SECONDS -lt $end ]; do :; done")
+    script, env = make(tmp_path, "end=$((SECONDS+10)); while [ $SECONDS -lt $end ]; do :; done")
+    # Wider than make()'s window: bash's SECONDS and Linux cputime are whole seconds, so a 2 s window
+    # can be checked after ~1 s of real time, when a busy shell still reads as 0 CPU seconds.
+    env["STAR_XCODEBUILD_HANG_AFTER_S"] = "5"
     env["STAR_XCODEBUILD_HANG_CPU_S"] = "1"
-    assert run(script, env, "test").returncode == 0
+    done = run(script, env, "test")
+    assert done.returncode == 0, done.stderr
+    assert "HUNG" not in done.stderr
