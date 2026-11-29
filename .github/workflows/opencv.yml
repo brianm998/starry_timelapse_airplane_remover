@@ -67,8 +67,7 @@ jobs:
       - name: Install apt prerequisites
         if: steps.cache.outputs.cache-hit != 'true' && steps.release.outputs.hit != 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          .github/scripts/apt-install.sh --no-install-recommends \
             cmake make git pkg-config perl libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev
 
       - name: Build OpenCV
