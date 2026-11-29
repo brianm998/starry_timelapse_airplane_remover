@@ -46,7 +46,7 @@ struct HorizonTestBench: AsyncParsableCommand {
     nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "horizon_test_bench",
         abstract: "Benchmark and optimize horizon detection methods",
-        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self, CorpusList.self, CorpusEval.self],
+        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self, CorpusList.self, CorpusEval.self, IngestCommand.self],
         defaultSubcommand: Benchmark.self
     )
 }

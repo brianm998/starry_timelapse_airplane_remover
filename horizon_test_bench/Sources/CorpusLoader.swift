@@ -173,15 +173,19 @@ enum CorpusLoader {
                 return p
             }
 
-            var reducedByName: [String: String] = [:]
+            // by stem: a reduced copy of a JPEG is a PNG
+            func stem(_ file: String) -> String {
+                ((file as NSString).lastPathComponent as NSString).deletingPathExtension
+            }
+            var reducedByStem: [String: String] = [:]
             for r in s.reducedFrames ?? [] {
-                reducedByName[(r.file as NSString).lastPathComponent] = try resolve(r.file, r.sha256)
+                reducedByStem[stem(r.file)] = try resolve(r.file, r.sha256)
             }
             var frames: [CorpusFrame] = []
             for f in s.frames {
                 let p = try resolve(f.file, f.sha256)
                 frames.append(CorpusFrame(
-                    path: p, reducedPath: reducedByName[(f.file as NSString).lastPathComponent],
+                    path: p, reducedPath: reducedByStem[stem(f.file)],
                     index: f.index, role: f.role))
             }
             var masks: [CorpusMask] = []
