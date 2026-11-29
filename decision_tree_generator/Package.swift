@@ -3,28 +3,28 @@
 
 import PackageDescription
 
-// Absolute paths, not "../StarDecisionTrees/...": swiftbuild runs the Swift driver
-// with -working-directory at the repo root, so relative paths in unsafeFlags
-// resolve beside the checkout. Artifacts are the release/macos ones that
-// StarDecisionTrees/release.sh and .mason/scripts/link-artifacts.sh provide
+// Absolute paths, not relative ones: swiftbuild runs the Swift driver
+// with -working-directory at the repo root under `--package-path`, so relative paths
+// in unsafeFlags resolve beside the checkout. Artifacts are the release/<platform>
+// ones that StarDecisionTrees/release.sh and .mason/scripts/link-artifacts.sh provide
 // (same as cli/Package.swift).
 let dtRoot = "\(Context.packageDirectory)/../StarDecisionTrees"
 #if os(macOS)
-let dtIncludeDebug   = "\(dtRoot)/include/release/macos"
-let dtLibDebug       = "\(dtRoot)/lib/release/macos"
-let dtLibDebugFile   = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
+let dtInclude = "\(dtRoot)/include/release/macos"
+let dtLib     = "\(dtRoot)/lib/release/macos"
+let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
 #elseif os(Linux)
-let dtIncludeDebug   = "\(dtRoot)/include/release/linux"
-let dtLibDebug       = "\(dtRoot)/lib/release/linux"
-let dtLibDebugFile   = "\(dtRoot)/lib/release/linux/libStarDecisionTrees.a"
+let dtInclude = "\(dtRoot)/include/release/linux"
+let dtLib     = "\(dtRoot)/lib/release/linux"
+let dtLibFile = "\(dtRoot)/lib/release/linux/libStarDecisionTrees.a"
 #elseif os(Windows)
-let dtIncludeDebug   = "\(dtRoot)/include/release/windows"
-let dtLibDebug       = "\(dtRoot)/lib/release/windows"
-let dtLibDebugFile   = "\(dtRoot)/lib/release/windows/StarDecisionTrees.lib"
+let dtInclude = "\(dtRoot)/include/release/windows"
+let dtLib     = "\(dtRoot)/lib/release/windows"
+let dtLibFile = "\(dtRoot)/lib/release/windows/StarDecisionTrees.lib"
 #else
-let dtIncludeDebug   = "\(dtRoot)/include/debug"
-let dtLibDebug       = "\(dtRoot)/lib/debug"
-let dtLibDebugFile   = "\(dtRoot)/lib/debug/libStarDecisionTrees.a"
+let dtInclude = "\(dtRoot)/include/debug"
+let dtLib     = "\(dtRoot)/lib/debug"
+let dtLibFile = "\(dtRoot)/lib/debug/libStarDecisionTrees.a"
 #endif
 
 let package = Package(
@@ -49,40 +49,38 @@ let package = Package(
             ],
             swiftSettings: [
               .unsafeFlags([
-                             // import libStarDecisionTrees.a for references at compile time
-                             "-l", "StarDecisionTrees",
-                             "-I", dtIncludeDebug
+                             // headers for the pre compiled decision trees
+                             "-I", dtInclude
                            ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             // use old, slower linker for now to avoid so many linker warnings
-                             "-Xlinker", "-ld_classic",
-                             
+                             // no -ld_classic: the classic linker asserts in dylibToOrdinal here
                              // link in pre compiled .a file for the decision trees 
-                             "-L\(dtLibDebug)",
-                             "-Xlinker", dtLibDebugFile
+                             "-L\(dtLib)",
+                             "-Xlinker", dtLibFile
                            ]),
-              .linkedLibrary("StarDecisionTrees")
             ]),
         .testTarget(
             name: "decision_tree_generatorTests",
-            dependencies: ["decision_tree_generator"],
-            // `@testable import decision_tree_generator` pulls in its `import
-            // StarDecisionTrees`, so the tests need the same include path and archive.
-            // Joined `-I<path>`, not `-I <path>`: SwiftPM appends `-plugin-path` for the
-            // testing library right after a test target's unsafeFlags, and a trailing
-            // `-I` swallows it (same as cli/Package.swift).
+            dependencies: [
+              "decision_tree_generator",
+              .product(name: "StarCore", package: "StarCore"),
+            ],
             swiftSettings: [
-              .unsafeFlags(["-I\(dtIncludeDebug)"]),
+              .unsafeFlags([
+                             // the executable module imports StarDecisionTrees. One joined
+                             // argument: SwiftPM dedups flags it propagates to the test runner,
+                             // which strips the second copy of a separate path and leaves a bare -I
+                             "-I\(dtInclude)"
+                           ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             "-Xlinker", "-ld_classic",
-                             "-L\(dtLibDebug)",
-                             "-Xlinker", dtLibDebugFile
+                             // no -ld_classic, same as the executable
+                             "-L\(dtLib)",
+                             "-Xlinker", dtLibFile
                            ]),
-              .linkedLibrary("StarDecisionTrees")
             ]),
     ]
 )
