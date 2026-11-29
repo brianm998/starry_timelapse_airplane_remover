@@ -37,7 +37,8 @@ def test_build_suite_compiles_the_test_code() -> None:
 
 def test_impact_selects_the_bench_suites() -> None:
     impact = _toml("mason.toml")["impact"]
-    assert set(impact["horizon_test_bench/**"]) == {BUILD, TEST}
+    # Other gates may select the bench paths too (the horizon corpus gate), so only membership is pinned.
+    assert {BUILD, TEST} <= set(impact["horizon_test_bench/**"])
     for upstream in ("logging/**", "StarCpp/**", "StarCore/**"):
         assert BUILD in impact[upstream], upstream
 
