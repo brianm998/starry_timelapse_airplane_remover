@@ -53,8 +53,15 @@ struct Submission: Sendable {
     let masks: [SubmissionMask]
 
     static let precisions: Set<String> = ["exact", "approximate"]
-    /// Folders ingest itself writes: a submission may not keep its frames or masks there.
-    static let generatedFolders: Set<String> = ["review", "frames-reduced"]
+    static let reducedFolder = "frames-reduced"
+    /// Folders ingest itself writes: a submission may not keep its frames or masks there,
+    /// except an extra frame sent only reduced, which lives in `frames-reduced/`.
+    static let generatedFolders: Set<String> = ["review", reducedFolder]
+
+    /// Whether `file` is under `frames-reduced/`.
+    static func isReducedOnly(_ file: String) -> Bool {
+        file.split(separator: "/").first?.lowercased() == reducedFolder
+    }
 
     func path(_ rel: String) -> String { (directory as NSString).appendingPathComponent(rel) }
 
@@ -81,12 +88,22 @@ struct Submission: Sendable {
         return dir
     }
 
-    private static func checkRelative(_ rel: String, in directory: String) throws {
+    private static func checkRelative(
+        _ rel: String, in directory: String, allowReduced: Bool = false
+    ) throws {
         let parts = rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !rel.isEmpty, !rel.hasPrefix("/"),
               !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
-              !generatedFolders.contains(parts[0].lowercased()) else {
+              !generatedFolders.contains(parts[0].lowercased())
+                || (allowReduced && parts[0] == reducedFolder && parts.count > 1) else {
             throw CorpusError("unsafe file path '\(rel)'")
+        }
+        // ingest writes into frames-reduced/, so a listed frame's folder must not be a link
+        let folder = (directory as NSString).appendingPathComponent(reducedFolder)
+        if parts[0] == reducedFolder,
+           (try? FileManager.default.attributesOfItem(atPath: folder)) != nil,
+           !isRealDirectory(folder) {
+            throw CorpusError("unsafe file path '\(rel)': \(reducedFolder) is not a folder")
         }
         let base = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
         let full = URL(fileURLWithPath: directory).appendingPathComponent(rel)
@@ -123,7 +140,8 @@ struct Submission: Sendable {
         var stems = Set<String>()
         for (i, f) in rawFrames.enumerated() {
             guard let rel = f["file"] as? String else { throw CorpusError("frame \(i) has no file") }
-            try checkRelative(rel, in: directory)
+            let role = f["role"] as? String ?? "extra"
+            try checkRelative(rel, in: directory, allowReduced: role == "extra")
             // reduced copies are paired with their frames by stem
             let stem = Submission.stem(rel)
             guard stems.insert(stem.lowercased()).inserted else {
@@ -133,7 +151,7 @@ struct Submission: Sendable {
                 name: f["name"] as? String ?? (rel as NSString).lastPathComponent,
                 file: rel, sha256: f["sha256"] as? String,
                 index: f["index"] as? Int ?? i,
-                role: f["role"] as? String ?? "extra"))
+                role: role))
         }
 
         var masks: [SubmissionMask] = []
@@ -506,15 +524,24 @@ enum IngestChecks {
                     }
                 }
             }
+            // an extra sent only reduced is the mask's size shrunk, so it cannot be compared
+            // with the mask pixel for pixel
+            let reducedOnly = Submission.isReducedOnly(frame.file)
             var views: [FrameMaskView] = []
             for (i, mask) in submission.masks.enumerated() where mask.applies(to: frame) {
                 guard let info = masks[i] else { continue }
-                if info.width != image.width || info.height != image.height {
+                let expected = reducedOnly
+                    ? IngestImage.fit(width: info.width, height: info.height,
+                                      longEdge: Ingest.reducedLongEdge)
+                    : (width: info.width, height: info.height)
+                if expected.width != image.width || expected.height != image.height {
                     report.add(.maskSize, "\(mask.file) is \(info.width)x\(info.height), "
-                        + "\(frame.file) is \(image.width)x\(image.height)")
+                        + "\(frame.file) is \(image.width)x\(image.height)"
+                        + (reducedOnly
+                            ? ", expected \(expected.width)x\(expected.height)" : ""))
                 }
                 var columns: [Int] = []
-                if precision != "exact" {
+                if precision != "exact", !reducedOnly {
                     columns = IngestImage.darkSkyColumns(frame: image, mask: info)
                     if columns.count >= IngestImage.darkSkyThreshold(width: image.width) {
                         dark.append("\(frame.file) (\(columns.count) columns)")

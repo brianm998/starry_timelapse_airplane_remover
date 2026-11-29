@@ -257,7 +257,17 @@ final class IngestTests: XCTestCase {
         let cases: [(String, (inout [String: Any]) -> Void)] = [
             ("escape", { $0["frames"] = [["file": "../escape/frames/f0.png"]] }),
             ("absolute", { $0["frames"] = [["file": "/etc/hosts"]] }),
-            ("reduced", { $0["frames"] = [["file": "frames-reduced/f0.png"]] }),
+            ("reducedmasked", {
+                $0["frames"] = [["file": "frames-reduced/f0.png", "role": "masked"]]
+            }),
+            ("reducedmask", {
+                $0["masks"] = [["file": "frames-reduced/horizon.png", "applies_to": "all"]]
+            }),
+            ("reviewextra", { $0["frames"] = [["file": "review/f0.png", "role": "extra"]] }),
+            ("reducedescape", {
+                $0["frames"] = [["file": "frames-reduced/../../f0.png", "role": "extra"]]
+            }),
+            ("reducedfolder", { $0["frames"] = [["file": "frames-reduced", "role": "extra"]] }),
             ("kind", { $0["sequence"] = ["kind": "../moving"] }),
             ("group", { $0["scene_group"] = "" }),
             ("noframes", { $0["frames"] = [Any]() }),
@@ -368,6 +378,59 @@ final class IngestTests: XCTestCase {
         XCTAssertEqual(jpeg.frames.map { ($0.reducedPath! as NSString).lastPathComponent },
                        ["f0.png", "f1.png"])
         XCTAssertNil(loaded.first { $0.id == "j" }?.frames[0].reducedPath)
+    }
+
+    /// A submission whose second frame, an extra, was sent only reduced.
+    func reducedOnlySubmission(_ id: String, extraSize: (Int, Int)) throws -> String {
+        let dir = try submission(id, width: 4000, height: 120)
+        try FileManager.default.removeItem(atPath: dir + "/frames/f1.png")
+        let file = "frames-reduced/f1.png"
+        try writeImage("\(dir)/\(file)", width: extraSize.0, height: extraSize.1) { x, y in
+            y < extraSize.1 * 6 / 10 ? 100 + x % 40 : 10
+        }
+        var json = try readJSON(dir + "/submission.json")
+        var frames = try XCTUnwrap(json["frames"] as? [[String: Any]])
+        frames[0]["role"] = "masked"
+        frames[1]["file"] = file
+        frames[1]["sha256"] = try CorpusLoader.sha256Hex(path: "\(dir)/\(file)")
+        json["frames"] = frames
+        try writeJSON(json, dir + "/submission.json")
+        return dir
+    }
+
+    func testAReducedOnlyExtraIsKeptAndListed() throws {
+        let dir = try reducedOnlySubmission("r", extraSize: (3200, 96))
+        // anything unlisted there is replaced
+        try writeImage(dir + "/frames-reduced/stray.png", width: 8, height: 8) { _, _ in 0 }
+        try writeImage(dir + "/frames-reduced/old/f0.png", width: 8, height: 8) { _, _ in 0 }
+        let extra = FileManager.default.contents(atPath: dir + "/frames-reduced/f1.png")
+        XCTAssertEqual(try codes("r").filter(\.isHard), [])
+
+        let sample = try accept("r")
+
+        let accepted = root + "/corpus/stationary/r/frames-reduced"
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: accepted).sorted(),
+                       ["f0.png", "f1.png"])
+        XCTAssertEqual(FileManager.default.contents(atPath: accepted + "/f1.png"), extra)
+        XCTAssertEqual(sample.frames.map(\.file), ["frames/f0.png", "frames-reduced/f1.png"])
+        XCTAssertEqual(sample.reducedFrames?.map(\.file),
+                       ["frames-reduced/f0.png", "frames-reduced/f1.png"])
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        XCTAssertEqual(loaded[0].frames[1].reducedPath, loaded[0].frames[1].path)
+    }
+
+    func testAWrongSizedReducedExtraIsHard() throws {
+        _ = try reducedOnlySubmission("r", extraSize: (3000, 90))
+        try assertHard(.maskSize, id: "r")
+    }
+
+    func testALinkedReducedFolderCannotBeForced() throws {
+        let dir = try reducedOnlySubmission("r", extraSize: (3200, 96))
+        try FileManager.default.moveItem(atPath: dir + "/frames-reduced", toPath: dir + "/other")
+        try FileManager.default.createSymbolicLink(
+            atPath: dir + "/frames-reduced", withDestinationPath: dir + "/other")
+        XCTAssertThrowsError(try accept("r", force: true))
+        XCTAssertTrue(exists(dir + "/other/f1.png"))
     }
 
     // MARK: - A5 accept
