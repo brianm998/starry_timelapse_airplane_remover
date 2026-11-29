@@ -27,6 +27,7 @@
    benchmark  — Run all methods on test data, report scores
    optimize   — Search for best parameters and method combinations
    evaluate   — Run a specific method on one image, save the result
+   corpus-eval — Score star's shipped detection on the horizon corpus (CorpusEval.swift)
 
 */
 
@@ -45,7 +46,7 @@ struct HorizonTestBench: AsyncParsableCommand {
     nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "horizon_test_bench",
         abstract: "Benchmark and optimize horizon detection methods",
-        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self, CorpusList.self],
+        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self, CorpusList.self, CorpusEval.self],
         defaultSubcommand: Benchmark.self
     )
 }

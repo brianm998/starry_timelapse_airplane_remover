@@ -1,0 +1,326 @@
+import XCTest
+import CryptoKit
+import StarCore
+import StarCppBridge
+@testable import horizon_test_bench
+
+final class CorpusScoringTests: XCTestCase {
+
+    // A2: a line 10 rows low on a 200 row frame is 5% of the height.
+    func testExactMetricsOfAKnownOffset() {
+        let painted = SkyMask(rows: Array(repeating: 100, count: 50), height: 200)
+        let low = SkyMask(rows: Array(repeating: 110, count: 50), height: 200)
+        let m = CorpusScoring.score(detected: low, painted: painted, precision: .exact)
+        XCTAssertEqual(m["mean_error_pct"]!, 5, accuracy: 1e-9)
+        XCTAssertEqual(m["p95_error_pct"]!, 5, accuracy: 1e-9)
+        XCTAssertEqual(m["columns_off_pct"]!, 100, accuracy: 1e-9)
+        XCTAssertEqual(m["signed_mean_pct"]!, 5, accuracy: 1e-9)
+        XCTAssertEqual(m["sky_iou"]!, 100.0 / 110.0, accuracy: 1e-9)
+
+        let high = SkyMask(rows: Array(repeating: 90, count: 50), height: 200)
+        let n = CorpusScoring.score(detected: high, painted: painted, precision: .exact)
+        XCTAssertEqual(n["signed_mean_pct"]!, -5, accuracy: 1e-9)
+        XCTAssertEqual(n["mean_error_pct"]!, 5, accuracy: 1e-9)
+        XCTAssertEqual(n["sky_iou"]!, 0.9, accuracy: 1e-9)
+    }
+
+    func testExactPercentileAndColumnsOff() {
+        // 100 columns of a 200 row frame: 90 exact, 4 off by 2 rows (1%, not "more than"),
+        // 6 off by 20 rows.
+        var rows = Array(repeating: 100, count: 100)
+        for x in 90..<94 { rows[x] = 102 }
+        for x in 94..<100 { rows[x] = 120 }
+        let painted = SkyMask(rows: Array(repeating: 100, count: 100), height: 200)
+        let m = CorpusScoring.exact(detected: SkyMask(rows: rows, height: 200), painted: painted)
+        XCTAssertEqual(m["columns_off_pct"]!, 6, accuracy: 1e-9)
+        XCTAssertEqual(m["p95_error_pct"]!, 10, accuracy: 1e-9)
+        XCTAssertEqual(m["mean_error_pct"]!, Double(4 * 2 + 6 * 20) / 100 / 200 * 100, accuracy: 1e-9)
+    }
+
+    func testAllSkyColumnsAgree() {
+        let sky = SkyMask(rows: [200, 200], height: 200)
+        let m = CorpusScoring.exact(detected: sky, painted: sky)
+        XCTAssertEqual(m["mean_error_pct"], 0)
+        XCTAssertEqual(m["sky_iou"], 1)
+    }
+
+    // A3: 200 rows, so the 2% band is 4 rows: rows 100...103 are free, row 104 down is not.
+    private func approximate(detectedRow: Int) -> Metrics {
+        CorpusScoring.score(
+            detected: SkyMask(rows: Array(repeating: detectedRow, count: 10), height: 200),
+            painted: SkyMask(rows: Array(repeating: 100, count: 10), height: 200),
+            precision: .approximate)
+    }
+
+    func testExtraSkyInsideTheBandCostsNothing() {
+        for row in [100, 102, 104] {
+            let m = approximate(detectedRow: row)
+            XCTAssertEqual(m["ground_leak_pct"], 0, "row \(row)")
+            XCTAssertEqual(m["sky_miss_pct"], 0, "row \(row)")
+        }
+        XCTAssertNil(approximate(detectedRow: 102)["mean_error_pct"])
+    }
+
+    func testDeeperSkyOnGroundCostsGroundLeak() {
+        // Rows 104..<124 are beyond the band: 20 of the 100 painted ground rows.
+        let m = approximate(detectedRow: 124)
+        XCTAssertEqual(m["ground_leak_pct"]!, 20, accuracy: 1e-9)
+        XCTAssertEqual(m["sky_miss_pct"], 0)
+    }
+
+    func testPaintedSkyCalledGroundCostsSkyMiss() {
+        let m = approximate(detectedRow: 75)
+        XCTAssertEqual(m["sky_miss_pct"]!, 25, accuracy: 1e-9)
+        XCTAssertEqual(m["ground_leak_pct"], 0)
+    }
+
+    func testNearestResizeKeepsAStep() {
+        let big = SkyMask(rows: [40, 40, 60, 60], height: 100)
+        XCTAssertEqual(big.resized(width: 2, height: 50).horizonRows(), [20, 30])
+    }
+
+    func testPrecisionValues() throws {
+        XCTAssertEqual(try Precision(manifestValue: nil, sample: "a"), .unreviewed)
+        XCTAssertEqual(try Precision(manifestValue: "exact", sample: "a"), .exact)
+        XCTAssertEqual(try Precision(manifestValue: "approximate", sample: "a"), .approximate)
+        XCTAssertThrowsError(try Precision(manifestValue: "rough", sample: "a"))
+    }
+}
+
+final class CorpusEvalTests: XCTestCase {
+    var tmp = ""
+
+    override func setUpWithError() throws {
+        tmp = NSTemporaryDirectory() + "htb-eval-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(atPath: tmp) }
+
+    /// A bright noisy sky over a dark ground whose first row is `horizon`.
+    private func writeImage(_ rel: String, width: Int, height: Int, horizon: Int, bits: Int,
+                            channels: Int = 3, isMask: Bool = false) throws -> String {
+        let path = (tmp as NSString).appendingPathComponent(rel)
+        try FileManager.default.createDirectory(
+            atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        var rng = SplitMix64(seed: UInt64(truncatingIfNeeded: rel.utf8.reduce(0) { $0 &* 31 &+ Int($1) }))
+        var values = [Int](repeating: 0, count: width * height * channels)
+        for y in 0..<height {
+            for x in 0..<width {
+                let noise = isMask ? 0 : Int(rng.next() % 12)
+                let v = isMask ? (y < horizon ? 255 : 0) : (y < horizon ? 150 : 20) + noise
+                for c in 0..<channels { values[(y * width + x) * channels + c] = v }
+            }
+        }
+        func save<T: FixedWidthInteger>(_ pixels: [T]) -> Bool {
+            var pixels = pixels
+            return pixels.withUnsafeMutableBytes { buffer -> Bool in
+                let mat = MatWrapper(
+                    width: width, height: height,
+                    cvType: MatWrapper.cvType(forBitsPerComponent: Int32(bits),
+                                              componentsPerPixel: Int32(channels)),
+                    bytesPerRow: width * channels * bits / 8, data: buffer.baseAddress!,
+                    takeOwnership: false)
+                return mat.clone().write(to: path)
+            }
+        }
+        let ok = bits == 8 ? save(values.map { UInt8($0) }) : save(values.map { UInt16($0 * 257) })
+        XCTAssertTrue(ok, path)
+        return try CorpusLoader.sha256Hex(path: path)
+    }
+
+    private func sample(_ id: String, split: String, kind: String = "moving", ext: String = "png",
+                        bits: Int = 8, precision: String? = "exact", tags: [String] = [],
+                        width: Int = 320, height: Int = 200, horizon: Int = 130,
+                        frames: Int = 2) throws -> CorpusManifestSample {
+        let dir = "corpus/\(kind)/\(id)"
+        var fs: [CorpusManifestFrame] = []
+        var masks: [CorpusManifestMask] = []
+        for i in 0..<frames {
+            let sha = try writeImage("\(dir)/frames/f\(i).\(ext)", width: width, height: height,
+                                     horizon: horizon, bits: bits)
+            fs.append(.init(file: "frames/f\(i).\(ext)", sha256: sha, index: i, role: "masked"))
+            if kind == "moving" {
+                let m = try writeImage("\(dir)/masks/f\(i).png", width: width, height: height,
+                                       horizon: horizon, bits: 8, channels: 1, isMask: true)
+                masks.append(.init(file: "masks/f\(i).png", sha256: m, appliesTo: "f\(i).\(ext)"))
+            }
+        }
+        if kind == "stationary" {
+            let sha = try writeImage("\(dir)/masks/horizon.png", width: width, height: height,
+                                     horizon: horizon, bits: 8, channels: 1, isMask: true)
+            masks = [.init(file: "masks/horizon.png", sha256: sha, appliesTo: "all")]
+        }
+        return CorpusManifestSample(
+            id: id, kind: kind, path: dir, sceneGroup: "g-\(id)", split: split, precision: precision,
+            tags: tags, format: ext, bitDepth: bits, frames: fs, reducedFrames: nil, masks: masks)
+    }
+
+    private func manifest(_ samples: [CorpusManifestSample]) throws -> String {
+        let p = (tmp as NSString).appendingPathComponent("manifest.json")
+        try JSONEncoder().encode(CorpusManifest(schema: 1, samples: samples))
+            .write(to: URL(fileURLWithPath: p))
+        return p
+    }
+
+    /// Detects row 140 of every frame, so no real detector runs.
+    private var fake: HorizonDetectors {
+        HorizonDetectors(
+            perFrame: { image in
+                let mat = PixelatedImageBridge.binaryHorizonMask(
+                    width: Int32(image.width), height: Int32(image.height),
+                    horizonY: Array(repeating: 140, count: image.width))
+                return try XCTUnwrap(PixelatedImage(mat: mat))
+            },
+            temporal: { working, width, _ in (Array(repeating: 140, count: width), working[0]) })
+    }
+
+    private func pngs(under dir: String) -> [String] {
+        (FileManager.default.enumerator(atPath: dir)?.allObjects as? [String] ?? [])
+            .filter { $0.hasSuffix(".png") }
+    }
+
+    // A4
+    func testHoldoutCarriesNoPerSampleRows() async throws {
+        let m = try manifest([
+            sample("devmoving", split: "dev", tags: ["trees"]),
+            sample("devstill", split: "dev", kind: "stationary", precision: "approximate"),
+            sample("secretone", split: "holdout", tags: ["trees"]),
+            sample("secrettwo", split: "holdout", kind: "stationary"),
+        ])
+        let out = tmp + "/out"
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let results = try await evaluator.run(
+            root: tmp, manifestPath: m, outDir: out, starSHA: "abc")
+
+        let holdout = try XCTUnwrap(results.splits["holdout"])
+        XCTAssertNil(holdout.samples)
+        XCTAssertEqual(holdout.aggregates["moving/per-frame/exact"]?.samples, 1)
+        XCTAssertEqual(holdout.aggregates["stationary/temporal/exact"]?.frames, 2)
+        XCTAssertEqual(holdout.tags["trees"]?["moving/per-frame/exact"]?.samples, 1)
+
+        let dev = try XCTUnwrap(results.splits["dev"])
+        XCTAssertEqual(dev.samples?.count, 3)
+        XCTAssertEqual(Set(dev.aggregates.keys), [
+            "moving/per-frame/exact", "stationary/per-frame/approximate",
+            "stationary/temporal/approximate",
+        ])
+        // 10 rows low of 200.
+        XCTAssertEqual(dev.aggregates["moving/per-frame/exact"]!.metrics["signed_mean_pct"]!, 5,
+                       accuracy: 1e-9)
+        XCTAssertNil(dev.aggregates["stationary/temporal/approximate"]!.metrics["mean_error_pct"])
+
+        let data = try XCTUnwrap(FileManager.default.contents(atPath: out + "/results.json"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let splits = try XCTUnwrap(json["splits"] as? [String: Any])
+        let held = try XCTUnwrap(splits["holdout"] as? [String: Any])
+        XCTAssertEqual(Set(held.keys), ["aggregates", "tags"])
+        let text = String(decoding: data, as: UTF8.self)
+        let summary = try String(contentsOfFile: out + "/summary.md", encoding: .utf8)
+        let overlays = pngs(under: out + "/overlays")
+        XCTAssertEqual(overlays.count, 3, "\(overlays)")
+        for id in ["secretone", "secrettwo"] {
+            XCTAssertFalse(text.contains(id))
+            XCTAssertFalse(summary.contains(id))
+            XCTAssertFalse(overlays.contains { $0.contains(id) })
+        }
+    }
+
+    func testOnlyRefusesAHoldoutSample() async throws {
+        let m = try manifest([sample("h", split: "holdout")])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        do {
+            try await evaluator.run(root: tmp, manifestPath: m, only: "h", outDir: tmp + "/out",
+                                    starSHA: "abc")
+            XCTFail("a holdout sample was evaluated on its own")
+        } catch {
+            XCTAssertTrue("\(error)".contains("holdout"), "\(error)")
+        }
+    }
+
+    func testOnlyTenWorstOverlaysPerCategory() async throws {
+        let samples = try (0..<12).map { try sample("s\($0)", split: "dev", frames: 1) }
+        let m = try manifest(samples)
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
+        XCTAssertEqual(pngs(under: tmp + "/out/overlays").count, 10)
+    }
+
+    // A5
+    func testResultsRecordStarSHAAndManifestHash() async throws {
+        let m = try manifest([])
+        let expected = SHA256.hash(data: try Data(contentsOf: URL(fileURLWithPath: m)))
+            .map { String(format: "%02x", $0) }.joined()
+        try await CorpusEvaluator().run(
+            root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "0123abc")
+        let data = try XCTUnwrap(FileManager.default.contents(atPath: tmp + "/out/results.json"))
+        let results = try JSONDecoder().decode(EvalResults.self, from: data)
+        XCTAssertEqual(results.schema, 1)
+        XCTAssertEqual(results.starSHA, "0123abc")
+        XCTAssertEqual(results.manifestSHA256, expected)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["star_sha"] as? String, "0123abc")
+        XCTAssertEqual(json["manifest_sha256"] as? String, expected)
+    }
+
+    func testStarSHAIsTheCheckoutsHead() throws {
+        let sha = try CorpusEvaluator.starSHA()
+        XCTAssertNotNil(sha.range(of: "^[0-9a-f]{40}(-dirty)?$", options: .regularExpression), sha)
+    }
+
+    func testMissingRootFails() async throws {
+        let m = try manifest([])
+        do {
+            try await CorpusEvaluator().run(
+                root: tmp + "/nope", manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
+            XCTFail("a missing corpus root was accepted")
+        } catch {
+            XCTAssertTrue("\(error)".contains(tmp + "/nope"), "\(error)")
+        }
+    }
+
+    func testReducedFramesAreTheDefaultAndMasksShrinkToThem() async throws {
+        var s = try sample("a", split: "dev", frames: 1)
+        let sha = try writeImage("corpus/moving/a/frames-reduced/f0.png", width: 160, height: 100,
+                                 horizon: 65, bits: 8)
+        s.reducedFrames = [.init(file: "frames-reduced/f0.png", sha256: sha)]
+        let m = try manifest([s])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let small = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                            starSHA: "abc")
+        let row = try XCTUnwrap(small.splits["dev"]?.samples?.first)
+        XCTAssertEqual(row.input, "reduced")
+        // The fake's row 140 is clamped to the 100 row frame; painted is row 65.
+        XCTAssertEqual(row.metrics["signed_mean_pct"]!, 35, accuracy: 1e-9)
+        evaluator.full = true
+        let big = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                          starSHA: "abc")
+        XCTAssertEqual(big.splits["dev"]?.samples?.first?.input, "full")
+        XCTAssertEqual(big.splits["dev"]!.samples![0].metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
+    }
+
+    // A6: the real detectors on 8 bit JPEG and 16 bit TIFF, narrower and wider than the
+    // working width, moving and stationary.
+    func testEightBitJPEGAndSixteenBitTIFFEvaluate() async throws {
+        let m = try manifest([
+            sample("jpeg", split: "dev", ext: "jpg", bits: 8, width: 1800, height: 1200,
+                   horizon: 800, frames: 1),
+            sample("tiff", split: "dev", ext: "tiff", bits: 16, width: 1800, height: 1200,
+                   horizon: 800, frames: 1),
+            sample("jpegstill", split: "dev", kind: "stationary", ext: "jpg", bits: 8,
+                   width: 1800, height: 1200, horizon: 800, frames: 3),
+            sample("tiffstill", split: "dev", kind: "stationary", ext: "tiff", bits: 16,
+                   width: 640, height: 420, horizon: 280, frames: 3),
+        ])
+        let results = try await CorpusEvaluator().run(
+            root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
+        let rows = try XCTUnwrap(results.splits["dev"]?.samples)
+        XCTAssertEqual(rows.count, 6)
+        for row in rows {
+            XCTAssertLessThan(row.metrics["mean_error_pct"]!, 2, "\(row.id) \(row.path)")
+        }
+    }
+}
