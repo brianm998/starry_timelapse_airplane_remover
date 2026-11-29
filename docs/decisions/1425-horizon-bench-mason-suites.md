@@ -1,7 +1,9 @@
 # 1425 — MASON suites for horizon_test_bench
 
 Task #1429. `horizon_test_bench/**` mapped to no suites, so its XCTests never ran before landing or in CI,
-and an upstream API change could break it unnoticed.
+and an upstream API change could break it unnoticed. Task #1430 landed first with both suites, the
+`horizon_test_bench/**` mapping and `Package.resolved` (docs/decisions/1426). This record extends it and
+replaces its "Not mapped from StarCore, StarCpp or logging" point.
 
 ## Decisions
 
@@ -12,7 +14,7 @@ and an upstream API change could break it unnoticed.
    (test code included) but do not run its tests.
 3. `test-horizon_test_bench` is in the landing batch tier. pr-gate is unchanged: the test step and the batch
    cover "before landing" without adding CI minutes. So no GitHub workflow runs the bench's tests.
-4. `horizon_test_bench/Package.resolved` is committed with the pins `trail_tools` has.
+4. `horizon_test_bench/Package.resolved` stays as #1430 committed it (the pins `trail_tools` has).
 5. Both suites run `.mason/scripts/seed-swiftpm.sh horizon_test_bench` first and pass `--skip-update`.
 
 ## Why a resolved file alone is not enough offline
@@ -23,12 +25,6 @@ script copies the pinned repositories from `~/Library/Caches/org.swift.swiftpm/r
 `.build/repositories` (same directory names), and with `--skip-update` SwiftPM then checks out from those.
 A repository missing from the cache is left to SwiftPM, which works wherever https is allowed. SwiftPM calls
 `--skip-update` deprecated; if a toolchain drops it, these two commands need its replacement.
-
-## Caveat: the main checkout's untracked file
-
-The main checkout holds an untracked `horizon_test_bench/Package.resolved` (swift-argument-parser 1.7.1).
-Git refuses to overwrite an untracked file, so updating that checkout to a `develop` with this change stops
-until the owner removes (or moves) that file. This task did not touch it.
 
 ## Not changed
 
