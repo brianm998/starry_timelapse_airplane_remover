@@ -14,18 +14,23 @@ function gh(env, path, init = {}, host = "api.github.com") {
   });
 }
 
+// Returns { rel } when found, { rel: null } when really absent, { status } when GitHub failed
+// (401 token, 403/429 rate limit, 5xx), so a limit error is reported, not hidden as a 404.
 async function findRelease(env, id) {
   // Draft releases are not reachable by tag; walk the list.
   for (let page = 1; page <= 10; page++) {
     const r = await gh(env, `/releases?per_page=100&page=${page}`);
-    if (!r.ok) return null;
+    if (!r.ok) return { status: r.status };
     const list = await r.json();
     const hit = list.find((x) => x.tag_name === `incoming-${id}`);
-    if (hit) return hit;
-    if (list.length < 100) return null;
+    if (hit) return { rel: hit };
+    if (list.length < 100) return { rel: null };
   }
-  return null;
+  return { rel: null };
 }
+
+const missing = (f) =>
+  f.status ? json({ error: "github", status: f.status }, 502) : json({ error: "no such submission" }, 404);
 
 export default {
   async fetch(request, env) {
@@ -50,8 +55,9 @@ export default {
       const len = Number(request.headers.get("content-length"));
       if (!len || len > MAX_PART) return json({ error: "content-length missing or over 90 MB" }, 413);
       const name = (url.searchParams.get("name") || "data").replace(/[^A-Za-z0-9._-]/g, "_");
-      const rel = await findRelease(env, id);
-      if (!rel) return json({ error: "no such submission" }, 404);
+      const f = await findRelease(env, id);
+      if (!f.rel) return missing(f);
+      const rel = f.rel;
       const up = await gh(
         env,
         `/releases/${rel.id}/assets?name=${encodeURIComponent(`${name}.part${parts[4]}`)}`,
@@ -66,8 +72,9 @@ export default {
     }
 
     if (request.method === "POST" && parts[3] === "complete") {
-      const rel = await findRelease(env, id);
-      if (!rel) return json({ error: "no such submission" }, 404);
+      const f = await findRelease(env, id);
+      if (!f.rel) return missing(f);
+      const rel = f.rel;
       return json({ assets: rel.assets.map((a) => ({ id: a.id, name: a.name, size: a.size })) });
     }
     return json({ error: "not found" }, 404);

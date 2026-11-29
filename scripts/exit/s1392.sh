@@ -5,5 +5,5 @@ r=docs/decisions/1382-horizon-upload-relay-spike.md
 test "$(grep -c '^VERDICT: ' "$r")" = 1
 grep -q '^VERDICT: \(WORKS\|FAILS\)$' "$r"
 grep -qi 'cpu' "$r"
-test -f horizon_corpus/relay/src/index.js
-bash -n horizon_corpus/relay/spike_upload.sh
+test -f horizon_test_bench/relay/src/index.js
+bash -n horizon_test_bench/relay/spike_upload.sh

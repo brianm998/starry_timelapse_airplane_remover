@@ -10,3 +10,5 @@ Worker that streams chunked uploads into a draft release of `star-horizon-test-d
 
 Routes: `POST /v1/submissions`, `PUT /v1/submissions/<id>/parts/<n>?name=<file>` (<= 90 MB,
 Content-Length required), `POST /v1/submissions/<id>/complete`.
+
+The spike has no authentication: `wrangler delete` it as soon as a measurement is done.

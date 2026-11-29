@@ -8,9 +8,19 @@ repo=star-horizon-test-data
 d=$(mktemp -d); id=""
 cleanup() {
   if [ -n "$id" ]; then
-    rid=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_OWNER/$repo/releases?per_page=100" |
-      python3 -I -c "import sys,json;print(next((r['id'] for r in json.load(sys.stdin) if r['tag_name']=='incoming-$id'),''))")
-    [ -n "$rid" ] && curl -s -X DELETE -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_OWNER/$repo/releases/$rid" >/dev/null
+    rid=""; page=1
+    while [ -z "$rid" ] && [ "$page" -le 20 ]; do  # walk every page, not only the first 100 releases
+      body=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_OWNER/$repo/releases?per_page=100&page=$page" || true)
+      rid=$(printf '%s' "$body" | python3 -I -c "import sys,json
+l=json.load(sys.stdin); print(next((r['id'] for r in l if r['tag_name']=='incoming-$id'),'' if l else 'END'))" 2>/dev/null || echo END)
+      [ "$rid" = END ] && rid="" && break
+      page=$((page+1))
+    done
+    if [ -z "$rid" ]; then
+      echo "cleanup: draft release incoming-$id not found; check the repo for a leftover" >&2
+    elif ! curl -sf -X DELETE -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_OWNER/$repo/releases/$rid" >/dev/null; then
+      echo "cleanup: deleting draft release incoming-$id (id $rid) FAILED; delete it by hand" >&2
+    fi
     curl -s -X DELETE -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_OWNER/$repo/git/refs/tags/incoming-$id" >/dev/null || true
   fi
   rm -rf "$d"

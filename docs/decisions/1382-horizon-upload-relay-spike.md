@@ -5,7 +5,7 @@ release in `star-horizon-test-data`?
 
 ## Result: measured, it works
 
-Worker `star-horizon-relay-spike` (free plan, `horizon_corpus/relay/src/index.js`) deployed 2026-11-28;
+Worker `star-horizon-relay-spike` (free plan, `horizon_test_bench/relay/src/index.js`) deployed 2026-11-28;
 `spike_upload.sh` uploaded 1 GiB of random data as 12 parts (11 x 90 MiB + 1 x 34 MiB) to draft release
 `incoming-dc6f218928c94fe4`, downloaded the assets back through the GitHub API and compared:
 
@@ -57,5 +57,13 @@ also the slow one at 67 s on the client), so its CPU is not measured; it returne
 - `request.body` goes straight to `fetch`, so nothing is buffered.
 - Finding a draft release costs one list call per request (drafts have no tag lookup); fine at corpus volume.
 - Token is a Worker secret; it never ships in the app.
+- The spike relay has no authentication: anyone with its URL can create releases and upload with the
+  owner's token. It was therefore deleted after the run (`wrangler delete`, 2026-11-28; `wrangler
+  deployments list` before it showed it still live). Redeploy only for a measurement, and delete again.
+- A failed GitHub list call (401, 403/429, 5xx) is answered 502 with GitHub's status, not 404, so a limit
+  error shows up in a run (changed after the measured run; every measured part returned 200).
+- The relay lives in `horizon_test_bench/relay/`, not the planned `horizon_corpus/relay/`: `horizon_corpus/`
+  has no entry in the base impact map, so it selected every suite (the base-red
+  `build-decision_tree_generator` included); `horizon_test_bench/**` maps to none.
 
 VERDICT: WORKS
