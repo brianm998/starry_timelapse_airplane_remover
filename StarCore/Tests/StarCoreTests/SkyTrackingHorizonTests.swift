@@ -170,4 +170,79 @@ final class SkyTrackingHorizonTests: XCTestCase {
         XCTAssertGreaterThan(n, w / 2)
         XCTAssertLessThanOrEqual(sum / Double(n), 4.0, "mean error")
     }
+
+    // MARK: - spike filter / search below the band
+
+    func testRemovesNarrowSpike() {
+        let w = 800, h = 400
+        let ridge: (Int) -> Int = { x in (400..<411).contains(x) ? 80 : 200 }
+        let px = scene(width: w, height: h, ridge: ridge, sky: blueSky, ground: paleGround)
+        let img = wrap8(px, width: w, height: h, channels: 3)
+        let top = [Int32](repeating: 20, count: w), bot = [Int32](repeating: 300, count: w)
+        let got = PixelatedImageBridge.skyTrackingHorizon(img, bandTopY: top, bandBottomY: bot)
+        for x in 390..<422 { XCTAssertLessThanOrEqual(abs(Int(got[x]) - 200), 2, "column \(x): \(got[x])") }
+        var off = PixelatedImageBridge.skyTrackingHorizon(img, bandTopY: top, bandBottomY: bot,
+            params: { var p = pib_sky_tracking_default_params(); p.spikeMaxWidth = 0; return p }())
+        XCTAssertLessThan(off[405], 100, "filter off keeps the spike")
+        off.removeAll()
+    }
+
+    func testKeepsWidePeak() {
+        let w = 800, h = 400
+        let ridge: (Int) -> Int = { x in (400..<460).contains(x) ? 50 : 200 }
+        let px = scene(width: w, height: h, ridge: ridge, sky: blueSky, ground: paleGround)
+        let img = wrap8(px, width: w, height: h, channels: 3)
+        let top = [Int32](repeating: 20, count: w), bot = [Int32](repeating: 300, count: w)
+        let got = PixelatedImageBridge.skyTrackingHorizon(img, bandTopY: top, bandBottomY: bot)
+        for x in 405..<455 { XCTAssertLessThanOrEqual(abs(Int(got[x]) - 50), 2, "column \(x): \(got[x])") }
+    }
+
+    func testSearchesBelowTheBand() {
+        let w = 800, h = 400
+        let px = scene(width: w, height: h, ridge: { _ in 200 }, sky: blueSky, ground: paleGround)
+        let img = wrap8(px, width: w, height: h, channels: 3)
+        let top = [Int32](repeating: 20, count: w), bot = [Int32](repeating: 120, count: w)
+        let r = PixelatedImageBridge.skyTrackingHorizonWithFound(img, bandTopY: top, bandBottomY: bot)
+        for x in 0..<w {
+            XCTAssertLessThanOrEqual(abs(Int(r.horizonY[x]) - 200), 2, "column \(x)")
+            XCTAssertEqual(r.found[x], 1, "column \(x)")
+        }
+    }
+
+    func testReportsColumnsWithNoEdge() {
+        let w = 400, h = 400
+        let sky: (Int) -> (Double, Double, Double) = { _ in (200, 150, 100) }
+        let px = scene(width: w, height: h, ridge: { _ in h }, sky: sky, ground: sky, stars: false)
+        let img = wrap8(px, width: w, height: h, channels: 3)
+        let top = [Int32](repeating: 100, count: w), bot = [Int32](repeating: 200, count: w)
+        let r = PixelatedImageBridge.skyTrackingHorizonWithFound(img, bandTopY: top, bandBottomY: bot)
+        for x in 0..<w {
+            XCTAssertEqual(r.found[x], 0, "column \(x)")
+            XCTAssertEqual(r.horizonY[x], 200, "column \(x)")
+        }
+    }
+
+    func testDemoFrameStraightBand() throws {
+        let frame = "/sp/tmp/DEMO_PREP/09_24_2022-a7riii-2_ProRes-444_Rec.709F_OriRes_30_UHQ/image_0001.jpg"
+        let ref = "/sp/tmp/DEMO_PREP/star_temp_09_24_2022-a7riii-2_ProRes-444_Rec.709F_OriRes_30_UHQ/horizonReference/image_0001.tif"
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: frame), fm.fileExists(atPath: ref) else {
+            throw XCTSkip("demo frame or reference not present")
+        }
+        let image = try XCTUnwrap(PixelatedImage(filename: frame))
+        let mask = try XCTUnwrap(PixelatedImage(filename: ref)?.asHorizonMask)
+        let line = CombinedHorizonDetector.extractHorizonY(from: mask)
+        let w = image.mat.cols, h = image.mat.rows
+        let defined = line.compactMap { $0 }.sorted()
+        let median = defined[defined.count / 2]
+        let top = [Int32](repeating: Int32(max(0, median - 250)), count: w)
+        let bot = [Int32](repeating: Int32(min(h - 1, median + 250)), count: w)
+        let got = PixelatedImageBridge.skyTrackingHorizon(image.mat, bandTopY: top, bandBottomY: bot)
+        var sum = 0.0, n = 0, worst = 0
+        for x in 0..<w { if let r = line[x], got[x] >= 0 {
+            let e = abs(Int(got[x]) - r); sum += Double(e); n += 1; worst = max(worst, e) } }
+        XCTAssertGreaterThan(n, w / 2)
+        XCTAssertLessThanOrEqual(sum / Double(n), 4.0, "mean error")
+        XCTAssertLessThanOrEqual(worst, 60, "worst column")
+    }
 }
