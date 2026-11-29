@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Ulangi goresan yang baru saja diurungkan ({0})",
   "ui.start_over": "Mulai dari awal",
   "ui.discard_the_horizon_and_paint_the_area_again": "Buang cakrawala dan cat area itu lagi",
-  "ui.go_back_to_the_first_detected_horizon_r": "Kembali ke cakrawala pertama yang terdeteksi (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Kembali ke cakrawala pertama yang terdeteksi (R)",
+  "ui.help_improve_horizon_detection": "Bantu tingkatkan deteksi horizon",
+  "ui.horizon_submission.question": "Bantu tingkatkan deteksi horizon?",
+  "ui.horizon_submission.explanation": "Setelah Anda melukis horizon, star dapat bertanya apakah bingkai dan masker Anda akan dikirim ke pengembangnya untuk meningkatkan deteksi horizon otomatis. Tidak ada yang dikirim kecuali Anda menyetujuinya setiap kali.",
+  "ui.horizon_submission.ask": "Tanya setiap kali",
+  "ui.horizon_submission.never": "Jangan pernah",
+  "ui.horizon_submission.change_later": "Anda dapat mengubahnya di Preferensi.",
+  "ui.horizon_submission.privacy": "Kebijakan privasi"
 }

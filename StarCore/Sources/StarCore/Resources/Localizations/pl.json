@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Ponów właśnie cofnięte pociągnięcie ({0})",
   "ui.start_over": "Zacznij od nowa",
   "ui.discard_the_horizon_and_paint_the_area_again": "Odrzuć horyzont i zamaluj obszar ponownie",
-  "ui.go_back_to_the_first_detected_horizon_r": "Wróć do pierwszego wykrytego horyzontu (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Wróć do pierwszego wykrytego horyzontu (R)",
+  "ui.help_improve_horizon_detection": "Pomóż ulepszyć wykrywanie horyzontu",
+  "ui.horizon_submission.question": "Czy chcesz pomóc ulepszyć wykrywanie horyzontu?",
+  "ui.horizon_submission.explanation": "Po namalowaniu horyzontu star może zapytać, czy wysłać klatkę i Twoją maskę do jego autora, aby ulepszyć automatyczne wykrywanie horyzontu. Nic nie zostanie wysłane bez Twojej zgody udzielanej za każdym razem.",
+  "ui.horizon_submission.ask": "Pytaj za każdym razem",
+  "ui.horizon_submission.never": "Nigdy",
+  "ui.horizon_submission.change_later": "Możesz to zmienić w Ustawieniach.",
+  "ui.horizon_submission.privacy": "Polityka prywatności"
 }

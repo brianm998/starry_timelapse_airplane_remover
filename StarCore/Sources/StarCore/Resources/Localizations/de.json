@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Soeben rückgängig gemachten Strich wiederholen ({0})",
   "ui.start_over": "Neu beginnen",
   "ui.discard_the_horizon_and_paint_the_area_again": "Horizont verwerfen und den Bereich erneut malen",
-  "ui.go_back_to_the_first_detected_horizon_r": "Zum zuerst erkannten Horizont zurückkehren (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Zum zuerst erkannten Horizont zurückkehren (R)",
+  "ui.help_improve_horizon_detection": "Horizonterkennung verbessern helfen",
+  "ui.horizon_submission.question": "Möchten Sie helfen, die Horizonterkennung zu verbessern?",
+  "ui.horizon_submission.explanation": "Nachdem Sie einen Horizont gemalt haben, kann star fragen, ob das Bild und Ihre Maske an den Entwickler gesendet werden sollen, um die automatische Horizonterkennung zu verbessern. Ohne Ihre jedes Mal erteilte Zustimmung wird nichts gesendet.",
+  "ui.horizon_submission.ask": "Jedes Mal fragen",
+  "ui.horizon_submission.never": "Nie",
+  "ui.horizon_submission.change_later": "Sie können dies in den Einstellungen ändern.",
+  "ui.horizon_submission.privacy": "Datenschutzerklärung"
 }

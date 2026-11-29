@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "إعادة الضربة التي تم التراجع عنها للتو ({0})",
   "ui.start_over": "البدء من جديد",
   "ui.discard_the_horizon_and_paint_the_area_again": "تجاهل الأفق وطلاء المنطقة مرة أخرى",
-  "ui.go_back_to_the_first_detected_horizon_r": "العودة إلى أول أفق تم اكتشافه (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "العودة إلى أول أفق تم اكتشافه (R)",
+  "ui.help_improve_horizon_detection": "المساعدة في تحسين اكتشاف الأفق",
+  "ui.horizon_submission.question": "هل تريد المساعدة في تحسين اكتشاف الأفق؟",
+  "ui.horizon_submission.explanation": "بعد أن ترسم أفقًا، يمكن لـ star أن يسألك إن كنت تريد إرسال الإطار وقناعك إلى مطوّره لتحسين الاكتشاف التلقائي للأفق. لا يُرسل أي شيء ما لم توافق في كل مرة.",
+  "ui.horizon_submission.ask": "اسأل في كل مرة",
+  "ui.horizon_submission.never": "أبدًا",
+  "ui.horizon_submission.change_later": "يمكنك تغيير هذا في التفضيلات.",
+  "ui.horizon_submission.privacy": "سياسة الخصوصية"
 }

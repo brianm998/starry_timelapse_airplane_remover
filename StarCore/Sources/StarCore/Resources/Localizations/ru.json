@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Повторить только что отменённый мазок ({0})",
   "ui.start_over": "Начать заново",
   "ui.discard_the_horizon_and_paint_the_area_again": "Отбросить горизонт и снова закрасить область",
-  "ui.go_back_to_the_first_detected_horizon_r": "Вернуться к первому найденному горизонту (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Вернуться к первому найденному горизонту (R)",
+  "ui.help_improve_horizon_detection": "Помогать улучшать обнаружение горизонта",
+  "ui.horizon_submission.question": "Помочь улучшить обнаружение горизонта?",
+  "ui.horizon_submission.explanation": "После того как вы нарисуете горизонт, star может спросить, отправить ли кадр и вашу маску разработчику, чтобы улучшить автоматическое обнаружение горизонта. Без вашего согласия, запрашиваемого каждый раз, ничего не отправляется.",
+  "ui.horizon_submission.ask": "Спрашивать каждый раз",
+  "ui.horizon_submission.never": "Никогда",
+  "ui.horizon_submission.change_later": "Это можно изменить в настройках.",
+  "ui.horizon_submission.privacy": "Политика конфиденциальности"
 }

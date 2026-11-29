@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Refazer o traço que acabou de desfazer ({0})",
   "ui.start_over": "Recomeçar",
   "ui.discard_the_horizon_and_paint_the_area_again": "Descartar o horizonte e pintar a área novamente",
-  "ui.go_back_to_the_first_detected_horizon_r": "Voltar ao primeiro horizonte detectado (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Voltar ao primeiro horizonte detectado (R)",
+  "ui.help_improve_horizon_detection": "Ajudar a melhorar a detecção do horizonte",
+  "ui.horizon_submission.question": "Quer ajudar a melhorar a detecção do horizonte?",
+  "ui.horizon_submission.explanation": "Depois que você pintar um horizonte, o star pode perguntar se deve enviar o quadro e a sua máscara ao desenvolvedor para melhorar a detecção automática do horizonte. Nada é enviado sem a sua permissão, pedida a cada vez.",
+  "ui.horizon_submission.ask": "Perguntar sempre",
+  "ui.horizon_submission.never": "Nunca",
+  "ui.horizon_submission.change_later": "Você pode mudar isso em Preferências.",
+  "ui.horizon_submission.privacy": "Política de privacidade"
 }

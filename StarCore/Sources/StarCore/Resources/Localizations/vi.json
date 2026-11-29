@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Làm lại nét vẽ vừa hoàn tác ({0})",
   "ui.start_over": "Bắt đầu lại",
   "ui.discard_the_horizon_and_paint_the_area_again": "Bỏ đường chân trời và tô lại vùng này",
-  "ui.go_back_to_the_first_detected_horizon_r": "Quay lại đường chân trời được phát hiện đầu tiên (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Quay lại đường chân trời được phát hiện đầu tiên (R)",
+  "ui.help_improve_horizon_detection": "Giúp cải thiện việc phát hiện đường chân trời",
+  "ui.horizon_submission.question": "Bạn có muốn giúp cải thiện việc phát hiện đường chân trời?",
+  "ui.horizon_submission.explanation": "Sau khi bạn vẽ đường chân trời, star có thể hỏi bạn có muốn gửi khung và mặt nạ của bạn cho nhà phát triển để cải thiện việc tự động phát hiện đường chân trời hay không. Không có gì được gửi đi trừ khi bạn đồng ý mỗi lần.",
+  "ui.horizon_submission.ask": "Hỏi mỗi lần",
+  "ui.horizon_submission.never": "Không bao giờ",
+  "ui.horizon_submission.change_later": "Bạn có thể thay đổi trong Tùy chọn.",
+  "ui.horizon_submission.privacy": "Chính sách quyền riêng tư"
 }
