@@ -3,7 +3,8 @@
 
 The suite prints `HORIZON-CORPUS-RESULTS <absolute path of results.json>`. MASON starts this program in the
 approved copy of this folder with no `MASON_*` variables, so the baseline is the one in the first ancestor of
-the results file that holds `horizon_corpus/baseline.json`. Contract: docs/stages/s1424.md.
+the results file that holds `horizon_corpus/baseline.json`. A suite that cannot run prints
+`HORIZON-CORPUS-ERROR <why>` instead. Contract: docs/stages/s1424.md and docs/stages/s1425.md.
 """
 
 from __future__ import annotations
@@ -16,11 +17,12 @@ from pathlib import Path
 from typing import cast
 
 NAME = "horizon-corpus"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PROVIDES = "parser:horizon-corpus"
 SCHEMA = 1
 BASELINE = Path("horizon_corpus") / "baseline.json"
 RESULTS_LINE = re.compile(r"^HORIZON-CORPUS-RESULTS (.+)$")
+ERROR_LINE = re.compile(r"^HORIZON-CORPUS-ERROR (.+)$")
 # Float noise: a change of exactly the tolerance passes.
 EPSILON = 1e-9
 
@@ -96,6 +98,9 @@ def load(path: Path) -> Obj:
 def results_path(output: str) -> Path:
     found: str | None = None
     for line in output.splitlines():
+        error = ERROR_LINE.match(line.rstrip())
+        if error:
+            raise Invalid(error.group(1))
         match = RESULTS_LINE.match(line.rstrip())
         if match:
             found = match.group(1)
@@ -149,6 +154,8 @@ def compare(current: Metrics, base: Metrics, tolerances: Obj, prefix: str) -> tu
             continue
         if name not in tolerances:
             raise Invalid(f"the baseline has no tolerance for {name}")
+        if tolerances[name] is None:  # recorded, not gated
+            continue
         tolerance = number(tolerances[name], f"tolerances.{name}")
         if tolerance < 0:
             raise Invalid(f"tolerances.{name} is negative")
@@ -172,6 +179,8 @@ def case(name: str, failures: list[str], notes: list[str]) -> Obj:
 
 def judge(results: Obj, baseline: Obj) -> list[Obj]:
     tolerances = obj(baseline.get("tolerances"), "baseline.tolerances")
+    # A dev sample is judged by `tolerances` overridden metric by metric with `sample_tolerances`.
+    sample_tolerances = tolerances | obj(baseline.get("sample_tolerances", {}), "baseline.sample_tolerances")
     base_splits = obj(baseline.get("splits"), "baseline.splits")
     splits = obj(results.get("splits"), "results.splits")
     cases: list[Obj] = []
@@ -205,7 +214,9 @@ def judge(results: Obj, baseline: Obj) -> list[Obj]:
                 if path not in base_rows[sample]:
                     notes.append(f"[{path}] new")
                     continue
-                failed, noted = compare(rows[sample][path], base_rows[sample][path], tolerances, f"[{path}] ")
+                failed, noted = compare(
+                    rows[sample][path], base_rows[sample][path], sample_tolerances, f"[{path}] "
+                )
                 failures += failed
                 notes += noted
             cases.append(case(name, failures, notes))
