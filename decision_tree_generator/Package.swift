@@ -19,13 +19,13 @@ let dtInclude = "\(dtRoot)/include/\(dtConfig)/macos"
 let dtLib = "\(dtRoot)/lib/\(dtConfig)/macos"
 let dtLibFile = "\(dtLib)/libStarDecisionTrees.a"
 
-// link in the pre compiled .a file for the decision trees
+// Link in the pre compiled .a file for the decision trees, passed once. No -ld_classic:
+// the classic linker asserts in dylibToOrdinal here.
 let dtLinkerSettings: [LinkerSetting] = [
   .unsafeFlags([
                  "-L\(dtLib)",
                  "-Xlinker", dtLibFile
-               ]),
-  .linkedLibrary("StarDecisionTrees")
+               ])
 ]
 
 let package = Package(
@@ -51,8 +51,7 @@ let package = Package(
             ],
             swiftSettings: [
               .unsafeFlags([
-                             // import libStarDecisionTrees.a for references at compile time
-                             "-l", "StarDecisionTrees",
+                             // headers for the pre compiled decision trees
                              "-I", dtInclude
                            ]),
             ],

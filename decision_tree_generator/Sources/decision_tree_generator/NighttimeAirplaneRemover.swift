@@ -368,9 +368,9 @@ public actor NighttimeAirplaneRemover {
 //           index >= shouldProcess { continue }
 
         await numberLeft.increment()
-        let config = await configManager.config()
+        let initialConfig = await configManager.config()
         let frame = try await FrameAirplaneRemover(with: configManager,
-                                                   initialConfig: config,
+                                                   initialConfig: initialConfig,
                                                    width: imageWidth!,
                                                    height: imageHeight!,
                                                    componentsPerPixel: componentsPerPixel!,
