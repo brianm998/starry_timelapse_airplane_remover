@@ -30,7 +30,7 @@ build-backend = "hatchling.build"
 packages = ["src/starpipe"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "../.mason/extensions"]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 

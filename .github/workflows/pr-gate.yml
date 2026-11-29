@@ -164,6 +164,7 @@ jobs:
         working-directory: pipeline
         run: |
           uv run ruff check .
+          uv run ruff check --config pyproject.toml ../.mason/extensions
           uv run pyright
           uv run pytest -q
 
