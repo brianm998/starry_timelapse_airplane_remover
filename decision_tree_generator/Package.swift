@@ -26,21 +26,17 @@ let package = Package(
             ],
             swiftSettings: [
               .unsafeFlags([
-                             // import libStarDecisionTrees.a for references at compile time
-                             "-l", "StarDecisionTrees",
+                             // headers for the pre compiled decision trees
                              "-I", "../StarDecisionTrees/include/debug/macos"
                            ]),
             ],
             linkerSettings: [
               .unsafeFlags([
-                             // use old, slower linker for now to avoid so many linker warnings
-                             "-Xlinker", "-ld_classic",
-                             
+                             // no -ld_classic: the classic linker asserts in dylibToOrdinal here
                              // link in pre compiled .a file for the decision trees 
                              "-L../StarDecisionTrees/lib/debug/macos",
                              "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
-              .linkedLibrary("StarDecisionTrees")
             ]),
     ]
 )
