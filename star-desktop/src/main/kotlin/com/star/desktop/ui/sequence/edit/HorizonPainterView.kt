@@ -731,7 +731,7 @@ private fun HorizonControlBar(
         }
         if (phase == HorizonPhase.REFINEMENT) {
             HoverTip(localized("ui.discard_the_horizon_and_paint_the_area_again")) {
-                OutlinedButton(onClick = onStartOver, modifier = Modifier.testTag("painter.startOver")) { Text(localized("ui.start_over")) }
+                OutlinedButton(onClick = onStartOver, modifier = Modifier.testTag("painter.start_over")) { Text(localized("ui.start_over")) }
             }
         }
 

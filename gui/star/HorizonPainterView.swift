@@ -661,7 +661,7 @@ struct HorizonPainterToolbarView: View {
             Label(localized("ui.start_over"), systemImage: "arrow.uturn.backward.circle")
         }
         .buttonStyle(.bordered)
-        .accessibilityIdentifier("painter.startOver")
+        .accessibilityIdentifier("painter.start_over")
         .help(localized("ui.discard_the_horizon_and_paint_the_area_again"))
 
         Divider().frame(height: 24)

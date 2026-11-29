@@ -45,7 +45,7 @@
     "painter.reset",
     "painter.save",
     "painter.sky",
-    "painter.startOver",
+    "painter.start_over",
     "painter.undo",
     "preferences.close",
     "process.frames",
