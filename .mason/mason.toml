@@ -312,7 +312,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs no StarCpp tests).
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --parallel --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests {tests} 2>&1"
+narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --parallel --disable-swift-testing --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests {tests} 2>&1"
 narrow_tests = "StarCpp/Tests/StarCppBridgeTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarCppBridgeTests.{}"
@@ -352,7 +352,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: pr-gate.yml:255 and :332 run the whole package.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --xunit-output .build/test-StarCore.xml {tests} 2>&1"
+narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
 narrow_tests = "StarCore/Tests/StarCoreTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarCoreTests.{}"
@@ -372,7 +372,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: pr-gate.yml:258 runs the whole package.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path daemon --parallel --xunit-output .build/test-daemon.xml {tests} 2>&1"
+narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path daemon --parallel --disable-swift-testing --xunit-output .build/test-daemon.xml {tests} 2>&1"
 narrow_tests = "daemon/Tests/StarDaemonTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarDaemonTests.{}"
