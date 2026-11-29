@@ -59,7 +59,7 @@ public enum IOWork {
     static func volume(of path: String) -> String {
         // Resolved first, so a symlinked directory and its target are one volume, not two
         // gates that both claim the same mount.
-        let directory = ((path as NSString).deletingLastPathComponent as NSString)
+        let directory = (path.pathDeletingLastComponent as NSString)
             .resolvingSymlinksInPath
         lock.lock()
         if let known = directoryVolumes[directory] {

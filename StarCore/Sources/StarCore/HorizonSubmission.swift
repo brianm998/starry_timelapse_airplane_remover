@@ -140,7 +140,7 @@ public struct HorizonSubmissionBuilder: Sendable {
                 let (frame, output) = group[i]
                 let image = try await decode(frame, layout: layout)
                 let url = scratch.appendingPathComponent(
-                  "\(n)-\((output.file as NSString).lastPathComponent)")
+                  "\(n)-\(output.file.pathLastComponent)")
                 try await encode(image, output.treatment, to: url)
                 sampled += try size(of: url)
                 try? FileManager.default.removeItem(at: url)
@@ -307,7 +307,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         for index in (masked + extras).sorted() {
             try Task.checkCancellation()
             let name = names[index]
-            let stem = (name as NSString).deletingPathExtension
+            let stem = name.pathDeletingExtension
             guard stems.insert(stem.lowercased()).inserted else {
                 throw HorizonSubmissionError.duplicateName(stem)
             }
@@ -319,7 +319,7 @@ public struct HorizonSubmissionBuilder: Sendable {
             }
             let role = painted[index] != nil ? "masked" : "extra"
             // the name a re-encoded copy goes under
-            let ext = (name as NSString).pathExtension.lowercased()
+            let ext = name.pathFileExtension.lowercased()
             let lossless: String
             switch format {
             case .tiff: lossless = ext == "tif" || ext == "tiff" ? name : stem + ".tif"
@@ -367,7 +367,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         if moving {
             for index in masked {
                 let name = names[index]
-                let file = (name as NSString).deletingPathExtension + ".tif"
+                let file = name.pathDeletingExtension + ".tif"
                 masks.append(MaskSource(file: "masks/\(file)", source: painted[index]!,
                                         appliesTo: name))
                 addAutomatic(ImageAccessor.losslessIntermediateName(name),
@@ -386,7 +386,7 @@ public struct HorizonSubmissionBuilder: Sendable {
                       frameCount: paths.count,
                       width: width, height: height,
                       bitDepth: firstImage.bitsPerComponent,
-                      format: (names[first] as NSString).pathExtension.lowercased(),
+                      format: names[first].pathFileExtension.lowercased(),
                       frames: frames, masks: masks, automaticMasks: automatic)
     }
 
@@ -640,7 +640,7 @@ public struct HorizonSubmissionBuilder: Sendable {
                       frameSHAs: [String],
                       masks: (masks: [MaskFile], automatic: [MaskFile])) throws -> Data
     {
-        let name = (config.imageSequenceDirname as NSString).lastPathComponent
+        let name = config.imageSequenceDirname.pathLastComponent
         let frames: [[String: Any]] = zip(layout.frames, frameSHAs).map { frame, sha in
             ["name": frame.name, "index": frame.index, "role": frame.role,
              "file": frame.file, "sha256": sha]

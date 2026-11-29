@@ -86,7 +86,7 @@ public enum DiskSpaceCheck {
         let imageExtensions: Set<String> = ["jpg", "jpeg", "tif", "tiff", "png"]
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return 0 }
         return totalSize(ofFiles: names
-          .filter { imageExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
+          .filter { imageExtensions.contains($0.pathFileExtension.lowercased()) }
           .map { "\(directory)/\($0)" })
     }
 

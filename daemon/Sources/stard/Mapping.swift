@@ -668,7 +668,7 @@ enum Mapping {
         fi.notExtracted = !frame.imageAccessor.imageSequence.source.isAvailable(frame.frameIndex)
         fi.availableModes = await availableModes(of: frame)
         if let path = frame.imageAccessor.nameForImage(frameIndex: frame.frameIndex, ofType: .original, atSize: .original) {
-            fi.filename = (path as NSString).lastPathComponent
+            fi.filename = path.pathLastComponent
         }
         return fi
     }
