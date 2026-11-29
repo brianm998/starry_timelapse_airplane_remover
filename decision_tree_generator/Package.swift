@@ -28,7 +28,7 @@ let package = Package(
               .unsafeFlags([
                              // import libStarDecisionTrees.a for references at compile time
                              "-l", "StarDecisionTrees",
-                             "-I", "../StarDecisionTrees/include/debug"
+                             "-I", "../StarDecisionTrees/include/debug/macos"
                            ]),
             ],
             linkerSettings: [
@@ -37,8 +37,8 @@ let package = Package(
                              "-Xlinker", "-ld_classic",
                              
                              // link in pre compiled .a file for the decision trees 
-                             "-L../StarDecisionTrees/lib/debug",
-                             "-Xlinker", "../StarDecisionTrees/lib/debug/libStarDecisionTrees.a"
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
               .linkedLibrary("StarDecisionTrees")
             ]),
