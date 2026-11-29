@@ -18,6 +18,8 @@ class NoHardCodedStringsTest {
     /** "file:literal" → why it may stay. */
     private val ALLOWED: Map<String, String> = mapOf(
         "ProcessingSettingsDialog.kt:GPU" to "the acronym, the stand-in for a device name the engine did not give",
+        "HorizonPainterView.kt:Ctrl+Z" to "a keyboard chord spliced into the translated ui.undo_the_last_stroke help ({0}), like ⌘Z on macOS",
+        "HorizonPainterView.kt:Ctrl+Shift+Z" to "a keyboard chord spliced into the translated ui.redo_the_stroke_just_undone help ({0})",
     )
 
     /** Lines of ProcessingSettingsDialog.kt whose literals are field ids (the key of the edit maps, never drawn): what the row says is its labelKey. */
