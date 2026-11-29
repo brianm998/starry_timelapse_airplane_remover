@@ -42,10 +42,10 @@ import Semaphore
 
 @main
 struct HorizonTestBench: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "horizon_test_bench",
         abstract: "Benchmark and optimize horizon detection methods",
-        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self],
+        subcommands: [Benchmark.self, Optimize.self, Evaluate.self, DataFormat.self, SelectTest.self, BandFit.self],
         defaultSubcommand: Benchmark.self
     )
 }
@@ -53,7 +53,7 @@ struct HorizonTestBench: AsyncParsableCommand {
 // MARK: - Data format help subcommand
 
 struct DataFormat: ParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "data-format",
         abstract: "Print the expected test data directory layout"
     )
@@ -162,7 +162,7 @@ struct DataFormat: ParsableCommand {
 // MARK: - Benchmark subcommand
 
 struct Benchmark: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         abstract: "Run all horizon detection methods on test data and report scores"
     )
 
@@ -237,7 +237,7 @@ struct Benchmark: AsyncParsableCommand {
 // MARK: - Select-test subcommand
 
 struct SelectTest: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         commandName: "select-test",
         abstract: "Test self-scoring method selection: run 5 methods through RW, self-score, compare to reference"
     )
@@ -574,7 +574,7 @@ actor SelectTestCollector {
 // MARK: - Optimize subcommand
 
 struct Optimize: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         abstract: "Find the best method and parameters using train/test split"
     )
 
@@ -645,7 +645,7 @@ struct Optimize: AsyncParsableCommand {
 // MARK: - Evaluate subcommand (single image)
 
 struct Evaluate: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
         abstract: "Run a specific method on a single image and optionally save the result"
     )
 
@@ -782,6 +782,202 @@ struct Evaluate: AsyncParsableCommand {
             }
         }
 
+        await TaskWaiter.shared.finish()
+        await logging.gremlin.finishLogging()
+    }
+}
+
+// MARK: - band-fit subcommand
+
+/// Compares the painter's current band fit (`FrameHorizonProcessor.computeCombinedHorizonInBand`)
+/// with the sky-tracking detector (`pib_sky_tracking_horizon`) on painted horizons, over bands
+/// simulated from the painted reference itself.
+///
+/// The current band fit is *reproduced* here rather than called, because calling it needs a whole
+/// `FrameHorizonProcessor` and image accessor. The reproduction follows
+/// `computeCombinedHorizonInBand` step for step with view size = image size (scaleX = scaleY = 1):
+/// SIOX band fractions from the band's global min/max ±0.02, `CombinedHorizonDetector.detect`,
+/// per-column extraction from the mask, clamp each column into [top, bottom], nearest-neighbour
+/// fill of leading/trailing nil columns.
+struct BandFit: AsyncParsableCommand {
+    nonisolated(unsafe) static let configuration = CommandConfiguration(
+        commandName: "band-fit",
+        abstract: "Benchmark the painter's band fit against sky tracking on simulated bands"
+    )
+
+    @Argument(help: "Manifest: lines of <group>\\t<original>\\t<reference>; '#' lines are comments")
+    var manifest: String
+
+    @Option(name: .long, help: "CSV output path")
+    var csv: String = "band-fit.csv"
+
+    @Option(name: .long, help: "Only run manifest lines whose group contains this text")
+    var only: String = ""
+
+    @Option(name: .long, help: "Stop after this many pairs (0 = all)")
+    var maxPairs: Int = 0
+
+    struct Band {
+        let name: String
+        let top: [Int32]
+        let bot: [Int32]
+    }
+
+    /// 1200-px moving average of the reference's defined values.
+    static func movingAverage(_ line: [Int?], window: Int) -> [Int?] {
+        let w = line.count
+        var prefix = [Double](repeating: 0, count: w + 1), cnt = [Int](repeating: 0, count: w + 1)
+        for x in 0..<w {
+            prefix[x + 1] = prefix[x] + (line[x].map(Double.init) ?? 0)
+            cnt[x + 1] = cnt[x] + (line[x] == nil ? 0 : 1)
+        }
+        var out = [Int?](repeating: nil, count: w)
+        for x in 0..<w {
+            let lo = max(0, x - window / 2), hi = min(w, x + window / 2)
+            if cnt[hi] - cnt[lo] > 0 { out[x] = Int((prefix[hi] - prefix[lo]) / Double(cnt[hi] - cnt[lo])) }
+        }
+        return out
+    }
+
+    static func makeBands(ref: [Int?], height h: Int) -> [Band] {
+        let scale = Double(h) / 5304.0
+        let w = ref.count
+        func band(_ name: String, center: [Int?], r: Int) -> Band {
+            let rr = max(1, Int((Double(r) * scale).rounded()))
+            var top = [Int32](repeating: -1, count: w), bot = [Int32](repeating: -1, count: w)
+            for x in 0..<w {
+                guard let c = center[x] else { continue }
+                top[x] = Int32(max(0, c - rr)); bot[x] = Int32(min(h - 1, c + rr))
+            }
+            return Band(name: name, top: top, bot: bot)
+        }
+        let follow = movingAverage(ref, window: 1200)
+        let defined = ref.compactMap { $0 }.sorted()
+        let medianRow = defined.isEmpty ? nil : defined[defined.count / 2]
+        let straight = [Int?](repeating: medianRow, count: w)
+        var bands: [Band] = []
+        for r in [150, 250, 400] { bands.append(band("follow±\(r)", center: follow, r: r)) }
+        for r in [250, 400] { bands.append(band("straight±\(r)", center: straight, r: r)) }
+        return bands
+    }
+
+    /// Reproduction of `computeCombinedHorizonInBand` with view size = image size.
+    static func currentBandFit(image: PixelatedImage, band: Band) async throws -> [Int32] {
+        let w = image.width, h = image.height
+        func nilIfNeg(_ a: [Int32]) -> [Int?] { a.map { $0 < 0 ? nil : Int($0) } }
+        let topFilled = fillEdgeNils(nilIfNeg(band.top))
+        let botFilled = fillEdgeNils(nilIfNeg(band.bot))
+        // knownSkyFloor / knownGroundCeiling default to the band itself, so max/min are no-ops.
+        let globalTop = topFilled.compactMap { $0 }.min() ?? 0
+        let globalBot = botFilled.compactMap { $0 }.max() ?? h
+        var params = CombinedHorizonDetector.Params()
+        params.sioxBandTopFraction = max(0.0, Double(globalTop) / Double(h) - 0.02)
+        params.sioxBandBottomFraction = min(1.0, Double(globalBot) / Double(h) + 0.02)
+        let mask = try await CombinedHorizonDetector.detect(image: image, params: params)
+        let detected = MaskScorer.extractHorizonY(from: mask.image)
+        var result = [Int?](repeating: nil, count: w)
+        for x in 0..<w {
+            guard var iy = detected[x] else { continue }
+            if let t = topFilled[x] { iy = max(iy, t) }
+            if let b = botFilled[x] { iy = min(iy, b) }
+            result[x] = iy
+        }
+        return fillEdgeNils(result).map { $0.map(Int32.init) ?? -1 }
+    }
+
+    static func fillEdgeNils(_ arr: [Int?]) -> [Int?] {
+        var result = arr
+        if let first = result.first(where: { $0 != nil }) {
+            for i in result.indices { if result[i] != nil { break }; result[i] = first }
+        }
+        if let last = result.last(where: { $0 != nil }) {
+            for i in result.indices.reversed() { if result[i] != nil { break }; result[i] = last }
+        }
+        return result
+    }
+
+    struct Metrics {
+        var n = 0, mean = 0.0, p95 = 0.0, gt10 = 0.0, gt25 = 0.0, max = 0.0
+    }
+
+    static func metrics(got: [Int32], ref: [Int?]) -> Metrics {
+        var errs: [Double] = []
+        for x in 0..<ref.count {
+            if let r = ref[x], got[x] >= 0 { errs.append(abs(Double(got[x]) - Double(r))) }
+        }
+        guard !errs.isEmpty else { return Metrics() }
+        let sorted = errs.sorted()
+        var m = Metrics()
+        m.n = errs.count
+        m.mean = errs.reduce(0, +) / Double(errs.count)
+        m.p95 = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
+        m.gt10 = 100.0 * Double(errs.filter { $0 > 10 }.count) / Double(errs.count)
+        m.gt25 = 100.0 * Double(errs.filter { $0 > 25 }.count) / Double(errs.count)
+        m.max = sorted.last!
+        return m
+    }
+
+    mutating func run() async throws {
+        Log.add(handler: ConsoleLogHandler(at: .warn), for: .console)
+        let text = try String(contentsOfFile: manifest, encoding: .utf8)
+        var pairs: [(group: String, original: String, reference: String)] = []
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let f = line.split(separator: "\t").map(String.init)
+            guard f.count == 3, only.isEmpty || f[0].contains(only) else { continue }
+            pairs.append((f[0], f[1], f[2]))
+        }
+        if maxPairs > 0 { pairs = Array(pairs.prefix(maxPairs)) }
+        var out = "group,frame,band,method,width,height,n,mean_px,mean_pct,p95_px,gt10_pct,gt25_pct,max_px,seconds,edge_found_pct\n"
+        FileManager.default.createFile(atPath: csv, contents: out.data(using: .utf8))
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: csv))
+        handle.seekToEndOfFile()
+        func emit(_ s: String) { handle.write(s.data(using: .utf8)!) }
+        out = ""
+
+        for (i, p) in pairs.enumerated() {
+            let frame = (p.original as NSString).lastPathComponent
+            FileHandle.standardError.write("[\(i + 1)/\(pairs.count)] \(p.group) \(frame)\n".data(using: .utf8)!)
+            guard let image = PixelatedImage(filename: p.original),
+                  let refMask = PixelatedImage(filename: p.reference)?.asHorizonMask else {
+                print("FAILED TO LOAD \(p.original) / \(p.reference)")
+                emit("\(p.group),\(frame),LOAD-FAILED,,,,,,,,,,,,\n")
+                continue
+            }
+            guard refMask.width == image.width, refMask.height == image.height else {
+                print("SIZE MISMATCH \(p.original)")
+                emit("\(p.group),\(frame),SIZE-MISMATCH,,,,,,,,,,,,\n")
+                continue
+            }
+            let w = image.width, h = image.height
+            let ref = MaskScorer.extractHorizonY(from: refMask)
+            for band in BandFit.makeBands(ref: ref, height: h) {
+                // current band fit
+                var t0 = CFAbsoluteTimeGetCurrent()
+                var cur: [Int32]
+                do { cur = try await BandFit.currentBandFit(image: image, band: band) }
+                catch { print("band fit threw \(error) on \(frame) \(band.name)"); cur = [Int32](repeating: -1, count: w) }
+                var secs = CFAbsoluteTimeGetCurrent() - t0
+                var m = BandFit.metrics(got: cur, ref: ref)
+                func row(_ method: String, _ m: Metrics, _ secs: Double, _ found: String) -> String {
+                    let s = String(format: "%@,%@,%@,%@,%d,%d,%d,%.3f,%.4f,%.1f,%.2f,%.2f,%.0f,%.3f,%@\n",
+                                   p.group, frame, band.name, method, w, h, m.n, m.mean,
+                                   100.0 * m.mean / Double(h), m.p95, m.gt10, m.gt25, m.max, secs, found)
+                    return s
+                }
+                var r = row("current", m, secs, "")
+                print(r, terminator: ""); emit(r)
+                // sky tracking
+                t0 = CFAbsoluteTimeGetCurrent()
+                let st = PixelatedImageBridge.skyTrackingHorizonWithFound(image.mat, bandTopY: band.top, bandBottomY: band.bot)
+                secs = CFAbsoluteTimeGetCurrent() - t0
+                m = BandFit.metrics(got: st.horizonY, ref: ref)
+                let inBand = band.top.filter { $0 >= 0 }.count
+                let foundPct = inBand == 0 ? 0 : 100.0 * Double(st.found.filter { $0 == 1 }.count) / Double(inBand)
+                r = row("skytracking", m, secs, String(format: "%.1f", foundPct))
+                print(r, terminator: ""); emit(r)
+            }
+        }
+        try? handle.close()
         await TaskWaiter.shared.finish()
         await logging.gremlin.finishLogging()
     }
