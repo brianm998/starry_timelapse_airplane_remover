@@ -1,0 +1,8 @@
+name = "star-horizon-relay-spike"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+GITHUB_OWNER = "brianm998"
+REPO = "star-horizon-test-data"
+# secret: GITHUB_TOKEN (wrangler secret put GITHUB_TOKEN)
