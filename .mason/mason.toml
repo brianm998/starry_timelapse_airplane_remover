@@ -550,7 +550,6 @@ whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = []
-"horizon_corpus/**" = []   # the horizon corpus manifest (data, read by horizon_test_bench); unmapped it selected every suite (#1404)
 "outlier_feature_data_classifier/**" = []
 "tile_extractor/**" = []
 "tools/**" = []

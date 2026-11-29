@@ -994,7 +994,7 @@ struct CorpusList: ParsableCommand {
     @Option(name: .long, help: "Corpus root (default: $STAR_HORIZON_CORPUS, else /mammoth/star_horizon_test_data)")
     var corpusRoot: String?
 
-    @Option(name: .long, help: "Manifest (default: horizon_corpus/manifest.json in the repo)")
+    @Option(name: .long, help: "Manifest (default: horizon_test_bench/corpus/manifest.json)")
     var manifest: String?
 
     @Flag(name: .long, help: "Also check the sha256 of every listed file")

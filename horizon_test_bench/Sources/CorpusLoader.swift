@@ -2,7 +2,7 @@
  CorpusLoader.swift — Load the horizon corpus through the committed manifest.
 
  The corpus itself lives outside the repo (default /mammoth/star_horizon_test_data, override with
- --corpus-root or STAR_HORIZON_CORPUS). `horizon_corpus/manifest.json` in the repo lists every accepted
+ --corpus-root or STAR_HORIZON_CORPUS). `horizon_test_bench/corpus/manifest.json` lists every accepted
  submission with its scene group, its dev/holdout split (assigned once, never recomputed) and the sha256
  of every file. A missing root or listed file is always an error, never an empty set: the corpus is read
  only on the owner's Mac and a run without it must fail, not skip.
@@ -107,12 +107,11 @@ enum CorpusLoader {
         return defaultRoot
     }
 
-    /// `horizon_corpus/manifest.json` next to the package directory.
+    /// `corpus/manifest.json` inside the package directory (`horizon_test_bench/corpus/manifest.json`).
     static var defaultManifestPath: String {
         let package = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
-        return package.deletingLastPathComponent()
-            .appendingPathComponent("horizon_corpus/manifest.json").path
+        return package.appendingPathComponent("corpus/manifest.json").path
     }
 
     static func load(
