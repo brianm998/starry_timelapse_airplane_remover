@@ -547,7 +547,9 @@ final class GuiFeatureRunner {
             }.sorted { $0.0 < $1.0 }.prefix(6).map { $0.1 }
             covering = "\(hits)"
         }
-        return "\nafter click: status \(counts), outlier.first elements \(app.descendants(matching: .any).matching(identifier: identifier).count), elements at the click point \(covering)"
+        let keep = element("status.keep")
+        let raw = keep.exists ? "label '\(keep.label)' value '\(keep.value as? String ?? "nil")' title '\(keep.title)'" : "none"
+        return "\nafter click: status.keep raw \(raw), status \(counts), outlier.first elements \(app.descendants(matching: .any).matching(identifier: identifier).count), elements at the click point \(covering)"
     }
 
     /// Where a click on a grid cell is about to land: the element's frame (a cell's identifier is on a small text at its top-left, not the whole

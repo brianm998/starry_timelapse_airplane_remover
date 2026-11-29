@@ -322,31 +322,35 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // that releases this frame's recomputable buffers actually fires.
     public func changesHandled() { self.set(state: .complete) }
 
-    public func updateCombineSubjects() async {
-        if let outlierGroups = await outlierProcessor.getOutlierGroups() {
-            let outliers = await outlierGroups.getMembers()
-            var totalPositive: Int = 0
-            var totalNegative: Int = 0
-            var totalUnknown: Int = 0
-            for (_, group) in outliers {
-                if let shouldRemove = await group.shouldRemove() {
-                    if shouldRemove.willRemove {
-                        totalPositive += 1
-                    } else {
-                        totalNegative += 1
-                    }
+    /// The frame's decision counts, or nil when its outlier groups are not loaded.
+    public func decisionCounts() async -> (positive: Int, negative: Int, undecided: Int, trash: Int)? {
+        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else { return nil }
+        let outliers = await outlierGroups.getMembers()
+        var totalPositive: Int = 0
+        var totalNegative: Int = 0
+        var totalUnknown: Int = 0
+        for (_, group) in outliers {
+            if let shouldRemove = await group.shouldRemove() {
+                if shouldRemove.willRemove {
+                    totalPositive += 1
                 } else {
-                    totalUnknown += 1
+                    totalNegative += 1
                 }
+            } else {
+                totalUnknown += 1
             }
+        }
+        let trashCount = await outlierGroups.getTrash().count
+        return (totalPositive, totalNegative, totalUnknown, trashCount)
+    }
 
-            let trashCount = await outlierGroups.getTrash().count
-            
+    public func updateCombineSubjects() async {
+        if let counts = await decisionCounts() {
             // update the observer here
-            await observer?.set(numberOfPositiveOutliers: totalPositive,
-                                numberOfNegativeOutliers: totalNegative,
-                                numberOfUndecidedOutliers: totalUnknown,
-                                numberOfTrashOutliers: trashCount)
+            await observer?.set(numberOfPositiveOutliers: counts.positive,
+                                numberOfNegativeOutliers: counts.negative,
+                                numberOfUndecidedOutliers: counts.undecided,
+                                numberOfTrashOutliers: counts.trash)
         }
     }
 
