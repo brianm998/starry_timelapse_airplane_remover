@@ -109,7 +109,7 @@ def mac_gui_step(name: str) -> str:
 def run_mac_gui_evidence(tmp_path: Path, log: str | None) -> list[str]:
     """Run the evidence step's shell block as the runner would, in a scratch checkout: its output lines."""
     block = mac_gui_step("Failure evidence").split("        run: |\n", 1)[1]
-    lines = []
+    lines: list[str] = []
     for line in block.splitlines():
         if line.strip() and not line.startswith("          "):
             break
