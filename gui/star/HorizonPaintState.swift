@@ -177,11 +177,41 @@ final class HorizonPaintState {
 
     // MARK: - Brush settings
 
-    /// Radius of the circular brush in view-coordinate points.
-    var brushRadius: CGFloat = 250
+    /// Brush radius on screen, in points, for painting the band (large) ...
+    var bandBrushScreenRadius: CGFloat = 50
+    /// ... and for refinement strokes (small).  Each phase keeps its own size.
+    var refineBrushScreenRadius: CGFloat = 15
 
-    static let minBrushRadius: CGFloat = 5
-    static let maxBrushRadius: CGFloat = 500
+    static let minBrushScreenRadius: CGFloat = 3
+    static let maxBrushScreenRadius: CGFloat = 300
+    static let brushStepFactor: CGFloat = 1.25
+
+    /// Points per image pixel the view is currently drawn at.  The view keeps this current;
+    /// `brushRadius` reads it each time a stroke is added, so a zoom between strokes
+    /// takes effect at once.
+    var zoomScale: CGFloat = 1 {
+        didSet { if zoomScale <= 0 { zoomScale = oldValue } }
+    }
+
+    /// Screen radius of the brush for the active phase.
+    var activeBrushScreenRadius: CGFloat {
+        get { phase == .refinement ? refineBrushScreenRadius : bandBrushScreenRadius }
+        set {
+            if phase == .refinement { refineBrushScreenRadius = newValue }
+            else { bandBrushScreenRadius = newValue }
+        }
+    }
+
+    /// Radius of the circular brush in image pixels (view coordinates): the active phase's
+    /// screen radius divided by the zoom scale.  Assigning sets *both* phases' screen radius
+    /// to `newValue * zoomScale`, for callers that don't care about phases.
+    var brushRadius: CGFloat {
+        get { activeBrushScreenRadius / zoomScale }
+        set {
+            bandBrushScreenRadius = newValue * zoomScale
+            refineBrushScreenRadius = newValue * zoomScale
+        }
+    }
 
     /// When `true` the brush removes sky from the selection instead of adding it.
     /// Forced to `false` during band selection (the band is always additive).
@@ -330,11 +360,15 @@ final class HorizonPaintState {
     // MARK: - Brush resize ([ and ] keys)
 
     func shrinkBrush() {
-        brushRadius = max(HorizonPaintState.minBrushRadius, brushRadius - 10)
+        let r = activeBrushScreenRadius
+        let next = min((r / Self.brushStepFactor).rounded(), r - 1)
+        activeBrushScreenRadius = max(Self.minBrushScreenRadius, next)
     }
 
     func growBrush() {
-        brushRadius = min(HorizonPaintState.maxBrushRadius, brushRadius + 10)
+        let r = activeBrushScreenRadius
+        let next = max((r * Self.brushStepFactor).rounded(), r + 1)
+        activeBrushScreenRadius = min(Self.maxBrushScreenRadius, next)
     }
 
     // MARK: - Paint / erase

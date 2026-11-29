@@ -73,34 +73,64 @@ final class HorizonPaintStateTests: XCTestCase {
 
     // MARK: - brush sizing
 
-    func testTheBrushShrinksAndGrowsInTenPointSteps() {
+    func testBrushStepsAreMultiplicative() {
         let paint = state()
-        paint.brushRadius = 100
-        paint.shrinkBrush()
-        XCTAssertEqual(paint.brushRadius, 90)
+        paint.bandBrushScreenRadius = 100
         paint.growBrush()
-        XCTAssertEqual(paint.brushRadius, 100)
-    }
-
-    /// The clamps matter because the keys repeat: holding `[` must stop at a usable brush
-    /// rather than reaching zero or a negative radius.
-    func testTheBrushCannotShrinkBelowItsMinimum() {
-        let paint = state()
-        paint.brushRadius = HorizonPaintState.minBrushRadius
-        for _ in 0..<20 { paint.shrinkBrush() }
-        XCTAssertEqual(paint.brushRadius, HorizonPaintState.minBrushRadius)
-        XCTAssertGreaterThan(paint.brushRadius, 0)
-    }
-
-    func testTheBrushCannotGrowAboveItsMaximum() {
-        let paint = state()
-        paint.brushRadius = HorizonPaintState.maxBrushRadius
-        for _ in 0..<20 { paint.growBrush() }
-        XCTAssertEqual(paint.brushRadius, HorizonPaintState.maxBrushRadius)
+        XCTAssertEqual(paint.bandBrushScreenRadius, 125)
+        paint.shrinkBrush()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 100)
+        // Always changes by at least one, even where x1.25 rounds back.
+        paint.bandBrushScreenRadius = 3
+        paint.growBrush()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 4)
+        paint.shrinkBrush()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 3)
+        // Held keys stop at the limits.
+        for _ in 0..<60 { paint.shrinkBrush() }
+        XCTAssertEqual(paint.bandBrushScreenRadius, HorizonPaintState.minBrushScreenRadius)
+        for _ in 0..<60 { paint.growBrush() }
+        XCTAssertEqual(paint.bandBrushScreenRadius, HorizonPaintState.maxBrushScreenRadius)
     }
 
     func testTheBrushBoundsAreOrdered() {
-        XCTAssertLessThan(HorizonPaintState.minBrushRadius, HorizonPaintState.maxBrushRadius)
+        XCTAssertLessThan(HorizonPaintState.minBrushScreenRadius, HorizonPaintState.maxBrushScreenRadius)
+    }
+
+    func testBandAndRefineBrushesAreIndependent() {
+        let paint = state()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 50)
+        XCTAssertEqual(paint.refineBrushScreenRadius, 15)
+        paint.growBrush()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 62.5.rounded())
+        XCTAssertEqual(paint.refineBrushScreenRadius, 15)
+        let band = paint.bandBrushScreenRadius
+        paint.setPhase(.refinement)
+        XCTAssertEqual(paint.activeBrushScreenRadius, 15, "entering refinement uses the refinement size")
+        paint.shrinkBrush()
+        XCTAssertEqual(paint.refineBrushScreenRadius, 12)
+        XCTAssertEqual(paint.bandBrushScreenRadius, band)
+    }
+
+    func testStrokeRadiusFollowsZoom() {
+        let paint = state()
+        paint.bandBrushScreenRadius = 20
+        paint.zoomScale = 0.25
+        paint.addStroke(at: CGPoint(x: 50, y: 50))
+        XCTAssertEqual(paint.strokes[0].radius, 80)
+        paint.endSegment()
+        paint.zoomScale = 2
+        paint.addStroke(at: CGPoint(x: 100, y: 50))
+        XCTAssertEqual(paint.strokes.last?.radius, 10)
+    }
+
+    func testBrushSizesSurviveFrameAdvance() {
+        let paint = state(width: 200, height: 100)
+        paint.bandBrushScreenRadius = 70
+        paint.refineBrushScreenRadius = 9
+        paint.resetForNewFrame()
+        XCTAssertEqual(paint.bandBrushScreenRadius, 70)
+        XCTAssertEqual(paint.refineBrushScreenRadius, 9)
     }
 
     // MARK: - erasing is not available while picking the band
