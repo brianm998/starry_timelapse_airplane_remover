@@ -163,16 +163,44 @@ enum Ingest {
         return sample
     }
 
-    /// Replaces `frames-reduced/` with area-averaged copies (long edge 3200, same bit depth,
-    /// lossless) of the frames larger than that, and returns their relative paths.
+    /// Writes into `frames-reduced/` area-averaged copies (long edge 3200, same bit depth,
+    /// lossless) of the frames larger than that, replacing whatever else is there, and returns
+    /// the relative paths of the reduced frames.  A listed frame already there (an extra sent
+    /// only reduced) is kept and is its own reduced frame.
     private static func writeReducedFrames(
         _ submission: Submission, decodable: Set<String>
     ) throws -> [String] {
         let fm = FileManager.default
         let folder = submission.path("frames-reduced")
-        if (try? fm.attributesOfItem(atPath: folder)) != nil { try fm.removeItem(atPath: folder) }
+        let listed = Set(submission.frames.map(\.file).filter(Submission.isReducedOnly)
+            .map { submission.path($0).lowercased() })
+        if Submission.isRealDirectory(folder) {
+            // remove what is not listed, keeping the folders that lead to what is
+            func clear(_ directory: String) throws {
+                for name in try fm.contentsOfDirectory(atPath: directory) {
+                    let path = (directory as NSString).appendingPathComponent(name)
+                    let key = path.lowercased()
+                    if listed.contains(key) { continue }
+                    if listed.contains(where: { $0.hasPrefix(key + "/") }),
+                       Submission.isRealDirectory(path) {
+                        try clear(path)
+                    } else {
+                        try fm.removeItem(atPath: path)
+                    }
+                }
+            }
+            try clear(folder)
+            if listed.isEmpty { try fm.removeItem(atPath: folder) }
+        } else if (try? fm.attributesOfItem(atPath: folder)) != nil {
+            // a link or a file: `Submission.load` refuses one that frames are listed under
+            try fm.removeItem(atPath: folder)
+        }
         var out: [String] = []
         for frame in submission.frames where decodable.contains(frame.file) {
+            if Submission.isReducedOnly(frame.file) {
+                out.append(frame.file)
+                continue
+            }
             guard let image = IngestImage.load(submission.path(frame.file)) else {
                 throw CorpusError("Cannot decode \(frame.file)")
             }

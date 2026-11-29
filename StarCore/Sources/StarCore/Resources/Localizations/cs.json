@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Znovu provést právě vrácený tah ({0})",
   "ui.start_over": "Začít znovu",
   "ui.discard_the_horizon_and_paint_the_area_again": "Zahodit horizont a oblast namalovat znovu",
-  "ui.go_back_to_the_first_detected_horizon_r": "Vrátit se k prvnímu zjištěnému horizontu (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Vrátit se k prvnímu zjištěnému horizontu (R)",
+  "ui.help_improve_horizon_detection": "Pomoci vylepšit detekci horizontu",
+  "ui.horizon_submission.question": "Chcete pomoci vylepšit detekci horizontu?",
+  "ui.horizon_submission.explanation": "Když namalujete horizont, star se může zeptat, zda má snímek a vaši masku odeslat svému vývojáři, aby se vylepšila automatická detekce horizontu. Bez vašeho souhlasu, daného pokaždé zvlášť, se nic neodešle.",
+  "ui.horizon_submission.ask": "Pokaždé se zeptat",
+  "ui.horizon_submission.never": "Nikdy",
+  "ui.horizon_submission.change_later": "Toto můžete změnit v Nastavení.",
+  "ui.horizon_submission.privacy": "Zásady ochrany soukromí"
 }

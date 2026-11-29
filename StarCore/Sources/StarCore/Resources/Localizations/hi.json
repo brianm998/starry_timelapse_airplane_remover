@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "अभी पूर्ववत किया गया स्ट्रोक फिर से करें ({0})",
   "ui.start_over": "फिर से शुरू करें",
   "ui.discard_the_horizon_and_paint_the_area_again": "क्षितिज हटाएँ और क्षेत्र को दोबारा रंगें",
-  "ui.go_back_to_the_first_detected_horizon_r": "पहले पहचाने गए क्षितिज पर लौटें (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "पहले पहचाने गए क्षितिज पर लौटें (R)",
+  "ui.help_improve_horizon_detection": "क्षितिज पहचान बेहतर बनाने में मदद करें",
+  "ui.horizon_submission.question": "क्या आप क्षितिज पहचान बेहतर बनाने में मदद करेंगे?",
+  "ui.horizon_submission.explanation": "जब आप कोई क्षितिज रंगते हैं, तो उसके बाद star पूछ सकता है कि स्वचालित क्षितिज पहचान को बेहतर बनाने के लिए फ़्रेम और आपका मास्क उसके डेवलपर को भेजा जाए या नहीं। जब तक आप हर बार सहमति नहीं देते, कुछ भी नहीं भेजा जाता।",
+  "ui.horizon_submission.ask": "हर बार पूछें",
+  "ui.horizon_submission.never": "कभी नहीं",
+  "ui.horizon_submission.change_later": "आप इसे प्राथमिकताएँ में बदल सकते हैं।",
+  "ui.horizon_submission.privacy": "गोपनीयता नीति"
 }

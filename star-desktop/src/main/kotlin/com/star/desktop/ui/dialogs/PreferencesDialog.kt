@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,10 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.DetectionPreference
+import com.star.desktop.domain.HorizonSubmissionPreference
 import com.star.desktop.domain.RenderVideo
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.app.AppViewModel
@@ -37,6 +42,7 @@ import com.star.desktop.ui.components.ArtImage
 import com.star.desktop.ui.components.StarArt
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.ui.theme.StarShapes
+import com.star.desktop.util.OpenUrl
 
 /**
  * Preferences (macOS `UserPreferencesEditingView`, on Cmd-,): the choices the app remembers, in the file the Mac app keeps them in, so the two agree.
@@ -52,6 +58,7 @@ fun PreferencesDialog(app: AppViewModel) {
     var horizonInstructions by remember { mutableStateOf(prefs.showHorizonPainterInstructions) }
     var skipRenderPrompt by remember { mutableStateOf(prefs.skipRenderPromptAfterProcessing) }
     var processingWindow by remember { mutableStateOf(prefs.showProcessingWindow) }
+    var horizonSubmission by remember { mutableStateOf(prefs.horizonSubmission) }
 
     Box(Modifier.fillMaxSize().background(StarColors.scrim).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(
@@ -89,6 +96,7 @@ fun PreferencesDialog(app: AppViewModel) {
                     localized("ui.show_processing_window"), localized("ui.when_enabled_a_window_showing_each"),
                     checked = processingWindow,
                 ) { processingWindow = it; prefs.showProcessingWindow = it }
+                HorizonSubmissionCard(horizonSubmission) { horizonSubmission = it; prefs.horizonSubmission = it }
             }
             Row(Modifier.fillMaxWidth()) {
                 Button(
@@ -97,6 +105,49 @@ fun PreferencesDialog(app: AppViewModel) {
                 ) { Text(localized("ui.close")) }
             }
         }
+    }
+}
+
+/** "Help improve horizon detection" (macOS `HorizonSubmissionPreferenceCard`). Neither choice is selected until one has been made. */
+@Composable
+internal fun HorizonSubmissionCard(
+    selected: HorizonSubmissionPreference,
+    onOpenPrivacy: (String) -> Unit = { OpenUrl.browse(it) },
+    onSelect: (HorizonSubmissionPreference) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(StarColors.sidePanel).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(localized("ui.help_improve_horizon_detection"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(localized("ui.horizon_submission.explanation"), color = StarColors.textPrimary, fontSize = 13.sp)
+        if (selected == HorizonSubmissionPreference.UNSET) Text(localized("ui.not_set"), color = StarColors.textSecondary, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            HorizonSubmissionChoice(
+                localized("ui.horizon_submission.ask"), selected == HorizonSubmissionPreference.ASK,
+                Modifier.testTag("preferences.horizon_submission.ask"),
+            ) { onSelect(HorizonSubmissionPreference.ASK) }
+            HorizonSubmissionChoice(
+                localized("ui.horizon_submission.never"), selected == HorizonSubmissionPreference.NEVER,
+                Modifier.testTag("preferences.horizon_submission.never"),
+            ) { onSelect(HorizonSubmissionPreference.NEVER) }
+        }
+        Text(
+            localized("ui.horizon_submission.privacy"), color = StarColors.accent, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
+            modifier = Modifier.testTag("preferences.horizon_submission.privacy").clickable { onOpenPrivacy(HORIZON_PRIVACY_URL) },
+        )
+    }
+}
+
+@Composable
+private fun HorizonSubmissionChoice(title: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(title, color = StarColors.textPrimary, fontSize = 13.sp)
     }
 }
 

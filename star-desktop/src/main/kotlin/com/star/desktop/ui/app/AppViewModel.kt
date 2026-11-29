@@ -212,6 +212,9 @@ class AppViewModel(
     val engine = EngineState(scope)
     val prefs = LocalPreferences()
 
+    /** The gate the horizon submission prompt is offered through, and the one-time question [StarApp] shows for it. */
+    val horizonSubmissionQuestion = com.star.desktop.domain.HorizonSubmissionQuestion(prefs)
+
     init {
         // Before any window is composed, so the first frame the user sees is already in their
         // language rather than flashing English. Also before the engine connects, so the

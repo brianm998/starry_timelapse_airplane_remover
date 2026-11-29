@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Rétablir le trait qui vient d’être annulé ({0})",
   "ui.start_over": "Recommencer",
   "ui.discard_the_horizon_and_paint_the_area_again": "Abandonner l’horizon et repeindre la zone",
-  "ui.go_back_to_the_first_detected_horizon_r": "Revenir au premier horizon détecté (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Revenir au premier horizon détecté (R)",
+  "ui.help_improve_horizon_detection": "Aider à améliorer la détection de l'horizon",
+  "ui.horizon_submission.question": "Voulez-vous aider à améliorer la détection de l'horizon ?",
+  "ui.horizon_submission.explanation": "Après que vous avez peint un horizon, star peut vous demander s'il faut envoyer l'image et votre masque à son développeur pour améliorer la détection automatique de l'horizon. Rien n'est envoyé sans votre accord, demandé à chaque fois.",
+  "ui.horizon_submission.ask": "Demander à chaque fois",
+  "ui.horizon_submission.never": "Jamais",
+  "ui.horizon_submission.change_later": "Vous pouvez modifier ce choix dans les Préférences.",
+  "ui.horizon_submission.privacy": "Politique de confidentialité"
 }

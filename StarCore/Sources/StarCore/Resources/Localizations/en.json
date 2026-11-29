@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Redo the stroke you just undid ({0})",
   "ui.start_over": "Start over",
   "ui.discard_the_horizon_and_paint_the_area_again": "Discard the horizon and paint the area again",
-  "ui.go_back_to_the_first_detected_horizon_r": "Go back to the first detected horizon (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Go back to the first detected horizon (R)",
+  "ui.help_improve_horizon_detection": "Help improve horizon detection",
+  "ui.horizon_submission.question": "Help improve horizon detection?",
+  "ui.horizon_submission.explanation": "After you paint a horizon, star can ask whether to send the frame and your mask to its developer to improve automatic horizon detection. Nothing is sent unless you agree each time.",
+  "ui.horizon_submission.ask": "Ask each time",
+  "ui.horizon_submission.never": "Never",
+  "ui.horizon_submission.change_later": "You can change this in Preferences.",
+  "ui.horizon_submission.privacy": "Privacy policy"
 }

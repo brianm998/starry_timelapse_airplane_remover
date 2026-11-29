@@ -1310,5 +1310,12 @@
   "ui.redo_the_stroke_just_undone": "Ripeti il tratto appena annullato ({0})",
   "ui.start_over": "Ricomincia",
   "ui.discard_the_horizon_and_paint_the_area_again": "Scarta l’orizzonte e dipingi di nuovo l’area",
-  "ui.go_back_to_the_first_detected_horizon_r": "Torna al primo orizzonte rilevato (R)"
+  "ui.go_back_to_the_first_detected_horizon_r": "Torna al primo orizzonte rilevato (R)",
+  "ui.help_improve_horizon_detection": "Aiuta a migliorare il rilevamento dell'orizzonte",
+  "ui.horizon_submission.question": "Vuoi aiutare a migliorare il rilevamento dell'orizzonte?",
+  "ui.horizon_submission.explanation": "Dopo che hai dipinto un orizzonte, star può chiederti se inviare il fotogramma e la tua maschera al suo sviluppatore per migliorare il rilevamento automatico dell'orizzonte. Non viene inviato nulla senza il tuo consenso, richiesto ogni volta.",
+  "ui.horizon_submission.ask": "Chiedi ogni volta",
+  "ui.horizon_submission.never": "Mai",
+  "ui.horizon_submission.change_later": "Puoi cambiare questa scelta nelle Impostazioni.",
+  "ui.horizon_submission.privacy": "Informativa sulla privacy"
 }

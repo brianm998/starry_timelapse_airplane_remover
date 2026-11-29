@@ -45,6 +45,7 @@ def test_the_expected_suites_are_found() -> None:
         "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-trail_tools",
         "build-decision_tree_generator", "test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu",
         "test-StarCore", "test-daemon", "test-cli", "test-trail_tools", "test-decision_tree_generator",
+        "build-horizon_test_bench", "test-horizon_test_bench",
     }  # fmt: skip
 
 

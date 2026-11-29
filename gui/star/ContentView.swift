@@ -37,6 +37,10 @@ struct ContentView: View {
         .sheet(isPresented: $bindableViewModel.showUserPreferencesSheet) {
             UserPreferencesEditingView(viewModel: viewModel)
         }
+        // A sheet, its own window, for the reason given at `.alert` below.  Only its own buttons dismiss it.
+        .sheet(isPresented: Binding(get: { viewModel.horizonSubmissionQuestion.isShowing }, set: { _ in })) {
+            HorizonSubmissionQuestionView { viewModel.horizonSubmissionQuestion.answer(ask: $0) }
+        }
         // An overlay, deliberately, and not a member of the `ZStack` above: an overlay is
         // sized by what it is attached to and reports nothing back, so — unlike the panels in
         // that stack — no banner can ever be the reason this window changes size.  Measured
@@ -386,6 +390,10 @@ struct UserPreferencesEditingView: View {
                     .padding()
                     .background(Color(red: 0.12, green: 0.12, blue: 0.12))
                     .cornerRadius(6)
+
+                    HorizonSubmissionPreferenceCard(selected: viewModel.userPreferences.horizonSubmission) {
+                        viewModel.userPreferences.horizonSubmission = $0
+                    }
                 }
                 .padding()
             }
