@@ -32,7 +32,7 @@ jobs:
       - name: Install build dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          .github/scripts/apt-install.sh --no-install-recommends nasm pkg-config \
+          scripts/ci/apt-install-retry.sh nasm pkg-config \
             libx264-dev libx265-dev libvpx-dev libmp3lame-dev libopus-dev libnuma-dev
       - name: Build ffmpeg + ffprobe
         if: steps.cache.outputs.cache-hit != 'true'
