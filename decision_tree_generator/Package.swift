@@ -38,5 +38,26 @@ let package = Package(
                              "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
                            ]),
             ]),
+        .testTarget(
+            name: "decision_tree_generatorTests",
+            dependencies: [
+              "decision_tree_generator",
+              .product(name: "StarCore", package: "StarCore"),
+            ],
+            swiftSettings: [
+              .unsafeFlags([
+                             // the executable module imports StarDecisionTrees. One joined
+                             // argument: SwiftPM dedups flags it propagates to the test runner,
+                             // which strips the second copy of a separate path and leaves a bare -I
+                             "-I../StarDecisionTrees/include/debug/macos"
+                           ]),
+            ],
+            linkerSettings: [
+              .unsafeFlags([
+                             // no -ld_classic, same as the executable
+                             "-L../StarDecisionTrees/lib/debug/macos",
+                             "-Xlinker", "../StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a"
+                           ]),
+            ]),
     ]
 )
