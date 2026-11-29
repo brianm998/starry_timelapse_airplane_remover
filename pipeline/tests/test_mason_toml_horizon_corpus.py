@@ -61,6 +61,7 @@ def test_the_eval_builds_release_without_manifest_caching() -> None:
     [
         "horizon_corpus/baseline.json",
         "horizon_corpus/gate.sh",
+        "horizon_test_bench/Package.swift",
         "horizon_test_bench/corpus/manifest.json",
         "horizon_test_bench/Sources/CorpusEval.swift",
         "StarCore/Sources/StarCore/CombinedHorizonDetector.swift",

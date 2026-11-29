@@ -581,8 +581,10 @@ uses = { exclusive = 1 }
 "StarDecisionTrees/**" = []
 "logging-objc/**" = []
 "removal_tools/**" = []
+"horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
 # The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
-"horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench", "test-horizon-corpus"]
+# "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
+"horizon_test_bench/**/*" = ["test-horizon-corpus"]
 "horizon_corpus/**" = ["test-horizon-corpus"]
 "StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
