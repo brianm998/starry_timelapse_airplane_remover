@@ -818,7 +818,7 @@ private enum SchemaCheck {
                     out.append("\(path): too few items")
                 }
             case "minimum":
-                if let number = value as? NSNumber, number.doubleValue < (rule as! Double) {
+                if let number = value as? NSNumber, number.doubleValue < (rule as! NSNumber).doubleValue {
                     out.append("\(path): below \(rule)")
                 }
             case "minLength":
@@ -851,7 +851,12 @@ private enum SchemaCheck {
         }
     }
 
+    /// The schema only compares strings, numbers and null.  (Linux has no `isEqual` on
+    /// `AnyObject`.)
     private static func same(_ a: Any, _ b: Any) -> Bool {
-        (a as AnyObject).isEqual(b)
+        if a is NSNull || b is NSNull { return a is NSNull && b is NSNull }
+        if let a = a as? String { return a == b as? String }
+        if let a = a as? NSNumber, let b = b as? NSNumber { return a == b }
+        return false
     }
 }
