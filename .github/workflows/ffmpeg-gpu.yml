@@ -5,8 +5,9 @@ name: FFmpeg (GPU build)
 # Foundation/Vulkan on Windows, NVENC/Vulkan on Linux), smoke-tested on each platform.  See ffmpeg/README.md
 # for what is in them and why.
 #
-# Reused with `uses:` by cli.yml (macOS GUI package), kotlin-client.yml (desktop installers) and gherkin.yml
-# (the binaries the scenarios run against), so what the tests run is what ships.  Artifacts:
+# Reused with `uses:` by cli.yml (macOS GUI package), kotlin-client.yml (desktop installers), gherkin.yml
+# (the binaries the scenarios run against) and pr-gate.yml (the Linux job's video tests), so what the tests
+# run is what ships.  Artifacts:
 #   ffmpeg-macos-universal   arm64 + x86_64 in one binary   ffmpeg, ffprobe
 #   ffmpeg-linux-x64         x86_64                          ffmpeg, ffprobe
 #   ffmpeg-windows-x64       x86_64                          ffmpeg.exe, ffprobe.exe
