@@ -2320,10 +2320,14 @@ final public actor FrameHorizonProcessor {
     /// 3. Raw `horizon`
     ///
     /// Returns `nil` if no horizon data exists for this frame.
+    ///
+    /// This is what seeds the painter, so an automatic mask is kept here
+    /// (`captureAutomaticHorizon`) before the user can change it.
     public func loadBestExistingHorizonAsViewY(
         viewWidth:  Int,
         viewHeight: Int
     ) async throws -> [Int?]? {
+        await captureAutomaticHorizon()
         if let result = try await loadExistingHorizonReferenceAsViewY(
                viewWidth: viewWidth, viewHeight: viewHeight) {
             return result
@@ -2579,6 +2583,9 @@ final public actor FrameHorizonProcessor {
         viewWidth:  Int,
         viewHeight: Int
     ) async throws {
+        // A save that never seeded the painter still keeps what the app had before it.
+        await captureAutomaticHorizon()
+
         // 1. Load original image to get actual pixel dimensions.
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
