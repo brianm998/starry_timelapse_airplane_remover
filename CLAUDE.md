@@ -106,6 +106,12 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 
 ## Building and testing in a worktree
 
+- **A wedged test run** sits at ~0 CPU in `DVTLocalComputer primaryInstrumentsServer` (waiting on
+  testmanagerd). `xcodebuild-signed.sh` supervises test runs: after `STAR_XCODEBUILD_HANG_AFTER_S`
+  (default 600) with under `STAR_XCODEBUILD_HANG_CPU_S` (default 10) CPU seconds it kills its own
+  xcodebuild, prints `HUNG: instruments server` and exits 75. `HANG_AFTER_S=0` disables it. It also
+  warns about other test runs and a SIGSTOPped Star.app. Recovery is the owner's: stop the stray
+  xcodebuild, `kill -CONT` or quit Star.app, restart testmanagerd.
 - **Link the gitignored artifacts first**: run `.mason/scripts/link-artifacts.sh` in the worktree
   (OpenCV, StarDecisionTrees, `gui/videos`, `external_binaries/bin`). Without them, builds fail with
   errors that look like code breakage: `'opencv2/core.hpp' file not found`, `Unable to find module

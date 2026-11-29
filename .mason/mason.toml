@@ -422,7 +422,8 @@ min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { exclusive = 1 }
 
-# The macOS gui's unit tests only: `-only-testing:starTests`. NEVER starUITests (they drive the real
+# The macOS gui's unit tests only (starTests), run by .mason/scripts/gui-tests.sh, because `xcodebuild test` hangs once
+# DTServiceHub's signing certificate has expired. NEVER starUITests (they drive the real
 # mouse and wake the display; those stay on CI), and never wrap this in `caffeinate -d -u`, whose
 # `-u` turns a sleeping display on. It needs no display: StarMain hosts it in a background-only app.
 # One test-suite slot, not the whole machine (#467): the only reason it was exclusive was that
@@ -431,7 +432,7 @@ uses = { exclusive = 1 }
 # display nor the cores. The display stays untouched whatever the share.
 [suite.test-gui]
 remote = false # needs this Mac's signing identity; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug -derivedDataPath .build/gui-dd -only-testing:starTests test 2>&1"
+command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh 2>&1"
 parser = "xctest"
 min_tests = 340 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
@@ -440,7 +441,7 @@ uses = { test-suite = 1 }
 # edited line, or naming a changed file. Nothing before landing runs these tests whole: pr-gate has no xcodebuild
 # (its macOS job runs only the StarCore and daemon package tests), so the batch tier in landing.toml runs them whole once
 # per batch (whole_later = "batch"). Shared code, the project, assets and strings run the smoke classes in a task's test step.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug -derivedDataPath .build/gui-dd {tests} test 2>&1"
+narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh {tests} 2>&1"
 narrow_tests = "gui/starTests/*.swift"
 narrow_split = "(?m)^(?:@MainActor\\s+)?(?:final )?class (\\w+)\\s*:\\s*XCTestCase"
 narrow_each = "-only-testing:starTests/{}"

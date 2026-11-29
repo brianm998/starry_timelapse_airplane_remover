@@ -64,6 +64,30 @@ def test_opt_out_and_loop_guard_pass_straight_through(world: tuple[Path, Path, d
     assert log.read_text().splitlines() == ["next " + " ".join(GUI)] * 2
 
 
+@pytest.mark.parametrize("target", ["same", "other"])
+@pytest.mark.parametrize("passed", [False, True])
+def test_mason_shim_earlier_on_path_does_not_loop(
+    world: tuple[Path, Path, dict[str, str]], tmp_path: Path, target: str, passed: bool
+) -> None:
+    repo, log, env = world
+    main = repo if target == "same" else tmp_path / "main"
+    (main / ".mason" / "shims").mkdir(parents=True, exist_ok=True)
+    if main is not repo:
+        (main / ".mason" / "shims" / "xcodebuild").write_bytes(SHIM.read_bytes())
+        (main / ".mason" / "shims" / "xcodebuild").chmod(0o755)
+    masonshims = tmp_path / "masonshims"
+    masonshims.mkdir()
+    (masonshims / "xcodebuild").write_text(
+        f"#!/bin/bash\nreal='{main}/.mason/shims/xcodebuild'\nexec \"$real\" \"$@\"\n")
+    (masonshims / "xcodebuild").chmod(0o755)
+    env = {**env, "PATH": f"{masonshims}:{env['PATH']}"}
+    if passed:
+        env["STAR_XCODEBUILD_SHIM_PASSED"] = "1"
+    subprocess.run([str(masonshims / "xcodebuild"), "-project", "other/x.xcodeproj", "build"],
+                   cwd=repo, env=env, capture_output=True, text=True, check=True, timeout=20)
+    assert log.read_text().strip() == "next -project other/x.xcodeproj build"
+
+
 def test_real_wrapper_sets_the_loop_guard() -> None:
     wrapper = SHIM.parent.parent / "scripts" / "xcodebuild-signed.sh"
     assert "export STAR_XCODEBUILD_SHIM_PASSED=1" in wrapper.read_text()

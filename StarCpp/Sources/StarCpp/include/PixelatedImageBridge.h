@@ -146,6 +146,28 @@ void pib_random_walker_horizon(MatWrapperRef img,
                                int maxWorkingWidth,
                                int *outHorizonY);
 
+// Band-limited sky-tracking horizon detector.  Per column, walks down from just above the
+// band and returns the first row where the image stops looking like the sky above it.
+typedef struct SkyTrackingParams {
+    double threshold;   // Lab distance from the sky estimate that counts as "not sky" (3.0)
+    double alpha;       // running sky estimate update rate (0.2)
+    int streak;         // consecutive off-sky rows needed (3)
+    int boxWidth;       // Lab box blur width (9)
+    int boxHeight;      // Lab box blur height (3)
+    int medianWindow;   // median across columns (5)
+} SkyTrackingParams;
+
+SkyTrackingParams pib_sky_tracking_default_params(void);
+
+// bandTopY/bandBottomY: per column, -1 = no band (output -1, column untouched).
+// A column that never leaves the sky gets its bandBottomY.
+void pib_sky_tracking_horizon(MatWrapperRef img,
+                              const int *bandTopY,
+                              const int *bandBottomY,
+                              int width,
+                              const SkyTrackingParams *params,
+                              int *outHorizonY);
+
 #ifdef __cplusplus
 }
 #endif
