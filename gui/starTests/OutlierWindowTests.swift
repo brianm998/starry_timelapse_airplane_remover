@@ -285,8 +285,10 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(direct?.undecided, 1)
 
         // the click: toggle the undecided group to keep-off (userSelected(false))
-        let groups = try XCTUnwrap(await f.frames[0].getOutlierGroups())
-        let third = try XCTUnwrap(await groups.members[3])
+        let maybeGroups = await f.frames[0].getOutlierGroups()
+        let groups = try XCTUnwrap(maybeGroups)
+        let maybeThird = await groups.members[3]
+        let third = try XCTUnwrap(maybeThird)
         _ = await third.shouldRemove(.userSelected(false))
 
         let view = f.model.frames[0]
