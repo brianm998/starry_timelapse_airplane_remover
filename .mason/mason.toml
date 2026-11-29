@@ -54,6 +54,7 @@ category = "testing"
 suites = [
   "t0-diff-check",
   "t0-i18n",
+  "t0-horizon-corpus-tools",
   "t0-pipeline-static",
   "t0-proto-sync",
   "t0-gherkin-generated",
@@ -162,6 +163,13 @@ level = "t0"
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
+level = "t0"
+
+# horizon_corpus/: Python standard library only, with GitHub, the corpus and every command faked.
+[suite.t0-horizon-corpus-tools]
+command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 -m unittest discover -s horizon_corpus/tests -v 2>&1 && echo T0-HORIZON-CORPUS-OK"
+parser = "regex"
+pass_regex = "^T0-HORIZON-CORPUS-OK$"
 level = "t0"
 
 [suite.t0-pipeline-static]
@@ -569,7 +577,7 @@ whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-"horizon_corpus/**" = []
+"horizon_corpus/**" = ["t0-horizon-corpus-tools"]
 "outlier_feature_data_classifier/**" = []
 "tile_extractor/**" = []
 "tools/**" = []

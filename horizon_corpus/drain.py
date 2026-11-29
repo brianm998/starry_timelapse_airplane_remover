@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""Drain horizon submissions from GitHub to the corpus on the NAS (README.md in this folder).
+
+One pass, run hourly on the owner's Mac. In order: issues labelled `rejected` are rejected; every complete
+draft release `incoming-<id>` is downloaded to `incoming/<id>/`, verified, checked, reported on its issue and
+deleted; issues labelled `accepted` are ingested.
+
+Everything a submitter sent is untrusted (relay/PROTOCOL.md): names, sizes and hashes are checked here.
+The GitHub token comes from the Keychain, is sent only to the API host, and is never printed.
+
+Standard library only; runs with macOS's /usr/bin/python3 (3.9).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+DEFAULT_ROOT = "/mammoth/star_horizon_test_data"
+DEFAULT_REPO = "brianm998/star-horizon-test-data"
+KEYCHAIN_SERVICE = "star-horizon-drain"
+LABEL = "horizon-submission"
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE_DIR = os.path.expanduser("~/Library/Caches/star-horizon-drain")
+#: The packages the bench is built from: a change to one of them rebuilds it.
+BENCH_SOURCES = ("horizon_test_bench", "StarCore", "StarCpp", "logging")
+#: Only markers in comments by these count, so nobody else can silence the drain.
+TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
+PRECISIONS = ("exact", "approximate")
+
+# relay/PROTOCOL.md, "Limits"
+THUMBNAIL = "thumbnail.jpg"
+FOLDERS = ("frames", "frames-reduced", "masks")
+MAX_FILE_BYTES = 2_000_000_000
+MAX_SUBMISSION_BYTES = 20_000_000_000
+MAX_FILES = 998
+MAX_THUMBNAIL_BYTES = 1_000_000
+MAX_METADATA_BYTES = 8 * 1024 * 1024  # submission.json and files.json
+MAX_COMMENT_TEXT = 30_000
+CHUNK = 1 << 20
+
+TITLE = re.compile(r"^Horizon submission ([0-9a-f]{16}) ")
+TAG = re.compile(r"^incoming-([0-9a-f]{16})$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class DrainError(Exception):
+    """Something that may work next time: the network, the NAS or a tool."""
+
+
+class ContentError(DrainError):
+    """The submission itself is bad: downloading it again cannot help."""
+
+
+# ---------------------------------------------------------------------------------------------- GitHub
+
+
+class GitHub:
+    def __init__(self, token, repo, opener=None):
+        self._token = token
+        self._base = f"{API}/repos/{repo}"
+        self._opener = opener or urllib.request.build_opener()
+
+    def _open(self, method, path, body=None, accept="application/vnd.github+json"):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self._base + path, data=data, method=method)
+        request.add_header("Accept", accept)
+        request.add_header("User-Agent", "horizon-drain")
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        # unredirected: an asset download redirects to another host, which must not see the token
+        request.add_unredirected_header("Authorization", f"Bearer {self._token}")
+        try:
+            return self._opener.open(request, timeout=120)
+        except urllib.error.HTTPError as e:
+            e.close()
+            raise DrainError(f"GitHub answered {e.code} to {method} {path}") from None
+        except (OSError, http.client.HTTPException) as e:
+            raise DrainError(f"{method} {path} failed: {e}") from None
+
+    def _json(self, method, path, body=None):
+        with self._open(method, path, body) as response:
+            try:
+                return json.loads(response.read())
+            except (OSError, http.client.HTTPException, ValueError) as e:
+                raise DrainError(f"bad answer to {method} {path}: {e}") from None
+
+    def _all(self, path):
+        join = "&" if "?" in path else "?"
+        out, page = [], 1
+        while True:
+            batch = self._json("GET", f"{path}{join}per_page=100&page={page}")
+            out += batch
+            if len(batch) < 100:
+                return out
+            page += 1
+
+    def releases(self):
+        return self._all("/releases")
+
+    def assets(self, release_id):
+        return self._all(f"/releases/{release_id}/assets")
+
+    def issues(self):
+        found = self._all(f"/issues?state=all&labels={LABEL}")
+        return [i for i in found if "pull_request" not in i]
+
+    def comments(self, number):
+        return self._all(f"/issues/{number}/comments")
+
+    def comment(self, number, body):
+        self._json("POST", f"/issues/{number}/comments", {"body": body})
+
+    def close(self, number):
+        self._json("PATCH", f"/issues/{number}", {"state": "closed"})
+
+    def delete_release(self, release_id):
+        self._open("DELETE", f"/releases/{release_id}").close()
+
+    def download(self, asset_id, out, limit):
+        """Appends an asset to `out`, never writing more than `limit` bytes; returns the count."""
+        path = f"/releases/assets/{asset_id}"
+        written = 0
+        with self._open("GET", path, accept="application/octet-stream") as response:
+            while True:
+                try:
+                    chunk = response.read(CHUNK)
+                except (OSError, http.client.HTTPException) as e:
+                    raise DrainError(f"download of asset {asset_id} broke off: {e}") from None
+                if not chunk:
+                    return written
+                written += len(chunk)
+                if written > limit:
+                    raise DrainError(f"asset {asset_id} is longer than the {limit} bytes expected")
+                out.write(chunk)
+
+
+# ---------------------------------------------------------------------------------------------- files
+
+
+def safe_path(path):
+    """`thumbnail.jpg`, or one plain name inside one of the submission's folders."""
+    if path == THUMBNAIL:
+        return True
+    if not isinstance(path, str):
+        return False
+    folder, slash, name = path.partition("/")
+    if not slash or folder not in FOLDERS or not 0 < len(name) <= 200 or name.startswith("."):
+        return False
+    return not any(c in "/\\" or unicodedata.category(c) in ("Cc", "Cs") for c in name)
+
+
+def is_count(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def parse_metadata(data, name, release_id_text):
+    try:
+        document = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError) as e:
+        raise ContentError(f"{name} is not JSON: {e}") from None
+    if not isinstance(document, dict):
+        raise ContentError(f"{name} is not a JSON object")
+    if document.get("id") != release_id_text:
+        raise ContentError(f"{name} has another id than the release")
+    return document
+
+
+def check_listing(listing):
+    """The files of `files.json`, validated."""
+    files = listing.get("files")
+    if listing.get("protocol") != 1 or not isinstance(files, list) or not 0 < len(files) <= MAX_FILES:
+        raise ContentError("files.json is not a protocol 1 file list")
+    seen, total = set(), 0
+    for f in files:
+        if not isinstance(f, dict) or not safe_path(f.get("path")):
+            shown = f.get("path") if isinstance(f, dict) else f
+            raise ContentError(f"unsafe or unknown path: {json.dumps(shown)[:200]}")
+        path = f["path"]
+        key = unicodedata.normalize("NFC", path).casefold()
+        if key in seen:
+            raise ContentError(f"duplicate path: {path}")
+        seen.add(key)
+        limit = MAX_THUMBNAIL_BYTES if path == THUMBNAIL else MAX_FILE_BYTES
+        if not is_count(f.get("size"), 1, limit):
+            raise ContentError(f"size of {path} is missing or over {limit} bytes")
+        total += f["size"]
+        if not isinstance(f.get("sha256"), str) or not SHA256.match(f["sha256"]):
+            raise ContentError(f"sha256 of {path} is not 64 lowercase hex digits")
+        names = f.get("assets")
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+            raise ContentError(f"{path} lists no assets")
+    if total > MAX_SUBMISSION_BYTES:
+        raise ContentError(f"submission is over {MAX_SUBMISSION_BYTES} bytes")
+    if sum(len(f["assets"]) for f in files) > MAX_FILES:
+        raise ContentError(f"files.json lists over {MAX_FILES} assets")
+    return files
+
+
+def references(submission):
+    """(file, sha256) of every frame and mask submission.json names."""
+    frames, masks = submission.get("frames"), submission.get("masks")
+    if submission.get("schema") != 1 or not isinstance(frames, list) or not isinstance(masks, list) \
+            or not frames or not masks:
+        raise ContentError("submission.json is not schema 1 with frames and masks")
+    auto = submission.get("auto_mask")
+    out = []
+    for entry in frames + masks + ([] if auto is None else [auto]):
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str) \
+                or not isinstance(entry.get("sha256"), str):
+            raise ContentError("a frame or mask in submission.json lacks its file or sha256")
+        out.append((entry["file"], entry["sha256"].lower()))
+    return out
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(CHUNK), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def check_hashes(submission_refs, files, actual):
+    """`actual` maps path to the sha256 of the bytes on disk."""
+    for f in files:
+        if actual[f["path"]] != f["sha256"]:
+            raise ContentError(f"sha256 mismatch for {f['path']}: files.json says {f['sha256']}, "
+                               f"the file is {actual[f['path']]}")
+    for path, sha in submission_refs:
+        if path == THUMBNAIL or path not in actual:
+            raise ContentError(f"submission.json names {path!r}, which was not uploaded")
+        if actual[path] != sha:
+            raise ContentError(f"sha256 mismatch for {path}: submission.json says {sha[:80]!r}, "
+                               f"the file is {actual[path]}")
+
+
+def remove_tree(path):
+    if os.path.islink(path) or os.path.isfile(path):
+        os.remove(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def real_dir(path):
+    return os.path.isdir(path) and not os.path.islink(path)
+
+
+# ---------------------------------------------------------------------------------------------- tools
+
+
+def run_command(argv, cwd=None, env=None):
+    return subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", errors="replace", check=False)
+
+
+def fenced(text):
+    """Untrusted text in a code fence, where it can neither format, link nor mention anyone."""
+    if len(text) > MAX_COMMENT_TEXT:
+        text = text[:MAX_COMMENT_TEXT] + "\n[truncated]"
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}text\n{text}\n{fence}"
+
+
+class Drain:
+    def __init__(self, github, token, root, manifest, env, runner, cache_dir, log):
+        self.github = github
+        self.root = root
+        self.manifest = manifest
+        self.env = env
+        self.runner = runner
+        self.cache_dir = cache_dir
+        self._token = token
+        self._log = log
+        self._bench = env.get("STAR_HORIZON_BENCH")
+        self.failed = False
+
+    def redact(self, text):
+        return text.replace(self._token, "[token]")
+
+    def log(self, text):
+        self._log(self.redact(text))
+
+    # ------------------------------------------------------------------------------------ the bench
+
+    def tool(self, argv, what):
+        """Runs a command from the checkout with the CPU merge; returns its standard output."""
+        env = dict(self.env, STAR_USE_GPU_FOR_MERGE="0")
+        try:
+            done = self.runner(argv, cwd=REPO_DIR, env=env)
+        except OSError as e:
+            raise DrainError(f"{what} could not run: {e}") from None
+        if done.returncode != 0:
+            tail = (done.stdout + done.stderr).strip()[-4000:]
+            raise DrainError(f"{what} failed with exit status {done.returncode}:\n{tail}")
+        return done.stdout
+
+    def bench(self):
+        """The horizon_test_bench binary, built on first use unless STAR_HORIZON_BENCH names one.
+
+        A command schedule runs in a throwaway worktree, so the build lives in the cache folder.
+        """
+        if self._bench:
+            return self._bench
+        revisions = self.tool(
+            ["/usr/bin/git", "rev-parse"] + [f"HEAD:{d}" for d in BENCH_SOURCES], "git rev-parse")
+        build = os.path.join(self.cache_dir, "build")
+        stamp = os.path.join(self.cache_dir, "build.stamp")
+        binary = os.path.join(build, "release", "horizon_test_bench")
+        try:
+            with open(stamp) as f:
+                built = f.read()
+        except OSError:
+            built = None
+        if built != revisions or not os.path.exists(binary):
+            self.log("building horizon_test_bench")
+            # from nothing: a build folder remembers the paths of the worktree that filled it
+            remove_tree(stamp)
+            remove_tree(build)
+            self.tool(["/bin/bash", ".mason/scripts/link-artifacts.sh"], "link-artifacts")
+            self.tool(["/usr/bin/swift", "build", "-c", "release", "--disable-build-manifest-caching",
+                       "--package-path", "horizon_test_bench", "--scratch-path", build],
+                      "the horizon_test_bench build")
+            with open(stamp, "w") as f:
+                f.write(revisions)
+        self._bench = binary
+        return binary
+
+    def ingest(self, *arguments):
+        binary = self.bench()
+        return self.tool([binary, "ingest", *arguments, "--root", self.root],
+                         f"ingest {arguments[0]}")
+
+    # ------------------------------------------------------------------------------------- comments
+
+    def marked(self, number, prefix):
+        return any(c.get("author_association") in TRUSTED and (c.get("body") or "").startswith(prefix)
+                   for c in self.github.comments(number))
+
+    def say(self, number, kind, text):
+        """Comments `text` unless that very comment is there already; true when it was posted."""
+        text = self.redact(text)
+        marker = f"<!-- star-drain:{kind}:{hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()[:16]} -->"
+        if self.marked(number, marker):
+            return False
+        self.github.comment(number, f"{marker}\n{text}")
+        return True
+
+    def attempt(self, number, what, action):
+        """Runs one item; a failure is commented once and does not stop the others."""
+        try:
+            action()
+        except (DrainError, OSError) as e:
+            self.log(f"{what} failed: {e}")
+            bad = isinstance(e, ContentError)
+            advice = ("The submission is not downloaded again; delete this comment to retry, or label the "
+                      "issue `rejected`." if bad else "It is tried again on the next pass.")
+            try:
+                if self.say(number, "bad" if bad else "error",
+                            f"The drain could not {what}. {advice}\n\n{fenced(self.redact(str(e)))}"):
+                    self.failed = True
+            except DrainError as again:
+                self.log(f"could not comment on issue #{number}: {again}")
+                self.failed = True
+
+    # -------------------------------------------------------------------------------------- folders
+
+    def incoming(self, name):
+        return os.path.join(self.root, "incoming", name)
+
+    def in_corpus(self, sid):
+        return any(real_dir(os.path.join(self.root, "corpus", kind, sid))
+                   for kind in ("stationary", "moving"))
+
+    # ---------------------------------------------------------------------------------------- drain
+
+    def fetch(self, assets, sid):
+        """Downloads, verifies and files one release as `incoming/<sid>`.
+
+        A folder already there is verified against the release and never overwritten.
+        """
+        by_name = {a["name"]: a for a in assets if a.get("state") == "uploaded"}
+        partial = self.incoming(f".{sid}.partial")
+        target = self.incoming(sid)
+        remove_tree(partial)
+        os.mkdir(partial)
+        try:
+            raw = {}
+            for name in ("submission.json", "files.json"):
+                asset = by_name.get(name)
+                if asset is None or not is_count(asset.get("size"), 1, MAX_METADATA_BYTES):
+                    raise ContentError(f"the release has no {name} of a believable size")
+                scratch = os.path.join(partial, name)
+                with open(scratch, "xb") as out:
+                    if self.github.download(asset["id"], out, asset["size"]) != asset["size"]:
+                        raise DrainError(f"download of {name} was cut short")
+                with open(scratch, "rb") as f:
+                    raw[name] = f.read()
+            os.remove(os.path.join(partial, "files.json"))
+            submission = parse_metadata(raw["submission.json"], "submission.json", sid)
+            files = check_listing(parse_metadata(raw["files.json"], "files.json", sid))
+            refs = references(submission)
+            for f in files:
+                missing = [n for n in f["assets"] if n not in by_name]
+                if missing:
+                    raise ContentError(f"the release lacks asset {missing[0][:100]!r} of {f['path']}")
+                held = sum(by_name[n]["size"] for n in f["assets"])
+                if held != f["size"]:
+                    raise ContentError(f"the assets of {f['path']} hold {held} bytes, not {f['size']}")
+
+            if os.path.lexists(target):
+                self.verify_existing(target, raw["submission.json"], refs, files)
+                return
+            actual = {}
+            for f in files:
+                path = os.path.join(partial, *f["path"].split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                left = f["size"]
+                with open(path, "xb") as out:
+                    for name in f["assets"]:
+                        asset = by_name[name]
+                        got = self.github.download(asset["id"], out, min(left, asset["size"]))
+                        if got != asset["size"]:
+                            raise DrainError(f"download of {f['path']} was cut short")
+                        left -= got
+                actual[f["path"]] = sha256_of(path)
+            check_hashes(refs, files, actual)
+            thumbnail = os.path.join(partial, THUMBNAIL)
+            if os.path.exists(thumbnail):
+                os.remove(thumbnail)
+            # submission.json is already in the folder, byte for byte
+            os.rename(partial, target)
+        finally:
+            remove_tree(partial)
+
+    def verify_existing(self, target, submission, refs, files):
+        """Raises unless `incoming/<id>` holds what the release does."""
+        differs = (f"{target} already exists and differs from the release; it is left as it is. "
+                   "Move it away to download again")
+        try:
+            if not real_dir(target):
+                raise DrainError(f"{differs}: it is not a folder")
+            with open(os.path.join(target, "submission.json"), "rb") as f:
+                if f.read() != submission:
+                    raise DrainError(f"{differs}: submission.json")
+            actual = {}
+            for f in files:
+                if f["path"] == THUMBNAIL:
+                    continue
+                path = os.path.join(target, *f["path"].split("/"))
+                if os.path.islink(path) or os.path.islink(os.path.dirname(path)):
+                    raise DrainError(f"{differs}: {f['path']} is a link")
+                actual[f["path"]] = sha256_of(path)
+        except OSError as e:
+            raise DrainError(f"{differs}: {e}") from None
+        for f in files:
+            if f["path"] != THUMBNAIL and actual[f["path"]] != f["sha256"]:
+                raise DrainError(f"{differs}: {f['path']}")
+
+    def drain(self, release, sid, issue):
+        number = issue["number"]
+        if self.marked(number, "<!-- star-drain:bad:"):
+            self.log(f"{sid}: reported as bad on issue #{number}; skipped")
+            return
+        self.fetch(self.github.assets(release["id"]), sid)
+        report = self.ingest("review", "--only", sid)
+        self.say(number, "report",
+                 f"Downloaded to `{self.incoming(sid)}` and verified. Checks:\n\n{fenced(report.strip())}\n\n"
+                 "To accept, add the label `precision:exact` or `precision:approximate` (and any `tag:*` "
+                 "labels), then `accepted`. To discard it, add `rejected`.")
+        self.github.delete_release(release["id"])
+        self.log(f"{sid}: drained")
+
+    # --------------------------------------------------------------------------------------- labels
+
+    def reject(self, sid, number, drafts):
+        if self.in_corpus(sid):
+            self.say(number, "rejected", f"`{sid}` is already in the corpus, so nothing was removed from it. "
+                                         "Remove it by hand, or take the `rejected` label off.")
+            return
+        remove_tree(self.incoming(f".{sid}.partial"))
+        had = os.path.lexists(self.incoming(sid))
+        if had:
+            self.ingest("reject", sid, "--reason", f"rejected label on issue #{number}")
+        for release in drafts:
+            self.github.delete_release(release["id"])
+        self.say(number, "rejected", f"Rejected `{sid}`: " + (
+            "its folder is deleted." if had else "it was not on the NAS."))
+        self.github.close(number)
+        self.log(f"{sid}: rejected")
+
+    def accept(self, sid, number, labels):
+        if self.in_corpus(sid):
+            self.say(number, "accepted", f"`{sid}` is in the corpus.")
+            self.github.close(number)
+            return
+        if not real_dir(self.incoming(sid)):
+            self.log(f"{sid}: accepted, but not downloaded yet")
+            return
+        chosen = [p for p in PRECISIONS if f"precision:{p}" in labels]
+        if len(chosen) != 1:
+            self.say(number, "needs-precision",
+                     "To accept this submission, give it exactly one of the labels `precision:exact` and "
+                     "`precision:approximate`. Nothing was done.")
+            return
+        arguments = ["accept", sid, "--precision", chosen[0]]
+        tags = sorted(label[4:].strip() for label in labels if label.startswith("tag:") and label[4:].strip())
+        if tags:
+            arguments += ["--tags", ",".join(tags)]
+        output = self.ingest(*arguments, "--manifest", self.manifest)
+        self.say(number, "accepted",
+                 f"Accepted `{sid}` into the corpus.\n\n{fenced(output.strip())}\n\n"
+                 f"Commit the manifest: `{self.manifest}`")
+        self.github.close(number)
+        self.log(f"{sid}: accepted")
+
+    # ------------------------------------------------------------------------------------- one pass
+
+    def run(self):
+        drafts = {}
+        for release in self.github.releases():
+            match = TAG.match(release.get("tag_name") or "")
+            if match and release.get("draft"):
+                drafts.setdefault(match.group(1), []).append(release)
+        issues = {}
+        for issue in sorted(self.github.issues(), key=lambda i: i["number"]):
+            match = TITLE.match(issue.get("title") or "")
+            if match:
+                issues.setdefault(match.group(1), issue)
+        labels = {sid: {label["name"] for label in i.get("labels", [])} for sid, i in issues.items()}
+        open_ids = [sid for sid, i in issues.items() if i.get("state") == "open"]
+
+        for sid in open_ids:
+            if "rejected" not in labels[sid]:
+                continue
+            number = issues[sid]["number"]
+            if "accepted" in labels[sid]:
+                self.attempt(number, f"act on `{sid}`", lambda: self.say(
+                    number, "conflict",
+                    "This issue is labelled both `accepted` and `rejected`; remove one. Nothing was done."))
+            else:
+                self.attempt(number, f"reject `{sid}`",
+                             lambda: self.reject(sid, number, drafts.pop(sid, [])))
+
+        for sid, releases in list(drafts.items()):
+            issue = issues.get(sid)
+            if issue is None:
+                continue  # not complete yet
+            number = issue["number"]
+            if self.in_corpus(sid):
+                for release in releases:
+                    self.attempt(number, f"delete the release of `{sid}`",
+                                 lambda: self.github.delete_release(release["id"]))
+                continue
+            rejected_only = "rejected" in labels[sid] and "accepted" not in labels[sid]
+            if sid not in open_ids or rejected_only:
+                self.log(f"{sid}: issue #{number} is closed or rejected; release left alone")
+                continue
+            # a second release of one id is verified against the first one's folder
+            for release in releases:
+                self.attempt(number, f"download and check `{sid}`",
+                             lambda: self.drain(release, sid, issue))
+
+        for sid in open_ids:
+            if "accepted" in labels[sid] and "rejected" not in labels[sid]:
+                number = issues[sid]["number"]
+                self.attempt(number, f"accept `{sid}`",
+                             lambda: self.accept(sid, number, labels[sid]))
+        return 1 if self.failed else 0
+
+
+# ---------------------------------------------------------------------------------------------- main
+
+
+def keychain_token(runner):
+    done = runner(["/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"])
+    token = done.stdout.strip()
+    # anything but printable ASCII would be quoted back by the HTTP library's error
+    if done.returncode != 0 or not re.fullmatch(r"[!-~]+", token):
+        # the output is not shown: it may hold the secret
+        raise DrainError(f"no GitHub token: Keychain item '{KEYCHAIN_SERVICE}' could not be read "
+                         f"(security exit status {done.returncode}); see horizon_corpus/README.md")
+    return token
+
+
+def manifest_path(env, runner):
+    """The manifest in the main checkout: this checkout may be thrown away, with what it holds."""
+    path = env.get("STAR_HORIZON_MANIFEST")
+    if not path:
+        done = runner(["/usr/bin/git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                      cwd=REPO_DIR)
+        if done.returncode != 0 or not done.stdout.strip():
+            raise DrainError(f"cannot find the main checkout: {done.stderr.strip()}")
+        path = os.path.join(os.path.dirname(done.stdout.strip()),
+                            "horizon_test_bench", "corpus", "manifest.json")
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise DrainError(f"corpus manifest not found: {path}")
+    return path
+
+
+def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None):
+    env = dict(os.environ if env is None else env)
+    log = log or (lambda text: print(text, flush=True))
+    token = None
+    try:
+        root = os.path.abspath(env.get("STAR_HORIZON_CORPUS") or DEFAULT_ROOT)
+        if not os.path.isdir(os.path.join(root, "incoming")):
+            raise DrainError(f"horizon corpus not found: {root}/incoming does not exist "
+                             "(set STAR_HORIZON_CORPUS; the corpus is on the owner's Mac)")
+        manifest = manifest_path(env, runner)
+        token = keychain_token(runner)
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(os.path.join(cache_dir, "lock"), "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                log("another drain is running")
+                return 0
+            github = GitHub(token, env.get("STAR_HORIZON_REPO") or DEFAULT_REPO, opener)
+            return Drain(github, token, root, manifest, env, runner, cache_dir, log).run()
+    except (DrainError, OSError) as e:
+        text = str(e)
+        log("drain failed: " + (text.replace(token, "[token]") if token else text))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
