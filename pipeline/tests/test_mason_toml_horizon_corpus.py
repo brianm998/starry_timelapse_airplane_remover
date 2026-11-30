@@ -1,4 +1,5 @@
-"""The horizon corpus gate (task #1408): the suite, its impact entries and horizon_corpus/'s own checks."""
+"""The horizon corpus gate (task #1408) and nightly (#1409): suites, impact entries and horizon_corpus/'s
+own checks."""
 
 import hashlib
 import json
@@ -14,6 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = "test-horizon-corpus"
+TOOLS = "t0-horizon-corpus-tools"
 
 
 def _mason() -> dict[str, Any]:
@@ -53,7 +55,31 @@ def test_the_suite_is_local_exclusive_and_in_the_test_step() -> None:
 def test_the_eval_builds_release_without_manifest_caching() -> None:
     script = (ROOT / "horizon_corpus/run_eval.sh").read_text()
     assert "swift build -c release --disable-build-manifest-caching --package-path horizon_test_bench" in script
-    assert "corpus-eval --split all" in script
+    assert 'split="${2:-all}"' in script and 'corpus-eval --split "$split"' in script
+
+
+@pytest.mark.parametrize("name", ["gate.sh", "update_baseline.sh"])
+def test_the_gate_still_evaluates_all_splits(name: str) -> None:
+    assert 'horizon_corpus/run_eval.sh "$out"\n' in (ROOT / "horizon_corpus" / name).read_text()
+
+
+def test_the_tools_suite_is_in_the_test_step_and_selected_by_horizon_corpus() -> None:
+    mason = _mason()
+    suite = mason["suite"][TOOLS]
+    assert suite["level"] == "t0"
+    assert "python3 -m unittest discover horizon_corpus/tests" in suite["command"]
+    assert "STAR_USE_GPU_FOR_MERGE=0" in suite["command"]
+    assert TOOLS in mason["step"]["test"]["suites"]
+    for path in ("horizon_corpus/nightly.py", "horizon_corpus/tests/test_nightly.py"):
+        assert TOOLS in _selected(path)
+
+
+def test_the_nightly_watches_the_paths_that_select_the_gate() -> None:
+    script = (ROOT / "horizon_corpus/nightly.py").read_text()
+    block = re.search(r"^CODE_GLOBS = \((.*?)^\)", script, re.MULTILINE | re.DOTALL)
+    assert block is not None
+    gate = {glob for glob, suites in _mason()["impact"].items() if SUITE in suites}
+    assert set(re.findall(r'"([^"]+)"', block.group(1))) == gate
 
 
 @pytest.mark.parametrize(
