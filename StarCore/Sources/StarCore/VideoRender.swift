@@ -31,13 +31,13 @@ public func renderOutputVideo(
         Log.w("render video: \(found.missing.count) of \(sourceFilenames.count) frames have no output in \(frameDir) and are left out")
     }
 
-    let decodedDir = (sourceFilenames.first.map { ($0 as NSString).deletingLastPathComponent }) ?? config.outputPath
+    let decodedDir = (sourceFilenames.first.map { $0.pathDeletingLastComponent }) ?? config.outputPath
     let audio = videoInfo.hasAudio
       ? AudioSidecar.plan(in: decodedDir, formatArguments: ["-f", videoInfo.muxer.rawValue], outputExtension: "")
       : AudioPlan.none("the video has none")
 
     try FileManager.default.createDirectory(
-        atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        atPath: target.pathDeletingLastComponent, withIntermediateDirectories: true)
     let listPath = NSTemporaryDirectory() + "/star-render-\(UUID().uuidString).ffconcat"
     try VideoExport.concatList(files: found.files, frameRate: videoInfo.frameRate)
         .write(toFile: listPath, atomically: true, encoding: .utf8)
@@ -55,5 +55,5 @@ public let videoFileExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv"
 public func isVideoFile(path: String) -> Bool {
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else { return false }
-    return videoFileExtensions.contains((path as NSString).pathExtension.lowercased())
+    return videoFileExtensions.contains(path.pathFileExtension.lowercased())
 }

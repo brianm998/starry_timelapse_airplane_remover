@@ -149,7 +149,7 @@ public struct ImageAccessor: Sendable {
         self.imageSequence = imageSequence
         self.imageSavedClosure = imageSavedClosure
         let firstFrame = imageSequence.filenames.first
-        let folder = firstFrame.map { ($0 as NSString).deletingLastPathComponent }
+        let folder = firstFrame.map { $0.pathDeletingLastComponent }
         if let learnt = JPEGQuality.ofSequence(folder: folder, firstFramePath: firstFrame) {
             self.inputJPEGQuality = learnt
             Log.i("output JPEG quality \(learnt), taken from the input frames")
@@ -644,9 +644,9 @@ public struct ImageAccessor: Sendable {
     /// The file name `baseFileName` gets for a lossless intermediate: the same name with
     /// its extension replaced by `.tif`. A name already `.tif`/`.tiff` is kept.
     static func losslessIntermediateName(_ baseFileName: String) -> String {
-        let ext = (baseFileName as NSString).pathExtension.lowercased()
+        let ext = baseFileName.pathFileExtension.lowercased()
         if ext == "tif" || ext == "tiff" { return baseFileName }
-        return ((baseFileName as NSString).deletingPathExtension as String) + ".tif"
+        return baseFileName.pathDeletingExtension + ".tif"
     }
 
     /// The name a per-frame painted reference in `horizonReference/` is written under.
@@ -1234,12 +1234,11 @@ private func replacingDestination(
 /// have seen — the same shape `writeMatAtomically` gives its temporary files.
 private func uniqueTemporaryPath(beside destinationPath: String) -> String {
     let unique = UUID().uuidString
-    let destination = destinationPath as NSString
-    let pathExtension = destination.pathExtension
+    let pathExtension = destinationPath.pathFileExtension
     if pathExtension.isEmpty {
         return "\(destinationPath).tmp.\(unique)"
     }
-    return "\(destination.deletingPathExtension).tmp.\(unique).\(pathExtension)"
+    return "\(destinationPath.pathDeletingExtension).tmp.\(unique).\(pathExtension)"
 }
 
 /// Renames `sourcePath` to `destinationPath`, replacing an existing destination in one

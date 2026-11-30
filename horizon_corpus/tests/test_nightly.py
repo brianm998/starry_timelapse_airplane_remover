@@ -1,0 +1,444 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""horizon_corpus/nightly.py with the mason CLI and the eval stubbed: temp corpus roots and git repos only."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import baseline
+import nightly
+
+DATE = "2026-12-01"
+
+
+def row(
+    sample: str,
+    precision: str = "exact",
+    tags: list[str] | None = None,
+    path: str = "per-frame",
+    **metrics: float,
+) -> dict[str, Any]:
+    if precision == "approximate":
+        values = {"sky_miss_pct": 0.0, "ground_leak_pct": 0.0}
+    else:
+        values = {"mean_error_pct": 0.0, "p95_error_pct": 0.0, "signed_mean_pct": 0.0}
+    values.update(metrics)
+    return {
+        "id": sample,
+        "path": path,
+        "precision": precision,
+        "category": f"stationary/{path}/{precision}",
+        "tags": tags or [],
+        "metrics": values,
+    }
+
+
+def high(sample: str, error: float = 2.0, tags: list[str] | None = None) -> dict[str, Any]:
+    return row(sample, tags=tags, mean_error_pct=error, p95_error_pct=error * 2, signed_mean_pct=-error)
+
+
+def results(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"schema": 1, "splits": {"dev": {"samples": rows}}}
+
+
+class ClusterTests(unittest.TestCase):
+    def test_exact_modes_and_thresholds(self) -> None:
+        cases = [
+            ((1.0, 3.0, -1.0), []),
+            ((1.01, 0.0, -1.01), ["line-too-high"]),
+            ((1.01, 0.0, 1.01), ["line-too-low"]),
+            ((1.0, 3.01, -1.0), ["local-spikes"]),
+            ((0.1, 9.0, 0.05), ["local-spikes"]),
+            ((2.0, 9.0, 0.0), ["local-spikes"]),
+        ]
+        for (mean, p95, signed), expected in cases:
+            metrics = {"mean_error_pct": mean, "p95_error_pct": p95, "signed_mean_pct": signed}
+            self.assertEqual(nightly.failure_modes("exact", metrics), expected, metrics)
+
+    def test_approximate_modes_and_thresholds(self) -> None:
+        cases = [
+            ((2.0, 2.0), []),
+            ((2.01, 0.0), ["sky-miss"]),
+            ((0.0, 2.01), ["ground-leak"]),
+            ((5.0, 5.0), ["sky-miss", "ground-leak"]),
+        ]
+        for (miss, leak), expected in cases:
+            metrics = {"sky_miss_pct": miss, "ground_leak_pct": leak}
+            self.assertEqual(nightly.failure_modes("approximate", metrics), expected, metrics)
+
+    def test_clusters_by_precision_mode_and_tag(self) -> None:
+        document = results(
+            [
+                high("a", tags=["clouds", "snow"]),
+                high("b", tags=["clouds"]),
+                row("c", mean_error_pct=2.0, p95_error_pct=4.0, signed_mean_pct=2.0),
+                row("d", "approximate", ["trees"], sky_miss_pct=3.0, ground_leak_pct=4.0),
+                row("fine", mean_error_pct=0.5),
+                row("new", "unreviewed", mean_error_pct=50.0, p95_error_pct=50.0),
+            ]
+        )
+        document["splits"]["holdout"] = {"samples": [high("secret")]}
+        found = {c.key: c.ids for c in nightly.clusters_of(document)}
+        self.assertEqual(
+            found,
+            {
+                "exact/line-too-high/clouds": ["a", "b"],
+                "exact/line-too-high/snow": ["a"],
+                "exact/line-too-low/untagged": ["c"],
+                "approximate/sky-miss/trees": ["d"],
+                "approximate/ground-leak/trees": ["d"],
+            },
+        )
+
+    def test_order_is_distinct_samples_then_error_then_key(self) -> None:
+        both_paths = [high("twice", 9.0, ["x"]), dict(high("twice", 9.0, ["x"]), path="temporal")]
+        rows = both_paths + [
+            high("a", 2.0, ["two"]),
+            high("b", 2.0, ["two"]),
+            high("c", 5.0, ["big"]),
+            high("d", 5.0, ["also-big"]),
+        ]
+        self.assertEqual(
+            [c.tag for c in nightly.clusters_of(results(rows))], ["two", "x", "also-big", "big"]
+        )
+
+    def test_another_schema_is_an_error(self) -> None:
+        with self.assertRaises(nightly.Failure):
+            nightly.clusters_of({"schema": 2})
+
+    def test_globs(self) -> None:
+        def selected(path: str) -> bool:
+            return any(nightly.matches(g, path) for g in nightly.CODE_GLOBS)
+
+        self.assertTrue(selected("horizon_test_bench/corpus/manifest.json"))
+        self.assertTrue(selected("StarCore/Sources/StarCore/Horizon.swift"))
+        self.assertTrue(selected("StarCpp/Sources/StarCpp/RandomWalkerHorizon.cpp"))
+        self.assertFalse(selected("StarCore/Sources/StarCore/Config.swift"))
+        self.assertFalse(selected("StarCore/Sources/StarCore/sub/Horizon.swift"))
+
+    def test_the_detection_files_exist(self) -> None:
+        for path in nightly.DETECTION_FILES:
+            self.assertTrue((nightly.REPO / path).is_file(), path)
+
+
+class FakeMason:
+    def __init__(self) -> None:
+        self.added: list[dict[str, Any]] = []
+        self.states: dict[int, str] = {}
+        self.fail_add_after: int | None = None
+
+    def __call__(self, args: list[str]) -> str:
+        if args[:2] == ["task", "show"]:
+            assert args[3:] == ["--json"], args
+            return json.dumps({"state": self.states[int(args[2])]})
+        assert args[:2] == ["task", "add"], args
+        if self.fail_add_after is not None and len(self.added) >= self.fail_add_after:
+            raise nightly.Failure("mason task add exited 1: no daemon")
+        body = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+        task = 100 + len(self.added)
+        self.added.append({"task": task, "title": args[2], "args": args, "body": body})
+        self.states[task] = "proposed" if "--proposed" in args else "queued"
+        return json.dumps({"task": task})
+
+
+class RunTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        base = Path(directory.name).resolve()
+        self.repo = base / "repo"
+        self.root = base / "corpus"
+        self.root.mkdir()
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        patched = mock.patch.dict(os.environ, clean, clear=True)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.manifest([])
+        self.first = self.commit("manifest")
+        self.mason = FakeMason()
+        self.rows: list[dict[str, Any]] = []
+        self.evaluations = 0
+
+    def git(self, *args: str) -> str:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        done = subprocess.run(
+            ["git", "-C", str(self.repo), *identity, *args], check=True, capture_output=True, text=True
+        )
+        return done.stdout.strip()
+
+    def commit(self, name: str) -> str:
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "--no-verify", "-m", name)
+        return self.git("rev-parse", "HEAD")
+
+    def change(self, path: str) -> str:
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("changed\n")
+        return self.commit(path)
+
+    def manifest(self, ids: list[str]) -> None:
+        path = self.repo / nightly.MANIFEST
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"schema": 1, "samples": [{"id": i} for i in ids]}))
+
+    def accept(self, sample: str, kind: str = "moving") -> None:
+        folder = self.root / "corpus" / kind / sample
+        folder.mkdir(parents=True)
+        (folder / "submission.json").write_text("{}")
+
+    def evaluate(self, out: Path) -> None:
+        self.evaluations += 1
+        (out / "overlays" / "stationary_per-frame_exact").mkdir(parents=True, exist_ok=True)
+        (out / "results.json").write_text(json.dumps(results(self.rows)))
+        (out / "summary.md").write_text("# Horizon corpus evaluation\n")
+        (out / "overlays" / "stationary_per-frame_exact" / "01-a.png").write_bytes(b"png")
+
+    def run_nightly(self, base: str | None = None, last: str = "", date: str = DATE) -> None:
+        env = {"MASON_BASE_SHA": base or self.first, "MASON_LAST_SUCCESS_SHA": last}
+        with contextlib.redirect_stdout(io.StringIO()):
+            nightly.Nightly(self.repo, self.root, env, date, self.mason, self.evaluate).run()
+
+    def filed(self) -> dict[str, int]:
+        return json.loads((self.root / "reports/filed.json").read_text())
+
+    # A2
+
+    def test_files_the_two_largest_clusters_as_proposals(self) -> None:
+        self.rows = [
+            high("a", 2.0, ["big"]),
+            high("b", 2.0, ["big"]),
+            high("c", 9.0, ["worse"]),
+            high("d", 3.0, ["third"]),
+        ]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 2)
+        self.assertEqual(
+            self.filed(), {"exact/line-too-high/big": 100, "exact/line-too-high/worse": 101}
+        )
+        for added in self.mason.added:
+            args = added["args"]
+            self.assertEqual(args[:2], ["task", "add"])
+            self.assertEqual(args[args.index("--project") + 1], "star")
+            self.assertIn("--proposed", args)
+            self.assertNotIn("--explored", args)
+            self.assertIn("--json", args)
+            self.assertLessEqual(len(added["title"]), 200)
+            headings = [line for line in added["body"].splitlines() if line.startswith("#")]
+            self.assertIn("## Acceptance criteria", headings)
+            for heading in headings:
+                for word in ("approach", "plan", "implementation", "how"):
+                    self.assertNotIn(word, heading.lower())
+            self.assertIn("test-horizon-corpus", added["body"])
+            self.assertIn(nightly.DETECTION_FILES[0], added["body"])
+        self.assertIn("samples: a, b.", self.mason.added[0]["body"])
+        self.assertIn("mean_error_pct=2.000", self.mason.added[0]["body"])
+
+    def test_a_cluster_with_an_open_task_gets_no_other(self) -> None:
+        self.rows = [high("a", 4.0, ["one"]), high("b", 3.0, ["two"]), high("c", 2.0, ["three"])]
+        self.run_nightly()
+        self.run_nightly()
+        # The second run passes over both open ones and files the third.
+        self.assertEqual(len(self.mason.added), 3)
+        self.assertEqual(self.filed()["exact/line-too-high/three"], 102)
+        self.mason.states[100] = "failed"
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 3)
+
+    def test_a_landed_or_canceled_task_may_be_refiled(self) -> None:
+        self.rows = [high("a", 4.0, ["one"]), high("b", 3.0, ["two"])]
+        self.run_nightly()
+        self.mason.states.update({100: "landed", 101: "canceled"})
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 4)
+        self.assertEqual(sorted(self.filed().values()), [102, 103])
+
+    def test_a_tag_cannot_add_a_heading(self) -> None:
+        self.rows = [high("a", tags=["x\n## Approach"])]
+        self.run_nightly()
+        self.assertNotIn("\n## Approach", self.mason.added[0]["body"])
+
+    # A3
+
+    def test_a_first_run_evaluates_and_unchanged_inputs_skip(self) -> None:
+        self.run_nightly()
+        self.assertEqual(self.evaluations, 1)
+        self.run_nightly(last=self.first)
+        self.assertEqual(self.evaluations, 1)
+        other = self.change("cli/main.swift")
+        state = (self.root / "reports/state.json").read_text()
+        self.run_nightly(base=other, last=self.first)
+        self.assertEqual(self.evaluations, 1)
+        self.assertEqual((self.root / "reports/state.json").read_text(), state)
+
+    def test_no_last_success_evaluates(self) -> None:
+        self.run_nightly()
+        self.run_nightly()
+        self.assertEqual(self.evaluations, 2)
+
+    def test_a_horizon_or_manifest_change_evaluates(self) -> None:
+        self.run_nightly()
+        code = self.change("StarCore/Sources/StarCore/Horizon.swift")
+        self.run_nightly(base=code, last=self.first)
+        self.assertEqual(self.evaluations, 2)
+        self.manifest(["z"])
+        listed = self.commit("manifest")
+        self.run_nightly(base=listed, last=code)
+        self.assertEqual(self.evaluations, 3)
+
+    def test_a_horizon_file_moved_away_evaluates(self) -> None:
+        old = self.change("StarCore/Sources/StarCore/Horizon.swift")
+        self.run_nightly(base=old)
+        self.git("mv", "StarCore/Sources/StarCore/Horizon.swift", "StarCore/Sources/StarCore/Line.swift")
+        moved = self.commit("move")
+        self.run_nightly(base=moved, last=old)
+        self.assertEqual(self.evaluations, 2)
+
+    def test_a_new_corpus_folder_evaluates_once(self) -> None:
+        self.run_nightly()
+        self.accept("a")
+        self.run_nightly(last=self.first)
+        self.run_nightly(last=self.first)
+        self.assertEqual(self.evaluations, 2)
+
+    def test_a_failed_diff_evaluates(self) -> None:
+        self.run_nightly()
+        self.run_nightly(last="0" * 40)
+        self.assertEqual(self.evaluations, 2)
+
+    # A4
+
+    def test_unlanded_submissions_get_exactly_one_landing_task(self) -> None:
+        self.manifest(["landed"])
+        self.first = self.commit("landed")
+        self.accept("landed")
+        self.accept("new-moving")
+        self.accept("new-still", "stationary")
+        (self.root / "corpus/moving/half-copied").mkdir()
+        self.run_nightly()
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+        added = self.mason.added[0]
+        self.assertEqual(added["title"], "Land horizon corpus additions: new-moving, new-still")
+        self.assertNotIn("--proposed", added["args"])
+        self.assertNotIn("--explored", added["args"])
+        self.assertIn(str(self.repo / nightly.MANIFEST), added["body"])
+        self.assertIn("horizon_corpus/update_baseline.sh", added["body"])
+        self.assertEqual(self.filed(), {"landing": 100})
+
+    def test_the_landing_body_names_the_main_checkouts_manifest(self) -> None:
+        worktree = self.repo.parent / "worktree"
+        self.git("worktree", "add", "-q", "--detach", str(worktree))
+        main = self.repo
+        self.repo = worktree
+        self.accept("n" * 150)
+        self.accept("m" * 150)
+        self.run_nightly()
+        added = self.mason.added[0]
+        self.assertIn(str(main / nightly.MANIFEST), added["body"])
+        self.assertEqual(len(added["title"]), 200)
+
+    # A5
+
+    def test_the_report_and_overlays_are_written_under_the_dated_folder(self) -> None:
+        self.rows = [high("a"), high("b")]
+        stale = self.root / "reports" / DATE / "overlays" / "old.png"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"old")
+        self.run_nightly()
+        report = self.root / "reports" / DATE
+        text = (report / "report.md").read_text()
+        overlay = report / "overlays/stationary_per-frame_exact/01-a.png"
+        self.assertEqual(overlay.read_bytes(), b"png")
+        self.assertFalse(stale.exists())
+        self.assertTrue((report / "results.json").is_file())
+        for expected in (self.first, "# Horizon corpus evaluation", "exact/line-too-high/untagged", str(overlay)):
+            self.assertIn(expected, text)
+        self.assertIn("proposed task #100", text)
+        body = self.mason.added[0]["body"]
+        self.assertIn(str(overlay), body)
+        self.assertTrue(re.search(r"- b \(per-frame path\).*overlay: no overlay", body))
+
+    # A7
+
+    def assert_main_fails(self, expected: str) -> None:
+        out = io.StringIO()
+        env = {"STAR_HORIZON_CORPUS": str(self.root), "MASON_BIN": "/nonexistent/mason"}
+        patches = (mock.patch.dict(os.environ, env), mock.patch.object(nightly, "REPO", self.repo))
+        with patches[0], patches[1], contextlib.redirect_stdout(out):
+            self.assertEqual(nightly.main(), 1)
+        self.assertIn("HORIZON-NIGHTLY-ERROR", out.getvalue())
+        self.assertIn(expected, out.getvalue())
+        self.assertFalse((self.root / "reports/state.json").exists())
+
+    def test_a_missing_corpus_root_fails(self) -> None:
+        self.root = self.root / "missing"
+        self.assert_main_fails("root does not exist")
+        self.assertFalse(self.root.exists())
+
+    def test_a_failing_mason_call_fails(self) -> None:
+        self.accept("a")
+        self.assert_main_fails("/nonexistent/mason")
+
+    def test_an_eval_that_cannot_run_fails(self) -> None:
+        # The manifest lists no samples, so the real eval stops at its preflight.
+        self.assert_main_fails("lists no samples")
+
+    def test_a_failing_eval_writes_no_state(self) -> None:
+        def broken(out: Path) -> None:
+            raise subprocess.CalledProcessError(1, "run_eval.sh")
+
+        self.evaluate = broken  # type: ignore[method-assign]
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_nightly()
+        self.assertFalse((self.root / "reports/state.json").exists())
+
+    def test_a_failed_filing_keeps_the_filed_ones_and_writes_no_state(self) -> None:
+        self.rows = [high("a", 4.0, ["one"]), high("b", 3.0, ["two"])]
+        self.mason.fail_add_after = 1
+        with self.assertRaises(nightly.Failure):
+            self.run_nightly()
+        self.assertEqual(self.filed(), {"exact/line-too-high/one": 100})
+        self.assertFalse((self.root / "reports/state.json").exists())
+
+    def test_a_corrupt_filed_json_is_an_error(self) -> None:
+        (self.root / "reports").mkdir()
+        (self.root / "reports/filed.json").write_text("{")
+        with self.assertRaises(baseline.Failure):
+            self.run_nightly()
+        self.assertEqual((self.evaluations, self.mason.added), (0, []))
+
+
+class RealCommandTests(unittest.TestCase):
+    def test_the_eval_scores_the_dev_split_on_the_cpu(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / nightly.MANIFEST).parent.mkdir(parents=True)
+            (repo / nightly.MANIFEST).write_text('{"samples": [{"id": "a"}]}')
+            corpus = mock.patch.dict(os.environ, {"STAR_HORIZON_CORPUS": directory})
+            with corpus, mock.patch.object(nightly.subprocess, "run") as run:
+                nightly.corpus_eval(repo, repo, {})(repo / "out")
+        commands = [c.args[0] for c in run.call_args_list]
+        self.assertEqual(commands[0][1:], [".mason/scripts/seed-swiftpm.sh", "horizon_test_bench"])
+        self.assertEqual(commands[1][1:], ["horizon_corpus/run_eval.sh", str(repo / "out"), "dev"])
+        self.assertEqual(run.call_args_list[1].kwargs["env"]["STAR_USE_GPU_FOR_MERGE"], "0")
+        self.assertEqual(run.call_args_list[1].kwargs["env"]["STAR_HORIZON_CORPUS"], directory)
+
+
+if __name__ == "__main__":
+    unittest.main()

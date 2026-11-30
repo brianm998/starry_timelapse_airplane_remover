@@ -44,7 +44,7 @@ public enum StaleTempFiles {
         for directory in directories where !directory.isEmpty {
             guard let enumerator = fm.enumerator(atPath: directory) else { continue }
             for case let relative as String in enumerator {
-                let name = (relative as NSString).lastPathComponent
+                let name = relative.pathLastComponent
                 guard let pid = writerPID(inFileName: name) else { continue }
                 if pid == ProcessInfo.processInfo.processIdentifier || isAlive(pid) { continue }
                 let path = (directory as NSString).appendingPathComponent(relative)

@@ -71,7 +71,7 @@ extension VideoFrameSource {
             throw FrameSourceError("\(folder) already holds image files that were not extracted from this video")
         }
 
-        guard count > 0 else { throw FrameSourceError("could not tell how many frames \((videoPath as NSString).lastPathComponent) has") }
+        guard count > 0 else { throw FrameSourceError("could not tell how many frames \(videoPath.pathLastComponent) has") }
         try? fileManager.createDirectory(atPath: folder, withIntermediateDirectories: true)
 
         let source = VideoFrameSource(

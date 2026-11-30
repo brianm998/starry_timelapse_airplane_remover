@@ -1,0 +1,476 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The nightly horizon corpus run (horizon_corpus/README.md, docs/stages/s1458.md), a MASON `command` schedule.
+
+    python3 horizon_corpus/nightly.py
+
+It files one task to land accepted submissions missing from the manifest, skips the eval when nothing relevant
+changed, otherwise scores the dev split at the tip, writes <corpus>/reports/<date>/, groups the samples that miss
+their target into clusters and proposes at most two MASON tasks, one open task per cluster.
+
+A failure prints `HORIZON-NIGHTLY-ERROR <why>` and exits 1. Standard library only, Python 3.9 or newer.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
+import baseline
+
+REPO = baseline.HERE.parent
+MANIFEST = baseline.MANIFEST.relative_to(REPO)
+
+# The [impact] globs of .mason/mason.toml that select test-horizon-corpus (pipeline's tests keep them equal).
+CODE_GLOBS = (
+    "horizon_test_bench/**/*",
+    "horizon_corpus/**",
+    "StarCore/Sources/StarCore/*Horizon*",
+    "StarCpp/Sources/StarCpp/*Horizon*",
+    "StarCpp/Sources/StarCpp/RandomWalker*",
+)
+DETECTION_FILES = (
+    "StarCore/Sources/StarCore/CombinedHorizonDetector.swift",
+    "StarCore/Sources/StarCore/TemporalHorizonDetector.swift",
+    "StarCore/Sources/StarCore/HorizonBoundaryRefiner.swift",
+    "StarCpp/Sources/StarCpp/RandomWalkerHorizon.cpp",
+    "StarCpp/Sources/StarCpp/SkyTrackingHorizon.cpp",
+)
+
+# A sample misses its target above these, in percent.
+EXACT_MEAN_PCT = 1.0
+EXACT_P95_PCT = 3.0
+APPROXIMATE_PCT = 2.0
+
+MODES = {
+    "line-too-high": "the detected line is too high: sky is called ground (clouds, glow, a second dark edge)",
+    "line-too-low": "the detected line is too low: ground is called sky (snow, lit foreground, tree tops)",
+    "local-spikes": "the line is right on average but far off in places",
+    "sky-miss": "painted sky is detected as ground",
+    "ground-leak": "painted ground well below the line is detected as sky",
+}
+# The metric that measures how bad each mode is.
+MODE_METRIC = {
+    "line-too-high": "mean_error_pct",
+    "line-too-low": "mean_error_pct",
+    "local-spikes": "p95_error_pct",
+    "sky-miss": "sky_miss_pct",
+    "ground-leak": "ground_leak_pct",
+}
+
+TASKS_PER_RUN = 2
+EVIDENCE_ROWS = 20
+CLOSED_STATES = ("landed", "canceled")
+LANDING_KEY = "landing"
+
+Doc = dict[str, Any]
+Mason = Callable[[list[str]], str]
+Evaluate = Callable[[Path], None]
+
+
+class Failure(Exception):
+    pass
+
+
+# ---- clusters ----
+
+
+def failure_modes(precision: str, metrics: Mapping[str, float]) -> list[str]:
+    """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed."""
+    if precision == "exact":
+        mean, p95 = metrics["mean_error_pct"], metrics["p95_error_pct"]
+        if mean <= EXACT_MEAN_PCT and p95 <= EXACT_P95_PCT:
+            return []
+        signed = metrics["signed_mean_pct"]
+        if mean <= EXACT_MEAN_PCT or signed == 0:
+            return ["local-spikes"]
+        return ["line-too-high" if signed < 0 else "line-too-low"]
+    if precision == "approximate":
+        return [
+            mode
+            for mode, metric in (("sky-miss", "sky_miss_pct"), ("ground-leak", "ground_leak_pct"))
+            if metrics[metric] > APPROXIMATE_PCT
+        ]
+    return []
+
+
+class Cluster:
+    def __init__(self, precision: str, mode: str, tag: str) -> None:
+        self.precision = precision
+        self.mode = mode
+        self.tag = tag
+        self.rows: list[Doc] = []
+
+    @property
+    def key(self) -> str:
+        return f"{self.precision}/{self.mode}/{self.tag}"
+
+    @property
+    def ids(self) -> list[str]:
+        return sorted({row["id"] for row in self.rows})
+
+    @property
+    def error(self) -> float:
+        metric = MODE_METRIC[self.mode]
+        return sum(row["metrics"][metric] for row in self.rows) / len(self.rows)
+
+
+def clusters_of(results: Doc) -> list[Cluster]:
+    """The dev split's failing samples by (precision, mode, tag): most samples first, then the larger error."""
+    if results.get("schema") != 1:
+        raise Failure(f"results schema is {results.get('schema')!r}, not 1")
+    found: dict[str, Cluster] = {}
+    for row in results["splits"]["dev"]["samples"]:
+        for mode in failure_modes(row["precision"], row["metrics"]):
+            for tag in sorted(set(row["tags"])) or ["untagged"]:
+                cluster = Cluster(row["precision"], mode, tag)
+                found.setdefault(cluster.key, cluster).rows.append(row)
+    return sorted(found.values(), key=lambda c: (-len(c.ids), -c.error, c.key))
+
+
+def matches(glob: str, path: str) -> bool:
+    """MASON's globs: `*` within one path segment, `**` across segments."""
+
+    def walk(pattern: list[str], parts: list[str]) -> bool:
+        if not pattern:
+            return not parts
+        head, rest = pattern[0], pattern[1:]
+        if head == "**":
+            return any(walk(rest, parts[n:]) for n in range(len(parts) + 1))
+        if not parts:
+            return False
+        segment = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in head)
+        return re.fullmatch(segment, parts[0]) is not None and walk(rest, parts[1:])
+
+    return walk(glob.split("/"), path.split("/"))
+
+
+# ---- text ----
+
+
+def one_line(text: object) -> str:
+    """Corpus ids and tags come from submitters: never let one start a line or a heading of a task body."""
+    return " ".join(str(text).splitlines())
+
+
+def metrics_text(metrics: Mapping[str, float]) -> str:
+    return " ".join(f"{key}={metrics[key]:.3f}" for key in sorted(metrics))
+
+
+def overlay_of(report: Path, row: Doc) -> str:
+    """The overlay corpus-eval wrote for a row; it keeps only each category's worst samples."""
+    directory = report / "overlays" / str(row["category"]).replace("/", "_")
+    name = re.compile(r"\d+-" + re.escape(row["id"]) + r"\.png")
+    if directory.is_dir():
+        for path in sorted(directory.iterdir()):
+            if name.fullmatch(path.name):
+                return str(path)
+    return "no overlay"
+
+
+def evidence_lines(cluster: Cluster, report: Path) -> list[str]:
+    metric = MODE_METRIC[cluster.mode]
+    rows = sorted(cluster.rows, key=lambda r: (-r["metrics"][metric], r["id"], r["path"]))
+    lines = [
+        f"- {one_line(r['id'])} ({one_line(r['path'])} path): {metrics_text(r['metrics'])}; "
+        f"overlay: {one_line(overlay_of(report, r))}"
+        for r in rows[:EVIDENCE_ROWS]
+    ]
+    if len(rows) > EVIDENCE_ROWS:
+        lines.append(f"- and {len(rows) - EVIDENCE_ROWS} more rows: see {report / 'results.json'}")
+    return lines
+
+
+def task_title(cluster: Cluster) -> str:
+    count = len(cluster.ids)
+    return (
+        f"Horizon detection: {cluster.mode} on {count} {cluster.precision} corpus "
+        f"sample{'' if count == 1 else 's'} (tag {one_line(cluster.tag)})"
+    )[:200]
+
+
+def task_body(cluster: Cluster, report: Path, sha: str) -> str:
+    ids = ", ".join(one_line(i) for i in cluster.ids)
+    lines = [
+        "## Goal",
+        f"Horizon detection no longer fails on this cluster of dev corpus samples: {MODES[cluster.mode]}.",
+        "",
+        "## Evidence",
+        f"Filed by horizon_corpus/nightly.py from `corpus-eval --split dev` at {sha}.",
+        f"Cluster `{one_line(cluster.key)}`; samples: {ids}.",
+        f"Report: {report / 'report.md'}",
+        "Overlays show the painted line in green and the detected one in red.",
+        "",
+        *evidence_lines(cluster, report),
+        "",
+        "## Detection files",
+        *[f"- {path}" for path in DETECTION_FILES],
+        "",
+        "## Acceptance criteria",
+        (
+            f"- A1: {MODE_METRIC[cluster.mode]} improves on the samples above — check: "
+            "`corpus-eval --split dev` before and after"
+        ),
+        "- A2: the other corpus samples do not regress — check: suite test-horizon-corpus stays green",
+        "",
+        "## Out of scope",
+        "Other failure clusters, and changes to the corpus, its masks or the gate's tolerances.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def landing_body(ids: list[str], main_manifest: Path) -> str:
+    return "\n".join(
+        [
+            "## Goal",
+            "The accepted horizon corpus submissions below are on the base branch, in manifest and baseline.",
+            "",
+            "## Context",
+            *[f"- {one_line(i)}" for i in ids],
+            "",
+            f"`ingest accept` wrote their manifest entries to {main_manifest} (the main checkout).",
+            "",
+            "## Approach",
+            f"- Copy the entries of these ids from {main_manifest} into {MANIFEST} in your worktree.",
+            "- Run `mason run --needs compile --exclusive -- horizon_corpus/update_baseline.sh`.",
+            f"- Commit {MANIFEST} and horizon_corpus/baseline.json together.",
+            "",
+            "## Acceptance criteria",
+            (
+                "- A1: every id above is in the manifest and the baseline was made from it — check: "
+                "suite test-horizon-corpus"
+            ),
+        ]
+    ) + "\n"
+
+
+def report_text(sha: str, summary: str, clusters: list[Cluster], report: Path) -> str:
+    lines = [f"# Horizon nightly, {report.name}", "", f"- star: `{sha}`", "", summary.rstrip(), "", "## Clusters"]
+    if not clusters:
+        lines += ["", "No dev sample misses its target."]
+    for c in clusters:
+        lines += [
+            "",
+            f"### {one_line(c.key)}",
+            "",
+            f"{len(c.ids)} sample(s), mean {MODE_METRIC[c.mode]} {c.error:.3f}. {MODES[c.mode]}.",
+            "",
+            *evidence_lines(c, report),
+        ]
+    return "\n".join(lines) + "\n"
+
+
+# ---- files ----
+
+
+def read_object(path: Path) -> Doc:
+    """A JSON object file of our own; absent is empty, unreadable or corrupt is an error."""
+    if not path.exists():
+        return {}
+    return baseline.load(path)
+
+
+def write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def write_json(path: Path, document: Doc) -> None:
+    write_atomic(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
+
+
+def corpus_ids(root: Path) -> list[str]:
+    return sorted(
+        path.parent.name for kind in ("stationary", "moving") for path in root.glob(f"corpus/{kind}/*/submission.json")
+    )
+
+
+def git(repo: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, timeout=300)
+    return done.stdout
+
+
+# ---- the run ----
+
+
+class Nightly:
+    def __init__(
+        self,
+        repo: Path,
+        root: Path,
+        env: Mapping[str, str],
+        date: str,
+        mason: Mason,
+        evaluate: Evaluate,
+    ) -> None:
+        self.repo = repo
+        self.root = root
+        self.env = env
+        self.date = date
+        self.mason = mason
+        self.evaluate = evaluate
+        self.reports = root / "reports"
+        self.filed_path = self.reports / "filed.json"
+        self.state_path = self.reports / "state.json"
+
+    def run(self) -> None:
+        if not self.root.is_dir():
+            raise Failure(f"horizon corpus root does not exist: {self.root} (set {baseline.ROOT_VARIABLE})")
+        filed = read_object(self.filed_path)
+        state = read_object(self.state_path)
+        ids = corpus_ids(self.root)
+        self.file_landing(ids, filed)
+        sha = self.env.get("MASON_BASE_SHA") or git(self.repo, "rev-parse", "HEAD").strip()
+        if self.unchanged(sha, ids, state):
+            print("horizon-nightly: no new corpus folder, manifest or horizon code change; eval skipped")
+            return
+        report = self.evaluate_into_report()
+        results = baseline.load(report / "results.json")
+        clusters = clusters_of(results)
+        summary = (report / "summary.md").read_text(encoding="utf-8")
+        text = report_text(sha, summary, clusters, report)
+        write_atomic(report / "report.md", text)
+        tasks = self.file_clusters(clusters, filed, report, sha)
+        write_atomic(report / "report.md", text + "\n".join(["", "## Tasks", "", *tasks]) + "\n")
+        write_json(self.state_path, {"sha": sha, "corpus_ids": ids})
+        print(f"horizon-nightly: {len(clusters)} cluster(s); report in {report}")
+
+    def unchanged(self, sha: str, ids: list[str], state: Doc) -> bool:
+        last = self.env.get("MASON_LAST_SUCCESS_SHA")
+        if not last or not state or set(ids) - set(state["corpus_ids"]):
+            return False
+        try:
+            # --no-renames: a horizon file moved elsewhere must still name its old path.
+            changed = git(self.repo, "diff", "--name-only", "--no-renames", last, sha)
+        except subprocess.CalledProcessError as e:
+            print(f"horizon-nightly: cannot diff {last}..{sha}, evaluating: {e.stderr.strip()}")
+            return False
+        return not any(matches(glob, path) for path in changed.splitlines() for glob in CODE_GLOBS)
+
+    def evaluate_into_report(self) -> Path:
+        # Evaluated locally (run_eval.sh removes its output directory), then copied to the share.
+        out = self.repo / ".build" / "horizon-nightly"
+        self.evaluate(out)
+        report = self.reports / self.date
+        report.mkdir(parents=True, exist_ok=True)
+        for name in ("results.json", "summary.md"):
+            shutil.copyfile(out / name, report / name)
+        overlays = report / "overlays"
+        if overlays.exists():
+            shutil.rmtree(overlays)
+        if (out / "overlays").is_dir():
+            shutil.copytree(out / "overlays", overlays, copy_function=shutil.copyfile)
+        return report
+
+    def is_open(self, key: str, filed: Doc) -> bool:
+        if key not in filed:
+            return False
+        shown = json.loads(self.mason(["task", "show", str(filed[key]), "--json"]))
+        return shown["state"] not in CLOSED_STATES
+
+    def add_task(self, key: str, title: str, body: str, filed: Doc, *flags: str) -> int:
+        project = self.env.get("MASON_PROJECT") or "star"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "body.md"
+            path.write_text(body, encoding="utf-8")
+            args = ["task", "add", title, "--project", project, *flags, "--body-file", str(path), "--json"]
+            task = int(json.loads(self.mason(args))["task"])
+        filed[key] = task
+        # At once: a later failure must not file this one again tomorrow.
+        write_json(self.filed_path, filed)
+        print(f"horizon-nightly: filed task #{task}: {title}")
+        return task
+
+    def file_landing(self, ids: list[str], filed: Doc) -> None:
+        listed = {sample["id"] for sample in baseline.load(self.repo / MANIFEST).get("samples", [])}
+        unlanded = [i for i in ids if i not in listed]
+        if not unlanded or self.is_open(LANDING_KEY, filed):
+            return
+        common = git(self.repo, "rev-parse", "--git-common-dir").strip()
+        main_manifest = (self.repo / common).resolve().parent / MANIFEST
+        title = f"Land horizon corpus additions: {', '.join(one_line(i) for i in unlanded)}"
+        if len(title) > 200:
+            title = title[:197] + "..."
+        self.add_task(LANDING_KEY, title, landing_body(unlanded, main_manifest), filed)
+
+    def file_clusters(self, clusters: list[Cluster], filed: Doc, report: Path, sha: str) -> list[str]:
+        """Proposes tasks for the largest clusters without an open one; returns the report's task lines."""
+        lines: list[str] = []
+        new = 0
+        for cluster in clusters:
+            if new == TASKS_PER_RUN:
+                break
+            if self.is_open(cluster.key, filed):
+                lines.append(f"- {one_line(cluster.key)}: task #{filed[cluster.key]} is still open")
+                continue
+            body = task_body(cluster, report, sha)
+            task = self.add_task(cluster.key, task_title(cluster), body, filed, "--proposed")
+            lines.append(f"- {one_line(cluster.key)}: proposed task #{task}")
+            new += 1
+        return lines or ["None."]
+
+
+# ---- the real mason and eval ----
+
+
+def mason_cli(env: Mapping[str, str]) -> Mason:
+    binary = env.get("MASON_BIN") or str(Path.home() / ".config/mason/bin/mason")
+
+    def call(args: list[str]) -> str:
+        done = subprocess.run(
+            [binary, *args], check=False, capture_output=True, text=True, env=dict(env), timeout=300
+        )
+        if done.returncode != 0:
+            why = (done.stderr or done.stdout).strip()
+            raise Failure(f"mason {args[0]} {args[1]} exited {done.returncode}: {why}")
+        return done.stdout
+
+    return call
+
+
+def corpus_eval(repo: Path, root: Path, env: Mapping[str, str]) -> Evaluate:
+    def evaluate(out: Path) -> None:
+        baseline.preflight(repo / MANIFEST)
+        child = dict(env, STAR_USE_GPU_FOR_MERGE="0")
+        child[baseline.ROOT_VARIABLE] = str(root)
+        for command in (
+            ["bash", ".mason/scripts/seed-swiftpm.sh", "horizon_test_bench"],
+            ["bash", "horizon_corpus/run_eval.sh", str(out), "dev"],
+        ):
+            sys.stdout.flush()
+            subprocess.run(command, check=True, cwd=repo, env=child)
+
+    return evaluate
+
+
+def main() -> int:
+    env = dict(os.environ)
+    root = Path(env.get(baseline.ROOT_VARIABLE) or baseline.DEFAULT_ROOT)
+    nightly = Nightly(
+        repo=REPO,
+        root=root,
+        env=env,
+        date=datetime.date.today().isoformat(),
+        mason=mason_cli(env),
+        evaluate=corpus_eval(REPO, root, env),
+    )
+    try:
+        nightly.run()
+    except (Failure, baseline.Failure, OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as e:
+        print(f"HORIZON-NIGHTLY-ERROR {e}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

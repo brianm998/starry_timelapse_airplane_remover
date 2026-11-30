@@ -1,12 +1,75 @@
-# Horizon corpus tools
+# horizon_corpus
 
-`drain.py` moves user submissions from GitHub to the horizon corpus on the owner's NAS. The corpus layout and
-`submission.json` are described in the README at the corpus root; the upload side is
-`horizon_test_bench/relay/PROTOCOL.md`; accept and reject are `horizon_test_bench ingest`.
+Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STAR_HORIZON_CORPUS`; see the
+`README.md` there). Only the owner's Mac reads the corpus, so a missing root is a failure, never a skip.
 
-Tests (no network, Keychain or swift): `python3 -m unittest discover -s horizon_corpus/tests -v`.
+| File | What it does |
+|---|---|
+| `gate.sh` | MASON suite `test-horizon-corpus`: evaluates every split, judged against `baseline.json` (docs/stages/s1425.md) |
+| `update_baseline.sh` | rewrites `baseline.json` |
+| `run_eval.sh <out> [split]` | builds `horizon_test_bench` and runs `corpus-eval` (default split `all`) |
+| `nightly.py` | the nightly run below (docs/stages/s1458.md) |
+| `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
+| `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
-## Reviewing a submission
+## The nightly run
+
+`python3 horizon_corpus/nightly.py`:
+
+1. Files one task, "Land horizon corpus additions: <ids>", for folders under `corpus/{stationary,moving}/` that
+   the checkout's `horizon_test_bench/corpus/manifest.json` does not list. It is queued, not proposed.
+2. Skips the eval when there is no new corpus folder and nothing that selects the gate (the manifest, the bench,
+   `horizon_corpus/`, star's horizon code) changed since the last successful run.
+3. Otherwise runs `corpus-eval --split dev` at the tip and writes `report.md`, `results.json`, `summary.md` and
+   `overlays/` into `<corpus>/reports/<YYYY-MM-DD>/`. A second run on one day replaces them.
+4. Clusters the dev samples that miss their target by precision, failure mode and tag:
+
+   | Precision | Misses when | Failure mode |
+   |---|---|---|
+   | exact | mean column error > 1% of the height, or p95 > 3% | `line-too-high` / `line-too-low` by the sign of the mean error; `local-spikes` when only p95 is over |
+   | approximate | `sky_miss` > 2% | `sky-miss` |
+   | approximate | `ground_leak` > 2% | `ground-leak` |
+
+   Unreviewed samples are in the summary but form no cluster. Holdout samples are never evaluated.
+5. Proposes (`--proposed`) tasks for the two largest clusters that have no open task: most samples first, then
+   the larger error. Nothing runs until `mason task approve <id>`.
+
+State, in `<corpus>/reports/`:
+
+- `filed.json`: cluster key (and `landing`) to MASON task number. A task is open until it is landed or canceled,
+  so a cluster whose proposal you rejected or canceled may be proposed again. To keep a cluster quiet, leave its
+  task proposed or deferred instead.
+- `state.json`: the commit and corpus folders of the last successful eval. Delete it to force an eval.
+
+A failure (no corpus root, an unreadable state file, a failing `mason` call, build or eval) prints
+`HORIZON-NIGHTLY-ERROR <why>` and exits non-zero, leaving `state.json` as it was.
+
+`MASON_BIN` (default `~/.config/mason/bin/mason`) and `MASON_PROJECT` (default `star`) choose where tasks go.
+MASON sets `MASON_BASE_SHA` and `MASON_LAST_SUCCESS_SHA`. Running it by hand files real tasks.
+
+## Scheduling it
+
+The owner adds this to `~/.config/mason/projects/star.toml`:
+
+```toml
+[schedule.horizon-nightly]
+kind = "command"
+command = "python3 horizon_corpus/nightly.py"
+at = "02:00"
+when_quiet = "30m"
+needs = ["exclusive"]
+timeout = "4h" # a fresh release build, then the eval; the default is 1h
+```
+
+then runs `mason project reload --project star`.
+
+## The drain
+
+`drain.py` moves user submissions from GitHub to the corpus. The corpus layout and `submission.json` are described
+in the README at the corpus root; the upload side is `horizon_test_bench/relay/PROTOCOL.md`; accept and reject are
+`horizon_test_bench ingest`. Its tests use no network, Keychain or swift.
+
+### Reviewing a submission
 
 Each complete submission has an issue (label `horizon-submission`) in `star-horizon-test-data`. The drain
 downloads it to `incoming/<id>/`, verifies every sha256, comments the check results and the overlay paths
@@ -22,9 +85,9 @@ downloads it to `incoming/<id>/`, verifies every sha256, comments the check resu
 Add the other labels before `accepted`, so that a pass cannot run between them.
 
 **Commit the manifest.** `accept` adds the sample to `horizon_test_bench/corpus/manifest.json` in the main
-checkout. The drain does not commit it: you do.
+checkout. The drain does not commit it: the nightly run files a task that lands it.
 
-## Failures
+### Failures
 
 A failure leaves the release where it is, is commented once on the issue, and does not stop the other
 submissions. The pass that first reports it exits 1.
@@ -35,7 +98,7 @@ submissions. The pass that first reports it exits 1.
 - An `incoming/<id>` that differs from its release is never overwritten: move it away to download again.
 - A missing corpus root, manifest or token fails the whole pass.
 
-## Setup
+### Setting up the drain
 
 1. Create a GitHub fine-grained token for the `star-horizon-test-data` repository only, with **Contents** and
    **Issues** read and write (draft releases need Contents write).

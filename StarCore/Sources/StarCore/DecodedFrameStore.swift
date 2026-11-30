@@ -176,7 +176,7 @@ public final class DecodedFrameStore: @unchecked Sendable {
     /// `waitUntilAvailableBlocking`).  The merge ops depend on `FrameAvailableOp`s, so this is a backstop for one that was missed.
     private func waitForFrameIfExtracting(_ filename: String) {
         sourcesLock.lock()
-        let folder = (filename as NSString).deletingLastPathComponent
+        let folder = filename.pathDeletingLastComponent
         let source = extractingSources[folder]
         sourcesLock.unlock()
         guard let source else { return }
@@ -190,7 +190,7 @@ public final class DecodedFrameStore: @unchecked Sendable {
 
     private func frameIndex(of filename: String, in source: FrameSource, count: Int) -> Int? {
         // Binary search is not possible on names; the number is in the name after "image_" for a video's frames.
-        let base = ((filename as NSString).lastPathComponent as NSString).deletingPathExtension
+        let base = filename.pathLastComponent.pathDeletingExtension
         guard base.hasPrefix("image_"), let number = Int(base.dropFirst("image_".count)) else { return nil }
         let index = number - 1
         guard index >= 0, index < count, source.path(forFrame: index) == filename else { return nil }

@@ -54,10 +54,10 @@ category = "testing"
 suites = [
   "t0-diff-check",
   "t0-i18n",
-  "t0-horizon-corpus-tools",
   "t0-pipeline-static",
   "t0-proto-sync",
   "t0-gherkin-generated",
+  "t0-horizon-corpus-tools",
   "build-logging",
   "build-StarCpp",
   "build-StarCore",
@@ -166,13 +166,6 @@ parser = "regex"
 pass_regex = "^T0-I18N-OK$"
 level = "t0"
 
-# horizon_corpus/: Python standard library only, with GitHub, the corpus and every command faked.
-[suite.t0-horizon-corpus-tools]
-command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 -m unittest discover -s horizon_corpus/tests -v 2>&1 && echo T0-HORIZON-CORPUS-OK"
-parser = "regex"
-pass_regex = "^T0-HORIZON-CORPUS-OK$"
-level = "t0"
-
 [suite.t0-pipeline-static]
 # Local only: node marmot has no uv (exit 127, task #1131 run 6765). Remove once every node daemon's PATH has uv.
 remote = false
@@ -195,6 +188,13 @@ parser = "regex"
 pass_regex = "^T0-GHERKIN-OK$"
 level = "t0"
 uses = { compile = 1 }
+
+# horizon_corpus/'s own unit tests (nightly.py): the mason CLI and the eval are stubbed, no corpus needed.
+[suite.t0-horizon-corpus-tools]
+command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 -m unittest discover horizon_corpus/tests 2>&1 && echo T0-HORIZON-CORPUS-TOOLS-OK"
+parser = "regex"
+pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
+level = "t0"
 
 # ---------------------------------------------------------------------------------------------
 # T1 builds (starpipe `build:*`). The dependents of a changed package are built too (impact map).
@@ -597,7 +597,7 @@ uses = { exclusive = 1 }
 # The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
 # "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
 "horizon_test_bench/**/*" = ["test-horizon-corpus"]
-"horizon_corpus/**" = ["t0-horizon-corpus-tools", "test-horizon-corpus"]
+"horizon_corpus/**" = ["test-horizon-corpus", "t0-horizon-corpus-tools"]
 "StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/RandomWalker*" = ["test-horizon-corpus"]
