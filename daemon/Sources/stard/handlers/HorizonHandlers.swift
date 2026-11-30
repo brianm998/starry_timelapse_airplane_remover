@@ -387,4 +387,104 @@ enum HorizonHandlers {
             await transport.sendError(id: id, message: "\(error)")
         }
     }
+
+    // MARK: - Submissions
+
+    // What the packager needs of a session.
+    private static func builder(_ session: Session) async -> HorizonSubmissionBuilder {
+        HorizonSubmissionBuilder(config: await session.config(), imageSequence: await session.imageSequence)
+    }
+
+    // Horizon.EstimateSubmission
+    static func estimateSubmission(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
+        do {
+            let req = try Star_V1_EstimateHorizonSubmissionRequest(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            let plan = try await builder(session).plan(Mapping.horizonSubmissionOptions(req.options))
+            var resp = Star_V1_EstimateHorizonSubmissionResponse()
+            resp.maskedFrames = plan.maskedFrames.map { Int32($0) }
+            resp.extraFrames = plan.extraFrames.map { Int32($0) }
+            resp.estimatedBytes = Int64(plan.estimatedBytes)
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch let error as HorizonSubmissionError {
+            await transport.sendError(id: id, message: "\(error)", code: 422)
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    // Horizon.StartSubmission: package into the uploader's staging folder and queue it.
+    static func startSubmission(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager,
+                                uploader: HorizonSubmissionUploader = .shared) async {
+        do {
+            let req = try Star_V1_StartHorizonSubmissionRequest(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            let options = Mapping.horizonSubmissionOptions(req.options)
+            // both would be refused after the packaging, which can take a long while
+            guard uploader.isConfigured else { throw HorizonUploadError.relayNotConfigured }
+            guard options.precision != nil else { throw HorizonUploadError.missingPrecision }
+            let submission = try await builder(session).write(options, to: uploader.stagingDirectory)
+            do {
+                try Task.checkCancellation()
+                try await uploader.enqueue(submission)
+            } catch {
+                try? FileManager.default.removeItem(at: submission.directory)
+                throw error
+            }
+            var resp = Star_V1_StartHorizonSubmissionResponse()
+            resp.uploadID = submission.id
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch let error as HorizonSubmissionError {
+            await transport.sendError(id: id, message: "\(error)", code: 422)
+        } catch let error as HorizonUploadError {
+            await transport.sendError(id: id, message: "\(error)", code: 422)
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    // Horizon.SubmissionProgress.  Asking also carries on whatever an earlier run left unfinished: the daemon does
+    // not do that by itself at startup, so only a client that is interested in uploads starts one.
+    static func submissionProgress(id: UInt64, payload: Data, transport: StdioTransport,
+                                   uploader: HorizonSubmissionUploader = .shared) async {
+        do {
+            let req = try Star_V1_HorizonSubmissionProgressRequest(serializedBytes: payload)
+            await uploader.resumePending()
+            let updates: AsyncStream<HorizonUploadSnapshot>
+            if req.uploadID.isEmpty {
+                updates = await uploader.updates()
+            } else if let one = await uploader.updates(req.uploadID) {
+                updates = one
+            } else {
+                await transport.sendError(id: id, message: "upload not found", code: 404); return
+            }
+            // Ends early if cancelled via a CANCEL envelope; the upload itself carries on.
+            for await snapshot in updates {
+                await transport.sendStreamItem(id: id, payload: try Mapping.horizonSubmissionProgress(snapshot).serializedData())
+            }
+            await transport.sendStreamEnd(id: id)
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    // Horizon.CancelSubmission
+    static func cancelSubmission(id: UInt64, payload: Data, transport: StdioTransport,
+                                 uploader: HorizonSubmissionUploader = .shared) async {
+        do {
+            let req = try Star_V1_CancelHorizonSubmissionRequest(serializedBytes: payload)
+            let snapshot = try await uploader.cancel(req.uploadID)
+            var resp = Star_V1_CancelHorizonSubmissionResponse()
+            resp.state = Mapping.horizonUploadState(snapshot.state)
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch HorizonUploadError.unknownUpload {
+            await transport.sendError(id: id, message: "upload not found", code: 404)
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
 }

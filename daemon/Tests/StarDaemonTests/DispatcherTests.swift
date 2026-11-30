@@ -357,6 +357,8 @@ final class DispatcherTests: XCTestCase {
           "Horizon.Reprocess", "Horizon.GetOverlay", "Horizon.ComputeInBand", "Horizon.GetBest",
           "Horizon.ReferenceUpdated", "Horizon.DeferRefinement", "Horizon.RunRefinement",
           "Horizon.GetRefinementStatus", "Horizon.GetTunedParameters", "Horizon.SetTunedParameters",
+          "Horizon.EstimateSubmission", "Horizon.StartSubmission", "Horizon.SubmissionProgress",
+          "Horizon.CancelSubmission",
         ]
         let actual = Set(try registerAllMethodNames())
 
