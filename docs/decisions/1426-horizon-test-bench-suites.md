@@ -9,5 +9,5 @@
   `corpus/manifest.json`. `relay/` and the Python script select them needlessly; accepted, since the map is
   a union and narrower globs would need explicit empty entries for the rest.
 - **Not mapped from StarCore, StarCpp or logging.** The other tool packages are not either. So a StarCore
-  API change can still break the bench until a bench task runs it.
+  API change can still break the bench until a bench task runs it. Replaced by decision 1425 (task #1429).
 - **No CI job.** Nothing is added under `.github/`.

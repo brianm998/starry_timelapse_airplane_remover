@@ -83,6 +83,7 @@ suites = [
   "test-gui",
   "test-desktop",
   "test-pipeline",
+  "test-horizon-corpus",
 ]
 max_rounds = 3
 on_red = "develop"
@@ -243,20 +244,24 @@ fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
 
+# horizon_test_bench has a remote dependency (swift-argument-parser), which a task session cannot clone
+# (https is refused): its repositories are seeded into .build from this Mac's SwiftPM cache, and
+# --skip-update keeps SwiftPM off the network (docs/decisions/1425). --build-tests so that an API change
+# upstream that breaks only the test code is caught too.
+[suite.build-horizon_test_bench]
+remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+command = "bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --skip-update --build-tests --package-path horizon_test_bench 2>&1 && echo BUILD-build-horizon_test_bench-OK"
+parser = "regex"
+pass_regex = "^BUILD-build-horizon_test_bench-OK$"
+fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
+level = "t1"
+uses = { compile = 1 }
+
 [suite.build-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path decision_tree_generator 2>&1 && echo BUILD-build-decision_tree_generator-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-decision_tree_generator-OK$"
-fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
-level = "t1"
-uses = { compile = 1 }
-
-[suite.build-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path horizon_test_bench 2>&1 && echo BUILD-build-horizon_test_bench-OK"
-parser = "regex"
-pass_regex = "^BUILD-build-horizon_test_bench-OK$"
 fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
@@ -414,19 +419,19 @@ min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
+[suite.test-horizon_test_bench]
+remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+command = "bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
+parser = "xctest"
+min_tests = 48 # floor: ~90% of 53 test functions, none skipping (53 executed, 0 failures, 2026-11-29, #1429)
+level = "t1"
+uses = { test-suite = 1 }
+
 [suite.test-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path decision_tree_generator 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
-level = "t1"
-uses = { test-suite = 1 }
-
-[suite.test-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path horizon_test_bench 2>&1"
-parser = "xctest"
-min_tests = 47 # floor: ~90% of the 53 test functions counted statically; the package has no XCTSkip (#1430)
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -508,17 +513,29 @@ narrow_each = "{}"
 narrow_never = ["pipeline/pyproject.toml", "pipeline/uv.lock", "pipeline/tests/conftest.py"]
 whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 
+# Star's shipped horizon detection scored on the owner's corpus (STAR_HORIZON_CORPUS, an NFS share only this Mac
+# reads) and judged against horizon_corpus/baseline.json by the horizon-corpus extension, which the owner approves
+# (`mason extension approve horizon-corpus --project star`) again whenever its files change. A missing corpus, an
+# empty manifest or a stale baseline is red, never a skip. Exclusive: a release build and a run over whole
+# sequences of large frames. docs/stages/s1425.md.
+[suite.test-horizon-corpus]
+remote = false # needs the corpus on the owner's NAS, and the linked OpenCV/StarDecisionTrees artifacts
+command = "env STAR_USE_GPU_FOR_MERGE=0 bash horizon_corpus/gate.sh 2>&1"
+parser = "plugin:horizon-corpus"
+level = "t1"
+uses = { exclusive = 1 }
+
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
-# -> cli, daemon, gui). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
+# -> cli, daemon, gui, horizon_test_bench). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
 # Difference from starpipe: its i18n-only rule skipped the StarCore tests, but a union cannot take
 # a path out of `StarCore/**`, so a catalogue change here also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
-"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
-"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
-"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
+"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
 "gherkin/**" = ["t0-gherkin-generated"]
@@ -569,7 +586,13 @@ whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-"horizon_corpus/**" = []
+# The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
+# "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
+"horizon_test_bench/**/*" = ["test-horizon-corpus"]
+"horizon_corpus/**" = ["test-horizon-corpus"]
+"StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
+"StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
+"StarCpp/Sources/StarCpp/RandomWalker*" = ["test-horizon-corpus"]
 "outlier_feature_data_classifier/**" = []
 "tile_extractor/**" = []
 "tools/**" = []

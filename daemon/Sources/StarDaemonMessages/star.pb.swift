@@ -862,6 +862,116 @@ public enum Star_V1_AlignmentState: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+public enum Star_V1_HorizonSubmissionPrecision: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// not said: can be estimated, not started
+  case unspecified // = 0
+  case exact // = 1
+
+  /// what the mask calls sky is sky, but some sky may be marked ground
+  case approximate // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .exact
+    case 2: self = .approximate
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .exact: return 1
+    case .approximate: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Star_V1_HorizonSubmissionPrecision] = [
+    .unspecified,
+    .exact,
+    .approximate,
+  ]
+
+}
+
+public enum Star_V1_HorizonUploadState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case queued // = 1
+  case uploading // = 2
+
+  /// everything is sent; the relay is opening the review
+  case completing // = 3
+
+  /// the relay's limits say not yet
+  case waiting // = 4
+  case complete // = 5
+  case failed // = 6
+
+  /// cancelled here, the relay still to be told
+  case cancelling // = 7
+  case cancelled // = 8
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .queued
+    case 2: self = .uploading
+    case 3: self = .completing
+    case 4: self = .waiting
+    case 5: self = .complete
+    case 6: self = .failed
+    case 7: self = .cancelling
+    case 8: self = .cancelled
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .queued: return 1
+    case .uploading: return 2
+    case .completing: return 3
+    case .waiting: return 4
+    case .complete: return 5
+    case .failed: return 6
+    case .cancelling: return 7
+    case .cancelled: return 8
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Star_V1_HorizonUploadState] = [
+    .unspecified,
+    .queued,
+    .uploading,
+    .completing,
+    .waiting,
+    .complete,
+    .failed,
+    .cancelling,
+    .cancelled,
+  ]
+
+}
+
 /// Per-frame horizon overlay for the grid (kind drives color: initial=white, merged=blue, reference=green,
 /// consensus=purple).  A frame has up to one line of each kind, all in `lines`; the single line in `kind`/`y_per_column` is the one
 /// the final composite reads, so a client that draws one line draws that.
@@ -4604,6 +4714,179 @@ public struct Star_V1_RunRefinementResponse: Sendable {
   public init() {}
 }
 
+public struct Star_V1_HorizonSubmissionOptions: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// the grant the submitter agreed to
+  public var licence: String = String()
+
+  /// unpainted frames to add from a stationary sequence: 0, 8, 24 or 48
+  public var extraFrames: Int32 = 0
+
+  public var fullResolutionExtras: Bool = false
+
+  public var precision: Star_V1_HorizonSubmissionPrecision = .unspecified
+
+  public var tags: [String] = []
+
+  public var notes: String = String()
+
+  /// the shoot; empty = the sequence's name
+  public var sceneGroup: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Which frames would be sent and about how many bytes.  Errors: 404 unknown session, 422 cannot be packaged.
+public struct Star_V1_EstimateHorizonSubmissionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var options: Star_V1_HorizonSubmissionOptions {
+    get {_options ?? Star_V1_HorizonSubmissionOptions()}
+    set {_options = newValue}
+  }
+  /// Returns true if `options` has been explicitly set.
+  public var hasOptions: Bool {self._options != nil}
+  /// Clears the value of `options`. Subsequent reads from it will return its default value.
+  public mutating func clearOptions() {self._options = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _options: Star_V1_HorizonSubmissionOptions? = nil
+}
+
+public struct Star_V1_EstimateHorizonSubmissionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var maskedFrames: [Int32] = []
+
+  public var extraFrames: [Int32] = []
+
+  public var estimatedBytes: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Package the submission and queue its upload; answered once queued.  A CANCEL envelope stops the packaging.
+/// Errors: 404 unknown session, 422 cannot be packaged or sent (nothing painted, no precision, no relay).
+public struct Star_V1_StartHorizonSubmissionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var options: Star_V1_HorizonSubmissionOptions {
+    get {_options ?? Star_V1_HorizonSubmissionOptions()}
+    set {_options = newValue}
+  }
+  /// Returns true if `options` has been explicitly set.
+  public var hasOptions: Bool {self._options != nil}
+  /// Clears the value of `options`. Subsequent reads from it will return its default value.
+  public mutating func clearOptions() {self._options = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _options: Star_V1_HorizonSubmissionOptions? = nil
+}
+
+public struct Star_V1_StartHorizonSubmissionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var uploadID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// With an upload_id: that upload as it is, then each change, until it is complete, failed or cancelled, or nothing
+/// can move it (404 for an unknown id).  Without: the same for every upload, until none is active.
+public struct Star_V1_HorizonSubmissionProgressRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var uploadID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_HorizonSubmissionProgressEvent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var uploadID: String = String()
+
+  public var state: Star_V1_HorizonUploadState = .unspecified
+
+  public var bytesSent: Int64 = 0
+
+  public var bytesTotal: Int64 = 0
+
+  /// the relay's id, which names the submission in the corpus; empty until created
+  public var submissionID: String = String()
+
+  /// the review issue, once complete
+  public var issueURL: String = String()
+
+  /// the relay's code, "network" or "local_file"; empty when there is no error
+  public var errorCode: String = String()
+
+  public var errorMessage: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Stop an upload and delete what it staged.  The state is CANCELLING while the relay cannot be told, and COMPLETE
+/// for an upload that had already finished.  404 for an unknown id.
+public struct Star_V1_CancelHorizonSubmissionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var uploadID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_CancelHorizonSubmissionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var state: Star_V1_HorizonUploadState = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Star_V1_GetHorizonOverlayRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -4822,6 +5105,14 @@ extension Star_V1_ReprocessingType: SwiftProtobuf._ProtoNameProviding {
 
 extension Star_V1_AlignmentState: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ALIGN_UNABLE_TO_DETECT_KEYPOINTS\0\u{1}ALIGN_NOT_ENOUGH_KEYPOINTS\0\u{1}ALIGN_NO_HOMOGRAPHY_FOUND\0\u{1}ALIGN_HOMOGRAPHY_SUCCESS\0\u{1}ALIGN_USED_EXISTING_HOMOGRAPHY\0\u{1}ALIGN_NO_ALIGNMENT\0\u{1}ALIGN_UNKNOWN\0")
+}
+
+extension Star_V1_HorizonSubmissionPrecision: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0HORIZON_SUBMISSION_PRECISION_UNSPECIFIED\0\u{1}HORIZON_SUBMISSION_PRECISION_EXACT\0\u{1}HORIZON_SUBMISSION_PRECISION_APPROXIMATE\0")
+}
+
+extension Star_V1_HorizonUploadState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0HORIZON_UPLOAD_STATE_UNSPECIFIED\0\u{1}HORIZON_UPLOAD_STATE_QUEUED\0\u{1}HORIZON_UPLOAD_STATE_UPLOADING\0\u{1}HORIZON_UPLOAD_STATE_COMPLETING\0\u{1}HORIZON_UPLOAD_STATE_WAITING\0\u{1}HORIZON_UPLOAD_STATE_COMPLETE\0\u{1}HORIZON_UPLOAD_STATE_FAILED\0\u{1}HORIZON_UPLOAD_STATE_CANCELLING\0\u{1}HORIZON_UPLOAD_STATE_CANCELLED\0")
 }
 
 extension Star_V1_HorizonOverlayKind: SwiftProtobuf._ProtoNameProviding {
@@ -11127,6 +11418,369 @@ extension Star_V1_RunRefinementResponse: SwiftProtobuf.Message, SwiftProtobuf._M
 
   public static func ==(lhs: Star_V1_RunRefinementResponse, rhs: Star_V1_RunRefinementResponse) -> Bool {
     if lhs.started != rhs.started {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionOptions"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}licence\0\u{3}extra_frames\0\u{3}full_resolution_extras\0\u{1}precision\0\u{1}tags\0\u{1}notes\0\u{3}scene_group\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.licence) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.extraFrames) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.fullResolutionExtras) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.precision) }()
+      case 5: try { try decoder.decodeRepeatedStringField(value: &self.tags) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.notes) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.sceneGroup) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.licence.isEmpty {
+      try visitor.visitSingularStringField(value: self.licence, fieldNumber: 1)
+    }
+    if self.extraFrames != 0 {
+      try visitor.visitSingularInt32Field(value: self.extraFrames, fieldNumber: 2)
+    }
+    if self.fullResolutionExtras != false {
+      try visitor.visitSingularBoolField(value: self.fullResolutionExtras, fieldNumber: 3)
+    }
+    if self.precision != .unspecified {
+      try visitor.visitSingularEnumField(value: self.precision, fieldNumber: 4)
+    }
+    if !self.tags.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.tags, fieldNumber: 5)
+    }
+    if !self.notes.isEmpty {
+      try visitor.visitSingularStringField(value: self.notes, fieldNumber: 6)
+    }
+    if !self.sceneGroup.isEmpty {
+      try visitor.visitSingularStringField(value: self.sceneGroup, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonSubmissionOptions, rhs: Star_V1_HorizonSubmissionOptions) -> Bool {
+    if lhs.licence != rhs.licence {return false}
+    if lhs.extraFrames != rhs.extraFrames {return false}
+    if lhs.fullResolutionExtras != rhs.fullResolutionExtras {return false}
+    if lhs.precision != rhs.precision {return false}
+    if lhs.tags != rhs.tags {return false}
+    if lhs.notes != rhs.notes {return false}
+    if lhs.sceneGroup != rhs.sceneGroup {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_EstimateHorizonSubmissionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EstimateHorizonSubmissionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}options\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._options) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    try { if let v = self._options {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_EstimateHorizonSubmissionRequest, rhs: Star_V1_EstimateHorizonSubmissionRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs._options != rhs._options {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_EstimateHorizonSubmissionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EstimateHorizonSubmissionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}masked_frames\0\u{3}extra_frames\0\u{3}estimated_bytes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt32Field(value: &self.maskedFrames) }()
+      case 2: try { try decoder.decodeRepeatedInt32Field(value: &self.extraFrames) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.estimatedBytes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.maskedFrames.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.maskedFrames, fieldNumber: 1)
+    }
+    if !self.extraFrames.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.extraFrames, fieldNumber: 2)
+    }
+    if self.estimatedBytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.estimatedBytes, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_EstimateHorizonSubmissionResponse, rhs: Star_V1_EstimateHorizonSubmissionResponse) -> Bool {
+    if lhs.maskedFrames != rhs.maskedFrames {return false}
+    if lhs.extraFrames != rhs.extraFrames {return false}
+    if lhs.estimatedBytes != rhs.estimatedBytes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_StartHorizonSubmissionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartHorizonSubmissionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}options\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._options) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    try { if let v = self._options {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_StartHorizonSubmissionRequest, rhs: Star_V1_StartHorizonSubmissionRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs._options != rhs._options {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_StartHorizonSubmissionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartHorizonSubmissionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_StartHorizonSubmissionResponse, rhs: Star_V1_StartHorizonSubmissionResponse) -> Bool {
+    if lhs.uploadID != rhs.uploadID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_HorizonSubmissionProgressRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionProgressRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonSubmissionProgressRequest, rhs: Star_V1_HorizonSubmissionProgressRequest) -> Bool {
+    if lhs.uploadID != rhs.uploadID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionProgressEvent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}state\0\u{3}bytes_sent\0\u{3}bytes_total\0\u{3}submission_id\0\u{3}issue_url\0\u{3}error_code\0\u{3}error_message\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.bytesSent) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.bytesTotal) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.submissionID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.issueURL) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.errorMessage) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 1)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 2)
+    }
+    if self.bytesSent != 0 {
+      try visitor.visitSingularInt64Field(value: self.bytesSent, fieldNumber: 3)
+    }
+    if self.bytesTotal != 0 {
+      try visitor.visitSingularInt64Field(value: self.bytesTotal, fieldNumber: 4)
+    }
+    if !self.submissionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.submissionID, fieldNumber: 5)
+    }
+    if !self.issueURL.isEmpty {
+      try visitor.visitSingularStringField(value: self.issueURL, fieldNumber: 6)
+    }
+    if !self.errorCode.isEmpty {
+      try visitor.visitSingularStringField(value: self.errorCode, fieldNumber: 7)
+    }
+    if !self.errorMessage.isEmpty {
+      try visitor.visitSingularStringField(value: self.errorMessage, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonSubmissionProgressEvent, rhs: Star_V1_HorizonSubmissionProgressEvent) -> Bool {
+    if lhs.uploadID != rhs.uploadID {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.bytesSent != rhs.bytesSent {return false}
+    if lhs.bytesTotal != rhs.bytesTotal {return false}
+    if lhs.submissionID != rhs.submissionID {return false}
+    if lhs.issueURL != rhs.issueURL {return false}
+    if lhs.errorCode != rhs.errorCode {return false}
+    if lhs.errorMessage != rhs.errorMessage {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CancelHorizonSubmissionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CancelHorizonSubmissionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.uploadID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.uploadID.isEmpty {
+      try visitor.visitSingularStringField(value: self.uploadID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CancelHorizonSubmissionRequest, rhs: Star_V1_CancelHorizonSubmissionRequest) -> Bool {
+    if lhs.uploadID != rhs.uploadID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CancelHorizonSubmissionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CancelHorizonSubmissionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}state\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CancelHorizonSubmissionResponse, rhs: Star_V1_CancelHorizonSubmissionResponse) -> Bool {
+    if lhs.state != rhs.state {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
