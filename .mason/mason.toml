@@ -244,20 +244,24 @@ fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
 
+# horizon_test_bench has a remote dependency (swift-argument-parser), which a task session cannot clone
+# (https is refused): its repositories are seeded into .build from this Mac's SwiftPM cache, and
+# --skip-update keeps SwiftPM off the network (docs/decisions/1425). --build-tests so that an API change
+# upstream that breaks only the test code is caught too.
+[suite.build-horizon_test_bench]
+remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+command = "bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --skip-update --build-tests --package-path horizon_test_bench 2>&1 && echo BUILD-build-horizon_test_bench-OK"
+parser = "regex"
+pass_regex = "^BUILD-build-horizon_test_bench-OK$"
+fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
+level = "t1"
+uses = { compile = 1 }
+
 [suite.build-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path decision_tree_generator 2>&1 && echo BUILD-build-decision_tree_generator-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-decision_tree_generator-OK$"
-fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
-level = "t1"
-uses = { compile = 1 }
-
-[suite.build-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path horizon_test_bench 2>&1 && echo BUILD-build-horizon_test_bench-OK"
-parser = "regex"
-pass_regex = "^BUILD-build-horizon_test_bench-OK$"
 fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
@@ -415,19 +419,19 @@ min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
+[suite.test-horizon_test_bench]
+remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+command = "bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
+parser = "xctest"
+min_tests = 48 # floor: ~90% of 53 test functions, none skipping (53 executed, 0 failures, 2026-11-29, #1429)
+level = "t1"
+uses = { test-suite = 1 }
+
 [suite.test-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path decision_tree_generator 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
-level = "t1"
-uses = { test-suite = 1 }
-
-[suite.test-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path horizon_test_bench 2>&1"
-parser = "xctest"
-min_tests = 47 # floor: ~90% of the 53 test functions counted statically; the package has no XCTSkip (#1430)
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -524,14 +528,14 @@ uses = { exclusive = 1 }
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
-# -> cli, daemon, gui). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
+# -> cli, daemon, gui, horizon_test_bench). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
 # Difference from starpipe: its i18n-only rule skipped the StarCore tests, but a union cannot take
 # a path out of `StarCore/**`, so a catalogue change here also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
-"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
-"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
-"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui"]
+"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
 "gherkin/**" = ["t0-gherkin-generated"]
