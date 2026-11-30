@@ -25,6 +25,10 @@ final class StarResourcesTests: XCTestCase {
         try Data("{}".utf8).write(to: localizations.appendingPathComponent("en.json"))
     }
 
+    /// What to compare two directory URLs by. On Linux `URL ==` tells apart a URL built before
+    /// the directory existed (no trailing slash) from one built after (with one).
+    private func path(_ url: URL?) -> String? { url?.standardizedFileURL.path }
+
     /// The test binary itself was built with its resources, so the real lookup must succeed —
     /// the localization tables every other test reads come through it.
     func testTheRealLookupFindsTheTables() throws {
@@ -86,10 +90,9 @@ final class StarResourcesTests: XCTestCase {
           executableDirectories: [prefix.appendingPathComponent("bin")],
           bundleParents: [])
 
-        XCTAssertTrue(candidates.map(\.standardizedFileURL).contains(installed.standardizedFileURL),
+        XCTAssertTrue(candidates.map { path($0) }.contains(path(installed)),
                       "\(installed.path) is not a candidate")
-        XCTAssertEqual(StarResources.firstUsable(of: candidates)?.standardizedFileURL,
-                       installed.standardizedFileURL)
+        XCTAssertEqual(path(StarResources.firstUsable(of: candidates)), path(installed))
     }
 
     /// The same layout works when the resources came as a Darwin `.bundle` (a `swift build`
@@ -103,8 +106,7 @@ final class StarResourcesTests: XCTestCase {
           override: nil,
           executableDirectories: [prefix.appendingPathComponent("bin")],
           bundleParents: [])
-        XCTAssertEqual(StarResources.firstUsable(of: candidates)?.standardizedFileURL,
-                       installed.standardizedFileURL)
+        XCTAssertEqual(path(StarResources.firstUsable(of: candidates)), path(installed))
     }
 
     /// Resources beside the executable (a `swift build` tree, the Windows zip) win over a
@@ -119,8 +121,7 @@ final class StarResourcesTests: XCTestCase {
 
         let candidates = StarResources.candidateDirectories(
           override: nil, executableDirectories: [bin], bundleParents: [])
-        XCTAssertEqual(StarResources.firstUsable(of: candidates)?.standardizedFileURL,
-                       beside.standardizedFileURL)
+        XCTAssertEqual(path(StarResources.firstUsable(of: candidates)), path(beside))
     }
 
     /// A `star` symlinked into /usr/local/bin from an install elsewhere is looked for beside the
@@ -144,8 +145,8 @@ final class StarResourcesTests: XCTestCase {
                        [prefix.appendingPathComponent("bin").resolvingSymlinksInPath().standardizedFileURL])
         let candidates = StarResources.candidateDirectories(
           override: nil, executableDirectories: directories, bundleParents: [])
-        XCTAssertEqual(StarResources.firstUsable(of: candidates)?.standardizedFileURL.resolvingSymlinksInPath(),
-                       installed.resolvingSymlinksInPath().standardizedFileURL)
+        XCTAssertEqual(path(StarResources.firstUsable(of: candidates)?.resolvingSymlinksInPath()),
+                       path(installed.resolvingSymlinksInPath()))
 #endif
     }
 
@@ -174,8 +175,8 @@ final class StarResourcesTests: XCTestCase {
 #endif
 
         let first = try XCTUnwrap(StarResources.candidateDirectories().first)
-        XCTAssertEqual(first.standardizedFileURL, override.standardizedFileURL)
-        XCTAssertEqual(StarResources.firstUsable(of: StarResources.candidateDirectories())?.standardizedFileURL,
-                       override.standardizedFileURL)
+        XCTAssertEqual(path(first), path(override))
+        XCTAssertEqual(path(StarResources.firstUsable(of: StarResources.candidateDirectories())),
+                       path(override))
     }
 }

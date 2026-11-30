@@ -19,3 +19,10 @@
   which leaves the trap; and moving CI to a newer Swift, which leaves it in builds made with 6.0.
 - **All four properties.** Only the parent folder was seen to crash. The other three share the same helper in
   Foundation or are one change from it, so none of them is left to be found one run at a time.
+
+## URL comparisons in StarResourcesTests
+
+- **Compare paths in the test.** The seven failures differ only by a trailing slash, and nothing in the product
+  compares these URLs with `==` (the search order de-duplicates by `path`). Rejected: normalizing the URLs in
+  `StarResources`, which changes shipped code to suit a test; and skipping the tests on Linux, where the
+  `share/star` layout they cover is the one the .deb installs.

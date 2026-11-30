@@ -289,8 +289,8 @@ jobs:
         shell: bash
         run: swift test --package-path daemon 2>&1 | tee daemon-test.log
 
-      # The StarCore video tests also get a run of their own: on Linux the full StarCore run's process crashes before it
-      # reaches them (#1458). Redirected, not piped into `tee`, so that a failure or a crash here fails the step.
+      # The StarCore video tests also get a run of their own, which the next step reads. Redirected, not piped into `tee`,
+      # so that a failure or a crash here fails the step.
       - name: StarCore video tests
         run: |
           swift test --package-path StarCore --filter 'VideoConvertTests|VideoFrameSourceTests' > starcore-video-test.log 2>&1 ||
@@ -304,8 +304,8 @@ jobs:
             echo "$log: $n tests"
             [ "$n" -ge 1 ] || { echo "::error::$log executed no tests"; exit 1; }
           done
-          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure (the test
-          # steps' pipe to `tee` drops swift test's exit status). Matches both XCTest line formats.
+          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
+          # Matches both XCTest line formats.
           for pair in \
             daemon-test.log:CancellableFFmpegTests \
             daemon-test.log:ExportSequenceTests \
