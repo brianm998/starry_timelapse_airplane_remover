@@ -78,7 +78,7 @@ public enum JPEGQuality {
             return sidecar.format.jpegQuality
         }
         if let firstFramePath {
-            let ext = (firstFramePath as NSString).pathExtension.lowercased()
+            let ext = firstFramePath.pathFileExtension.lowercased()
             if ext == "jpg" || ext == "jpeg" { return estimate(atPath: firstFramePath) }
         }
         return nil

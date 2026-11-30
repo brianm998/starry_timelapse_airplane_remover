@@ -34,7 +34,7 @@ public enum VideoExport {
         var files: [String] = []
         var missing: [String] = []
         for source in sourceFilenames {
-            let name = (source as NSString).lastPathComponent
+            let name = source.pathLastComponent
             let path = "\(outputDir)/\(name)"
             if fileExists(path) {
                 files.append(path)

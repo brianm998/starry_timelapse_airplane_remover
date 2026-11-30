@@ -101,7 +101,7 @@ actor Session {
         }
 
         let firstFrame = filenames.first
-        sourceJPEGQuality = JPEGQuality.ofSequence(folder: firstFrame.map { ($0 as NSString).deletingLastPathComponent },
+        sourceJPEGQuality = JPEGQuality.ofSequence(folder: firstFrame.map { $0.pathDeletingLastComponent },
                                                    firstFramePath: firstFrame)
 
         let weakSelf = WeakSessionRef(self)
@@ -1239,7 +1239,7 @@ extension Session {
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
 
-        let videoName = (videoPath as NSString).lastPathComponent
+        let videoName = videoPath.pathLastComponent
         // The frames go where the output does when the client chose a place for it (a volume with room), else beside the video.
         let framesParent: String? = protoConfig.outputPath.isEmpty ? nil : protoConfig.outputPath
         report(OpenEvents.stage(.examiningVideo, name: videoName))
@@ -1393,8 +1393,7 @@ func removePath(fromString string: String) -> String {
 // e.g. "/a/b/seq" -> ("seq", "/a/b"); "/a/b/seq/" -> ("seq", "/a/b").
 func splitDirPath(_ dir: String) -> (name: String, path: String) {
     let trimmed = (dir.count > 1 && dir.hasSuffix("/")) ? String(dir.dropLast()) : dir
-    let ns = trimmed as NSString
-    return (ns.lastPathComponent, ns.deletingLastPathComponent)
+    return (trimmed.pathLastComponent, trimmed.pathDeletingLastComponent)
 }
 
 private extension FrameSavingState {
