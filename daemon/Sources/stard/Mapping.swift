@@ -694,4 +694,50 @@ enum Mapping {
         case .consensus: return .consensus
         }
     }
+
+    // MARK: - Horizon submissions
+
+    static func horizonSubmissionPrecision(from proto: Star_V1_HorizonSubmissionPrecision) -> HorizonSubmissionPrecision? {
+        switch proto {
+        case .exact:       return .exact
+        case .approximate: return .approximate
+        case .unspecified, .UNRECOGNIZED: return nil
+        }
+    }
+
+    static func horizonSubmissionOptions(_ proto: Star_V1_HorizonSubmissionOptions) -> HorizonSubmissionOptions {
+        HorizonSubmissionOptions(licence: proto.licence,
+                                 extraFrames: Int(proto.extraFrames),
+                                 fullResolutionExtras: proto.fullResolutionExtras,
+                                 precision: horizonSubmissionPrecision(from: proto.precision),
+                                 tags: proto.tags,
+                                 notes: proto.notes,
+                                 sceneGroup: proto.sceneGroup.isEmpty ? nil : proto.sceneGroup)
+    }
+
+    static func horizonUploadState(_ state: HorizonUploadState) -> Star_V1_HorizonUploadState {
+        switch state {
+        case .queued:     return .queued
+        case .uploading:  return .uploading
+        case .completing: return .completing
+        case .waiting:    return .waiting
+        case .complete:   return .complete
+        case .failed:     return .failed
+        case .cancelling: return .cancelling
+        case .cancelled:  return .cancelled
+        }
+    }
+
+    static func horizonSubmissionProgress(_ snapshot: HorizonUploadSnapshot) -> Star_V1_HorizonSubmissionProgressEvent {
+        var event = Star_V1_HorizonSubmissionProgressEvent()
+        event.uploadID = snapshot.uploadID
+        event.state = horizonUploadState(snapshot.state)
+        event.bytesSent = Int64(snapshot.bytesSent)
+        event.bytesTotal = Int64(snapshot.bytesTotal)
+        event.submissionID = snapshot.submissionID ?? ""
+        event.issueURL = snapshot.issueURL ?? ""
+        event.errorCode = snapshot.errorCode ?? ""
+        event.errorMessage = snapshot.errorMessage ?? ""
+        return event
+    }
 }

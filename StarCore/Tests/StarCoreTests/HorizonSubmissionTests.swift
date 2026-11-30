@@ -417,7 +417,8 @@ final class HorizonSubmissionTests: XCTestCase {
             let plan = try await s.builder.plan(
               HorizonSubmissionOptions(licence: "CC0", extraFrames: count))
             XCTAssertEqual(plan.maskedFrames, [0, 30])
-            XCTAssertEqual(plan.extraFrames.count, count)
+            // two painted frames leave room for 46 of the 48
+            XCTAssertEqual(plan.extraFrames.count, min(count, 46))
             XCTAssertTrue(Set(plan.extraFrames).isSubset(of: Set(unpainted)))
             if count > 0 {
                 XCTAssertEqual(plan.extraFrames.first, 1)
@@ -428,6 +429,32 @@ final class HorizonSubmissionTests: XCTestCase {
             }
         }
         XCTAssertEqual(HorizonSubmissionBuilder.evenlySpaced(48, of: [2, 3, 4]), [2, 3, 4])
+    }
+
+    /// The relay takes at most 48 frames of a stationary sequence, painted and extra together.
+    func testAStationarySubmissionNeverExceeds48Frames() async throws {
+        let s = try makeSequence(frames: 60, width: 16, height: 16)
+        try paint(s, frames: Array(0..<10))
+        let some = try await s.builder.plan(
+          HorizonSubmissionOptions(licence: "CC0", extraFrames: 48))
+        XCTAssertEqual(some.maskedFrames, Array(0..<10))
+        XCTAssertEqual(some.extraFrames.count, 38)
+
+        try paint(s, frames: Array(0..<55))
+        let all = try await s.builder.plan(
+          HorizonSubmissionOptions(licence: "CC0", extraFrames: 8))
+        XCTAssertEqual(all.maskedFrames.count, 48)
+        XCTAssertEqual(all.maskedFrames.first, 0)
+        XCTAssertEqual(all.maskedFrames.last, 54)
+        XCTAssertEqual(all.extraFrames, [])
+    }
+
+    /// Every painted frame of a moving sequence has a mask of its own, so all of them go.
+    func testAMovingSubmissionSendsEveryPaintedFrame() async throws {
+        let s = try makeSequence(frames: 50, width: 16, height: 16, moving: true)
+        try paint(s, frames: Array(0..<50))
+        let plan = try await s.builder.plan(HorizonSubmissionOptions(licence: "CC0"))
+        XCTAssertEqual(plan.maskedFrames.count, 50)
     }
 
     func testExtrasAreReducedOnlyUnlessFullResolutionIsAsked() async throws {

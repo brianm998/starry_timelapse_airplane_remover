@@ -8,6 +8,8 @@
 - A bad submission is marked in its comment and not downloaded again, so an hourly schedule does not fetch
   gigabytes forever. Other failures retry.
 - A pass exits 1 when it reports a new failure; a repeat of one already commented exits 0.
+- An error comment is keyed on what was attempted and the first line of the error, which names the failed
+  step: tool output differs on every pass and would otherwise add a comment every hour.
 - Comment markers count only from the repository's owner, members and collaborators.
 - A release whose issue is closed is left alone unless its id is already in the corpus: closing by hand does
   not delete data.

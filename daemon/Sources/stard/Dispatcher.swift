@@ -174,5 +174,11 @@ extension Dispatcher {
         register(method: "Horizon.GetOverlay")     { id, payload, transport in await HorizonHandlers.getOverlay(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Horizon.ComputeInBand")  { id, payload, transport in await HorizonHandlers.computeInBand(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Horizon.GetBest")        { id, payload, transport in await HorizonHandlers.getBest(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+
+        // Horizon submissions
+        register(method: "Horizon.EstimateSubmission") { id, payload, transport in await HorizonHandlers.estimateSubmission(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Horizon.StartSubmission")    { id, payload, transport in await HorizonHandlers.startSubmission(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Horizon.SubmissionProgress") { id, payload, transport in await HorizonHandlers.submissionProgress(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
+        register(method: "Horizon.CancelSubmission")   { id, payload, transport in await HorizonHandlers.cancelSubmission(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
     }
 }

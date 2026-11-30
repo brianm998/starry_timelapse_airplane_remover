@@ -3,7 +3,7 @@ const KINDS = ["stationary", "moving"];
 const FORMATS = ["jpg", "jpeg", "tif", "tiff", "png"];
 const PRECISIONS = ["exact", "approximate"];
 const ROLES = ["masked", "extra"];
-const DIRS = ["frames", "frames-reduced", "masks"];
+const DIRS = ["frames", "frames-reduced", "masks", "auto-masks"];
 export const THUMBNAIL = "thumbnail.jpg";
 export const MAX_STATIONARY_FRAMES = 48;
 const MAX_TAGS = 30;
@@ -105,9 +105,9 @@ function checkSubmission(s, byPath) {
     `notes must be a string of at most ${MAX_NOTES} characters`);
 
   const used = new Set();
-  const reference = (entry, dir, what) => {
-    need(isObject(entry) && typeof entry.file === "string" && entry.file.startsWith(`${dir}/`),
-      `${what}.file must be in ${dir}/`);
+  const reference = (entry, dirs, what) => {
+    need(isObject(entry) && typeof entry.file === "string" && dirs.some((d) => entry.file.startsWith(`${d}/`)),
+      `${what}.file must be in ${dirs.map((d) => `${d}/`).join(" or ")}`);
     const f = byPath.get(entry.file);
     need(f, `${what}.file ${entry.file} is not in files`);
     need(entry.sha256 === f.sha256, `${what}.sha256 differs from files for ${entry.file}`);
@@ -127,7 +127,8 @@ function checkSubmission(s, byPath) {
     names.add(f.name);
     count(f.index, "frame.index", 0);
     oneOf(f.role, ROLES, "frame.role");
-    reference(f, "frames", "frame");
+    // An extra sent only reduced exists only in frames-reduced/; frames/ holds originals.
+    reference(f, f.role === "extra" ? ["frames", "frames-reduced"] : ["frames"], "frame");
     need(!frameFiles.has(f.file), `two frames use ${f.file}`);
     frameFiles.add(f.file);
     if (f.role === "masked") masked.add(f.name);
@@ -138,7 +139,7 @@ function checkSubmission(s, byPath) {
   const maskFiles = new Set();
   const painted = new Set();
   for (const m of s.masks) {
-    reference(m, "masks", "mask");
+    reference(m, ["masks"], "mask");
     need(!maskFiles.has(m.file), `two masks use ${m.file}`);
     maskFiles.add(m.file);
     if (q.kind === "stationary") {
@@ -152,7 +153,17 @@ function checkSubmission(s, byPath) {
   if (q.kind === "moving")
     need(masked.size > 0 && painted.size === masked.size, "a moving submission has one mask per masked frame");
 
-  if (s.auto_mask !== undefined && s.auto_mask !== null) reference(s.auto_mask, "masks", "auto_mask");
+  if (s.auto_mask !== undefined && s.auto_mask !== null) {
+    need(Array.isArray(s.auto_mask) && s.auto_mask.length > 0, "auto_mask must be null or a non-empty array");
+    const automatic = new Set();
+    for (const m of s.auto_mask) {
+      reference(m, ["auto-masks"], "auto_mask");
+      need(!automatic.has(m.file), `two auto masks use ${m.file}`);
+      automatic.add(m.file);
+      if (q.kind === "stationary") need(m.applies_to === "all", "a stationary auto mask applies_to all");
+      else need(masked.has(m.applies_to), "a moving auto mask applies_to the name of a masked frame");
+    }
+  }
 
   for (const path of byPath.keys()) {
     need(used.has(path) || path === THUMBNAIL || path.startsWith("frames-reduced/"),

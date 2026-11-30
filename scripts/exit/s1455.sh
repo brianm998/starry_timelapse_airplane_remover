@@ -4,4 +4,5 @@ set -euo pipefail
 export STAR_USE_GPU_FOR_MERGE=0
 cd "$(dirname "$0")/../.."
 python3 -m unittest discover -s horizon_corpus/tests -v
-swift test --disable-build-manifest-caching --package-path horizon_test_bench
+bash .mason/scripts/seed-swiftpm.sh horizon_test_bench
+swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench

@@ -17,7 +17,8 @@ final class CancellableFFmpegTests: XCTestCase {
     }
 
     private func requireFFmpeg() throws -> String {
-        try XCTUnwrap(ffmpeg, "external_binaries/bin/ffmpeg is not here")
+        guard let ffmpeg else { throw XCTSkip("external_binaries/bin/ffmpeg is not here") }
+        return ffmpeg
     }
 
     func testARunThatFinishesReportsItsFramesAndReturns() async throws {

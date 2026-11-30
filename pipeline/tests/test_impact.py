@@ -57,10 +57,13 @@ def test_no_top_level_source_directory_is_unmapped() -> None:
     assert impact.unmapped_top_levels(top) == []
 
 
-def test_the_horizon_corpus_selects_its_own_suite() -> None:
+def test_starpipe_knows_the_horizon_corpus() -> None:
     assert impact.unmapped_top_levels(["horizon_corpus"]) == []
+
+
+def test_the_horizon_corpus_selects_its_tools_suite() -> None:
     mason = tomllib.loads((ROOT / ".mason" / "mason.toml").read_text())
-    assert mason["impact"]["horizon_corpus/**"] == ["t0-horizon-corpus-tools"]
+    assert "t0-horizon-corpus-tools" in mason["impact"]["horizon_corpus/**"]
     assert "t0-horizon-corpus-tools" in mason["step"]["test"]["suites"]
     assert "horizon_corpus/tests" in mason["suite"]["t0-horizon-corpus-tools"]["command"]
 

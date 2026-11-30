@@ -209,6 +209,7 @@ class Base(unittest.TestCase):
             "frames/b.tif": b"second frame",
             "frames-reduced/a.png": b"reduced",
             "masks/horizon.png": b"mask bytes",
+            "auto-masks/horizon.png": b"automatic mask",
             "thumbnail.jpg": b"thumb",
         }
         document = {
@@ -216,7 +217,8 @@ class Base(unittest.TestCase):
             "frames": [{"name": n, "file": f"frames/{n}", "sha256": sha(data[f"frames/{n}"])}
                        for n in ("a.tif", "b.tif")],
             "masks": [{"file": "masks/horizon.png", "sha256": sha(data["masks/horizon.png"])}],
-            "auto_mask": None,
+            "auto_mask": [{"file": "auto-masks/horizon.png", "sha256": sha(data["auto-masks/horizon.png"]),
+                           "applies_to": "all"}],
         }
         files, assets = [], []
         for index, (path, content) in enumerate(data.items()):
@@ -266,7 +268,7 @@ class DrainReleases(Base):
         with open(os.path.join(self.folder(), "submission.json"), "rb") as f:
             self.assertEqual(f.read(), self.document)
         self.assertEqual(sorted(os.listdir(self.folder())),
-                         ["frames", "frames-reduced", "masks", "submission.json"])
+                         ["auto-masks", "frames", "frames-reduced", "masks", "submission.json"])
         self.assertEqual(self.incoming(), [SID])
         self.assertEqual(self.ingests(),
                          [["/bench", "ingest", "review", "--only", SID, "--root", self.root]])
@@ -276,6 +278,12 @@ class DrainReleases(Base):
         self.assertIn("overlay: ", report)
         self.assertEqual(self.github.releases, [])
         self.assertEqual(self.github.issues[0]["state"], "open")
+
+    def test_a_submission_without_an_automatic_mask_is_drained(self):
+        self.submission(edit=lambda d: d.update(auto_mask=None))
+        self.github.issue(SID)
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertEqual(self.incoming(), [SID])
 
     def test_release_without_an_issue_is_left_alone(self):
         self.submission()
@@ -344,6 +352,9 @@ class DrainReleases(Base):
             (dict(edit=lambda d: d["frames"][0].update(file="frames/none")), "was not uploaded"),
             (dict(edit=lambda d: d["frames"][0].pop("sha256")), "lacks its file or sha256"),
             (dict(edit_assets=lambda a: a[1:]), "no submission.json"),
+            (dict(edit=lambda d: d.update(auto_mask=d["auto_mask"][0])), "neither null nor a list"),
+            (dict(edit=lambda d: d["auto_mask"][0].update(sha256="0" * 64)),
+             "sha256 mismatch for auto-masks/horizon.png"),
         ]
         for edits, expected in cases:
             with self.subTest(expected=expected):
@@ -373,6 +384,18 @@ class DrainReleases(Base):
         self.assertEqual(self.run_drain(), 0, self.logged)
         self.assertEqual(self.incoming(), [SID])
         self.assertEqual(self.github.releases, [])
+
+    def test_changing_tool_output_is_still_commented_once(self):
+        self.submission()
+        self.github.issue(SID)
+        self.broken["review"] = (1, "failed in /tmp/worktree-1")
+        self.assertEqual(self.run_drain(), 1)
+        self.broken["review"] = (1, "failed in /tmp/worktree-2")
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertEqual(len(self.github.bodies()), 1)
+        self.broken["review"] = (2, "another exit status")
+        self.assertEqual(self.run_drain(), 1)
+        self.assertEqual(len(self.github.bodies()), 2)
 
     def test_a_failed_review_keeps_the_release_and_the_verified_folder(self):
         self.submission()

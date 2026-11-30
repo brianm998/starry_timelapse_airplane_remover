@@ -41,7 +41,7 @@ PRECISIONS = ("exact", "approximate")
 
 # relay/PROTOCOL.md, "Limits"
 THUMBNAIL = "thumbnail.jpg"
-FOLDERS = ("frames", "frames-reduced", "masks")
+FOLDERS = ("frames", "frames-reduced", "masks", "auto-masks")
 MAX_FILE_BYTES = 2_000_000_000
 MAX_SUBMISSION_BYTES = 20_000_000_000
 MAX_FILES = 998
@@ -209,14 +209,16 @@ def check_listing(listing):
 
 
 def references(submission):
-    """(file, sha256) of every frame and mask submission.json names."""
+    """(file, sha256) of every frame, mask and automatic mask submission.json names."""
     frames, masks = submission.get("frames"), submission.get("masks")
     if submission.get("schema") != 1 or not isinstance(frames, list) or not isinstance(masks, list) \
             or not frames or not masks:
         raise ContentError("submission.json is not schema 1 with frames and masks")
     auto = submission.get("auto_mask")
+    if auto is not None and not isinstance(auto, list):
+        raise ContentError("auto_mask in submission.json is neither null nor a list")
     out = []
-    for entry in frames + masks + ([] if auto is None else [auto]):
+    for entry in frames + masks + (auto or []):
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str) \
                 or not isinstance(entry.get("sha256"), str):
             raise ContentError("a frame or mask in submission.json lacks its file or sha256")
@@ -349,10 +351,12 @@ class Drain:
         return any(c.get("author_association") in TRUSTED and (c.get("body") or "").startswith(prefix)
                    for c in self.github.comments(number))
 
-    def say(self, number, kind, text):
-        """Comments `text` unless that very comment is there already; true when it was posted."""
+    def say(self, number, kind, text, key=None):
+        """Comments `text` unless a comment with the same `kind` and `key` (by default the text itself)
+        is there already; true when it was posted."""
         text = self.redact(text)
-        marker = f"<!-- star-drain:{kind}:{hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()[:16]} -->"
+        key = text if key is None else self.redact(key)
+        marker = f"<!-- star-drain:{kind}:{hashlib.sha256(key.encode('utf-8', 'replace')).hexdigest()[:16]} -->"
         if self.marked(number, marker):
             return False
         self.github.comment(number, f"{marker}\n{text}")
@@ -367,9 +371,11 @@ class Drain:
             bad = isinstance(e, ContentError)
             advice = ("The submission is not downloaded again; delete this comment to retry, or label the "
                       "issue `rejected`." if bad else "It is tried again on the next pass.")
+            # keyed on the first line, which names the failed step: a tool's output differs on every pass
+            key = "\n".join([what] + str(e).splitlines()[:1])
             try:
                 if self.say(number, "bad" if bad else "error",
-                            f"The drain could not {what}. {advice}\n\n{fenced(self.redact(str(e)))}"):
+                            f"The drain could not {what}. {advice}\n\n{fenced(self.redact(str(e)))}", key):
                     self.failed = True
             except DrainError as again:
                 self.log(f"could not comment on issue #{number}: {again}")

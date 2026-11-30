@@ -1118,6 +1118,68 @@ message RunRefinementResponse {
   bool started = 1;   // false when there was nothing to run, or a run was already going
 }
 
+// ---- Horizon submissions: a painted horizon sent to the corpus ----
+//
+// StarCore packages the session's sequence and painted horizon (HorizonSubmissionBuilder) and uploads it to the
+// relay in the background (HorizonSubmissionUploader).  An upload belongs to the user, not to a session: it carries
+// on after the session closes, and one an earlier run left unfinished carries on at the next
+// Horizon.SubmissionProgress.
+
+enum HorizonSubmissionPrecision {
+  HORIZON_SUBMISSION_PRECISION_UNSPECIFIED = 0;  // not said: can be estimated, not started
+  HORIZON_SUBMISSION_PRECISION_EXACT       = 1;
+  HORIZON_SUBMISSION_PRECISION_APPROXIMATE = 2;  // what the mask calls sky is sky, but some sky may be marked ground
+}
+message HorizonSubmissionOptions {
+  string licence                = 1;  // the grant the submitter agreed to
+  int32  extra_frames           = 2;  // unpainted frames to add from a stationary sequence: 0, 8, 24 or 48
+  bool   full_resolution_extras = 3;
+  HorizonSubmissionPrecision precision = 4;
+  repeated string tags          = 5;
+  string notes                  = 6;
+  string scene_group            = 7;  // the shoot; empty = the sequence's name
+}
+// Which frames would be sent and about how many bytes.  Errors: 404 unknown session, 422 cannot be packaged.
+message EstimateHorizonSubmissionRequest { string session_id = 1; HorizonSubmissionOptions options = 2; }
+message EstimateHorizonSubmissionResponse {
+  repeated int32 masked_frames = 1;
+  repeated int32 extra_frames  = 2;
+  int64 estimated_bytes        = 3;
+}
+// Package the submission and queue its upload; answered once queued.  A CANCEL envelope stops the packaging.
+// Errors: 404 unknown session, 422 cannot be packaged or sent (nothing painted, no precision, no relay).
+message StartHorizonSubmissionRequest  { string session_id = 1; HorizonSubmissionOptions options = 2; }
+message StartHorizonSubmissionResponse { string upload_id = 1; }
+
+enum HorizonUploadState {
+  HORIZON_UPLOAD_STATE_UNSPECIFIED = 0;
+  HORIZON_UPLOAD_STATE_QUEUED      = 1;
+  HORIZON_UPLOAD_STATE_UPLOADING   = 2;
+  HORIZON_UPLOAD_STATE_COMPLETING  = 3;  // everything is sent; the relay is opening the review
+  HORIZON_UPLOAD_STATE_WAITING     = 4;  // the relay's limits say not yet
+  HORIZON_UPLOAD_STATE_COMPLETE    = 5;
+  HORIZON_UPLOAD_STATE_FAILED      = 6;
+  HORIZON_UPLOAD_STATE_CANCELLING  = 7;  // cancelled here, the relay still to be told
+  HORIZON_UPLOAD_STATE_CANCELLED   = 8;
+}
+// With an upload_id: that upload as it is, then each change, until it is complete, failed or cancelled, or nothing
+// can move it (404 for an unknown id).  Without: the same for every upload, until none is active.
+message HorizonSubmissionProgressRequest { string upload_id = 1; }
+message HorizonSubmissionProgressEvent {
+  string upload_id          = 1;
+  HorizonUploadState state  = 2;
+  int64  bytes_sent         = 3;
+  int64  bytes_total        = 4;
+  string submission_id      = 5;  // the relay's id, which names the submission in the corpus; empty until created
+  string issue_url          = 6;  // the review issue, once complete
+  string error_code         = 7;  // the relay's code, "network" or "local_file"; empty when there is no error
+  string error_message      = 8;
+}
+// Stop an upload and delete what it staged.  The state is CANCELLING while the relay cannot be told, and COMPLETE
+// for an upload that had already finished.  404 for an unknown id.
+message CancelHorizonSubmissionRequest  { string upload_id = 1; }
+message CancelHorizonSubmissionResponse { HorizonUploadState state = 1; }
+
 // Per-frame horizon overlay for the grid (kind drives color: initial=white, merged=blue, reference=green,
 // consensus=purple).  A frame has up to one line of each kind, all in `lines`; the single line in `kind`/`y_per_column` is the one
 // the final composite reads, so a client that draws one line draws that.
