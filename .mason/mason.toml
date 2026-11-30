@@ -83,6 +83,7 @@ suites = [
   "test-gui",
   "test-desktop",
   "test-pipeline",
+  "test-horizon-corpus",
 ]
 max_rounds = 3
 on_red = "develop"
@@ -508,6 +509,18 @@ narrow_each = "{}"
 narrow_never = ["pipeline/pyproject.toml", "pipeline/uv.lock", "pipeline/tests/conftest.py"]
 whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 
+# Star's shipped horizon detection scored on the owner's corpus (STAR_HORIZON_CORPUS, an NFS share only this Mac
+# reads) and judged against horizon_corpus/baseline.json by the horizon-corpus extension, which the owner approves
+# (`mason extension approve horizon-corpus --project star`) again whenever its files change. A missing corpus, an
+# empty manifest or a stale baseline is red, never a skip. Exclusive: a release build and a run over whole
+# sequences of large frames. docs/stages/s1425.md.
+[suite.test-horizon-corpus]
+remote = false # needs the corpus on the owner's NAS, and the linked OpenCV/StarDecisionTrees artifacts
+command = "env STAR_USE_GPU_FOR_MERGE=0 bash horizon_corpus/gate.sh 2>&1"
+parser = "plugin:horizon-corpus"
+level = "t1"
+uses = { exclusive = 1 }
+
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
@@ -569,7 +582,13 @@ whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-"horizon_corpus/**" = []
+# The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
+# "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
+"horizon_test_bench/**/*" = ["test-horizon-corpus"]
+"horizon_corpus/**" = ["test-horizon-corpus"]
+"StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
+"StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
+"StarCpp/Sources/StarCpp/RandomWalker*" = ["test-horizon-corpus"]
 "outlier_feature_data_classifier/**" = []
 "tile_extractor/**" = []
 "tools/**" = []

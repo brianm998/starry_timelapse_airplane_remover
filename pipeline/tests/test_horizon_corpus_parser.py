@@ -344,3 +344,40 @@ def test_protocol_matches_the_manifest() -> None:
     }
     assert replies[1]["error"]["code"] == -32601
     assert replies[2]["result"] is None
+
+
+def test_a_null_tolerance_records_a_metric_without_gating_it(tmp_path: Path) -> None:
+    baseline = baseline_doc()
+    baseline["tolerances"]["sky_iou"] = None
+    results = results_doc()
+    dev(results)["sky_iou"] = 0.1
+    results["splits"]["dev"]["aggregates"][EXACT]["metrics"]["sky_iou"] = 0.1
+    got = cases(tmp_path, results, baseline)
+    assert got["sample/a"]["status"] == "pass"
+    assert got[f"category/dev/{EXACT}"]["status"] == "pass"
+
+
+def test_sample_tolerances_override_samples_only(tmp_path: Path) -> None:
+    baseline = baseline_doc()
+    baseline["sample_tolerances"] = {"mean_error_pct": 2.0, "p95_error_pct": None}
+    results = results_doc()
+    for metrics in (dev(results), results["splits"]["dev"]["aggregates"][EXACT]["metrics"]):
+        metrics.update(mean_error_pct=2.0, p95_error_pct=30.0)
+    got = cases(tmp_path, results, baseline)
+    assert got["sample/a"]["status"] == "pass"
+    assert got[f"category/dev/{EXACT}"]["status"] == "fail"
+    assert "p95_error_pct" in got[f"category/dev/{EXACT}"]["detail"]
+
+
+def test_a_metric_without_a_sample_override_uses_the_category_tolerance(tmp_path: Path) -> None:
+    baseline = baseline_doc()
+    baseline["sample_tolerances"] = {"mean_error_pct": 2.0}
+    results = results_doc()
+    dev(results)["sky_iou"] = 0.5
+    assert cases(tmp_path, results, baseline)["sample/a"]["status"] == "fail"
+
+
+def test_an_error_line_is_the_error_even_beside_results(tmp_path: Path) -> None:
+    out = write(tmp_path, results_doc(), baseline_doc())
+    reply = parse_text(f"HORIZON-CORPUS-RESULTS {out}\nHORIZON-CORPUS-ERROR the baseline is stale\n")
+    assert error_of(reply) == "horizon-corpus: the baseline is stale"
