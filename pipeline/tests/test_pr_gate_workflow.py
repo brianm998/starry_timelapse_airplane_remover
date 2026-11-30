@@ -14,10 +14,6 @@ import pytest
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
-# The one step allowed to run without pipefail: the Linux StarCore tests crash (signal 4, in libFoundation), and the
-# next step only warns. Remove this entry when `shell: bash` is added to that step.
-EXCEPTIONS = {("pr-gate.yml", "linux", "StarCore tests")}
-
 # every step that pipes `swift test` into tee, as (job, step name)
 EXPECTED = {
     "pr-gate.yml": [("linux", "StarCore tests"), ("linux", "Daemon tests"), ("macos", "StarCore tests")],
@@ -72,11 +68,8 @@ def test_every_piped_swift_test_step_is_found(workflow: str) -> None:
 @pytest.mark.parametrize("workflow", sorted(EXPECTED))
 def test_piped_swift_test_steps_run_with_pipefail(workflow: str) -> None:
     for step in piped_steps((WORKFLOWS / workflow).read_text()):
-        key = (workflow, step.job, step.name)
-        if key in EXCEPTIONS:
-            assert not step.has_pipefail_shell, f"{key} now has shell: bash: remove it from EXCEPTIONS"
-        else:
-            assert step.has_pipefail_shell, f"{key} pipes swift test into tee without shell: bash"
+        where = (workflow, step.job, step.name)
+        assert step.has_pipefail_shell, f"{where} pipes swift test into tee without shell: bash"
 
 
 def test_a_step_without_the_shell_is_detected() -> None:
