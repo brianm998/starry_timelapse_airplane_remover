@@ -37,9 +37,13 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         }
 
         func start(_ options: HorizonSubmissionOptions) async throws -> String {
-            lock.withLock { _starts.append(options) }
             if holdPackaging {
-                await withCheckedContinuation { continuation in lock.withLock { held.append(continuation) } }
+                // recorded with the continuation in place, so whoever sees the call can end it
+                await withCheckedContinuation { continuation in
+                    lock.withLock { held.append(continuation); _starts.append(options) }
+                }
+            } else {
+                lock.withLock { _starts.append(options) }
             }
             if let startError { throw startError }
             return "upload-1"
