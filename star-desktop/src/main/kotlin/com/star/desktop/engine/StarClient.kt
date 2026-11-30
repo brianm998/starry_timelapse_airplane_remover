@@ -34,6 +34,8 @@ import com.star.proto.FrameRef
 import com.star.proto.FrameViewMode
 import com.star.proto.GetAlignmentRequest
 import com.star.proto.GetAlignmentSequenceRequest
+import com.star.proto.GetAutomaticHorizonRequest
+import com.star.proto.GetAutomaticHorizonResponse
 import com.star.proto.GetBestHorizonRequest
 import com.star.proto.GetBestHorizonResponse
 import com.star.proto.GetBlobStepsRequest
@@ -623,6 +625,15 @@ class StarClient(private val conn: StdioConnection) {
         )
 
     // ---- Horizon submissions ----
+
+    /** The automatic horizon kept from before the user's edit; computes nothing. */
+    suspend fun getAutomaticHorizon(sessionId: String, frameIndex: Int, spaceWidth: Int, spaceHeight: Int): GetAutomaticHorizonResponse =
+        call(
+            "Horizon.GetAutomatic",
+            GetAutomaticHorizonRequest.newBuilder().setSessionId(sessionId).setFrameIndex(frameIndex)
+                .setSpaceWidth(spaceWidth).setSpaceHeight(spaceHeight).build(),
+            GetAutomaticHorizonResponse.parser(),
+        )
 
     suspend fun estimateHorizonSubmission(sessionId: String, options: HorizonSubmissionOptions): EstimateHorizonSubmissionResponse =
         call(

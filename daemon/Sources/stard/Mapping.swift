@@ -738,6 +738,7 @@ enum Mapping {
         event.issueURL = snapshot.issueURL ?? ""
         event.errorCode = snapshot.errorCode ?? ""
         event.errorMessage = snapshot.errorMessage ?? ""
+        event.retryable = snapshot.retryable
         return event
     }
 }

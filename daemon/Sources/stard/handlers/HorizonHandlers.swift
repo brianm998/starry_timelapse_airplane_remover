@@ -233,6 +233,37 @@ enum HorizonHandlers {
         }
     }
 
+    // Horizon.GetAutomatic: the automatic horizon kept from before the user's edit, and whether a submission could be
+    // sent at all.  Computes nothing.
+    static func getAutomatic(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager,
+                             uploader: HorizonSubmissionUploader = .shared) async {
+        do {
+            let req = try Star_V1_GetAutomaticHorizonRequest(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            guard let frame = await session.frame(at: Int(req.frameIndex)) else {
+                await transport.sendError(id: id, message: "frame index out of range", code: 404); return
+            }
+            let vw = req.spaceWidth > 0 ? Int(req.spaceWidth) : frame.width
+            let vh = req.spaceHeight > 0 ? Int(req.spaceHeight) : frame.height
+
+            var resp = Star_V1_GetAutomaticHorizonResponse()
+            resp.canSubmit = uploader.isConfigured
+            if let ys = await frame.loadAutomaticHorizonAsViewY(viewWidth: vw, viewHeight: vh) {
+                resp.exists = true
+                var cols = Star_V1_HorizonColumns()
+                cols.spaceWidth = Int32(vw)
+                cols.spaceHeight = Int32(vh)
+                cols.horizonY = ys.map { Int32($0 ?? -1) }
+                resp.columns = cols
+            }
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
     // Horizon.ReferenceUpdated: the reference of a frame was saved.  Marks the frames that interpolate from it as
     // pending (with apply_to_nearby) and says what a re-run would touch, for the "now or later?" question.
     static func referenceUpdated(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {

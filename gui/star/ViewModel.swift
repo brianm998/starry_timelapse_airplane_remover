@@ -59,6 +59,9 @@ public final class ViewModel {
     /// The gate the horizon submission prompt is offered through, and the one-time question `ContentView` shows for it.
     let horizonSubmissionQuestion = HorizonSubmissionQuestion()
 
+    /// Horizon submissions being packaged and uploaded, which outlive the sequence they came from.
+    let horizonUploads = HorizonSubmissionUploads()
+
     /// The language every window is currently drawn in.
     ///
     /// Observable so that changing it redraws the UI immediately, with no relaunch. The
@@ -650,7 +653,14 @@ public final class ViewModel {
             }
         }
         imageSequence = nil
-        FolderAccess.releaseAll()
+        // A submission still being packaged reads the sequence's files: access is given up when it has them.
+        if horizonUploads.packaging == 0 {
+            FolderAccess.releaseAll()
+        } else {
+            horizonUploads.packagingEnded = { [weak self] in
+                if self?.imageSequence == nil { FolderAccess.releaseAll() }
+            }
+        }
         cursorStack = []
         cursor = .arrow
         frameGraphViewModel.reset()

@@ -822,6 +822,9 @@ final class HorizonPaintState {
     /// opened with): what ``resetToFirstFit()`` restores.
     @ObservationIgnored private var firstFit: Snapshot? = nil
 
+    /// The line refinement began with in this session: the automatic result, or the horizon the painter opened with.
+    var firstFitHorizon: [Int?]? { firstFit?.lastHorizonY }
+
     private func makeSnapshot() -> Snapshot {
         Snapshot(phase: phase, strokes: strokes,
                  bandColumnTop: bandColumnTop, bandColumnBottom: bandColumnBottom,

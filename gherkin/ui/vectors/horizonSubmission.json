@@ -1,5 +1,5 @@
 {
-  "comment": "The opt-in preference 'Help improve horizon detection' (gui HorizonSubmissionPreference, desktop HorizonSubmissionPreference): the key both clients keep it under in ~/.star.userprefs.json, how a stored value is read, and what offering the submission prompt does for each state. Each client's test checks its own code against this.",
+  "comment": "The opt-in preference 'Help improve horizon detection' (gui HorizonSubmissionPreference, desktop HorizonSubmissionPreference): the key both clients keep it under in ~/.star.userprefs.json, how a stored value is read, and what offering the submission prompt does for each state, and the prompt itself: when a corrected horizon is offered, what the dialog sends and how sizes read. Each client's tests check their own code against this.",
   "key": "horizonSubmissionPreference",
   "privacyURL": "https://github.com/brianm998/starry_timelapse_airplane_remover/blob/develop/PRIVACY.md",
   "read": [
@@ -15,5 +15,41 @@
     { "state": "unset", "offer": "question" },
     { "state": "ask", "offer": "prompt" },
     { "state": "never", "offer": "nothing" }
+  ],
+  "trigger": {
+    "comment": "Corrected: the mean over columns of |saved - automatic| divided by the height is strictly greater than the threshold. A column with no horizon (null, -1 on the wire) counts as y = height.",
+    "threshold": 0.01,
+    "cases": [
+      { "name": "identical", "height": 100, "automatic": [50, 50, 50, 50], "saved": [50, 50, 50, 50], "corrected": false },
+      { "name": "mean of exactly 1%", "height": 100, "automatic": [50, 50, 50, 50], "saved": [51, 49, 51, 49], "corrected": false },
+      { "name": "just above 1%", "height": 100, "automatic": [50, 50, 50, 50], "saved": [51, 49, 51, 48], "corrected": true },
+      { "name": "one column far off", "height": 100, "automatic": [50, 50, 50, 50], "saved": [50, 50, 50, 90], "corrected": true },
+      { "name": "a column the saved line lacks", "height": 100, "automatic": [50, 50, 50, 50], "saved": [null, 50, 50, 50], "corrected": true },
+      { "name": "no horizon is the bottom row's edge", "height": 100, "automatic": [100, 100, 100, 100], "saved": [null, null, 100, 100], "corrected": false },
+      { "name": "no columns", "height": 100, "automatic": [], "saved": [], "corrected": false },
+      { "name": "different widths", "height": 100, "automatic": [50, 50], "saved": [90, 90, 90], "corrected": false }
+    ]
+  },
+  "promptGate": [
+    { "state": "unset", "relay": true, "corrected": true, "does": "question" },
+    { "state": "ask", "relay": true, "corrected": true, "does": "prompt" },
+    { "state": "never", "relay": true, "corrected": true, "does": "nothing" },
+    { "state": "unset", "relay": false, "corrected": true, "does": "nothing" },
+    { "state": "ask", "relay": false, "corrected": true, "does": "nothing" },
+    { "state": "unset", "relay": true, "corrected": false, "does": "nothing" },
+    { "state": "ask", "relay": true, "corrected": false, "does": "nothing" }
+  ],
+  "tags": ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds", "lit_foreground", "dark_foreground", "water", "city_lights"],
+  "extraFrameChoices": [1, 8, 24, 48],
+  "defaultExtraFrames": 1,
+  "licence": "may be used to test and improve star; not published",
+  "sizes": [
+    { "bytes": 0, "text": "1 KB" },
+    { "bytes": 1499, "text": "1 KB" },
+    { "bytes": 340000, "text": "340 KB" },
+    { "bytes": 1000000, "text": "1 MB" },
+    { "bytes": 340400000, "text": "340 MB" },
+    { "bytes": 1000000000, "text": "1.0 GB" },
+    { "bytes": 1260000000, "text": "1.3 GB" }
   ]
 }
