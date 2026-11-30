@@ -1954,9 +1954,9 @@ public struct Config: Codable, Sendable {
     /// The cli's post-run cleanup resolves the same path to decide what to spare, so this
     /// stays the one answer to where the config file lands.
     public func jsonPath(named filename: String) -> String {
-        var dirname = (filename as NSString).deletingLastPathComponent
+        var dirname = filename.pathDeletingLastComponent
         if dirname.isEmpty { dirname = self.tempOutputPath }
-        return "\(dirname)/\((filename as NSString).lastPathComponent)"
+        return "\(dirname)/\(filename.pathLastComponent)"
     }
 
     public func writeJson(named filename: String, overwrite: Bool = false) {
@@ -1970,7 +1970,7 @@ public struct Config: Codable, Sendable {
             let jsonData = try encoder.encode(self)
 
             let fullPath = self.jsonPath(named: filename)
-            let dirname = (fullPath as NSString).deletingLastPathComponent
+            let dirname = fullPath.pathDeletingLastComponent
 
             if FileManager.default.fileExists(atPath: fullPath),
                !overwrite

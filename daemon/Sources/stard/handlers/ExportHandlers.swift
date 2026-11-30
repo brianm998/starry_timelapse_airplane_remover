@@ -299,7 +299,7 @@ enum ExportHandlers {
 
             // Derive the decoded-frames directory from the image sequence filenames
             // so we can find the sound file decodeVideo kept beside them, if it did.
-            let decodedDir = (filenames.first as NSString?)?.deletingLastPathComponent ?? outputPath
+            let decodedDir = filenames.first?.pathDeletingLastComponent ?? outputPath
 
             // What the output container will take of that sound: as it is, AAC, Opus, or nothing.
             // The container is the one the arguments below name with `-f`.

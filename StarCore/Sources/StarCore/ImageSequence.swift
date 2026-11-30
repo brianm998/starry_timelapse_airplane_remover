@@ -76,7 +76,7 @@ public actor ImageSequence {
         // The C++ merge reads neighbours by filename through a loader that cannot be given a frame to wait for, so a video that
         // is still arriving is registered with it by folder.
         if !source.progress.isComplete, let first = filenames.first {
-            DecodedFrameStore.shared.register(source: source, folder: (first as NSString).deletingLastPathComponent)
+            DecodedFrameStore.shared.register(source: source, folder: first.pathDeletingLastComponent)
         }
     }
 
