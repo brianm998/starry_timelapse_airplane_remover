@@ -2607,10 +2607,15 @@ final public actor FrameHorizonProcessor {
     ///   - paintedYPerColumn: Per-column painted horizon Y in *view* coordinates.
     ///   - viewWidth:  Width of the frame view in points (view coordinate space).
     ///   - viewHeight: Height of the frame view in points.
+    ///   - interaction: What the user did in the painter before this save, kept for a
+    ///     horizon submission.  One with a band replaces the frame's record.  One without
+    ///     (a horizon the painter was opened with) is recorded only while there was nothing
+    ///     painted yet, so that it never replaces what the user did first.
     public func saveHorizonReferenceMask(
         paintedYPerColumn: [Int?],
         viewWidth:  Int,
-        viewHeight: Int
+        viewHeight: Int,
+        interaction: HorizonPaintInteraction? = nil
     ) async throws {
         // A save that never seeded the painter still keeps what the app had before it.
         await captureAutomaticHorizon()
@@ -2627,44 +2632,13 @@ final public actor FrameHorizonProcessor {
         let imgW = original.width
         let imgH = original.height
 
-        // 2. Scale painted Y from view coordinates → image pixel coordinates.
-        let scaleX = Double(imgW) / Double(viewWidth)
-        let scaleY = Double(imgH) / Double(viewHeight)
-
-        var scaledY = [Int?](repeating: nil, count: imgW)
-        for ix in 0..<imgW {
-            // Map image column back to nearest painted column.
-            let vx = Int((Double(ix) / scaleX).rounded())
-            let paintedCol = min(max(vx, 0), paintedYPerColumn.count - 1)
-            if let vy = paintedYPerColumn[paintedCol] {
-                scaledY[ix] = Int((Double(vy) * scaleY).rounded())
-            }
-        }
-
-        // 3. Linear-interpolate gaps between painted columns.
-        var lastValidIdx: Int? = nil
-        var lastValidY:   Int  = 0
-        for ix in 0..<imgW {
-            if let y = scaledY[ix] {
-                if let prev = lastValidIdx, prev < ix - 1 {
-                    let span = ix - prev
-                    for gap in (prev + 1)..<ix {
-                        let t = Double(gap - prev) / Double(span)
-                        scaledY[gap] = Int((Double(lastValidY) * (1 - t) + Double(y) * t).rounded())
-                    }
-                }
-                lastValidIdx = ix
-                lastValidY   = y
-            }
-        }
-
-        // 4. Build the binary mask image.
-        let maskMat = PixelatedImageBridge.binaryHorizonMask(
-            width:  Int32(imgW),
-            height: Int32(imgH),
-            horizonY: scaledY
-        )
-        guard let maskPixelated = PixelatedImage(mat: maskMat) else {
+        // 2-4. Scale painted Y from view coordinates to image pixels, interpolate the
+        // gaps between painted columns and build the binary mask image.
+        guard let maskPixelated = HorizonInteractionStore.binaryMask(
+                yPerColumn: paintedYPerColumn,
+                viewWidth: viewWidth, viewHeight: viewHeight,
+                width: imgW, height: imgH)
+        else {
             throw "saveHorizonReferenceMask: could not create mask image for frame \(frameIndex)"
         }
 
@@ -2696,6 +2670,12 @@ final public actor FrameHorizonProcessor {
         let saveName = config.tripodHeadWasMoving ? frameFileName : "reference.tiff"
         let savePath = referenceDir.appendingPathComponent(saveName).path
 
+        // asked before the write below paints it
+        let wasPainted = config.tripodHeadWasMoving
+          ? existingPerFrameReference(in: referenceDir) != nil
+          : HorizonAutomaticMask.staticReferenceIsPainted(config: config,
+                                                          referenceDir: referenceDir)
+
         maskPixelated.writeTIFFEncoding(toFilename: savePath)
         // A repaint must be visible on the next load.  The cache would notice via the
         // file stamp regardless; dropping it here means no frame can read the old mask
@@ -2706,6 +2686,17 @@ final public actor FrameHorizonProcessor {
         ReferenceMaskIndex.shared.invalidate(directory: referenceDir)
         imageAccessor.horizonLinesChanged(frameIndex: frameIndex)
         Log.i("frame \(frameIndex) saveHorizonReferenceMask: saved \(savePath)")
+
+        let record = HorizonInteractionStore.directory(referenceDir: referenceDir,
+                                                       frameFileName: frameFileName)
+        if let interaction, interaction.bandTopY != nil || !wasPainted {
+            HorizonInteractionStore.write(interaction, to: record,
+                                          viewWidth: viewWidth, viewHeight: viewHeight,
+                                          width: imgW, height: imgH)
+        } else if !wasPainted {
+            // left from a painting that has since been cleared
+            HorizonInteractionStore.delete(in: record)
+        }
 
         // For static sequences, also write a per-frame marker so this specific frame
         // can be identified as the painted reference (shown green; others show blue).

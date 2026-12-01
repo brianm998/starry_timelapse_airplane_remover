@@ -41,7 +41,8 @@ PRECISIONS = ("exact", "approximate")
 
 # relay/PROTOCOL.md, "Limits"
 THUMBNAIL = "thumbnail.jpg"
-FOLDERS = ("frames", "frames-reduced", "masks", "auto-masks")
+FOLDERS = ("frames", "frames-reduced", "masks", "auto-masks", "interaction")
+SCHEMAS = (1, 2)
 MAX_FILE_BYTES = 2_000_000_000
 MAX_SUBMISSION_BYTES = 20_000_000_000
 MAX_FILES = 998
@@ -208,20 +209,39 @@ def check_listing(listing):
     return files
 
 
+def interaction_files(submission):
+    """The file entries of schema 2's interaction records."""
+    if submission.get("schema") == 1:
+        return []
+    records = submission.get("interaction", False)
+    if records is None:
+        return []
+    if not isinstance(records, list) or not records:
+        raise ContentError("interaction in submission.json is neither null nor a non-empty list")
+    out = []
+    for record in records:
+        if not isinstance(record, dict) or "band" not in record or "first_mask" not in record:
+            raise ContentError("an interaction record in submission.json lacks its band or first_mask")
+        if record["band"] is not None:
+            out.append(record["band"])
+        out.append(record["first_mask"])
+    return out
+
+
 def references(submission):
-    """(file, sha256) of every frame, mask and automatic mask submission.json names."""
+    """(file, sha256) of every frame, mask, automatic mask and interaction file submission.json names."""
     frames, masks = submission.get("frames"), submission.get("masks")
-    if submission.get("schema") != 1 or not isinstance(frames, list) or not isinstance(masks, list) \
+    if submission.get("schema") not in SCHEMAS or not isinstance(frames, list) or not isinstance(masks, list) \
             or not frames or not masks:
-        raise ContentError("submission.json is not schema 1 with frames and masks")
+        raise ContentError("submission.json is not schema 1 or 2 with frames and masks")
     auto = submission.get("auto_mask")
     if auto is not None and not isinstance(auto, list):
         raise ContentError("auto_mask in submission.json is neither null nor a list")
     out = []
-    for entry in frames + masks + (auto or []):
+    for entry in frames + masks + (auto or []) + interaction_files(submission):
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str) \
                 or not isinstance(entry.get("sha256"), str):
-            raise ContentError("a frame or mask in submission.json lacks its file or sha256")
+            raise ContentError("a frame, mask or interaction file in submission.json lacks its file or sha256")
         out.append((entry["file"], entry["sha256"].lower()))
     return out
 

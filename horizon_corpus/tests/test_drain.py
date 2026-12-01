@@ -285,6 +285,25 @@ class DrainReleases(Base):
         self.assertEqual(self.run_drain(), 0, self.logged)
         self.assertEqual(self.incoming(), [SID])
 
+    def test_a_submission_with_an_interaction_record_is_drained(self):
+        def interaction(d):
+            entry = {"file": "masks/horizon.png", "sha256": d["masks"][0]["sha256"]}
+            first = {"file": "interaction/a-first.tif", "sha256": sha(b"first mask")}
+            d.update(schema=2, interaction=[{"frame": "a.tif", "method": "combined-band",
+                                             "star_version": "0.12.7", "band": entry, "first_mask": first}])
+
+        def add(listing):
+            listing["files"].append({"index": len(listing["files"]), "path": "interaction/a-first.tif",
+                                     "size": 10, "sha256": sha(b"first mask"), "parts": 1,
+                                     "assets": ["f099.p0000"]})
+
+        self.submission(edit=interaction, edit_listing=add,
+                        edit_assets=lambda a: a + [("f099.p0000", b"first mask")])
+        self.github.issue(SID)
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        with open(os.path.join(self.folder(), "interaction", "a-first.tif"), "rb") as f:
+            self.assertEqual(f.read(), b"first mask")
+
     def test_release_without_an_issue_is_left_alone(self):
         self.submission()
         self.assertEqual(self.run_drain(), 0)
@@ -351,6 +370,13 @@ class DrainReleases(Base):
             (dict(edit_listing=lambda x: x["files"][0]["assets"].append("gone")), "lacks asset"),
             (dict(edit=lambda d: d["frames"][0].update(file="frames/none")), "was not uploaded"),
             (dict(edit=lambda d: d["frames"][0].pop("sha256")), "lacks its file or sha256"),
+            (dict(edit=lambda d: d.update(schema=3)), "not schema 1 or 2"),
+            (dict(edit=lambda d: d.update(schema=2)), "neither null nor a non-empty list"),
+            (dict(edit=lambda d: d.update(schema=2, interaction=[])), "neither null nor a non-empty list"),
+            (dict(edit=lambda d: d.update(schema=2, interaction=[{"frame": "a.tif"}])),
+             "lacks its band or first_mask"),
+            (dict(edit=lambda d: d.update(schema=2, interaction=[{"band": None, "first_mask": None}])),
+             "lacks its file or sha256"),
             (dict(edit_assets=lambda a: a[1:]), "no submission.json"),
             (dict(edit=lambda d: d.update(auto_mask=d["auto_mask"][0])), "neither null nor a list"),
             (dict(edit=lambda d: d["auto_mask"][0].update(sha256="0" * 64)),

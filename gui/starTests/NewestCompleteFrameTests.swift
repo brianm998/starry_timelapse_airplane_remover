@@ -92,7 +92,7 @@ final class ProcessingThumbnailPositionTests: XCTestCase {
         var frame = CGRect.zero
         let panel = ProcessingModalPanel(
           framesComplete: 1, frameCount: 10, steps: [],
-          showAlignment: .constant(false), stop: {}, dismiss: {},
+          showAlignment: .constant(false), stop: {}, dismiss: {}, openSettings: {},
           concurrencyContent: {
               ResourceProfileContent(
                 textColor: .gray, profile: .constant(.full), isCustom: false, status: status,

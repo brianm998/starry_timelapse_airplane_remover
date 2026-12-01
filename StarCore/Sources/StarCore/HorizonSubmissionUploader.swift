@@ -889,6 +889,9 @@ public actor HorizonSubmissionUploader {
         func referenced(_ key: String) -> [String] {
             (json[key] as? [[String: Any]] ?? []).compactMap { $0["file"] as? String }
         }
+        let interaction = (json["interaction"] as? [[String: Any]] ?? []).flatMap { entry in
+            ["band", "first_mask"].compactMap { (entry[$0] as? [String: Any])?["file"] as? String }
+        }
         // every reduced copy goes, named by the submission or not
         let reducedPath = directory.appendingPathComponent("frames-reduced").path
         let reduced = ((try? FileManager.default.contentsOfDirectory(atPath: reducedPath)) ?? [])
@@ -896,10 +899,14 @@ public actor HorizonSubmissionUploader {
           .sorted()
           .map { "frames-reduced/\($0)" }
 
+        var listed = [overlay]
+        for group in [referenced("frames"), reduced, referenced("masks"),
+                      referenced("auto_mask"), interaction]
+        {
+            listed += group
+        }
         var seen = Set<String>()
-        let paths = ([overlay] + referenced("frames") + reduced + referenced("masks")
-                       + referenced("auto_mask"))
-          .filter { seen.insert($0).inserted }
+        let paths = listed.filter { seen.insert($0).inserted }
 
         var entries: [Entry] = []
         for source in paths {

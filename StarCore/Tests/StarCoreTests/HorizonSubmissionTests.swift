@@ -161,7 +161,7 @@ final class HorizonSubmissionTests: XCTestCase {
     private func schema() throws -> [String: Any] {
         let url = URL(fileURLWithPath: #filePath)
           .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-          .appendingPathComponent("Schemas/horizon-submission-1.schema.json")
+          .appendingPathComponent("Schemas/horizon-submission-2.schema.json")
         let data = try Data(contentsOf: url)
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
@@ -176,9 +176,15 @@ final class HorizonSubmissionTests: XCTestCase {
                        file: file, line: line)
         XCTAssertNotNil(UUID(uuidString: submission.id), file: file, line: line)
         let written = try files(submission)
-        for entry in try list(json, "frames") + list(json, "masks")
-              + ((json["auto_mask"] as? [[String: Any]]) ?? [])
-        {
+        var entries = try list(json, "frames")
+        entries += try list(json, "masks")
+        entries += (json["auto_mask"] as? [[String: Any]]) ?? []
+        for record in (json["interaction"] as? [[String: Any]]) ?? [] {
+            for key in ["band", "first_mask"] {
+                if let entry = record[key] as? [String: Any] { entries.append(entry) }
+            }
+        }
+        for entry in entries {
             let name = try XCTUnwrap(entry["file"] as? String)
             let data = try XCTUnwrap(written[name], name, file: file, line: line)
             XCTAssertEqual(entry["sha256"] as? String, HorizonSubmissionBuilder.sha256Hex(data),
@@ -291,6 +297,7 @@ final class HorizonSubmissionTests: XCTestCase {
         let json = try readJSON(submission)
         XCTAssertTrue(json["auto_mask"] is NSNull)
         XCTAssertTrue(json["star_version"] is NSNull)
+        XCTAssertTrue(json["interaction"] is NSNull)
     }
 
     func testTheValidatorRejectsWhatTheSchemaForbids() async throws {
@@ -309,7 +316,9 @@ final class HorizonSubmissionTests: XCTestCase {
         let breakages: [(String, (inout [String: Any]) -> Void)] = [
             ("missing key", { $0["masks"] = nil }),
             ("extra key", { $0["local_path"] = "/x" }),
-            ("wrong schema", { $0["schema"] = 2 }),
+            ("wrong schema", { $0["schema"] = 1 }),
+            ("no interaction key", { $0["interaction"] = nil }),
+            ("empty interaction", { $0["interaction"] = [[String: Any]]() }),
             ("wrong type", { $0["tags"] = "trees" }),
             ("bad enum", { $0["precision"] = "rough" }),
             ("no frames", { $0["frames"] = [[String: Any]]() }),
@@ -773,6 +782,180 @@ final class HorizonSubmissionTests: XCTestCase {
             _ = try await h.frame.loadBestExistingHorizonAsViewY(viewWidth: 64, viewHeight: 48)
             XCTAssertEqual(horizonRow(captured), row, "a newer automatic mask replaces it")
         }
+    }
+
+    // MARK: - The interaction record
+
+    private func columns(_ row: Int) -> [Int?] { [Int?](repeating: row, count: 64) }
+
+    /// A band painted from row 8 to 40, the first horizon found in it at row 20.
+    private var banded: HorizonPaintInteraction {
+        var top = columns(8)
+        top[0] = nil   // a column the brush missed
+        return HorizonPaintInteraction(firstHorizonY: columns(20), bandTopY: top,
+                                       bandBottomY: columns(40))
+    }
+
+    private func save(_ frame: FrameAirplaneRemover, row: Int,
+                      _ interaction: HorizonPaintInteraction?) async throws
+    {
+        try await frame.saveHorizonReferenceMask(
+          paintedYPerColumn: columns(row), viewWidth: 64, viewHeight: 48,
+          interaction: interaction)
+    }
+
+    private func recordDirectory(_ h: FrameHarness, frame: Int) throws -> URL {
+        let (directory, name) = try XCTUnwrap(h.horizonReferenceDirectory(frameIndex: frame))
+        return HorizonInteractionStore.directory(referenceDir: directory, frameFileName: name)
+    }
+
+    private func submit(_ h: FrameHarness) async throws -> HorizonSubmission {
+        let config = await h.configManager.config()
+        return try await HorizonSubmissionBuilder(config: config, imageSequence: h.imageSequence)
+          .write(HorizonSubmissionOptions(licence: "CC0"), to: staging())
+    }
+
+    private func assertBandedSubmission(moving: Bool) async throws {
+        let h = try await captureHarness(moving: moving)
+        try await save(h.frames[1], row: 30, banded)
+
+        let submission = try await submit(h)
+
+        try assertValid(submission)
+        let json = try readJSON(submission)
+        XCTAssertEqual(json["schema"] as? Int, 2)
+        let records = try list(json, "interaction")
+        XCTAssertEqual(records.count, 1)
+        let record = records[0]
+        XCTAssertEqual(record["frame"] as? String, "frame_001.tiff")
+        XCTAssertEqual(record["method"] as? String, "combined-band")
+        XCTAssertEqual(record["star_version"] as? String, Config.latestVersion)
+        func sent(_ value: Any?) throws -> String {
+            let file = try XCTUnwrap((value as? [String: Any])?["file"] as? String)
+            return submission.directory.appendingPathComponent(file).path
+        }
+        XCTAssertEqual(horizonRow(try sent(record["first_mask"])), 20)
+        let corrected = try XCTUnwrap(try list(json, "masks").first)
+        XCTAssertEqual(horizonRow(try sent(corrected)), 30)
+        let band = try XCTUnwrap(PixelatedImage(filename: try sent(record["band"])))
+        XCTAssertEqual([band.width, band.height, band.bitsPerComponent, band.componentsPerPixel],
+                       [64, 48, 8, 1])
+        guard case .eightBit(let pixels) = band.imageData else { return XCTFail("not 8 bit") }
+        for y in 0..<48 {
+            XCTAssertEqual(pixels[y * 64 + 32], (8...40).contains(y) ? 255 : 0, "row \(y)")
+            XCTAssertEqual(pixels[y * 64], 0, "nothing is filled in where nothing was painted")
+        }
+
+        // what the schema forbids in a record
+        let schema = try schema()
+        let breakages: [(String, (inout [String: Any]) -> Void)] = [
+            ("missing band", { $0["band"] = nil }),
+            ("missing first mask", { $0["first_mask"] = nil }),
+            ("null first mask", { $0["first_mask"] = NSNull() }),
+            ("bad method", { $0["method"] = "guess" }),
+            ("empty version", { $0["star_version"] = "" }),
+            ("extra key", { $0["path"] = "/x" }),
+            ("outside interaction", { $0["band"] = ["file": "masks/x.tif",
+                                                    "sha256": String(repeating: "0", count: 64)] }),
+            ("bad sha", { $0["first_mask"] = ["file": "interaction/x.tif", "sha256": "abc"] }),
+        ]
+        for (label, breakage) in breakages {
+            var broken = record
+            breakage(&broken)
+            var whole = json
+            whole["interaction"] = [broken]
+            XCTAssertFalse(try SchemaCheck.errors(whole, schema).isEmpty, label)
+        }
+    }
+
+    func testABandPaintedStationarySaveIsSubmitted() async throws {
+        try await assertBandedSubmission(moving: false)
+    }
+    func testABandPaintedMovingSaveIsSubmitted() async throws {
+        try await assertBandedSubmission(moving: true)
+    }
+
+    func testASeededSaveIsRecordedOnlyOnAnUnpaintedFrame() async throws {
+        for moving in [false, true] {
+            let h = try await captureHarness(moving: moving)
+            let frame = h.frames[1]
+            let directory = try recordDirectory(h, frame: 1)
+
+            try await save(frame, row: 30, HorizonPaintInteraction(firstHorizonY: columns(12)))
+            let record = try XCTUnwrap(HorizonInteractionStore.record(in: directory), "\(moving)")
+            XCTAssertEqual(record.method, .automatic)
+            XCTAssertEqual(record.starVersion, Config.latestVersion)
+            let first = directory.appendingPathComponent("first.tif").path
+            XCTAssertEqual(horizonRow(first), 12)
+            XCTAssertFalse(FileManager.default.fileExists(
+                             atPath: directory.appendingPathComponent("band.tif").path))
+
+            // re-opened: what the painter was seeded with is now the user's own horizon
+            try await save(frame, row: 34, HorizonPaintInteraction(firstHorizonY: columns(30)))
+            try await save(frame, row: 35, nil)
+            XCTAssertEqual(horizonRow(first), 12, "\(moving)")
+
+            // a repaint from a band is a new first attempt
+            try await save(frame, row: 36, banded)
+            XCTAssertEqual(HorizonInteractionStore.record(in: directory)?.method, .combinedBand)
+            XCTAssertEqual(horizonRow(first), 20)
+
+            let submitted = try await submit(h)
+            try assertValid(submitted)
+            XCTAssertEqual(try list(try readJSON(submitted), "interaction").count, 1)
+            h.cleanUp()
+        }
+    }
+
+    func testASaveWithoutAnInteractionDropsAStaleRecord() async throws {
+        let h = try await captureHarness(moving: true)
+        try await save(h.frames[1], row: 30, banded)
+        let (referenceDir, name) = try XCTUnwrap(h.horizonReferenceDirectory(frameIndex: 1))
+        // the painting is cleared, which leaves the record behind
+        try FileManager.default.removeItem(at: referenceDir.appendingPathComponent(name))
+        try await save(h.frames[1], row: 30, nil)
+        XCTAssertFalse(FileManager.default.fileExists(
+                         atPath: try recordDirectory(h, frame: 1).path))
+        let json = try readJSON(try await submit(h))
+        XCTAssertTrue(json["interaction"] is NSNull)
+    }
+
+    func testTheInteractionFolderDoesNotMarkAStationarySequencePainted() async throws {
+        let h = try await captureHarness(moving: false)
+        try h.plantReferenceMask(try maskImage(width: 64, height: 48, row: 30), perFrame: false)
+        let (referenceDir, _) = try XCTUnwrap(h.horizonReferenceDirectory())
+        HorizonInteractionStore.write(banded, to: try recordDirectory(h, frame: 0),
+                                      viewWidth: 64, viewHeight: 48, width: 64, height: 48)
+        let config = await h.configManager.config()
+        XCTAssertFalse(HorizonAutomaticMask.staticReferenceIsPainted(config: config,
+                                                                     referenceDir: referenceDir))
+        let removed = await FrameGraphBuilder.removeAutomaticStaticReference(config: config)
+        XCTAssertTrue(removed)
+    }
+
+    func testAnUnusableRecordIsLeftOut() async throws {
+        let h = try await captureHarness(moving: true)
+        for i in 0..<3 { try await save(h.frames[i], row: 30, banded) }
+        try Data("junk".utf8).write(
+          to: try recordDirectory(h, frame: 0).appendingPathComponent("record.json"))
+        try FileManager.default.removeItem(
+          at: try recordDirectory(h, frame: 1).appendingPathComponent("band.tif"))
+
+        let submission = try await submit(h)
+
+        try assertValid(submission)
+        let json = try readJSON(submission)
+        XCTAssertEqual(try list(json, "interaction").map { $0["frame"] as? String },
+                       ["frame_002.tiff"])
+        XCTAssertEqual(try files(submission).keys.filter { $0.hasPrefix("interaction/") }.sorted(),
+                       ["interaction/frame_002-band.tif", "interaction/frame_002-first.tif"])
+    }
+
+    func testAnInteractionOfTheWrongSizeIsNotKept() async throws {
+        let h = try await captureHarness(moving: true)
+        try await save(h.frame, row: 30, HorizonPaintInteraction(firstHorizonY: [10, 10]))
+        XCTAssertFalse(FileManager.default.fileExists(
+                         atPath: try recordDirectory(h, frame: 0).path))
     }
 
     func testNothingIsCapturedOnAStationarySequenceAlreadyPainted() async throws {

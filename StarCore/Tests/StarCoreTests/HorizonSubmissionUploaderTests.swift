@@ -70,7 +70,8 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
     /// A submission packaged by the real builder into `staging`: one painted frame, extras
     /// sent only reduced, and an automatic mask.
     private func package(_ uploader: HorizonSubmissionUploader,
-                         precision: HorizonSubmissionPrecision? = .exact)
+                         precision: HorizonSubmissionPrecision? = .exact,
+                         interaction: Bool = false)
       async throws -> HorizonSubmission
     {
         let width = 48, height = 32
@@ -100,6 +101,16 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
             for name in names {
                 XCTAssertTrue(mask.writeTIFFEncoding(toFilename: "\(path)/\(name)"))
             }
+        }
+        if interaction {
+            let columns = { (row: Int) in [Int?](repeating: row, count: width) }
+            HorizonInteractionStore.write(
+              HorizonPaintInteraction(firstHorizonY: columns(height / 4),
+                                      bandTopY: columns(2), bandBottomY: columns(height - 2)),
+              to: HorizonInteractionStore.directory(
+                referenceDir: URL(fileURLWithPath: "\(config.tempOutputPath)/horizonReference"),
+                frameFileName: "frame_1.tif"),
+              viewWidth: width, viewHeight: height, width: width, height: height)
         }
         return try await HorizonSubmissionBuilder(config: config, imageSequence: sequence).write(
           HorizonSubmissionOptions(licence: "CC0", extraFrames: 8, precision: precision),
@@ -226,6 +237,25 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
         let later = await self.uploader().snapshot(submission.id)
         XCTAssertEqual(later?.state, .complete)
         XCTAssertEqual(later?.issueURL, done.issueURL)
+    }
+
+    func testEveryInteractionFileIsSent() async throws {
+        let uploader = uploader()
+        let submission = try await package(uploader, interaction: true)
+        let interaction = try staged(submission).filter { $0.key.hasPrefix("interaction/") }
+        XCTAssertEqual(interaction.keys.sorted(),
+                       ["interaction/frame_1-band.tif", "interaction/frame_1-first.tif"])
+
+        _ = try await uploader.enqueue(submission)
+        let done = try await last(uploader, submission.id)
+
+        XCTAssertEqual(done.state, .complete, "\(done)")
+        let relayID = try XCTUnwrap(relay.ids.first)
+        let received = try XCTUnwrap(relay.submission(relayID))
+        for (path, data) in interaction {
+            let index = try XCTUnwrap(received.files.firstIndex { $0.path == path }, path)
+            XCTAssertEqual(relay.contents(relayID, index), data, path)
+        }
     }
 
     // MARK: - Resume and retry

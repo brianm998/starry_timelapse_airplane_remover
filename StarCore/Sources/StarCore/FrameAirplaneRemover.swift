@@ -1145,12 +1145,14 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func saveHorizonReferenceMask(
         paintedYPerColumn: [Int?],
         viewWidth: Int,
-        viewHeight: Int
+        viewHeight: Int,
+        interaction: HorizonPaintInteraction? = nil
     ) async throws {
         try await horizonProcessor.saveHorizonReferenceMask(
             paintedYPerColumn: paintedYPerColumn,
             viewWidth: viewWidth,
-            viewHeight: viewHeight
+            viewHeight: viewHeight,
+            interaction: interaction
         )
     }
     public func deleteHorizonImages() async {

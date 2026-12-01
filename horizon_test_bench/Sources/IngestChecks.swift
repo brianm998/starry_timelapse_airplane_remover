@@ -13,7 +13,7 @@ import Foundation
 import StarCore
 import StarCppBridge
 
-// MARK: - Submission (submission.json, schema 1)
+// MARK: - Submission (submission.json, schema 1 or 2)
 
 struct SubmissionFrame: Sendable {
     let name: String
@@ -35,6 +35,26 @@ struct SubmissionMask: Sendable {
     }
 }
 
+/// A file of an interaction record.
+struct SubmissionFile: Sendable {
+    let file: String
+    let sha256: String
+}
+
+/// What the user did in the horizon painter on one masked frame (schema 2): the painted band and the
+/// first mask star computed, before any correction.
+struct SubmissionInteraction: Sendable {
+    /// A masked frame's name.
+    let frame: String
+    let method: String
+    let starVersion: String
+    /// Present exactly when `method` is `combined-band`.
+    let band: SubmissionFile?
+    let firstMask: SubmissionFile
+
+    var files: [SubmissionFile] { (band.map { [$0] } ?? []) + [firstMask] }
+}
+
 struct Submission: Sendable {
     let id: String
     let directory: String
@@ -51,7 +71,13 @@ struct Submission: Sendable {
     let bitDepth: Int?
     let frames: [SubmissionFrame]
     let masks: [SubmissionMask]
+    /// Empty for schema 1, and when the submission carries none.
+    let interaction: [SubmissionInteraction]
 
+    static let schemas: Set<Int> = [1, 2]
+    static let interactionFolder = "interaction"
+    static let bandMethod = "combined-band"
+    static let interactionMethods: Set<String> = [bandMethod, "automatic"]
     static let precisions: Set<String> = ["exact", "approximate"]
     static let reducedFolder = "frames-reduced"
     /// Folders ingest itself writes: a submission may not keep its frames or masks there,
@@ -121,7 +147,9 @@ struct Submission: Sendable {
         guard let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw CorpusError("submission.json is not a JSON object")
         }
-        guard top["schema"] as? Int == 1 else { throw CorpusError("submission.json schema is not 1") }
+        guard let schema = top["schema"] as? Int, schemas.contains(schema) else {
+            throw CorpusError("submission.json schema is not 1 or 2")
+        }
         let sequence = top["sequence"] as? [String: Any] ?? [:]
         guard let kind = sequence["kind"] as? String, CorpusLoader.kinds.contains(kind) else {
             throw CorpusError("sequence.kind is not stationary or moving")
@@ -168,6 +196,9 @@ struct Submission: Sendable {
                 file: rel, sha256: m["sha256"] as? String, appliesTo: appliesTo, paintedOn: painted))
         }
 
+        let interaction = schema == 1 ? [] : try loadInteraction(
+            top["interaction"], directory: directory, frames: frames)
+
         let problems = (top["import_problems"] as? [Any] ?? []).map { "\($0)" }
         return Submission(
             id: id, directory: directory, json: data, kind: kind, sceneGroup: group,
@@ -178,7 +209,59 @@ struct Submission: Sendable {
             sequenceFrameCount: sequence["frame_count"] as? Int,
             format: sequence["format"] as? String,
             bitDepth: sequence["bit_depth"] as? Int,
-            frames: frames, masks: masks)
+            frames: frames, masks: masks, interaction: interaction)
+    }
+
+    /// Schema 2's `interaction`: null, or a non-empty list of records of masked frames.
+    private static func loadInteraction(
+        _ value: Any?, directory: String, frames: [SubmissionFrame]
+    ) throws -> [SubmissionInteraction] {
+        if value is NSNull { return [] }
+        guard let entries = value as? [[String: Any]], !entries.isEmpty else {
+            throw CorpusError("interaction is neither null nor a non-empty list")
+        }
+        var seenFrames = Set<String>()
+        var seenFiles = Set<String>()
+        return try entries.map { entry in
+            guard let frame = entry["frame"] as? String,
+                  frames.contains(where: { $0.name == frame && $0.role == "masked" }) else {
+                throw CorpusError("an interaction record names no masked frame")
+            }
+            let what = "the interaction record of \(frame)"
+            guard seenFrames.insert(frame).inserted else {
+                throw CorpusError("two interaction records are of \(frame)")
+            }
+            guard let method = entry["method"] as? String, interactionMethods.contains(method) else {
+                throw CorpusError("\(what) has no known method")
+            }
+            guard let version = entry["star_version"] as? String, !version.isEmpty,
+                  version.count <= 100 else {
+                throw CorpusError("\(what) has no star_version")
+            }
+            func file(_ value: Any?, _ key: String) throws -> SubmissionFile {
+                guard let object = value as? [String: Any], let rel = object["file"] as? String,
+                      let sha = object["sha256"] as? String else {
+                    throw CorpusError("\(what): \(key) lacks its file or sha256")
+                }
+                try checkRelative(rel, in: directory)
+                guard rel.hasPrefix(interactionFolder + "/") else {
+                    throw CorpusError("unsafe file path '\(rel)': \(key) is not in \(interactionFolder)/")
+                }
+                guard seenFiles.insert(rel.lowercased()).inserted else {
+                    throw CorpusError("\(what): \(rel) is used twice")
+                }
+                return SubmissionFile(file: rel, sha256: sha)
+            }
+            guard let rawBand = entry["band"] else { throw CorpusError("\(what) has no band key") }
+            let band = rawBand is NSNull ? nil : try file(rawBand, "band")
+            guard (band != nil) == (method == bandMethod) else {
+                throw CorpusError("\(what): method \(method) "
+                    + (band == nil ? "needs a band" : "has no band"))
+            }
+            return SubmissionInteraction(
+                frame: frame, method: method, starVersion: version, band: band,
+                firstMask: try file(entry["first_mask"], "first_mask"))
+        }
     }
 
     static func stem(_ file: String) -> String {
@@ -504,6 +587,25 @@ enum IngestChecks {
                 let places = info.notches.prefix(8).map { "\($0.lowerBound)-\($0.upperBound - 1)" }
                 report.add(.notch, "\(mask.file): \(info.notches.count) rectangular notch(es), columns "
                     + places.joined(separator: ", ") + (info.notches.count > 8 ? ", ..." : ""))
+            }
+        }
+
+        // the first mask and the band may be all one value: they are what happened, not truth
+        for record in submission.interaction {
+            let target = submission.frames.first { $0.name == record.frame }
+            let size = submission.masks.enumerated()
+                .first { i, mask in masks[i] != nil && target.map(mask.applies(to:)) == true }
+                .flatMap { masks[$0.offset] }
+            for file in record.files {
+                guard checkFile(file.file, file.sha256) else { continue }
+                guard let image = IngestImage.load(submission.path(file.file)) else {
+                    report.add(.unreadable, "\(file.file) cannot be decoded")
+                    continue
+                }
+                if let size, size.width != image.width || size.height != image.height {
+                    report.add(.maskSize, "\(file.file) is \(image.width)x\(image.height), "
+                        + "the mask of \(record.frame) is \(size.width)x\(size.height)")
+                }
             }
         }
 

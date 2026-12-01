@@ -124,6 +124,18 @@ enum Ingest {
         let masks = try submission.masks.filter { report.present.contains($0.file) }.map {
             CorpusManifestMask(file: $0.file, sha256: try sha($0.file), appliesTo: $0.appliesTo)
         }
+        // a record with a file missing under --force is left out whole
+        let interaction = try submission.interaction.filter {
+            $0.files.allSatisfy { report.present.contains($0.file) }
+        }.map { record in
+            CorpusManifestInteraction(
+                frame: record.frame, method: record.method, starVersion: record.starVersion,
+                band: try record.band.map {
+                    CorpusManifestFile(file: $0.file, sha256: try sha($0.file))
+                },
+                firstMask: CorpusManifestFile(
+                    file: record.firstMask.file, sha256: try sha(record.firstMask.file)))
+        }
         let reducedEntries = try reduced.map { CorpusManifestFile(file: $0, sha256: try sha($0)) }
         let groups = Dictionary(
             manifest.samples.map { ($0.sceneGroup, $0.split) }, uniquingKeysWith: { first, _ in first })
@@ -136,7 +148,8 @@ enum Ingest {
                 ?? submission.frames.first.map { ($0.file as NSString).pathExtension.lowercased() },
             bitDepth: submission.frames.lazy.compactMap { report.frameBits[$0.file] }.first
                 ?? submission.bitDepth,
-            frames: frames, reducedFrames: reducedEntries.isEmpty ? nil : reducedEntries, masks: masks)
+            frames: frames, reducedFrames: reducedEntries.isEmpty ? nil : reducedEntries, masks: masks,
+            interaction: interaction.isEmpty ? nil : interaction)
         manifest.samples.append(sample)
 
         let jsonURL = URL(fileURLWithPath: submission.path("submission.json"))
