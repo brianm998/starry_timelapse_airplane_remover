@@ -24,6 +24,9 @@ struct SequenceProgressModalView: View {
             SequenceProgressPanel(
               progress: progress,
               finishProcessing: { viewModel.finishProcessingOpenedSequence() },
+              renderWhenFinished: Binding(
+                get: { viewModel.renderVideoAfterProcessing ?? false },
+                set: { viewModel.setRenderVideoWhenProcessingFinishes($0) }),
               renderVideo: { viewModel.renderVideoForOpenedSequence() },
               openSettings: { viewModel.openSettingsForOpenedSequence() },
               dismiss: { viewModel.sequenceProgressModalShowing = false }
@@ -50,6 +53,8 @@ enum SequenceProgressAction: Equatable {
 struct SequenceProgressPanel: View {
     let progress: SequenceProgress
     let finishProcessing: () -> Void
+    /// "Render video when processing finishes", shown while there is processing left to do.
+    @Binding var renderWhenFinished: Bool
     let renderVideo: () -> Void
     let openSettings: () -> Void
     let dismiss: () -> Void
@@ -65,6 +70,12 @@ struct SequenceProgressPanel: View {
           : progress.isUntouched ? .startProcessing
           : .finishProcessing
         return [.close, .settings, action]
+    }
+
+    /// Whether the "Render video when processing finishes" checkbox is up: only beside Start or Finish Processing.
+    static func showsRenderWhenFinished(for progress: SequenceProgress) -> Bool {
+        let actions = footerActions(for: progress)
+        return actions.contains(.startProcessing) || actions.contains(.finishProcessing)
     }
 
     /// The same width as `ProcessingModalPanel`, and for the same reason: it holds the
@@ -95,6 +106,9 @@ struct SequenceProgressPanel: View {
                     ScrollView { content }
                 }
                 Divider()
+                if Self.showsRenderWhenFinished(for: progress) {
+                    renderWhenFinishedToggle
+                }
                 footer
             }
               // Width fixed, height whatever the content comes to.  No `maxHeight`: that
@@ -183,6 +197,18 @@ struct SequenceProgressPanel: View {
         } else {
             localized("ui.this_sequence_is_partly_processed")
         }
+    }
+
+    private var renderWhenFinishedToggle: some View {
+        Toggle(isOn: $renderWhenFinished) {
+            Text(localized("ui.render_video_when_processing_finishes"))
+              .foregroundColor(.white)
+              .fixedSize(horizontal: false, vertical: true)
+        }
+          .toggleStyle(.checkbox)
+          .help(localized("ui.render_video_when_processing_finishes_help"))
+          .frame(maxWidth: .infinity, alignment: .trailing)
+          .padding([.horizontal, .top], 20)
     }
 
     /// Built from `footerActions(for:)`, so what the tests read is what is drawn.

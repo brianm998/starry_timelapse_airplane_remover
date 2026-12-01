@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Elke keer vragen",
   "ui.horizon_submission.never": "Nooit",
   "ui.horizon_submission.change_later": "Je kunt dit wijzigen in Voorkeuren.",
-  "ui.horizon_submission.privacy": "Privacybeleid"
+  "ui.horizon_submission.privacy": "Privacybeleid",
+  "ui.render_video_when_processing_finishes": "Video renderen als de verwerking klaar is",
+  "ui.render_video_when_processing_finishes_help": "Als de verwerking klaar is, wordt de video zonder opnieuw te vragen gerenderd met de opgeslagen video-instellingen van deze reeks."
 }

@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "हर बार पूछें",
   "ui.horizon_submission.never": "कभी नहीं",
   "ui.horizon_submission.change_later": "आप इसे प्राथमिकताएँ में बदल सकते हैं।",
-  "ui.horizon_submission.privacy": "गोपनीयता नीति"
+  "ui.horizon_submission.privacy": "गोपनीयता नीति",
+  "ui.render_video_when_processing_finishes": "प्रसंस्करण पूरा होने पर वीडियो रेंडर करें",
+  "ui.render_video_when_processing_finishes_help": "प्रसंस्करण पूरा होने पर, दोबारा पूछे बिना इस क्रम की सहेजी गई वीडियो सेटिंग्स से वीडियो रेंडर किया जाता है।"
 }

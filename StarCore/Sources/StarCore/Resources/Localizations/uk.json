@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Запитувати щоразу",
   "ui.horizon_submission.never": "Ніколи",
   "ui.horizon_submission.change_later": "Це можна змінити в параметрах.",
-  "ui.horizon_submission.privacy": "Політика конфіденційності"
+  "ui.horizon_submission.privacy": "Політика конфіденційності",
+  "ui.render_video_when_processing_finishes": "Відтворити відео після завершення обробки",
+  "ui.render_video_when_processing_finishes_help": "Після завершення обробки відео буде відтворено зі збереженими налаштуваннями відео цієї послідовності без повторного запитання."
 }
