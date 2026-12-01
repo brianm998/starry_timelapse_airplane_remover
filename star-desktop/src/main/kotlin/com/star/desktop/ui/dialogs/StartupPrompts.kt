@@ -32,7 +32,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.star.desktop.domain.KeypointDivisor
@@ -80,7 +82,7 @@ fun StartupPrompts(app: AppViewModel, step: StartupStep) {
     // Held here, outside the card, so the Speed vs. Sharpness modal is a scrim over the whole window rather than a child laid out inside the card.
     var showSpeedModal by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        StartupCard {
+        androidx.compose.runtime.key(step) { StartupCard {
             when (step) {
                 StartupStep.HORIZON -> HorizonPrompt(app)
                 StartupStep.MOVING -> MovingPrompt(app)
@@ -88,7 +90,7 @@ fun StartupPrompts(app: AppViewModel, step: StartupStep) {
                 StartupStep.SELECT_MOVING_HORIZONS -> SelectMovingHorizonsPrompt(app)
                 StartupStep.REMOVAL -> RemovalPrompt(app) { showSpeedModal = true }
             }
-        }
+        } }
         if (showSpeedModal && step == StartupStep.REMOVAL) KeypointDivisorModal(app) { showSpeedModal = false }
     }
 }
@@ -99,7 +101,7 @@ private fun StartupCard(content: @Composable () -> Unit) {
     // Modal: no scrim-dismiss — the user answers (or hits "Advanced"/"Close" on the removal step).
     Box(
         Modifier.fillMaxSize().background(StarColors.scrim).onPreviewKeyEvent {
-            if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) keyboardNavigated.value = true
+            if (it.type == KeyEventType.KeyDown) keyboardNavigated.value = true
             false
         },
         contentAlignment = Alignment.Center,
