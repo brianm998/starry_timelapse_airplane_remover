@@ -113,4 +113,22 @@ class ProcessingStatusTest {
         assertEquals(null, FrameStateCounts.newestComplete(mapOf(0 to FPS_STAR_KEYPOINTS, 1 to FPS_UNPROCESSED)))
         assertEquals(5, FrameStateCounts.newestComplete(mapOf(5 to FPS_COMPLETE, 2 to FPS_COMPLETE, 9 to FPS_STAR_KEYPOINTS)))
     }
+
+    /** The flipbook's segment; the gui's `LongestCompleteRunTests` has the same cases. */
+    @Test fun theLongestRunOfCompleteFrames() {
+        fun run(vararg frames: Int, cap: Int = FLIPBOOK_CAPACITY) =
+            FrameStateCounts.longestCompleteRun(frames.toList().associateWith { FPS_COMPLETE }, cap)
+        assertEquals(emptyList(), run())
+        assertEquals(listOf(4), run(4))
+        assertEquals(listOf(5, 6, 7), run(7, 5, 6), "unordered")
+        assertEquals(listOf(4, 5, 6), run(0, 1, 4, 5, 6, 9), "the longest, not the newest, not from 0")
+        assertEquals(listOf(2, 3), run(8, 9, 2, 3), "the earliest on a tie")
+        assertEquals(listOf(1, 2), run(1, 2, 4, 5))
+        assertEquals(listOf(1, 2, 3, 4, 5), run(1, 2, 4, 5, 3), "two runs merging")
+        assertEquals((80 until 200).toList(), run(*IntArray(200) { it }), "the last 120")
+        assertEquals(listOf(2, 3), run(0, 1, 2, 3, cap = 2))
+        assertEquals(120, FLIPBOOK_CAPACITY)
+        // A frame that is not complete breaks a run.
+        assertEquals(listOf(0), FrameStateCounts.longestCompleteRun(mapOf(0 to FPS_COMPLETE, 1 to FPS_HORIZON_DETECTED)))
+    }
 }

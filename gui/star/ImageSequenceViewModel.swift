@@ -192,6 +192,27 @@ public final class ImageSequenceViewModel {
         Self.newest(of: (frameStateMap[.complete] ?? []).map(\.frameIndex))
     }
 
+    /// The longest run of consecutive frame indexes among `indexes`, wherever it starts (the
+    /// earliest on a tie), cut to its last `cap`, ascending.  The desktop's
+    /// `FrameStateCounts.longestCompleteRun` is the same.
+    nonisolated static func longestRun(of indexes: some Sequence<Int>,
+                                       cap: Int = ProcessingFlipbook.capacity) -> [Int]
+    {
+        let sorted = indexes.sorted()
+        var best = 0..<0
+        var start = 0
+        for i in sorted.indices {
+            if i > 0 && sorted[i] != sorted[i - 1] + 1 { start = i }
+            if i + 1 - start > best.count { best = start..<(i + 1) }
+        }
+        return Array(sorted[best].suffix(cap))
+    }
+
+    /// What the processing dialog's flipbook loops: see `longestRun(of:cap:)`.
+    var longestCompleteRun: [Int] {
+        Self.longestRun(of: (frameStateMap[.complete] ?? []).map(\.frameIndex))
+    }
+
     // the number of frames that are the given processing state
     func count(for state: FrameProcessingState) -> Int {
         self.frameStateMap[state]?.count ?? 0
@@ -2066,6 +2087,11 @@ public final class ImageSequenceViewModel {
     /// reason, including one this view model does not hear about directly — takes the modal
     /// with it and nothing has to remember to close it.
     var processingModalShowing: Bool = false
+
+    /// Whether the processing modal's thumbnail loops the finished frames (a click shows the
+    /// newest one instead).  Kept here because the modal is rebuilt every time it comes back;
+    /// not saved.
+    var processingThumbnailShowsFlipbook = true
 
     /// Whether `SequenceProgressModalView` is up over the rest of the window.
     ///

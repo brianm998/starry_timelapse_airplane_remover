@@ -10,6 +10,9 @@
 # For scripts/ci/coverage.sh: STAR_GUI_COVERAGE=1 builds instrumented (the profile is
 # <derived data>/gui-tests.profraw), and STAR_GUI_DD=<absolute path> moves the derived data, so the
 # instrumented build does not replace the usual one.
+# For scripts/ci/test_impact_map.py, which launches the app once per class: STAR_GUI_BUILD_ONLY=1
+# stops after the build, STAR_GUI_SKIP_BUILD=1 runs an earlier build's tests, and STAR_GUI_PROFILE
+# replaces the profile's path.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -34,9 +37,12 @@ if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
 fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
-.mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
-  -derivedDataPath "$dd" -destination 'platform=macOS' -only-testing:starTests \
-  ${coverage[@]+"${coverage[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
+if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
+  .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
+    -derivedDataPath "$dd" -destination 'platform=macOS' -only-testing:starTests \
+    ${coverage[@]+"${coverage[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
+fi
+[ "${STAR_GUI_BUILD_ONLY:-0}" != 1 ] || exit 0
 
 app="$dd/Build/Products/Debug/Star.app"
 bundle="$app/Contents/PlugIns/starTests.xctest"
@@ -49,7 +55,7 @@ libs="$dev/Library/Frameworks:$dev/Library/PrivateFrameworks:$dev/usr/lib:$dd/Bu
 
 log="$dd/gui-tests.log"
 # Coverage instrumentation would otherwise write default.profraw into the checkout.
-export LLVM_PROFILE_FILE="$dd/gui-tests.profraw"
+export LLVM_PROFILE_FILE="${STAR_GUI_PROFILE:-$dd/gui-tests.profraw}"
 set +e
 XCTestConfigurationFilePath="" DYLD_INSERT_LIBRARIES="$inject" DYLD_FRAMEWORK_PATH="$libs" \
   DYLD_LIBRARY_PATH="$libs" XCInjectBundleInto="$app/Contents/MacOS/Star" XCTestBundlePath="$bundle" \

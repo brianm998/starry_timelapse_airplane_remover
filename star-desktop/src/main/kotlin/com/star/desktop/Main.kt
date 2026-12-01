@@ -1,6 +1,10 @@
 package com.star.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.star.desktop.ui.dialogs.LocalWindowShowing
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -104,11 +108,25 @@ private fun runApp(args: Array<String>) = application {
             }
         }
     }
+    val mainState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
+    // Cmd-H on a Mac hides every window without telling Compose; the processing screen's flipbook stops for it too.
+    var appHidden by remember { mutableStateOf(false) }
+    LaunchedEffect(vm) {
+        runCatching {
+            val desktop = java.awt.Desktop.getDesktop()
+            if (java.awt.Desktop.isDesktopSupported() && desktop.isSupported(java.awt.Desktop.Action.APP_EVENT_HIDDEN)) {
+                desktop.addAppEventListener(object : java.awt.desktop.AppHiddenListener {
+                    override fun appHidden(e: java.awt.desktop.AppHiddenEvent) { appHidden = true }
+                    override fun appUnhidden(e: java.awt.desktop.AppHiddenEvent) { appHidden = false }
+                })
+            }
+        }
+    }
     Window(
         visible = mainVisible,
         onCloseRequest = vm::requestCloseWindow,
         title = mainTitle,
-        state = rememberWindowState(size = DpSize(1280.dp, 800.dp)),
+        state = mainState,
         onKeyEvent = { handleGlobalKey(it, vm) },
     ) {
         StarMenuBar(vm)
@@ -120,7 +138,9 @@ private fun runApp(args: Array<String>) = application {
             window.addWindowFocusListener(l)
             onDispose { window.removeWindowFocusListener(l) }
         }
-        StarApp(vm)
+        CompositionLocalProvider(LocalWindowShowing provides (mainVisible && !mainState.isMinimized && !appHidden)) {
+            StarApp(vm)
+        }
     }
 
     // The tray icon: live run status, readable from any app (the gui's menu-bar wand).
