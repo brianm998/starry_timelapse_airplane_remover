@@ -164,6 +164,28 @@ final class IngestTests: XCTestCase {
         XCTAssertFalse(exists(root + "/incoming/review.html"))
     }
 
+    func testReviewOnlyReviewsOneSubmissionAndLeavesTheSheet() throws {
+        let one = try submission("one")
+        let other = try submission("two", group: "h")
+        let sheet = root + "/incoming/review.html"
+        try Data("old sheet".utf8).write(to: URL(fileURLWithPath: sheet))
+        var logged: [String] = []
+
+        let rows = try IngestReview.run(root: root, only: "one", log: { logged.append($0) })
+
+        XCTAssertEqual(rows.map(\.id), ["one"])
+        XCTAssertTrue(exists(one + "/review/f0.png"))
+        XCTAssertFalse(exists(other + "/review"))
+        XCTAssertEqual(try String(contentsOfFile: sheet, encoding: .utf8), "old sheet")
+        XCTAssertEqual(logged.first, "one: ok")
+        XCTAssertEqual(logged.dropFirst().map { $0 }, ["f0", "f1"].map {
+            "overlay: \(root)/incoming/one/review/\($0).png"
+        })
+        for id in ["nope", "../one", ".hidden", ""] {
+            XCTAssertThrowsError(try IngestReview.run(root: root, only: id, log: { _ in }), id)
+        }
+    }
+
     func testReviewNeedsTheRoot() {
         XCTAssertThrowsError(try IngestReview.run(root: root + "/nope", log: { _ in }))
     }
