@@ -53,7 +53,13 @@ import com.star.desktop.domain.FrameStateCounts
 import com.star.desktop.domain.newestComplete
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.onEach
+import com.star.desktop.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
@@ -155,22 +161,15 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
                 .clip(StarShapes.card)
                 .background(StarColors.prefsCard),
         ) {
-            // The header: the robot with its turning gear, what the run is doing (the status line while there is one, else how many frames are done), and the
-            // control for how much of the machine it may use, which takes effect on the run as it goes.
-            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProcessingRobot()
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(localized("ui.processing_frames"), color = StarColors.white, fontSize = 18.sp)
-                    Text(
-                        report?.status?.takeIf { it.isNotEmpty() } ?: localized("progress.frames_complete", counts.complete, svm.frameCount),
-                        color = StarColors.textSecondary, fontSize = 12.sp,
-                    )
-                    if (overall != null) Text(overall, color = StarColors.white, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.testTag("processing.overall"))
-                    if (headline != null) Text(headline, color = StarColors.white.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.testTag("processing.headline"))
-                }
-                FrameStateCounts.newestComplete(frameStates)?.let { ProcessingFrameThumbnail(svm, it) }
-                ResourceProfileControl(app, com.star.desktop.domain.ResourceStatus.text(report))
-            }
+            ProcessingHeader(
+                frameStatus = report?.status?.takeIf { it.isNotEmpty() } ?: localized("progress.frames_complete", counts.complete, svm.frameCount),
+                overall = overall,
+                headline = headline,
+                thumbnail = { ProcessingFrameThumbnail(svm, FrameStateCounts.newestComplete(frameStates)) },
+                resources = {
+                    ResourceProfileControl(app, com.star.desktop.domain.ResourceStatus.text(report), statusWidth = rememberResourceStatusWidth())
+                },
+            )
             HorizontalDivider(color = StarColors.cellDefault)
 
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -359,9 +358,33 @@ private fun StepBar(step: StepRow, modifier: Modifier = Modifier) {
  * (the gui stacks them there for the same reason).
  */
 @Composable
-internal fun ResourceProfileControl(app: AppViewModel, status: String? = null, stacked: Boolean = false) {
+internal fun ResourceProfileControl(app: AppViewModel, status: String? = null, stacked: Boolean = false, statusWidth: Dp? = null) {
     val session by app.sessions.session.collectAsState()
     val current = com.star.desktop.domain.ResourceProfiles.profileOf(session?.config)
+    ResourceProfileContent(current, status, stacked, statusWidth) { profile ->
+        app.setResourceProfile(profile)
+        // Custom is chosen and its limits come up to be edited, as in the gui.
+        if (profile == com.star.desktop.domain.ResourceProfiles.CUSTOM) app.openCustomLimits()
+    }
+}
+
+/**
+ * The width of the "Limited by" line where it is fixed (the processing modal, where the thumbnail beside the control must not move): that of
+ * the longest thing it says in this language. A disk's volume name is not known in advance and wraps within it. The gui's
+ * `ResourceStatusLayout` is the same.
+ */
+@Composable
+internal fun rememberResourceStatusWidth(): Dp =
+    // The label above is part of the control's width anyway, so the line may use that much.
+    widestWord(resourceStatusCandidates() + localized("ui.use_of_this_mac"), 11.sp, wholeText = true)
+
+/** Everything the status line can say, the disk's without its volume's name. The resources' names are StarCore's. */
+internal fun resourceStatusCandidates(): List<String> =
+    listOf(localized("ui.use_status_none")) + listOf("disk ", "GPU", "CPU", "memory").map { localized("ui.use_status_limited", it) }
+
+/** What [ResourceProfileControl] draws, over values; a [statusWidth] gives the status line that width whatever it says. */
+@Composable
+internal fun ResourceProfileContent(current: String, status: String?, stacked: Boolean, statusWidth: Dp?, onChoose: (String) -> Unit) {
     @Composable fun Choice(profile: String, key: String) {
         val selected = current == profile
         Text(
@@ -370,11 +393,7 @@ internal fun ResourceProfileControl(app: AppViewModel, status: String? = null, s
             modifier = Modifier
                 .clip(RoundedCornerShape(5.dp))
                 .background(if (selected) StarColors.accent else StarColors.cellDefault)
-                .clickable {
-                    app.setResourceProfile(profile)
-                    // Custom is chosen and its limits come up to be edited, as in the gui.
-                    if (profile == com.star.desktop.domain.ResourceProfiles.CUSTOM) app.openCustomLimits()
-                }
+                .clickable { onChoose(profile) }
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
@@ -390,7 +409,15 @@ internal fun ResourceProfileControl(app: AppViewModel, status: String? = null, s
             }
         }
         // "Limited by: GPU" while a run is going (the gui samples the governor every five seconds; the daemon reports it with the steps).
-        if (status != null) Text(status, color = StarColors.textDisabled, fontSize = 10.sp)
+        if (statusWidth != null) {
+            // Two lines are kept even with nothing to say, so the heading's height holds too.
+            Text(
+                status ?: "", color = StarColors.textDisabled, fontSize = 10.sp, minLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(statusWidth).testTag("processing.resourceStatus"),
+            )
+        } else if (status != null) {
+            Text(status, color = StarColors.textDisabled, fontSize = 10.sp)
+        }
     }
 }
 
@@ -489,25 +516,99 @@ internal fun rememberGearAngle(): () -> Float {
 /** The least time, in milliseconds, a picture stays in the heading's thumbnail before a newer frame replaces it. */
 const val PROCESSING_THUMBNAIL_MIN_SWAP_MS = 2000L
 
-/** The newest finished frame's processed image, 96 x 64, aspect fit with 4 dp corners; swapped for a newer frame at most every two seconds. */
+/**
+ * The modal's header: the robot with its turning gear, what the run is doing (the status line while there is one, else how many frames are
+ * done), the newest finished frame's [thumbnail], and the control for how much of the machine the run may use ([resources]), which takes
+ * effect on the run as it goes.
+ */
 @Composable
-private fun ProcessingFrameThumbnail(svm: SequenceViewModel, index: Int) {
-    var shownIndex by remember { mutableStateOf<Int?>(null) }
-    var lastSwap by remember { mutableStateOf(0L) }
-    LaunchedEffect(index) {
-        if (shownIndex != null) {
-            val wait = PROCESSING_THUMBNAIL_MIN_SWAP_MS - (System.currentTimeMillis() - lastSwap)
-            if (wait > 0) delay(wait)
+internal fun ProcessingHeader(frameStatus: String, overall: String?, headline: String?, thumbnail: @Composable () -> Unit, resources: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProcessingRobot()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(localized("ui.processing_frames"), color = StarColors.white, fontSize = 18.sp)
+            Text(frameStatus, color = StarColors.textSecondary, fontSize = 12.sp)
+            if (overall != null) Text(overall, color = StarColors.white, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, modifier = Modifier.testTag("processing.overall"))
+            if (headline != null) Text(headline, color = StarColors.white.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.testTag("processing.headline"))
         }
-        shownIndex = index
-        lastSwap = System.currentTimeMillis()
+        thumbnail()
+        resources()
     }
-    val shown = shownIndex
-    // Keeps the last picture while the next one loads.
-    val bitmap by produceState<ImageBitmap?>(null, shown) {
-        if (shown != null) value = svm.loadThumb(shown, com.star.proto.FrameViewMode.VIEW_PROCESSED) ?: value
+}
+
+/**
+ * Which picture the heading's thumbnail shows (macOS `ProcessingThumbnailSwap`). A new frame's picture is loaded first and only then replaces
+ * the one on screen, so the box never goes empty between two frames. A new picture replaces the shown one at most every [minSwapMillis].
+ */
+internal class ThumbnailSwap<T : Any>(
+    private val minSwapMillis: Long = PROCESSING_THUMBNAIL_MIN_SWAP_MS,
+    private val retryMillis: Long = 2000L,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val load: suspend (Int) -> T?,
+) {
+    /** The picture on screen; null only until the first one has loaded. */
+    var shown by mutableStateOf<T?>(null)
+        private set
+    private var lastSwap = 0L
+
+    /**
+     * Shows the newest frame [wanted] names, one load at a time; a null keeps what is on screen. A load is not cut short by a newer frame
+     * (frames finishing faster than they load would otherwise never be shown): the newest one waiting is loaded next. A picture that will
+     * not load (its file may not be written yet) is tried a few times, while nothing newer is wanted.
+     */
+    suspend fun follow(wanted: Flow<Int?>) {
+        var latest: Int? = null
+        wanted.onEach { latest = it }.conflate().collect { index ->
+            if (index == null) return@collect
+            if (shown != null) {
+                val wait = minSwapMillis - (now() - lastSwap)
+                if (wait > 0) delay(wait)
+            }
+            // A newer frame arrived during the wait: it is next in line.
+            val newest = latest
+            if (newest != null && newest != index) return@collect
+            for (attempt in 1..ATTEMPTS) {
+                val picture = load(index)
+                if (picture != null) {
+                    shown = picture
+                    lastSwap = now()
+                    break
+                }
+                if (attempt == ATTEMPTS || latest != index) break
+                delay(retryMillis)
+            }
+        }
     }
+
+    companion object {
+        const val ATTEMPTS = 5
+    }
+}
+
+/** The heading's 96 x 64 box, aspect fit with 4 dp corners; always there, empty until there is a [bitmap], so nothing beside it moves. */
+@Composable
+internal fun ProcessingThumbnailBox(bitmap: ImageBitmap?) {
     Box(Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(4.dp)).testTag("processing.thumbnail")) {
         bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
     }
+}
+
+/** The newest finished frame's processed image (null while none is complete), swapped for a newer frame at most every two seconds. */
+@Composable
+private fun ProcessingFrameThumbnail(svm: SequenceViewModel, index: Int?) {
+    val wanted by rememberUpdatedState(index)
+    val swap = remember(svm) {
+        ThumbnailSwap { frame ->
+            try {
+                svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ProcessingModal") { "thumbnail of frame $frame: ${e.message}" }
+                null
+            }
+        }
+    }
+    LaunchedEffect(swap) { swap.follow(snapshotFlow { wanted }) }
+    ProcessingThumbnailBox(swap.shown)
 }

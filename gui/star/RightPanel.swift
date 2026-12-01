@@ -657,6 +657,9 @@ struct StaticNeighborFrameOverrideView: View {
 struct ResourceProfileView: View {
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
     let textColor: Color
+    /// Gives the "Limited by" line a width that does not depend on what it says (the processing
+    /// modal, where the thumbnail beside this control must not move).
+    var fixedStatusWidth = false
 
     @State private var showCustom = false
     @State private var status: String? = nil
@@ -669,47 +672,23 @@ struct ResourceProfileView: View {
     }
 
     var body: some View {
-        // Trailing-aligned so the controls stay pinned to the right edge while the "Limited by"
-        // line below them grows and shrinks to the left, rather than the whole view's left
-        // edge (and so its right-hand controls) shifting with that text's width.
-        VStack(alignment: .trailing, spacing: 4) {
-            // Centre-aligned, so the label sits level with the middle (Balanced) radio.
-            HStack(alignment: .center, spacing: 8) {
-                Text(localized("ui.use_of_this_mac"))
-                  .foregroundColor(textColor)
-                // Stacked, not a segmented row: the right panel is narrow, and four buttons
-                // side by side made the control wider than everything around it.
-                Picker("", selection: profileBinding) {
-                    Text(localized("ui.use_full")).foregroundColor(textColor).tag(ResourceProfile?.some(.full))
-                    Text(localized("ui.use_balanced")).foregroundColor(textColor).tag(ResourceProfile?.some(.balanced))
-                    Text(localized("ui.use_light")).foregroundColor(textColor).tag(ResourceProfile?.some(.light))
-                }
-                  .pickerStyle(.radioGroup)
-                  .colorScheme(.dark)
-                  .labelsHidden()
-                  .fixedSize()
-            }
-            Button(localized("ui.use_custom")) {
-                if viewModel.resourceProfile != .custom {
-                    viewModel.resourceProfile = .custom
-                }
-                showCustom = true
-            }
-              .buttonStyle(.borderedProminent)
-              .tint(viewModel.resourceProfile == .custom ? .accentColor : .gray)
-              .controlSize(.small)
-              .popover(isPresented: $showCustom) {
-                  ResourceCustomLimitsView()
-                    .environment(viewModel)
+        ResourceProfileContent(
+          textColor: textColor,
+          profile: profileBinding,
+          isCustom: viewModel.resourceProfile == .custom,
+          status: status,
+          statusWidth: fixedStatusWidth ? ResourceStatusLayout.width() : nil,
+          showCustom: $showCustom,
+          chooseCustom: {
+              if viewModel.resourceProfile != .custom {
+                  viewModel.resourceProfile = .custom
               }
-            if let status {
-                Text(status)
-                  .font(.caption)
-                  .foregroundColor(.gray)
-                  .multilineTextAlignment(.trailing)
-            }
+              showCustom = true
+          }
+        ) {
+            ResourceCustomLimitsView()
+              .environment(viewModel)
         }
-        .help(localized("ui.use_of_this_mac_help"))
         .task {
             // The governor samples every few seconds; ask at the same pace.
             while !Task.isCancelled {
@@ -723,6 +702,83 @@ struct ResourceProfileView: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
+    }
+}
+
+/// The width of the "Limited by" line where it is fixed: that of the longest thing it says in
+/// this language.  A disk's volume name is not known in advance and wraps within it.
+/// The desktop's `rememberResourceStatusWidth` is the same.
+enum ResourceStatusLayout {
+    static var candidates: [String] {
+        let resources: [LimitingResource] = [.disk(""), .gpu, .cpu, .memory]
+        return [localized("ui.use_status_none")]
+          + resources.map { localized("ui.use_status_limited", $0.description) }
+    }
+
+    static func width() -> CGFloat {
+        let caption = NSFont.preferredFont(forTextStyle: .caption1)
+        // The label above is part of the control's width anyway, so the line may use that much.
+        return TextFit.widestWord(candidates + [localized("ui.use_of_this_mac")],
+                                  font: caption, wholeText: true)
+    }
+}
+
+/// What `ResourceProfileView` draws, over values, so it can be laid out without a view model.
+struct ResourceProfileContent<Limits: View>: View {
+    let textColor: Color
+    let profile: Binding<ResourceProfile?>
+    let isCustom: Bool
+    let status: String?
+    /// nil lets the status line take whatever width its text needs.
+    let statusWidth: CGFloat?
+    @Binding var showCustom: Bool
+    let chooseCustom: () -> Void
+    @ViewBuilder let customLimits: () -> Limits
+
+    var body: some View {
+        // Trailing-aligned so the controls stay pinned to the right edge while the "Limited by"
+        // line below them grows and shrinks to the left, rather than the whole view's left
+        // edge (and so its right-hand controls) shifting with that text's width.
+        VStack(alignment: .trailing, spacing: 4) {
+            // Centre-aligned, so the label sits level with the middle (Balanced) radio.
+            HStack(alignment: .center, spacing: 8) {
+                Text(localized("ui.use_of_this_mac"))
+                  .foregroundColor(textColor)
+                // Stacked, not a segmented row: the right panel is narrow, and four buttons
+                // side by side made the control wider than everything around it.
+                Picker("", selection: profile) {
+                    Text(localized("ui.use_full")).foregroundColor(textColor).tag(ResourceProfile?.some(.full))
+                    Text(localized("ui.use_balanced")).foregroundColor(textColor).tag(ResourceProfile?.some(.balanced))
+                    Text(localized("ui.use_light")).foregroundColor(textColor).tag(ResourceProfile?.some(.light))
+                }
+                  .pickerStyle(.radioGroup)
+                  .colorScheme(.dark)
+                  .labelsHidden()
+                  .fixedSize()
+            }
+            Button(localized("ui.use_custom"), action: chooseCustom)
+              .buttonStyle(.borderedProminent)
+              .tint(isCustom ? .accentColor : .gray)
+              .controlSize(.small)
+              .popover(isPresented: $showCustom, content: customLimits)
+            if let statusWidth {
+                // Two lines are kept even with nothing to say, so the heading's height holds too.
+                statusText(status ?? " ")
+                  .lineLimit(2...)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .frame(width: statusWidth, alignment: .trailing)
+            } else if let status {
+                statusText(status)
+            }
+        }
+        .help(localized("ui.use_of_this_mac_help"))
+    }
+
+    private func statusText(_ text: String) -> some View {
+        Text(text)
+          .font(.caption)
+          .foregroundColor(.gray)
+          .multilineTextAlignment(.trailing)
     }
 }
 
