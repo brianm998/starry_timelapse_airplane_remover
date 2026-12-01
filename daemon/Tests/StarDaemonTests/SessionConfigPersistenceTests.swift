@@ -124,7 +124,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
         let reports = OpenReports()
         let session = try await Session.openSequence(sessionID: "s1", scratchSessionDir: "\(scratch)/s1", sequenceDir: sequenceDir,
                                                      protoConfig: Star_V1_Config(), report: { reports.add($0) })
-        let path = session.configJsonPath
+        let path = await session.configJsonPath
         await session.close()
         XCTAssertEqual(reports.configPaths, [path])
         XCTAssertTrue(reports.configCameBeforeAnyFrame, "reported only once frames were loading")
