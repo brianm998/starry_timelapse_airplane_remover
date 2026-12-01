@@ -60,6 +60,13 @@ fun StarApp(vm: AppViewModel) {
                 EngineBadge(vm, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
 
+            // Before the dialogs that can be opened from it (its gear's settings, the custom limits), which are drawn above it.
+            if (screen is AppScreen.Sequence) {
+                val sequenceVm = (screen as AppScreen.Sequence).vm
+                val showProcessingModal by sequenceVm.showProcessingModal.collectAsState()
+                if (showProcessingModal) com.star.desktop.ui.dialogs.ProcessingModal(vm, sequenceVm)
+            }
+
             val showSettings by vm.showSettings.collectAsState()
             if (showSettings && screen is AppScreen.Sequence) {
                 com.star.desktop.ui.dialogs.ProcessingSettingsDialog(vm)
@@ -118,12 +125,6 @@ fun StarApp(vm: AppViewModel) {
             }
             val showPost by vm.showPostRenderPrompt.collectAsState()
             if (showPost && screen is AppScreen.Sequence) com.star.desktop.ui.dialogs.PostProcessingRenderPrompt(vm)
-            if (screen is AppScreen.Sequence) {
-                val sequenceVm = (screen as AppScreen.Sequence).vm
-                val showProcessingModal by sequenceVm.showProcessingModal.collectAsState()
-                if (showProcessingModal) com.star.desktop.ui.dialogs.ProcessingModal(vm, sequenceVm)
-            }
-
             if (screen is AppScreen.Sequence) {
                 val svm = (screen as AppScreen.Sequence).vm
                 val pending by svm.pendingHorizonFrameChange.collectAsState()
