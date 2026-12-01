@@ -677,6 +677,9 @@ final class ArtifactInputsTests: XCTestCase {
             // difference — recording it would make every run that was told "no" look
             // changed to the run after it.
             ("reprocessOnSettingsChange",  { $0.reprocessOnSettingsChange = false }),
+            // about the video made from the finished frames
+            ("renderVideoAfterProcessing", { $0.renderVideoAfterProcessing = true }),
+            ("outputResolution",           { $0.outputResolution = .p1080 }),
         ]
         for (name, mutate) in mutations {
             var after = base

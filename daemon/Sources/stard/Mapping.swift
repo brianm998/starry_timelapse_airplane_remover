@@ -399,7 +399,9 @@ enum Mapping {
         ves.encoder     = c.encoder.rawValue
         ves.pixelFormat = c.pixelFormat.rawValue
         ves.muxer       = c.muxer.rawValue
+        ves.outputHeight = Int32(c.outputResolution.height)
         out.video = ves
+        if let render = c.renderVideoAfterProcessing { out.renderVideoAfterProcessing = render }
         // Expert settings (always present in the outgoing proto so the client dialog shows current values).
         out.numberAlignedNeighborFrames = Int32(c.numberAlignedNeighborFrames)
         out.numberStaticNeighborFrames = Int32(c.numberStaticNeighborFrames)
@@ -547,6 +549,8 @@ enum Mapping {
                 c.resourceProfile = profile
             }
         }
+        if p.hasRenderVideoAfterProcessing { c.renderVideoAfterProcessing = p.renderVideoAfterProcessing }
+        if p.hasVideo { applyVideoSettings(&c, from: p.video) }
         if p.hasUseGpuForSift { c.useGPUForSIFT = p.useGpuForSift }
         if p.hasUseGpuForAkaze { c.useGPUForAKAZE = p.useGpuForAkaze }
         // gpu_hardware_available is read-only (see protoConfig) and deliberately not
@@ -560,6 +564,23 @@ enum Mapping {
             c.startupHorizonFrameIndices = p.startupHorizonFrameIndices.map { Int($0) }
             c.startupHorizonFramePosition = Int(p.startupHorizonFramePosition)
         }
+    }
+
+    /// A client's video encode settings onto the config's, as one choice: unless the codec, encoder, pixel format and container are all
+    /// names this build knows, the config's four stay (an encoder of one codec beside another codec is no use).  The resolution goes with them
+    /// (0 is a real answer, the frames' own size).  A frame rate of 0 is an unset one.
+    static func applyVideoSettings(_ c: inout Config, from p: Star_V1_VideoEncodeSettings) {
+        if p.frameRate.isFinite, p.frameRate > 0 { c.frameRate = FrameRate(rawValue: p.frameRate) }
+        guard let codec = FFmpegCodec(rawValue: p.codec),
+              let encoder = FFmpegEncoder(rawValue: p.encoder),
+              let pixelFormat = FFmpegPixelFormat(rawValue: p.pixelFormat),
+              let muxer = FFmpegMuxer(rawValue: p.muxer)
+        else { return }
+        c.codec = codec
+        c.encoder = encoder
+        c.pixelFormat = pixelFormat
+        c.muxer = muxer
+        c.outputResolution = OutputResolution(height: Int(p.outputHeight))
     }
 
     // Build a VideoInfo from Swift Config's video fields (for use in Export.Video fallback).
