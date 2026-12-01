@@ -795,29 +795,17 @@ struct StarCli: AsyncParsableCommand {
                 }
 
                 let config = await configManager.config()
-                if frameErrors.isEmpty, let updatable = callbacks.updatable {
-                    let message = "star processing was successful, output sequence is in \(config.outputSequenceDirname)"
-                    Task {
-                        await updatable.log(
-                          name: "star",
-                          message: message,
-                          value: 1000
-                        )
-                    }
-                }
 
-                // A run with frame errors keeps its temp directory whatever the flag says.
-                // Deleting it is only safe for a run that produced everything it was going
-                // to: the temp dir is what `star <temp>/config.json` resumes from, and
-                // removing it after a partial failure destroys the one thing that would let
-                // the user finish the frames that did not make it.
                 // Not rendered for a run with any failed frame: the video would silently skip them.
+                var rendered: RunCleanup.Rendered?
                 if renderVideo, frameErrors.isEmpty {
                     do {
+                        let filenames = await processor.imageSequence.filenames
                         let written = try await renderOutputVideo(
                           config: config,
-                          sourceFilenames: await processor.imageSequence.filenames,
+                          sourceFilenames: filenames,
                           videoPath: videoPath)
+                        rendered = RunCleanup.Rendered(videoPath: written, sourceFilenames: filenames)
                         Log.i("rendered video \(written)")
                         print(localized("cli.rendered_video", written))
                     } catch {
@@ -826,15 +814,26 @@ struct StarCli: AsyncParsableCommand {
                     }
                 }
 
-                if !self.keepTempFiles, frameErrors.isEmpty {
-                    // rm temp unless told not to, but leave the saved config behind:
-                    // it is the only thing under there that a later
-                    // `star <temp>/config.json` needs, and deleting it made a run that
-                    // completed normally the one kind of run that could not be resumed.
-                    try? removeTempFiles(at: config.tempOutputPath,
-                                         sparing: config.jsonPath(
-                                           named: await configManager.jsonFilename()
-                                         ))
+                let removedFrames = await cleanUpAfterRun(
+                  config: config,
+                  configPath: config.jsonPath(named: await configManager.jsonFilename()),
+                  keepTempFiles: self.keepTempFiles,
+                  frameErrors: frameErrors,
+                  rendered: rendered,
+                  frameSource: processor.imageSequence.source)
+
+                if frameErrors.isEmpty, let updatable = callbacks.updatable {
+                    // not naming a folder that has just been deleted
+                    let message = removedFrames
+                      ? "star processing was successful"
+                      : "star processing was successful, output sequence is in \(config.outputSequenceDirname)"
+                    Task {
+                        await updatable.log(
+                          name: "star",
+                          message: message,
+                          value: 1000
+                        )
+                    }
                 }
 
             } catch {
@@ -1048,41 +1047,36 @@ private func registerTracking(
     }
 }
 
-/// Remove a finished run's temp working files, keeping `sparedPath`.
+/// What the cli deletes once a run is over (see `RunCleanup`).
 ///
-/// Everything under the temp dir is regenerable except the saved config, which is what
-/// `star <temp>/config.json` resumes from — so that one file outlives the working files
-/// it was written alongside and the emptied dir stays behind to hold it.
+/// Nothing for `--keep-temp-files`, or for a run with frame errors: the temp dir is what `star <temp>/config.json` resumes
+/// from, and removing it after a partial failure destroys the one thing that would let the user finish the frames that did not
+/// make it.  Otherwise the temp working files, keeping the saved config; and for a video that was rendered back to a video, the
+/// output frames and the extracted frames too.
 ///
-/// `sparedPath` need not be under `path` at all: stard names an absolute session dir
-/// elsewhere, and for that the whole temp dir goes, as it always did.
-func removeTempFiles(at path: String, sparing sparedPath: String) throws {
-    let fileManager = FileManager.default
-    let tempURL = URL(fileURLWithPath: path)
-
-    guard fileManager.fileExists(atPath: tempURL.path) else {
-        print(localized("cli.directory_does_not_exist"))
-        return
+/// - Returns: true when the output frames and extracted frames were among what was deleted.
+@discardableResult
+func cleanUpAfterRun(
+  config: Config,
+  configPath: String,
+  keepTempFiles: Bool,
+  frameErrors: [String],
+  rendered: RunCleanup.Rendered?,
+  frameSource: FrameSource? = nil
+) async -> Bool {
+    guard !keepTempFiles, frameErrors.isEmpty else { return false }
+    let removesFrames = RunCleanup.removesFrames(config, rendered: rendered)
+    // `--last-frame` can finish a run while the video is still coming out: nothing may write into the folder being emptied.
+    if removesFrames, let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {
+        await extracting.stopAndWaitForTheWriters()
     }
-
-    // both sides through URL so a relative temp path and the resolved config path — which
-    // is relative whenever the resume argument was — compare as the same absolute path
-    let spared = URL(fileURLWithPath: sparedPath).standardizedFileURL.path
-
-    var sparedAnything = false
-    for child in try fileManager.contentsOfDirectory(at: tempURL,
-                                                    includingPropertiesForKeys: nil)
-    {
-        if child.standardizedFileURL.path == spared {
-            sparedAnything = true
-            continue
-        }
-        try fileManager.removeItem(at: child)
+    do {
+        let outcome = try RunCleanup.run(config: config, configPath: configPath, rendered: rendered)
+        if outcome.tempDirectoryWasMissing { print(localized("cli.directory_does_not_exist")) }
+    } catch {
+        Log.w("could not remove every file after the run: \(error)")
     }
-
-    if !sparedAnything {
-        try fileManager.removeItem(at: tempURL)
-    }
+    return removesFrames
 }
 
 /// Lets a progress callback report once per tenth of the way through, from whichever thread it is called on.

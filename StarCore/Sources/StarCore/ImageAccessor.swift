@@ -193,14 +193,7 @@ public struct ImageAccessor: Sendable {
 
     private func writeCleanupScript() {
         let tempDir = config.tempOutputPath
-        let tempDirName = URL(fileURLWithPath: tempDir).lastPathComponent
-        let outputDirName = URL(fileURLWithPath: config.outputSequenceDirname).lastPathComponent
-        let script = """
-            #!/bin/bash
-            cd "$(dirname "$0")/.."
-            rm -rf "\(tempDirName)"
-            rm -rf "\(outputDirName)"
-            """
+        let script = RunCleanup.script(config: config, sourceFilenames: imageSequence.filenames)
         let scriptPath = "\(tempDir)/cleanup.sh"
         do {
             try script.write(toFile: scriptPath, atomically: true, encoding: .utf8)
