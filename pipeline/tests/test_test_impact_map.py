@@ -324,7 +324,7 @@ def test_desktop_classes_results_and_package_paths(tmp_path: Path, monkeypatch: 
     def gradle(*tasks: str) -> int:
         if tasks[0] == "test":
             assert "--rerun" in tasks and "--tests" not in tasks
-            results = "star-desktop/build/test-results/test"
+            results = runner.work / "results/xml"
             ok = '<testsuite failures="0" errors="0"/>'
             write(tmp_path, f"{results}/TEST-com.star.desktop.ATest.xml", ok)
             failed = '<testsuite failures="1" errors="0"/>'
@@ -366,3 +366,6 @@ def test_ordinary_gui_and_desktop_runs_are_unchanged() -> None:
     for word in ("forkEvery", "ForkEvery", "testImpact"):
         assert word not in guarded[0] + after
     assert "setForkEvery(1L)" in block
+    # Gradle runs last time's failed classes first, so a per-class run's results must stay out of the ordinary ones.
+    for where in ("binaryResultsDirectory", "reports.junitXml.outputLocation", "reports.html.outputLocation"):
+        assert f'{where}.set(File(impactDir, "results/' in block

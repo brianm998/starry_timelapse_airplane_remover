@@ -27,6 +27,10 @@ the suites, except `MemoryMonitorTests` and `BackgroundExtractionSessionTests`, 
 | `test-gui.json` | the `starTests` classes `narrow_split` finds | its own app launch, one at a time | llvm-cov |
 | `test-desktop.json` | classes of `src/test/kotlin` with a `@Test` | its own test JVM | JaCoCo |
 
+The desktop run's test results and reports go under `<out>/raw/desktop/results/`, never into `star-desktop/build/test-results`:
+Gradle runs the classes that failed last time first, and a class that fails on its own would then run first, and could
+fail, in the next ordinary `test` of that checkout.
+
 Every map keeps all of the repository's own sources the suite executed: `StarCore/Sources`, `StarCpp/Sources`,
 `logging/Sources`, `cli/Sources`, `daemon/Sources`, `gui/star` and `star-desktop/src/main/kotlin`. Tests, `*.pb.swift`
 and `sqlite3.c` are left out. So a StarCore line can be listed in the daemon's map as well as in StarCore's.

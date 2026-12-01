@@ -610,7 +610,8 @@ if (project.hasProperty("star.coverage")) {
 // ordinary `test` has no agent, no listener and no forking per class.
 //   test --rerun -Pstar.testimpact            writes <class>.exec as each test class finishes
 //   testImpactExport -Pstar.testimpact        turns each into <class>.lcov
-// Both into build/test-impact, or -Pstar.testimpact.dir=<dir>.
+// Both into build/test-impact, or -Pstar.testimpact.dir=<dir>. The run's test results and reports go under <dir>/results:
+// Gradle runs the classes that failed last time first, so a failure here must not reorder a later ordinary `test`.
 if (project.hasProperty("star.testimpact")) {
     apply(plugin = "jacoco")
     configure<JacocoPluginExtension> { toolVersion = "0.8.12" }
@@ -628,6 +629,9 @@ if (project.hasProperty("star.testimpact")) {
         classpath += testImpact.output
         // A JVM per test class, so each class is credited with everything it runs, once-only initialisers too.
         setForkEvery(1L)
+        binaryResultsDirectory.set(File(impactDir, "results/binary"))
+        reports.junitXml.outputLocation.set(File(impactDir, "results/xml"))
+        reports.html.outputLocation.set(File(impactDir, "results/html"))
         systemProperty("star.testimpact.dir", impactDir.absolutePath)
         configure<JacocoTaskExtension> { includes = listOf("com.star.*") }
     }

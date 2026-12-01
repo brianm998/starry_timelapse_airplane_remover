@@ -492,11 +492,10 @@ class DesktopRunner(Runner):
         return self.classes()
 
     def results(self):
-        return self.root / "star-desktop/build/test-results/test"
+        return self.work / "results/xml"  # build.gradle.kts puts them there
 
     def run_all(self, names):
         shutil.rmtree(self.work, ignore_errors=True)
-        shutil.rmtree(self.results(), ignore_errors=True)
         self.work.mkdir(parents=True)
         filters = [word for name in names for word in ("--tests", name)] if self.only else []
         # --rerun: a test task restored from the build cache runs nothing and dumps nothing.
