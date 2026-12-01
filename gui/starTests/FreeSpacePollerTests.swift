@@ -11,20 +11,31 @@ final class FreeSpacePollerTests: XCTestCase {
     }
     @MainActor private final class Shown { var values: [UInt64?] = [] }
 
+    /// Waits (up to 10 s) until `cond` holds; the poller runs on a loaded CI machine, so no fixed sleep decides the outcome.
+    @MainActor private func waitUntil(_ cond: @MainActor () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if await cond() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
+    @MainActor
     func testChangedValueIsShownAndPollingStopsOnCancel() async throws {
         let source = Source()
-        let shown = await Shown()
+        let shown = Shown()
         let task = Task {
             await FreeSpacePoller.poll(interval: .milliseconds(20),
                                        read: { await source.read() },
                                        update: { shown.values.append($0) })
         }
-        try await Task.sleep(for: .milliseconds(5))
+        let first = await waitUntil { !shown.values.isEmpty }
+        XCTAssertTrue(first)
+        XCTAssertEqual(shown.values.first ?? nil, 100)
         await source.set(500)
-        try await Task.sleep(for: .milliseconds(150))
-        let seen = await shown.values
-        XCTAssertEqual(seen.first ?? nil, 100)
-        XCTAssertEqual(seen.last ?? nil, 500)
+        let changed = await waitUntil { (shown.values.last ?? nil) == 500 }
+        XCTAssertTrue(changed)
         task.cancel()
         await task.value
         let readsAtClose = await source.reads
