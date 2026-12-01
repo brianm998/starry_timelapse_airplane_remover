@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "দিগন্তের জমা ব্যর্থ হয়েছে: {0}",
   "ui.horizon_submission.upload.retry_later": "পরের বার চালু হলে star আবার চেষ্টা করবে।",
   "ui.horizon_submission.upload.copy": "আইডি কপি করুন",
-  "ui.processing_thumbnail_help": "সম্পন্ন ফ্রেমগুলোর পুনরাবৃত্ত প্রদর্শন ও সর্বশেষ ফ্রেমের মধ্যে অদলবদল করতে ক্লিক করুন।"
+  "ui.processing_thumbnail_help": "সম্পন্ন ফ্রেমগুলোর পুনরাবৃত্ত প্রদর্শন ও সর্বশেষ ফ্রেমের মধ্যে অদলবদল করতে ক্লিক করুন।",
+  "ui.delete_intermediate_files": "মধ্যবর্তী ফাইলগুলি মুছবেন?",
+  "ui.delete_intermediate_files_frees": "কাজের ফাইল মুছলে {0} জায়গা খালি হয়। রেন্ডার করা ভিডিও এবং এই ক্রমের সেটিংস থেকে যায়।",
+  "ui.delete_intermediate_files_frames": "আউটপুট ফ্রেম এবং ভিডিও থেকে বের করা ফ্রেমও মুছে যায়। এই ভিডিওতে আবার কাজ করতে ভিডিওটি আবার ইমপোর্ট করুন।",
+  "ui.delete": "মুছুন",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "ফাইল রাখুন এবং রেন্ডারের পরে আর জিজ্ঞাসা করবেন না",
+  "ui.offer_to_delete_intermediate_files": "রেন্ডারের পরে মধ্যবর্তী ফাইল মোছার প্রস্তাব দিন",
+  "ui.offer_to_delete_intermediate_files_help": "চালু থাকলে ভিডিও রেন্ডার হওয়ার পরে ডিস্কের জায়গা খালি করতে star কাজের ফাইল মোছার প্রস্তাব দেয় (ভিডিও উৎসের ক্ষেত্রে বের করা ও আউটপুট ফ্রেমও)। রেন্ডার করা ভিডিও এবং ক্রমের সেটিংস সবসময় থেকে যায়।",
+  "ui.intermediate_files_delete_failed": "কিছু ফাইল মোছা যায়নি: {0}",
+  "ui.frames_deleted_after_rendering": "রেন্ডারের পরে ফ্রেমগুলি মুছে ফেলা হয়েছে।",
+  "ui.frames_deleted_after_rendering_detail": "শুধু ভিডিও এবং এই ক্রমের সেটিংস বাকি আছে, তাই খোলার মতো কিছু নেই। কাজ করতে ভিডিওটি আবার ইমপোর্ট করুন।",
+  "ui.working_files_deleted_after_rendering": "রেন্ডারের পরে কাজের ফাইল মুছে ফেলা হয়েছে, তাই ক্রমটি আবার প্রক্রিয়া না করা পর্যন্ত আউটলায়ার, অ্যালাইনমেন্ট ও দিগন্ত দেখানো যাবে না।",
+  "ui.reveal_video": "ভিডিও দেখান",
+  "ui.import_video_again": "ভিডিও আবার ইমপোর্ট করুন",
+  "ui.the_original_video_is_missing": "মূল ভিডিওটি আর আগের জায়গায় নেই, তাই এটি আবার ইমপোর্ট করা যাবে না।"
 }

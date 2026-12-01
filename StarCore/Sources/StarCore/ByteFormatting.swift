@@ -24,7 +24,7 @@ extension UInt64 {
     /// Not `ByteCountFormatter`: it is locale-dependent and uses decimal units by default, so
     /// the same run would describe the same volume differently depending on the machine, and
     /// its numbers would not match what `df` says.
-    var humanReadableBytes: String {
+    public var humanReadableBytes: String {
         let kb = 1024.0
         let mb = kb * 1024
         let gb = mb * 1024

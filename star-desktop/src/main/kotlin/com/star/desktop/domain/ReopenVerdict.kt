@@ -10,6 +10,12 @@ enum class SequenceProgressButton(val testTag: String?) {
 
     /** The verdict's one action: Render Video, or Start/Finish Processing. */
     ACTION(null),
+
+    /** A cleaned-up sequence: show the video the frames came from in the file manager. */
+    REVEAL_VIDEO("sequenceprogress.revealvideo"),
+
+    /** A cleaned-up sequence from a video: import that video again. */
+    REIMPORT_VIDEO("sequenceprogress.reimportvideo"),
 }
 
 /**
@@ -29,6 +35,12 @@ enum class ReopenVerdict(val statusKey: String, val actionKey: String, val actio
 
     /** Some of the work is done; the same button, said as finishing it. */
     PARTIAL("ui.this_sequence_is_partly_processed", "ui.finish_processing", "ui.process_the_frames_that_are_not_finished", StarArt.ART_REVIEW),
+
+    /**
+     * The frames were deleted after rendering: there is no sequence to open, so nothing here can run or render. Close, and for a video that is
+     * still where it was, Reveal Video and Import Video Again. No ACTION, and no Settings (they would change a sequence that cannot be processed).
+     */
+    CLEANED("ui.frames_deleted_after_rendering", "ui.import_video_again", "ui.frames_deleted_after_rendering_detail", StarArt.ART_DONE),
     ;
 
     /** Whether the action is a render rather than a run: offering a render of a sequence with unwritten frames would offer a video with holes in it. */
@@ -38,10 +50,18 @@ enum class ReopenVerdict(val statusKey: String, val actionKey: String, val actio
      * The footer, left to right: a way out, Settings, then the action (macOS `SequenceProgressPanel.footerActions`). Settings is there in every
      * state, so the settings can be changed before a partly processed run is finished as well as before a finished one is rendered.
      */
-    val footer: List<SequenceProgressButton> get() = listOf(SequenceProgressButton.CLOSE, SequenceProgressButton.SETTINGS, SequenceProgressButton.ACTION)
+    val footer: List<SequenceProgressButton> get() =
+        if (this == CLEANED) footerWhenCleaned(sourceVideoExists = true)
+        else listOf(SequenceProgressButton.CLOSE, SequenceProgressButton.SETTINGS, SequenceProgressButton.ACTION)
+
+    /** The cleaned-up footer: Close always, the video's buttons only when there is a video to show or import again. */
+    fun footerWhenCleaned(sourceVideoExists: Boolean): List<SequenceProgressButton> =
+        listOf(SequenceProgressButton.CLOSE) +
+            if (sourceVideoExists) listOf(SequenceProgressButton.REVEAL_VIDEO, SequenceProgressButton.REIMPORT_VIDEO) else emptyList()
 
     companion object {
         fun of(progress: SequenceProgress): ReopenVerdict = when {
+            progress.framesMissing -> CLEANED
             progress.isComplete -> COMPLETE
             progress.needsRebuild -> REBUILD
             progress.isUntouched -> UNTOUCHED

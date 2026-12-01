@@ -30,6 +30,7 @@ import com.star.proto.SequenceProgress
 import com.star.proto.SessionInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -522,6 +523,7 @@ class AppViewModel(
                 val path = writtenTo?.takeIf { it.isNotEmpty() }
                 _renderState.value = RenderState.Succeeded(path?.let { RenderVideo.fileName(it) } ?: fileName, path)
                 endRun(RunOutcome.FINISHED)
+                offerCleanup(path)
             } catch (e: CancellationException) {
                 // The user stopped it: put the dialog away, as the macOS sheet does, and not back at the choices. The state is no longer
                 // Rendering, so the close goes through.
@@ -540,6 +542,83 @@ class AppViewModel(
 
     /** Stop the render in progress. */
     fun cancelRender() { renderJob?.cancel() }
+
+    // ---- "Delete the intermediate files?" after a render (macOS `CleanupPrompt`) ----
+    private val _cleanupPrompt = MutableStateFlow<com.star.desktop.domain.CleanupPrompt?>(null)
+
+    /** The question that follows a render that wrote its video, with what deleting would free; null when none is up. */
+    val cleanupPrompt: StateFlow<com.star.desktop.domain.CleanupPrompt?> = _cleanupPrompt.asStateFlow()
+
+    /** Ask what deleting would free and put the question up, unless "Don't ask again" was ticked or there is nothing to free. A failed estimate asks nothing. */
+    private fun offerCleanup(videoPath: String?) {
+        if (videoPath.isNullOrEmpty() || prefs.skipCleanupPromptAfterRender) return
+        scope.launch {
+            runCatching { sessions.cleanupEstimate(videoPath) }
+                .onSuccess { estimate ->
+                    if (com.star.desktop.domain.CleanupPrompt.shouldAsk(prefs.skipCleanupPromptAfterRender, estimate)) {
+                        _cleanupPrompt.value = com.star.desktop.domain.CleanupPrompt.of(videoPath, estimate)
+                    }
+                }
+                .onFailure { Log.w("App") { "could not estimate the intermediate files: ${it.message}" } }
+        }
+    }
+
+    /** The prompt's Keep. */
+    fun keepIntermediateData(dontAskAgain: Boolean = false) {
+        if (dontAskAgain) prefs.setSkipCleanupPrompt(true)
+        _cleanupPrompt.value = null
+    }
+
+    /**
+     * The prompt's Delete: the daemon closes the session and deletes what the cli's plan names (`RunCleanup`), keeping config.json, the source
+     * video and the rendered video, and marks the config. The sequence is then closed here too, and a video's cleaned-up panel is put up in its place.
+     */
+    fun deleteIntermediateData(dontAskAgain: Boolean = false) {
+        val prompt = _cleanupPrompt.value ?: return
+        if (dontAskAgain) prefs.setSkipCleanupPrompt(true)
+        _cleanupPrompt.value = null
+        val configPath = lastResumePath
+        scope.launch {
+            val outcome = runCatching { sessions.cleanupRun(prompt.videoPath) }
+            _renderState.value = RenderState.Choosing
+            unloadSession()
+            outcome
+                .onSuccess { if (it.error.isNotEmpty()) _error.value = localized("ui.intermediate_files_delete_failed", it.error) }
+                .onFailure { _error.value = localized("ui.intermediate_files_delete_failed", it.message ?: it.toString()) }
+            if (configPath != null) showCleanedUpPanel(configPath)
+        }
+    }
+
+    // ---- a sequence whose frames were deleted after rendering ----
+    private val _cleanedUp = MutableStateFlow<com.star.desktop.domain.CleanedUpSequence?>(null)
+
+    /** The panel that says the frames were deleted, over the start screen, in place of opening a sequence that cannot be opened; null when none is up. */
+    val cleanedUp: StateFlow<com.star.desktop.domain.CleanedUpSequence?> = _cleanedUp.asStateFlow()
+
+    private suspend fun showCleanedUpPanel(configPath: String): Boolean {
+        val inspect = runCatching { sessions.inspectConfig(configPath) }.getOrNull() ?: return false
+        val cleaned = com.star.desktop.domain.CleanedUpSequence.of(configPath, inspect) ?: return false
+        // what was open is replaced by this, as an open would
+        unloadSession()
+        _cleanedUp.value = cleaned
+        return true
+    }
+
+    fun closeCleanedUp() { _cleanedUp.value = null }
+
+    /** The panel's Reveal Video: the video the frames were extracted from. */
+    fun revealCleanedUpVideo() {
+        val video = _cleanedUp.value?.sourceVideoPath ?: return
+        scope.launch { withContext(Dispatchers.IO) { com.star.desktop.util.FileReveal.reveal(java.io.File(video)) } }
+    }
+
+    /** The panel's Import Video Again: the import dialog for the video the frames came from, as File > Open Video would. */
+    fun reimportCleanedUpVideo() {
+        val cleaned = _cleanedUp.value ?: return
+        val video = cleaned.sourceVideoPath?.takeIf { cleaned.canImportAgain } ?: return
+        _cleanedUp.value = null
+        openVideo(video)
+    }
 
     /** The render the prompt asked for has started: the dialog must not start another when something it watches changes. */
     fun consumeRenderVideoAutoStart() { _renderVideoAutoStart.value = false }
@@ -629,13 +708,25 @@ class AppViewModel(
 
     private val _showOutlierWindow = MutableStateFlow(false)
     val showOutlierWindow: StateFlow<Boolean> = _showOutlierWindow.asStateFlow()
-    fun toggleOutlierWindow() { _showOutlierWindow.value = !_showOutlierWindow.value }
+    fun toggleOutlierWindow() {
+        if (!_showOutlierWindow.value && !workingFilesAvailable(com.star.desktop.domain.WorkingFilesFeature.OUTLIER_WINDOW)) return
+        _showOutlierWindow.value = !_showOutlierWindow.value
+    }
+
+    /** Whether [feature] can run on the open sequence: not when the working files it reads were deleted after a render (and not yet made again). */
+    fun workingFilesAvailable(feature: com.star.desktop.domain.WorkingFilesFeature): Boolean =
+        feature.isAvailable(currentSequence?.workingFilesGone?.value == true)
     fun closeOutlierWindow() { _showOutlierWindow.value = false }
 
     private val _showAlignmentWindow = MutableStateFlow(false)
     val showAlignmentWindow: StateFlow<Boolean> = _showAlignmentWindow.asStateFlow()
-    fun toggleAlignmentWindow() { _showAlignmentWindow.value = !_showAlignmentWindow.value }
-    fun openAlignmentWindow() { _showAlignmentWindow.value = true }
+    fun toggleAlignmentWindow() {
+        if (!_showAlignmentWindow.value && !workingFilesAvailable(com.star.desktop.domain.WorkingFilesFeature.ALIGNMENT_WINDOW)) return
+        _showAlignmentWindow.value = !_showAlignmentWindow.value
+    }
+    fun openAlignmentWindow() {
+        if (workingFilesAvailable(com.star.desktop.domain.WorkingFilesFeature.ALIGNMENT_WINDOW)) _showAlignmentWindow.value = true
+    }
     fun closeAlignmentWindow() { _showAlignmentWindow.value = false }
 
     /** Keeps the machine from sleeping while work is running; a replacement can be given for a test. */
@@ -1085,8 +1176,20 @@ class AppViewModel(
         openSequence(dir, outputDir)
     }
 
-    fun openConfig(path: String, thenProcess: Boolean = false) =
-        launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path) }
+    /**
+     * Open a saved config. One whose frames were deleted after rendering is not opened (there is no folder of frames for the daemon to read, and
+     * it would fail on it): the panel that says so is shown instead. Anything else, including a config that only lost its working files, opens.
+     */
+    fun openConfig(path: String, thenProcess: Boolean = false) {
+        scope.launch {
+            ensureConnected()
+            if (engine.client != null && showCleanedUpPanel(path)) {
+                _error.value = null
+                return@launch
+            }
+            launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path) }
+        }
+    }
 
     /**
      * The critical warning's "Restart Now" (macOS `restartAbandonedRun`): open again the sequence a run that was killed was working on, and carry
@@ -1370,6 +1473,7 @@ class AppViewModel(
         _showSettings.value = false
         _showCustomLimits.value = false
         _sequenceProgress.value = null
+        _cleanupPrompt.value = null
         renderJob?.cancel()
         _renderState.value = RenderState.Choosing
         _showRenderVideo.value = false

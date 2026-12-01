@@ -173,6 +173,16 @@ public final class ImageSequenceViewModel {
     /// `Config.outputResolution`.  Written together with the other video settings by `recordRenderAnswer` and `recordRenderSettings`.
     private(set) var renderVideoAfterProcessing: Bool?
     private(set) var outputResolution: OutputResolution = .original
+
+    /// `Config.intermediateDataDeleted`: the working files (alignments, outlier groups, previews, horizon references) were deleted after a
+    /// render, so everything that reads them is off (`WorkingFilesFeature`).  Processing the sequence again makes them again and clears it.
+    private(set) var workingFilesGone = false
+
+    /// The question put up after a video render that wrote its video: delete the intermediate files?  nil when none is up.
+    var cleanupPrompt: CleanupPrompt?
+
+    /// Whether `feature` can run on this sequence: not when it reads working files that were deleted after a render and not yet made again.
+    func isAvailable(_ feature: WorkingFilesFeature) -> Bool { feature.isAvailable(workingFilesGone: workingFilesGone) }
     
     var backgroundColor = ViewModel.defaultBackgroundColor
 
@@ -307,6 +317,11 @@ public final class ImageSequenceViewModel {
 
     var selectionMode = ToolType.remove {
         didSet {
+            // the outlier tools read the outlier groups, which a cleanup deletes
+            if workingFilesGone, selectionMode != .none {
+                selectionMode = .none
+                return
+            }
             if selectionMode == .removeFromTrash {
                 shouldShowTrash = true
             }
@@ -1563,6 +1578,7 @@ public final class ImageSequenceViewModel {
     /// output (star/earth aligned images), its alignment is invalidated and it
     /// is re-queued for a full reprocess using the updated horizon.
     func reprocessHorizonsForUpdatedReferences() {
+        guard isAvailable(.horizonRefinement) else { return }
         // Nothing is claimed while a run is going, so what is pending is still pending afterwards.
         guard !isProcessingFrames else {
             Log.i("horizon refinement waits for the run that is going")
@@ -2331,7 +2347,7 @@ public final class ImageSequenceViewModel {
 
         let config = configManager.config()
 
-        if !config.cleanMethod.usesOutliers {
+        if !config.cleanMethod.usesOutliers || config.intermediateDataDeleted {
             self.selectionMode = .none
         } 
         
@@ -2354,6 +2370,7 @@ public final class ImageSequenceViewModel {
         self.reprocessOnSettingsChange = config.reprocessOnSettingsChange
         self.renderVideoAfterProcessing = config.renderVideoAfterProcessing
         self.outputResolution = config.outputResolution
+        self.workingFilesGone = config.intermediateDataDeleted
         self.memoryBudgetFraction = config.maxMatMemoryFraction
         self.keypointMemoryMultiplier = config.keypointMemoryMultiplier
         self.outputJPEGQuality = config.outputJPEGQuality
@@ -3223,6 +3240,13 @@ public final class ImageSequenceViewModel {
     private func beginProcessing(askAboutRenderingWhenDone: Bool = true) {
         Log.d("beginProcessing")
         self.askAboutRenderingWhenDone = askAboutRenderingWhenDone
+        // A run makes the working files a cleanup after a render deleted, so what needed them is back.
+        if workingFilesGone {
+            workingFilesGone = false
+            var current = config.config()
+            current.intermediateDataDeleted = false
+            config.update(current)
+        }
         // The run adopts whatever the settings now are, so this is the baseline the next
         // settings session compares against.  Until a run starts, a change the user made
         // and dismissed is still a change the frames on disk have not had.
@@ -3551,6 +3575,7 @@ public final class ImageSequenceViewModel {
     }
 
     func processSelectedFrames(with type: FrameReprocessingType) {
+        guard isAvailable(.frameReprocess) else { return }
         let indices = isMultiSelecting ? sortedSelectedIndices : [currentIndex]
         guard let minIndex = indices.min(), let maxIndex = indices.max() else { return }
         // Only the frames that were selected are cleared: with frames 2 and 6 selected the run still spans 2...6, but
@@ -3755,6 +3780,7 @@ public final class ImageSequenceViewModel {
     
     // used to re-process a particular frame 
     func findOutliersAndRender(frame: FrameAirplaneRemover) {
+        guard isAvailable(.frameReprocess) else { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
         frameView.outlierViews = nil
@@ -4018,6 +4044,7 @@ public final class ImageSequenceViewModel {
     /// A frame the tree changed nothing on is not marked, so it is not saved again and can be released behind the sweep.
     @discardableResult
     func applyDecisionTreeToAllFrames() -> Task<Void, Never> {
+        guard isAvailable(.decisionTree) else { return Task {} }
         let overwrite = !classifyOnlyUnclassified
         let minimumSize = minimumClassificationSize
         return Task.detached(priority: .userInitiated) { [self] in
@@ -4326,6 +4353,7 @@ public final class ImageSequenceViewModel {
         let frameDirectory = realConfig.outputSequenceDirname
 
         videoRenderTask?.cancel()
+        cleanupPrompt = nil
         isRenderingVideo = true
         topViewModel?.menuBarOutcome.runStarted()
         videoRenderFraction = 0
@@ -4381,11 +4409,68 @@ public final class ImageSequenceViewModel {
             }
             await self?.videoRenderEnded(token)
             await self?.noteRenderOutcome(outcome)
+            if case .success = outcome { await self?.offerCleanup(videoPath: videoPath) }
             switch outcome {
             case .success: completion()
             case .failure(let error): errorCallback(error)
             }
         }
+    }
+
+    // MARK: - deleting the intermediate files after a render
+
+    /// Asks what deleting would free and puts the question up, unless "Don't ask me again" was chosen or there is nothing to free.
+    func offerCleanup(videoPath: String) async {
+        let skipped = userPreferences.skipCleanupPromptAfterRender == true
+        guard !skipped else { return }
+        let cleanup = cleanupInputs(videoPath: videoPath)
+        let prompt = await Task.detached {
+            IntermediateCleanup.prompt(config: cleanup.config, configPath: cleanup.configPath,
+                                       rendered: cleanup.rendered, skipped: false)
+        }.value
+        cleanupPrompt = prompt
+    }
+
+    private func cleanupInputs(videoPath: String) -> (config: Config, configPath: String, rendered: RunCleanup.Rendered) {
+        let current = config.config()
+        return (current, current.jsonPath(named: config.jsonFilename()),
+                RunCleanup.Rendered(videoPath: videoPath, sourceFilenames: sourceFilenames))
+    }
+
+    /// The prompt's Keep.
+    func keepIntermediateData(dontAskAgain: Bool = false) {
+        if dontAskAgain { userPreferences.skipCleanupPromptAfterRender = true }
+        cleanupPrompt = nil
+    }
+
+    /// The prompt's Delete: stops everything that writes into the folders, deletes what the cli's plan names (`RunCleanup`), marks the saved
+    /// config, and closes the sequence.  A video's cleaned-up panel (`CleanedUpSequenceView`) is put up in its place.
+    @discardableResult
+    func deleteIntermediateData() async -> IntermediateCleanup.Outcome? {
+        guard let prompt = cleanupPrompt else { return nil }
+        cleanupPrompt = nil
+        var inputs = cleanupInputs(videoPath: prompt.videoPath)
+
+        // nothing may write into the folders being emptied: the run, the video player, and the extraction of a video's frames
+        stopProcessing()
+        stopVideo()
+        if RunCleanup.removesFrames(inputs.config, rendered: inputs.rendered),
+           let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {
+            await extracting.stopAndWaitForTheWriters()
+        }
+        await flushSaves()
+        // the manager's own copy says it too, so a write that lands after this one does not take the mark back
+        inputs.config.intermediateDataDeleted = true
+        config.update(inputs.config, save: false)
+        await config.flush()
+        await config.homographyDatabase.close()
+
+        let outcome = await IntermediateCleanup.delete(config: inputs.config, configPath: inputs.configPath, rendered: inputs.rendered)
+        if let error = outcome.error {
+            topViewModel?.report(error: localized("ui.intermediate_files_delete_failed", error))
+        }
+        topViewModel?.sequenceWasCleanedUp(configPath: inputs.configPath)
+        return outcome
     }
 
     /// Latches how a render ended on the menu-bar wand; a cancelled one sets nothing.

@@ -402,6 +402,7 @@ enum Mapping {
         ves.outputHeight = Int32(c.outputResolution.height)
         out.video = ves
         if let render = c.renderVideoAfterProcessing { out.renderVideoAfterProcessing = render }
+        out.intermediateDataDeleted = c.intermediateDataDeleted
         // Expert settings (always present in the outgoing proto so the client dialog shows current values).
         out.numberAlignedNeighborFrames = Int32(c.numberAlignedNeighborFrames)
         out.numberStaticNeighborFrames = Int32(c.numberStaticNeighborFrames)
@@ -550,6 +551,7 @@ enum Mapping {
             }
         }
         if p.hasRenderVideoAfterProcessing { c.renderVideoAfterProcessing = p.renderVideoAfterProcessing }
+        if p.hasIntermediateDataDeleted { c.intermediateDataDeleted = p.intermediateDataDeleted }
         if p.hasVideo { applyVideoSettings(&c, from: p.video) }
         if p.hasUseGpuForSift { c.useGPUForSIFT = p.useGpuForSift }
         if p.hasUseGpuForAkaze { c.useGPUForAKAZE = p.useGpuForAkaze }

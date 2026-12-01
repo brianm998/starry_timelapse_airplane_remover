@@ -71,6 +71,15 @@ class SequenceViewModel(
     val frameCount: Int = info.frameCount
 
     /**
+     * The working files (alignments, outlier groups, previews) were deleted after a render (`Config.intermediateDataDeleted`), so everything
+     * that reads them is off ([com.star.desktop.domain.WorkingFilesFeature]). Processing the sequence again makes them again and clears this.
+     */
+    private val _workingFilesGone = MutableStateFlow(info.config.intermediateDataDeleted)
+    val workingFilesGone: StateFlow<Boolean> = _workingFilesGone.asStateFlow()
+
+    private fun available(feature: com.star.desktop.domain.WorkingFilesFeature) = feature.isAvailable(_workingFilesGone.value)
+
+    /**
      * Everything this view model launches runs here, a child of [parentScope] that [close] cancels,
      * so nothing it started outlives its session (the app's own scope lives as long as the app).
      */
@@ -535,6 +544,7 @@ class SequenceViewModel(
         (frameVMFor(_currentIndex.value).info.value?.cleanMethod ?: com.star.proto.CleanMethod.CLEAN_SELECTIVE).usesOutliers
 
     fun setTool(t: ToolType) {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.OUTLIER_TOOLS)) return
         if (!currentFrameUsesOutliers()) return
         _tool.value = t
         // Taking things back out of the trash only makes sense with the trash showing (macOS selectionMode's didSet).
@@ -629,7 +639,11 @@ class SequenceViewModel(
         onError(message())
     }
 
-    fun processAll() = startProcessingRun { processing.start(sessionId, 0, -1) }
+    fun processAll() = startProcessingRun {
+        // a run makes the working files again (the daemon clears the mark in the config as it starts)
+        _workingFilesGone.value = false
+        processing.start(sessionId, 0, -1)
+    }
 
     /** From the current frame to the end (macOS `ProcessRemainingFramesButton`); finished work is reused. */
     fun processRemaining() = startProcessingRun { processing.start(sessionId, _currentIndex.value, -1) }
@@ -653,6 +667,7 @@ class SequenceViewModel(
 
     /** Process the current frame and the ones after it, clearing first what [reprocessType] says (macOS "Re-Process the next N"). */
     fun reprocessNext() = startProcessingRun {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.FRAME_REPROCESS)) return@startProcessingRun
         val from = _currentIndex.value
         val indices = (from until (from + _framesToProcess.value).coerceAtMost(frameCount)).toList()
         processing.reprocessFrames(sessionId, indices, _reprocessType.value)
@@ -697,6 +712,7 @@ class SequenceViewModel(
     fun reprocessCurrent() = findOutliersInline(startOver = true, _reprocessType.value)
 
     private fun findOutliersInline(startOver: Boolean, type: com.star.proto.ReprocessingType) {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.FRAME_REPROCESS)) return
         if (_rendering.value || isProcessing.value) return
         val index = _currentIndex.value
         _rendering.value = true
@@ -916,6 +932,7 @@ class SequenceViewModel(
 
     /** "Now" / "Re-run Horizon Refinement": queue the pending work as a run, with the processing modal as for any run. */
     fun runHorizonRefinement() {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.HORIZON_REFINEMENT)) return
         _refinementPrompt.value = null
         startProcessingRun {
             runCatching { processing.startClaimedRun { horizon.runRefinement(sessionId) } }.onFailure { reportFailure(it) }
@@ -940,6 +957,7 @@ class SequenceViewModel(
 
     /** Run the decision tree over the current frame's outliers, then render it (macOS "Decision Tree All", `d`; "DT Auto Only"). */
     fun applyDecisionTreeToCurrentFrame(autoOnly: Boolean = false) {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return
         if (!currentFrameUsesOutliers()) return
         currentFrameVM().applyDecisionTree(
             overwrite = !_classifyOnlyUnclassified.value,
@@ -951,6 +969,7 @@ class SequenceViewModel(
 
     /** Run the decision tree across every frame, with the same settings as for one. */
     fun applyDecisionTreeAll() = scope.launch {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return@launch
         runCatching {
             outliers.applyDecisionTreeAllFrames(sessionId, overwrite = !_classifyOnlyUnclassified.value, minimumSize = MINIMUM_CLASSIFICATION_SIZE)
         }
@@ -960,6 +979,7 @@ class SequenceViewModel(
 
     /** Granular reprocess (grid context menu) of the selected frames, or the current frame if none. */
     fun reprocessSelected(type: com.star.proto.ReprocessingType) {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.FRAME_REPROCESS)) return
         val indices = (_selected.value.takeIf { it.isNotEmpty() } ?: setOf(_currentIndex.value)).sorted()
         // Like every run, this shows the processing screen again (macOS startProcessingModal).
         startProcessingRun {

@@ -51,15 +51,17 @@ import com.star.proto.SequenceProgress
  * Return takes the action.
  */
 @Composable
-fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress) {
+fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress, cleanedUp: com.star.desktop.domain.CleanedUpSequence? = null) {
     val verdict = ReopenVerdict.of(progress)
-    val action = if (verdict.rendersVideo) app::renderVideoForOpenedSequence else app::finishProcessingOpenedSequence
+    val cleaned = verdict == ReopenVerdict.CLEANED
+    val onClose = if (cleaned) app::closeCleanedUp else app::closeSequenceProgress
+    val action = if (cleaned) ({}) else if (verdict.rendersVideo) app::renderVideoForOpenedSequence else app::finishProcessingOpenedSequence
 
     Box(
         Modifier
             .fillMaxSize()
             .background(StarColors.scrim)
-            .defaultAction(action, onEscape = app::closeSequenceProgress)
+            .defaultAction(action, onEscape = onClose)
             .clickable(enabled = false) {},
         contentAlignment = Alignment.Center,
     ) {
@@ -84,27 +86,41 @@ fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress) {
                             localized(verdict.statusKey),
                             color = if (verdict == ReopenVerdict.COMPLETE) StarColors.green else StarColors.white, fontSize = 13.sp,
                         )
-                        Text(
-                            localized("progress.frames_complete", progress.framesComplete, progress.frameCount),
-                            color = StarColors.textSecondary, fontSize = 11.sp,
-                        )
+                        if (!cleaned) {
+                            Text(
+                                localized("progress.frames_complete", progress.framesComplete, progress.frameCount),
+                                color = StarColors.textSecondary, fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
             }
             HorizontalDivider(color = StarColors.cellDefault)
 
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(20.dp)) {
-                StepsView(StepRow.of(progress.stepsList), hasReport = true)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (cleaned) {
+                    // Nothing to count: the frames and the working files are gone, so say what is left and what can still be done.
+                    Text(localized(verdict.actionHelpKey), color = StarColors.textSecondary, fontSize = 13.sp)
+                    if (cleanedUp != null && !cleanedUp.canImportAgain) {
+                        Text(localized("ui.the_original_video_is_missing"), color = StarColors.textSecondary, fontSize = 13.sp)
+                    }
+                } else {
+                    // The working files were deleted after a render but the frames are there: say so, since the counts below are of files that are gone on purpose.
+                    if (progress.intermediateDataDeleted) {
+                        Text(localized("ui.working_files_deleted_after_rendering"), color = StarColors.textSecondary, fontSize = 13.sp, modifier = Modifier.testTag("sequenceprogress.workingfilesgone"))
+                    }
+                    StepsView(StepRow.of(progress.stepsList), hasReport = true)
+                }
             }
 
             HorizontalDivider(color = StarColors.cellDefault)
-            if (!verdict.rendersVideo) RenderWhenFinishedCheckbox(app)
+            if (!verdict.rendersVideo && !cleaned) RenderWhenFinishedCheckbox(app)
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (button in verdict.footer) {
+                for (button in if (cleaned) verdict.footerWhenCleaned(cleanedUp?.canImportAgain == true) else verdict.footer) {
                     when (button) {
                         SequenceProgressButton.CLOSE -> {
                             HoverTip(localized("ui.close_this_and_go_to_the_frames")) {
-                                OutlinedButton(onClick = app::closeSequenceProgress, modifier = Modifier.testTag(button.testTag!!)) { Text(localized("ui.close")) }
+                                OutlinedButton(onClick = onClose, modifier = Modifier.testTag(button.testTag!!)) { Text(localized("ui.close")) }
                             }
                             Box(Modifier.weight(1f))
                         }
@@ -112,6 +128,11 @@ fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress) {
                         SequenceProgressButton.SETTINGS -> HoverTip(localized("ui.processing_settings")) {
                             OutlinedButton(onClick = app::openSettingsForOpenedSequence, modifier = Modifier.testTag(button.testTag!!)) { Text(localized("ui.settings")) }
                         }
+                        SequenceProgressButton.REVEAL_VIDEO -> OutlinedButton(onClick = app::revealCleanedUpVideo, modifier = Modifier.testTag(button.testTag!!)) { Text(localized("ui.reveal_video")) }
+                        SequenceProgressButton.REIMPORT_VIDEO -> Button(
+                            onClick = app::reimportCleanedUpVideo, modifier = Modifier.testTag(button.testTag!!),
+                            colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent),
+                        ) { Text(localized("ui.import_video_again"), fontWeight = FontWeight.SemiBold) }
                         SequenceProgressButton.ACTION -> HoverTip(localized(verdict.actionHelpKey)) {
                             Button(onClick = action, colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent)) {
                                 Text(localized(verdict.actionKey), fontWeight = FontWeight.SemiBold)

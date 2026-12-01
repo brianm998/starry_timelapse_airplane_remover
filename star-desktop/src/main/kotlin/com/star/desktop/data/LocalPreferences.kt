@@ -38,6 +38,11 @@ class LocalPreferences {
     var skipRenderPromptAfterProcessing: Boolean = false
         private set
 
+    /** Once set, a finished video render does not offer to delete the intermediate files ("Don't ask again"). */
+    @Volatile
+    var skipCleanupPromptAfterRender: Boolean = false
+        private set
+
     /**
      * The language the user picked, or null to follow the system.
      *
@@ -171,6 +176,8 @@ class LocalPreferences {
 
     fun setSkipRenderPrompt(value: Boolean) = edit { it["skipRenderPromptAfterProcessing"] = value }
 
+    fun setSkipCleanupPrompt(value: Boolean) = edit { it["skipCleanupPromptAfterRender"] = value }
+
     fun setLanguage(value: String?) = edit {
         // Written only when set: absent means "follow the system", and the Swift side decodes a
         // missing key to nil the same way.
@@ -271,6 +278,7 @@ class LocalPreferences {
         recent.clear()
         recentOf(map).forEach { (k, v) -> recent[k] = (v as? Double)?.toLong() ?: 0L }
         skipRenderPromptAfterProcessing = map["skipRenderPromptAfterProcessing"] as? Boolean ?: false
+        skipCleanupPromptAfterRender = map["skipCleanupPromptAfterRender"] as? Boolean ?: false
         language = (map["language"] as? String)?.takeIf { it.isNotEmpty() }
         movingHorizonCountMultiplier =
             (map["movingHorizonCountMultiplier"] as? Double)?.takeIf { it > 0 && it.isFinite() }

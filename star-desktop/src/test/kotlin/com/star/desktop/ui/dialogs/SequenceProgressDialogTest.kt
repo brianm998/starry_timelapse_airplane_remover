@@ -21,7 +21,7 @@ class SequenceProgressDialogTest {
 
     @Test fun theRenderCheckboxIsShownWithProcessingLeftToDo() {
         val dialog = source("ui/dialogs/SequenceProgressDialog.kt")
-        assertTrue("if (!verdict.rendersVideo) RenderWhenFinishedCheckbox(app)" in dialog, "not only beside Start/Finish Processing")
+        assertTrue("if (!verdict.rendersVideo && !cleaned) RenderWhenFinishedCheckbox(app)" in dialog, "not only beside Start/Finish Processing")
         val box = dialog.substringAfter("private fun RenderWhenFinishedCheckbox(")
         assertTrue("ResumedRun.rendersWhenFinished(session?.config)" in box, "not ticked from the config")
         assertTrue("onValueChange = app::setRenderVideoWhenProcessingFinishes" in box, "toggling is not kept")
@@ -33,10 +33,59 @@ class SequenceProgressDialogTest {
 
     @Test fun theFooterIsBuiltFromTheVerdictWithSettingsTagged() {
         val dialog = source("ui/dialogs/SequenceProgressDialog.kt")
-        assertTrue("for (button in verdict.footer)" in dialog, "the footer is not built from the verdict's footer")
+        assertTrue("else verdict.footer)" in dialog, "the footer is not built from the verdict's footer")
         val settings = dialog.substringAfter("SequenceProgressButton.SETTINGS ->").substringBefore("SequenceProgressButton.ACTION ->")
         assertTrue("onClick = app::openSettingsForOpenedSequence" in settings, "Settings does not open the settings")
         assertTrue("testTag(button.testTag!!)" in settings, "Settings is not tagged sequenceprogress.settings")
         assertTrue("localized(\"ui.settings\")" in settings)
+    }
+
+    // ---- deleting the intermediate files after a render (A1), and a sequence that was cleaned up (A2) ----
+
+    @Test fun aSuccessfulRenderOffersToDeleteUnlessAskedNotTo() {
+        val app = source("ui/app/AppViewModel.kt")
+        val render = app.substringAfter("fun startRender(").substringBefore("fun cancelRender()")
+        assertTrue("offerCleanup(path)" in render, "the prompt does not follow a render that wrote its video")
+        val offer = app.substringAfter("private fun offerCleanup(").substringBefore("/** The prompt's Keep. */")
+        assertTrue("prefs.skipCleanupPromptAfterRender" in offer, "\"Don't ask me again\" is not honoured")
+        assertTrue("sessions.cleanupEstimate(videoPath)" in offer, "the size comes from the daemon's estimate")
+        assertTrue("CleanupPrompt.of(videoPath, estimate)" in offer, "the prompt does not carry the estimate")
+    }
+
+    @Test fun deleteRunsTheDaemonsCleanupAndClosesTheSequence() {
+        val app = source("ui/app/AppViewModel.kt")
+        val delete = app.substringAfter("fun deleteIntermediateData(").substringBefore("// ---- a sequence whose frames were deleted")
+        assertTrue("sessions.cleanupRun(prompt.videoPath)" in delete, "Delete does not run Cleanup.Run")
+        assertTrue("unloadSession()" in delete, "the sequence is left open over files that are gone")
+        assertTrue("showCleanedUpPanel(configPath)" in delete, "a video's cleaned-up panel does not follow")
+        val keep = app.substringAfter("fun keepIntermediateData(").substringBefore("fun deleteIntermediateData(")
+        assertTrue("prefs.setSkipCleanupPrompt(true)" in keep && "_cleanupPrompt.value = null" in keep)
+        assertTrue("cleanupRun" !in keep, "Keep must not delete")
+    }
+
+    @Test fun aConfigIsInspectedBeforeItIsOpened() {
+        val open = source("ui/app/AppViewModel.kt").substringAfter("fun openConfig(path: String, thenProcess: Boolean = false) {").substringBefore("fun restartAbandonedRun")
+        val inspect = open.indexOf("showCleanedUpPanel(path)")
+        val launch = open.indexOf("launchOpen(")
+        assertTrue(inspect in 0 until launch, "the daemon would fail on the missing frames folder before the panel is shown: $open")
+    }
+
+    @Test fun theCleanedUpPanelOffersOnlyWhatWorks() {
+        val dialog = source("ui/dialogs/SequenceProgressDialog.kt")
+        assertTrue("verdict.footerWhenCleaned(cleanedUp?.canImportAgain == true)" in dialog, "the video's buttons are not tied to the video being there")
+        assertTrue("if (!verdict.rendersVideo && !cleaned) RenderWhenFinishedCheckbox(app)" in dialog, "a checkbox about a run on a sequence that cannot be run")
+        assertTrue("app::revealCleanedUpVideo" in dialog && "app::reimportCleanedUpVideo" in dialog)
+        val star = source("ui/app/StarApp.kt")
+        assertTrue("SequenceProgressDialog(vm, it.progress, it)" in star, "the cleaned-up panel is not shown")
+        assertTrue("DeleteIntermediateDialog(vm, it)" in star, "the prompt is not shown")
+    }
+
+    @Test fun theFeaturesThatNeedWorkingFilesAreGatedInTheViewModelAndTheMenu() {
+        val seq = source("ui/sequence/SequenceViewModel.kt")
+        for (feature in com.star.desktop.domain.WorkingFilesFeature.values()) {
+            assertTrue("WorkingFilesFeature.${feature.name}" in seq || "WorkingFilesFeature.${feature.name}" in source("ui/app/AppViewModel.kt"),
+                "$feature is not gated anywhere")
+        }
+        assertTrue("canOpenWorkingFileWindows" in source("ui/app/StarMenuBar.kt"), "the Window menu's outlier and alignment items are not gated")
     }
 }

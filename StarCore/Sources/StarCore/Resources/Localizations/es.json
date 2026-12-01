@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "El envío del horizonte falló: {0}",
   "ui.horizon_submission.upload.retry_later": "star volverá a intentarlo la próxima vez que se inicie.",
   "ui.horizon_submission.upload.copy": "Copiar ID",
-  "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente."
+  "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente.",
+  "ui.delete_intermediate_files": "¿Eliminar los archivos intermedios?",
+  "ui.delete_intermediate_files_frees": "Eliminar los archivos de trabajo libera {0}. El vídeo renderizado y los ajustes de esta secuencia se conservan.",
+  "ui.delete_intermediate_files_frames": "También se eliminan los fotogramas de salida y los fotogramas extraídos del vídeo. Para volver a trabajar con este vídeo, impórtalo de nuevo.",
+  "ui.delete": "Eliminar",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Conservar los archivos y no volver a preguntar después de renderizar",
+  "ui.offer_to_delete_intermediate_files": "Ofrecer eliminar los archivos intermedios tras renderizar",
+  "ui.offer_to_delete_intermediate_files_help": "Si está activado, star ofrece eliminar los archivos de trabajo después de renderizar un vídeo (y, si la fuente es un vídeo, también los fotogramas extraídos y los de salida) para liberar espacio en disco. El vídeo renderizado y los ajustes de la secuencia siempre se conservan.",
+  "ui.intermediate_files_delete_failed": "No se pudieron eliminar algunos archivos: {0}",
+  "ui.frames_deleted_after_rendering": "Los fotogramas se eliminaron tras renderizar.",
+  "ui.frames_deleted_after_rendering_detail": "Solo quedan el vídeo y los ajustes de esta secuencia, así que no hay nada que abrir. Importa el vídeo de nuevo para trabajar con él.",
+  "ui.working_files_deleted_after_rendering": "Los archivos de trabajo se eliminaron tras renderizar, por lo que no se pueden mostrar los valores atípicos, la alineación ni los horizontes hasta que la secuencia se procese de nuevo.",
+  "ui.reveal_video": "Mostrar vídeo",
+  "ui.import_video_again": "Importar el vídeo de nuevo",
+  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo."
 }

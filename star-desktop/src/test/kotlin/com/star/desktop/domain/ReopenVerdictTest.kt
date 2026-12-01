@@ -48,7 +48,7 @@ class ReopenVerdictTest {
 
     /** Settings sits immediately left of the action in every state (macOS `footerActions`), and the action stays the rightmost button. */
     @Test fun everyVerdictPutsSettingsJustLeftOfTheAction() {
-        for (v in ReopenVerdict.values()) {
+        for (v in ReopenVerdict.values().filter { it != ReopenVerdict.CLEANED }) {
             assertEquals(listOf(SequenceProgressButton.CLOSE, SequenceProgressButton.SETTINGS, SequenceProgressButton.ACTION), v.footer, "$v")
         }
         assertEquals("sequenceprogress.settings", SequenceProgressButton.SETTINGS.testTag)
@@ -66,6 +66,39 @@ class ReopenVerdictTest {
         } finally {
             com.star.desktop.i18n.Strings.setOverride(null)
         }
+    }
+
+    private fun cleaned() = SequenceProgress.newBuilder().setIntermediateDataDeleted(true).setFramesMissing(true).build()
+
+    /** The frames are gone, so nothing may offer to run or render them; the panel says what is left. */
+    @Test fun aSequenceWhoseFramesWereDeletedIsCleaned() {
+        val verdict = ReopenVerdict.of(cleaned())
+        assertEquals(ReopenVerdict.CLEANED, verdict)
+        assertFalse(verdict.rendersVideo)
+        assertEquals("ui.frames_deleted_after_rendering", verdict.statusKey)
+    }
+
+    @Test fun theCleanedFooterHasNoActionAndNoSettings() {
+        val footer = ReopenVerdict.CLEANED.footer
+        assertFalse(SequenceProgressButton.ACTION in footer, "an action would run or render frames that are gone")
+        assertFalse(SequenceProgressButton.SETTINGS in footer, "settings of a sequence that cannot be processed")
+        assertEquals(
+            listOf(SequenceProgressButton.CLOSE, SequenceProgressButton.REVEAL_VIDEO, SequenceProgressButton.REIMPORT_VIDEO), footer,
+        )
+        assertEquals(listOf(SequenceProgressButton.CLOSE), ReopenVerdict.CLEANED.footerWhenCleaned(sourceVideoExists = false),
+            "with the video gone only Close works")
+    }
+
+    /** The frames outrank every other flag: a cleaned sequence's counts are of files that are gone on purpose. */
+    @Test fun cleanedOutranksCompleteAndUntouched() {
+        val p = cleaned().toBuilder().setIsComplete(true).setIsUntouched(true).build()
+        assertEquals(ReopenVerdict.CLEANED, ReopenVerdict.of(p))
+    }
+
+    /** Only the frames being gone makes it cleaned: a sequence that lost just its working files opens as usual. */
+    @Test fun lostWorkingFilesAloneAreNotCleaned() {
+        val p = SequenceProgress.newBuilder().setIntermediateDataDeleted(true).setIsComplete(true).build()
+        assertEquals(ReopenVerdict.COMPLETE, ReopenVerdict.of(p))
     }
 
     @Test fun theSurveyRowsAreTheProcessingScreensRows() {

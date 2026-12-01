@@ -399,6 +399,12 @@ actor Session {
         let generation = runGeneration
         activeRun = generation
         frameGraphBuilder.resume()   // a new run is not paused
+        // A run makes the working files a cleanup after a render deleted, so what needed them is back.
+        var started = await configManager.config()
+        if started.intermediateDataDeleted {
+            started.intermediateDataDeleted = false
+            await configManager.update(started, save: true)
+        }
         // The run adopts whatever the settings now are, so this is the baseline the next settings change is compared against: for a run of the
         // whole sequence, as the macOS gui takes it in `beginProcessing` (Process All). A run of some of the frames (process from here, a frame
         // again, a re-process) leaves it where it was, so a change made before it is still a change to the frames it did not touch (L11).

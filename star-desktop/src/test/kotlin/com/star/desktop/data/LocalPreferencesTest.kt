@@ -286,6 +286,17 @@ class LocalPreferencesBooleansTest {
         assertEquals(false, LocalPreferences().skipRenderPromptAfterProcessing)
     }
 
+    /** "Don't ask again" on the delete-the-intermediate-files prompt: off until set, kept under the Mac app's key, and undone from Preferences. */
+    @Test fun theCleanupPromptIsAskedUntilSkipped() {
+        assertEquals(false, LocalPreferences().skipCleanupPromptAfterRender)
+        val p = LocalPreferences()
+        p.setSkipCleanupPrompt(true)
+        assertTrue(prefsFile.readText().contains("\"skipCleanupPromptAfterRender\":true"), prefsFile.readText())
+        assertTrue(LocalPreferences().skipCleanupPromptAfterRender)
+        p.setSkipCleanupPrompt(false)
+        assertEquals(false, LocalPreferences().skipCleanupPromptAfterRender)
+    }
+
     @Test fun turningThemBackOnWorks() {
         val p = LocalPreferences()
         p.showHorizonPainterInstructions = false

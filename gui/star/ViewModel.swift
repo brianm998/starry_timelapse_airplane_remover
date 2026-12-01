@@ -592,6 +592,45 @@ public final class ViewModel {
     var newRelease: GitHubRelease? = nil
     var newReleaseSheetShowing = false
 
+    /// A sequence whose frames were deleted after a render, shown over the start screen in place of opening it (`CleanedUpSequenceView`).
+    var cleanedUpSequence: CleanedUpSequence? = nil
+
+    /// A render's "Delete" finished: the sequence is closed, and a video's cleaned-up panel takes its place.
+    func sequenceWasCleanedUp(configPath: String) {
+        unloadSequence()
+        if let config = try? Config.read(fromJsonFilename: configPath) {
+            cleanedUpSequence = CleanedUpSequence.of(config: config, configPath: configPath)
+        }
+    }
+
+    /// The cleaned-up panel's Close.
+    func closeCleanedUpSequence() { cleanedUpSequence = nil }
+
+    /// The cleaned-up panel's Reveal Video: the video the frames were extracted from.
+    func revealCleanedUpVideo() {
+        guard let video = cleanedUpSequence?.sourceVideoPath else { return }
+        revealInFinder(path: video)
+    }
+
+    /// The cleaned-up panel's Import Video Again: the same sheet File ▸ Open Video… raises.
+    func reimportCleanedUpVideo() {
+        guard let sequence = cleanedUpSequence, sequence.canImportAgain, let video = sequence.sourceVideoPath else { return }
+        cleanedUpSequence = nil
+        pendingVideoImport = PendingVideoImport(path: video)
+    }
+
+    /// Whether a saved config is one whose frames were deleted after a render; if so, puts its panel up and says the open is done.
+    /// Reading the config is all it takes, and nothing of the sequence is opened: `FrameSourceFactory.open` would fail on the missing folder.
+    private func showCleanedUpPanel(ifConfigAt path: String) -> Bool {
+        guard let config = try? Config.read(fromJsonFilename: path),
+              let cleaned = CleanedUpSequence.of(config: config, configPath: path) else { return false }
+        if imageSequence != nil { unloadSequence() }
+        cleanedUpSequence = cleaned
+        isLoadingImageSequence = false
+        loadingImageSequenceFilename = nil
+        return true
+    }
+
     /// A video the user has chosen but not yet said how to decode; the initial view asks.
     var pendingVideoImport: PendingVideoImport? = nil
 
@@ -683,6 +722,7 @@ public final class ViewModel {
     /// `startup(withNewImageSequence:)` deliberately does neither — it builds a fresh
     /// config, so it has the questionnaire's questions to ask instead.
     func startup(withConfigFile jsonConfigFilename: String) async throws {
+        if showCleanedUpPanel(ifConfigAt: jsonConfigFilename) { return }
         isLoadingImageSequence = true
         loadingImageSequenceFilename = jsonConfigFilename
         let generation = beginLoad()
@@ -737,6 +777,11 @@ public final class ViewModel {
     /// Open a sequence from a config file that has already been parsed.  See
     /// `startup(withConfigFile:)` for why this takes the same re-open step too.
     func startup(withConfig config: ConfigManager) async throws {
+        if let cleaned = CleanedUpSequence.of(config: config.config(), configPath: config.config().jsonPath(named: config.jsonFilename())) {
+            if imageSequence != nil { unloadSequence() }
+            cleanedUpSequence = cleaned
+            return
+        }
         isLoadingImageSequence = true
         loadingImageSequenceFilename = config.config().imageSequenceDirname
         let generation = beginLoad()

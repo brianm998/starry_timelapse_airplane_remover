@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "地平線の送信に失敗しました: {0}",
   "ui.horizon_submission.upload.retry_later": "star は次回の起動時にもう一度試します。",
   "ui.horizon_submission.upload.copy": "ID をコピー",
-  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
+  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。",
+  "ui.delete_intermediate_files": "中間ファイルを削除しますか？",
+  "ui.delete_intermediate_files_frees": "作業ファイルを削除すると {0} の空き容量が増えます。レンダリングした動画とこのシーケンスの設定は残ります。",
+  "ui.delete_intermediate_files_frames": "出力フレームと、動画から抽出したフレームも削除されます。この動画をもう一度扱うには、動画を取り込み直してください。",
+  "ui.delete": "削除",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "ファイルを残し、レンダリング後は今後たずねない",
+  "ui.offer_to_delete_intermediate_files": "レンダリング後に中間ファイルの削除を提案する",
+  "ui.offer_to_delete_intermediate_files_help": "オンにすると、動画のレンダリング後に、ディスクの空き容量を増やすため作業ファイル（動画から取り込んだシーケンスでは、抽出フレームと出力フレームも）の削除を提案します。レンダリングした動画とシーケンスの設定は常に残ります。",
+  "ui.intermediate_files_delete_failed": "削除できなかったファイルがあります: {0}",
+  "ui.frames_deleted_after_rendering": "レンダリング後にフレームが削除されました。",
+  "ui.frames_deleted_after_rendering_detail": "残っているのは動画とこのシーケンスの設定だけなので、開くものはありません。動画を取り込み直して作業してください。",
+  "ui.working_files_deleted_after_rendering": "レンダリング後に作業ファイルが削除されたため、シーケンスを再処理するまで、外れ値、アライメント、水平線は表示できません。",
+  "ui.reveal_video": "動画を表示",
+  "ui.import_video_again": "動画を取り込み直す",
+  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。"
 }

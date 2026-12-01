@@ -157,6 +157,12 @@ struct UserPreferences: Codable, Sendable {
         didSet { self.save() }
     }
 
+    // when true, a finished video render does not offer to delete the intermediate files ("Don't ask me again").  Shared with the Kotlin
+    // client, which reads and writes the same key.
+    var skipCleanupPromptAfterRender: Bool? {
+        didSet { self.save() }
+    }
+
     // whether starting a processing run puts the processing modal up over the window.
     // nil means yes: this is on unless the user has turned it off.
     var showProcessingWindow: Bool? {

@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "Gửi đường chân trời thất bại: {0}",
   "ui.horizon_submission.upload.retry_later": "star sẽ thử lại vào lần khởi động sau.",
   "ui.horizon_submission.upload.copy": "Sao chép ID",
-  "ui.processing_thumbnail_help": "Nhấp để chuyển giữa vòng lặp các khung hình đã hoàn tất và khung hình mới nhất."
+  "ui.processing_thumbnail_help": "Nhấp để chuyển giữa vòng lặp các khung hình đã hoàn tất và khung hình mới nhất.",
+  "ui.delete_intermediate_files": "Xóa các tệp trung gian?",
+  "ui.delete_intermediate_files_frees": "Xóa các tệp làm việc sẽ giải phóng {0}. Video đã kết xuất và cài đặt của chuỗi này được giữ lại.",
+  "ui.delete_intermediate_files_frames": "Các khung đầu ra và các khung trích xuất từ video cũng bị xóa. Để làm việc với video này lần nữa, hãy nhập lại video.",
+  "ui.delete": "Xóa",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Giữ các tệp và không hỏi lại sau khi kết xuất",
+  "ui.offer_to_delete_intermediate_files": "Đề nghị xóa tệp trung gian sau khi kết xuất",
+  "ui.offer_to_delete_intermediate_files_help": "Khi bật, star đề nghị xóa các tệp làm việc sau khi một video được kết xuất (và với nguồn là video thì cả các khung đã trích xuất và khung đầu ra) để giải phóng dung lượng đĩa. Video đã kết xuất và cài đặt của chuỗi luôn được giữ lại.",
+  "ui.intermediate_files_delete_failed": "Không thể xóa một số tệp: {0}",
+  "ui.frames_deleted_after_rendering": "Các khung đã bị xóa sau khi kết xuất.",
+  "ui.frames_deleted_after_rendering_detail": "Chỉ còn lại video và cài đặt của chuỗi này nên không có gì để mở. Hãy nhập lại video để làm việc với nó.",
+  "ui.working_files_deleted_after_rendering": "Các tệp làm việc đã bị xóa sau khi kết xuất, nên không thể hiển thị điểm ngoại lai, căn chỉnh và đường chân trời cho đến khi chuỗi được xử lý lại.",
+  "ui.reveal_video": "Hiện video",
+  "ui.import_video_again": "Nhập lại video",
+  "ui.the_original_video_is_missing": "Video gốc không còn ở vị trí cũ nên không thể nhập lại."
 }

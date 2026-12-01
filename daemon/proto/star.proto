@@ -146,6 +146,35 @@ message ProbeVideoResponse {
 message OpenSequenceRequest { string sequence_dir = 1; Config initial_config = 2; }
 message OpenConfigRequest   { string config_json_path = 1; }
 
+// Session.InspectConfig: what a saved config.json says about whether the intermediate data was deleted after a render (StarCore
+// `RunCleanup.State`), read without opening a session. A client asks before Session.OpenConfig: a sequence whose frames are gone cannot be
+// opened, and the daemon would fail on the missing folder.
+message InspectConfigRequest  { string config_json_path = 1; }
+message InspectConfigResponse {
+  bool   intermediate_data_deleted = 1;   // Config.intermediateDataDeleted
+  bool   frames_missing            = 2;   // ...and the frames went with it (a video source): there is no sequence to open, only the config
+  string sequence_name             = 3;
+  string source_video_path         = 4;   // empty for an image sequence the user brought
+  bool   source_video_exists       = 5;   // the video the frames were extracted from is still where it was, so it can be imported again
+}
+
+// Cleanup.Estimate / Cleanup.Run: delete the intermediate data after a render (StarCore `RunCleanup`, the cli's plan): the temp working
+// files, and for a video source the output and extracted frames. config.json, the source video and the rendered video are kept.
+// video_path is the video Export.Video wrote (its VideoExportedEvent): without one nothing is planned beyond the working files.
+message CleanupEstimateRequest { string session_id = 1; string video_path = 2; }
+message CleanupEstimateResponse {
+  int64 bytes          = 1;   // what Cleanup.Run would free
+  bool  removes_frames = 2;   // the output and extracted frames are among it (a video source whose video was rendered)
+}
+// Cleanup.Run stops the session's extraction and run, closes the session (the client must not use session_id afterwards: its files are
+// gone, and on Windows an open one could not be deleted), deletes, then sets Config.intermediateDataDeleted in the saved config.json.
+message CleanupRunRequest  { string session_id = 1; string video_path = 2; }
+message CleanupRunResponse {
+  int64 bytes_freed    = 1;
+  bool  removed_frames = 2;
+  string error         = 3;   // the first thing that could not be deleted; empty when all went. The rest was still tried.
+}
+
 // What opening a source is doing, for the loading screen (macOS ImageSequenceLoadingView).  A video is examined, then its frames are
 // extracted (IoProgress, below), then every source has its frames loaded (FramesLoaded).
 enum OpenStage {
@@ -428,6 +457,8 @@ message Config {
   // The answer to "render the video after processing?" (StarCore Config.renderVideoAfterProcessing); absent = never answered. A present value
   // is applied; an absent one leaves the session's own. The settings chosen with it are `video` (its output_height is Config.outputResolution).
   optional bool   render_video_after_processing                        = 72;
+  // Config.intermediateDataDeleted: the intermediate data was deleted after a render. Always sent; a client does not set it (Cleanup.Run does).
+  optional bool   intermediate_data_deleted                            = 73;
 }
 
 enum CleanMethod {
@@ -919,6 +950,10 @@ message SequenceProgress {
   // Work on disk was made by other settings or an older version of star's code, so the next run makes it again (and the output with it):
   // those steps are counted as not done, and the panel says why.
   bool   needs_rebuild   = 7;
+  // The intermediate data was deleted after a render (Config.intermediateDataDeleted): the counts above are of files that are gone on purpose,
+  // so the panel says that instead of offering a run. frames_missing: the frames went too (a video source), so only a re-import works.
+  bool   intermediate_data_deleted = 8;
+  bool   frames_missing            = 9;
 }
 
 // Whether this machine can keep its cores busy detecting keypoints on the open sequence at full resolution, and what to suggest when it

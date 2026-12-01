@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "Nie udało się wysłać horyzontu: {0}",
   "ui.horizon_submission.upload.retry_later": "star spróbuje ponownie przy następnym uruchomieniu.",
   "ui.horizon_submission.upload.copy": "Kopiuj ID",
-  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką."
+  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką.",
+  "ui.delete_intermediate_files": "Usunąć pliki pośrednie?",
+  "ui.delete_intermediate_files_frees": "Usunięcie plików roboczych zwalnia {0}. Wyrenderowany film i ustawienia tej sekwencji zostają zachowane.",
+  "ui.delete_intermediate_files_frames": "Usunięte zostaną też klatki wyjściowe i klatki wyodrębnione z filmu. Aby znów pracować nad tym filmem, zaimportuj go ponownie.",
+  "ui.delete": "Usuń",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Zachowaj pliki i nie pytaj ponownie po renderowaniu",
+  "ui.offer_to_delete_intermediate_files": "Proponuj usunięcie plików pośrednich po renderowaniu",
+  "ui.offer_to_delete_intermediate_files_help": "Po włączeniu star proponuje usunięcie plików roboczych po wyrenderowaniu filmu (a dla źródła wideo także wyodrębnionych i wyjściowych klatek), aby zwolnić miejsce na dysku. Wyrenderowany film i ustawienia sekwencji są zawsze zachowywane.",
+  "ui.intermediate_files_delete_failed": "Nie udało się usunąć niektórych plików: {0}",
+  "ui.frames_deleted_after_rendering": "Klatki zostały usunięte po renderowaniu.",
+  "ui.frames_deleted_after_rendering_detail": "Pozostały tylko film i ustawienia tej sekwencji, więc nie ma czego otworzyć. Zaimportuj film ponownie, aby nad nim pracować.",
+  "ui.working_files_deleted_after_rendering": "Pliki robocze zostały usunięte po renderowaniu, więc elementy odstające, wyrównanie i horyzonty nie mogą być pokazane, dopóki sekwencja nie zostanie przetworzona ponownie.",
+  "ui.reveal_video": "Pokaż film",
+  "ui.import_video_again": "Zaimportuj film ponownie",
+  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie."
 }

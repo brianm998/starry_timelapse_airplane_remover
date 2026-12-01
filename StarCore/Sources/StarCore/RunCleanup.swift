@@ -48,6 +48,67 @@ public enum RunCleanup {
         public let tempDirectoryWasMissing: Bool
     }
 
+    /// What a reopened sequence is, as far as a cleanup after a render is concerned.
+    public enum State: Sendable, Equatable {
+        /// Nothing was cleaned up.
+        case intact
+        /// The working files are gone but the sequence's frames (an image sequence the user brought) are still there.
+        case workingFilesDeleted
+        /// The extracted frames of a video source are gone too: there is no sequence to open, only the config.
+        case framesDeleted
+
+        public static func of(_ config: Config) -> State {
+            guard config.intermediateDataDeleted else { return .intact }
+            guard config.sourceVideoPath != nil else { return .workingFilesDeleted }
+            // the extraction's record is deleted last, so its absence means the frames were taken away
+            let folder = RunCleanup.extractedFramesDirectory(config)
+            return FrameExtractionSidecar.read(inFolder: folder) == nil ? .framesDeleted : .workingFilesDeleted
+        }
+
+        /// Whether the sequence's frames can be opened.
+        public var framesAvailable: Bool { self != .framesDeleted }
+        /// Whether the temp working files (alignments, keypoints, outlier groups, previews) are gone.
+        public var workingFilesGone: Bool { self != .intact }
+    }
+
+    /// The bytes `perform(plan)` frees: the planned files and folders, and what is in the temp directory beyond what is spared.
+    public static func estimate(_ plan: Plan) -> Int64 {
+        let fileManager = FileManager.default
+        func size(ofItemAt path: String) -> Int64 {
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory) else { return 0 }
+            guard isDirectory.boolValue else {
+                return ((try? fileManager.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
+            }
+            let children = (try? fileManager.contentsOfDirectory(atPath: path)) ?? []
+            return children.reduce(Int64(0)) { $0 + size(ofItemAt: "\(path)/\($1)") }
+        }
+        var total: Int64 = 0
+        for file in plan.outputFrames + plan.extractedFiles { total += size(ofItemAt: file) }
+        for directory in plan.workingDirectories { total += size(ofItemAt: directory) }
+        let spared = plan.spared.map(resolved)
+        func tempSize(_ path: String) -> Int64 {
+            let here = resolved(path)
+            if spared.contains(here) { return 0 }
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue,
+                  spared.contains(where: { $0.hasPrefix(here + "/") }) else { return size(ofItemAt: path) }
+            let children = (try? fileManager.contentsOfDirectory(atPath: path)) ?? []
+            return children.reduce(Int64(0)) { $0 + tempSize("\(path)/\($1)") }
+        }
+        // a spared path outside the temp directory means the whole directory goes
+        let tempIsEmptiedWhole = !spared.contains { $0.hasPrefix(resolved(plan.tempDirectory) + "/") }
+        total += tempIsEmptiedWhole ? size(ofItemAt: plan.tempDirectory) : tempSize(plan.tempDirectory)
+        return total
+    }
+
+    /// Records in the saved config that the intermediate data is gone, keeping everything else in it.
+    public static func markDeleted(configPath: String) throws {
+        var config = try Config.read(fromJsonFilename: configPath)
+        config.intermediateDataDeleted = true
+        config.writeJson(named: configPath, overwrite: true)
+    }
+
     /// Whether a successful render of this sequence takes the output and extracted frames with it.
     public static func removesFrames(_ config: Config, rendered: Rendered?) -> Bool {
         guard config.sourceVideoPath != nil, let rendered else { return false }

@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "The horizon submission failed: {0}",
   "ui.horizon_submission.upload.retry_later": "star will try again the next time it starts.",
   "ui.horizon_submission.upload.copy": "Copy ID",
-  "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame."
+  "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame.",
+  "ui.delete_intermediate_files": "Delete the intermediate files?",
+  "ui.delete_intermediate_files_frees": "Deleting the working files frees {0}. The rendered video and this sequence's settings are kept.",
+  "ui.delete_intermediate_files_frames": "The output frames and the frames extracted from the video are deleted too. To work on this video again, import it again.",
+  "ui.delete": "Delete",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Keep the files, and do not ask again after a render",
+  "ui.offer_to_delete_intermediate_files": "Offer to delete intermediate files after rendering",
+  "ui.offer_to_delete_intermediate_files_help": "When enabled, star offers to delete the working files after a video is rendered (and, for a video source, the extracted and output frames too) to free disk space. The rendered video and the sequence's settings are always kept.",
+  "ui.intermediate_files_delete_failed": "Some files could not be deleted: {0}",
+  "ui.frames_deleted_after_rendering": "The frames were deleted after rendering.",
+  "ui.frames_deleted_after_rendering_detail": "Only the video and this sequence's settings are left, so there is nothing to open. Import the video again to work on it.",
+  "ui.working_files_deleted_after_rendering": "The working files were deleted after rendering, so outliers, alignment and horizons cannot be shown until the sequence is processed again.",
+  "ui.reveal_video": "Reveal Video",
+  "ui.import_video_again": "Import Video Again",
+  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again."
 }

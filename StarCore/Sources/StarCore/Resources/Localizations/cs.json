@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "Odeslání horizontu se nezdařilo: {0}",
   "ui.horizon_submission.upload.retry_later": "star to zkusí znovu při příštím spuštění.",
   "ui.horizon_submission.upload.copy": "Kopírovat ID",
-  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem.",
+  "ui.delete_intermediate_files": "Smazat mezisoubory?",
+  "ui.delete_intermediate_files_frees": "Smazáním pracovních souborů se uvolní {0}. Vykreslené video a nastavení této sekvence zůstanou zachovány.",
+  "ui.delete_intermediate_files_frames": "Smažou se také výstupní snímky a snímky extrahované z videa. Chcete-li s tímto videem znovu pracovat, naimportujte jej znovu.",
+  "ui.delete": "Smazat",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Ponechat soubory a po vykreslení se již neptat",
+  "ui.offer_to_delete_intermediate_files": "Nabízet smazání mezisouborů po vykreslení",
+  "ui.offer_to_delete_intermediate_files_help": "Je-li zapnuto, star po vykreslení videa nabídne smazání pracovních souborů (a u zdrojového videa také extrahovaných a výstupních snímků), aby se uvolnilo místo na disku. Vykreslené video a nastavení sekvence zůstanou vždy zachovány.",
+  "ui.intermediate_files_delete_failed": "Některé soubory se nepodařilo smazat: {0}",
+  "ui.frames_deleted_after_rendering": "Snímky byly po vykreslení smazány.",
+  "ui.frames_deleted_after_rendering_detail": "Zbylo jen video a nastavení této sekvence, takže není co otevřít. Chcete-li s videem pracovat, naimportujte jej znovu.",
+  "ui.working_files_deleted_after_rendering": "Pracovní soubory byly po vykreslení smazány, proto nelze zobrazit odlehlé hodnoty, zarovnání ani horizonty, dokud se sekvence znovu nezpracuje.",
+  "ui.reveal_video": "Zobrazit video",
+  "ui.import_video_again": "Naimportovat video znovu",
+  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu."
 }

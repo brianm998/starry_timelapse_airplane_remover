@@ -890,6 +890,11 @@ public struct Config: Codable, Sendable {
     // cleanup after a render (`RunCleanup`) tell frames star made from images it must never delete.
     public var sourceVideoPath: String? = nil
 
+    // set once the intermediate data of a finished run was deleted after a render (`RunCleanup.markDeleted`): the temp working
+    // files, and for a video source the extracted and output frames.  What lets a reopened sequence say what is gone and turn off
+    // what needs it, instead of failing on missing files.
+    public var intermediateDataDeleted: Bool = false
+
     // do horizon processing or not.
     // if not set, defaults to true
     public var horizonDetectionEnabled: Bool = true
@@ -1663,6 +1668,7 @@ public struct Config: Codable, Sendable {
         self.renderVideoAfterProcessing = try c.decodeIfPresent(Bool.self, forKey: .renderVideoAfterProcessing)
         self.hasAudio = try c.decodeIfPresent(Bool.self, forKey: .hasAudio) ?? self.hasAudio
         self.sourceVideoPath = try c.decodeIfPresent(String.self, forKey: .sourceVideoPath)
+        self.intermediateDataDeleted = try c.decodeIfPresent(Bool.self, forKey: .intermediateDataDeleted) ?? self.intermediateDataDeleted
 
         self.horizonDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .horizonDetectionEnabled) ?? self.horizonDetectionEnabled
         self.useReferenceHorizonSmoothing = try c.decodeIfPresent(Bool.self, forKey: .useReferenceHorizonSmoothing) ?? self.useReferenceHorizonSmoothing

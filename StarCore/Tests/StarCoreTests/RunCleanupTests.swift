@@ -96,6 +96,80 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"], file: file, line: line)
     }
 
+    // MARK: - estimate, markDeleted and State
+
+    /// The estimate is what `perform` frees: the volume's files before minus after, counted by name.
+    func testEstimateCountsWhatPerformDeletes() throws {
+        let tree = try makeTree()
+        let plan = RunCleanup.plan(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        let estimate = RunCleanup.estimate(plan)
+
+        // every file the tree wrote is one byte, so the estimate is the number of files that go
+        func files(under path: String) -> Set<String> {
+            Set((fm.enumerator(atPath: path)?.allObjects as? [String] ?? []).map { "\(path)/\($0)" }
+              .filter { var d: ObjCBool = false; return fm.fileExists(atPath: $0, isDirectory: &d) && !d.boolValue })
+        }
+        let before = files(under: scratch)
+        try RunCleanup.perform(plan)
+        let after = files(under: scratch)
+        XCTAssertGreaterThan(estimate, 0)
+        let freed = before.subtracting(after)
+        XCTAssertEqual(estimate, Int64(freed.count))
+        XCTAssertFalse(freed.contains(tree.video))
+        XCTAssertFalse(freed.contains(tree.configPath))
+    }
+
+    func testEstimateOfAnImageSequenceIsOnlyTheWorkingFiles() throws {
+        let tree = try makeTree(fromVideo: false)
+        let plan = RunCleanup.plan(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        // keypoints/0, aligned/nested/0.tiff and cleanup.sh; config.json is kept
+        XCTAssertEqual(RunCleanup.estimate(plan), 3)
+    }
+
+    func testMarkDeletedKeepsTheRestOfTheConfig() throws {
+        var tree = try makeTree()
+        tree.config.frameRate = .fps_30
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
+
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let read = try Config.read(fromJsonFilename: tree.configPath)
+        XCTAssertTrue(read.intermediateDataDeleted)
+        XCTAssertEqual(read.frameRate, .fps_30)
+        XCTAssertEqual(read.sourceVideoPath, tree.video)
+        XCTAssertEqual(read.imageSequenceName, tree.config.imageSequenceName)
+    }
+
+    func testAConfigWithoutTheFlagIsNotCleanedUp() throws {
+        let tree = try makeTree()
+        XCTAssertFalse(tree.config.intermediateDataDeleted)
+        XCTAssertEqual(RunCleanup.State.of(tree.config), .intact)
+    }
+
+    func testStateOfAVideoSequenceWhoseFramesWentIsFramesDeleted() throws {
+        let tree = try makeTree()
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        XCTAssertEqual(RunCleanup.State.of(config), .framesDeleted)
+        XCTAssertFalse(RunCleanup.State.of(config).framesAvailable)
+        XCTAssertTrue(RunCleanup.State.of(config).workingFilesGone)
+    }
+
+    func testStateOfAnImageSequenceKeepsItsFrames() throws {
+        let tree = try makeTree(fromVideo: false)
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        XCTAssertEqual(RunCleanup.State.of(config), .workingFilesDeleted)
+        XCTAssertTrue(RunCleanup.State.of(config).framesAvailable)
+    }
+
     // MARK: - video in, video out
 
     func testAVideoRunKeepsOnlyTheConfigAndTheVideos() throws {

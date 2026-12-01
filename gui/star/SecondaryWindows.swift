@@ -21,6 +21,18 @@ enum SecondaryWindow: String, CaseIterable {
 
     /// Whether the window is about the open sequence: it needs one to be opened, and goes when the sequence does.
     var isAboutTheSequence: Bool { self == .outlier || self == .alignment }
+
+    /// Whether the window reads the temp working files that a cleanup after a render deletes.
+    var needsWorkingFiles: Bool { self == .outlier || self == .alignment }
+}
+
+/// The features that read the temp working files a cleanup after a render deletes (alignments, outlier groups, previews, horizon
+/// references).  With `Config.intermediateDataDeleted` set they are off instead of failing on files that are not there; processing
+/// the sequence again makes the files again and turns them back on.  The desktop client's `WorkingFilesFeature` is the same list.
+enum WorkingFilesFeature: CaseIterable {
+    case outlierTools, outlierWindow, alignmentWindow, frameReprocess, horizonRefinement, decisionTree
+
+    func isAvailable(workingFilesGone: Bool) -> Bool { !workingFilesGone }
 }
 
 /// Which secondary windows are open, kept up to date by the windows themselves as they appear and disappear.
@@ -34,8 +46,10 @@ struct SecondaryWindowState: Equatable {
 
     func menuAction(for window: SecondaryWindow) -> MenuAction { open.contains(window) ? .close : .open }
 
-    func isMenuItemEnabled(_ window: SecondaryWindow, hasSequence: Bool) -> Bool {
-        hasSequence || !window.isAboutTheSequence
+    /// `workingFilesGone`: the sequence's working files were deleted after a render, so the windows that read them (outlier, alignment) are off.
+    func isMenuItemEnabled(_ window: SecondaryWindow, hasSequence: Bool, workingFilesGone: Bool = false) -> Bool {
+        guard hasSequence || !window.isAboutTheSequence else { return false }
+        return !(window.needsWorkingFiles && workingFilesGone)
     }
 
     /// What goes when the sequence is unloaded.
@@ -76,6 +90,7 @@ struct SecondaryWindowCommands: Commands {
             }
         }
           .keyboardShortcut(shortcut, modifiers: [.option])
-          .disabled(!viewModel.secondaryWindows.isMenuItemEnabled(window, hasSequence: viewModel.imageSequence != nil))
+          .disabled(!viewModel.secondaryWindows.isMenuItemEnabled(window, hasSequence: viewModel.imageSequence != nil,
+                                                                                   workingFilesGone: viewModel.imageSequence?.workingFilesGone == true))
     }
 }

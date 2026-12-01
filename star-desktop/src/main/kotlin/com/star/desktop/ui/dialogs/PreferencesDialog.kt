@@ -57,6 +57,7 @@ fun PreferencesDialog(app: AppViewModel) {
     var horizonOnMainView by remember { mutableStateOf(prefs.showHorizonOnMainView) }
     var horizonInstructions by remember { mutableStateOf(prefs.showHorizonPainterInstructions) }
     var skipRenderPrompt by remember { mutableStateOf(prefs.skipRenderPromptAfterProcessing) }
+    var offerCleanup by remember { mutableStateOf(!prefs.skipCleanupPromptAfterRender) }
     var processingWindow by remember { mutableStateOf(prefs.showProcessingWindow) }
     var horizonSubmission by remember { mutableStateOf(prefs.horizonSubmission) }
 
@@ -92,6 +93,10 @@ fun PreferencesDialog(app: AppViewModel) {
                     localized("ui.skip_render_prompt_after_processing"), localized("ui.when_enabled_the_render_prompts_before_and"),
                     checked = skipRenderPrompt,
                 ) { skipRenderPrompt = it; prefs.setSkipRenderPrompt(it) }
+                PreferenceCard(
+                    localized("ui.offer_to_delete_intermediate_files"), localized("ui.offer_to_delete_intermediate_files_help"),
+                    checked = offerCleanup,
+                ) { offerCleanup = it; prefs.setSkipCleanupPrompt(!it) }
                 PreferenceCard(
                     localized("ui.show_processing_window"), localized("ui.when_enabled_a_window_showing_each"),
                     checked = processingWindow,

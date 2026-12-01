@@ -1353,5 +1353,19 @@
   "ui.horizon_submission.upload.failed": "ส่งเส้นขอบฟ้าไม่สำเร็จ: {0}",
   "ui.horizon_submission.upload.retry_later": "star จะลองอีกครั้งเมื่อเปิดครั้งถัดไป",
   "ui.horizon_submission.upload.copy": "คัดลอกรหัส",
-  "ui.processing_thumbnail_help": "คลิกเพื่อสลับระหว่างการเล่นวนเฟรมที่เสร็จแล้วกับเฟรมล่าสุด"
+  "ui.processing_thumbnail_help": "คลิกเพื่อสลับระหว่างการเล่นวนเฟรมที่เสร็จแล้วกับเฟรมล่าสุด",
+  "ui.delete_intermediate_files": "ลบไฟล์ระหว่างทางหรือไม่",
+  "ui.delete_intermediate_files_frees": "การลบไฟล์ทำงานจะคืนพื้นที่ {0} วิดีโอที่เรนเดอร์แล้วและการตั้งค่าของลำดับนี้จะยังอยู่",
+  "ui.delete_intermediate_files_frames": "เฟรมเอาต์พุตและเฟรมที่แยกจากวิดีโอจะถูกลบด้วย หากต้องการทำงานกับวิดีโอนี้อีกครั้ง ให้นำเข้าวิดีโอใหม่",
+  "ui.delete": "ลบ",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "เก็บไฟล์ไว้และไม่ต้องถามอีกหลังเรนเดอร์",
+  "ui.offer_to_delete_intermediate_files": "เสนอให้ลบไฟล์ระหว่างทางหลังเรนเดอร์",
+  "ui.offer_to_delete_intermediate_files_help": "เมื่อเปิดใช้ star จะเสนอให้ลบไฟล์ทำงานหลังเรนเดอร์วิดีโอเสร็จ (และหากต้นทางเป็นวิดีโอ จะรวมเฟรมที่แยกและเฟรมเอาต์พุตด้วย) เพื่อคืนพื้นที่ดิสก์ วิดีโอที่เรนเดอร์แล้วและการตั้งค่าของลำดับจะยังอยู่เสมอ",
+  "ui.intermediate_files_delete_failed": "ลบไฟล์บางไฟล์ไม่ได้: {0}",
+  "ui.frames_deleted_after_rendering": "เฟรมถูกลบหลังเรนเดอร์แล้ว",
+  "ui.frames_deleted_after_rendering_detail": "เหลือเพียงวิดีโอและการตั้งค่าของลำดับนี้ จึงไม่มีอะไรให้เปิด นำเข้าวิดีโอใหม่เพื่อทำงานต่อ",
+  "ui.working_files_deleted_after_rendering": "ไฟล์ทำงานถูกลบหลังเรนเดอร์ จึงแสดงค่าผิดปกติ การจัดวาง และเส้นขอบฟ้าไม่ได้จนกว่าจะประมวลผลลำดับนี้ใหม่",
+  "ui.reveal_video": "แสดงวิดีโอ",
+  "ui.import_video_again": "นำเข้าวิดีโอใหม่",
+  "ui.the_original_video_is_missing": "วิดีโอต้นฉบับไม่อยู่ที่เดิมแล้ว จึงนำเข้าใหม่ไม่ได้"
 }

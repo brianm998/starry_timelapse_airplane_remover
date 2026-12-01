@@ -108,6 +108,7 @@
 		A8788745EAA93C460D0A24C5 /* RememberedHorizonCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7788745EAA93C460D0A24C5 /* RememberedHorizonCountTests.swift */; };
 		A84047D8E8458D5FF11C7B43 /* ReprocessClearingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74047D8E8458D5FF11C7B43 /* ReprocessClearingTests.swift */; };
 		A89278FD8788316F387E24D8 /* SecondaryWindowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79278FD8788316F387E24D8 /* SecondaryWindowsTests.swift */; };
+		5EC0DE1517A2B3C40002 /* CleanupPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */; };
 		A8FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */; };
 		A8322FA8E1678619F7FB847C /* SequenceProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */; };
 		A85888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */; };
@@ -162,6 +163,8 @@
 		D3CC7C692F5E1B2400CCCB59 /* HorizonPaintState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CC7C672F5E1B2400CCCB59 /* HorizonPaintState.swift */; };
 		D3D7F0FC2A2BE10D00658862 /* StarCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D7F0FB2A2BE10D00658862 /* StarCommands.swift */; };
 		5EC0DE0011A2B3C4D5E6F701 /* SecondaryWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE0011A2B3C4D5E6F702 /* SecondaryWindows.swift */; };
+		5EC0DE1516A2B3C40002 /* CleanedUpSequenceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE1516A2B3C40001 /* CleanedUpSequenceView.swift */; };
+		5EC0DE1515A2B3C40002 /* DeleteIntermediateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE1515A2B3C40001 /* DeleteIntermediateView.swift */; };
 		D3DC07FC2C077DEB0031A3AE /* EditableFrameNumberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3DC07FB2C077DEA0031A3AE /* EditableFrameNumberView.swift */; };
 		D3E67E1A2E3E63E000A97C28 /* ffmpeg in CopyFiles */ = {isa = PBXBuildFile; fileRef = D3E67DE22E3E5DE300A97C28 /* ffmpeg */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		D3E680472E3EADAF00A97C28 /* ffprobe in CopyFiles */ = {isa = PBXBuildFile; fileRef = D3E680452E3EAD9000A97C28 /* ffprobe */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -320,6 +323,7 @@
 		A7788745EAA93C460D0A24C5 /* RememberedHorizonCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RememberedHorizonCountTests.swift; sourceTree = "<group>"; };
 		A74047D8E8458D5FF11C7B43 /* ReprocessClearingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReprocessClearingTests.swift; sourceTree = "<group>"; };
 		A79278FD8788316F387E24D8 /* SecondaryWindowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryWindowsTests.swift; sourceTree = "<group>"; };
+		5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CleanupPromptTests.swift; sourceTree = "<group>"; };
 		A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceProgressSettingsWiringTests.swift; sourceTree = "<group>"; };
 		A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceProgressTests.swift; sourceTree = "<group>"; };
 		A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsChangeStateTests.swift; sourceTree = "<group>"; };
@@ -372,6 +376,8 @@
 		D3CC7C672F5E1B2400CCCB59 /* HorizonPaintState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPaintState.swift; sourceTree = "<group>"; };
 		D3D7F0FB2A2BE10D00658862 /* StarCommands.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarCommands.swift; sourceTree = "<group>"; };
 		5EC0DE0011A2B3C4D5E6F702 /* SecondaryWindows.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SecondaryWindows.swift; sourceTree = "<group>"; };
+		5EC0DE1516A2B3C40001 /* CleanedUpSequenceView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CleanedUpSequenceView.swift; sourceTree = "<group>"; };
+		5EC0DE1515A2B3C40001 /* DeleteIntermediateView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeleteIntermediateView.swift; sourceTree = "<group>"; };
 		D3DC07FB2C077DEA0031A3AE /* EditableFrameNumberView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditableFrameNumberView.swift; sourceTree = "<group>"; };
 		D3E67DE22E3E5DE300A97C28 /* ffmpeg */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = ffmpeg; sourceTree = "<group>"; };
 		D3E680452E3EAD9000A97C28 /* ffprobe */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; path = ffprobe; sourceTree = "<group>"; };
@@ -552,6 +558,8 @@
 				D33FFC102A2CF92900F38194 /* VideoPlaybackButtons.swift */,
 				D3D7F0FB2A2BE10D00658862 /* StarCommands.swift */,
 				5EC0DE0011A2B3C4D5E6F702 /* SecondaryWindows.swift */,
+				5EC0DE1516A2B3C40001 /* CleanedUpSequenceView.swift */,
+				5EC0DE1515A2B3C40001 /* DeleteIntermediateView.swift */,
 				D3B886AC29B830BE003590A1 /* OutlierGroupTable.swift */,
 				D332F70429B64004009E2796 /* ShrinkingButton.swift */,
 				D332F6FE29B63DA2009E2796 /* InitialView.swift */,
@@ -630,6 +638,7 @@
 				A7788745EAA93C460D0A24C5 /* RememberedHorizonCountTests.swift */,
 				A74047D8E8458D5FF11C7B43 /* ReprocessClearingTests.swift */,
 				A79278FD8788316F387E24D8 /* SecondaryWindowsTests.swift */,
+				5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */,
 				A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */,
 				A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */,
 				A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */,
@@ -884,6 +893,8 @@
 				D33FFC2A2A2E1A8900F38194 /* OutlierGroupViewModel.swift in Sources */,
 				D3D7F0FC2A2BE10D00658862 /* StarCommands.swift in Sources */,
 				5EC0DE0011A2B3C4D5E6F701 /* SecondaryWindows.swift in Sources */,
+				5EC0DE1516A2B3C40002 /* CleanedUpSequenceView.swift in Sources */,
+				5EC0DE1515A2B3C40002 /* DeleteIntermediateView.swift in Sources */,
 				D33FFC232A2D48F300F38194 /* FrameView.swift in Sources */,
 				D333BC0B2E23FF7000569A78 /* EditableNumberView.swift in Sources */,
 				D3A1C0DE000600060006AAA5 /* KeypointDivisorStartupView.swift in Sources */,
@@ -982,6 +993,7 @@
 				A8788745EAA93C460D0A24C5 /* RememberedHorizonCountTests.swift in Sources */,
 				A84047D8E8458D5FF11C7B43 /* ReprocessClearingTests.swift in Sources */,
 				A89278FD8788316F387E24D8 /* SecondaryWindowsTests.swift in Sources */,
+				5EC0DE1517A2B3C40002 /* CleanupPromptTests.swift in Sources */,
 				A8FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift in Sources */,
 				A8322FA8E1678619F7FB847C /* SequenceProgressTests.swift in Sources */,
 				A85888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift in Sources */,
