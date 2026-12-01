@@ -134,6 +134,7 @@ struct FrameEditView: View {
         // Create a fresh HorizonPaintState whenever the painter is opened,
         // and discard it when closed.
         .onChange(of: viewModel.isShowingHorizonPainter) { _, isShowing in
+            UITestTrace.note("painter \(isShowing ? "opened" : "closed")")
             if isShowing {
                 loadHorizonPainterForCurrentFrame()
             } else {
@@ -146,6 +147,7 @@ struct FrameEditView: View {
         // change for `onChange` to see in that case, so the paint state has to be built
         // here or the toolbar draws over nothing.
         .onAppear {
+            UITestTrace.note("editview appear painter=\(viewModel.isShowingHorizonPainter) state=\(horizonPaintState != nil)")
             if viewModel.isShowingHorizonPainter, horizonPaintState == nil {
                 loadHorizonPainterForCurrentFrame()
             }
@@ -219,15 +221,20 @@ struct FrameEditView: View {
         let frameIndex = frameView.frameIndex
         let source = viewModel.frameSource
 
+        UITestTrace.note("painter load f=\(frameIndex) s=\(session) computing")
         Task { @MainActor in
             // A frame the video has not given up yet has nothing to paint on or to load a horizon for: wait for it, still "computing"
             // and out of reach (the wait panel is over it), rather than starting a session on a blank frame that the frame's arrival
             // would then run detection into.
             if let source, !source.isAvailable(frameIndex) {
                 try? await source.waitUntilAvailable(frameIndex)
-                guard ps.isCurrentSession(session) else { return }
+                guard ps.isCurrentSession(session) else {
+                    UITestTrace.note("painter s=\(session) stale after wait")
+                    return
+                }
             }
             guard let frame = frameView.frame else {
+                UITestTrace.note("painter s=\(session) no frame, current=\(ps.isCurrentSession(session)) (bandSelection if so)")
                 if ps.isCurrentSession(session) { ps.setPhase(.bandSelection) }
                 return
             }
@@ -235,7 +242,11 @@ struct FrameEditView: View {
                 viewWidth:  w,
                 viewHeight: h
             )
-            guard ps.isCurrentSession(session) else { return }
+            guard ps.isCurrentSession(session) else {
+                UITestTrace.note("painter s=\(session) stale after load")
+                return
+            }
+            UITestTrace.note("painter s=\(session) \(existingY == nil ? "bandSelection" : "existing horizon")")
             if let existingY {
                 let margin = max(50, h / 10)
                 ps.loadExistingHorizon(existingY, margin: margin)
@@ -364,6 +375,7 @@ struct FrameEditView: View {
           .onChanged { gesture in
               guard viewModel.currentFrameUsesOutliers else { return }
               let location = gesture.location
+              if !isDragging { UITestTrace.note("drag start \(UITestTrace.point(gesture.startLocation)) now \(UITestTrace.point(location)) mode=\(viewModel.selectionMode)") }
               if !isDragging { topViewModel.pushCursor(self.currentPointingCursor) }
               isDragging = true
               if viewModel.selectionStart != nil {
@@ -375,6 +387,7 @@ struct FrameEditView: View {
               Log.v("location \(location)")
           }
           .onEnded { gesture in
+              UITestTrace.note("drag end \(UITestTrace.point(gesture.startLocation))->\(UITestTrace.point(gesture.location)) mode=\(viewModel.selectionMode) outliers=\(viewModel.currentFrameUsesOutliers) started=\(viewModel.selectionStart != nil)")
               guard viewModel.currentFrameUsesOutliers else { return }
               topViewModel.popCursor()
               isDragging = false

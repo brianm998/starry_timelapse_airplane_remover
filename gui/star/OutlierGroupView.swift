@@ -201,6 +201,7 @@ struct OutlierGroupView: View {
 
             // tap gesture toggles paintability of the tapped group
               .onTapGesture {
+                  UITestTrace.note("tap g=\(groupViewModel.group.id) layer=\(layer) mode=\(viewModel.selectionMode) multi=\(viewModel.multiChoice)")
                   if viewModel.selectionMode == .trash {
                       // dump the tapped outlier into the trash
                       viewModel.frames[groupViewModel.group.frameIndex].dumpInTrash(groupViewModel.group)
@@ -215,6 +216,7 @@ struct OutlierGroupView: View {
                           
                           await MainActor.run {
                               Log.d("viewModel.selectionMode \(viewModel.selectionMode)")
+                              UITestTrace.note("read g=\(groupViewModel.group.id) remove=\(origShouldPaint.map { "\($0.willRemove)" } ?? "nil") click=\(Self.groupClick(tool: viewModel.selectionMode, multiChoice: viewModel.multiChoice, decided: origShouldPaint != nil))")
                               switch Self.groupClick(tool: viewModel.selectionMode,
                                                      multiChoice: viewModel.multiChoice,
                                                      decided: origShouldPaint != nil) {
@@ -327,6 +329,7 @@ struct OutlierGroupView: View {
     func handleDetailsMode() {
         Task {
             Log.w("DETAILS")
+            UITestTrace.note("details g=\(self.groupViewModel.group.id) rows=\(viewModel.outlierGroupTableRows.count)")
             // here we want to select just this outlier
 
             if viewModel.outlierGroupTableRows.count == 1,
@@ -334,6 +337,7 @@ struct OutlierGroupView: View {
             {
                 // just toggle the selectablility of this one
                 // XXX need separate enums for selection does paint and selection does do info
+                UITestTrace.note("details: already the only row, no window opened")
             } else {
                 // make this row the only selected one
                 let frame_view = viewModel.frames[self.groupViewModel.group.frameIndex]
@@ -355,11 +359,15 @@ struct OutlierGroupView: View {
                         viewModel.selectedOutliers = [new_row.id]
 
                         if viewModel.shouldShowOutlierGroupTableWindow() {
+                            UITestTrace.note("details: opening the outlier window")
                             openWindow(id: StarApp.outlierGroupTableWindowName) 
+                        } else {
+                            UITestTrace.note("details: not opening, shouldShowOutlierGroupTableWindow is false")
                         }
                     }
                 } else {
                     Log.w("couldn't find frame")
+                    UITestTrace.note("details: no frame or group")
                 }
             }
         }
@@ -369,6 +377,7 @@ struct OutlierGroupView: View {
         // show a dialog like the multi selection dialog
         // which allows changing any outlier groups in other
         // frames which have any pixels in the same spot
+        UITestTrace.note("openMultiChoiceSheet g=\(self.groupViewModel.group.id)")
         viewModel.multiChoiceSheetShowing = true
         viewModel.multiChoiceOutlierView = self
         Task {
@@ -407,14 +416,17 @@ struct OutlierGroupView: View {
                     _ = await outlier_group.shouldRemove(shouldRemove)
                     await frame.markAsChanged()
                     await viewModel.refreshDecisionCounts(frameIndex: self.groupViewModel.group.frameIndex)
+                    UITestTrace.note("toggled g=\(self.groupViewModel.group.id) remove=\(shouldRemove.willRemove)")
                     Task { @MainActor in
                         closure()
                     }
                 } else {
                     Log.e("toggleRemoveReason: group \(self.groupViewModel.group.id) not found in frame \(self.groupViewModel.group.frameIndex)")
+                    UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) not in the frame's groups")
                 }
             } else {
                 Log.e("toggleRemoveReason: no current frame or its outlier groups are not loaded (group \(self.groupViewModel.group.id))")
+                UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) no current frame or groups")
             }
         }
     }
@@ -428,6 +440,7 @@ struct OutlierGroupView: View {
           .onHover { self.groupViewModel.selectArrow($0) }
           .onTapGesture {
               let group = self.groupViewModel.group
+              UITestTrace.note("arrow tap g=\(group.id) layer=\(layer) mode=\(viewModel.selectionMode)")
               Task {
                   let shouldRemove = await group.shouldRemove()
                   await MainActor.run {
