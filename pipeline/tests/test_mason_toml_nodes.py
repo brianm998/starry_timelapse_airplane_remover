@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # Gitignored artifacts link-artifacts.sh takes from the main checkout: a package needs them if it is,
 # or depends on, one of these.
 ARTIFACT_PACKAGES = {"StarCpp", "StarDecisionTrees"}
+# Run on a GitHub macOS runner, which builds or restores those artifacts itself. MASON's nodes must
+# not take star's runs (the coordinator excludes star from them).
+ON_GITHUB = {"build-StarCore", "test-StarCore"}
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
 
@@ -51,8 +54,19 @@ def test_the_expected_suites_are_found() -> None:
 
 def test_suites_needing_this_mac_are_not_remote() -> None:
     suites = _suites()
-    placeable = {n: why for n, why in _local_only().items() if suites[n].get("remote") is not False}
+    placeable = {
+        n: why
+        for n, why in _local_only().items()
+        if suites[n].get("remote") is not False and n not in ON_GITHUB
+    }
     assert not placeable, f"add `remote = false` to these suites (what a node lacks): {placeable}"
+
+
+def test_the_github_suites_name_a_macos_runner() -> None:
+    """mason-run.yml sets up their artifacts on macOS only (decision 1129, amended)."""
+    suites = _suites()
+    assert {n for n, s in suites.items() if s.get("remote") is not False} == ON_GITHUB
+    assert all(suites[n]["runs_on"].startswith("macos-") for n in ON_GITHUB)
 
 
 def test_suites_running_uv_are_not_remote() -> None:
