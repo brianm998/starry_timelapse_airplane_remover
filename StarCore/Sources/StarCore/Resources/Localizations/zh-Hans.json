@@ -1353,5 +1353,6 @@
   "ui.horizon_submission.upload.failed": "地平线提交失败：{0}",
   "ui.horizon_submission.upload.retry_later": "star 下次启动时会重试。",
   "ui.horizon_submission.upload.copy": "复制 ID",
-  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。"
+  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。",
+  "ui.horizon_painter_unsaved_blocks_processing": "您正在绘制的地平线尚未保存。请点击“继续”或“保存”完成，或取消绘制，然后再开始处理。"
 }

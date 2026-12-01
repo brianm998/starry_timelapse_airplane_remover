@@ -1353,5 +1353,6 @@
   "ui.horizon_submission.upload.failed": "Odeslání horizontu se nezdařilo: {0}",
   "ui.horizon_submission.upload.retry_later": "star to zkusí znovu při příštím spuštění.",
   "ui.horizon_submission.upload.copy": "Kopírovat ID",
-  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horizont, který malujete, ještě není uložen. Dokončete ho tlačítkem Pokračovat nebo Uložit, případně malování zrušte, a poté spusťte zpracování."
 }
