@@ -386,7 +386,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: pr-gate.yml:255 and :332 run the whole package.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
+narrow_command = "mkdir -p .build && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
 narrow_tests = "StarCore/Tests/StarCoreTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarCoreTests.{}"

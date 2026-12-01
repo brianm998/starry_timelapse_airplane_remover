@@ -89,3 +89,25 @@ class FrameStateCounts(states: Map<Int, FrameProcessingState>, private val frame
 /** The newest finished frame: the highest-numbered frame whose state is complete; null when none is. */
 fun FrameStateCounts.Companion.newestComplete(states: Map<Int, FrameProcessingState>): Int? =
     states.filterValues { it == FrameProcessingState.FPS_COMPLETE }.keys.maxOrNull()
+
+/** The most frames the processing screen's flipbook loops. */
+const val FLIPBOOK_CAPACITY = 120
+
+/**
+ * The longest run of consecutive complete frames, wherever it starts (the earliest on a tie), cut to its last [cap], ascending
+ * (macOS `longestRun(of:cap:)`).
+ */
+fun FrameStateCounts.Companion.longestCompleteRun(states: Map<Int, FrameProcessingState>, cap: Int = FLIPBOOK_CAPACITY): List<Int> {
+    val sorted = states.filterValues { it == FrameProcessingState.FPS_COMPLETE }.keys.sorted()
+    var start = 0
+    var bestStart = 0
+    var bestEnd = 0
+    for (i in sorted.indices) {
+        if (i > 0 && sorted[i] != sorted[i - 1] + 1) start = i
+        if (i + 1 - start > bestEnd - bestStart) {
+            bestStart = start
+            bestEnd = i + 1
+        }
+    }
+    return sorted.subList(bestStart, bestEnd).takeLast(cap)
+}
