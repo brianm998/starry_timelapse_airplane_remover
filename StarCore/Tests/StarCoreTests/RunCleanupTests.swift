@@ -143,7 +143,7 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertTrue(read.intermediateDataDeleted)
         XCTAssertEqual(read.frameRate, .fps_30)
         XCTAssertEqual(read.sourceVideoPath, tree.video)
-        XCTAssertEqual(read.imageSequenceName, tree.config.imageSequenceName)
+        XCTAssertEqual(read.imageSequenceDirname, tree.config.imageSequenceDirname)
     }
 
     func testAConfigWithoutTheFlagIsNotCleanedUp() throws {
