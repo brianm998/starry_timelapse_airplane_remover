@@ -864,6 +864,10 @@ enum ReprocessingType {
 message ReprocessFramesRequest  { string session_id = 1; repeated int32 frame_indices = 2; ReprocessingType type = 3; }
 message ReprocessFramesResponse {}
 message CancelResponse          {}
+// Processing.Pause / Processing.Resume (request: SessionRef).  A paused run starts no more operations; the ones running finish.
+// `paused` is the run's state afterwards: false from Pause when no run was going.  StepProgress.paused reports the same.
+message PauseResponse           { bool paused = 1; }
+message ResumeResponse          { bool paused = 1; }
 
 message ProgressEvent {
   oneof kind {
@@ -898,6 +902,7 @@ message StepProgress {
   string status            = 3;   // what the run is doing when it cannot be counted in operations (a horizon refinement); empty otherwise
   string limited_by        = 4;   // the resource the governor says is holding the run back (StarCore `LimitingResource.description`: "disk <volume>", "GPU", "CPU", "memory"); empty when none is
   bool   resources_sampled = 5;   // the governor has sampled the machine, so `limited_by` empty means "not limited" and not "not known yet"
+  bool   paused            = 6;   // the run is paused (Processing.Pause); steps may still count `running` operations that had started
 }
 
 // How far a previous run got on the open sequence, read off what it left on disk at the time of the call (macOS SequenceProgressSurvey,

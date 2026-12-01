@@ -148,6 +148,8 @@ extension Dispatcher {
         register(method: "Processing.StreamProgress") { id, payload, transport in await ProcessingHandlers.streamProgress(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Processing.Restart")        { id, payload, transport in await ProcessingHandlers.restart(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Processing.Cancel")         { id, payload, transport in await ProcessingHandlers.cancel(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Processing.Pause")          { id, payload, transport in await ProcessingHandlers.pause(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Processing.Resume")         { id, payload, transport in await ProcessingHandlers.resume(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Processing.ReprocessFrames"){ id, payload, transport in await ProcessingHandlers.reprocessFrames(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
 
         // Export
