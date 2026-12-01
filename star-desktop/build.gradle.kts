@@ -606,6 +606,43 @@ if (project.hasProperty("star.coverage")) {
     }
 }
 
+// Per-class coverage for scripts/ci/test_impact_map.py (docs/test-impact-map.md). Only with `-Pstar.testimpact`: an
+// ordinary `test` has no agent, no listener and no forking per class.
+//   test --rerun -Pstar.testimpact            writes <class>.exec as each test class finishes
+//   testImpactExport -Pstar.testimpact        turns each into <class>.lcov
+// Both into build/test-impact, or -Pstar.testimpact.dir=<dir>.
+if (project.hasProperty("star.testimpact")) {
+    apply(plugin = "jacoco")
+    configure<JacocoPluginExtension> { toolVersion = "0.8.12" }
+    val testImpact = sourceSets.create("testImpact")
+    dependencies {
+        "testImpactCompileOnly"("org.junit.platform:junit-platform-launcher:1.10.1")
+        "testImpactImplementation"("org.jacoco:org.jacoco.core:0.8.12")
+        // The Compose compiler plugin runs on every source set and refuses one without the runtime.
+        "testImpactCompileOnly"(compose.runtime)
+    }
+    val impactDir = (findProperty("star.testimpact.dir") as String?)?.let { file(it) }
+        ?: layout.buildDirectory.dir("test-impact").get().asFile
+    tasks.test {
+        // The listener's classes and its ServiceLoader entry only: JaCoCo core is the exporter's.
+        classpath += testImpact.output
+        // A JVM per test class, so each class is credited with everything it runs, once-only initialisers too.
+        setForkEvery(1L)
+        systemProperty("star.testimpact.dir", impactDir.absolutePath)
+        configure<JacocoTaskExtension> { includes = listOf("com.star.*") }
+    }
+    tasks.register<JavaExec>("testImpactExport") {
+        group = "verification"
+        description = "Turn each test class's JaCoCo data into lcov."
+        dependsOn("classes")
+        mustRunAfter(tasks.test)
+        mainClass.set("com.star.desktop.testimpact.ExportPerClassCoverageKt")
+        classpath = testImpact.runtimeClasspath
+        val classes = sourceSets.main.get().output.classesDirs
+        argumentProviders.add(CommandLineArgumentProvider { listOf(impactDir.absolutePath) + classes.files.map { it.absolutePath } })
+    }
+}
+
 // The Gherkin desktop tests (gherkin/features/*.feature, tagged @desktop): a `gherkinTest` source set of generated test entry points
 // plus a hand-written runner that drives the real Compose root (StarApp) offscreen against a real stard. Kept OUT of `./gradlew test`
 // on purpose: the build-test matrix job runs that on ubuntu/windows with no stard. Run it with
