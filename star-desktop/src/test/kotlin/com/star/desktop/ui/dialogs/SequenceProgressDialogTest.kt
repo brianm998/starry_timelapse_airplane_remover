@@ -19,6 +19,18 @@ class SequenceProgressDialogTest {
         assertTrue(close >= 0 && edit > close && settings > edit, "not close, then edit mode, then the settings: $body")
     }
 
+    @Test fun theRenderCheckboxIsShownWithProcessingLeftToDo() {
+        val dialog = source("ui/dialogs/SequenceProgressDialog.kt")
+        assertTrue("if (!verdict.rendersVideo) RenderWhenFinishedCheckbox(app)" in dialog, "not only beside Start/Finish Processing")
+        val box = dialog.substringAfter("private fun RenderWhenFinishedCheckbox(")
+        assertTrue("ResumedRun.rendersWhenFinished(session?.config)" in box, "not ticked from the config")
+        assertTrue("onValueChange = app::setRenderVideoWhenProcessingFinishes" in box, "toggling is not kept")
+        assertTrue("localized(\"ui.render_video_when_processing_finishes\")" in box)
+        assertTrue("localized(\"ui.render_video_when_processing_finishes_help\")" in box)
+        val set = source("ui/app/AppViewModel.kt").substringAfter("fun setRenderVideoWhenProcessingFinishes(render: Boolean) {").substringBefore("\n    }\n")
+        assertTrue("writeToConfig { RenderAnswer.answered(it, render, null) }" in set, "the config is not written: $set")
+    }
+
     @Test fun theFooterIsBuiltFromTheVerdictWithSettingsTagged() {
         val dialog = source("ui/dialogs/SequenceProgressDialog.kt")
         assertTrue("for (button in verdict.footer)" in dialog, "the footer is not built from the verdict's footer")

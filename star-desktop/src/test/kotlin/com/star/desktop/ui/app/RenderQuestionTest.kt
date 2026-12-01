@@ -1,5 +1,6 @@
 package com.star.desktop.ui.app
 
+import com.star.desktop.domain.ResumedRun
 import com.star.desktop.ui.app.RenderQuestion.Outcome
 import com.star.proto.VideoEncodeSettings
 import java.io.File
@@ -83,6 +84,22 @@ class RenderQuestionTest {
         q.arm(1, render = true, ask = true)
         q.arm(2, render = false, ask = true)
         assertEquals(Outcome.ASK, q.done(2))
+    }
+
+    /** The re-open panel's Finish Processing: what the stored answer arms, and the settings the render at its end gets. */
+    @Test fun aRunFinishedFromThePanelEndsAsTheStoredAnswerSays() {
+        val stored = VideoEncodeSettings.newBuilder().setCodec("prores").setFrameRate(25.0).setOutputHeight(1080).build()
+        fun armed(answer: Boolean?, skip: Boolean = false): RenderQuestion {
+            val end = ResumedRun.finishingEnd(answer, skip)
+            return RenderQuestion().apply { arm(forRun = 1, render = end.render, ask = end.ask, settings = stored) }
+        }
+
+        val yes = armed(true)
+        assertEquals(stored, yes.renderSettings)
+        assertEquals(Outcome.RENDER, yes.done(runsStarted = 1))
+        assertEquals(Outcome.NOTHING, armed(false).done(runsStarted = 1))
+        assertEquals(Outcome.ASK, armed(null).done(runsStarted = 1))
+        assertEquals(Outcome.NOTHING, armed(null, skip = true).done(runsStarted = 1))
     }
 
     @Test fun theViewModelUsesItAndAsksAgainAfterASettingsRestart() {

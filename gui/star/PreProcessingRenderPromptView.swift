@@ -139,6 +139,25 @@ struct RenderChoice: Equatable {
     }
 }
 
+/// How a run started by the re-open panel's Finish (or Start) Processing deals with the video, from the answer its "Render video when
+/// processing finishes" checkbox leaves in the config.  Nothing is asked before the run.
+enum ReopenedRunEnd: Equatable {
+    /// Ticked: render with the stored settings.
+    case render
+    /// The user answered No: nothing at all.
+    case nothing
+    /// Never answered, and the render prompts are on: ask once the frames are done.
+    case ask
+
+    static func of(answer: Bool?, skipRenderPrompts: Bool) -> ReopenedRunEnd {
+        switch answer {
+        case true?: .render
+        case false?: .nothing
+        case nil: skipRenderPrompts ? .nothing : .ask
+        }
+    }
+}
+
 /// The pre-processing prompt as a sequence of steps, and the render choice made in it, which is held until the run ends.
 ///
 /// Pure, so the flow can be tested without a view model: `ImageSequenceViewModel` holds one and acts on what it returns.
@@ -193,6 +212,12 @@ struct PreProcessingRenderFlow: Equatable {
     mutating func dontAskAgain() -> Start {
         reset()
         return Start(autoRender: false, dontAskAgain: true)
+    }
+
+    /// A run is starting with the render already answered (the re-open panel's checkbox): no question, and `chosen` is held for its end.
+    mutating func arm(_ chosen: RenderChoice) {
+        step = .closed
+        choice = chosen
     }
 
     /// The run ended and is going to render: hand over the choice, once.

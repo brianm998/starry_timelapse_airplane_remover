@@ -864,15 +864,32 @@ class AppViewModel(
 
     fun closeSequenceProgress() { _sequenceProgress.value = null }
 
+    /** The panel's "Render video when processing finishes" checkbox: kept with the sequence, as the prompt's answer is. */
+    fun setRenderVideoWhenProcessingFinishes(render: Boolean) {
+        writeToConfig { RenderAnswer.answered(it, render, null) }
+    }
+
     /**
      * The panel's Start/Finish Processing: the whole sequence rather than a range from the first unwritten frame, since the frames that
      * are not finished are not necessarily a contiguous tail (any frame can be reprocessed, and a stopped run leaves holes wherever its
      * workers happened to be) and a frame whose output is written is skipped anyway. Edit mode, where the frames and the progress are.
+     * No render prompt first: the panel's checkbox has already answered it ([com.star.desktop.domain.ResumedRun.finishingEnd]).
      */
     fun finishProcessingOpenedSequence() {
         closeSequenceProgress()
-        currentSequence?.setMode(com.star.desktop.domain.InteractionMode.EDIT)
-        requestProcessAll()
+        val sequence = currentSequence ?: return
+        sequence.setMode(com.star.desktop.domain.InteractionMode.EDIT)
+        val ticking = configWrite
+        scope.launch {
+            ticking?.join() // a tick still being written is the answer this run goes by
+            if (currentSequence !== sequence) return@launch
+            val info = sessions.session.value
+            val end = com.star.desktop.domain.ResumedRun.finishingEnd(
+                com.star.desktop.domain.ResumedRun.storedAnswer(info?.config), prefs.skipRenderPromptAfterProcessing,
+            )
+            armRenderQuestion(render = end.render, ask = end.ask, settings = com.star.desktop.ui.dialogs.storedVideoSettings(info))
+            sequence.processAll()
+        }
     }
 
     /** The panel's Render Video. */
