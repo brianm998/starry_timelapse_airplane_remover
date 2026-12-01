@@ -11,3 +11,6 @@ file the painter saves to, so a merge could overwrite a painting.
 - A painting found on disk without the flag sets the flag before a run takes its settings
   (`StaticReferenceHorizon.repairFlag`). The flag is a recorded artifact input, so a sequence
   processed with the flag off has its merged masks and everything downstream rebuilt once.
+
+Not verified: the owner's sequence, and a real gui or daemon run. The behaviour is covered only by
+`StaticPaintedReferenceTests` and the existing suites.
