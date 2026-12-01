@@ -54,18 +54,19 @@ final class FrameGraphBuilderPauseTests: XCTestCase {
         let running = StubOp()
         let dependent = StubOp(released: true)
         dependent.addDependency(running)
+        // added once paused
+        let independent = StubOp(released: true)
         let finished = Flag()
         let completion = GraphCompletionOp { finished.set() }
         completion.addDependency(running)
         completion.addDependency(dependent)
+        completion.addDependency(independent)
         for op in [running, dependent, completion] as [Operation] { await builder.add(operation: op) }
         try await wait(for: "the first operation to start") { running.started.value }
 
         builder.pause()
         XCTAssertTrue(builder.isPaused)
         // ready to run at once, with nothing but the pause to hold it
-        let independent = StubOp(released: true)
-        completion.addDependency(independent)
         await builder.add(operation: independent)
 
         running.release.set()
