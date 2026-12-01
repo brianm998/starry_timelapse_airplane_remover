@@ -4,8 +4,8 @@
 #
 #   gherkin/summarize-xctest-failures.sh <xcodebuild log>
 #
-# Prints, per failed test, its failure line and the runner's click evidence (never the app's accessibility tree); then one short line
-# per failure; and last of all `FAILED UI TESTS (N): a, b, c`.  It exits 0 whatever the log says, so it never changes a step's status.
+# Prints, per failed test, its failure line and the runner's click and state evidence (never the app's accessibility tree); then one short
+# line per failure; and last of all `FAILED UI TESTS (N): a, b, c`.  It exits 0 whatever the log says, so it never changes a step's status.
 # Must run under macOS bash 3.2 with BSD awk and grep.
 
 set -u
@@ -78,8 +78,11 @@ current != "" {
     } else if (step_line == "" && index($0, "STEP FAILED:")) {
         step_line = substr($0, index($0, "STEP FAILED:"))
     }
-    if (evidence_count < 2 && $0 ~ /^(last click:|last cell click:|right-clicked |[A-Za-z0-9._-]+: exists (true|false), hittable )/) {
-        line = cut($0, 300)
+    if (evidence_count < 4 && $0 ~ /^(last click:|after click:|ui state:|last cell click:|right-clicked |[A-Za-z0-9._-]+: exists (true|false), hittable )/) {
+        text = $0
+        # the thrown error closes its quote after its last line, which would make that line differ from the same one printed before it
+        sub(/"$/, "", text)
+        line = cut(text, text ~ /^(after click:|ui state:)/ ? 600 : 300)
         if (!index("\n" evidence, "\n" line "\n")) { evidence = evidence line "\n"; evidence_count++ }
     }
 }

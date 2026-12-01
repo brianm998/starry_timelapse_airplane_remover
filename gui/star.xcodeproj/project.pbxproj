@@ -13,6 +13,7 @@
 		D3A1C0DE000100010001AAA1 /* PreProcessingRenderPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1C0DE000100010001AAA0 /* PreProcessingRenderPromptView.swift */; };
 		D3A1C0DE000300030003AAA3 /* PostProcessingRenderPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1C0DE000300030003AAA2 /* PostProcessingRenderPromptView.swift */; };
 		D31F9FBF299736740001CD0C /* ViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31F9FBC299736730001CD0C /* ViewModel.swift */; };
+		B1494A01C3D4E5F60718293A /* UITestTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1494A02C3D4E5F60718293A /* UITestTrace.swift */; };
 		D31F9FC1299736740001CD0C /* OutlierGroupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31F9FBE299736730001CD0C /* OutlierGroupView.swift */; };
 		D324257F2EE5030100CEF78F /* ProcessingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D324257E2EE5030100CEF78F /* ProcessingSettingsView.swift */; };
 		D32425812EE5075000CEF78F /* StartupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32425802EE5075000CEF78F /* StartupView.swift */; };
@@ -74,6 +75,7 @@
 		D3A1001300000000000000A1 /* ExtractedOriginalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1001300000000000000A2 /* ExtractedOriginalsTests.swift */; };
 		D3A1084700000000000000A1 /* ProcessingSettingsOutputQualityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1084700000000000000A2 /* ProcessingSettingsOutputQualityTests.swift */; };
 		A8CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */; };
+		B1494A03C3D4E5F60718293A /* UITestTraceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */; };
 		A8566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */; };
 		A8FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */; };
 		A87C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */; };
@@ -217,6 +219,7 @@
 		D3A1C0DE000300030003AAA2 /* PostProcessingRenderPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostProcessingRenderPromptView.swift; sourceTree = "<group>"; };
 		D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libStarDecisionTrees.a; path = ../../StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a; sourceTree = "<group>"; };
 		D31F9FBC299736730001CD0C /* ViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ViewModel.swift; sourceTree = "<group>"; };
+		B1494A02C3D4E5F60718293A /* UITestTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestTrace.swift; sourceTree = "<group>"; };
 		D31F9FBE299736730001CD0C /* OutlierGroupView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OutlierGroupView.swift; sourceTree = "<group>"; };
 		D324257E2EE5030100CEF78F /* ProcessingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingSettingsView.swift; sourceTree = "<group>"; };
 		D32425802EE5075000CEF78F /* StartupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupView.swift; sourceTree = "<group>"; };
@@ -280,6 +283,7 @@
 		D3A1001300000000000000A2 /* ExtractedOriginalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtractedOriginalsTests.swift; sourceTree = "<group>"; };
 		D3A1084700000000000000A2 /* ProcessingSettingsOutputQualityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingSettingsOutputQualityTests.swift; sourceTree = "<group>"; };
 		A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickRuleTests.swift; sourceTree = "<group>"; };
+		B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestTraceTests.swift; sourceTree = "<group>"; };
 		A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandTableTests.swift; sourceTree = "<group>"; };
 		A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkAppearanceTests.swift; sourceTree = "<group>"; };
 		A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropZoneArtTests.swift; sourceTree = "<group>"; };
@@ -548,6 +552,7 @@
 				D386FA12298B617300878B56 /* ContentView.swift */,
 				D31F9FBE299736730001CD0C /* OutlierGroupView.swift */,
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
+				B1494A02C3D4E5F60718293A /* UITestTrace.swift */,
 				D366BB392AF84766004C9125 /* Info.plist */,
 				D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */,
 				D386FA14298B617400878B56 /* Assets.xcassets */,
@@ -580,6 +585,7 @@
 				D3A1000851000000000000A2 /* OutlierWindowTests.swift */,
 				D3A1084700000000000000A2 /* ProcessingSettingsOutputQualityTests.swift */,
 				A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */,
+				B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */,
 				A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */,
 				A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */,
 				A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */,
@@ -867,6 +873,7 @@
 				D333BC0B2E23FF7000569A78 /* EditableNumberView.swift in Sources */,
 				D3A1C0DE000600060006AAA5 /* KeypointDivisorStartupView.swift in Sources */,
 				D31F9FBF299736740001CD0C /* ViewModel.swift in Sources */,
+				B1494A01C3D4E5F60718293A /* UITestTrace.swift in Sources */,
 				D33FFC1E2A2D39BA00F38194 /* ProgressBars.swift in Sources */,
 				D3A1C0DE000700070007AAA6 /* ProcessingModalView.swift in Sources */,
 				D3A1C0DE0A850A850A85AA01 /* MenuBarStatus.swift in Sources */,
@@ -926,6 +933,7 @@
 				D3A1000851000000000000A1 /* OutlierWindowTests.swift in Sources */,
 				D3A1084700000000000000A1 /* ProcessingSettingsOutputQualityTests.swift in Sources */,
 				A8CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift in Sources */,
+				B1494A03C3D4E5F60718293A /* UITestTraceTests.swift in Sources */,
 				A8566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift in Sources */,
 				A8FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift in Sources */,
 				A87C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift in Sources */,

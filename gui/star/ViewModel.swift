@@ -135,6 +135,7 @@ public final class ViewModel {
     }
 
     /// `-StarUITestProbes YES`: the views a test needs to find (one outlier group of the open frame) carry an identifier, which they do not otherwise.
+    /// The app also traces what it did with clicks and drags (`UITestTrace`).
     static var uiTestProbes: Bool {
         UserDefaults.standard.bool(forKey: "StarUITestProbes")
     }

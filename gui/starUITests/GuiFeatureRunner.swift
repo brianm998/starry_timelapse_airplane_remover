@@ -50,7 +50,7 @@ final class GuiFeatureRunner {
     private var rendersVideo = false
     private var finishedReview = false
     private var pendingRightClick: String?     // the cell the last step right-clicked, until another click step
-    private var lastCellClick = ""              // where the last click on a grid cell landed, for the detail of a failed `says` wait
+    private var lastCellClick = ""              // where the last click on a grid cell or the probe group landed, for the detail of a failed step
     /// What the step being run was given for its inline arguments (`I click "<id>"`).
     private var args: [String] = []
     private var settledOnce = false
@@ -259,7 +259,11 @@ final class GuiFeatureRunner {
             throw RunnerError("\(identifier) did not appear within \(Int(timeout))s\n\(app.debugDescription)")
         }
         let centre = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let probe = identifier == "outlier.first"
+        if probe { lastCellClick = describeProbeClick(e, identifier) }
+        let dragPoint = probe && e.exists ? CGPoint(x: e.frame.midX, y: e.frame.midY) : nil
         centre.withOffset(CGVector(dx: -12, dy: -12)).press(forDuration: 0.2, thenDragTo: centre.withOffset(CGVector(dx: 12, dy: 12)))
+        if probe { lastCellClick += describePostClick(identifier, at: dragPoint) }
     }
 
     /// Clicks the control that shows the catalogue's text for [key]: the one in the sheet when a sheet is up (what is behind it is still in the
@@ -452,7 +456,9 @@ final class GuiFeatureRunner {
     /// Opens the copy as the open panel would, and stops there: the startup questions are the feature's to answer.
     private func openCopiedSequence(askingTheStartupQuestions: Bool = true) throws {
         guard let copy = sequenceCopy else { throw RunnerError("\"a fresh copy of the sequence\" has not run") }
-        try launch(arguments: ["-StarUITestOpenSequence", copy.path] + (askingTheStartupQuestions ? [] : ["-StarUITestSkipStartupQuestions", "YES"]))
+        // the probes also turn on the app's trace (`UITestTrace`), which a failed step reports
+        try launch(arguments: ["-StarUITestOpenSequence", copy.path, "-StarUITestProbes", "YES"]
+                   + (askingTheStartupQuestions ? [] : ["-StarUITestSkipStartupQuestions", "YES"]))
         if !askingTheStartupQuestions {
             // Without the questions the next step is a menu command; chosen while the sequence is still loading, it opened nothing
             // (uiGalleryWindows, CI run 43912477865: the outlier window never came). Land on the sequence screen first.
@@ -550,6 +556,27 @@ final class GuiFeatureRunner {
         let keep = element("status.keep")
         let raw = keep.exists ? "label '\(keep.label)' value '\(keep.value as? String ?? "nil")' title '\(keep.title)'" : "none"
         return "\nafter click: status.keep raw \(raw), status \(counts), outlier.first elements \(app.descendants(matching: .any).matching(identifier: identifier).count), elements at the click point \(covering)"
+    }
+
+    /// What the app says it did and what is on screen, for a failed step: ONE line starting `ui state: `, on lines of its own, which
+    /// `gherkin/summarize-xctest-failures.sh` carries into the ticket and cuts at 600 characters, so the app's trace (`UITestTrace`, newest
+    /// first) comes first. Only a failure builds it. A value is read only from an element that exists: reading a missing one records a
+    /// failure of its own.
+    private func uiState() -> String {
+        let file = scratch.appendingPathComponent("home/star-ui-trace.log")
+        let entries = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n")
+        let trace = entries.isEmpty ? "(none)" : String(entries.suffix(8).reversed().joined(separator: "; ").prefix(360))
+        let windows = app.windows.allElementsBoundByIndex.prefix(4).map { $0.exists ? $0.title : "?" }
+        let status = ["status.keep", "status.remove"].map { id -> String in
+            let e = element(id)
+            guard e.exists else { return "\(id) absent" }
+            let value = (e.value as? String) ?? ""
+            return "\(id) '\(value.isEmpty ? e.label : value)'"
+        }
+        let painter = ["canvas", "computing", "band", "sky", "reset"].map { "\($0) \(element("painter.\($0)").exists)" }
+        let line = "trace (newest first): \(trace) | windows \(windows), sheets \(app.sheets.count) | \(status.joined(separator: ", "))"
+            + " | painter \(painter.joined(separator: ", "))"
+        return "\nui state: \(line.replacingOccurrences(of: "\n", with: " "))\n"
     }
 
     /// Where a click on a grid cell is about to land: the element's frame (a cell's identifier is on a small text at its top-left, not the whole
@@ -688,7 +715,7 @@ final class GuiFeatureRunner {
     private func expectShown(_ identifier: String, shown: Bool) throws {
         if shown {
             guard element(identifier).waitForExistence(timeout: 60) else {
-                throw RunnerError("\(identifier) is not shown\n\(app.debugDescription)")
+                throw RunnerError("\(identifier) is not shown\(lastCellClick)\(uiState())\(app.debugDescription)")
             }
         } else {
             let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element(identifier))
@@ -877,7 +904,7 @@ final class GuiFeatureRunner {
         try expectShown(identifier, shown: true)
         let e = element(identifier)
         func texts() -> [String] { [e.label, e.title, (e.value as? String) ?? ""] }
-        try waitFor("\(identifier) to say \"\(expected)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastCellClick)" }) { texts().contains(expected) }
+        try waitFor("\(identifier) to say \"\(expected)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastCellClick)\(self.uiState())" }) { texts().contains(expected) }
     }
 
     /// The element says [expected] now, with no waiting for it to: for a state that must have been there all along, which a check that waits
@@ -1423,7 +1450,7 @@ final class GuiFeatureRunner {
             app.windows.allElementsBoundByIndex.filter { w in titles.contains(w.title) || prefixes.contains { w.title.hasPrefix($0) } }.count
         }
         try waitFor("the \(name) window to be \(open ? "open" : "closed")", timeout: 15,
-                    detail: { "(windows: \(self.app.windows.allElementsBoundByIndex.map { $0.title }))\(self.lastCellClick)" }) { count() == (open ? 1 : 0) }
+                    detail: { "(windows: \(self.app.windows.allElementsBoundByIndex.map { $0.title }))\(self.lastCellClick)\(self.uiState())" }) { count() == (open ? 1 : 0) }
     }
 
     private var preferencesFile: URL { scratch.appendingPathComponent("home/.star.userprefs.json") }

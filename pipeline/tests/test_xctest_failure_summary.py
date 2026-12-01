@@ -64,6 +64,32 @@ def test_names_the_failures_last_with_their_evidence(tmp_path: Path) -> None:
     assert max(len(line) for line in lines) <= 300
 
 
+def test_after_click_and_ui_state_lines_are_printed_once_and_bounded(tmp_path: Path) -> None:
+    last = "last click: outlier.first, frame (1.0, 2.0, 3.0, 4.0), hittable true"
+    after = "after click: status.keep raw label '', elements at the click point " + "a" * 900
+    state = "ui state: trace (newest first): tap g=1 | sheets 0"
+    long_state = "ui state: trace (newest first): " + "t" * 900
+    tree = "Attributes: Application, pid: 1\n  Button, identifier: 'tree-only'\n"
+    text = ""
+    for name, shown in (("testUiShort", state), ("testUiLong", long_state)):
+        evidence = f"{last}\n{after}\n{shown}"
+        text += (
+            started(name)
+            + f"STEP FAILED: says: timed out\n{evidence}\n"
+            + f'{RUNNER}:209: error: -[{CLASS} {name}] : failed: caught error: "step failed: timed out\n'
+            + evidence + '"\n' + tree
+            + ended(name, "failed")
+        )
+    lines = summary(tmp_path, text)
+    assert lines[-1] == "FAILED UI TESTS (2): testUiShort, testUiLong"
+    first = lines[lines.index("--- testUiShort") + 2 : lines.index("--- testUiLong")]
+    assert first == [last, after[:597] + "...", state]
+    second = lines[lines.index("--- testUiLong") + 2 : lines.index("=== one line per failure ===")]
+    assert second == [last, after[:597] + "...", long_state[:597] + "..."]
+    assert "tree-only" not in "\n".join(lines)
+    assert max(len(line) for line in lines) == 600
+
+
 def test_a_log_without_a_failed_test_case_says_so(tmp_path: Path) -> None:
     lines = summary(tmp_path, "Compiling\n/a/b.swift:1:2: error: cannot find 'x' in scope\n** BUILD FAILED **\n")
     assert lines[0].startswith("NO FAILED TEST CASE in ")
