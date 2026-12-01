@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "প্রতিবার জিজ্ঞাসা করুন",
   "ui.horizon_submission.never": "কখনও না",
   "ui.horizon_submission.change_later": "আপনি পছন্দসমূহে এটি বদলাতে পারবেন।",
-  "ui.horizon_submission.privacy": "গোপনীয়তা নীতি"
+  "ui.horizon_submission.privacy": "গোপনীয়তা নীতি",
+  "ui.render_video_when_processing_finishes": "প্রক্রিয়াকরণ শেষ হলে ভিডিও রেন্ডার করুন",
+  "ui.render_video_when_processing_finishes_help": "প্রক্রিয়াকরণ শেষ হলে এই ক্রমের সংরক্ষিত ভিডিও সেটিংস দিয়ে আবার জিজ্ঞাসা না করেই ভিডিও রেন্ডার করা হবে।"
 }

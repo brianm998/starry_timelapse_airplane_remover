@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Hỏi mỗi lần",
   "ui.horizon_submission.never": "Không bao giờ",
   "ui.horizon_submission.change_later": "Bạn có thể thay đổi trong Tùy chọn.",
-  "ui.horizon_submission.privacy": "Chính sách quyền riêng tư"
+  "ui.horizon_submission.privacy": "Chính sách quyền riêng tư",
+  "ui.render_video_when_processing_finishes": "Kết xuất video khi xử lý xong",
+  "ui.render_video_when_processing_finishes_help": "Khi xử lý xong, video được kết xuất bằng cài đặt video đã lưu của chuỗi này mà không hỏi lại."
 }

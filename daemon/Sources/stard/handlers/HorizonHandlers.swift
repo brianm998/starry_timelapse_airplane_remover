@@ -142,7 +142,9 @@ enum HorizonHandlers {
                 try? FileManager.default.removeItem(atPath: perFrame)
             }
             if req.clearGlobal_p {
-                try? FileManager.default.removeItem(atPath: "\(config.tempOutputPath)/horizonReference/reference.tiff")
+                for name in [StaticReferenceHorizon.paintedName, StaticReferenceHorizon.computedName] {
+                    try? FileManager.default.removeItem(atPath: "\(config.tempOutputPath)/horizonReference/\(name)")
+                }
                 if config.hasStaticReferenceHorizon { await session.setStaticReferenceHorizon(false) }
             }
             frame.imageAccessor.horizonLinesChanged(frameIndex: Int(req.frameIndex))

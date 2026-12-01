@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "每次询问",
   "ui.horizon_submission.never": "从不",
   "ui.horizon_submission.change_later": "你可以在偏好设置中更改此项。",
-  "ui.horizon_submission.privacy": "隐私政策"
+  "ui.horizon_submission.privacy": "隐私政策",
+  "ui.render_video_when_processing_finishes": "处理完成后渲染视频",
+  "ui.render_video_when_processing_finishes_help": "处理完成后，使用此序列已保存的视频设置渲染视频，不再询问。"
 }
