@@ -271,6 +271,30 @@ def test_swift_class_runs_alone_with_its_own_profile(
     assert runner.export_one("A") == ("A", None, False)
 
 
+@pytest.mark.parametrize("kept_before", [False, True])
+def test_listing_swift_classes_leaves_no_profile_in_the_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kept_before: bool
+) -> None:
+    tool = load()
+    runner = tool.make_runner("cli", tmp_path, tmp_path / "out", workers=1, timeout=1)
+    bin_dir = tmp_path / "bin"
+    write(tmp_path, "bin/starPackageTests.xctest/Contents/MacOS/starPackageTests", "")
+    stray = tmp_path / "cli/default.profraw"
+    stray.parent.mkdir()
+    if kept_before:
+        stray.write_text("someone else's")
+
+    def fake_run(cmd: list[Any], **_: Any) -> tuple[int, str]:
+        if "list" in cmd:
+            stray.write_text("listing's")
+            return 0, "starTests.ATests/testA\nStarCoreTests.BTests/testB\n"
+        return 0, f"{bin_dir}\n"
+
+    monkeypatch.setattr(tool, "run", fake_run)
+    assert runner.build() == ["ATests"]
+    assert stray.exists() == kept_before
+
+
 def test_gui_classes_are_those_the_suite_can_narrow_to(tmp_path: Path) -> None:
     tool = load()
     classes = tool.make_runner("gui", ROOT, tmp_path, workers=4, timeout=1).classes()

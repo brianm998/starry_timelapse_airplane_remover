@@ -109,8 +109,45 @@ then runs `mason project reload --project star`.
 
 ## Cost
 
-Not yet measured for a whole run. Checked on this Mac (Intel, 18 cores) on 2026-12-01: an instrumented incremental
-build of `cli` and its dependencies after a failed first fetch took 86 s, and exporting one process's profile for the
-cli's two binaries took 1.9 s (210 source files, a 46 KB map). `generate` records each suite's own build, run and
-export seconds in its map.
+Measured on 2026-12-01 on this Mac (iMacPro1,1, Intel, 18 cores): one `generate` of all five suites at commit
+`3ebc878a6`, with the default 4 workers, queued through `starpipe heavy`. StarCore, the daemon and the gui started
+with no build directory; the cli and the desktop client had one from earlier checks, so their build times are
+incremental.
 
+| Suite | Build | Run | Export | Total | Classes (incomplete) | Source files | Map size |
+|---|---|---|---|---|---|---|---|
+| `test-StarCore` | 96 s | 294 s | 22 s | 412 s | 154 (6) | 208 | 189 KB |
+| `test-cli` | 11 s | 2 s | 1 s | 14 s | 8 (0) | 210 | 48 KB |
+| `test-daemon` | 224 s | 125 s | 8 s | 357 s | 40 (1) | 232 | 199 KB |
+| `test-gui` | 107 s | 63 s | 50 s | 220 s | 72 (0) | 329 | 157 KB |
+| `test-desktop` | 14 s | 306 s | 79 s | 399 s | 164 (9) | 172 | 68 KB |
+| All | 452 s | 790 s | 160 s | 1402 s | 438 (16) | | 662 KB |
+
+About 23 minutes of work, plus the wait in the queue. The schedule starts from a new worktree, where every build is
+from scratch (the cli's and the desktop client's have not been measured that way). The `timeout` is generous because
+the machine is shared and runs vary widely. The gui's derived data
+under `<out>/raw/gui-dd` took 1.3 GB.
+
+The incomplete classes of that run, which a consumer always selects:
+
+- ran but executed no line of the kept sources (tests that read sources or data as text, measurements and
+  reproductions that skip themselves, and the desktop interop test, whose cases do nothing without a fixture): StarCore's six, the daemon's
+  `RealSequenceRunTests`, and eight in the desktop client;
+- failed: the desktop client's `ui.sequence.FullResolutionTest`
+  (`zoomingInWithFullResolutionOnRequestsTheFullSizeImage`: "no full-size image was requested").
+
+## Sample answers
+
+`query` against the maps of that run, one line in each target (the "always select" lines are left out):
+
+| Line | Map | Answer |
+|---|---|---|
+| `StarCore/Sources/StarCore/AudioSidecar.swift:73` | `test-StarCore` | `AudioSidecarTests VideoConvertTests` |
+| | `test-daemon` | `ExportVideoAudioTests` |
+| | `test-cli`, `test-gui` | instrumented, executed by no class |
+| `cli/Sources/star/StarCli.swift:1075` | `test-cli` | `RunCleanupAfterRunTests` |
+| `daemon/Sources/stard/Mapping.swift:76` | `test-daemon` | `BackgroundExtractionSessionTests HorizonRefinementSessionTests SessionCloseTests` |
+| `gui/star/HorizonPaintState.swift:209` | `test-gui` | `HorizonPaintStateFailureTests HorizonPaintStateTests` |
+| `star-desktop/src/main/kotlin/com/star/desktop/domain/ClickRules.kt:24` | `test-desktop` | `com.star.desktop.domain.ClickRulesTest com.star.desktop.domain.ClickRulesVectorTest` |
+
+Every other map answered `unknown` for each of the last four lines.

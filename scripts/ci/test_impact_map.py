@@ -371,9 +371,14 @@ class SwiftPMRunner(LLVMRunner):
         if self.executable and (bin_dir / self.executable).is_file():
             binaries.append(bin_dir / self.executable)
         self.binaries = binaries
+        # Listing runs the instrumented tests' binary, which leaves a profile in the package directory.
+        stray = package / "default.profraw"
+        had_stray = stray.exists()
         status, listing = run(
             ["swift", "test", "list", *flags, "--skip-build", "--enable-code-coverage"], capture=True
         )
+        if not had_stray and stray.exists():
+            stray.unlink()
         if status != 0:
             raise ImpactError(f"{self.suite}: swift test list failed: {listing.strip()[-1000:]}")
         known = self.shards.classes_of(listing)

@@ -9,7 +9,7 @@ export STAR_USE_GPU_FOR_MERGE=0
 out=.build/test-impact-exit
 python3 scripts/ci/test_impact_map.py generate --out "$out" \
   --only ConfigRoundTripTests --only ConfigOverridesTests --only MappingTests --only IdRegistryTests \
-  --only com.star.desktop.ui.app.IdRegistryTest
+  --only com.star.desktop.domain.ClickRulesTest
 python3 - "$out" <<'PY'
 import json, subprocess, sys
 
