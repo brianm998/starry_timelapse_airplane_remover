@@ -60,6 +60,7 @@
     "processing.modal",
     "processing.overall",
     "processing.progress",
+    "processing.settings",
     "processing.thumbnail",
     "prompt.card",
     "prompt.options.confirm",
