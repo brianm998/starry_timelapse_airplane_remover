@@ -410,11 +410,15 @@ internal fun ResourceProfileContent(current: String, status: String?, stacked: B
         }
         // "Limited by: GPU" while a run is going (the gui samples the governor every five seconds; the daemon reports it with the steps).
         if (statusWidth != null) {
-            // Two lines are kept even with nothing to say, so the heading's height holds too.
-            Text(
-                status ?: "", color = StarColors.textDisabled, fontSize = 10.sp, minLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(statusWidth).testTag("processing.resourceStatus"),
-            )
+            // Always two lines, whatever there is to say, so the height holds too (a taller heading would move the whole modal). A very
+            // long volume name is cut off, and hovering shows all of it.
+            HoverTip(status ?: localized("ui.use_of_this_mac_help")) {
+                Text(
+                    status ?: "", color = StarColors.textDisabled, fontSize = 10.sp, minLines = 2, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(statusWidth),
+                )
+            }
         } else if (status != null) {
             Text(status, color = StarColors.textDisabled, fontSize = 10.sp)
         }
@@ -523,7 +527,8 @@ const val PROCESSING_THUMBNAIL_MIN_SWAP_MS = 2000L
  */
 @Composable
 internal fun ProcessingHeader(frameStatus: String, overall: String?, headline: String?, thumbnail: @Composable () -> Unit, resources: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Top-aligned, so the thumbnail does not move when the text on either side of it grows or shrinks a line.
+    Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ProcessingRobot()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(localized("ui.processing_frames"), color = StarColors.white, fontSize = 18.sp)

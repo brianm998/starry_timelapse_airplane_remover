@@ -103,15 +103,10 @@ final class ProcessingThumbnailPositionTests: XCTestCase {
         ) { EmptyView() }
           .onPreferenceChange(ProcessingThumbnailFrameKey.self) { frame = $0 }
         let host = NSHostingView(rootView: panel.frame(width: 900, height: 600))
-        let window = OffDisplayWindow(contentRect: OffDisplayWindow.farAway, styleMask: [.titled],
-                                      backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.orderOut(nil); window.contentView = nil; window.close() }
-        window.contentView = host
-        window.orderFront(nil)
+        // No window: layout alone places the thumbnail, and nothing can show on a display.
+        host.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         host.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        OffDisplayWindow.assertNothingShowsOnADisplay()
         return frame
     }
 
@@ -121,7 +116,9 @@ final class ProcessingThumbnailPositionTests: XCTestCase {
         for language in ["en", "de"] {
             StarLocalization.shared.languageOverride = language
             let statuses: [String?] = [nil] + ResourceStatusLayout.candidates
-              + [localized("ui.use_status_limited", LimitingResource.disk("/Volumes/sp").description)]
+              + ["/Volumes/sp", "/Volumes/A rather long name for an external backup volume"].map {
+                  localized("ui.use_status_limited", LimitingResource.disk($0).description)
+              }
             let frames = statuses.map { thumbnailFrame(status: $0) }
             XCTAssertEqual(frames[0].size, ProcessingFrameThumbnail.size, language)
             for (status, frame) in zip(statuses, frames) {

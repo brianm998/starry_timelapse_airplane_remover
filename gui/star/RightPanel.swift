@@ -762,11 +762,14 @@ struct ResourceProfileContent<Limits: View>: View {
               .controlSize(.small)
               .popover(isPresented: $showCustom, content: customLimits)
             if let statusWidth {
-                // Two lines are kept even with nothing to say, so the heading's height holds too.
+                // Always two lines, whatever there is to say, so the height holds too (a taller
+                // heading would move the whole panel).  A very long volume name is cut in the
+                // middle, and hovering shows all of it.
                 statusText(status ?? " ")
-                  .lineLimit(2...)
-                  .fixedSize(horizontal: false, vertical: true)
+                  .lineLimit(2, reservesSpace: true)
+                  .truncationMode(.middle)
                   .frame(width: statusWidth, alignment: .trailing)
+                  .help(status ?? localized("ui.use_of_this_mac_help"))
             } else if let status {
                 statusText(status)
             }

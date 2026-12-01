@@ -8,7 +8,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.star.desktop.i18n.Strings
@@ -82,7 +83,7 @@ class ProcessingThumbnailTest {
                 var status by mutableStateOf<String?>(null)
                 setContent {
                     StarTheme {
-                        Box(Modifier.width(600.dp)) {
+                        Box(Modifier.size(600.dp, 600.dp), contentAlignment = Alignment.Center) {
                             ProcessingHeader(
                                 frameStatus = "", overall = null, headline = null,
                                 thumbnail = { ProcessingThumbnailBox(null) },
@@ -93,7 +94,7 @@ class ProcessingThumbnailTest {
                 }
                 waitForIdle()
                 val first = onNodeWithTag("processing.thumbnail").getUnclippedBoundsInRoot()
-                for (next in resourceStatusCandidates() + localized("ui.use_status_limited", "disk /Volumes/sp")) {
+                for (next in resourceStatusCandidates() + localized("ui.use_status_limited", "disk /Volumes/sp") + localized("ui.use_status_limited", "disk /Volumes/A rather long name for an external backup volume")) {
                     status = next
                     waitForIdle()
                     val bounds = onNodeWithTag("processing.thumbnail").getUnclippedBoundsInRoot()

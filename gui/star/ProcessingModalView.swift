@@ -321,7 +321,9 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        // Top-aligned, so the thumbnail does not move when the text on either side of it
+        // grows or shrinks a line.
+        HStack(alignment: .top, spacing: 12) {
             ProcessingRobotView()
 
             VStack(alignment: .leading, spacing: 2) {
