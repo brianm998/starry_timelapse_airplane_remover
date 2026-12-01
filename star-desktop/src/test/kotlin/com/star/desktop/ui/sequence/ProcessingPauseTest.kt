@@ -60,7 +60,7 @@ class ProcessingPauseTest {
     private val clientIn = PipedInputStream(daemonToClientSink, 1 shl 16)
     private val conn = StdioConnection(clientIn, clientToDaemonSink, scope)
 
-    /** Every method the client called, in order. */
+    /** Every method the client called, in order, apart from the progress subscription every view model opens as it is made. */
     private val methods = CopyOnWriteArrayList<String>()
     private lateinit var processing: ProcessingRepository
 
@@ -83,7 +83,7 @@ class ProcessingPauseTest {
                 while (true) {
                     val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                     if (env.kind != Envelope.Kind.REQUEST) continue
-                    methods += env.method
+                    if (env.method != "Processing.StreamProgress") methods += env.method
                     val payload = when (env.method) {
                         "Processing.Pause" -> PauseResponse.newBuilder().setPaused(true).build().toByteArray().also { report(true) }
                         "Processing.Resume" -> ResumeResponse.getDefaultInstance().toByteArray().also { report(false) }
