@@ -1,5 +1,6 @@
 package com.star.desktop.ui.sequence
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -147,18 +148,18 @@ class ProcessingPauseTest {
     @Test fun theDialogsSecondButtonTogglesAndStopStaysStop() = runComposeUiTest {
         val vm = running()
         setContent {
-            val paused = androidx.compose.runtime.collectAsState(vm.isPaused).value
+            val paused = vm.isPaused.collectAsState().value
             RunControls(paused, vm::cancelProcessing, vm::pauseProcessing, vm::resumeProcessing)
         }
         val button = onNodeWithTag("processing.pause", useUnmergedTree = true)
         button.assertTextEquals(localized("ui.pause_processing"))
         button.performClick()
-        waitUntil(5_000) { vm.isPaused.value }
+        waitUntil(timeoutMillis = 5_000) { vm.isPaused.value }
         waitForIdle()
         button.assertTextEquals(localized("ui.resume_processing"))
         onNodeWithTag("processing.stop", useUnmergedTree = true).assertTextEquals(localized("ui.stop_processing"))
         button.performClick()
-        waitUntil(5_000) { !vm.isPaused.value }
+        waitUntil(timeoutMillis = 5_000) { !vm.isPaused.value }
         waitForIdle()
         button.assertTextEquals(localized("ui.pause_processing"))
     }
@@ -175,22 +176,22 @@ class ProcessingPauseTest {
         assertTrue(red.red > red.blue + 0.3f, "Stop is red: $red")
 
         vm.pauseProcessing()
-        waitUntil(5_000) { vm.isPaused.value }
+        waitUntil(timeoutMillis = 5_000) { vm.isPaused.value }
         waitForIdle()
         button.assertTextEquals(localized("ui.resume"))
         val blue = ground()
         assertTrue(blue.blue > blue.red + 0.3f, "Resume is blue: $blue")
 
         button.performClick()
-        waitUntil(5_000) { !vm.isPaused.value }
+        waitUntil(timeoutMillis = 5_000) { !vm.isPaused.value }
         waitForIdle()
         button.assertTextEquals(localized("ui.stop"))
         assertTrue(vm.isProcessing.value, "Resume does not stop the run")
         assertFalse("Processing.Cancel" in methods, "$methods")
 
         button.performClick()
-        waitUntil(5_000) { !vm.isProcessing.value }
-        waitUntil(5_000) { "Processing.Cancel" in methods }
+        waitUntil(timeoutMillis = 5_000) { !vm.isProcessing.value }
+        waitUntil(timeoutMillis = 5_000) { "Processing.Cancel" in methods }
     }
 
     @Test fun theHeadlineAndTheTraySayPaused() {
