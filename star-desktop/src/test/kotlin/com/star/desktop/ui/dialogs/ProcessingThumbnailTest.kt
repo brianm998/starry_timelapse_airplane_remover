@@ -25,6 +25,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.performClick
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Surface
 
 /** The processing modal's thumbnail swaps only once the new picture is loaded, and keeps its place whatever the status beside it says. */
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
@@ -103,5 +110,154 @@ class ProcessingThumbnailTest {
                 }
             }
         }
+    }
+
+    private fun frames(range: IntRange) = range.toList()
+
+    private suspend fun <T : Any> Flipbook<T>.loadAll() {
+        repeat(1000) { if (!loadNext()) return }
+        error("still loading")
+    }
+
+    @Test fun theFlipbookPlaysInOrderWrappingAndKeepsItsPlaceAsItGrows() = runTest {
+        val asked = ArrayList<Int>()
+        val book = Flipbook { asked += it; "p$it" }
+        book.setSegment(frames(5..7))
+        book.loadNext()
+        assertNull(book.shown, "one picture is no loop")
+        book.loadAll()
+        assertEquals("p5", book.shown)
+        book.advance()
+        assertEquals("p6", book.shown)
+        // Grows at both ends.
+        book.setSegment(frames(4..8))
+        assertEquals("p6", book.shown)
+        book.loadAll()
+        assertEquals(listOf(5, 6, 7, 4, 8), asked, "only the new ones are loaded")
+        for (expected in listOf("p7", "p8", "p4", "p5")) {
+            book.advance()
+            assertEquals(expected, book.shown)
+        }
+    }
+
+    @Test fun theFlipbookDropsWhatLeftTheRunAndHoldsNoMoreThanItsCapacity() = runTest {
+        val book = Flipbook { "p$it" }
+        book.setSegment(frames(0..129))
+        book.loadAll()
+        assertEquals(120, book.loadedCount)
+        assertEquals("p10", book.shown)
+        book.setSegment(frames(11..130))
+        assertEquals(119, book.loadedCount)
+        assertEquals("p11", book.shown, "the one shown left")
+        book.loadAll()
+        assertEquals(120, book.loadedCount)
+        book.setSegment(emptyList())
+        assertEquals(0, book.loadedCount)
+        assertNull(book.shown)
+    }
+
+    @Test fun aFailedFlipbookLoadIsRetriedAfterTheOthersAndGivenUp() = runTest {
+        val asked = ArrayList<Int>()
+        val book = Flipbook<String>(retryMillis = 1000, now = { testScheduler.currentTime }) { asked += it; if (it == 1) null else "p$it" }
+        book.setSegment(frames(1..3))
+        book.loadAll()
+        assertEquals(listOf(1, 2, 3), asked, "not retried before it is due")
+        asked.clear()
+        repeat(10) {
+            testScheduler.advanceTimeBy(1000)
+            book.loadNext()
+        }
+        assertEquals(List(Flipbook.ATTEMPTS - 1) { 1 }, asked)
+    }
+
+    @Test fun theFlipbookLoadsThrottledAndStopsWhenCancelled() = runTest {
+        val asked = ArrayList<Long>()
+        val book = Flipbook(now = { testScheduler.currentTime }) { asked += testScheduler.currentTime; "p$it" }
+        book.setSegment(frames(0..99))
+        book.run(playing = false)
+        assertEquals(0, asked.size)
+
+        val job = launch { book.run(playing = true) }
+        testScheduler.advanceTimeBy(1001)
+        assertEquals(listOf(0L, 250L, 500L, 750L, 1000L), asked)
+        val before = book.shown
+        testScheduler.advanceTimeBy(1000L / FLIPBOOK_FRAMES_PER_SECOND)
+        testScheduler.runCurrent()
+        assertNotEquals(before, book.shown, "playing")
+        job.cancel()
+        val count = asked.size
+        val shown = book.shown
+        testScheduler.advanceTimeBy(5000)
+        assertEquals(count, asked.size)
+        assertEquals(shown, book.shown)
+    }
+
+    @Test fun aClickTogglesAndNothingLoadsWhileHiddenOrGone() = runComposeUiTest {
+        var showing by mutableStateOf(true)
+        var present by mutableStateOf(true)
+        var flipbook by mutableStateOf(true)
+        var toggles = 0
+        var small = 0
+        val loadNewest: suspend (Int) -> ImageBitmap? = { ImageBitmap(2, 2) }
+        val loadSmall: suspend (Int) -> ImageBitmap? = { small++; ImageBitmap(2, 2) }
+        mainClock.autoAdvance = false
+        setContent {
+            StarTheme {
+                CompositionLocalProvider(LocalWindowShowing provides showing) {
+                    if (present) ProcessingFrameThumbnail(
+                        newest = 99, run = (0..99).toList(), showsFlipbook = flipbook,
+                        onToggle = { toggles++; flipbook = !flipbook }, loadNewest = loadNewest, loadSmall = loadSmall,
+                    )
+                }
+            }
+        }
+        fun pass(millis: Long = 1000) {
+            mainClock.advanceTimeBy(millis)
+            waitForIdle()
+        }
+        pass()
+        assertTrue(small > 0)
+        onNodeWithTag("processing.thumbnail").performClick()
+        pass(100)
+        assertEquals(1, toggles)
+        var count = small
+        pass()
+        assertEquals(count, small, "switched off")
+        onNodeWithTag("processing.thumbnail").performClick()
+        pass()
+        assertEquals(2, toggles)
+        assertTrue(small > count)
+
+        showing = false
+        pass(100)
+        count = small
+        pass()
+        assertEquals(count, small, "hidden")
+        showing = true
+        pass()
+        assertTrue(small > count)
+
+        present = false
+        pass(100)
+        count = small
+        pass()
+        assertEquals(count, small, "gone")
+    }
+
+    @Test fun aFlipbookPictureIsDecodedToThumbnailSize() {
+        fun encoded(width: Int, height: Int, format: EncodedImageFormat): ByteArray {
+            val surface = Surface.makeRasterN32Premul(width, height)
+            return surface.makeImageSnapshot().encodeToData(format, 80)!!.bytes
+        }
+        for (format in listOf(EncodedImageFormat.JPEG, EncodedImageFormat.PNG)) {
+            for ((width, height) in listOf(1617 to 1080, 1920 to 1080, 800 to 1200)) {
+                val picture = decodeFlipbookPicture(encoded(width, height, format))!!
+                assertTrue(picture.width <= 192 && picture.height <= 128, "$format $width x $height: ${picture.width} x ${picture.height}")
+                assertTrue(picture.width >= 191 || picture.height >= 127, "$format $width x $height: ${picture.width} x ${picture.height}")
+            }
+            // Never made larger.
+            assertEquals(40, decodeFlipbookPicture(encoded(40, 30, format))!!.width)
+        }
+        assertNull(decodeFlipbookPicture(byteArrayOf(1, 2, 3)))
     }
 }

@@ -1352,5 +1352,6 @@
   "ui.horizon_submission.upload.done": "क्षितिज भेज दिया गया। आईडी: {0}",
   "ui.horizon_submission.upload.failed": "क्षितिज सबमिशन विफल रहा: {0}",
   "ui.horizon_submission.upload.retry_later": "अगली बार शुरू होने पर star फिर कोशिश करेगा।",
-  "ui.horizon_submission.upload.copy": "आईडी कॉपी करें"
+  "ui.horizon_submission.upload.copy": "आईडी कॉपी करें",
+  "ui.processing_thumbnail_help": "पूरे हो चुके फ़्रेम के लूप और सबसे नए फ़्रेम के बीच बदलने के लिए क्लिक करें।"
 }

@@ -270,9 +270,11 @@ fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
 
+# Both decision_tree_generator suites link the artifacts (non-fatally) and seed SwiftPM themselves: the
+# base run's worktree has had no `setup` step (docs/decisions/1501).
 [suite.build-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path decision_tree_generator 2>&1 && echo BUILD-build-decision_tree_generator-OK"
+command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1 && echo BUILD-build-decision_tree_generator-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-decision_tree_generator-OK$"
 fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
@@ -384,7 +386,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: pr-gate.yml:255 and :332 run the whole package.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
+narrow_command = "mkdir -p .build && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
 narrow_tests = "StarCore/Tests/StarCoreTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarCoreTests.{}"
@@ -445,7 +447,7 @@ uses = { test-suite = 1 }
 
 [suite.test-decision_tree_generator]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path decision_tree_generator 2>&1"
+command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"

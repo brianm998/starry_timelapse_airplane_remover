@@ -1352,5 +1352,6 @@
   "ui.horizon_submission.upload.done": "দিগন্ত পাঠানো হয়েছে। আইডি: {0}",
   "ui.horizon_submission.upload.failed": "দিগন্তের জমা ব্যর্থ হয়েছে: {0}",
   "ui.horizon_submission.upload.retry_later": "পরের বার চালু হলে star আবার চেষ্টা করবে।",
-  "ui.horizon_submission.upload.copy": "আইডি কপি করুন"
+  "ui.horizon_submission.upload.copy": "আইডি কপি করুন",
+  "ui.processing_thumbnail_help": "সম্পন্ন ফ্রেমগুলোর পুনরাবৃত্ত প্রদর্শন ও সর্বশেষ ফ্রেমের মধ্যে অদলবদল করতে ক্লিক করুন।"
 }
