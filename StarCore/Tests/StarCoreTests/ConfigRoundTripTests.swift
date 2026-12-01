@@ -232,6 +232,7 @@ final class ConfigRoundTripTests: XCTestCase {
         try put("finalOutputDir", "some/final/output/dir")
         try put("outputJPEGQuality", 61)
         try put("renderVideoAfterProcessing", true)
+        try put("sourceVideoPath", "/some/video.mov")
 
         // an enum that encodes as an object
         try put("outputResolution", OutputResolution.p1080)       // default is .original
