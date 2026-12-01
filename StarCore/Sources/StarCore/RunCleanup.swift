@@ -9,7 +9,9 @@ import Foundation
 /// images, input and output.
 ///
 /// The output and extracted-frame folders are never removed wholesale, since either can be a folder the user chose or already
-/// had: only the files star writes there are deleted, and a folder goes once it is empty.
+/// had: only the files star writes there are deleted, and a folder goes once it is empty.  In the frames folder those are the
+/// ones the extraction's record names, never the sequence's listing, which takes in any image the user had put there.  The
+/// same holds for an output folder that is the frames folder.
 public enum RunCleanup {
 
     /// A video that was rendered successfully.
@@ -75,26 +77,16 @@ public enum RunCleanup {
 
         let framesDir = extractedFramesDirectory(config)
         let outputDir = config.outputSequenceDirname
-        // The folder's own record of which video its frames came from.  Without it they are not known to be star's to delete.
-        let sidecar = FrameExtractionSidecar.read(inFolder: framesDir)
-        let framesAreExtracted = sidecar?.videoPath == config.sourceVideoPath
-
-        if framesAreExtracted || resolved(outputDir) != resolved(framesDir) {
+        // an output folder that is the frames folder holds nothing of star's but what the extraction put there
+        if resolved(outputDir) != resolved(framesDir) {
             plan.outputFrames = present(rendered.sourceFilenames.map { "\(outputDir)/\($0.pathLastComponent)" })
             plan.directoriesIfEmpty.append(outputDir)
         }
 
-        if let sidecar, framesAreExtracted {
-            let extracted = (0..<max(0, sidecar.frameCount)).map {
-                FrameNaming.fileName(forFrame: $0, digits: sidecar.digits, fileExtension: sidecar.format.fileExtension)
-            }
-            var files = (extracted + rendered.sourceFilenames.map { $0.pathLastComponent }).map { "\(framesDir)/\($0)" }
-            if config.hasAudio { files += audioFilenames.map { "\(framesDir)/\($0)" } }
-            files.append(FrameExtractionSidecar.path(inFolder: framesDir))
-            // an output folder that is the frames folder has already listed its frames
-            plan.extractedFiles = present(files).filter { !plan.outputFrames.contains($0) }
+        if let names = extractedFileNames(config) {
+            plan.extractedFiles = present(names.map { "\(framesDir)/\($0)" })
             plan.workingDirectories.append("\(framesDir)/\(extractionStagingName)")
-            if !plan.directoriesIfEmpty.contains(framesDir) { plan.directoriesIfEmpty.append(framesDir) }
+            plan.directoriesIfEmpty.append(framesDir)
         }
         return plan
     }
@@ -182,7 +174,7 @@ public enum RunCleanup {
     }
 
     /// `cleanup.sh`, which lives in the temp directory, for a user to run by hand on a run whose files were kept: the same
-    /// deletions as `plan` makes after a render, listed by name before any of them exist.  For an image sequence that is the
+    /// deletions as `plan` makes after a render, listed by name before any output exists.  For an image sequence that is the
     /// output frames and the working files, never the input images.
     public static func script(config: Config, sourceFilenames: [String]) -> String {
         let temp = resolved(config.tempOutputPath)
@@ -198,17 +190,13 @@ public enum RunCleanup {
         let names = sourceFilenames.map { $0.pathLastComponent }
         let framesDir = extractedFramesDirectory(config)
         let outputDir = config.outputSequenceDirname
-        let fromVideo = config.sourceVideoPath != nil
         var emptied: [String] = []
 
-        if fromVideo || resolved(outputDir) != resolved(framesDir) {
+        if resolved(outputDir) != resolved(framesDir) {
             lines += names.map { "rm -f -- \(quoted("\(outputDir)/\($0)"))" }
             emptied.append(outputDir)
         }
-        if fromVideo {
-            var extracted = names
-            if config.hasAudio { extracted += audioFilenames }
-            extracted.append(FrameExtractionSidecar.fileName)
+        if let extracted = extractedFileNames(config) {
             lines += extracted.map { "rm -f -- \(quoted("\(framesDir)/\($0)"))" }
             lines.append("rm -rf -- \(quoted("\(framesDir)/\(extractionStagingName)"))")
             emptied.append(framesDir)
@@ -224,6 +212,21 @@ public enum RunCleanup {
     /// Where a video's frames were extracted to: the sequence the config processes.
     private static func extractedFramesDirectory(_ config: Config) -> String {
         "\(config.imageSequencePath)/\(config.imageSequenceDirname)"
+    }
+
+    /// The names of the files star put in the frames folder: the frames and sound taken from the video, and last the record
+    /// of the extraction.  Nil unless that record is there and names the config's video: without it nothing in the folder is
+    /// known to be star's to delete.
+    private static func extractedFileNames(_ config: Config) -> [String]? {
+        guard let video = config.sourceVideoPath,
+              let sidecar = FrameExtractionSidecar.read(inFolder: extractedFramesDirectory(config)),
+              sidecar.videoPath == video else { return nil }
+        var names = (0..<max(0, sidecar.frameCount)).map {
+            FrameNaming.fileName(forFrame: $0, digits: sidecar.digits, fileExtension: sidecar.format.fileExtension)
+        }
+        if config.hasAudio { names += audioFilenames }
+        names.append(FrameExtractionSidecar.fileName)
+        return names
     }
 
     private static var audioFilenames: [String] { [AudioSidecar.aacFilename, AudioSidecar.losslessFilename] }

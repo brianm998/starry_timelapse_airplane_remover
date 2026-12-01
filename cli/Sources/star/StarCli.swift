@@ -1054,7 +1054,7 @@ private func registerTracking(
 /// make it.  Otherwise the temp working files, keeping the saved config; and for a video that was rendered back to a video, the
 /// output frames and the extracted frames too.
 ///
-/// - Returns: true when the output frames and extracted frames were among what was deleted.
+/// - Returns: true when the output frames and extracted frames were among what was deleted, and nothing failed to delete.
 @discardableResult
 func cleanUpAfterRun(
   config: Config,
@@ -1075,6 +1075,8 @@ func cleanUpAfterRun(
         if outcome.tempDirectoryWasMissing { print(localized("cli.directory_does_not_exist")) }
     } catch {
         Log.w("could not remove every file after the run: \(error)")
+        // frames may be left, so the output folder is still worth naming
+        return false
     }
     return removesFrames
 }

@@ -10,5 +10,8 @@ Task #1514. Owner decision: video in, video out deletes the output frames and th
 - **Extracted frames need proof**: the folder's `extraction.json` must name the config's video. Without it they are kept.
 - **Folders are not removed wholesale.** The output folder can be one the user named and the frames folder one that already
   existed, so only the files star writes are deleted, and a folder goes once empty.
+- **In the frames folder, star's files are the ones the record implies** (its frame count, digits and format, plus the
+  sound and the record), not the sequence's file list: a folder that already held the user's images lists those too. An
+  output folder that is the frames folder follows the same rule. `cleanup.sh` does likewise.
 - **The rendered video and the source video are never deleted**, wherever `--video-path` put the former.
 - After this cleanup `star <temp>/config.json` has no frames to resume from; `--keep-temp-files` help says so.

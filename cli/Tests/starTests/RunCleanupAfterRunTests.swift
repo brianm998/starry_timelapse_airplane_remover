@@ -83,6 +83,22 @@ final class RunCleanupAfterRunTests: XCTestCase {
         XCTAssertTrue(tempWorkingFilesExist)
     }
 
+    #if !os(Windows)
+    /// With output frames possibly left behind, the success message still has to say where they are.
+    func testAFailedDeletionIsNotReportedAsRemovingTheFrames() async throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let outputDir = config.outputSequenceDirname
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: outputDir)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outputDir) }
+
+        let removed = await cleanUp(rendered: rendered)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(fm.fileExists(atPath: "\(outputDir)/image_0001.tiff"))
+        XCTAssertFalse(tempWorkingFilesExist, "the rest is still deleted")
+    }
+    #endif
+
     func testFrameErrorsKeepEverything() async {
         let removed = await cleanUp(frameErrors: ["frame 1 failed"], rendered: rendered)
 

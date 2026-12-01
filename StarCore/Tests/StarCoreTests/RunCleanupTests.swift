@@ -134,6 +134,36 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.outputDir), ["notes.txt"])
     }
 
+    /// A video can be extracted into a folder that already holds the user's own images, and the sequence is then the
+    /// folder's listing, theirs included.
+    private func addUserImage(to tree: Tree) throws -> (image: String, rendered: RunCleanup.Rendered) {
+        let image = "\(tree.framesDir)/IMG_0001.tiff"
+        try write(image)
+        return (image, RunCleanup.Rendered(videoPath: tree.rendered.videoPath,
+                                           sourceFilenames: tree.rendered.sourceFilenames + [image]))
+    }
+
+    func testAUsersImageInTheFramesFolderStaysThoughTheSequenceListsIt() throws {
+        let tree = try makeTree()
+        let user = try addUserImage(to: tree)
+        try write("\(tree.outputDir)/IMG_0001.tiff")
+
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: user.rendered)
+
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.framesDir), ["IMG_0001.tiff"])
+        XCTAssertFalse(exists(tree.outputDir), "its output frame is star's")
+    }
+
+    func testAUsersImageStaysWhenTheOutputFolderIsTheFramesFolder() throws {
+        let tree = try makeTree(finalOutputDir: "\(scratch!)/clip")
+        XCTAssertEqual(tree.outputDir, tree.framesDir)
+        let user = try addUserImage(to: tree)
+
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: user.rendered)
+
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.framesDir), ["IMG_0001.tiff"])
+    }
+
     func testARenderedVideoAmongTheDeletedFilesStays() throws {
         for folder in ["output", "temp/nested"] {
             let tree = try makeTree()
@@ -268,9 +298,9 @@ final class RunCleanupTests: XCTestCase {
     // MARK: - cleanup.sh
 
     #if !os(Windows)
-    private func runScript(_ tree: Tree) throws {
+    private func runScript(_ tree: Tree, rendered: RunCleanup.Rendered? = nil) throws {
         let path = "\(tree.tempDir)/cleanup.sh"
-        try RunCleanup.script(config: tree.config, sourceFilenames: tree.rendered.sourceFilenames)
+        try RunCleanup.script(config: tree.config, sourceFilenames: (rendered ?? tree.rendered).sourceFilenames)
           .write(toFile: path, atomically: true, encoding: .utf8)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -290,6 +320,30 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.framesDir), ["it's mine.txt"])
         try assertOnlyConfigInTemp(tree)
         XCTAssertTrue(exists(tree.video))
+    }
+
+    func testTheScriptKeepsAUsersImageInTheFramesFolder() throws {
+        for finalOutputDir in [nil, "\(scratch!)/clip"] {
+            let tree = try makeTree(finalOutputDir: finalOutputDir)
+            let user = try addUserImage(to: tree)
+
+            try runScript(tree, rendered: user.rendered)
+
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.framesDir), ["IMG_0001.tiff"])
+            try fm.removeItem(atPath: scratch)
+        }
+    }
+
+    func testTheScriptKeepsFramesNotKnownToBeFromTheVideo() throws {
+        for sidecarVideo in [nil, "/somewhere/else.mov"] {
+            let tree = try makeTree(sidecar: sidecarVideo != nil, sidecarVideo: sidecarVideo)
+
+            try runScript(tree)
+
+            assertInputFramesKept(tree)
+            XCTAssertFalse(exists(tree.outputDir))
+            try fm.removeItem(atPath: scratch)
+        }
     }
 
     func testTheScriptKeepsAnImageSequencesImages() throws {
