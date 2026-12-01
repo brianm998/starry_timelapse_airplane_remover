@@ -1353,10 +1353,10 @@
   "ui.horizon_submission.upload.failed": "Odeslání horizontu se nezdařilo: {0}",
   "ui.horizon_submission.upload.retry_later": "star to zkusí znovu při příštím spuštění.",
   "ui.horizon_submission.upload.copy": "Kopírovat ID",
-  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem.",
   "ui.pause_processing": "Pozastavit zpracování",
   "ui.resume_processing": "Pokračovat ve zpracování",
   "ui.paused": "Pozastaveno",
   "ui.pause_processing_help": "Dokud zpracování nebude pokračovat, nespouštět nové operace; již běžící se dokončí",
-  "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování"
+  "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování",
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
 }

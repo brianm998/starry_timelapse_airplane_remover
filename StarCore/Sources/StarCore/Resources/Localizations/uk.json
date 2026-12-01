@@ -1353,10 +1353,10 @@
   "ui.horizon_submission.upload.failed": "Не вдалося надіслати горизонт: {0}",
   "ui.horizon_submission.upload.retry_later": "star спробує ще раз під час наступного запуску.",
   "ui.horizon_submission.upload.copy": "Копіювати ідентифікатор",
-  "ui.processing_thumbnail_help": "Клацніть, щоб перемикатися між циклічним показом готових кадрів і найновішим кадром.",
   "ui.pause_processing": "Призупинити обробку",
   "ui.resume_processing": "Відновити обробку",
   "ui.paused": "Призупинено",
   "ui.pause_processing_help": "Не запускати нові операції, доки обробку не буде відновлено; ті, що вже виконуються, завершаться",
-  "ui.resume_processing_help": "Продовжити призупинену обробку"
+  "ui.resume_processing_help": "Продовжити призупинену обробку",
+  "ui.processing_thumbnail_help": "Клацніть, щоб перемикатися між циклічним показом готових кадрів і найновішим кадром."
 }

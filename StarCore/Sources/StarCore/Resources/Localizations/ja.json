@@ -1353,10 +1353,10 @@
   "ui.horizon_submission.upload.failed": "地平線の送信に失敗しました: {0}",
   "ui.horizon_submission.upload.retry_later": "star は次回の起動時にもう一度試します。",
   "ui.horizon_submission.upload.copy": "ID をコピー",
-  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。",
   "ui.pause_processing": "処理を一時停止",
   "ui.resume_processing": "処理を再開",
   "ui.paused": "一時停止中",
   "ui.pause_processing_help": "処理を再開するまで新しい操作を開始しません。実行中の操作は完了します",
-  "ui.resume_processing_help": "一時停止中の処理を続行します"
+  "ui.resume_processing_help": "一時停止中の処理を続行します",
+  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
 }
