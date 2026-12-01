@@ -65,7 +65,8 @@ class HorizonSubmissionPromptDialogTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.node(tag: String) = onNodeWithTag("horizon_submission.$tag")
+    // Unmerged: the card's `clickable` merges its descendants, which hides the tags of plain nodes (preview, estimate, licence).
+    private fun ComposeUiTest.node(tag: String) = onNodeWithTag("horizon_submission.$tag", useUnmergedTree = true)
 
     @Test fun theDialogShowsItsPartsAndSendWaitsForAPrecision() = runComposeUiTest {
         show(model())
