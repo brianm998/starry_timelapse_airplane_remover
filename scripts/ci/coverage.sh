@@ -83,11 +83,15 @@ swift_package() { # target package-dir [extra swift-test arguments]
 run_starcore() { swift_package starcore StarCore; }
 # GherkinTests run the built binary as a subprocess; the suite (test-cli) skips them too.
 run_cli() { swift_package cli cli --skip GherkinTests; }
-run_daemon() { swift_package daemon daemon; }
+# A process per test, as the daemon's suite runs it: in one process FullSizeGateTests' timed waits fail.
+run_daemon() { swift_package daemon daemon --parallel --num-workers 4; }
 
 run_gui() {
   local dd="$out/gui-dd" app binary
   rm -f "$dd/gui-tests.profraw" "$dd/gui-tests.profdata"
+  # The new derived data has no copy of the app's remote packages. Seed it, so that where https is refused
+  # the gui build need not clone them (docs/decisions/1425); StarCore's pins include the app's.
+  bash .mason/scripts/seed-swiftpm.sh StarCore "$dd/SourcePackages" || return 1
   STAR_GUI_COVERAGE=1 STAR_GUI_DD="$dd" .mason/scripts/gui-tests.sh || return 1
   [ -f "$dd/gui-tests.profraw" ] || { echo "coverage: gui: the tests wrote no profile" >&2; return 1; }
   xcrun llvm-profdata merge -sparse "$dd/gui-tests.profraw" -o "$dd/gui-tests.profdata" || return 1

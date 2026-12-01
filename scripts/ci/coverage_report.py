@@ -143,8 +143,7 @@ def convert(args):
     with open(lcov_path, "w", encoding="utf-8") as f:
         for row in result["files"]:
             f.write(f"SF:{row['path']}\n")
-            for line, covered in sorted(files[row["path"]].items()):
-                f.write(f"DA:{line},{int(covered)}\n")
+            f.writelines(f"DA:{line},{int(covered)}\n" for line, covered in sorted(files[row["path"]].items()))
             f.write(f"LF:{row['lines']}\nLH:{row['covered']}\nend_of_record\n")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)

@@ -28,7 +28,10 @@ done
 
 dd="${STAR_GUI_DD:-$PWD/.build/gui-dd}"
 coverage=()
-if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then coverage=(-enableCodeCoverage YES); fi
+if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
+  # -skipPackageUpdates: coverage.sh seeds the new derived data's packages, and an update would need the network.
+  coverage=(-enableCodeCoverage YES -skipPackageUpdates)
+fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \

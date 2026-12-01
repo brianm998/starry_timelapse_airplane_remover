@@ -5,7 +5,8 @@ Task #1520.
 ## Decision
 
 1. The Swift packages use `swift test --enable-code-coverage` and `llvm-cov export`. Plain `swift test` runs them, not
-   the suites' class shards.
+   the suites' class shards. The daemon runs with `--parallel --num-workers 4`, a process per test: in one process
+   `FullSizeGateTests`' timed waits failed on this Mac (two runs of two).
 2. The gui uses `llvm-cov` too, on the profile `.mason/scripts/gui-tests.sh` already writes. That script avoids
    `xcodebuild test`, so there is no result bundle for `xccov`. Its instrumented build has its own derived data.
 3. The desktop client uses Gradle's built-in JaCoCo plugin, applied only under `-Pstar.coverage`.
