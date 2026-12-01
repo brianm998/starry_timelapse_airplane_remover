@@ -38,6 +38,9 @@ actor Session {
     var runNumber: Int { runGeneration }
     private var activeRun: Int?
 
+    /// Whether `activeRun` is paused (`Processing.Pause`).  False whenever there is no run.
+    private(set) var isPaused = false
+
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never
     /// cancels the queue before the run's operations have been put on it.
     private var buildTask: Task<Void, Never>?
@@ -395,6 +398,7 @@ actor Session {
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
+        frameGraphBuilder.resume()   // a new run is not paused
         // The run adopts whatever the settings now are, so this is the baseline the next settings change is compared against: for a run of the
         // whole sequence, as the macOS gui takes it in `beginProcessing` (Process All). A run of some of the frames (process from here, a frame
         // again, a re-process) leaves it where it was, so a change made before it is still a change to the frames it did not touch (L11).
@@ -417,15 +421,19 @@ actor Session {
             await frameGraphBuilder.build(
                 frames: fs,
                 startIndex: startIndex,
-                endIndex: endIndex
-            ) { errorList in
-                // Not called at all if the run is cancelled; see stopRun.
-                Task { await weakSelf.session?.runCompleted(generation: generation, errors: errorList) }
-            } errorClosure: { errorString in
-                Log.e("stard: op error: \(errorString)")
-            } cancelledClosure: {
-                Task { await weakSelf.session?.runDropped(generation: generation) }
-            }
+                endIndex: endIndex,
+                closure: { errorList in
+                    // Not called at all if the run is cancelled; see stopRun.
+                    Task { await weakSelf.session?.runCompleted(generation: generation, errors: errorList) }
+                },
+                errorClosure: { errorString in
+                    Log.e("stard: op error: \(errorString)")
+                },
+                cancelledClosure: {
+                    Task { await weakSelf.session?.runDropped(generation: generation) }
+                },
+                // A pause that arrived before this build was entered must hold.
+                resumingPause: false)
         }
     }
 
@@ -439,6 +447,7 @@ actor Session {
         await endStepReports(generation: generation)
         activeRun = nil
         buildTask = nil
+        endPause()
         Log.i("stard: processing run dropped by a cancel")
         emitSequenceState("cancelled")
     }
@@ -453,6 +462,7 @@ actor Session {
         whenCurrent?()
         activeRun = nil
         buildTask = nil
+        endPause()
         if errorList.isEmpty {
             Log.i("stard: processing finished cleanly")
             emitSequenceState("done")
@@ -484,6 +494,10 @@ actor Session {
         stepReportTask?.cancel()
         stepReportTask = nil
         stepReports = nil
+        // The builder's own pause goes with the cancel below.
+        let wasPaused = isPaused
+        isPaused = false
+        if wasPaused { reportUnpaused() }
         // A horizon refinement that is stopped gives back what it claimed, so it can be run again.
         if let affected = horizonRefinement.returnInFlight() {
             refinementMarks.formUnion(affected)
@@ -499,6 +513,46 @@ actor Session {
         await stop.value
         stopTask = nil
         if announce { emitSequenceState("cancelled") }
+    }
+
+    /// `Processing.Pause`: the run in progress starts no more operations until it is resumed; the ones running finish
+    /// (`FrameGraphBuilder.pause`).  Nothing happens without a run.  Returns whether the run is now paused.
+    @discardableResult
+    func pauseProcessing() async -> Bool {
+        guard !closed, let run = activeRun else { return false }
+        isPaused = true
+        frameGraphBuilder.pause()
+        await reportSteps(generation: run)
+        return isPaused
+    }
+
+    /// `Processing.Resume`.  Nothing happens unless the run is paused.  Returns whether it still is.
+    @discardableResult
+    func resumeProcessing() async -> Bool {
+        guard isPaused, let run = activeRun else { return isPaused }
+        isPaused = false
+        frameGraphBuilder.resume()
+        await reportSteps(generation: run)
+        return isPaused
+    }
+
+    /// A run that has ended is not paused, and neither is the builder it leaves behind.
+    private func endPause() {
+        guard isPaused else { return }
+        isPaused = false
+        frameGraphBuilder.resume()
+        reportUnpaused()
+    }
+
+    /// Tell the subscribers (and the ones to come) that the last report's pause is over, when there will be no further
+    /// report to say so.
+    private func reportUnpaused() {
+        guard var report = lastStepReport, report.paused else { return }
+        report.paused = false
+        lastStepReport = report
+        var prog = Star_V1_ProgressEvent()
+        prog.kind = .stepProgress(report)
+        emit(prog)
     }
 
     /// `Processing.Restart`: stop the run in progress, wait until it has stopped, and start over the same range with whatever the settings now
@@ -576,9 +630,13 @@ actor Session {
 
     private func reportSteps(generation: Int) async {
         guard let context = stepReports, context.generation == generation, activeRun == generation, !closed else { return }
-        let report = StepProgressReport.make(types: context.types, now: await StepProgressReport.sample(),
+        var report = StepProgressReport.make(types: context.types, now: await StepProgressReport.sample(),
                                              baseline: context.baseline, status: context.status ?? waitingForFramesStatus(),
                                              governor: await ResourceGovernor.shared.latest.map(StepProgressReport.GovernorVerdict.init))
+        // The run may have ended while those were awaited, and a report from it would follow its end.
+        guard activeRun == generation else { return }
+        // Read after the awaits, so a report never carries a pause that has since changed.
+        report.paused = isPaused
         guard report != lastStepReport else { return }
         lastStepReport = report
         var prog = Star_V1_ProgressEvent()
@@ -830,6 +888,7 @@ actor Session {
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
+        frameGraphBuilder.resume()   // a new run is not paused
         // The steps this run takes are known now rather than guessed at: a row for each it is about to put on the queue, and a line that
         // says what it is doing, since there is no frame graph to count (macOS passes exactly these to its modal).
         var refinementSteps: [OperationType] = []
@@ -855,10 +914,12 @@ actor Session {
               refinementCompletion: { frame in
                   await weakSelf.session?.horizonRefined(frameIndex: frame.frameIndex)
               },
-              errorClosure: { errorString in Log.e("stard: op error: \(errorString)") }
-            ) { errors in
-                Task { await weakSelf.session?.refinementCompleted(generation: generation, errors: errors, mergedFrames: merged) }
-            }
+              errorClosure: { errorString in Log.e("stard: op error: \(errorString)") },
+              completion: { errors in
+                  Task { await weakSelf.session?.refinementCompleted(generation: generation, errors: errors, mergedFrames: merged) }
+              },
+              // A pause that arrived while the run was being prepared must hold.
+              resumingPause: false)
             await weakSelf.session?.stepsQueued(generation: generation)
         }
         buildTask = build
