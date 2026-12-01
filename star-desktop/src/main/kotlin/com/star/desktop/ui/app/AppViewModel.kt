@@ -13,6 +13,7 @@ import com.star.desktop.domain.CloseConfirmation
 import com.star.desktop.domain.GpuToggle
 import com.star.desktop.domain.InteractionMode
 import com.star.desktop.domain.PendingWork
+import com.star.desktop.domain.RecentFromOpen
 import com.star.desktop.engine.EngineState
 import com.star.desktop.domain.RenderState
 import com.star.desktop.domain.RenderVideo
@@ -1116,6 +1117,8 @@ class AppViewModel(
                 closeOpenSession() // opening over an open session: cancel it, close it, then open
                 var info: SessionInfo? = null
                 source().collect { event ->
+                    // Listed as soon as its config.json is there, so a load that is cancelled or quit during is still on the list.
+                    if (RecentFromOpen.apply(event, prefs)) _recentFiles.value = prefs.recentFiles
                     if (event.kindCase == OpenProgress.KindCase.DONE) {
                         info = event.done
                     } else {

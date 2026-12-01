@@ -33,11 +33,27 @@ struct UserPreferences: Codable, Sendable {
     /// (`NSHomeDirectory()`), so there the file moves with it (and is not shared).  Unsandboxed it is `$HOME` from the environment, as
     /// it was before the sandbox work: `NSHomeDirectory()` ignores a `$HOME` override, and the UI-test runner launches the app with
     /// `HOME=<scratch>/home` to keep it off the real preferences.
+    ///
+    /// In a unit-test host (the real app executable, which inherits the real `$HOME`) it is `unitTestPath` instead: `ViewModel.init`
+    /// loads, prunes and saves this file, and tests set preferences, none of which may touch the file of whoever runs them.
     static var fullPath: String {
-        path(environment: ProcessInfo.processInfo.environment,
-             sandboxed: BookmarkStore.processIsSandboxed,
-             nsHomeDirectory: NSHomeDirectory())
+        let environment = ProcessInfo.processInfo.environment
+        // Set (if only to "") by whatever hosts the unit tests, and by nothing that launches the app: see `StarMain`.
+        if environment["XCTestConfigurationFilePath"] != nil { return unitTestPath }
+        return path(environment: environment,
+                    sandboxed: BookmarkStore.processIsSandboxed,
+                    nsHomeDirectory: NSHomeDirectory())
     }
+
+    /// The unit-test host's preferences: a directory of this process's own in the temporary directory.
+    private static let unitTestPath: String = {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("star-test-prefs-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        // A process id comes round again: start from nothing, not from what an earlier run left.
+        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(filename).path
+    }()
 
     static func path(environment: [String: String], sandboxed: Bool, nsHomeDirectory: String) -> String {
         var home = nsHomeDirectory
@@ -249,18 +265,24 @@ struct UserPreferences: Codable, Sendable {
     }
 
     /// Under the sandbox `fileExists` is false for everything not granted this launch, which after a relaunch is every recent: an
-    /// entry stays when a bookmark that still leads somewhere covers it.
-    mutating func pruneNonExistentFromRecentList(sandboxed: Bool = BookmarkStore.processIsSandboxed) {
+    /// entry stays when a bookmark that still leads somewhere covers it.  Each entry removed is logged with why.
+    mutating func pruneNonExistentFromRecentList(sandboxed: Bool = BookmarkStore.processIsSandboxed,
+                                                 log: (String) -> Void = { Log.i($0) }) {
         let bookmarks = folderBookmarks ?? [:]
-        let missing = recentlyOpenedSequencelist.keys.filter { path in
-            if FileManager.default.fileExists(atPath: path) { return false }
-            guard sandboxed,
-                  let key = BookmarkStore.key(covering: path, in: Array(bookmarks.keys)),
-                  let data = bookmarks[key] else { return true }
-            return !BookmarkStore.stillResolves(data)
-        }
-        for filename in missing {
-            recentlyOpenedSequencelist.removeValue(forKey: filename)
+        for path in recentlyOpenedSequencelist.keys.sorted() {
+            if FileManager.default.fileExists(atPath: path) { continue }
+            var reason = "missing file"
+            if sandboxed,
+               let key = BookmarkStore.key(covering: path, in: Array(bookmarks.keys)),
+               let data = bookmarks[key]
+            {
+                if BookmarkStore.stillResolves(data) { continue }
+                reason = "unresolvable bookmark for \(key)"
+            } else if sandboxed {
+                reason = "missing file, and no bookmark covers it"
+            }
+            log("removing \(path) from the recent list: \(reason)")
+            recentlyOpenedSequencelist.removeValue(forKey: path)
         }
     }
 

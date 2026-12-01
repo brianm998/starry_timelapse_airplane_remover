@@ -3,6 +3,7 @@ import Foundation
 import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
+@testable import stard
 
 /// What a session's config.json holds, and where it is.
 ///
@@ -111,6 +112,29 @@ final class SessionConfigPersistenceTests: XCTestCase {
           try await daemon.call(method: "Session.OpenConfig", request: reopen)
         XCTAssertTrue(reopened.config.startupHorizonFrameIndices.isEmpty,
                       "a finished selection must not come back on the next open")
+    }
+
+    /// An open says where config.json is as soon as it is written, before any frame is loaded: a client lists it as recent then, so
+    /// that a load which is cancelled or quit during is still on the list.  Opening a config says so too.
+    func testAnOpenReportsItsConfigBeforeLoadingTheFrames() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sequenceDir = try makeSequence(in: scratch, frames: 3)
+
+        let reports = OpenReports()
+        let session = try await Session.openSequence(sessionID: "s1", scratchSessionDir: "\(scratch)/s1", sequenceDir: sequenceDir,
+                                                     protoConfig: Star_V1_Config(), report: { reports.add($0) })
+        let path = session.configJsonPath
+        await session.close()
+        XCTAssertEqual(reports.configPaths, [path])
+        XCTAssertTrue(reports.configCameBeforeAnyFrame, "reported only once frames were loading")
+
+        let again = OpenReports()
+        let reopened = try await Session.openConfig(sessionID: "s2", scratchSessionDir: "\(scratch)/s2", configPath: path,
+                                                    report: { again.add($0) })
+        await reopened.close()
+        XCTAssertEqual(again.configPaths, [path])
+        XCTAssertTrue(again.configCameBeforeAnyFrame)
     }
 
     // MARK: - where the session's config.json is
@@ -269,5 +293,30 @@ final class SessionConfigPersistenceTests: XCTestCase {
             try bytes.write(to: URL(fileURLWithPath: "\(dir)/\(name)"))
         }
         return dir
+    }
+}
+
+/// What an open reported, in order.
+private final class OpenReports: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [Star_V1_OpenProgress] = []
+
+    func add(_ event: Star_V1_OpenProgress) { lock.lock(); defer { lock.unlock() }; events.append(event) }
+
+    private var all: [Star_V1_OpenProgress] { lock.lock(); defer { lock.unlock() }; return events }
+
+    var configPaths: [String] {
+        all.compactMap { if case .configWritten(let path)? = $0.kind { return path } else { return nil } }
+    }
+
+    var configCameBeforeAnyFrame: Bool {
+        for event in all {
+            switch event.kind {
+            case .configWritten?: return true
+            case .loaded?: return false
+            default: continue
+            }
+        }
+        return false
     }
 }

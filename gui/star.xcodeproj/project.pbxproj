@@ -121,6 +121,7 @@
 		A8D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */; };
 		A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B84CA84670D349488D5243 /* TestSupport.swift */; };
 		A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */; };
+		A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */; };
 		A8FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */; };
 		A8487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift */; };
 		A81A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift */; };
@@ -329,6 +330,7 @@
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
 		A7B84CA84670D349488D5243 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesMergeTests.swift; sourceTree = "<group>"; };
+		A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesTestIsolationTests.swift; sourceTree = "<group>"; };
 		A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesStoreTests.swift; sourceTree = "<group>"; };
 		A7487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAspectRatioTests.swift; sourceTree = "<group>"; };
 		A71A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRenderWiringTests.swift; sourceTree = "<group>"; };
@@ -632,6 +634,7 @@
 				A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */,
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
 				A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */,
+				A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */,
 				A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */,
 				A7487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift */,
 				A71A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift */,
@@ -980,6 +983,7 @@
 				A8D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift in Sources */,
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
 				A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */,
+				A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */,
 				A8FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift in Sources */,
 				A8487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift in Sources */,
 				A81A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift in Sources */,

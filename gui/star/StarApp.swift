@@ -179,7 +179,7 @@ struct StarApp: App {
     public static let mainWindowName = "mainWindow"
     public nonisolated static let alignmentWindowName = "alignmentWindowName"
 
-    let viewModel = ViewModel()
+    let viewModel: ViewModel
 
     init() {
         // maybe move this elsewhere
@@ -207,6 +207,10 @@ struct StarApp: App {
         let diagnosticLogPath = DiagnosticLog.enable()
 
         Log.i("Starting Up")
+
+        // After the logs, not as the property's default: this loads the preferences, and what that does (such as taking entries off
+        // Open Recent) has to be in them.  Still before any window is built, so the first one is in the user's language.
+        viewModel = ViewModel()
 
         // Find out which video encoders this Mac can use (and start the GPU ones once) in the
         // background, so that the Render Video dialog does not wait for it when it opens.
