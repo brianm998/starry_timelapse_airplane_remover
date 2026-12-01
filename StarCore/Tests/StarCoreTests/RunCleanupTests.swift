@@ -105,19 +105,24 @@ final class RunCleanupTests: XCTestCase {
 
         let estimate = RunCleanup.estimate(plan)
 
-        // every file the tree wrote is one byte, so the estimate is the number of files that go
-        func files(under path: String) -> Set<String> {
-            Set((fm.enumerator(atPath: path)?.allObjects as? [String] ?? []).map { "\(path)/\($0)" }
-              .filter { var d: ObjCBool = false; return fm.fileExists(atPath: $0, isDirectory: &d) && !d.boolValue })
+        func files(under path: String) -> [String: Int64] {
+            var found: [String: Int64] = [:]
+            for relative in fm.enumerator(atPath: path)?.allObjects as? [String] ?? [] {
+                let full = "\(path)/\(relative)"
+                var isDirectory: ObjCBool = false
+                guard fm.fileExists(atPath: full, isDirectory: &isDirectory), !isDirectory.boolValue else { continue }
+                found[full] = ((try? fm.attributesOfItem(atPath: full))?[.size] as? NSNumber)?.int64Value ?? 0
+            }
+            return found
         }
         let before = files(under: scratch)
         try RunCleanup.perform(plan)
         let after = files(under: scratch)
+        let freed = before.filter { after[$0.key] == nil }
         XCTAssertGreaterThan(estimate, 0)
-        let freed = before.subtracting(after)
-        XCTAssertEqual(estimate, Int64(freed.count))
-        XCTAssertFalse(freed.contains(tree.video))
-        XCTAssertFalse(freed.contains(tree.configPath))
+        XCTAssertEqual(estimate, freed.values.reduce(0, +), "what perform deleted, by size")
+        XCTAssertNil(freed[tree.video])
+        XCTAssertNil(freed[tree.configPath])
     }
 
     func testEstimateOfAnImageSequenceIsOnlyTheWorkingFiles() throws {
@@ -149,6 +154,7 @@ final class RunCleanupTests: XCTestCase {
 
     func testStateOfAVideoSequenceWhoseFramesWentIsFramesDeleted() throws {
         let tree = try makeTree()
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
         try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
         try RunCleanup.markDeleted(configPath: tree.configPath)
 
@@ -161,6 +167,7 @@ final class RunCleanupTests: XCTestCase {
 
     func testStateOfAnImageSequenceKeepsItsFrames() throws {
         let tree = try makeTree(fromVideo: false)
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
         try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
         try RunCleanup.markDeleted(configPath: tree.configPath)
 
