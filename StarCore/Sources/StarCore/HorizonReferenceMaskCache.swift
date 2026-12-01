@@ -13,8 +13,8 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
-/// Process-wide cache for the sequence-global painted horizon reference,
-/// `horizonReference/reference.tiff`.
+/// Process-wide cache for the sequence-global horizon reference in `horizonReference/`:
+/// the painted `reference.tiff`, or the static merge's `computed.tiff`.
 ///
 /// A static sequence shares one reference file across every frame, but the loader ran
 /// per frame: a crash log from a 1094-frame 42MP sequence showed 1,108 decodes of the
@@ -29,8 +29,8 @@ You should have received a copy of the GNU General Public License along with sta
 /// caching them would pin one mask per frame and never serve a hit.
 ///
 /// Freshness is decided by the file's own (modification date, size), not by writers
-/// remembering to invalidate.  `reference.tiff` is written by `createMergedHorizonMask`
-/// and by `saveHorizonReferenceMask`, and deleted outright by the daemon's
+/// remembering to invalidate.  `computed.tiff` is written by `createMergedHorizonMask`,
+/// `reference.tiff` by `saveHorizonReferenceMask`, and both are deleted outright by the daemon's
 /// `clearReference` handler — three call paths in two modules, and serving a stale mask
 /// shows up as "I repainted the horizon and nothing changed".  Making correctness a
 /// property of the file rather than of that bookkeeping is the point.  `invalidate` is

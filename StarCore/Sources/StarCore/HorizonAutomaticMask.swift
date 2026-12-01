@@ -17,7 +17,8 @@ You should have received a copy of the GNU General Public License along with sta
 /// submission can carry it.
 ///
 /// It lives in `<temp>/horizonAuto/`, not in `horizonReference/`: anything beside
-/// `reference.tiff` there marks that file as painted (`removeAutomaticStaticReference`).
+/// `reference.tiff` there, other than the merge's `computed.tiff` and the tuned parameters,
+/// marks that file as painted (`staticReferenceIsPainted`).
 /// A stationary sequence keeps one, `reference.tiff`; a moving one keeps one per frame, named
 /// like the frame's painted reference.
 enum HorizonAutomaticMask {
@@ -29,12 +30,13 @@ enum HorizonAutomaticMask {
     }
 
     /// Whether `horizonReference/` of a stationary sequence holds anything the user made.
-    /// `reference.tiff` alone is the automatic merge.
+    /// `reference.tiff` alone is an automatic merge saved by an older version.
     static func staticReferenceIsPainted(config: Config, referenceDir: URL) -> Bool {
         if config.hasStaticReferenceHorizon { return true }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: referenceDir.path)) ?? []
         return names.contains {
-            $0 != staticName && $0 != HorizonTunedParameters.jsonFilename && !$0.hasPrefix(".")
+            $0 != staticName && $0 != StaticReferenceHorizon.computedName
+              && $0 != HorizonTunedParameters.jsonFilename && !$0.hasPrefix(".")
         }
     }
 }
@@ -63,9 +65,11 @@ extension FrameHorizonProcessor {
         else { return }
 
         var seed: PixelatedImage?
-        if !config.tripodHeadWasMoving {
-            seed = PixelatedImage(
-              filename: referenceDir.appendingPathComponent(HorizonAutomaticMask.staticName).path)
+        if !config.tripodHeadWasMoving,
+           let shared = StaticReferenceHorizon.sharedPath(inDirectory: referenceDir.path,
+                                                          includeComputed: true)
+        {
+            seed = PixelatedImage(filename: shared)
         }
         for type in [FrameViewMode.mergedHorizon, .horizon] where seed == nil {
             // asking first keeps a frame with no mask from being retried and logged

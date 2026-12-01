@@ -403,6 +403,8 @@ actor Session {
         // whole sequence, as the macOS gui takes it in `beginProcessing` (Process All). A run of some of the frames (process from here, a frame
         // again, a re-process) leaves it where it was, so a change made before it is still a change to the frames it did not touch (L11).
         let wholeSequence = max(0, startIndex) == 0 && (endIndex.map { $0 >= frames.count - 1 } ?? true)
+        // A painted static reference sets its flag first, so the baseline does not read that as a change.
+        await StaticReferenceHorizon.repairFlag(in: configManager)
         if wholeSequence { settingsSnapshot = await configManager.config() }
         await beginStepReports(generation: generation, types: ProcessingSteps.types(for: await configManager.config()))
         // Before the graph is built, which surveys the disk: a horizon reference the user painted and put off

@@ -100,10 +100,11 @@ public enum ProcessingSteps {
         return types
     }
 
-    /// The steps a run under `config` will take.
+    /// The steps a run under `config` will take.  Reads the disk: a painted static
+    /// reference counts even before the run has set the flag for it.
     public static func types(for config: Config) -> [OperationType] {
         types(horizonDetectionEnabled: config.horizonDetectionEnabled,
-              hasStaticReferenceHorizon: config.hasStaticReferenceHorizon,
+              hasStaticReferenceHorizon: StaticReferenceHorizon.replacesDetection(config: config),
               cameraWasMoving: config.tripodHeadWasMoving,
               allowEarthAlignment: config.allowEarthAlignment,
               usesOutliers: config.cleanMethod.usesOutliers,

@@ -3107,6 +3107,9 @@ public final class ImageSequenceViewModel {
         // The run adopts whatever the settings now are, so this is the baseline the next
         // settings session compares against.  Until a run starts, a change the user made
         // and dismissed is still a change the frames on disk have not had.
+        // A painted static reference sets its flag first, so the baseline does not read that
+        // as a change.
+        StaticReferenceHorizon.repairFlag(in: config)
         self.settingsSnapshot = config.config()
         self.isProcessingFrames = true
         self.topViewModel?.menuBarOutcome.runStarted()
