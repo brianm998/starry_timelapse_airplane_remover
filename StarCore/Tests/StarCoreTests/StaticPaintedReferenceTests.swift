@@ -52,9 +52,10 @@ final class StaticPaintedReferenceTests: FrameHarnessTestCase {
         let ops = queue.operations
         let counts = (ops.filter { $0 is HorizonDetectionOp }.count,
                       ops.filter { $0 is HorizonMergeOp }.count)
-        queue.cancelAllOperations()
+        await builder.cancelAllOperations()
         queue.isSuspended = false
-        _ = await builder.cancelAllOperationsAndWait()
+        let drained = await builder.cancelAllOperationsAndWait()
+        XCTAssertTrue(drained)
         return counts
     }
 
