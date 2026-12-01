@@ -886,6 +886,10 @@ public struct Config: Codable, Sendable {
     // put back?  (see AudioSidecar: a sound that could not be kept counts as none)
     public var hasAudio: Bool = false
 
+    // the video this sequence's frames were extracted from; nil for an image sequence the user brought.  What lets a
+    // cleanup after a render (`RunCleanup`) tell frames star made from images it must never delete.
+    public var sourceVideoPath: String? = nil
+
     // do horizon processing or not.
     // if not set, defaults to true
     public var horizonDetectionEnabled: Bool = true
@@ -1459,6 +1463,8 @@ public struct Config: Codable, Sendable {
         self.pixelFormat = videoInfo.pixelFormat
         self.muxer = videoInfo.muxer
         self.hasAudio = videoInfo.hasAudio
+        // only a description read from a video names one; render settings made up later do not clear it
+        if let sourcePath = videoInfo.sourcePath { self.sourceVideoPath = sourcePath }
     }
 
     mutating public func set(imageInfo: ImageInfo) {
@@ -1656,6 +1662,7 @@ public struct Config: Codable, Sendable {
         self.outputResolution = (try? c.decodeIfPresent(OutputResolution.self, forKey: .outputResolution)) ?? self.outputResolution
         self.renderVideoAfterProcessing = try c.decodeIfPresent(Bool.self, forKey: .renderVideoAfterProcessing)
         self.hasAudio = try c.decodeIfPresent(Bool.self, forKey: .hasAudio) ?? self.hasAudio
+        self.sourceVideoPath = try c.decodeIfPresent(String.self, forKey: .sourceVideoPath)
 
         self.horizonDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .horizonDetectionEnabled) ?? self.horizonDetectionEnabled
         self.useReferenceHorizonSmoothing = try c.decodeIfPresent(Bool.self, forKey: .useReferenceHorizonSmoothing) ?? self.useReferenceHorizonSmoothing

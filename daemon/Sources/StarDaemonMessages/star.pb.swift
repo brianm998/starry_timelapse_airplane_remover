@@ -4489,6 +4489,26 @@ public struct Star_V1_HorizonColumns: Sendable {
   public init() {}
 }
 
+/// What the user did in the painter before the horizon being saved: the band painted and the first
+/// mask computed from it, kept for a horizon submission (StarCore HorizonPaintInteraction). Every list
+/// is in the request's HorizonColumns space (length == space_width, -1 = unset column); both band lists
+/// are empty when there was no band painting (the painter opened on a horizon that existed).
+public struct Star_V1_HorizonPaintInteraction: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var firstHorizonY: [Int32] = []
+
+  public var bandTopY: [Int32] = []
+
+  public var bandBottomY: [Int32] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -4521,6 +4541,16 @@ public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   /// set config.hasStaticReferenceHorizon (static sequences)
   public var setStaticReference: Bool = false
 
+  /// optional
+  public var interaction: Star_V1_HorizonPaintInteraction {
+    get {_interaction ?? Star_V1_HorizonPaintInteraction()}
+    set {_interaction = newValue}
+  }
+  /// Returns true if `interaction` has been explicitly set.
+  public var hasInteraction: Bool {self._interaction != nil}
+  /// Clears the value of `interaction`. Subsequent reads from it will return its default value.
+  public mutating func clearInteraction() {self._interaction = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public enum OneOf_Source: Equatable, Sendable {
@@ -4532,6 +4562,8 @@ public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   }
 
   public init() {}
+
+  fileprivate var _interaction: Star_V1_HorizonPaintInteraction? = nil
 }
 
 public struct Star_V1_SetReferenceHorizonResponse: Sendable {
@@ -11040,9 +11072,49 @@ extension Star_V1_HorizonColumns: SwiftProtobuf.Message, SwiftProtobuf._MessageI
   }
 }
 
+extension Star_V1_HorizonPaintInteraction: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonPaintInteraction"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}first_horizon_y\0\u{3}band_top_y\0\u{3}band_bottom_y\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt32Field(value: &self.firstHorizonY) }()
+      case 2: try { try decoder.decodeRepeatedInt32Field(value: &self.bandTopY) }()
+      case 3: try { try decoder.decodeRepeatedInt32Field(value: &self.bandBottomY) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.firstHorizonY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.firstHorizonY, fieldNumber: 1)
+    }
+    if !self.bandTopY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.bandTopY, fieldNumber: 2)
+    }
+    if !self.bandBottomY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.bandBottomY, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonPaintInteraction, rhs: Star_V1_HorizonPaintInteraction) -> Bool {
+    if lhs.firstHorizonY != rhs.firstHorizonY {return false}
+    if lhs.bandTopY != rhs.bandTopY {return false}
+    if lhs.bandBottomY != rhs.bandBottomY {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SetReferenceHorizonRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}frame_index\0\u{1}columns\0\u{3}mask_path\0\u{3}set_static_reference\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}frame_index\0\u{1}columns\0\u{3}mask_path\0\u{3}set_static_reference\0\u{1}interaction\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11074,6 +11146,7 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
         }
       }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.setStaticReference) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._interaction) }()
       default: break
       }
     }
@@ -11104,6 +11177,9 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
     if self.setStaticReference != false {
       try visitor.visitSingularBoolField(value: self.setStaticReference, fieldNumber: 5)
     }
+    try { if let v = self._interaction {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11112,6 +11188,7 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
     if lhs.frameIndex != rhs.frameIndex {return false}
     if lhs.source != rhs.source {return false}
     if lhs.setStaticReference != rhs.setStaticReference {return false}
+    if lhs._interaction != rhs._interaction {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

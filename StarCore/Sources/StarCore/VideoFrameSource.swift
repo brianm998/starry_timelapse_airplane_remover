@@ -372,7 +372,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
     private var allWorkers: [Worker] { (sweep.map { [$0] } ?? []) + jumps }
 
-    private var stagingRoot: String { "\(outputFolder)/.extracting" }
+    static let stagingFolderName = ".extracting"
+    private var stagingRoot: String { "\(outputFolder)/\(Self.stagingFolderName)" }
 
     /// Names this source's staging folders apart from any other's, so that an ffmpeg left behind by an earlier run (or another source over
     /// the same folder) can never write into one of them.

@@ -3,6 +3,9 @@ package com.star.desktop.ui.sequence.edit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -265,6 +268,48 @@ class HorizonPaintStateTest {
         assertFalse(state.hasBand()); assertFalse(state.hasStrokes)
         state.redo()
         assertTrue(state.hasBand()); assertTrue(state.hasStrokes)
+    }
+
+    // ---- the interaction record of a horizon submission ----
+
+    @Test fun theInteractionIsTakenWhenRefinementStartsAndKeptThroughIt() {
+        val s = HorizonPaintState(w, h)
+        s.brushRadius = 30
+        assertNull(s.interaction)
+        stroke(s, 100, 0, w - 1)
+        assertNull(s.interaction, "no horizon yet")
+        val top = s.bandTopSnapshot()
+        val bottom = s.bandBottomSnapshot()
+        s.transitionToRefinement(List(w) { if (it == 0) -1 else 110 })
+
+        val taken = assertNotNull(s.interaction)
+        assertEquals(List(w) { 110 }, taken.firstHorizonY, "edge filled")
+        assertEquals(top, taken.bandTopY)
+        assertEquals(bottom, taken.bandBottomY)
+
+        stroke(s, 500, 90, 100, 110)
+        val columns = s.contradictedColumns(erasing = false)
+        s.commitRefinementGesture(erasing = false)
+        s.applyRefinedHorizon(List(w) { 500 }, columns, baseline = null, erasing = false)
+        assertNotEquals(bottom, s.bandBottomSnapshot(), "the stroke widened the band")
+        assertEquals(taken, s.interaction)
+        s.undo()
+        s.redo()
+        s.resetToFirstFit()
+        assertEquals(taken, s.interaction)
+        s.startOver()
+        assertNull(s.interaction)
+    }
+
+    @Test fun aSeededHorizonHasAnInteractionWithNoBand() {
+        val s = stateWithHorizonAt(100)
+        stroke(s, 400, 100)
+        s.commitRefinementGesture(erasing = false)
+        val taken = assertNotNull(s.interaction)
+        assertEquals(List(w) { 100 }, taken.firstHorizonY)
+        assertTrue(taken.bandTopY.isEmpty() && taken.bandBottomY.isEmpty())
+        s.resetForNewFrame()
+        assertNull(s.interaction, "it belongs to the frame left behind")
     }
 }
 
