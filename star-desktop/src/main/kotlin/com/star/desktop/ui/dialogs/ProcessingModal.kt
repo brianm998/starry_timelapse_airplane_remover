@@ -782,20 +782,22 @@ private suspend fun <T> loadOrNull(frame: Int, load: suspend () -> T?): T? = try
     null
 }
 
+/** The newest finished frame's processed preview, as the sequence view shows it. */
+private fun newestPictureLoader(svm: SequenceViewModel): suspend (Int) -> ImageBitmap? =
+    { frame -> svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED) }
+
+/** A processed preview decoded small for the flipbook; not through the view model's image cache, which keeps full-size pictures. */
+private fun flipbookPictureLoader(svm: SequenceViewModel): suspend (Int) -> ImageBitmap? = { frame ->
+    svm.previewRefPath(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED)?.let { path ->
+        withContext(flipbookDecoder) { decodeFlipbookPicture(java.io.File(path).readBytes()) }
+    }
+}
+
 @Composable
 private fun ProcessingFrameThumbnail(svm: SequenceViewModel, newest: Int?, run: List<Int>) {
     val showsFlipbook by svm.showsFlipbook.collectAsState()
-    val loadNewest: suspend (Int) -> ImageBitmap? = remember(svm) {
-        { frame: Int -> svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED) }
-    }
-    // Not through the view model's image cache, which keeps full-size pictures.
-    val loadSmall: suspend (Int) -> ImageBitmap? = remember(svm) {
-        { frame: Int ->
-            svm.previewRefPath(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED)?.let { path ->
-                withContext(flipbookDecoder) { decodeFlipbookPicture(java.io.File(path).readBytes()) }
-            }
-        }
-    }
+    val loadNewest = remember(svm) { newestPictureLoader(svm) }
+    val loadSmall = remember(svm) { flipbookPictureLoader(svm) }
     ProcessingFrameThumbnail(newest, run, showsFlipbook, svm::toggleFlipbook, loadNewest, loadSmall)
 }
 
