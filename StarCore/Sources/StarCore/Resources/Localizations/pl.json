@@ -842,7 +842,7 @@
   "ui.restart_now": "Uruchom ponownie teraz",
   "ui.restart_re_opens_this_session_from_its_saved": "Ponowne uruchomienie otwiera tę sesję z jej zapisanej konfiguracji.",
   "ui.restarting_engine": "Ponowne uruchamianie silnika",
-  "ui.resume": "Wznów…",
+  "ui.resume": "Wznów",
   "ui.resume_from_config_json": "Wznów z config.json…",
   "ui.resume_from_config_title": "Wznów z config.json",
   "ui.resuming_session": "Wznawianie sesji",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Możesz to zmienić w Ustawieniach.",
   "ui.horizon_submission.privacy": "Polityka prywatności",
   "ui.render_video_when_processing_finishes": "Renderuj wideo po zakończeniu przetwarzania",
-  "ui.render_video_when_processing_finishes_help": "Po zakończeniu przetwarzania wideo zostanie wyrenderowane z zapisanymi ustawieniami wideo tej sekwencji, bez ponownego pytania."
+  "ui.render_video_when_processing_finishes_help": "Po zakończeniu przetwarzania wideo zostanie wyrenderowane z zapisanymi ustawieniami wideo tej sekwencji, bez ponownego pytania.",
+  "ui.pause_processing": "Wstrzymaj przetwarzanie",
+  "ui.resume_processing": "Wznów przetwarzanie",
+  "ui.paused": "Wstrzymano",
+  "ui.pause_processing_help": "Nie uruchamiaj nowych operacji do czasu wznowienia przetwarzania; już trwające zostaną dokończone",
+  "ui.resume_processing_help": "Kontynuuj wstrzymane przetwarzanie"
 }

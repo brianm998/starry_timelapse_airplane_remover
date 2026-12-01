@@ -842,7 +842,7 @@
   "ui.restart_now": "এখনই পুনরায় শুরু করুন",
   "ui.restart_re_opens_this_session_from_its_saved": "পুনরায় চালু করলে এই সেশনটি তার সংরক্ষিত কনফিগ থেকে আবার খোলে।",
   "ui.restarting_engine": "ইঞ্জিন পুনরায় চালু হচ্ছে",
-  "ui.resume": "আবার শুরু…",
+  "ui.resume": "আবার শুরু",
   "ui.resume_from_config_json": "config.json থেকে আবার শুরু…",
   "ui.resume_from_config_title": "config.json থেকে আবার শুরু",
   "ui.resuming_session": "সেশন পুনরায় শুরু হচ্ছে",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "আপনি পছন্দসমূহে এটি বদলাতে পারবেন।",
   "ui.horizon_submission.privacy": "গোপনীয়তা নীতি",
   "ui.render_video_when_processing_finishes": "প্রক্রিয়াকরণ শেষ হলে ভিডিও রেন্ডার করুন",
-  "ui.render_video_when_processing_finishes_help": "প্রক্রিয়াকরণ শেষ হলে এই ক্রমের সংরক্ষিত ভিডিও সেটিংস দিয়ে আবার জিজ্ঞাসা না করেই ভিডিও রেন্ডার করা হবে।"
+  "ui.render_video_when_processing_finishes_help": "প্রক্রিয়াকরণ শেষ হলে এই ক্রমের সংরক্ষিত ভিডিও সেটিংস দিয়ে আবার জিজ্ঞাসা না করেই ভিডিও রেন্ডার করা হবে।",
+  "ui.pause_processing": "প্রক্রিয়াকরণ বিরতি দিন",
+  "ui.resume_processing": "প্রক্রিয়াকরণ আবার শুরু করুন",
+  "ui.paused": "বিরতিতে",
+  "ui.pause_processing_help": "প্রক্রিয়াকরণ আবার শুরু না হওয়া পর্যন্ত কোনো নতুন কাজ শুরু হবে না; যেগুলো চলছে সেগুলো শেষ হবে",
+  "ui.resume_processing_help": "বিরতিতে থাকা প্রক্রিয়াকরণ চালিয়ে যান"
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "Restartovat nyní",
   "ui.restart_re_opens_this_session_from_its_saved": "Restart znovu otevře tuto relaci z její uložené konfigurace.",
   "ui.restarting_engine": "Restartuje se modul",
-  "ui.resume": "Pokračovat…",
+  "ui.resume": "Pokračovat",
   "ui.resume_from_config_json": "Pokračovat z config.json…",
   "ui.resume_from_config_title": "Pokračovat z config.json",
   "ui.resuming_session": "Obnovuje se relace",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Toto můžete změnit v Nastavení.",
   "ui.horizon_submission.privacy": "Zásady ochrany soukromí",
   "ui.render_video_when_processing_finishes": "Po dokončení zpracování vykreslit video",
-  "ui.render_video_when_processing_finishes_help": "Po dokončení zpracování se video vykreslí s uloženým nastavením videa této sekvence bez dalšího dotazu."
+  "ui.render_video_when_processing_finishes_help": "Po dokončení zpracování se video vykreslí s uloženým nastavením videa této sekvence bez dalšího dotazu.",
+  "ui.pause_processing": "Pozastavit zpracování",
+  "ui.resume_processing": "Pokračovat ve zpracování",
+  "ui.paused": "Pozastaveno",
+  "ui.pause_processing_help": "Dokud zpracování nebude pokračovat, nespouštět nové operace; již běžící se dokončí",
+  "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování"
 }

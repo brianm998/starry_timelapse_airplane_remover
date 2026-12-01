@@ -842,7 +842,7 @@
   "ui.restart_now": "เริ่มใหม่ตอนนี้",
   "ui.restart_re_opens_this_session_from_its_saved": "การเริ่มใหม่จะเปิดเซสชันนี้ขึ้นมาอีกครั้งจากไฟล์ตั้งค่าที่บันทึกไว้",
   "ui.restarting_engine": "กำลังเริ่มเอนจินใหม่",
-  "ui.resume": "ทำต่อ…",
+  "ui.resume": "ทำต่อ",
   "ui.resume_from_config_json": "ทำต่อจาก config.json…",
   "ui.resume_from_config_title": "ทำต่อจาก config.json",
   "ui.resuming_session": "กำลังกลับสู่เซสชัน",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "คุณเปลี่ยนตัวเลือกนี้ได้ในการตั้งค่า",
   "ui.horizon_submission.privacy": "นโยบายความเป็นส่วนตัว",
   "ui.render_video_when_processing_finishes": "เรนเดอร์วิดีโอเมื่อประมวลผลเสร็จ",
-  "ui.render_video_when_processing_finishes_help": "เมื่อประมวลผลเสร็จ จะเรนเดอร์วิดีโอด้วยการตั้งค่าวิดีโอที่บันทึกไว้ของลำดับนี้โดยไม่ถามอีก"
+  "ui.render_video_when_processing_finishes_help": "เมื่อประมวลผลเสร็จ จะเรนเดอร์วิดีโอด้วยการตั้งค่าวิดีโอที่บันทึกไว้ของลำดับนี้โดยไม่ถามอีก",
+  "ui.pause_processing": "หยุดการประมวลผลชั่วคราว",
+  "ui.resume_processing": "ประมวลผลต่อ",
+  "ui.paused": "หยุดชั่วคราว",
+  "ui.pause_processing_help": "ไม่เริ่มการทำงานใหม่จนกว่าจะประมวลผลต่อ ส่วนที่กำลังทำอยู่จะทำจนเสร็จ",
+  "ui.resume_processing_help": "ดำเนินการประมวลผลที่หยุดชั่วคราวต่อ"
 }

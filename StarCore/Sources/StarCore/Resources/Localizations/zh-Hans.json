@@ -842,7 +842,7 @@
   "ui.restart_now": "立即重新开始",
   "ui.restart_re_opens_this_session_from_its_saved": "重新启动会从已保存的配置重新打开此会话。",
   "ui.restarting_engine": "正在重启引擎",
-  "ui.resume": "继续…",
+  "ui.resume": "继续",
   "ui.resume_from_config_json": "从 config.json 继续…",
   "ui.resume_from_config_title": "从 config.json 继续",
   "ui.resuming_session": "正在恢复会话",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "你可以在偏好设置中更改此项。",
   "ui.horizon_submission.privacy": "隐私政策",
   "ui.render_video_when_processing_finishes": "处理完成后渲染视频",
-  "ui.render_video_when_processing_finishes_help": "处理完成后，使用此序列已保存的视频设置渲染视频，不再询问。"
+  "ui.render_video_when_processing_finishes_help": "处理完成后，使用此序列已保存的视频设置渲染视频，不再询问。",
+  "ui.pause_processing": "暂停处理",
+  "ui.resume_processing": "继续处理",
+  "ui.paused": "已暂停",
+  "ui.pause_processing_help": "在继续处理之前不启动新的操作；正在运行的操作会完成",
+  "ui.resume_processing_help": "继续已暂停的处理"
 }

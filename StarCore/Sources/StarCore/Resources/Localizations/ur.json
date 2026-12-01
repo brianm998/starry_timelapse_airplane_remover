@@ -842,7 +842,7 @@
   "ui.restart_now": "ابھی دوبارہ شروع کریں",
   "ui.restart_re_opens_this_session_from_its_saved": "دوبارہ چلانے سے یہ سیشن اپنی محفوظ کنفیگ سے دوبارہ کھل جاتا ہے۔",
   "ui.restarting_engine": "انجن دوبارہ شروع ہو رہا ہے",
-  "ui.resume": "جاری رکھیں…",
+  "ui.resume": "جاری رکھیں",
   "ui.resume_from_config_json": "config.json سے جاری رکھیں…",
   "ui.resume_from_config_title": "config.json سے جاری رکھیں",
   "ui.resuming_session": "سیشن دوبارہ شروع ہو رہا ہے",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "آپ اسے ترجیحات میں بدل سکتے ہیں۔",
   "ui.horizon_submission.privacy": "رازداری کی پالیسی",
   "ui.render_video_when_processing_finishes": "کارروائی مکمل ہونے پر ویڈیو رینڈر کریں",
-  "ui.render_video_when_processing_finishes_help": "کارروائی مکمل ہونے پر دوبارہ پوچھے بغیر اس سیکوینس کی محفوظ شدہ ویڈیو ترتیبات کے ساتھ ویڈیو رینڈر کی جاتی ہے۔"
+  "ui.render_video_when_processing_finishes_help": "کارروائی مکمل ہونے پر دوبارہ پوچھے بغیر اس سیکوینس کی محفوظ شدہ ویڈیو ترتیبات کے ساتھ ویڈیو رینڈر کی جاتی ہے۔",
+  "ui.pause_processing": "پروسیسنگ موقوف کریں",
+  "ui.resume_processing": "پروسیسنگ دوبارہ شروع کریں",
+  "ui.paused": "موقوف",
+  "ui.pause_processing_help": "پروسیسنگ دوبارہ شروع ہونے تک کوئی نیا کام شروع نہ کریں؛ جو چل رہے ہیں وہ مکمل ہوں گے",
+  "ui.resume_processing_help": "موقوف پروسیسنگ جاری رکھیں"
 }

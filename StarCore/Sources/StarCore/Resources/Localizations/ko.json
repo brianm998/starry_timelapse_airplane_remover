@@ -842,7 +842,7 @@
   "ui.restart_now": "지금 다시 시작",
   "ui.restart_re_opens_this_session_from_its_saved": "다시 시작하면 저장된 설정에서 이 세션을 다시 엽니다.",
   "ui.restarting_engine": "엔진을 다시 시작하는 중",
-  "ui.resume": "이어서 진행…",
+  "ui.resume": "이어서 진행",
   "ui.resume_from_config_json": "config.json에서 이어서 진행…",
   "ui.resume_from_config_title": "config.json에서 이어서 진행",
   "ui.resuming_session": "세션을 다시 시작하는 중",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "환경설정에서 바꿀 수 있습니다.",
   "ui.horizon_submission.privacy": "개인정보 처리방침",
   "ui.render_video_when_processing_finishes": "처리가 끝나면 비디오 렌더링",
-  "ui.render_video_when_processing_finishes_help": "처리가 끝나면 다시 묻지 않고 이 시퀀스에 저장된 비디오 설정으로 비디오를 렌더링합니다."
+  "ui.render_video_when_processing_finishes_help": "처리가 끝나면 다시 묻지 않고 이 시퀀스에 저장된 비디오 설정으로 비디오를 렌더링합니다.",
+  "ui.pause_processing": "처리 일시 정지",
+  "ui.resume_processing": "처리 다시 시작",
+  "ui.paused": "일시 정지됨",
+  "ui.pause_processing_help": "처리를 다시 시작할 때까지 새 작업을 시작하지 않습니다. 이미 실행 중인 작업은 끝까지 진행됩니다",
+  "ui.resume_processing_help": "일시 정지된 처리를 계속합니다"
 }

@@ -34,6 +34,7 @@ enum MenuBarStatus: Equatable {
     ///   - steps: the visible steps, as `ImageSequenceViewModel.processingSteps` gives them.
     ///   - hasPlan: whether this run's operations have been built.
     ///   - statusText: what the run is doing before it has operations, said in place of a stage.
+    ///   - isPaused: the run is paused, which is then what the stage line says.
     ///   - secondsRemaining: per-step time left, from the same `StepRateTracker` the modal reads.
     static func make(
       sequenceName: String?,
@@ -46,7 +47,8 @@ enum MenuBarStatus: Equatable {
       statusText: String? = nil,
       framesComplete: Int,
       frameCount: Int,
-      secondsRemaining: (ProcessingStepProgress) -> TimeInterval?
+      secondsRemaining: (ProcessingStepProgress) -> TimeInterval?,
+      isPaused: Bool = false
     ) -> MenuBarStatus {
         guard let sequenceName else { return .idle }
         if isRendering {
@@ -55,7 +57,7 @@ enum MenuBarStatus: Equatable {
         guard isProcessing else { return .idle }
         let stage = ProcessingHeadline.text(
           steps: steps, extraction: extraction, hasPlan: hasPlan,
-          framesComplete: framesComplete, frameCount: frameCount)
+          framesComplete: framesComplete, frameCount: frameCount, paused: isPaused)
         return .processing(Run(
           sequenceName: sequenceName,
           stage: stage ?? statusText,
@@ -200,7 +202,8 @@ extension ImageSequenceViewModel {
           statusText: processingStatusText ?? waitingForFramesText,
           framesComplete: count(for: .complete),
           frameCount: frames.count,
-          secondsRemaining: { [stepRates] in stepRates.secondsRemaining(for: $0) })
+          secondsRemaining: { [stepRates] in stepRates.secondsRemaining(for: $0) },
+          isPaused: isPaused)
     }
 }
 

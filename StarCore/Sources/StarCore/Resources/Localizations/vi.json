@@ -842,7 +842,7 @@
   "ui.restart_now": "Khởi động lại ngay",
   "ui.restart_re_opens_this_session_from_its_saved": "Khởi động lại sẽ mở lại phiên này từ cấu hình đã lưu.",
   "ui.restarting_engine": "Đang khởi động lại công cụ xử lý",
-  "ui.resume": "Tiếp tục…",
+  "ui.resume": "Tiếp tục",
   "ui.resume_from_config_json": "Tiếp tục từ config.json…",
   "ui.resume_from_config_title": "Tiếp tục từ config.json",
   "ui.resuming_session": "Đang tiếp tục phiên",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Bạn có thể thay đổi trong Tùy chọn.",
   "ui.horizon_submission.privacy": "Chính sách quyền riêng tư",
   "ui.render_video_when_processing_finishes": "Kết xuất video khi xử lý xong",
-  "ui.render_video_when_processing_finishes_help": "Khi xử lý xong, video được kết xuất bằng cài đặt video đã lưu của chuỗi này mà không hỏi lại."
+  "ui.render_video_when_processing_finishes_help": "Khi xử lý xong, video được kết xuất bằng cài đặt video đã lưu của chuỗi này mà không hỏi lại.",
+  "ui.pause_processing": "Tạm dừng xử lý",
+  "ui.resume_processing": "Tiếp tục xử lý",
+  "ui.paused": "Đã tạm dừng",
+  "ui.pause_processing_help": "Không bắt đầu thao tác mới cho đến khi tiếp tục xử lý; các thao tác đang chạy sẽ hoàn tất",
+  "ui.resume_processing_help": "Tiếp tục phần xử lý đang tạm dừng"
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "Mulai Ulang Sekarang",
   "ui.restart_re_opens_this_session_from_its_saved": "Memulai ulang akan membuka kembali sesi ini dari konfigurasi tersimpannya.",
   "ui.restarting_engine": "Memulai ulang mesin",
-  "ui.resume": "Lanjutkan…",
+  "ui.resume": "Lanjutkan",
   "ui.resume_from_config_json": "Lanjutkan dari config.json…",
   "ui.resume_from_config_title": "Lanjutkan dari config.json",
   "ui.resuming_session": "Melanjutkan sesi",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Anda dapat mengubahnya di Preferensi.",
   "ui.horizon_submission.privacy": "Kebijakan privasi",
   "ui.render_video_when_processing_finishes": "Render video saat pemrosesan selesai",
-  "ui.render_video_when_processing_finishes_help": "Saat pemrosesan selesai, video dirender dengan pengaturan video tersimpan untuk sekuens ini tanpa bertanya lagi."
+  "ui.render_video_when_processing_finishes_help": "Saat pemrosesan selesai, video dirender dengan pengaturan video tersimpan untuk sekuens ini tanpa bertanya lagi.",
+  "ui.pause_processing": "Jeda Pemrosesan",
+  "ui.resume_processing": "Lanjutkan Pemrosesan",
+  "ui.paused": "Dijeda",
+  "ui.pause_processing_help": "Tidak memulai operasi baru sampai pemrosesan dilanjutkan; yang sedang berjalan akan diselesaikan",
+  "ui.resume_processing_help": "Lanjutkan pemrosesan yang dijeda"
 }

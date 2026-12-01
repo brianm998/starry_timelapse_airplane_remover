@@ -842,7 +842,7 @@
   "ui.restart_now": "Redémarrer maintenant",
   "ui.restart_re_opens_this_session_from_its_saved": "Le redémarrage rouvre cette session à partir de sa configuration enregistrée.",
   "ui.restarting_engine": "Redémarrage du moteur",
-  "ui.resume": "Reprendre…",
+  "ui.resume": "Reprendre",
   "ui.resume_from_config_json": "Reprendre depuis config.json…",
   "ui.resume_from_config_title": "Reprendre depuis config.json",
   "ui.resuming_session": "Reprise de la session",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Vous pouvez modifier ce choix dans les Préférences.",
   "ui.horizon_submission.privacy": "Politique de confidentialité",
   "ui.render_video_when_processing_finishes": "Rendre la vidéo à la fin du traitement",
-  "ui.render_video_when_processing_finishes_help": "À la fin du traitement, la vidéo est rendue avec les réglages vidéo enregistrés pour cette séquence, sans nouvelle question."
+  "ui.render_video_when_processing_finishes_help": "À la fin du traitement, la vidéo est rendue avec les réglages vidéo enregistrés pour cette séquence, sans nouvelle question.",
+  "ui.pause_processing": "Suspendre le traitement",
+  "ui.resume_processing": "Reprendre le traitement",
+  "ui.paused": "En pause",
+  "ui.pause_processing_help": "Ne lancer aucune nouvelle opération avant la reprise du traitement ; celles en cours se terminent",
+  "ui.resume_processing_help": "Poursuivre le traitement en pause"
 }

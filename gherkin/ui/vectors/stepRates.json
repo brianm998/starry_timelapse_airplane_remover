@@ -1,5 +1,5 @@
 {
-  "comment": "StepRateTracker: how long a step has left at the rate it has been going (the processing screen's \"about N left\"). StarCore's (the gui) and the desktop's `domain/StepRateTracker` are held to these scenarios: observations in order (time in ms, every step's counts), then the step asked about and the seconds it has left, or null while there is no rate (fewer than `minimumOperations` finished, or less than `minimumSeconds` since the step was first seen working).",
+  "comment": "StepRateTracker: how long a step has left at the rate it has been going (the processing screen's \"about N left\"). StarCore's (the gui) and the desktop's `domain/StepRateTracker` are held to these scenarios: observations in order (time in ms, every step's counts), then the step asked about and the seconds it has left, or null while there is no rate (fewer than `minimumOperations` finished, or less than `minimumSeconds` since the step was first seen working). An observation with \"paused\": true is made while the run is paused (`setPaused` is told each observation's value before it is observed).",
   "minimumOperations": 2,
   "minimumSeconds": 3,
   "scenarios": [
@@ -382,6 +382,270 @@
         "queued": 0,
         "running": 0,
         "done": 0,
+        "alreadyDone": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "the estimate stands still while paused",
+      "observations": [
+        {
+          "timeMs": 0,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 20,
+              "running": 2,
+              "done": 0,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 10000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 2,
+              "done": 5,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 12000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 1,
+              "done": 6,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 100000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 0,
+              "done": 7,
+              "alreadyDone": 0
+            }
+          ]
+        }
+      ],
+      "query": {
+        "type": "merge",
+        "queued": 15,
+        "running": 0,
+        "done": 7,
+        "alreadyDone": 0
+      },
+      "expected": 34.0
+    },
+    {
+      "name": "neither the pause nor what finished during it counts towards the rate",
+      "observations": [
+        {
+          "timeMs": 0,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 20,
+              "running": 2,
+              "done": 0,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 10000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 2,
+              "done": 5,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 12000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 1,
+              "done": 6,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 100000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 0,
+              "done": 7,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 110000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 2,
+              "done": 7,
+              "alreadyDone": 0
+            }
+          ]
+        }
+      ],
+      "query": {
+        "type": "merge",
+        "queued": 15,
+        "running": 2,
+        "done": 7,
+        "alreadyDone": 0
+      },
+      "expected": 40.8
+    },
+    {
+      "name": "the rate carries on after a resume",
+      "observations": [
+        {
+          "timeMs": 0,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 20,
+              "running": 2,
+              "done": 0,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 10000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 2,
+              "done": 5,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 12000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 1,
+              "done": 6,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 100000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 0,
+              "done": 7,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 110000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 15,
+              "running": 2,
+              "done": 7,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 120000,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 10,
+              "running": 2,
+              "done": 12,
+              "alreadyDone": 0
+            }
+          ]
+        }
+      ],
+      "query": {
+        "type": "merge",
+        "queued": 10,
+        "running": 2,
+        "done": 12,
+        "alreadyDone": 0
+      },
+      "expected": 26.4
+    },
+    {
+      "name": "no rate comes of a run paused from the start",
+      "observations": [
+        {
+          "timeMs": 0,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 10,
+              "running": 2,
+              "done": 0,
+              "alreadyDone": 0
+            }
+          ]
+        },
+        {
+          "timeMs": 60000,
+          "paused": true,
+          "steps": [
+            {
+              "type": "merge",
+              "queued": 10,
+              "running": 0,
+              "done": 2,
+              "alreadyDone": 0
+            }
+          ]
+        }
+      ],
+      "query": {
+        "type": "merge",
+        "queued": 10,
+        "running": 0,
+        "done": 2,
         "alreadyDone": 0
       },
       "expected": null

@@ -61,7 +61,8 @@ struct ProcessingModalView: View {
           extraction: viewModel.extractionProgress,
           hasPlan: viewModel.processingHasPlan,
           framesComplete: viewModel.count(for: .complete),
-          frameCount: viewModel.frames.count
+          frameCount: viewModel.frames.count,
+          paused: viewModel.isPaused
         )
     }
 
@@ -98,6 +99,14 @@ struct ProcessingModalView: View {
           cleanMethod: viewModel.cleanMethod,
           openAlignmentWindow: { openWindow(id: StarApp.alignmentWindowName) },
           stop: { viewModel.stopProcessing() },
+          isPaused: viewModel.isPaused,
+          togglePause: {
+              if viewModel.isPaused {
+                  viewModel.resumeProcessing()
+              } else {
+                  viewModel.pauseProcessing()
+              }
+          },
           dismiss: { viewModel.processingModalShowing = false },
           openSettings: { viewModel.openSettingsFromProcessingModal() },
           concurrencyContent: {
@@ -205,6 +214,11 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
     @State private var showingStepsInfo = false
 
     let stop: () -> Void
+
+    /// Whether the run is paused, which turns Pause Processing into Resume Processing.
+    var isPaused: Bool = false
+    var togglePause: () -> Void = {}
+
     let dismiss: () -> Void
 
     /// The gear right of Preview: the processing settings, over the panel.
@@ -371,16 +385,32 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Button(action: stop) {
-                Text(localized("ui.stop_processing"))
-                  .foregroundColor(.white)
-                  .padding(.horizontal, 10)
-                  .padding(.vertical, 5)
-                  .background(Color.red.opacity(0.8))
-                  .cornerRadius(6)
+            // Stacked, so that the two long labels leave the Preview side its room.
+            VStack(alignment: .leading, spacing: 8) {
+                Button(action: stop) {
+                    Text(localized("ui.stop_processing"))
+                      .foregroundColor(.white)
+                      .padding(.horizontal, 10)
+                      .padding(.vertical, 5)
+                      .background(Color.red.opacity(0.8))
+                      .cornerRadius(6)
+                }
+                  .buttonStyle(PlainButtonStyle())
+                  .help(localized("ui.cancel_all_pending_processing_operations"))
+                  .accessibilityIdentifier("processing.stop")
+
+                Button(action: togglePause) {
+                    Text(localized(ProcessingPauseRole.current(isPaused: isPaused).labelKey))
+                      .foregroundColor(.white)
+                      .padding(.horizontal, 10)
+                      .padding(.vertical, 5)
+                      .background(isPaused ? Color.blue : Color(white: 0.4))
+                      .cornerRadius(6)
+                }
+                  .buttonStyle(PlainButtonStyle())
+                  .help(localized(ProcessingPauseRole.current(isPaused: isPaused).helpKey))
+                  .accessibilityIdentifier("processing.pause")
             }
-              .buttonStyle(PlainButtonStyle())
-              .help(localized("ui.cancel_all_pending_processing_operations"))
 
             Spacer()
 
@@ -406,6 +436,17 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
         }
           .padding(20)
     }
+}
+
+/// What the processing dialog's second button does.
+enum ProcessingPauseRole: Equatable {
+    case pause
+    case resume
+
+    static func current(isPaused: Bool) -> ProcessingPauseRole { isPaused ? .resume : .pause }
+
+    var labelKey: String { self == .pause ? "ui.pause_processing" : "ui.resume_processing" }
+    var helpKey: String { self == .pause ? "ui.pause_processing_help" : "ui.resume_processing_help" }
 }
 
 /// The widths of the step rows' columns, which every row shares so the numbers line up under

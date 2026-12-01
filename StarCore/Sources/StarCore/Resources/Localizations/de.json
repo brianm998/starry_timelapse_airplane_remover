@@ -842,7 +842,7 @@
   "ui.restart_now": "Jetzt neu starten",
   "ui.restart_re_opens_this_session_from_its_saved": "Ein Neustart öffnet diese Sitzung aus ihrer gespeicherten Konfiguration erneut.",
   "ui.restarting_engine": "Engine wird neu gestartet",
-  "ui.resume": "Fortsetzen …",
+  "ui.resume": "Fortsetzen",
   "ui.resume_from_config_json": "Aus config.json fortsetzen …",
   "ui.resume_from_config_title": "Aus config.json fortsetzen",
   "ui.resuming_session": "Sitzung wird fortgesetzt",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Sie können dies in den Einstellungen ändern.",
   "ui.horizon_submission.privacy": "Datenschutzerklärung",
   "ui.render_video_when_processing_finishes": "Video nach Abschluss der Verarbeitung rendern",
-  "ui.render_video_when_processing_finishes_help": "Nach Abschluss der Verarbeitung wird das Video ohne erneute Nachfrage mit den gespeicherten Videoeinstellungen dieser Sequenz gerendert."
+  "ui.render_video_when_processing_finishes_help": "Nach Abschluss der Verarbeitung wird das Video ohne erneute Nachfrage mit den gespeicherten Videoeinstellungen dieser Sequenz gerendert.",
+  "ui.pause_processing": "Verarbeitung anhalten",
+  "ui.resume_processing": "Verarbeitung fortsetzen",
+  "ui.paused": "Angehalten",
+  "ui.pause_processing_help": "Bis zum Fortsetzen keine neuen Vorgänge starten; bereits laufende werden abgeschlossen",
+  "ui.resume_processing_help": "Die angehaltene Verarbeitung fortsetzen"
 }

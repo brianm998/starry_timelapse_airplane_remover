@@ -842,7 +842,7 @@
   "ui.restart_now": "今すぐ再開",
   "ui.restart_re_opens_this_session_from_its_saved": "再起動すると、保存された設定からこのセッションを開き直します。",
   "ui.restarting_engine": "エンジンを再起動しています",
-  "ui.resume": "再開…",
+  "ui.resume": "再開",
   "ui.resume_from_config_json": "config.json から再開…",
   "ui.resume_from_config_title": "config.json から再開",
   "ui.resuming_session": "セッションを再開しています",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "この設定は環境設定で変更できます。",
   "ui.horizon_submission.privacy": "プライバシーポリシー",
   "ui.render_video_when_processing_finishes": "処理の完了時に動画をレンダリング",
-  "ui.render_video_when_processing_finishes_help": "処理が完了すると、このシーケンスに保存された動画設定を使って、再確認せずに動画をレンダリングします。"
+  "ui.render_video_when_processing_finishes_help": "処理が完了すると、このシーケンスに保存された動画設定を使って、再確認せずに動画をレンダリングします。",
+  "ui.pause_processing": "処理を一時停止",
+  "ui.resume_processing": "処理を再開",
+  "ui.paused": "一時停止中",
+  "ui.pause_processing_help": "処理を再開するまで新しい操作を開始しません。実行中の操作は完了します",
+  "ui.resume_processing_help": "一時停止中の処理を続行します"
 }

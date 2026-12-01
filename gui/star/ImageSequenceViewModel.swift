@@ -294,7 +294,47 @@ public final class ImageSequenceViewModel {
     var renderingCurrentFrame = false
 
     var isProcessingFrames = false {
-        didSet { sleepHold.set(.run, active: isProcessingFrames) }
+        didSet {
+            sleepHold.set(.run, active: isProcessingFrames)
+            // A run that has ended, however it ended, is not paused.
+            if !isProcessingFrames { isPaused = false }
+        }
+    }
+
+    /// Whether the run that is going is paused: it starts no new operations until it is resumed.
+    private(set) var isPaused = false
+
+    /// Cancels of an earlier run that are still being waited out.  A pause asked for meanwhile is not put on the builder
+    /// yet: a suspended queue would never let go of the cancelled operations.
+    @ObservationIgnored private var drainsInProgress = 0
+
+    /// Pause Processing: the operations already running finish, and nothing new starts until `resumeProcessing`.
+    /// Extracting a video's frames carries on.  Nothing happens without a run.
+    func pauseProcessing() {
+        guard isProcessingFrames, !isPaused else { return }
+        // where the steps are now, which the estimates stand still at
+        stepRates.observe(processingSteps)
+        stepRates.setPaused(true)
+        isPaused = true
+        applyPauseToBuilder()
+    }
+
+    /// Resume Processing: carry on with the paused run.
+    func resumeProcessing() {
+        guard isProcessingFrames, isPaused else { return }
+        stepRates.setPaused(false)
+        isPaused = false
+        applyPauseToBuilder()
+    }
+
+    /// Make the builder's queue match `isPaused`, for the run that is going.
+    private func applyPauseToBuilder() {
+        guard isProcessingFrames, drainsInProgress == 0 else { return }
+        if isPaused {
+            frameGraphBuilder.pause()
+        } else {
+            frameGraphBuilder.resume()
+        }
     }
     /// What "Processing N more frames" says: the frames that are not complete yet.  It counted from a number nothing ever
     /// set, so it said the whole sequence's length for the whole run.
@@ -1559,6 +1599,8 @@ public final class ImageSequenceViewModel {
                 guard self.processingGeneration == capturedGeneration else { return false }
                 // There are operations to count now, so the bars say it better.
                 if showsModal { self.processingStatusText = nil }
+                // a pause asked for while this was being worked out holds
+                self.applyPauseToBuilder()
                 return true
             }
             guard stillRunning else {
@@ -1584,8 +1626,8 @@ public final class ImageSequenceViewModel {
                       }
                   }
               },
-              errorClosure: { errorString in Log.e(errorString) }
-            ) { _ in
+              errorClosure: { errorString in Log.e(errorString) },
+              completion: { _ in
                 Task { @MainActor in
                     for i in mergeIndices where i < self.frames.count {
                         self.frames[i].isPendingHorizonRefinement = false
@@ -1597,7 +1639,8 @@ public final class ImageSequenceViewModel {
                     self.horizonRefinement.finishClaim()
                     self.isProcessingFrames = false
                 }
-            }
+              },
+              resumingPause: false)
         }
     }
 
@@ -1924,8 +1967,11 @@ public final class ImageSequenceViewModel {
             return
         }
         cancelProcessing()
+        drainsInProgress += 1
         Task {
             await frameGraphBuilder.cancelAllOperationsAndWait()
+            self.drainsInProgress -= 1
+            self.applyPauseToBuilder()
             self.processAll()
         }
     }
@@ -2936,6 +2982,8 @@ public final class ImageSequenceViewModel {
         processingBuildCount = frameGraphViewModel.graphBuildsCompleted
         processingStepTypes = steps ?? ProcessingSteps.types(for: config.config())
         processingStatusText = status
+        // A new run is not paused, whatever the one it replaces was.
+        isPaused = false
         stepRates = StepRateTracker()
         stepRateFeedGeneration += 1
         feedStepRates(generation: stepRateFeedGeneration)
@@ -3134,9 +3182,12 @@ public final class ImageSequenceViewModel {
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
                 await self.applyPendingHorizonRefinementToRun()
+                // Stopped or replaced while that was going: build nothing.  Otherwise a pause asked for meanwhile holds.
+                guard self.processingGeneration == capturedGen else { return }
+                self.applyPauseToBuilder()
                 await self.process(
-                  frame: frame
-                ) { processingState in
+                  frame: frame,
+                  closure: { processingState in
                     Log.d("beginProcessing")
                     Task { @MainActor in
                         guard self.processingGeneration == capturedGen else { return }
@@ -3153,7 +3204,7 @@ public final class ImageSequenceViewModel {
                             break
                         }
                     }
-                } cancelled: {
+                }, cancelled: {
                     // the build was dropped by a cancel: leave the processing state, for this
                     // run only.  A cancelled run sets no menu bar outcome.
                     Task { @MainActor in
@@ -3163,7 +3214,7 @@ public final class ImageSequenceViewModel {
                         self.processingModalShowing = false
                         self.processingStatusText = nil
                     }
-                }
+                })
             }
         }
     }
@@ -3215,7 +3266,9 @@ public final class ImageSequenceViewModel {
           startIndex: startIndex,
           endIndex: endIndex,
           progressClosure: closure,
-          cancelledClosure: cancelled
+          cancelledClosure: cancelled,
+          // the caller has set the builder's pause to the run's (`applyPauseToBuilder`)
+          resumingPause: false
         )
     }
     
@@ -3499,12 +3552,21 @@ public final class ImageSequenceViewModel {
         isProcessingFrames = true
         topViewModel?.menuBarOutcome.runStarted()
         startProcessingModal()
+        let stop = pendingStop
+        pendingStop = nil
+        if supersedingARun { drainsInProgress += 1 }
 
         Log.d("processAllFrames start from \(startIndex) to \(String(describing: endIndex))")
 
         Task.detached(priority: .medium) { [self] in
+            // an earlier Stop's cancel has to have landed before this build starts.
+            await stop?.value
             if supersedingARun {
                 await frameGraphBuilder.cancelAllOperationsAndWait()
+                await MainActor.run {
+                    self.drainsInProgress -= 1
+                    self.applyPauseToBuilder()
+                }
             }
             // The shared builder is pointed at THIS sequence's config as its run starts (idempotent:
             // it registers its callback once per manager), so a sequence that was loaded and then
@@ -3557,7 +3619,12 @@ public final class ImageSequenceViewModel {
             // above has nothing to wait for then) bumped the generation: this run must not build
             // a graph over its range, or it would finish frames the newer run (or the Stop) meant
             // to leave alone. The newer run, or cancelProcessing, owns the run state.
-            let stillCurrent = await MainActor.run { self.processingGeneration == runGeneration }
+            let stillCurrent = await MainActor.run { () -> Bool in
+                guard self.processingGeneration == runGeneration else { return false }
+                // a pause asked for while this run was being prepared holds
+                self.applyPauseToBuilder()
+                return true
+            }
             guard stillCurrent else {
                 Log.d("processFrames run \(runGeneration) superseded or stopped before its build; not building")
                 return
@@ -3567,8 +3634,8 @@ public final class ImageSequenceViewModel {
                 await self.process(
                   frame: frame,
                   startIndex: startIndex,
-                  endIndex: clampedEndIndex
-                ) { processingState in
+                  endIndex: clampedEndIndex,
+                  closure: { processingState in
                     Task { @MainActor in
                         // only the current run's end ends the run state: a superseded run finishing
                         // (or being cancelled) must not clear it under the one that replaced it
@@ -3576,13 +3643,13 @@ public final class ImageSequenceViewModel {
                             self.isProcessingFrames = false
                         }
                     }
-                } cancelled: {
+                }, cancelled: {
                     Task { @MainActor in
                         if self.processingGeneration == runGeneration {
                             self.isProcessingFrames = false
                         }
                     }
-                }
+                })
             } else {
                 Log.e("no frames")
             }

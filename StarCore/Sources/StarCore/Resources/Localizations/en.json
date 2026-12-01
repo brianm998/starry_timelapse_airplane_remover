@@ -775,7 +775,7 @@
   "ui.restart_now": "Restart Now",
   "ui.restart_re_opens_this_session_from_its_saved": "Restart re-opens this session from its saved config.",
   "ui.restarting_engine": "Restarting engine",
-  "ui.resume": "Resume…",
+  "ui.resume": "Resume",
   "ui.resume_from_config_json": "Resume from config.json…",
   "ui.resume_from_config_title": "Resume from config.json",
   "ui.resuming_session": "Resuming session",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "You can change this in Preferences.",
   "ui.horizon_submission.privacy": "Privacy policy",
   "ui.render_video_when_processing_finishes": "Render video when processing finishes",
-  "ui.render_video_when_processing_finishes_help": "When processing finishes, render the video with this sequence's saved video settings, without asking again."
+  "ui.render_video_when_processing_finishes_help": "When processing finishes, render the video with this sequence's saved video settings, without asking again.",
+  "ui.pause_processing": "Pause Processing",
+  "ui.resume_processing": "Resume Processing",
+  "ui.paused": "Paused",
+  "ui.pause_processing_help": "Start no new operations until processing is resumed; the ones already running finish",
+  "ui.resume_processing_help": "Carry on with the paused processing"
 }

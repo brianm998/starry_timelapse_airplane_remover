@@ -842,7 +842,7 @@
   "ui.restart_now": "Nu opnieuw starten",
   "ui.restart_re_opens_this_session_from_its_saved": "Opnieuw starten opent deze sessie opnieuw vanuit de opgeslagen configuratie.",
   "ui.restarting_engine": "Engine wordt opnieuw gestart",
-  "ui.resume": "Hervat…",
+  "ui.resume": "Hervatten",
   "ui.resume_from_config_json": "Hervatten vanaf config.json…",
   "ui.resume_from_config_title": "Hervatten vanaf config.json",
   "ui.resuming_session": "Sessie wordt hervat",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Je kunt dit wijzigen in Voorkeuren.",
   "ui.horizon_submission.privacy": "Privacybeleid",
   "ui.render_video_when_processing_finishes": "Video renderen als de verwerking klaar is",
-  "ui.render_video_when_processing_finishes_help": "Als de verwerking klaar is, wordt de video zonder opnieuw te vragen gerenderd met de opgeslagen video-instellingen van deze reeks."
+  "ui.render_video_when_processing_finishes_help": "Als de verwerking klaar is, wordt de video zonder opnieuw te vragen gerenderd met de opgeslagen video-instellingen van deze reeks.",
+  "ui.pause_processing": "Verwerking pauzeren",
+  "ui.resume_processing": "Verwerking hervatten",
+  "ui.paused": "Gepauzeerd",
+  "ui.pause_processing_help": "Geen nieuwe bewerkingen starten tot de verwerking wordt hervat; lopende bewerkingen worden voltooid",
+  "ui.resume_processing_help": "Doorgaan met de gepauzeerde verwerking"
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "अभी पुनः आरंभ करें",
   "ui.restart_re_opens_this_session_from_its_saved": "पुनः आरंभ करने पर यह सत्र उसकी सहेजी गई कॉन्फ़िग से दोबारा खुलता है।",
   "ui.restarting_engine": "इंजन फिर से शुरू हो रहा है",
-  "ui.resume": "जारी रखें…",
+  "ui.resume": "जारी रखें",
   "ui.resume_from_config_json": "config.json से जारी रखें…",
   "ui.resume_from_config_title": "config.json से जारी रखें",
   "ui.resuming_session": "सत्र फिर से शुरू हो रहा है",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "आप इसे प्राथमिकताएँ में बदल सकते हैं।",
   "ui.horizon_submission.privacy": "गोपनीयता नीति",
   "ui.render_video_when_processing_finishes": "प्रसंस्करण पूरा होने पर वीडियो रेंडर करें",
-  "ui.render_video_when_processing_finishes_help": "प्रसंस्करण पूरा होने पर, दोबारा पूछे बिना इस क्रम की सहेजी गई वीडियो सेटिंग्स से वीडियो रेंडर किया जाता है।"
+  "ui.render_video_when_processing_finishes_help": "प्रसंस्करण पूरा होने पर, दोबारा पूछे बिना इस क्रम की सहेजी गई वीडियो सेटिंग्स से वीडियो रेंडर किया जाता है।",
+  "ui.pause_processing": "प्रोसेसिंग रोकें",
+  "ui.resume_processing": "प्रोसेसिंग फिर शुरू करें",
+  "ui.paused": "रुका हुआ",
+  "ui.pause_processing_help": "प्रोसेसिंग फिर शुरू होने तक कोई नया कार्य शुरू न करें; जो चल रहे हैं वे पूरे होंगे",
+  "ui.resume_processing_help": "रुकी हुई प्रोसेसिंग जारी रखें"
 }

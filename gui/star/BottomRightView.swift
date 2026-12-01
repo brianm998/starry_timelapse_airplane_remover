@@ -103,18 +103,7 @@ struct BottomRightView: View {
                       .colorScheme(.dark)
                     Text(localized("ui.n_frames_processing", frameGraphViewModel.numberOfFramesProcessingNow))
                       .foregroundColor(.white)
-                    Button {
-                        viewModel.stopProcessing()
-                    } label: {
-                        Text(localized("ui.stop"))
-                          .foregroundColor(.white)
-                          .padding(.horizontal, 8)
-                          .padding(.vertical, 4)
-                          .background(Color.red.opacity(0.8))
-                          .cornerRadius(6)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .help(localized("ui.cancel_all_pending_processing_operations"))
+                    ProcessingStopButton()
                 }
 
                 if let frameState = frameView.frameState {
@@ -276,18 +265,7 @@ struct BottomRightView: View {
                           .colorScheme(.dark)
                         Text(localized("ui.processing_n_more_frames", viewModel.framesLeftToProcess))
                           .foregroundColor(.white)
-                        Button {
-                            viewModel.stopProcessing()
-                        } label: {
-                            Text(localized("ui.stop"))
-                              .foregroundColor(.white)
-                              .padding(.horizontal, 8)
-                              .padding(.vertical, 4)
-                              .background(Color.red.opacity(0.8))
-                              .cornerRadius(6)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .help(localized("ui.cancel_all_pending_processing_operations"))
+                        ProcessingStopButton()
                     }
 
 
@@ -327,6 +305,54 @@ struct BottomRightView: View {
     }
 }
 
+
+/// What the Stop button of the lower-right panel is: a red Stop while the run goes, a blue Resume while it is paused.
+enum ProcessingStopRole: Equatable {
+    case stop
+    case resume
+
+    static func current(isPaused: Bool) -> ProcessingStopRole { isPaused ? .resume : .stop }
+
+    var labelKey: String { self == .stop ? "ui.stop" : "ui.resume" }
+    var helpKey: String { self == .stop ? "ui.cancel_all_pending_processing_operations" : "ui.resume_processing_help" }
+    var color: Color { self == .stop ? Color.red.opacity(0.8) : Color.blue }
+
+    @MainActor func perform(on viewModel: ImageSequenceViewModel) {
+        switch self {
+        case .stop:   viewModel.stopProcessing()
+        case .resume: viewModel.resumeProcessing()
+        }
+    }
+}
+
+struct ProcessingStopButton: View {
+    @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
+
+    var body: some View {
+        let role = ProcessingStopRole.current(isPaused: viewModel.isPaused)
+        Button {
+            role.perform(on: viewModel)
+        } label: {
+            ProcessingStopLabel(role: role)
+        }
+          .buttonStyle(PlainButtonStyle())
+          .help(localized(role.helpKey))
+          .accessibilityIdentifier("processing.stop_or_resume")
+    }
+}
+
+struct ProcessingStopLabel: View {
+    let role: ProcessingStopRole
+
+    var body: some View {
+        Text(localized(role.labelKey))
+          .foregroundColor(.white)
+          .padding(.horizontal, 8)
+          .padding(.vertical, 4)
+          .background(role.color)
+          .cornerRadius(6)
+    }
+}
 
 /// "Process Frames" / "Show Progress" and "Render Video", which used to sit at the top of the
 /// left panel.  The first is one button in two roles: while a run is going it is the only way

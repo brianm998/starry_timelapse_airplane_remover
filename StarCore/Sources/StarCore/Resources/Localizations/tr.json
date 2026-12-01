@@ -842,7 +842,7 @@
   "ui.restart_now": "Şimdi Yeniden Başlat",
   "ui.restart_re_opens_this_session_from_its_saved": "Yeniden başlatma, bu oturumu kaydedilmiş yapılandırmasından yeniden açar.",
   "ui.restarting_engine": "Motor yeniden başlatılıyor",
-  "ui.resume": "Sürdür…",
+  "ui.resume": "Sürdür",
   "ui.resume_from_config_json": "config.json'dan sürdür…",
   "ui.resume_from_config_title": "config.json'dan sürdür",
   "ui.resuming_session": "Oturum sürdürülüyor",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Bunu Tercihler'den değiştirebilirsiniz.",
   "ui.horizon_submission.privacy": "Gizlilik politikası",
   "ui.render_video_when_processing_finishes": "İşlem bitince videoyu oluştur",
-  "ui.render_video_when_processing_finishes_help": "İşlem bittiğinde video, tekrar sorulmadan bu dizinin kayıtlı video ayarlarıyla oluşturulur."
+  "ui.render_video_when_processing_finishes_help": "İşlem bittiğinde video, tekrar sorulmadan bu dizinin kayıtlı video ayarlarıyla oluşturulur.",
+  "ui.pause_processing": "İşlemeyi Duraklat",
+  "ui.resume_processing": "İşlemeyi Sürdür",
+  "ui.paused": "Duraklatıldı",
+  "ui.pause_processing_help": "İşleme sürdürülene kadar yeni işlem başlatma; çalışmakta olanlar tamamlanır",
+  "ui.resume_processing_help": "Duraklatılan işlemeye devam et"
 }

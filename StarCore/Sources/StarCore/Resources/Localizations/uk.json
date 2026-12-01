@@ -842,7 +842,7 @@
   "ui.restart_now": "Перезапустити зараз",
   "ui.restart_re_opens_this_session_from_its_saved": "Перезапуск відкриває цей сеанс наново з його збереженої конфігурації.",
   "ui.restarting_engine": "Перезапуск рушія",
-  "ui.resume": "Продовжити…",
+  "ui.resume": "Продовжити",
   "ui.resume_from_config_json": "Продовжити з config.json…",
   "ui.resume_from_config_title": "Продовжити з config.json",
   "ui.resuming_session": "Відновлення сеансу",
@@ -1319,5 +1319,10 @@
   "ui.horizon_submission.change_later": "Це можна змінити в параметрах.",
   "ui.horizon_submission.privacy": "Політика конфіденційності",
   "ui.render_video_when_processing_finishes": "Відтворити відео після завершення обробки",
-  "ui.render_video_when_processing_finishes_help": "Після завершення обробки відео буде відтворено зі збереженими налаштуваннями відео цієї послідовності без повторного запитання."
+  "ui.render_video_when_processing_finishes_help": "Після завершення обробки відео буде відтворено зі збереженими налаштуваннями відео цієї послідовності без повторного запитання.",
+  "ui.pause_processing": "Призупинити обробку",
+  "ui.resume_processing": "Відновити обробку",
+  "ui.paused": "Призупинено",
+  "ui.pause_processing_help": "Не запускати нові операції, доки обробку не буде відновлено; ті, що вже виконуються, завершаться",
+  "ui.resume_processing_help": "Продовжити призупинену обробку"
 }

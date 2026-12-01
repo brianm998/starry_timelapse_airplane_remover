@@ -141,8 +141,10 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
     val extraction by svm.extraction.collectAsState()
     // Fed each time the counts change; not state the screen draws, so updating it asks for no further pass.
     val rates = remember { StepRateTracker() }
+    val paused by svm.isPaused.collectAsState()
+    rates.setPaused(paused)
     rates.observe(rows)
-    val headline = ProcessingHeadline.text(rows, extraction, hasPlan(report), counts.complete, svm.frameCount)
+    val headline = ProcessingHeadline.text(rows, extraction, hasPlan(report), counts.complete, svm.frameCount, paused)
     val overall = ProcessingHeadline.overallText(rows) { rates.secondsRemaining(it) }
     val estimates = rows.mapNotNull { row -> rates.secondsRemaining(row)?.let { row.type to it } }.toMap()
     val session by app.sessions.session.collectAsState()
@@ -185,17 +187,7 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
 
             HorizontalDivider(color = StarColors.cellDefault)
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                HoverTip(localized("ui.cancel_all_pending_processing_operations")) {
-                    Text(
-                        localized("ui.stop_processing"),
-                        color = Color.White, fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Red.copy(alpha = 0.8f))
-                            .clickable { svm.cancelProcessing() }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
+                RunControls(paused, svm::cancelProcessing, svm::pauseProcessing, svm::resumeProcessing)
                 PreviewFooter(svm::dismissProcessingModal, app::openSettings, Modifier.weight(1f))
             }
         }
@@ -206,6 +198,39 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
             StepsInfoOverlay(info) { showingStepsInfo = false }
         }
     }
+}
+
+/**
+ * The footer's left-hand side: Stop Processing, and under it Pause Processing, which reads Resume Processing while the run is [paused]. Stacked,
+ * so that the two long labels leave the Preview side its room.
+ */
+@Composable
+fun RunControls(paused: Boolean, onStop: () -> Unit, onPause: () -> Unit, onResume: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HoverTip(localized("ui.cancel_all_pending_processing_operations")) {
+            RunButton(localized("ui.stop_processing"), Color.Red.copy(alpha = 0.8f), "processing.stop") { onStop() }
+        }
+        HoverTip(localized(if (paused) "ui.resume_processing_help" else "ui.pause_processing_help")) {
+            RunButton(
+                localized(if (paused) "ui.resume_processing" else "ui.pause_processing"),
+                if (paused) StarColors.accent else Color(0.4f, 0.4f, 0.4f), "processing.pause",
+            ) { if (paused) onResume() else onPause() }
+        }
+    }
+}
+
+@Composable
+private fun RunButton(label: String, color: Color, tag: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = Color.White, fontSize = 13.sp,
+        modifier = Modifier
+            .testTag(tag)
+            .clip(RoundedCornerShape(6.dp))
+            .background(color)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 /** The Preview button's least width: wide enough for "Preview" at the button's padding, and the floor for a short translation. */
