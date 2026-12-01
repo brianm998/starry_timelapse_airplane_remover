@@ -32,6 +32,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.star.desktop.domain.KeypointDivisor
@@ -94,8 +95,16 @@ fun StartupPrompts(app: AppViewModel, step: StartupStep) {
 
 @Composable
 private fun StartupCard(content: @Composable () -> Unit) {
+    val keyboardNavigated = remember { mutableStateOf(false) }
     // Modal: no scrim-dismiss — the user answers (or hits "Advanced"/"Close" on the removal step).
-    Box(Modifier.fillMaxSize().background(StarColors.scrim), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().background(StarColors.scrim).onPreviewKeyEvent {
+            if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) keyboardNavigated.value = true
+            false
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalKeyboardNavigated provides keyboardNavigated) {
         Column(
             Modifier
                 .widthIn(min = 420.dp, max = 780.dp)
@@ -106,6 +115,7 @@ private fun StartupCard(content: @Composable () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { content() }
+      }
     }
 }
 
@@ -130,13 +140,20 @@ internal val SELECT_HORIZON_CHOICES = listOf(
     StartupPictureChoice("startup.selecthorizon.yes", StarArt.ART_HORIZON_BRUSH, "ui.yes"),
 )
 
+/** Hover always outlines a choice; focus does so only after a key was pressed, so no answer looks pre-selected on appear. */
+internal fun pictureChoiceOutlineVisible(hovered: Boolean, focused: Boolean, keyboardNavigated: Boolean): Boolean =
+    hovered || (focused && keyboardNavigated)
+
+/** Set by the startup card when a key is pressed while a question is showing. */
+internal val LocalKeyboardNavigated = androidx.compose.runtime.compositionLocalOf { mutableStateOf(false) }
+
 /** The picture-over-word button. The test tag sits on the clickable column, which the UI features click. */
 @Composable
 private fun PictureChoice(choice: StartupPictureChoice, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
-    val outline = if (hovered || focused) Color.White else Color.Transparent
+    val outline = if (pictureChoiceOutlineVisible(hovered, focused, LocalKeyboardNavigated.current.value)) Color.White else Color.Transparent
     Column(
         Modifier
             .clip(StarShapes.card)
