@@ -80,6 +80,7 @@ import com.star.desktop.ui.app.AppViewModel
 import com.star.desktop.ui.components.AlignmentInfoButton
 import com.star.desktop.ui.components.AlignmentInfoOverlay
 import com.star.desktop.ui.components.DeviationChart
+import com.star.desktop.ui.components.GlyphButton
 import com.star.desktop.ui.components.HoverTip
 import com.star.desktop.ui.components.StepsInfoButton
 import com.star.desktop.ui.components.StepsInfoOverlay
@@ -156,12 +157,16 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
     val cameraMoving = session?.config?.tripodHeadWasMoving == true
     var showingInfo by remember { mutableStateOf(false) }
     var showingStepsInfo by remember { mutableStateOf(false) }
+    val settingsUp by app.showSettings.collectAsState()
 
-    // Return is the Preview button, the sheet's default one in the gui.
+    // Return is the Preview button, the sheet's default one in the gui; the keyboard comes back here when the settings close.
     // The tag is on the scrim, which merges the sheet's texts into its own node: one on a text inside it is not found.
     val columns = rememberProcessingColumns(rows, extraction = extraction?.active == true)
     val minWidth = processingModalContentWidth(columns) + PROCESSING_MODAL_PADDING
-    Box(Modifier.fillMaxSize().background(StarColors.scrim).clickable(enabled = false) {}.testTag("processing.modal").defaultAction(svm::dismissProcessingModal), contentAlignment = Alignment.Center) {
+    val scrim = Modifier.fillMaxSize().background(StarColors.scrim).clickable(enabled = false) {}
+        .testTag("processing.modal")
+        .defaultAction({ processingModalDefaultAction(app.showSettings.value, svm::dismissProcessingModal) }, refocusOn = settingsUp)
+    Box(scrim, contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .widthIn(min = minWidth, max = maxOf(640.dp, minWidth))
@@ -201,7 +206,7 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-                PreviewFooter(svm::dismissProcessingModal, Modifier.weight(1f))
+                PreviewFooter(svm::dismissProcessingModal, app::openSettings, Modifier.weight(1f))
             }
         }
         if (showingInfo) AlignmentInfoOverlay(cameraMoving) { showingInfo = false }
@@ -216,9 +221,17 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
 /** The Preview button's least width: wide enough for "Preview" at the button's padding, and the floor for a short translation. */
 val PREVIEW_BUTTON_MIN_WIDTH = 104.dp
 
-/** The footer's right-hand side: what Preview does, and the Preview button (Return is the same button, from the scrim). */
+/** Return on the processing screen is Preview, except under the settings opened from it, where it must not hide the screen they return to. */
+internal fun processingModalDefaultAction(settingsUp: Boolean, preview: () -> Unit) {
+    if (!settingsUp) preview()
+}
+
+/**
+ * The footer's right-hand side: what Preview does, the Preview button (Return is the same button, from the scrim), and right of it the gear that
+ * opens the processing settings over this screen.
+ */
 @Composable
-fun PreviewFooter(onPreview: () -> Unit, modifier: Modifier = Modifier, label: String = localized("ui.preview")) {
+fun PreviewFooter(onPreview: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier, label: String = localized("ui.preview")) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
         // The button is measured first and keeps the width its label needs; the help text is the part that wraps when the dialog is narrow.
         Text(
@@ -234,6 +247,7 @@ fun PreviewFooter(onPreview: () -> Unit, modifier: Modifier = Modifier, label: S
                 Text(label, maxLines = 1, softWrap = false, modifier = Modifier.testTag("processing.previewLabel"))
             }
         }
+        GlyphButton("⚙", localized("ui.processing_settings"), onSettings, Modifier.testTag("processing.settings"), size = 34, fontSize = 22, tint = StarColors.white)
     }
 }
 

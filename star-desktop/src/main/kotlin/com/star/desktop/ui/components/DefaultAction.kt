@@ -28,12 +28,13 @@ fun isDefaultActionKey(event: KeyEvent): Boolean =
 /**
  * Make Return trigger [action], as a sheet's default button does on macOS (`.keyboardShortcut(.defaultAction)`), and
  * Esc trigger [onEscape] when there is one (the cancel role).
- * Takes the keyboard focus when it appears, so Return is heard without the user having to click in the dialog first.
+ * Takes the keyboard focus when it appears, so Return is heard without the user having to click in the dialog first, and again each time
+ * [refocusOn] changes (a dialog that was over this one has closed).
  */
 @Composable
-fun Modifier.defaultAction(action: () -> Unit, onEscape: (() -> Unit)? = null): Modifier {
+fun Modifier.defaultAction(action: () -> Unit, onEscape: (() -> Unit)? = null, refocusOn: Any = Unit): Modifier {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(refocusOn) { runCatching { focus.requestFocus() } }
     return this
         .focusRequester(focus)
         .focusable()

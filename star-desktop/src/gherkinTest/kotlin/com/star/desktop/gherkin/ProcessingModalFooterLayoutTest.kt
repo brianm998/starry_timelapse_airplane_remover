@@ -44,7 +44,7 @@ class ProcessingModalFooterLayoutTest {
         setContent {
             Row(Modifier.width(400.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(90.dp).height(24.dp))
-                PreviewFooter({}, Modifier.weight(1f), label)
+                PreviewFooter({}, {}, Modifier.weight(1f), label)
             }
         }
         waitForIdle()
@@ -83,9 +83,11 @@ class ProcessingModalFooterLayoutTest {
             val help = bounds("processing.previewHelp")
             val button = bounds("processing.previewButton")
             assertTrue(button.left - help.right + tolerance >= 16.dp, "\"$label\": ${button.left - help.right} between the help text and the button")
-            // The help text is what gives way: it ends up inside the room, not past the row's 400dp, and the button is at its right end.
+            // The help text is what gives way: it ends up inside the room, and the button and the gear after it are not past the row's 400dp.
             assertTrue(help.left >= 90.dp + 12.dp - tolerance, "\"$label\": the help text starts at ${help.left}, over the Stop chip")
-            assertTrue(button.right <= 400.dp + tolerance, "\"$label\": the button ends at ${button.right}, past the row")
+            val gear = bounds("processing.settings")
+            assertTrue(gear.left + tolerance >= button.right, "\"$label\": the gear starts at ${gear.left}, not right of the button")
+            assertTrue(gear.right <= 400.dp + tolerance, "\"$label\": the gear ends at ${gear.right}, past the row")
         }
     }
 }
