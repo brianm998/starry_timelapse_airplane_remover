@@ -36,7 +36,7 @@ public enum HorizonSubmissionPrecision: String, Sendable, CaseIterable {
 }
 
 public struct HorizonSubmissionOptions: Sendable {
-    public static let extraFrameChoices = [0, 8, 24, 48]
+    public static let extraFrameChoices = [0, 1, 8, 24, 48]
     /// The most frames, painted and extra together, in a stationary submission.
     public static let maxStationaryFrames = 48
 

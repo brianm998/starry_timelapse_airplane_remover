@@ -55,7 +55,44 @@ final class HorizonSubmissionRPCTests: XCTestCase {
               try await daemon.call(method: "Horizon.EstimateSubmission", request: estimate)
         }
 
-        try await paint(daemon, session)
+        // Horizon.GetAutomatic: nothing kept yet, and there is a relay to send to
+        var automatic = Star_V1_GetAutomaticHorizonRequest()
+        automatic.sessionID = "nobody"
+        await assertError(404) {
+            let _: Star_V1_GetAutomaticHorizonResponse =
+              try await daemon.call(method: "Horizon.GetAutomatic", request: automatic)
+        }
+        automatic.sessionID = session
+        automatic.frameIndex = 99
+        await assertError(404) {
+            let _: Star_V1_GetAutomaticHorizonResponse =
+              try await daemon.call(method: "Horizon.GetAutomatic", request: automatic)
+        }
+        automatic.frameIndex = 1
+        let none: Star_V1_GetAutomaticHorizonResponse =
+          try await daemon.call(method: "Horizon.GetAutomatic", request: automatic)
+        XCTAssertFalse(none.exists)
+        XCTAssertTrue(none.canSubmit)
+        XCTAssertEqual(none.columns.horizonY, [])
+
+        let referenceMask = try await paint(daemon, session)
+
+        // what the app had before the painting, planted where StarCore keeps it, read at half size
+        try plantAutomatic(beside: referenceMask, row: 6)
+        automatic.spaceWidth = 16
+        automatic.spaceHeight = 12
+        let kept: Star_V1_GetAutomaticHorizonResponse =
+          try await daemon.call(method: "Horizon.GetAutomatic", request: automatic)
+        XCTAssertTrue(kept.exists)
+        XCTAssertEqual(kept.columns.spaceWidth, 16)
+        XCTAssertEqual(kept.columns.spaceHeight, 12)
+        XCTAssertEqual(kept.columns.horizonY, [Int32](repeating: 3, count: 16))
+
+        estimate.options.extraFrames = 1
+        let one: Star_V1_EstimateHorizonSubmissionResponse =
+          try await daemon.call(method: "Horizon.EstimateSubmission", request: estimate)
+        XCTAssertEqual(one.extraFrames, [0])
+
         estimate.options.extraFrames = 8
         let plan: Star_V1_EstimateHorizonSubmissionResponse =
           try await daemon.call(method: "Horizon.EstimateSubmission", request: estimate)
@@ -169,7 +206,9 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         return info.sessionID
     }
 
-    private func paint(_ daemon: DaemonProcess, _ session: String) async throws {
+    /// Paint frame 1's reference; returns the path of the mask written.
+    @discardableResult
+    private func paint(_ daemon: DaemonProcess, _ session: String) async throws -> String {
         var columns = Star_V1_HorizonColumns()
         columns.spaceWidth = 32
         columns.spaceHeight = 24
@@ -182,8 +221,26 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         request.interaction.firstHorizonY = [Int32](repeating: 16, count: 32)
         request.interaction.bandTopY = [Int32](repeating: 6, count: 32)
         request.interaction.bandBottomY = [Int32](repeating: 20, count: 32)
-        let _: Star_V1_SetReferenceHorizonResponse =
+        let response: Star_V1_SetReferenceHorizonResponse =
           try await daemon.call(method: "Horizon.SetReference", request: request)
+        return response.referenceMask.path
+    }
+
+    /// `horizonAuto/reference.tiff` of the open sequence, beside the `horizonReference/` that
+    /// holds `mask`: sky above `row`.
+    private func plantAutomatic(beside mask: String, row: Int) throws {
+        let temp = ((mask as NSString).deletingLastPathComponent as NSString)
+          .deletingLastPathComponent
+        try FileManager.default.createDirectory(atPath: "\(temp)/horizonAuto",
+                                                withIntermediateDirectories: true)
+        let width = 32, height = 24
+        var pixels = (0..<(width * height)).map { UInt8($0 / width < row ? 255 : 0) }
+        let mat = pixels.withUnsafeMutableBytes {
+            MatWrapper(width: width, height: height,
+                       cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 1),
+                       bytesPerRow: width, data: $0.baseAddress!, takeOwnership: true)
+        }
+        XCTAssertTrue(mat.write(to: "\(temp)/horizonAuto/reference.tiff"))
     }
 
     private func progress(_ daemon: DaemonProcess,
