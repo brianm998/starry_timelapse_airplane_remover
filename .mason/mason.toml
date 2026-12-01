@@ -155,12 +155,14 @@ when = ["test_step", "batch"]
 # T0: static checks. Never heavy except proto-sync and the Gherkin generator (a build).
 # ---------------------------------------------------------------------------------------------
 [suite.t0-diff-check]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "export STAR_USE_GPU_FOR_MERGE=0 && git diff --check $(git merge-base HEAD origin/develop) && echo T0-DIFF-OK"
 parser = "regex"
 pass_regex = "^T0-DIFF-OK$"
 level = "t0"
 
 [suite.t0-i18n]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
@@ -183,6 +185,7 @@ level = "t0"
 uses = { compile = 1 }
 
 [suite.t0-gherkin-generated]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 gherkin/generate.sh 2>&1 && git diff --exit-code -- gherkin && echo T0-GHERKIN-OK"
 parser = "regex"
 pass_regex = "^T0-GHERKIN-OK$"
@@ -191,6 +194,7 @@ uses = { compile = 1 }
 
 # horizon_corpus/'s own unit tests (nightly.py): the mason CLI and the eval are stubbed, no corpus needed.
 [suite.t0-horizon-corpus-tools]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 -m unittest discover horizon_corpus/tests 2>&1 && echo T0-HORIZON-CORPUS-TOOLS-OK"
 parser = "regex"
 pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
@@ -200,6 +204,7 @@ level = "t0"
 # T1 builds (starpipe `build:*`). The dependents of a changed package are built too (impact map).
 # ---------------------------------------------------------------------------------------------
 [suite.build-logging]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path logging 2>&1 && echo BUILD-build-logging-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-logging-OK$"
@@ -217,7 +222,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-StarCore]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+runs_on = "macos-15" # on GitHub; see "Suites on GitHub" (docs/decisions/1129)
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path StarCore 2>&1 && echo BUILD-build-StarCore-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-StarCore-OK$"
@@ -275,6 +280,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-monitor]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path pipeline/monitor 2>&1 && echo BUILD-build-monitor-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-monitor-OK$"
@@ -312,6 +318,7 @@ uses = { compile = 1 }
 # test functions. When a suite's definition changes, re-measure on develop; when a run is green but under its floor,
 # compare with the base's executed count before blaming the task.
 [suite.test-logging]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path logging 2>&1"
 parser = "xctest"
 min_tests = 60 # floor: ~90% of a static count of test functions (2026-11, #601)
@@ -319,6 +326,7 @@ level = "t1"
 uses = { test-suite = 1 }
 
 [suite.test-monitor]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path pipeline/monitor 2>&1"
 parser = "xctest"
 min_tests = 80 # floor: ~90% of a static count of test functions (2026-11, #601)
@@ -367,7 +375,7 @@ uses = { test-suite = 1 }
 # StarCore and daemon run as class shards (scripts/shards.py): one build, several `xcrun xctest`
 # processes, JUnit out. A class named in no shard runs in the catch-all shard, so none is lost.
 [suite.test-StarCore]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+runs_on = "macos-15" # on GitHub; see "Suites on GitHub" (docs/decisions/1129)
 command = "env STAR_USE_GPU_FOR_MERGE=0 python3 .mason/scripts/shards.py --package-path StarCore --junit .build/test-StarCore.xml --workers 8 --shard HorizonConsensusTests --shard VideoFrameSourceTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests 2>&1"
 parser = "junit"
 results_file = ".build/test-StarCore.xml"
@@ -448,6 +456,7 @@ uses = { test-suite = 1 }
 # image sequences, holding many GB resident (peak compressor size is the OOM signal here), and
 # beside another suite they swap and miss their deadlines.
 [suite.test-gherkin]
+remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path gherkin/StarGherkin 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)

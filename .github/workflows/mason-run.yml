@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# MASON's remote run workflow: put this file at .github/workflows/mason-run.yml on the base
+# branch. MASON pushes a snapshot of a worktree to `mason/run/<project>/<id>`; this workflow
+# runs the suite or check named in `.mason/run.json` and uploads what MASON needs to judge it:
+# the combined output, the exit code, the times and the results file.
+#
+# MASON replaces this file in every snapshot with the base branch's copy and removes every
+# other workflow from it, so a task cannot change how it is judged. `.mason/run.json` is
+# written by MASON from the project's pinned definition; nothing here reads how to judge a run
+# from the task's own files.
+#
+# Fill in the "setup" step for the project: toolchains and caches. For a Rust project use
+#
+#     - uses: dtolnay/rust-toolchain@stable
+#     - uses: Swatinem/rust-cache@v2
+#       with:
+#         shared-key: mason-run
+#         save-if: ${{ github.ref == 'refs/heads/develop' }}
+#         cache-on-failure: true
+#
+# `cache-on-failure: true` matters: by default rust-cache saves its cache only after a green
+# job, so a red or cut-off suite would never warm it and every run would build from scratch.
+# Copied from the MASON repository's .github/workflows/mason-run.yml, with its Rust and Java
+# setup replaced by star's macOS setup. MASON runs the copy on the base branch, never a task's.
+name: mason-run
+
+on:
+  # MASON pushes the snapshot ref and then dispatches this workflow on it (a push to
+  # `mason/run/**` must NOT start it: that would start every run twice). The inputs are the
+  # shard list and the runner, so the run is one wave of jobs with no planning job in front.
+  workflow_dispatch:
+    inputs:
+      runs_on:
+        description: "the runner label, as JSON (must equal .mason/run.json's runs_on)"
+        required: true
+        type: string
+      matrix:
+        description: "the shard numbers, as JSON (must equal .mason/run.json's matrix)"
+        required: true
+        type: string
+      timeout_min:
+        description: "the step limit in minutes (must equal .mason/run.json's timeout_min)"
+        required: true
+        type: string
+      sharded:
+        description: "true when the suite is split across runners"
+        required: true
+        type: string
+      toolchains:
+        description: "the toolchains to set up, as JSON (must equal .mason/run.json's toolchains)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    # MASON finds the job by this name: `run`, or `run (3)` for shard 3.
+    name: ${{ inputs.sharded == 'true' && format('run ({0})', matrix.shard) || 'run' }}
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
+    strategy:
+      # A red shard must not cancel the others: every test still runs.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+
+      # The inputs chose the runner and the shards; run.json is what MASON pinned. A run whose
+      # inputs differ from it does not go on.
+      - name: inputs match run.json
+        shell: bash
+        env:
+          IN_RUNS_ON: ${{ inputs.runs_on }}
+          IN_MATRIX: ${{ inputs.matrix }}
+          IN_TIMEOUT: ${{ inputs.timeout_min }}
+          IN_SHARDED: ${{ inputs.sharded }}
+          IN_TOOLCHAINS: ${{ inputs.toolchains }}
+        run: |
+          set -euo pipefail
+          bad=0
+          same() {
+            if [ "$2" != "$3" ]; then
+              echo "input $1 is '$2' but .mason/run.json says '$3'; refusing to run" >&2
+              bad=1
+            fi
+          }
+          same runs_on "$IN_RUNS_ON" "$(jq -c .runs_on .mason/run.json)"
+          same matrix "$IN_MATRIX" "$(jq -c '.matrix // [1]' .mason/run.json)"
+          same timeout_min "$IN_TIMEOUT" "$(jq -c .timeout_min .mason/run.json)"
+          same sharded "$IN_SHARDED" "$(jq -r '(.shards // 1) > 1' .mason/run.json)"
+          same toolchains "$IN_TOOLCHAINS" "$(jq -c '.toolchains // ["rust"]' .mason/run.json)"
+          exit "$bad"
+
+      # MASON's own setup, for its four suites: Rust (the workspace and the exit scripts), Swift
+      # (clients/swift, macOS runners) and Gradle (clients/compose).
+      # star's suites need OpenCV, Eigen and StarDecisionTrees, which a task worktree on the
+      # owner's Mac links from the main checkout. A runner gets them as pr-gate.yml does.
+      - name: Select latest Xcode
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Install Eigen3
+        if: runner.os == 'macOS'
+        run: brew install eigen
+      - name: OpenCV cache key
+        if: runner.os == 'macOS'
+        id: opencv-key
+        shell: bash
+        run: echo "key=$(opencv/cache_key.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache OpenCV
+        if: runner.os == 'macOS'
+        id: opencv-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            opencv/lib/macos
+            opencv/include
+          key: opencv-macos15-${{ steps.opencv-key.outputs.key }}
+      - name: Restore OpenCV from the opencv-prebuilt release
+        if: runner.os == 'macOS' && steps.opencv-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! opencv/ci_release_asset.sh download opencv-macos15 macos libopencv2.a; then
+            echo "::warning::no prebuilt OpenCV; building it"
+            (cd opencv && ./release.sh)
+          fi
+          test -f opencv/lib/macos/libopencv2.a
+      - name: Cache StarDecisionTrees
+        if: runner.os == 'macOS'
+        uses: actions/cache@v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/macos
+            StarDecisionTrees/include/release/macos
+          key: dt-macos15-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+      - name: Build StarDecisionTrees (if not cached)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
+            cd StarDecisionTrees && ./release.sh
+          fi
+      - name: run
+        shell: bash
+        timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}
+        run: |
+          set +e
+          out="$RUNNER_TEMP/mason-out"
+          mkdir -p "$out/results"
+          : > "$out/output.log"
+          # A runner runs this one job, so its scratch-world slots are shared with nothing: let
+          # the daemon tests run as many worlds as the runner has cores. Left to itself the
+          # limit is cores/4 (2 on a 4-vCPU runner) and tests queued for a slot until their
+          # patience ran out. Set before the eval below, so run.json's env can still override.
+          export MASON_TEST_WORLDS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+          # The environment MASON sets for the command.
+          eval "$(jq -r '.env | to_entries[] | "export \(.key)=\(.value | @sh)"' .mason/run.json)"
+          build="$(jq -r '.build // empty' .mason/run.json)"
+          command="$(jq -r '.command' .mason/run.json)"
+          if [ "$(jq -r '(.shards // 1) > 1' .mason/run.json)" = true ]; then
+            # This job's share (#701): the command reads .mason/run.json and MASON_SHARD.
+            export MASON_SHARD="${{ matrix.shard }}"
+            export MASON_SHARDS="$(jq -r '.shards' .mason/run.json)"
+            command="$(jq -r '.shard_command // .command' .mason/run.json)"
+          fi
+          results="$(jq -r '.results_file // empty' .mason/run.json)"
+          code=0; build_s=0; run_s=0; phase=run
+          if [ -n "$build" ]; then
+            t0=$(date +%s)
+            sh -c "$build" 2>&1 | tee -a "$out/output.log"
+            code=${PIPESTATUS[0]}
+            build_s=$(( $(date +%s) - t0 ))
+            if [ "$code" -ne 0 ]; then phase=build; fi
+          fi
+          if [ "$code" -eq 0 ]; then
+            t0=$(date +%s)
+            sh -c "$command" 2>&1 | tee -a "$out/output.log"
+            code=${PIPESTATUS[0]}
+            run_s=$(( $(date +%s) - t0 ))
+          fi
+          # The results file(s) the suite reads, with their paths.
+          if [ -n "$results" ]; then
+            # shellcheck disable=SC2086
+            tar cf - $results 2>/dev/null | tar xf - -C "$out/results"
+          fi
+          signal=0
+          if [ "$code" -gt 128 ]; then signal=$(( code - 128 )); fi
+          jq -n --argjson code "$code" --argjson signal "$signal" \
+             --argjson build_s "$build_s" --argjson run_s "$run_s" --arg phase "$phase" \
+             '{code: $code, signal: $signal, build_s: $build_s, run_s: $run_s, phase: $phase}' > "$out/result.json"
+
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.sharded == 'true' && format('mason-run-{0}', matrix.shard) || 'mason-run' }}
+          path: ${{ runner.temp }}/mason-out
+          if-no-files-found: error
+
+      # The verdict is result.json, which MASON reads from the artifact. A red suite
+      # does not fail the run (GitHub emails the owner for every failed run); only a
+      # run that never produced a result.json does.
+      - name: verdict
+        if: always()
+        shell: bash
+        run: |
+          f="$RUNNER_TEMP/mason-out/result.json"
+          if ! jq -e '.code | numbers' "$f" >/dev/null 2>&1; then
+            echo "no result.json" >&2
+            exit 1
+          fi
+          echo "verdict: code $(jq -r .code "$f"), phase $(jq -r '.phase // "?"' "$f"), run $(jq -r '.run_s // 0' "$f")s" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
