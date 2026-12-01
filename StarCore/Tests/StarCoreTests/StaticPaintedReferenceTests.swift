@@ -43,17 +43,20 @@ final class StaticPaintedReferenceTests: FrameHarnessTestCase {
     }
 
     /// The horizon operations a build of the whole sequence queues, without running any.
+    ///
+    /// `resumingPause: false`, because a build otherwise resumes the queue on entry: the
+    /// operations would run, and any that finished before being counted would be missed.
     private func horizonOps(_ h: FrameHarness) async -> (detection: Int, merge: Int) {
         let builder = FrameGraphBuilder()
         await builder.set(configManager: h.configManager)
-        let queue = await builder.queue
-        queue.isSuspended = true
-        await builder.build(frames: h.frames, closure: { _ in }, errorClosure: { _ in })
-        let ops = queue.operations
+        builder.pause()
+        await builder.build(frames: h.frames, closure: { _ in }, errorClosure: { _ in },
+                            resumingPause: false)
+        XCTAssertTrue(builder.isPaused, "nothing ran while the graph was counted")
+        let ops = await builder.queue.operations
+        XCTAssertFalse(ops.isEmpty, "the graph was queued")
         let counts = (ops.filter { $0 is HorizonDetectionOp }.count,
                       ops.filter { $0 is HorizonMergeOp }.count)
-        await builder.cancelAllOperations()
-        queue.isSuspended = false
         let drained = await builder.cancelAllOperationsAndWait()
         XCTAssertTrue(drained)
         return counts
