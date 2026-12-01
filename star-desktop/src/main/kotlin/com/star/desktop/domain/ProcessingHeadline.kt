@@ -46,14 +46,14 @@ object ProcessingHeadline {
     private val ACTIVITY = mapOf(
         "horizon" to "ui.status.horizon", "mergedHorizon" to "ui.status.merged_horizon", "starKeypoints" to "ui.status.star_keypoints",
         "earthKeypoints" to "ui.status.earth_keypoints", "starHomography" to "ui.status.star_alignment",
-        "earthHomography" to "ui.status.earth_alignment", "horizonConsensus" to "ui.status.horizon_consensus",
+        "earthHomography" to "ui.status.earth_alignment", "alignmentValidation" to "ui.status.alignment_validation", "horizonConsensus" to "ui.status.horizon_consensus",
         "outliers" to "ui.status.outliers", "merge" to "ui.status.merged",
     )
 
     private val BRIEF = mapOf(
         "horizon" to "ui.status.brief.horizon", "mergedHorizon" to "ui.status.brief.merged_horizon", "starKeypoints" to "ui.status.brief.star_keypoints",
         "earthKeypoints" to "ui.status.brief.earth_keypoints", "starHomography" to "ui.status.brief.star_alignment",
-        "earthHomography" to "ui.status.brief.earth_alignment", "horizonConsensus" to "ui.status.brief.horizon_consensus",
+        "earthHomography" to "ui.status.brief.earth_alignment", "alignmentValidation" to "ui.status.brief.alignment_validation", "horizonConsensus" to "ui.status.brief.horizon_consensus",
         "outliers" to "ui.status.brief.outliers", "merge" to "ui.status.brief.merged",
     )
 

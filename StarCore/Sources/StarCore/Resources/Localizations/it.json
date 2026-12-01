@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "L'invio dell'orizzonte non è riuscito: {0}",
   "ui.horizon_submission.upload.retry_later": "star riproverà al prossimo avvio.",
   "ui.horizon_submission.upload.copy": "Copia ID",
-  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa."
+  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa.",
+  "ui.alignment_validation": "Verifica dell'allineamento",
+  "ui.step_help.alignment_validation": "Controlla l'allineamento dell'intera sequenza in una volta: confronta l'allineamento di ogni fotogramma con quello dei vicini, sostituisce quelli che non coincidono e stabilisce un allineamento stabile per il video.\n\nÈ rapida, ma richiede prima l'allineamento di ogni fotogramma, e in una sequenza lunga leggerli tutti richiede uno o due minuti.",
+  "ui.status.alignment_validation": "Controllo dell'allineamento sull'intera sequenza e riparazione dei fotogrammi che non coincidono.",
+  "ui.status.brief.alignment_validation": "verifica dell'allineamento",
+  "ui.steps_info.needs.alignment_validation": "Dipende dall'allineamento di ogni fotogramma: confronta l'allineamento di ciascuno con quello dei vicini lungo tutta la sequenza, quindi devono essere calcolati tutti prima."
 }

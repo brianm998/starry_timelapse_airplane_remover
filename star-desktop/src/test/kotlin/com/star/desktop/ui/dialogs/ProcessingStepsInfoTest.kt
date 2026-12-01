@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 /** The info dialog beside the Processing Frames "Steps" heading; expected text comes from the catalogue, so the tests hold in any language. */
 class ProcessingStepsInfoTest {
     private val everyStep = listOf(
-        "horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "horizonConsensus", "outliers", "merge",
+        "horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "alignmentValidation", "horizonConsensus", "outliers", "merge",
     )
 
     private fun make(moving: Boolean = true, method: CleanMethod? = CleanMethod.CLEAN_AUTOMATIC, steps: List<String>, extraction: Boolean = false) =
@@ -72,14 +72,14 @@ class ProcessingStepsInfoTest {
     }
 
     @Test fun typesThePanelHasNoRowForAreSkipped() {
-        assertEquals(listOf("starKeypoints"), make(steps = listOf("preview", "starKeypoints", "alignmentValidation")).entries.map { it.id })
+        assertEquals(listOf("starKeypoints"), make(steps = listOf("preview", "starKeypoints")).entries.map { it.id })
     }
 
     // A4: what each does and what it relies on
 
     @Test fun everyProcessingStepTypeHasWhatAndNeedsText() {
         val entries = make(steps = everyStep, extraction = true).entries
-        assertEquals(10, entries.size)
+        assertEquals(11, entries.size)
         for (e in entries) {
             assertTrue(e.what.isNotEmpty(), "${e.id} has no description")
             assertTrue(e.needs.isNotEmpty(), "${e.id} has no dependency text")

@@ -22,7 +22,7 @@ final class ProcessingHeadlineVectorsTests: XCTestCase {
 
     private static let types: [String: OperationType] = [
         "horizon": .horizon, "mergedHorizon": .mergedHorizon, "starKeypoints": .starKeypoints, "earthKeypoints": .earthKeypoints,
-        "starHomography": .starHomography, "earthHomography": .earthHomography, "horizonConsensus": .horizonConsensus,
+        "starHomography": .starHomography, "earthHomography": .earthHomography, "alignmentValidation": .alignmentValidation, "horizonConsensus": .horizonConsensus,
         "outliers": .outliers, "merge": .merge,
     ]
 

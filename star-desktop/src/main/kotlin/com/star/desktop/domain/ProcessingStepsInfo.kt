@@ -18,7 +18,7 @@ data class ProcessingStepsInfo(val intro: String, val subtitle: String, val entr
             "horizon" to "ui.steps_info.needs.horizon", "mergedHorizon" to "ui.steps_info.needs.merged_horizon",
             "starKeypoints" to "ui.steps_info.needs.star_keypoints", "earthKeypoints" to "ui.steps_info.needs.earth_keypoints",
             "starHomography" to "ui.steps_info.needs.star_alignment", "earthHomography" to "ui.steps_info.needs.earth_alignment",
-            "horizonConsensus" to "ui.steps_info.needs.horizon_consensus", "outliers" to "ui.steps_info.needs.outliers",
+            "alignmentValidation" to "ui.steps_info.needs.alignment_validation", "horizonConsensus" to "ui.steps_info.needs.horizon_consensus", "outliers" to "ui.steps_info.needs.outliers",
             "merge" to "ui.steps_info.needs.merged",
         )
 

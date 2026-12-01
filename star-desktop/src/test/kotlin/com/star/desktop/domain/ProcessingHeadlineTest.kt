@@ -59,7 +59,7 @@ class ProcessingHeadlineTest {
     }
 
     @Test fun everyStepHasAnActivitySentence() {
-        for (type in listOf("horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "horizonConsensus", "outliers", "merge")) {
+        for (type in listOf("horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "alignmentValidation", "horizonConsensus", "outliers", "merge")) {
             assertTrue(ProcessingHeadline.activity(type).let { it.isNotEmpty() && !it.startsWith("ui.") }, type)
         }
     }

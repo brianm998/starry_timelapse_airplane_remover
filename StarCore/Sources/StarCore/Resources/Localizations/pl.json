@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "Nie udało się wysłać horyzontu: {0}",
   "ui.horizon_submission.upload.retry_later": "star spróbuje ponownie przy następnym uruchomieniu.",
   "ui.horizon_submission.upload.copy": "Kopiuj ID",
-  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką."
+  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką.",
+  "ui.alignment_validation": "Weryfikacja wyrównania",
+  "ui.step_help.alignment_validation": "Sprawdza wyrównanie całej sekwencji naraz: porównuje wyrównanie każdej klatki z sąsiednimi, zastępuje te, które się nie zgadzają, i ustala jedno stabilne wyrównanie dla filmu.\n\nSzybkie, ale wymaga najpierw wyrównania każdej klatki, a w długiej sekwencji ich wczytanie trwa minutę lub dwie.",
+  "ui.status.alignment_validation": "Sprawdzanie wyrównania w całej sekwencji i naprawianie klatek, które się nie zgadzają.",
+  "ui.status.brief.alignment_validation": "sprawdzanie wyrównania",
+  "ui.steps_info.needs.alignment_validation": "Opiera się na wyrównaniu każdej klatki: porównuje wyrównanie każdej z sąsiednimi w całej sekwencji, więc wszystkie muszą być najpierw wyznaczone."
 }

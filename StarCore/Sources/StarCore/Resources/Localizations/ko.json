@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "지평선 제출에 실패했습니다: {0}",
   "ui.horizon_submission.upload.retry_later": "star는 다음에 시작할 때 다시 시도합니다.",
   "ui.horizon_submission.upload.copy": "ID 복사",
-  "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다."
+  "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다.",
+  "ui.alignment_validation": "정렬 검증",
+  "ui.step_help.alignment_validation": "전체 시퀀스의 정렬을 한꺼번에 확인합니다. 각 프레임의 정렬을 이웃 프레임과 비교하고, 맞지 않는 것은 바꿔서 영상에 맞는 안정적인 정렬 하나로 정합니다.\n\n빠르지만 먼저 모든 프레임의 정렬이 필요하며, 긴 시퀀스에서는 이를 모두 읽는 데 1~2분이 걸립니다.",
+  "ui.status.alignment_validation": "전체 시퀀스에 걸쳐 정렬을 확인하고, 맞지 않는 프레임을 바로잡고 있습니다.",
+  "ui.status.brief.alignment_validation": "정렬 검증 중",
+  "ui.steps_info.needs.alignment_validation": "모든 프레임의 정렬에 의존합니다. 전체 시퀀스에서 각 프레임의 정렬을 이웃 프레임과 비교하므로, 먼저 모두 계산되어 있어야 합니다."
 }

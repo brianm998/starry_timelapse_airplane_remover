@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "地平线提交失败：{0}",
   "ui.horizon_submission.upload.retry_later": "star 下次启动时会重试。",
   "ui.horizon_submission.upload.copy": "复制 ID",
-  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。"
+  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。",
+  "ui.alignment_validation": "对齐验证",
+  "ui.step_help.alignment_validation": "一次性检查整个序列的对齐:把每一帧的对齐与相邻帧比较,替换不一致的,并为视频确定一个稳定的对齐。\n\n速度很快,但需要先有每一帧的对齐;序列很长时,读取全部对齐要一两分钟。",
+  "ui.status.alignment_validation": "正在检查整个序列的对齐,并修复与相邻帧不一致的帧。",
+  "ui.status.brief.alignment_validation": "正在验证对齐",
+  "ui.steps_info.needs.alignment_validation": "依赖每一帧的对齐:在整个序列上把每一帧的对齐与相邻帧比较,因此必须先全部算出。"
 }
