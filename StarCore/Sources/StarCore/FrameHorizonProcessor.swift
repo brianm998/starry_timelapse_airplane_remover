@@ -392,6 +392,9 @@ final public actor FrameHorizonProcessor {
 
     public func createMergedHorizonMask() async throws -> HorizonMask? {
 
+        // A painted static reference is the sequence's horizon: nothing to merge.
+        if let painted = try await paintedStaticReferenceMask() { return painted }
+
         await frame?.set(state: .mergingHorizon)
 
         let config = await configManager.config()
@@ -596,9 +599,9 @@ final public actor FrameHorizonProcessor {
                     }
                 }
 
-                // Also persist the median as the global reference horizon for the
-                // whole sequence so loadHorizonReferenceMask() picks it up on
-                // subsequent loads and re-runs can skip horizon detection entirely.
+                // Also persist the median as the computed horizon for the whole sequence so
+                // loadHorizonReferenceMask() picks it up on subsequent loads and re-runs
+                // do not merge again.  Never as `reference.tiff`, which is the user's.
                 if !uniformMerged, let mergedPath = imageAccessor.nameForImage(
                      frameIndex: frameIndex,
                      ofType: .mergedHorizon,
@@ -615,17 +618,20 @@ final public actor FrameHorizonProcessor {
                           withIntermediateDirectories: true
                         )
                         let referencePath = referenceDir
-                            .appendingPathComponent("reference.tiff").path
+                            .appendingPathComponent(StaticReferenceHorizon.computedName).path
                         cleanedToSave.writeTIFFEncoding(toFilename: referencePath)
                         await horizonReferenceMaskCache.invalidate(path: referencePath)
                         await starAlignedHorizonMaskCache.invalidateAll()
-                        Log.i("frame \(frameIndex) saved median horizon as global reference \(referencePath)")
+                        Log.i("frame \(frameIndex) saved median horizon as the computed reference \(referencePath)")
                     } catch {
                         Log.w("frame \(frameIndex) could not save global reference horizon: \(error)")
                     }
                 }
             }
-            
+
+            // Painted while the merge was running: the painting wins from here on.
+            if let painted = try await paintedStaticReferenceMask() { return painted }
+
             if let bounds = cleanedToSave.horizonBounds() {
                 return HorizonMask(
                   image: cleanedToSave,
@@ -639,6 +645,18 @@ final public actor FrameHorizonProcessor {
         Log.w("frame \(frameIndex) unable to calculate merged horizon")
         
         return nil
+    }
+
+    // MARK: - Static sequences: the painted reference
+
+    /// The painted reference of a stationary sequence, or nil when it has none on disk.
+    private func paintedStaticReferenceMask() async throws -> HorizonMask? {
+        let config = await configManager.config()
+        guard StaticReferenceHorizon.paintedExistsOnDisk(config: config),
+              let mask = try await loadHorizonReferenceMask()
+        else { return nil }
+        Log.i("frame \(frameIndex) has a painted static reference horizon, not merging")
+        return mask
     }
 
     // MARK: - Static sequences: the temporal median
@@ -1579,7 +1597,8 @@ final public actor FrameHorizonProcessor {
     }
 
     /// 1. `{horizonReference}/{frameFileName}` — per-frame reference (moving sequences)
-    /// 2. `{horizonReference}/reference.tiff`   — global reference (static sequences)
+    /// 2. `{horizonReference}/reference.tiff`   — painted global reference (static sequences)
+    /// 3. `{horizonReference}/computed.tiff`    — the static merge's result
     private func loadHorizonReferenceMask() async throws -> HorizonMask? {
         guard let mergedPath = imageAccessor.nameForImage(
                 frameIndex: frameIndex,
@@ -1606,8 +1625,11 @@ final public actor FrameHorizonProcessor {
         // 2. Global reference.  Every frame in a static sequence resolves to this one
         // file, so it goes through the shared cache — decoding it per frame was 1,108
         // reads of the same 42MP TIFF in a single run.
-        let globalRefURL = referenceDir.appendingPathComponent("reference.tiff")
-        if let mask = await horizonReferenceMaskCache.mask(atPath: globalRefURL.path) {
+        let config = await configManager.config()
+        if let path = StaticReferenceHorizon.sharedPath(
+             inDirectory: referenceDir.path, includeComputed: !config.tripodHeadWasMoving),
+           let mask = await horizonReferenceMaskCache.mask(atPath: path)
+        {
             Log.d("frame \(frameIndex) loadHorizonReferenceMask: found global reference")
             return mask
         }
@@ -2379,9 +2401,11 @@ final public actor FrameHorizonProcessor {
     }
 
     /// Returns `true` if a user-painted reference horizon file exists on disk
-    /// for this frame (either per-frame or global).  Synchronous — no I/O beyond
-    /// a file-existence check.
+    /// for this frame (either per-frame or global), or a static sequence's computed
+    /// one.  No I/O beyond a file-existence check.
     public var hasHorizonReference: Bool {
+      get async {
+        let config = await configManager.config()
         guard let mergedPath = imageAccessor.nameForImage(
                 frameIndex: frameIndex,
                 ofType: .mergedHorizon,
@@ -2394,8 +2418,10 @@ final public actor FrameHorizonProcessor {
             .deletingLastPathComponent()    // …/output
             .appendingPathComponent("horizonReference")
         return existingPerFrameReference(in: referenceDir) != nil
-            || FileManager.default.fileExists(
-                   atPath: referenceDir.appendingPathComponent("reference.tiff").path)
+            || StaticReferenceHorizon.sharedPath(
+                 inDirectory: referenceDir.path,
+                 includeComputed: !config.tripodHeadWasMoving) != nil
+      }
     }
 
     /// Loads `.mergedHorizon` for the overlay, retrying briefly when the file
@@ -2461,9 +2487,10 @@ final public actor FrameHorizonProcessor {
         // A frame inheriting the sequence's one painted reference was not painted itself:
         // that reference is its merged horizon (`loadOrCreateMergedHorizonMask` serves it as
         // such), drawn blue, and green is kept for the frames the user actually painted.
-        let perFrameReferencePath = referenceHorizonPaths().perFrame
+        let referencePaths = await referenceHorizonPaths()
+        let perFrameReferencePath = referencePaths.perFrame
         if perFrameReferencePath == nil,
-           let globalPath = referenceHorizonPaths().global,
+           let globalPath = referencePaths.global,
            let columns = await horizonColumnsCache.columns(atPath: globalPath, loadMask: {
                [weak self] in
                guard let self else { return nil }
@@ -2497,18 +2524,20 @@ final public actor FrameHorizonProcessor {
         }
     }
 
-    /// The painted reference files this frame could draw: its own, and the sequence's.  Each
-    /// is nil when there is no such file.
-    private func referenceHorizonPaths() -> (perFrame: String?, global: String?) {
+    /// The reference files this frame could draw: its own, and the sequence's (painted, else
+    /// computed).  Each is nil when there is no such file.
+    private func referenceHorizonPaths() async -> (perFrame: String?, global: String?) {
+        let config = await configManager.config()
         guard let mergedPath = imageAccessor.nameForImage(
                 frameIndex: frameIndex, ofType: .mergedHorizon, atSize: .original)
         else { return (nil, nil) }
         let referenceDir = URL(fileURLWithPath: mergedPath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("horizonReference")
-        let global = referenceDir.appendingPathComponent("reference.tiff").path
         return (existingPerFrameReference(in: referenceDir)?.path,
-                FileManager.default.fileExists(atPath: global) ? global : nil)
+                StaticReferenceHorizon.sharedPath(
+                  inDirectory: referenceDir.path,
+                  includeComputed: !config.tripodHeadWasMoving))
     }
 
     /// The raw detection's line: from its sidecar when that matches the mask file, else read

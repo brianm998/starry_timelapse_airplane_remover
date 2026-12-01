@@ -223,7 +223,7 @@ final class TemporalHorizonDetectorTests: XCTestCase {
         }
         let (referenceDir, _) = try XCTUnwrap(h.horizonReferenceDirectory())
         XCTAssertTrue(FileManager.default.fileExists(
-                        atPath: referenceDir.appendingPathComponent("reference.tiff").path),
+                        atPath: referenceDir.appendingPathComponent("computed.tiff").path),
                       "the shared mask is persisted for later runs, as the vote's was")
     }
 

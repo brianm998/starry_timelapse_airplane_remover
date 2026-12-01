@@ -220,34 +220,42 @@ public final actor FrameGraphBuilder {
         }
     }
     
-    /// Delete `horizonReference/reference.tiff` when it is the one a previous static merge
-    /// wrote rather than one the user painted.  True when it deleted it.
+    /// Delete the shared horizon masks a previous static merge left in `horizonReference/`:
+    /// its `computed.tiff`, and a `reference.tiff` that an older version wrote rather than one
+    /// the user painted.  True when it deleted either.
     ///
-    /// The merge writes that file and nothing else into the directory.  A painted static
-    /// reference also writes a marker named after the frame it was painted on beside it
-    /// (`saveHorizonReferenceMask`), and the startup painter sets
+    /// A painted static reference writes a marker named after the frame it was painted on beside
+    /// it (`saveHorizonReferenceMask`), and the startup painter sets
     /// `hasStaticReferenceHorizon` — either one means the user made it, and it stays.
     static func removeAutomaticStaticReference(config: Config) async -> Bool {
-        guard !config.hasStaticReferenceHorizon,
-              let directory = config.dirForImage(ofType: .userHorizon, atSize: .original)
+        guard let directory = config.dirForImage(ofType: .userHorizon, atSize: .original)
         else { return false }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-        guard names.contains("reference.tiff"),
-              names.allSatisfy({ $0 == "reference.tiff" || $0.hasPrefix(".") })
-        else { return false }
-        let path = "\(directory)/reference.tiff"
-        do {
-            try FileManager.default.removeItem(atPath: path)
-        } catch {
-            Log.w("could not delete stale \(path): \(error)")
-            return false
+        var names = [StaticReferenceHorizon.computedName]
+        if !HorizonAutomaticMask.staticReferenceIsPainted(
+             config: config, referenceDir: URL(fileURLWithPath: directory))
+        {
+            names.append(StaticReferenceHorizon.paintedName)
         }
-        // The same three caches its writer drops, for the same reason: each would otherwise
-        // keep serving the mask just deleted.
-        await horizonReferenceMaskCache.invalidate(path: path)
-        await starAlignedHorizonMaskCache.invalidateAll()
-        ReferenceMaskIndex.shared.invalidate(directory: URL(fileURLWithPath: directory))
-        return true
+        var removed = false
+        for name in names {
+            let path = "\(directory)/\(name)"
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            do {
+                try FileManager.default.removeItem(atPath: path)
+            } catch {
+                Log.w("could not delete stale \(path): \(error)")
+                continue
+            }
+            await horizonReferenceMaskCache.invalidate(path: path)
+            removed = true
+        }
+        if removed {
+            // The same caches the writer drops, for the same reason: each would otherwise
+            // keep serving the mask just deleted.
+            await starAlignedHorizonMaskCache.invalidateAll()
+            ReferenceMaskIndex.shared.invalidate(directory: URL(fileURLWithPath: directory))
+        }
+        return removed
     }
 
     /// Decide which cached stages this run may no longer reuse, and undo the work that
@@ -430,7 +438,7 @@ public final actor FrameGraphBuilder {
             Log.i("deleted \(deleted) stale merged horizon mask(s)")
 
             // A static sequence's merge also leaves its mask behind as
-            // `horizonReference/reference.tiff`, and every later load serves that ahead of
+            // `horizonReference/computed.tiff`, and every later load serves that ahead of
             // the merged file — so deleting only the merged masks would rebuild nothing: the
             // merge would come straight back with the old mask.
             if !config.tripodHeadWasMoving,
@@ -627,6 +635,10 @@ public final actor FrameGraphBuilder {
 
         let errors = FrameErrorLog()
 
+        // Before anything reads the settings: a painted static reference on disk replaces
+        // detection and the merge even where no client set the flag.
+        await StaticReferenceHorizon.repairFlag(in: configManager)
+
         let config = await configManager.config()
 
         // The unit each op multiplies by its memoryMultiplier. Deliberately the working
@@ -641,7 +653,8 @@ public final actor FrameGraphBuilder {
         let hasHorizon = config.horizonDetectionEnabled
         // Skip per-frame detection and merge when the user has painted a global
         // reference horizon for a static sequence — the reference.tiff will be
-        // loaded directly by each operation that needs the horizon mask.
+        // loaded directly by each operation that needs the horizon mask.  The flag
+        // covers a painting on disk too: `repairFlag` above set it.
         let hasStaticReferenceHorizon = config.hasStaticReferenceHorizon && !config.tripodHeadWasMoving
         // A static sequence without one finds its horizon once, in its single merge op, from
         // the median of frames sampled across it (`TemporalHorizonDetector`) — so it has no
