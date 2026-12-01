@@ -8,6 +8,10 @@ struct InitialView: View {
 
     @State private var url1: URL? = nil
     @State private var url2: URL? = nil
+    /// A file drag is in the window: the dashed drop rectangle grows from the zone to cover it.
+    @State private var dropExpansion = DropExpansion()
+    @State private var zoneFrame: CGRect = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
 
@@ -42,8 +46,32 @@ struct InitialView: View {
                       .frame(width: geo.size.width, height: geo.size.height)
                 }
                   .frame(width: geo.size.width, height: geo.size.height)
+
+                // The zone's dashed rectangle, grown to the window (inset by the zone's padding) while a drag is in it.
+                let full = CGRect(origin: .zero, size: geo.size).insetBy(dx: 16, dy: 16)
+                let rect = dropExpansion.expanded ? full : zoneFrame
+                RoundedRectangle(cornerRadius: 8)
+                  .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [5]))
+                  .foregroundColor(Color.accentColor)
+                  .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.15)))
+                  .shadow(color: Color.accentColor.opacity(0.7), radius: 8)
+                  .frame(width: rect.width, height: rect.height)
+                  .position(x: rect.midX, y: rect.midY)
+                  .opacity(dropExpansion.expanded ? 1 : 0)
+                  .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: dropExpansion)
+                  .allowsHitTesting(false)
             }
         }
+          .coordinateSpace(name: "startWindow")
+          .onPreferenceChange(DropZoneFrameKey.self) { zoneFrame = $0 }
+          // The whole window takes the drop, so one anywhere lands.
+          .onDrop(of: ["public.file-url"], isTargeted: Binding(
+                    get: { dropExpansion.expanded },
+                    set: { dropExpansion.targetChanged($0) })) { providers in
+              dropExpansion.dropped()
+              _ = handleDrop(providers: providers)
+              return true
+          }
           .onAppear {
               Task.detached {
 /*
@@ -92,9 +120,7 @@ struct InitialView: View {
               .help(localized("ui.tell_me_how_to_us_this_software")) 
             Spacer()
 
-            FinderStyleDropZone(onDropAction: { providers in
-                _ = handleDrop(providers: providers)
-            }, onTap: loadImageSequence)
+            FinderStyleDropZone(isTargeted: dropExpansion.expanded, onTap: loadImageSequence)
               .frame(maxWidth: 1200, maxHeight: 800)
 
             Spacer()

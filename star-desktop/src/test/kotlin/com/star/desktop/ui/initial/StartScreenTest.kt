@@ -52,7 +52,7 @@ class StartScreenTest {
         val source = read("star-desktop/src/main/kotlin/com/star/desktop/ui/initial/InitialView.kt")
         for (needle in listOf(
             "localized(\"ui.drop_a_video_an_image_sequence_or_an\")", "dropZoneArt(isHovering)", "dashPathEffect", "if (isHovering) StarColors.accent else Color.White",
-            "HoverTip(localized(\"ui.load_an_image_sequence_yet_to_be_processed\")) {\n                            DropZone(", ".clickable(onClick = onOpenSequence)",
+            "HoverTip(localized(\"ui.load_an_image_sequence_yet_to_be_processed\")) {\n                            DropZone(\n", ".clickable(onClick = onOpenSequence)",
             "testTag(\"startup.dropzone\")",
         )) assertTrue(needle in source, "InitialView.kt lacks: $needle")
         assertTrue("ui.drop_an_image_sequence_folder_video_or" !in source, "the desktop's own drop zone text is still on the start screen")
