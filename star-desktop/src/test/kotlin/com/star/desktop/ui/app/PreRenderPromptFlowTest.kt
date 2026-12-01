@@ -2,6 +2,9 @@ package com.star.desktop.ui.app
 
 import com.star.desktop.ui.app.PreRenderPromptFlow.Start
 import com.star.desktop.ui.app.PreRenderPromptFlow.Step
+import com.star.desktop.ui.dialogs.storedVideoSettings
+import com.star.proto.Config
+import com.star.proto.SessionInfo
 import com.star.proto.VideoEncodeSettings
 import java.io.File
 import kotlin.test.Test
@@ -13,7 +16,7 @@ import kotlin.test.assertTrue
 /**
  * The pre-processing "Render video after processing?" prompt (macOS `PreProcessingRenderFlowTests`): Yes leads to the render options,
  * "Use These Settings" starts processing with auto-render on and the chosen settings, Cancel goes back to the question.
- * `AppViewModel` cannot be built in a test, so the flow it holds is tested on its own.
+ * `AppViewModel` cannot be built in a test, so the flow it holds is tested on its own, and what the answers write into the session's config.
  */
 class PreRenderPromptFlowTest {
     private val chosen = VideoEncodeSettings.newBuilder()
@@ -62,10 +65,47 @@ class PreRenderPromptFlowTest {
         assertEquals(Step.CLOSED, flow.step.value)
     }
 
+    /** The session's config as it would be sent back: what it was, with [change] applied. */
+    private fun updated(session: Config, change: (Config.Builder) -> Unit): Config = session.toBuilder().also(change).build()
+
+    @Test fun useTheseSettingsWritesTheAnswerAndEverySettingIntoTheSessionsConfig() {
+        val session = Config.newBuilder().setOutputPath("/out").build()
+        assertFalse(session.hasRenderVideoAfterProcessing(), "never answered")
+
+        val flow = PreRenderPromptFlow()
+        flow.open()
+        flow.yes()
+        val start = flow.confirm(chosen)!!
+        val written = updated(session) { RenderAnswer.answered(it, start.autoRender, start.settings) }
+
+        assertTrue(written.hasRenderVideoAfterProcessing() && written.renderVideoAfterProcessing)
+        assertEquals(chosen, written.video, "frame rate, codec, encoder, pixel format, container and resolution")
+        assertEquals("/out", written.outputPath)
+        assertEquals(chosen, storedVideoSettings(SessionInfo.newBuilder().setConfig(written).build()), "the options start from it next time")
+    }
+
+    @Test fun noWritesFalseAndLeavesTheSettings() {
+        val session = Config.newBuilder().setVideo(chosen).setRenderVideoAfterProcessing(true).build()
+        for (start in listOf(PreRenderPromptFlow().no(), PreRenderPromptFlow().dontAskAgain())) {
+            val written = updated(session) { RenderAnswer.answered(it, start.autoRender, start.settings) }
+            assertTrue(written.hasRenderVideoAfterProcessing(), "a no is an answer, not an absent one")
+            assertFalse(written.renderVideoAfterProcessing)
+            assertEquals(chosen, written.video)
+        }
+    }
+
+    @Test fun aRenderRecordsItsSettingsWithoutAnsweringTheQuestion() {
+        val written = updated(Config.getDefaultInstance()) { RenderAnswer.rendering(it, chosen) }
+        assertEquals(chosen, written.video)
+        assertFalse(written.hasRenderVideoAfterProcessing())
+    }
+
     @Test fun theViewModelAndDialogsUseIt() {
         fun main(rel: String) = listOf(File("src/main/kotlin/com/star/desktop/$rel"), File("star-desktop/src/main/kotlin/com/star/desktop/$rel")).first { it.isFile }.readText()
         val vm = main("ui/app/AppViewModel.kt")
         assertTrue("preRenderFlow.confirm(settings)" in vm)
+        assertTrue("RenderAnswer.answered(it, autoRender, settings)" in vm, "the answer is kept with the sequence")
+        assertTrue("RenderAnswer.rendering(it, settings)" in vm, "so are the settings of a render from the dialog")
         assertTrue("openRenderVideo(autoStart = true, settings = settings)" in vm, "the settings reach the automatic render")
         val prompts = main("ui/dialogs/RenderPromptDialogs.kt")
         val prompt = prompts.substringAfter("fun PreProcessingRenderPrompt(").substringBefore("fun PreRenderOptionsDialog(")

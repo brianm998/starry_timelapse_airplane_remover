@@ -38,11 +38,7 @@ struct RenderVideoSheetView: View {
         // config may name settings that do not go together, or ones the bundled ffmpeg does not have, so it is settled
         // on a set that does fit, keeping whatever already does.
         let choice = autoStart ? autoChoice : nil
-        let initial = choice ?? RenderChoice.settled(frameRate: configured.frameRate,
-                                                      codec: configured.codec,
-                                                      encoder: configured.encoder,
-                                                      pixelFormat: configured.pixelFormat,
-                                                      muxer: configured.muxer)
+        let initial = choice ?? RenderChoice.settled(from: configured)
         _draft = State(initialValue: RenderOptionsDraft(choice: initial))
         _videoFilename = State(initialValue: "\(configured.basename).\(initial.muxer.defaultFileExtension ?? initial.muxer.rawValue)")
     }
@@ -81,6 +77,8 @@ struct RenderVideoSheetView: View {
 
     private func startRender() {
         self.isRendering = true
+        // kept with the sequence; before the render, which takes the codec from the config
+        viewModel.recordRenderSettings(draft.choice)
         viewModel.renderVideo(named: videoFilename,
                               frameRate: draft.choice.frameRate,
                               encoder: draft.choice.encoder,

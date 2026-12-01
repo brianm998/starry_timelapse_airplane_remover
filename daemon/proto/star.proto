@@ -425,6 +425,9 @@ message Config {
   // Config.outputJPEGQuality: the quality (1 to 100) the output JPEG frames are written at. 0 = same as the input's (nil in StarCore); always
   // sent. A present value is applied, 0 clearing the override. SessionInfo.source_jpeg_quality is the input's, where the slider starts.
   optional int32  output_jpeg_quality                                  = 71;
+  // The answer to "render the video after processing?" (StarCore Config.renderVideoAfterProcessing); absent = never answered. A present value
+  // is applied; an absent one leaves the session's own. The settings chosen with it are `video` (its output_height is Config.outputResolution).
+  optional bool   render_video_after_processing                        = 72;
 }
 
 enum CleanMethod {

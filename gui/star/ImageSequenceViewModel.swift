@@ -168,6 +168,11 @@ public final class ImageSequenceViewModel {
     var pixelFormat: FFmpegPixelFormat = .yuv444p10le
     var muxer: FFmpegMuxer = .mov
     var hasAudio = false
+
+    /// `Config.renderVideoAfterProcessing`, the answer to the pre-processing prompt (nil: never answered), and
+    /// `Config.outputResolution`.  Written together with the other video settings by `recordRenderAnswer` and `recordRenderSettings`.
+    private(set) var renderVideoAfterProcessing: Bool?
+    private(set) var outputResolution: OutputResolution = .original
     
     var backgroundColor = ViewModel.defaultBackgroundColor
 
@@ -2233,6 +2238,8 @@ public final class ImageSequenceViewModel {
         self.resourceProfile = config.resourceProfile
         self.customResources = config.customResources
         self.reprocessOnSettingsChange = config.reprocessOnSettingsChange
+        self.renderVideoAfterProcessing = config.renderVideoAfterProcessing
+        self.outputResolution = config.outputResolution
         self.memoryBudgetFraction = config.maxMatMemoryFraction
         self.keypointMemoryMultiplier = config.keypointMemoryMultiplier
         self.outputJPEGQuality = config.outputJPEGQuality
@@ -3026,6 +3033,8 @@ public final class ImageSequenceViewModel {
             userPreferences.skipRenderPromptAfterProcessing = true
         }
         autoRenderAfterProcessing = autoRender
+        // Kept with the sequence, so that resuming it need not ask again.  Before the run starts, which takes the config as it is.
+        recordRenderAnswer(autoRender, choice: autoRender ? preProcessingFlow.choice : nil)
         // An answer that is not a render at the end drops any choice held; one that is keeps what the options step chose.
         if autoRender {
             preProcessingFlow.finish()
@@ -3053,13 +3062,24 @@ public final class ImageSequenceViewModel {
     }
 
     /// What the render options start from: the config's settings, settled on ones this ffmpeg has.
-    var initialRenderChoice: RenderChoice {
-        let configured = config.config()
-        return RenderChoice.settled(frameRate: configured.frameRate,
-                                    codec: configured.codec,
-                                    encoder: configured.encoder,
-                                    pixelFormat: configured.pixelFormat,
-                                    muxer: configured.muxer)
+    var initialRenderChoice: RenderChoice { RenderChoice.settled(from: config.config()) }
+
+    /// Write the answer to "render the video after processing?" into the sequence's config, with the settings chosen for it if any.
+    private func recordRenderAnswer(_ render: Bool, choice: RenderChoice?) {
+        var updated = config.config()
+        updated.renderVideoAfterProcessing = render
+        choice?.write(into: &updated)
+        config.update(updated)
+        renderVideoAfterProcessing = render
+        outputResolution = updated.outputResolution
+    }
+
+    /// Write the settings a video is being rendered with into the sequence's config.  Not an answer to the question.
+    func recordRenderSettings(_ choice: RenderChoice) {
+        var updated = config.config()
+        choice.write(into: &updated)
+        config.update(updated)
+        outputResolution = updated.outputResolution
     }
 
     private func beginProcessing() {
@@ -3073,7 +3093,7 @@ public final class ImageSequenceViewModel {
         self.startProcessingModal()
         processingGeneration += 1
         let capturedGen = processingGeneration
-        if let frame = frames[0].frame {
+        if let frame = frames.first?.frame {
             let stop = pendingStop
             pendingStop = nil
             Task {

@@ -121,7 +121,9 @@ public enum ArtifactStage: String, Codable, CaseIterable, Sendable {
 /// Only settings that change what a stage *produces* belong here.  Not
 /// `alignmentWriteDebugImages`, not `mergeStreamingThresholdMB`, not concurrency or
 /// memory knobs: those change how the work is done or what it costs, and invalidating on
-/// them would throw away good artifacts.
+/// them would throw away good artifacts.  Nor `renderVideoAfterProcessing`, `outputResolution`
+/// or the other video encode settings: they are about the video made from the finished frames,
+/// which no stage caches.
 public struct ArtifactInputs: Codable, Sendable, Equatable {
 
     /// Bumped when the *set* of recorded settings changes in a way that makes an older
