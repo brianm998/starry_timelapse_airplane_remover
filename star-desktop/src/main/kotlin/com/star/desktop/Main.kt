@@ -59,7 +59,7 @@ private fun runApp(args: Array<String>) = application {
     val openPath = parts.getOrNull(0)?.ifBlank { null }
     val openMode = parts.getOrNull(1)?.ifBlank { null }
     val openFrame = parts.getOrNull(2)?.toIntOrNull()
-    val vm = remember { AppViewModel(appScope, autoOpenPath = openPath, autoMode = openMode, autoFrame = openFrame) }
+    val vm = remember { AppViewModel(appScope, autoOpenPath = openPath, autoMode = openMode, autoFrame = openFrame, resumeHorizonUploads = true) }
     vm.onQuit = ::exitApplication
     // Cmd-Q (and Quit in the app menu) on a Mac would exit at once; it goes through the same question as the window's close button.
     LaunchedEffect(vm) {

@@ -56,6 +56,8 @@ public struct HorizonUploadSnapshot: Sendable, Equatable {
     /// The relay's error code, `network`, or `local_file`.
     public let errorCode: String?
     public let errorMessage: String?
+    /// A failure that the next `resumePending` tries again.
+    public let retryable: Bool
 }
 
 public enum HorizonUploadError: Error, Equatable, Sendable {
@@ -377,7 +379,8 @@ public actor HorizonSubmissionUploader {
           submissionID: record.relayID,
           issueURL: record.issueURL,
           errorCode: record.errorCode,
-          errorMessage: record.errorMessage)
+          errorMessage: record.errorMessage,
+          retryable: record.state == .failed && record.retryable)
     }
 
     // MARK: - Records

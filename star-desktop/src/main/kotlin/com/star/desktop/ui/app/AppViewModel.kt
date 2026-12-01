@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import com.star.desktop.domain.MenuBarOutcome
@@ -206,6 +207,10 @@ class AppViewModel(
     autoOpenPath: String? = null,
     private val autoMode: String? = null, // dev hook: "edit"/"scrub"/"grid" to land in a mode after auto-open
     private val autoFrame: Int? = null,   // dev hook: start at this frame index after auto-open
+    /** Stands in for the engine's horizon submission packager and uploader, for tests. */
+    horizonSubmissions: com.star.desktop.data.HorizonSubmissionRepository? = null,
+    /** Carry on the uploads an earlier run did not finish, once the engine is up: the app does, a test does not touch the user's queue. */
+    private val resumeHorizonUploads: Boolean = false,
     /** Whether there is a release newer than the version running (macOS checks GitHub at launch); replaced by tests. */
     private val releaseCheck: suspend (running: String) -> com.star.desktop.util.GitHubRelease? = { com.star.desktop.util.ReleaseCheck.check(it) },
 ) {
@@ -215,6 +220,67 @@ class AppViewModel(
 
     /** The gate the horizon submission prompt is offered through, and the one-time question [StarApp] shows for it. */
     val horizonSubmissionQuestion = com.star.desktop.domain.HorizonSubmissionQuestion(prefs)
+
+    private val horizonSubmissionRepo: com.star.desktop.data.HorizonSubmissionRepository =
+        horizonSubmissions ?: com.star.desktop.data.EngineHorizonSubmissionRepository { engine.client }
+
+    /** What has been saved from the painter, and the dialog offering to send it. */
+    val horizonSubmission = com.star.desktop.domain.HorizonSubmissionFlow(horizonSubmissionQuestion)
+
+    /** Horizon submissions being packaged and uploaded, in the app's scope: they outlive the sequence they came from. */
+    val horizonUploads = com.star.desktop.domain.HorizonSubmissionUploads(scope, horizonSubmissionRepo)
+
+    /** Whether the engine has anywhere to send a submission, as it last said. */
+    private var horizonRelayConfigured = false
+
+    /**
+     * Note an explicit save of the painter's. The automatic line is what the engine kept from before the user's edit, else [firstFit];
+     * nothing is recorded when there is nowhere to send a submission, or the engine cannot say.
+     */
+    suspend fun recordHorizonSave(svm: SequenceViewModel, frameIndex: Int, line: List<Int>, width: Int, height: Int, firstFit: List<Int>?) {
+        val automatic = try {
+            horizonSubmissionRepo.automatic(svm.sessionId, frameIndex, width, height)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w("Horizon") { "could not read the automatic horizon of frame $frameIndex: ${e.message}" }
+            return
+        }
+        horizonRelayConfigured = automatic.canSubmit
+        if (!automatic.canSubmit) return
+        val compared = automatic.columns ?: firstFit
+        val corrected = compared != null && com.star.desktop.domain.HorizonSubmissionPrompt.isCorrected(line, compared, height)
+        horizonSubmission.record(com.star.desktop.domain.HorizonSave(frameIndex, corrected, line, width, height))
+    }
+
+    /** The painting is finished: offer to send what was corrected. Called while the painter's mode and frames are still the painting's. */
+    fun offerHorizonSubmission(svm: SequenceViewModel, savedFrameIndex: Int) {
+        val stationary = !startupCameraMoving
+        horizonSubmission.offer(
+            savedFrameIndex = savedFrameIndex,
+            isStationary = stationary,
+            startupIndices = if (svm.horizonPainterStartup.value) svm.startupHorizonIndices.value else null,
+            relayConfigured = horizonRelayConfigured,
+            makeDialog = { request ->
+                com.star.desktop.domain.HorizonSubmissionDialogModel(
+                    scope, request, stationary, svm.sessionId, horizonSubmissionRepo,
+                    loadPreview = { svm.loadThumb(request.preview.frameIndex) },
+                )
+            },
+            send = { horizonUploads.submit(svm.sessionId, it) },
+            reopen = { backToHorizonPainting(svm, it) },
+        )
+    }
+
+    /** The dialog's "Back to painting": the painter again, on the frame last saved, which loads what was saved there. */
+    private fun backToHorizonPainting(svm: SequenceViewModel, request: com.star.desktop.domain.HorizonSubmissionRequest) {
+        if (currentSequence !== svm) return
+        svm.backToHorizonPainting(request.savedFrameIndex, request.startupIndices)
+        request.startupIndices?.let { indices ->
+            _startupStep.value = null
+            scope.launch { recordStartupHorizonProgress(indices, svm.startupHorizonPosition.value) }
+        }
+    }
 
     init {
         // Before any window is composed, so the first frame the user sees is already in their
@@ -749,6 +815,7 @@ class AppViewModel(
      */
     fun startMovingHorizonStartupFlow(count: Int) {
         val svm = currentSequence ?: return
+        horizonSubmission.clear()
         scope.launch {
             configWrite?.join() // the answers that led here are in the config before references are saved against it
             val indices = evenlySpacedFrameIndices(count, svm.frameCount)
@@ -761,6 +828,7 @@ class AppViewModel(
     /** Static SelectHorizon "Yes": paint the single current frame in startup mode. */
     private fun startStaticHorizonStartupFlow() {
         val svm = currentSequence ?: return
+        horizonSubmission.clear()
         scope.launch {
             configWrite?.join()
             // A one-frame list rather than the empty one this used to pass, so an interrupted
@@ -783,6 +851,7 @@ class AppViewModel(
                                              svm.startupHorizonPosition.value)
             }
         } else {
+            offerHorizonSubmission(svm, svm.currentIndex.value)
             continueToRemovalFromHorizonPainter()
         }
     }
@@ -796,6 +865,7 @@ class AppViewModel(
 
     /** Painter "Cancel" in startup mode → back to the moving/stationary question (macOS `returnToMovingViewFromHorizonPainter`). */
     fun cancelStartupHorizon() {
+        horizonSubmission.clear()
         currentSequence?.endStartupHorizon()
         scope.launch { recordStartupHorizonProgress(emptyList(), 0) } // backed out: nothing to resume
         _startupStep.value = StartupStep.MOVING
@@ -969,6 +1039,10 @@ class AppViewModel(
         }
         // A fresh engine starts at its own log level: the one chosen in the Debug window is said to it again.
         scope.launch { engine.status.collect { if (it is EngineStatus.Connected) debugLog.reapplyToEngine() } }
+        // Asking for the uploads' progress is what carries on those left unfinished.
+        if (resumeHorizonUploads) {
+            scope.launch { engine.status.collectLatest { if (it is EngineStatus.Connected) horizonUploads.resume() } }
+        }
         scope.launch {
             // Latest wins: these describe the machine's current state, so an older one being
             // replaced by a newer is right. The user can dismiss, and the next one re-raises.
@@ -1284,6 +1358,7 @@ class AppViewModel(
         sleepInhibitor.release()
         currentSequence?.close()
         currentSequence = null
+        horizonSubmission.close()
         sessionScope?.cancel()
         sessionScope = null
 

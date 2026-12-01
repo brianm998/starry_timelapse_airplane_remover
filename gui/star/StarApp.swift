@@ -332,6 +332,9 @@ struct StarApp: App {
                   viewModel.openVideoFromUITestArgument()
                   viewModel.openSequenceLocationFromUITestArgument()
               }
+              // Horizon submissions an earlier run did not finish.  Here, which a test host does not have, so no test
+              // touches the user's queue.
+              .task { await viewModel.horizonUploads.resume(LiveHorizonUploadQueue()) }
               // the windows about the sequence go with it (D11)
               .onChange(of: viewModel.imageSequence == nil) { _, unloaded in
                   guard unloaded else { return }

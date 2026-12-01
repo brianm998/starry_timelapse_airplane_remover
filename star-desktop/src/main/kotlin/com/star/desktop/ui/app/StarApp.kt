@@ -110,8 +110,11 @@ fun StarApp(vm: AppViewModel) {
                     com.star.desktop.ui.dialogs.NewReleaseDialog(release, vm.runningVersion.orEmpty(), onLater = vm::dismissNewRelease, onQuit = vm::requestQuit)
                 }
             }
+            // While the horizon submission question or dialog is up, what comes next waits underneath.
+            val horizonQuestion by vm.horizonSubmissionQuestion.showing.collectAsState()
+            val horizonDialog by vm.horizonSubmission.dialog.collectAsState()
             val startupStep by vm.startupStep.collectAsState()
-            if (startupStep != null && screen is AppScreen.Sequence) {
+            if (startupStep != null && screen is AppScreen.Sequence && !horizonQuestion && horizonDialog == null) {
                 com.star.desktop.ui.dialogs.StartupPrompts(vm, startupStep!!)
             }
             val sequenceProgress by vm.sequenceProgress.collectAsState()
@@ -131,8 +134,15 @@ fun StarApp(vm: AppViewModel) {
                 pending?.let { ConfirmHorizonFrameChange(it, onConfirm = svm::confirmHorizonFrameChange, onCancel = svm::cancelHorizonFrameChange) }
             }
 
-            val horizonQuestion by vm.horizonSubmissionQuestion.showing.collectAsState()
+            if (screen is AppScreen.Sequence) horizonDialog?.let { com.star.desktop.ui.dialogs.HorizonSubmissionPromptDialog(it) }
             if (horizonQuestion) com.star.desktop.ui.dialogs.HorizonSubmissionQuestionDialog(onAnswer = vm.horizonSubmissionQuestion::answer)
+
+            val horizonUploads by vm.horizonUploads.items.collectAsState()
+            if (horizonUploads.isNotEmpty()) {
+                com.star.desktop.ui.components.HorizonUploadIndicator(
+                    horizonUploads, onDismiss = vm.horizonUploads::dismiss, modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
 
             // Over everything but the engine's own failure: leaving with work going is asked about wherever the user happens to be.
             val closeConfirmation by vm.closeConfirmation.collectAsState()

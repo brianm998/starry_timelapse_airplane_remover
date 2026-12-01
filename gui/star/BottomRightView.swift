@@ -259,7 +259,14 @@ struct BottomRightView: View {
               .sheet(isPresented: $viewModel.shouldShowProcessingSettings) {
                   ProcessingSettingsView(viewModel: viewModel)
               }
-              .sheet(isPresented: $viewModel.shouldShowInitialInstructions) {
+              .sheet(isPresented: Binding(
+                       get: { viewModel.presentsInitialInstructions },
+                       // not while the submission prompt holds it back: that is not the user closing it
+                       set: { shown in
+                           if shown || !viewModel.isHorizonSubmissionPromptUp {
+                               viewModel.shouldShowInitialInstructions = shown
+                           }
+                       })) {
                   StartupView()
               }
             } else {

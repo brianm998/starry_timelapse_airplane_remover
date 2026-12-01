@@ -199,7 +199,29 @@ final class StarWarningsTests: XCTestCase {
                       "reset should clear the dedup window as well as the last warning")
     }
 
-    // MARK: - Severity ordering
+    /// `MemoryMonitor` posts each warning from its own task, so one stamped earlier can
+    /// arrive after one stamped later. With no interval there is nothing to suppress it for.
+    func testAnOlderWarningArrivingLateIsDeliveredWithNoInterval() async {
+        let relay = await self.relay(minimumInterval: 0)
+        let start = Date()
+
+        await relay.post(warning(.memoryPressure, .critical, at: start.addingTimeInterval(1)))
+        let late = await relay.post(warning(.memoryPressure, .warning, at: start))
+
+        XCTAssertTrue(late)
+    }
+
+    /// Inside the interval it is still the repeat it would have been the other way round.
+    func testAnOlderWarningArrivingLateIsStillSuppressedInsideTheInterval() async {
+        let relay = await self.relay(minimumInterval: 30)
+        let start = Date()
+
+        await relay.post(warning(.memoryPressure, .critical, at: start.addingTimeInterval(1)))
+        let late = await relay.post(warning(.memoryPressure, .warning, at: start))
+
+        XCTAssertFalse(late)
+    }
+
 
     /// `Severity` is `Comparable` specifically so the dedup above can ask "is this worse than
     /// what we already said". Getting the order backwards would invert escalation handling.

@@ -4797,6 +4797,58 @@ public struct Star_V1_RunRefinementResponse: Sendable {
   public init() {}
 }
 
+/// ---- The automatic horizon, as it was before the user's edit ----
+///
+/// Horizon.GetAutomatic: read what StarCore kept when the painter was first seeded or saved; nothing is computed.
+/// A client compares the saved line with it to decide whether to offer a submission.
+public struct Star_V1_GetAutomaticHorizonRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var frameIndex: Int32 = 0
+
+  /// 0 = the frame's own width
+  public var spaceWidth: Int32 = 0
+
+  /// 0 = the frame's own height
+  public var spaceHeight: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_GetAutomaticHorizonResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// false: no automatic mask was kept for this frame
+  public var exists: Bool = false
+
+  /// empty if !exists
+  public var columns: Star_V1_HorizonColumns {
+    get {_columns ?? Star_V1_HorizonColumns()}
+    set {_columns = newValue}
+  }
+  /// Returns true if `columns` has been explicitly set.
+  public var hasColumns: Bool {self._columns != nil}
+  /// Clears the value of `columns`. Subsequent reads from it will return its default value.
+  public mutating func clearColumns() {self._columns = nil}
+
+  /// a relay is configured, so a submission could be sent
+  public var canSubmit: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _columns: Star_V1_HorizonColumns? = nil
+}
+
 public struct Star_V1_HorizonSubmissionOptions: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -4805,7 +4857,7 @@ public struct Star_V1_HorizonSubmissionOptions: Sendable {
   /// the grant the submitter agreed to
   public var licence: String = String()
 
-  /// unpainted frames to add from a stationary sequence: 0, 8, 24 or 48
+  /// unpainted frames to add from a stationary sequence: 0, 1, 8, 24 or 48
   public var extraFrames: Int32 = 0
 
   public var fullResolutionExtras: Bool = false
@@ -4938,6 +4990,9 @@ public struct Star_V1_HorizonSubmissionProgressEvent: Sendable {
   public var errorCode: String = String()
 
   public var errorMessage: String = String()
+
+  /// failed, and tried again the next time uploads are resumed
+  public var retryable: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -11635,6 +11690,95 @@ extension Star_V1_RunRefinementResponse: SwiftProtobuf.Message, SwiftProtobuf._M
   }
 }
 
+extension Star_V1_GetAutomaticHorizonRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetAutomaticHorizonRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}frame_index\0\u{3}space_width\0\u{3}space_height\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.frameIndex) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.spaceWidth) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.spaceHeight) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if self.frameIndex != 0 {
+      try visitor.visitSingularInt32Field(value: self.frameIndex, fieldNumber: 2)
+    }
+    if self.spaceWidth != 0 {
+      try visitor.visitSingularInt32Field(value: self.spaceWidth, fieldNumber: 3)
+    }
+    if self.spaceHeight != 0 {
+      try visitor.visitSingularInt32Field(value: self.spaceHeight, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_GetAutomaticHorizonRequest, rhs: Star_V1_GetAutomaticHorizonRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.frameIndex != rhs.frameIndex {return false}
+    if lhs.spaceWidth != rhs.spaceWidth {return false}
+    if lhs.spaceHeight != rhs.spaceHeight {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_GetAutomaticHorizonResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetAutomaticHorizonResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}exists\0\u{1}columns\0\u{3}can_submit\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._columns) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.canSubmit) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.exists != false {
+      try visitor.visitSingularBoolField(value: self.exists, fieldNumber: 1)
+    }
+    try { if let v = self._columns {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.canSubmit != false {
+      try visitor.visitSingularBoolField(value: self.canSubmit, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_GetAutomaticHorizonResponse, rhs: Star_V1_GetAutomaticHorizonResponse) -> Bool {
+    if lhs.exists != rhs.exists {return false}
+    if lhs._columns != rhs._columns {return false}
+    if lhs.canSubmit != rhs.canSubmit {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionOptions"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}licence\0\u{3}extra_frames\0\u{3}full_resolution_extras\0\u{1}precision\0\u{1}tags\0\u{1}notes\0\u{3}scene_group\0")
@@ -11875,7 +12019,7 @@ extension Star_V1_HorizonSubmissionProgressRequest: SwiftProtobuf.Message, Swift
 
 extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionProgressEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}state\0\u{3}bytes_sent\0\u{3}bytes_total\0\u{3}submission_id\0\u{3}issue_url\0\u{3}error_code\0\u{3}error_message\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}state\0\u{3}bytes_sent\0\u{3}bytes_total\0\u{3}submission_id\0\u{3}issue_url\0\u{3}error_code\0\u{3}error_message\0\u{1}retryable\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11891,6 +12035,7 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
       case 6: try { try decoder.decodeSingularStringField(value: &self.issueURL) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.errorMessage) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.retryable) }()
       default: break
       }
     }
@@ -11921,6 +12066,9 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
     if !self.errorMessage.isEmpty {
       try visitor.visitSingularStringField(value: self.errorMessage, fieldNumber: 8)
     }
+    if self.retryable != false {
+      try visitor.visitSingularBoolField(value: self.retryable, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11933,6 +12081,7 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
     if lhs.issueURL != rhs.issueURL {return false}
     if lhs.errorCode != rhs.errorCode {return false}
     if lhs.errorMessage != rhs.errorMessage {return false}
+    if lhs.retryable != rhs.retryable {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

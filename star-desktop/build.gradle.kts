@@ -594,6 +594,18 @@ tasks.test {
     outputs.upToDateWhen { false }
 }
 
+// Line coverage for scripts/ci/coverage.sh (docs/test-coverage.md): `test jacocoTestReport -Pstar.coverage`. Applied only
+// with the property, so an ordinary `test` runs without the JaCoCo agent. The generated protobuf classes are left out.
+if (project.hasProperty("star.coverage")) {
+    apply(plugin = "jacoco")
+    configure<JacocoPluginExtension> { toolVersion = "0.8.12" }
+    tasks.named<JacocoReport>("jacocoTestReport") {
+        dependsOn(tasks.test)
+        reports.xml.required.set(true)
+        classDirectories.setFrom(sourceSets.main.get().output.classesDirs.asFileTree.matching { exclude("com/star/proto/**") })
+    }
+}
+
 // The Gherkin desktop tests (gherkin/features/*.feature, tagged @desktop): a `gherkinTest` source set of generated test entry points
 // plus a hand-written runner that drives the real Compose root (StarApp) offscreen against a real stard. Kept OUT of `./gradlew test`
 // on purpose: the build-test matrix job runs that on ubuntu/windows with no stard. Run it with

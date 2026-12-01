@@ -2368,6 +2368,32 @@ final public actor FrameHorizonProcessor {
         return nil
     }
 
+    /// The automatic horizon kept from before the user's edit (`captureAutomaticHorizon`) as
+    /// per-column Y in view coordinates; nil when none was kept.  Computes nothing and writes
+    /// nothing.
+    public func loadAutomaticHorizonAsViewY(
+        viewWidth:  Int,
+        viewHeight: Int
+    ) async -> [Int?]? {
+        let config = await configManager.config()
+        guard viewWidth > 0, viewHeight > 0,
+              let name = config.tripodHeadWasMoving
+                ? imageAccessor.referenceFileName(frameIndex: frameIndex)
+                : HorizonAutomaticMask.staticName
+        else { return nil }
+        let path = "\(HorizonAutomaticMask.directory(config))/\(name)"
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        let columns = await NativeWork.run { () -> HorizonMask? in
+            guard let mask = PixelatedImage(filename: path)?.asHorizonMask else { return nil }
+            return HorizonMask(mask)
+        }
+        guard let columns else {
+            Log.w("frame \(frameIndex) could not read the automatic horizon at \(path)")
+            return nil
+        }
+        return horizonMaskToViewY(columns, viewWidth: viewWidth, viewHeight: viewHeight)
+    }
+
     private func horizonMaskToViewY(
         _ mask: HorizonMask,
         viewWidth:  Int,
