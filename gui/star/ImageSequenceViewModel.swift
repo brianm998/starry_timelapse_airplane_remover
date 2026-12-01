@@ -3038,6 +3038,13 @@ public final class ImageSequenceViewModel {
         shouldShowProcessingSettings = true
     }
 
+    /// The processing dialog's gear: the settings sheet over it.  `processingModalShowing`
+    /// stays set, so closing the sheet leaves the dialog there for as long as the run goes.
+    func openSettingsFromProcessingModal() {
+        enterEditMode()
+        shouldShowProcessingSettings = true
+    }
+
     /// Move to the mode the panel's actions need, on the way out of it.
     ///
     /// A sequence re-opened from a config file starts in `.scrub`, and every sheet those

@@ -99,6 +99,7 @@ struct ProcessingModalView: View {
           openAlignmentWindow: { openWindow(id: StarApp.alignmentWindowName) },
           stop: { viewModel.stopProcessing() },
           dismiss: { viewModel.processingModalShowing = false },
+          openSettings: { viewModel.openSettingsFromProcessingModal() },
           concurrencyContent: {
               // The same control the right panel carries, which this modal covers up while
               // it is on screen.  Editing it while a run is going is the point: a changed
@@ -205,6 +206,9 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
 
     let stop: () -> Void
     let dismiss: () -> Void
+
+    /// The gear right of Preview: the processing settings, over the panel.
+    let openSettings: () -> Void
 
     /// How many frames the run may work on at once.  A slot rather than a value for the
     /// same reason `alignmentContent` is one: the editor for it reaches into the
@@ -390,6 +394,14 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
                 Button(localized("ui.preview"), action: dismiss)
                   .keyboardShortcut(.defaultAction)
                   .help(localized("ui.preview_while_processing_help"))
+                Button(action: openSettings) {
+                    Text("⚙")
+                      .font(.system(size: 28))
+                      .foregroundColor(.white)
+                }
+                  .buttonStyle(PlainButtonStyle())
+                  .help(localized("ui.processing_settings"))
+                  .accessibilityIdentifier("processing.settings")
             }
         }
           .padding(20)

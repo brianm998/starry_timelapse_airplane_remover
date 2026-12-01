@@ -36,3 +36,50 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
                         .contains("$viewModel.shouldShowProcessingSettings"))
     }
 }
+
+/// The processing dialog's gear, right of Preview, opens the settings and leaves the dialog up behind them.
+final class ProcessingModalSettingsGearTests: XCTestCase {
+    private func source(_ name: String) throws -> String {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: dir.appendingPathComponent("star/\(name)"), encoding: .utf8)
+    }
+
+    func testTheGearFollowsPreviewAndOpensTheSettings() throws {
+        let src = try source("ProcessingModalView.swift")
+        let footer = try XCTUnwrap(src.components(separatedBy: "private var footer: some View {").last)
+        let preview = try XCTUnwrap(footer.range(of: "Button(localized(\"ui.preview\"), action: dismiss)"))
+        let gear = try XCTUnwrap(footer.range(of: "Button(action: openSettings)"))
+        XCTAssertLessThan(preview.upperBound, gear.lowerBound)
+        let button = String(footer[gear.lowerBound...])
+        XCTAssertTrue(button.contains("Text(\"⚙\")"))
+        XCTAssertTrue(button.contains(".help(localized(\"ui.processing_settings\"))"))
+        XCTAssertTrue(button.contains(".accessibilityIdentifier(\"processing.settings\")"))
+        XCTAssertTrue(src.contains("openSettings: { viewModel.openSettingsFromProcessingModal() }"))
+    }
+
+    @MainActor
+    func testClosingTheSettingsReturnsToTheProcessingDialogWhileTheRunGoesOn() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gear-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var config = Config()
+        config.useGPUForMerge = false
+        let manager = ConfigManager(configFilename: directory.appendingPathComponent("config.json").path, config: config)
+        let model = ImageSequenceViewModel(viewModel: nil, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        model.isProcessingFrames = true
+        model.processingModalShowing = true
+
+        model.openSettingsFromProcessingModal()
+
+        XCTAssertTrue(model.shouldShowProcessingSettings)
+        XCTAssertEqual(model.interactionMode, .edit, "the sheet is attached in edit mode only")
+        XCTAssertTrue(model.processingModalShowing)
+
+        // what the sheet's Dismiss does
+        model.shouldShowProcessingSettings = false
+
+        XCTAssertTrue(model.isProcessingFrames)
+        XCTAssertTrue(model.isProcessingModalUp)
+        model.isProcessingFrames = false
+    }
+}
