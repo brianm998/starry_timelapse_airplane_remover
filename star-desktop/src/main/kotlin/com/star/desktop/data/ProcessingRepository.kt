@@ -189,6 +189,19 @@ class ProcessingRepository(
         runCatching { c().cancelProcessing(sessionId) }
     }
 
+    /**
+     * Start no new operations of the run in progress until [resume]; the ones running finish. Whether it is paused is what the step reports
+     * say (`StepProgress.paused`), which the daemon sends at once.
+     */
+    suspend fun pause(sessionId: String) {
+        c().pauseProcessing(sessionId)
+    }
+
+    /** Carry on with the paused run. */
+    suspend fun resume(sessionId: String) {
+        c().resumeProcessing(sessionId)
+    }
+
     /** Granular reprocess of selected frames; progress arrives over the live StreamProgress subscription. */
     suspend fun reprocessFrames(sessionId: String, indices: List<Int>, type: com.star.proto.ReprocessingType) {
         if (indices.isEmpty()) return

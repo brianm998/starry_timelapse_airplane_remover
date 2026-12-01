@@ -842,7 +842,7 @@
   "ui.restart_now": "지금 다시 시작",
   "ui.restart_re_opens_this_session_from_its_saved": "다시 시작하면 저장된 설정에서 이 세션을 다시 엽니다.",
   "ui.restarting_engine": "엔진을 다시 시작하는 중",
-  "ui.resume": "이어서 진행…",
+  "ui.resume": "이어서 진행",
   "ui.resume_from_config_json": "config.json에서 이어서 진행…",
   "ui.resume_from_config_title": "config.json에서 이어서 진행",
   "ui.resuming_session": "세션을 다시 시작하는 중",
@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "지평선 제출에 실패했습니다: {0}",
   "ui.horizon_submission.upload.retry_later": "star는 다음에 시작할 때 다시 시도합니다.",
   "ui.horizon_submission.upload.copy": "ID 복사",
+  "ui.pause_processing": "처리 일시 정지",
+  "ui.resume_processing": "처리 다시 시작",
+  "ui.paused": "일시 정지됨",
+  "ui.pause_processing_help": "처리를 다시 시작할 때까지 새 작업을 시작하지 않습니다. 이미 실행 중인 작업은 끝까지 진행됩니다",
+  "ui.resume_processing_help": "일시 정지된 처리를 계속합니다",
   "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다."
 }

@@ -29,6 +29,7 @@ final class BottomStatusTests: XCTestCase {
         }
         XCTAssertTrue(bar.contains("localized(\"ui.n_frames_processing\""), "the N frames processing line is gone")
         XCTAssertTrue(bar.contains("viewModel.stopProcessing()"), "the Stop button is gone")
+        XCTAssertEqual(bar.components(separatedBy: "ProcessingStopButton()").count - 1, 2, "both bars carry the Stop / Resume button")
 
         let model = try source("gui/star/ImageSequenceViewModel.swift")
         XCTAssertFalse(model.contains("sequenceProcessingState"), "nothing reads it, so the view model should not keep it")

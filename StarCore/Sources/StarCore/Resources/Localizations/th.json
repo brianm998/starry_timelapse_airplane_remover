@@ -842,7 +842,7 @@
   "ui.restart_now": "เริ่มใหม่ตอนนี้",
   "ui.restart_re_opens_this_session_from_its_saved": "การเริ่มใหม่จะเปิดเซสชันนี้ขึ้นมาอีกครั้งจากไฟล์ตั้งค่าที่บันทึกไว้",
   "ui.restarting_engine": "กำลังเริ่มเอนจินใหม่",
-  "ui.resume": "ทำต่อ…",
+  "ui.resume": "ทำต่อ",
   "ui.resume_from_config_json": "ทำต่อจาก config.json…",
   "ui.resume_from_config_title": "ทำต่อจาก config.json",
   "ui.resuming_session": "กำลังกลับสู่เซสชัน",
@@ -1353,5 +1353,10 @@
   "ui.horizon_submission.upload.failed": "ส่งเส้นขอบฟ้าไม่สำเร็จ: {0}",
   "ui.horizon_submission.upload.retry_later": "star จะลองอีกครั้งเมื่อเปิดครั้งถัดไป",
   "ui.horizon_submission.upload.copy": "คัดลอกรหัส",
+  "ui.pause_processing": "หยุดการประมวลผลชั่วคราว",
+  "ui.resume_processing": "ประมวลผลต่อ",
+  "ui.paused": "หยุดชั่วคราว",
+  "ui.pause_processing_help": "ไม่เริ่มการทำงานใหม่จนกว่าจะประมวลผลต่อ ส่วนที่กำลังทำอยู่จะทำจนเสร็จ",
+  "ui.resume_processing_help": "ดำเนินการประมวลผลที่หยุดชั่วคราวต่อ",
   "ui.processing_thumbnail_help": "คลิกเพื่อสลับระหว่างการเล่นวนเฟรมที่เสร็จแล้วกับเฟรมล่าสุด"
 }
