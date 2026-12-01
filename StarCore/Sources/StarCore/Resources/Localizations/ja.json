@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "この設定は環境設定で変更できます。",
   "ui.horizon_submission.privacy": "プライバシーポリシー",
   "ui.render_video_when_processing_finishes": "処理の完了時に動画をレンダリング",
-  "ui.render_video_when_processing_finishes_help": "処理が完了すると、このシーケンスに保存された動画設定を使って、再確認せずに動画をレンダリングします。"
+  "ui.render_video_when_processing_finishes_help": "処理が完了すると、このシーケンスに保存された動画設定を使って、再確認せずに動画をレンダリングします。",
+  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
 }

@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Sie können dies in den Einstellungen ändern.",
   "ui.horizon_submission.privacy": "Datenschutzerklärung",
   "ui.render_video_when_processing_finishes": "Video nach Abschluss der Verarbeitung rendern",
-  "ui.render_video_when_processing_finishes_help": "Nach Abschluss der Verarbeitung wird das Video ohne erneute Nachfrage mit den gespeicherten Videoeinstellungen dieser Sequenz gerendert."
+  "ui.render_video_when_processing_finishes_help": "Nach Abschluss der Verarbeitung wird das Video ohne erneute Nachfrage mit den gespeicherten Videoeinstellungen dieser Sequenz gerendert.",
+  "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln."
 }

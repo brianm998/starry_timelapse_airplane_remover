@@ -51,6 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.FrameStateCounts
 import com.star.desktop.domain.newestComplete
+import com.star.desktop.domain.longestCompleteRun
+import com.star.desktop.domain.FLIPBOOK_CAPACITY
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -165,7 +173,9 @@ fun ProcessingModal(app: AppViewModel, svm: SequenceViewModel) {
                 frameStatus = report?.status?.takeIf { it.isNotEmpty() } ?: localized("progress.frames_complete", counts.complete, svm.frameCount),
                 overall = overall,
                 headline = headline,
-                thumbnail = { ProcessingFrameThumbnail(svm, FrameStateCounts.newestComplete(frameStates)) },
+                thumbnail = {
+                    ProcessingFrameThumbnail(svm, FrameStateCounts.newestComplete(frameStates), FrameStateCounts.longestCompleteRun(frameStates))
+                },
                 resources = {
                     ResourceProfileControl(app, com.star.desktop.domain.ResourceStatus.text(report), statusWidth = rememberResourceStatusWidth())
                 },
@@ -592,28 +602,222 @@ internal class ThumbnailSwap<T : Any>(
 
 /** The heading's 96 x 64 box, aspect fit with 4 dp corners; always there, empty until there is a [bitmap], so nothing beside it moves. */
 @Composable
-internal fun ProcessingThumbnailBox(bitmap: ImageBitmap?) {
-    Box(Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(4.dp)).testTag("processing.thumbnail")) {
+internal fun ProcessingThumbnailBox(bitmap: ImageBitmap?, onClick: (() -> Unit)? = null) {
+    val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    Box(Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(4.dp)).then(click).testTag("processing.thumbnail")) {
         bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
     }
 }
 
-/** The newest finished frame's processed image (null while none is complete), swapped for a newer frame at most every two seconds. */
-@Composable
-private fun ProcessingFrameThumbnail(svm: SequenceViewModel, index: Int?) {
-    val wanted by rememberUpdatedState(index)
-    val swap = remember(svm) {
-        ThumbnailSwap { frame ->
-            try {
-                svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("ProcessingModal") { "thumbnail of frame $frame: ${e.message}" }
-                null
+/** Whether the window the screen is in can be seen; false while it is minimized or hidden. Provided in `Main.kt`. */
+val LocalWindowShowing = compositionLocalOf { true }
+
+const val FLIPBOOK_FRAMES_PER_SECOND = 12
+/** The least time, in milliseconds, between two loads of the flipbook's pictures. */
+const val FLIPBOOK_LOAD_INTERVAL_MS = 250L
+/** The box a flipbook picture is decoded to fit: the 96 x 64 dp thumbnail at 2x. */
+private const val FLIPBOOK_PIXEL_WIDTH = 192
+private const val FLIPBOOK_PIXEL_HEIGHT = 128
+
+/**
+ * A loop over the pictures of the longest run of finished frames, which grows as frames finish (macOS `ProcessingFlipbook`). Pictures are
+ * loaded one at a time, at most every [loadIntervalMillis], and no more than [FLIPBOOK_CAPACITY] are held. All of it runs on the caller's
+ * dispatcher; [load] moves its own work off it.
+ */
+internal class Flipbook<T : Any>(
+    private val loadIntervalMillis: Long = FLIPBOOK_LOAD_INTERVAL_MS,
+    private val retryMillis: Long = 2000L,
+    private val frameMillis: Long = 1000L / FLIPBOOK_FRAMES_PER_SECOND,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val load: suspend (Int) -> T?,
+) {
+    /** The loop's current picture; null until two have loaded, since one picture is no loop. */
+    var shown by mutableStateOf<T?>(null)
+        private set
+
+    private class Failure(val count: Int, val at: Long)
+
+    private var segment = emptyList<Int>()
+    private val pictures = HashMap<Int, T>()
+    private val failures = HashMap<Int, Failure>()
+    private var current: Int? = null
+
+    /** How many pictures are held. */
+    val loadedCount: Int get() = pictures.size
+
+    /** The frames to loop, ascending. The pictures of those that left are dropped. */
+    fun setSegment(frames: List<Int>) {
+        segment = frames.takeLast(FLIPBOOK_CAPACITY)
+        val wanted = segment.toHashSet()
+        pictures.keys.retainAll(wanted)
+        failures.keys.retainAll(wanted)
+        if (current !in wanted) current = null
+        publish()
+    }
+
+    /** Loads the first picture of the segment that is missing and due; false when none is. */
+    suspend fun loadNext(): Boolean {
+        val time = now()
+        val frame = segment.firstOrNull { frame ->
+            val failed = failures[frame]
+            frame !in pictures && (failed == null || (failed.count < ATTEMPTS && time - failed.at >= retryMillis))
+        } ?: return false
+        val picture = load(frame)
+        // It may have left the segment while it was loading.
+        if (frame !in segment) return true
+        if (picture != null) {
+            pictures[frame] = picture
+            failures.remove(frame)
+            publish()
+        } else {
+            failures[frame] = Failure((failures[frame]?.count ?: 0) + 1, now())
+        }
+        return true
+    }
+
+    /** Moves on to the next loaded picture, in frame order, wrapping. */
+    fun advance() {
+        if (pictures.size < 2) return
+        val loaded = segment.filter { it in pictures }
+        current = loaded[(loaded.indexOf(current) + 1) % loaded.size]
+        publish()
+    }
+
+    private fun publish() {
+        if (pictures.size < 2) {
+            shown = null
+            return
+        }
+        if (current !in pictures) current = segment.firstOrNull { it in pictures }
+        shown = current?.let { pictures[it] }
+    }
+
+    /** Loads and plays until cancelled; does nothing unless [playing]. */
+    suspend fun run(playing: Boolean) {
+        if (!playing) return
+        coroutineScope {
+            launch {
+                while (true) {
+                    loadNext()
+                    delay(loadIntervalMillis)
+                }
+            }
+            launch {
+                while (true) {
+                    delay(frameMillis)
+                    advance()
+                }
             }
         }
     }
-    LaunchedEffect(swap) { swap.follow(snapshotFlow { wanted }) }
-    ProcessingThumbnailBox(swap.shown)
+
+    companion object {
+        const val ATTEMPTS = 5
+    }
+}
+
+/** One low-priority thread for the flipbook's decoding, so it takes at most one core, and only a spare one. */
+private val flipbookDecoder by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "flipbook-decode").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }.asCoroutineDispatcher()
+}
+
+/**
+ * [bytes], an encoded picture, decoded to fit 192 x 128; null when it cannot be read. A JPEG is decoded at the smallest eighth of its size
+ * that still covers that (libjpeg's scaled decode, which averages rather than skips pixels, so stars do not flicker), about a third of the
+ * time of a full decode.
+ */
+internal fun decodeFlipbookPicture(bytes: ByteArray): ImageBitmap? {
+    val opened = ArrayList<AutoCloseable>()
+    fun <C : AutoCloseable> C.closedAfter(): C = also { opened += it }
+    return try {
+        val data = org.jetbrains.skia.Data.makeFromBytes(bytes).closedAfter()
+        val codec = org.jetbrains.skia.Codec.makeFromData(data).closedAfter()
+        val scale = minOf(1f, FLIPBOOK_PIXEL_WIDTH.toFloat() / codec.width, FLIPBOOK_PIXEL_HEIGHT.toFloat() / codec.height)
+        val width = (codec.width * scale).toInt().coerceAtLeast(1)
+        val height = (codec.height * scale).toInt().coerceAtLeast(1)
+        val source = if (codec.encodedImageFormat == org.jetbrains.skia.EncodedImageFormat.JPEG) {
+            val eighths = (1..8).first { (codec.width * it + 7) / 8 >= width && (codec.height * it + 7) / 8 >= height }
+            val decoded = org.jetbrains.skia.Bitmap().closedAfter()
+            decoded.allocPixels(org.jetbrains.skia.ImageInfo.makeN32Premul((codec.width * eighths + 7) / 8, (codec.height * eighths + 7) / 8))
+            codec.readPixels(decoded)
+            decoded.setImmutable()
+            org.jetbrains.skia.Image.makeFromBitmap(decoded).closedAfter()
+        } else {
+            org.jetbrains.skia.Image.makeFromEncoded(bytes).closedAfter()
+        }
+        // Not closed: the picture handed back draws from it.
+        val small = org.jetbrains.skia.Bitmap()
+        small.allocPixels(org.jetbrains.skia.ImageInfo.makeN32Premul(width, height))
+        val canvas = org.jetbrains.skia.Canvas(small).closedAfter()
+        canvas.drawImageRect(
+            source,
+            org.jetbrains.skia.Rect.makeWH(source.width.toFloat(), source.height.toFloat()),
+            org.jetbrains.skia.Rect.makeWH(width.toFloat(), height.toFloat()),
+            org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR),
+            null,
+            true,
+        )
+        small.setImmutable()
+        small.asComposeImageBitmap()
+    } catch (e: Exception) {
+        Log.w("ProcessingModal") { "flipbook picture: ${e.message}" }
+        null
+    } finally {
+        opened.asReversed().forEach { it.close() }
+    }
+}
+
+/** [load], with a failure other than cancellation logged and given as null. */
+private suspend fun <T> loadOrNull(frame: Int, load: suspend () -> T?): T? = try {
+    load()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Log.w("ProcessingModal") { "thumbnail of frame $frame: ${e.message}" }
+    null
+}
+
+@Composable
+private fun ProcessingFrameThumbnail(svm: SequenceViewModel, newest: Int?, run: List<Int>) {
+    val showsFlipbook by svm.showsFlipbook.collectAsState()
+    val loadNewest: suspend (Int) -> ImageBitmap? = remember(svm) {
+        { frame: Int -> svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED) }
+    }
+    // Not through the view model's image cache, which keeps full-size pictures.
+    val loadSmall: suspend (Int) -> ImageBitmap? = remember(svm) {
+        { frame: Int ->
+            svm.previewRefPath(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED)?.let { path ->
+                withContext(flipbookDecoder) { decodeFlipbookPicture(java.io.File(path).readBytes()) }
+            }
+        }
+    }
+    ProcessingFrameThumbnail(newest, run, showsFlipbook, svm::toggleFlipbook, loadNewest, loadSmall)
+}
+
+/**
+ * The newest finished frame's processed picture ([newest], null while none is complete), swapped for a newer one at most every two seconds,
+ * or, with [showsFlipbook], a loop over the frames of [run] once two of them are loaded. A click switches between the two. Nothing is loaded
+ * or played while the window is out of sight.
+ */
+@Composable
+internal fun ProcessingFrameThumbnail(
+    newest: Int?, run: List<Int>, showsFlipbook: Boolean, onToggle: () -> Unit,
+    loadNewest: suspend (Int) -> ImageBitmap?, loadSmall: suspend (Int) -> ImageBitmap?,
+) {
+    val showing = LocalWindowShowing.current
+    val wanted by rememberUpdatedState(if (showing) newest else null)
+    val swap = remember(loadNewest) { ThumbnailSwap { frame -> loadOrNull(frame) { loadNewest(frame) } } }
+    val flipbook = remember(loadSmall) { Flipbook { frame -> loadOrNull(frame) { loadSmall(frame) } } }
+    LaunchedEffect(swap, showing) { if (showing) swap.follow(snapshotFlow { wanted }) }
+    LaunchedEffect(flipbook, run) { flipbook.setSegment(run) }
+    // Not restarted as the run grows: frames finishing faster than they load would starve it.
+    LaunchedEffect(flipbook, showsFlipbook && showing) { flipbook.run(showsFlipbook && showing) }
+    HoverTip(localized("ui.processing_thumbnail_help")) {
+        ProcessingThumbnailBox((if (showsFlipbook) flipbook.shown else null) ?: swap.shown, onToggle)
+    }
 }

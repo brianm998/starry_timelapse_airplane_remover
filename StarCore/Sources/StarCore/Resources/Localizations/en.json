@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "You can change this in Preferences.",
   "ui.horizon_submission.privacy": "Privacy policy",
   "ui.render_video_when_processing_finishes": "Render video when processing finishes",
-  "ui.render_video_when_processing_finishes_help": "When processing finishes, render the video with this sequence's saved video settings, without asking again."
+  "ui.render_video_when_processing_finishes_help": "When processing finishes, render the video with this sequence's saved video settings, without asking again.",
+  "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame."
 }

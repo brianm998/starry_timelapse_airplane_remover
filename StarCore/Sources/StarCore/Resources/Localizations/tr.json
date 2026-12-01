@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Bunu Tercihler'den değiştirebilirsiniz.",
   "ui.horizon_submission.privacy": "Gizlilik politikası",
   "ui.render_video_when_processing_finishes": "İşlem bitince videoyu oluştur",
-  "ui.render_video_when_processing_finishes_help": "İşlem bittiğinde video, tekrar sorulmadan bu dizinin kayıtlı video ayarlarıyla oluşturulur."
+  "ui.render_video_when_processing_finishes_help": "İşlem bittiğinde video, tekrar sorulmadan bu dizinin kayıtlı video ayarlarıyla oluşturulur.",
+  "ui.processing_thumbnail_help": "Tamamlanan karelerin döngüsü ile en yeni kare arasında geçiş yapmak için tıklayın."
 }

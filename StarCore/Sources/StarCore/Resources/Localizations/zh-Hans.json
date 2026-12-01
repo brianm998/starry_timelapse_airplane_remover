@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "你可以在偏好设置中更改此项。",
   "ui.horizon_submission.privacy": "隐私政策",
   "ui.render_video_when_processing_finishes": "处理完成后渲染视频",
-  "ui.render_video_when_processing_finishes_help": "处理完成后，使用此序列已保存的视频设置渲染视频，不再询问。"
+  "ui.render_video_when_processing_finishes_help": "处理完成后，使用此序列已保存的视频设置渲染视频，不再询问。",
+  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。"
 }

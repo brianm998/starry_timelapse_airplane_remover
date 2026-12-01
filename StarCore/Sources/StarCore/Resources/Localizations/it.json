@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Puoi cambiare questa scelta nelle Impostazioni.",
   "ui.horizon_submission.privacy": "Informativa sulla privacy",
   "ui.render_video_when_processing_finishes": "Renderizza il video al termine dell'elaborazione",
-  "ui.render_video_when_processing_finishes_help": "Al termine dell'elaborazione, il video viene renderizzato con le impostazioni video salvate per questa sequenza, senza chiedere di nuovo."
+  "ui.render_video_when_processing_finishes_help": "Al termine dell'elaborazione, il video viene renderizzato con le impostazioni video salvate per questa sequenza, senza chiedere di nuovo.",
+  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa."
 }

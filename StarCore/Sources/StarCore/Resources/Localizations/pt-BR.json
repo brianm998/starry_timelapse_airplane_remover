@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Você pode mudar isso em Preferências.",
   "ui.horizon_submission.privacy": "Política de privacidade",
   "ui.render_video_when_processing_finishes": "Renderizar o vídeo quando o processamento terminar",
-  "ui.render_video_when_processing_finishes_help": "Quando o processamento terminar, o vídeo é renderizado com as configurações de vídeo salvas desta sequência, sem perguntar novamente."
+  "ui.render_video_when_processing_finishes_help": "Quando o processamento terminar, o vídeo é renderizado com as configurações de vídeo salvas desta sequência, sem perguntar novamente.",
+  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente."
 }

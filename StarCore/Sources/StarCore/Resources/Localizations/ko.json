@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "환경설정에서 바꿀 수 있습니다.",
   "ui.horizon_submission.privacy": "개인정보 처리방침",
   "ui.render_video_when_processing_finishes": "처리가 끝나면 비디오 렌더링",
-  "ui.render_video_when_processing_finishes_help": "처리가 끝나면 다시 묻지 않고 이 시퀀스에 저장된 비디오 설정으로 비디오를 렌더링합니다."
+  "ui.render_video_when_processing_finishes_help": "처리가 끝나면 다시 묻지 않고 이 시퀀스에 저장된 비디오 설정으로 비디오를 렌더링합니다.",
+  "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다."
 }

@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "คุณเปลี่ยนตัวเลือกนี้ได้ในการตั้งค่า",
   "ui.horizon_submission.privacy": "นโยบายความเป็นส่วนตัว",
   "ui.render_video_when_processing_finishes": "เรนเดอร์วิดีโอเมื่อประมวลผลเสร็จ",
-  "ui.render_video_when_processing_finishes_help": "เมื่อประมวลผลเสร็จ จะเรนเดอร์วิดีโอด้วยการตั้งค่าวิดีโอที่บันทึกไว้ของลำดับนี้โดยไม่ถามอีก"
+  "ui.render_video_when_processing_finishes_help": "เมื่อประมวลผลเสร็จ จะเรนเดอร์วิดีโอด้วยการตั้งค่าวิดีโอที่บันทึกไว้ของลำดับนี้โดยไม่ถามอีก",
+  "ui.processing_thumbnail_help": "คลิกเพื่อสลับระหว่างการเล่นวนเฟรมที่เสร็จแล้วกับเฟรมล่าสุด"
 }

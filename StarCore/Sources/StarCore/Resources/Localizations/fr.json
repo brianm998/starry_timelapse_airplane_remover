@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Vous pouvez modifier ce choix dans les Préférences.",
   "ui.horizon_submission.privacy": "Politique de confidentialité",
   "ui.render_video_when_processing_finishes": "Rendre la vidéo à la fin du traitement",
-  "ui.render_video_when_processing_finishes_help": "À la fin du traitement, la vidéo est rendue avec les réglages vidéo enregistrés pour cette séquence, sans nouvelle question."
+  "ui.render_video_when_processing_finishes_help": "À la fin du traitement, la vidéo est rendue avec les réglages vidéo enregistrés pour cette séquence, sans nouvelle question.",
+  "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement."
 }

@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "آپ اسے ترجیحات میں بدل سکتے ہیں۔",
   "ui.horizon_submission.privacy": "رازداری کی پالیسی",
   "ui.render_video_when_processing_finishes": "کارروائی مکمل ہونے پر ویڈیو رینڈر کریں",
-  "ui.render_video_when_processing_finishes_help": "کارروائی مکمل ہونے پر دوبارہ پوچھے بغیر اس سیکوینس کی محفوظ شدہ ویڈیو ترتیبات کے ساتھ ویڈیو رینڈر کی جاتی ہے۔"
+  "ui.render_video_when_processing_finishes_help": "کارروائی مکمل ہونے پر دوبارہ پوچھے بغیر اس سیکوینس کی محفوظ شدہ ویڈیو ترتیبات کے ساتھ ویڈیو رینڈر کی جاتی ہے۔",
+  "ui.processing_thumbnail_help": "مکمل شدہ فریمز کے لوپ اور تازہ ترین فریم کے درمیان بدلنے کے لیے کلک کریں۔"
 }

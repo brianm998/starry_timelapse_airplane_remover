@@ -277,6 +277,11 @@ class SequenceViewModel(
     /** Put the processing screen back up after it was dismissed (macOS LeftPanel's Status button); a run in progress always has a status to show. */
     fun reopenProcessingModal() { _processingModalDismissed.value = false }
 
+    /** Whether the processing screen's thumbnail loops the finished frames (a click shows the newest one instead); not saved. */
+    private val _showsFlipbook = MutableStateFlow(true)
+    val showsFlipbook: StateFlow<Boolean> = _showsFlipbook.asStateFlow()
+    fun toggleFlipbook() { _showsFlipbook.value = !_showsFlipbook.value }
+
     // ---- current preview ----
     private val _currentPreview = MutableStateFlow<ImageBitmap?>(null)
     val currentPreview: StateFlow<ImageBitmap?> = _currentPreview.asStateFlow()

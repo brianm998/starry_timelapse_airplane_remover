@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "Toto můžete změnit v Nastavení.",
   "ui.horizon_submission.privacy": "Zásady ochrany soukromí",
   "ui.render_video_when_processing_finishes": "Po dokončení zpracování vykreslit video",
-  "ui.render_video_when_processing_finishes_help": "Po dokončení zpracování se video vykreslí s uloženým nastavením videa této sekvence bez dalšího dotazu."
+  "ui.render_video_when_processing_finishes_help": "Po dokončení zpracování se video vykreslí s uloženým nastavením videa této sekvence bez dalšího dotazu.",
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
 }

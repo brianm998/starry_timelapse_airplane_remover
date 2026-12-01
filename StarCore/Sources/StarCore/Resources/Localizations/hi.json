@@ -1319,5 +1319,6 @@
   "ui.horizon_submission.change_later": "आप इसे प्राथमिकताएँ में बदल सकते हैं।",
   "ui.horizon_submission.privacy": "गोपनीयता नीति",
   "ui.render_video_when_processing_finishes": "प्रसंस्करण पूरा होने पर वीडियो रेंडर करें",
-  "ui.render_video_when_processing_finishes_help": "प्रसंस्करण पूरा होने पर, दोबारा पूछे बिना इस क्रम की सहेजी गई वीडियो सेटिंग्स से वीडियो रेंडर किया जाता है।"
+  "ui.render_video_when_processing_finishes_help": "प्रसंस्करण पूरा होने पर, दोबारा पूछे बिना इस क्रम की सहेजी गई वीडियो सेटिंग्स से वीडियो रेंडर किया जाता है।",
+  "ui.processing_thumbnail_help": "पूरे हो चुके फ़्रेम के लूप और सबसे नए फ़्रेम के बीच बदलने के लिए क्लिक करें।"
 }

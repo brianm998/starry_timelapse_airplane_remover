@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ImageIO
 import StarCore
 import logging
 
@@ -76,6 +77,25 @@ struct ProcessingModalView: View {
           .map { URL(fileURLWithPath: $0) }
     }
 
+    /// The processed pictures of the longest run of finished frames, in frame order.
+    private var flipbookURLs: [URL] {
+        viewModel.longestCompleteRun.compactMap { index in
+            guard index < viewModel.frames.count,
+                  let frame = viewModel.frames[index].frame,
+                  let path = frame.imageAccessor.nameForImage(frameIndex: index, ofType: .final, atSize: .preview)
+            else { return nil }
+            // saying it is not a directory spares a look at the disk for each of them
+            return URL(fileURLWithPath: path, isDirectory: false)
+        }
+    }
+
+    private var showsFlipbook: Binding<Bool> {
+        Binding(
+          get: { viewModel.processingThumbnailShowsFlipbook },
+          set: { viewModel.processingThumbnailShowsFlipbook = $0 }
+        )
+    }
+
     var body: some View {
         let steps = self.steps
         // Feed the rates before anything asks them for an estimate.
@@ -87,6 +107,8 @@ struct ProcessingModalView: View {
           framesComplete: viewModel.count(for: .complete),
           frameCount: viewModel.frames.count,
           newestFrameURL: newestFrameURL,
+          flipbookURLs: flipbookURLs,
+          showsFlipbook: showsFlipbook,
           steps: steps,
           extraction: viewModel.extractionProgress,
           statusText: viewModel.processingStatusText ?? viewModel.waitingForFramesText,
@@ -162,6 +184,12 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
     /// The newest finished frame's picture, shown at the heading's trailing end; nil leaves its box
     /// empty (or showing the previous picture), so nothing beside it moves.
     var newestFrameURL: URL? = nil
+
+    /// The pictures the thumbnail loops while `showsFlipbook` is on.
+    var flipbookURLs: [URL] = []
+
+    /// Whether the thumbnail is the flipbook or the newest frame; a click on it toggles.
+    var showsFlipbook: Binding<Bool> = .constant(true)
     let steps: [ProcessingStepProgress]
 
     /// How far extracting the video's frames has got; nil when the frames did not come from a video being extracted,
@@ -355,7 +383,8 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
                 }
             }
             Spacer()
-            ProcessingFrameThumbnail(url: newestFrameURL)
+            ProcessingFrameThumbnail(url: newestFrameURL, flipbookURLs: flipbookURLs,
+                                     showsFlipbook: showsFlipbook)
               .background(GeometryReader { geometry in
                   Color.clear.preference(key: ProcessingThumbnailFrameKey.self,
                                          value: geometry.frame(in: .global))
@@ -908,19 +937,194 @@ final class ProcessingThumbnailSwap {
     }
 }
 
-/// The newest finished frame, 96 x 64, aspect fit with 4 pt corners.  The box is always there,
-/// empty until the first picture has loaded.  A new frame replaces the picture at most every
-/// `minimumSwap` seconds, so a run finishing frames quickly does not flicker.
+/// A loop over the pictures of the longest run of finished frames, which grows as frames finish.
+/// Costs little beside a run: pictures are decoded at thumbnail size, one at a time, at most
+/// every `loadInterval`, on a low-priority task, and no more than `capacity` are held.  They do
+/// not go through `FrameImageLoader`, which keeps full-size pictures.
+/// The desktop's `Flipbook` does the same.
+@MainActor @Observable
+final class ProcessingFlipbook {
+    nonisolated static let framesPerSecond = 12
+    nonisolated static let capacity = 120
+    nonisolated static let loadInterval: TimeInterval = 0.25
+    /// Tries at a picture that will not load.
+    nonisolated static let attempts = 5
+    /// The longer side of a decoded picture: the 96 pt box at 2x.
+    nonisolated static let pixelSize = 192
+
+    /// The loop's current picture; nil until two have loaded, since one picture is no loop.
+    private(set) var shown: NSImage?
+
+    @ObservationIgnored private var segment: [URL] = []
+    @ObservationIgnored private var pictures: [URL: NSImage] = [:]
+    @ObservationIgnored private var failures: [URL: (count: Int, at: Date)] = [:]
+    @ObservationIgnored private var current: URL?
+
+    @ObservationIgnored private let retryDelay: TimeInterval
+    @ObservationIgnored private let load: @MainActor (URL) async -> NSImage?
+    @ObservationIgnored private let sleep: @MainActor (TimeInterval) async throws -> Void
+
+    init(retryDelay: TimeInterval = 2,
+         load: @escaping @MainActor (URL) async -> NSImage? = ProcessingFlipbook.loadSmall,
+         sleep: @escaping @MainActor (TimeInterval) async throws -> Void = {
+             try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+         })
+    {
+        self.retryDelay = retryDelay
+        self.load = load
+        self.sleep = sleep
+    }
+
+    /// How many pictures are held.
+    var loadedCount: Int { pictures.count }
+
+    static func loadSmall(_ url: URL) async -> NSImage? {
+        await Task.detached(priority: .utility) { decodeSmall(url) }.value
+    }
+
+    /// The picture at `url` decoded straight to thumbnail size.
+    nonisolated static func decodeSmall(_ url: URL) -> NSImage? {
+        let options: [CFString: Any] = [
+          kCGImageSourceThumbnailMaxPixelSize: pixelSize,
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+
+    /// The pictures to loop, in frame order.  Those that left are dropped.
+    func setSegment(_ urls: [URL]) {
+        segment = Array(urls.suffix(Self.capacity))
+        let wanted = Set(segment)
+        pictures = pictures.filter { wanted.contains($0.key) }
+        failures = failures.filter { wanted.contains($0.key) }
+        if let current, !wanted.contains(current) { self.current = nil }
+        publish()
+    }
+
+    /// Loads the first picture of the segment that is missing and due; false when none is.
+    @discardableResult
+    func loadNext() async -> Bool {
+        let now = Date()
+        guard let url = segment.first(where: { url in
+            guard pictures[url] == nil else { return false }
+            guard let failed = failures[url] else { return true }
+            return failed.count < Self.attempts && now.timeIntervalSince(failed.at) >= retryDelay
+        }) else { return false }
+        let picture = await load(url)
+        // it may have left the segment while it was loading
+        guard segment.contains(url) else { return true }
+        if let picture {
+            pictures[url] = picture
+            failures[url] = nil
+            publish()
+        } else {
+            failures[url] = ((failures[url]?.count ?? 0) + 1, Date())
+        }
+        return true
+    }
+
+    /// Moves on to the next loaded picture, in frame order, wrapping.
+    func advance() {
+        let loaded = segment.filter { pictures[$0] != nil }
+        guard loaded.count >= 2 else { return }
+        let index = current.flatMap { loaded.firstIndex(of: $0) }
+        current = loaded[index.map { ($0 + 1) % loaded.count } ?? 0]
+        publish()
+    }
+
+    private func publish() {
+        var picture: NSImage?
+        if pictures.count >= 2 {
+            if current.flatMap({ pictures[$0] }) == nil {
+                current = segment.first { pictures[$0] != nil }
+            }
+            picture = current.flatMap { pictures[$0] }
+        }
+        if picture !== shown { shown = picture }
+    }
+
+    /// Loads and plays until the calling task is cancelled; does nothing unless `playing`.
+    func run(playing: Bool) async {
+        guard playing else { return }
+        async let loading: Void = loadPictures()
+        async let playback: Void = play()
+        _ = await (loading, playback)
+    }
+
+    private func loadPictures() async {
+        while !Task.isCancelled {
+            await loadNext()
+            do { try await sleep(Self.loadInterval) } catch { return }
+        }
+    }
+
+    private func play() async {
+        while !Task.isCancelled {
+            do { try await sleep(1 / TimeInterval(Self.framesPerSecond)) } catch { return }
+            advance()
+        }
+    }
+}
+
+/// Tells whether any of the window this sits in can be seen: false while it is minimized, hidden
+/// or entirely covered.  Says nothing until there is something to say.
+struct WindowShowingReader: NSViewRepresentable {
+    @Binding var showing: Bool
+
+    func makeNSView(context: Context) -> Observer { Observer() }
+
+    func updateNSView(_ view: Observer, context: Context) {
+        view.report = { showing = $0 }
+    }
+
+    final class Observer: NSView {
+        var report: ((Bool) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { return }
+            NotificationCenter.default.addObserver(
+              self, selector: #selector(occlusionChanged),
+              name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            // put up in a window that is already out of sight: no change will announce that
+            if window.isMiniaturized || NSApplication.shared.isHidden {
+                DispatchQueue.main.async { [weak self] in self?.report?(false) }
+            }
+        }
+
+        @objc private func occlusionChanged() {
+            guard let window else { return }
+            report?(window.occlusionState.contains(.visible))
+        }
+    }
+}
+
+/// The newest finished frame, or a loop of the finished frames, 96 x 64, aspect fit with 4 pt
+/// corners.  A click switches between the two.  The box is always there, empty until the first
+/// picture has loaded.  A new newest frame replaces the picture at most every `minimumSwap`
+/// seconds, so a run finishing frames quickly does not flicker.  Nothing is loaded or played
+/// while the window is out of sight.
 struct ProcessingFrameThumbnail: View {
     static let minimumSwap: TimeInterval = 2
     static let size = CGSize(width: 96, height: 64)
 
     let url: URL?
+    var flipbookURLs: [URL] = []
+    var showsFlipbook: Binding<Bool> = .constant(true)
+
     @State private var swap = ProcessingThumbnailSwap()
+    @State private var flipbook = ProcessingFlipbook()
+    @State private var windowShowing = true
 
     var body: some View {
         Group {
-            if let shown = swap.shown {
+            if let shown = (showsFlipbook.wrappedValue ? flipbook.shown : nil) ?? swap.shown {
                 Image(nsImage: shown)
                   .resizable()
                   .aspectRatio(contentMode: .fit)
@@ -930,8 +1134,18 @@ struct ProcessingFrameThumbnail: View {
         }
           .frame(width: Self.size.width, height: Self.size.height)
           .clipShape(RoundedRectangle(cornerRadius: 4))
+          .contentShape(Rectangle())
+          .onTapGesture { showsFlipbook.wrappedValue.toggle() }
+          .help(localized("ui.processing_thumbnail_help"))
           .accessibilityElement()
           .accessibilityIdentifier("processing.thumbnail")
-          .task(id: url) { await swap.show(url) }
+          .accessibilityAddTraits(.isButton)
+          .accessibilityAction { showsFlipbook.wrappedValue.toggle() }
+          .background(WindowShowingReader(showing: $windowShowing))
+          .onChange(of: flipbookURLs, initial: true) { _, urls in flipbook.setSegment(urls) }
+          .task(id: windowShowing ? url : nil) { await swap.show(windowShowing ? url : nil) }
+          .task(id: showsFlipbook.wrappedValue && windowShowing) {
+              await flipbook.run(playing: showsFlipbook.wrappedValue && windowShowing)
+          }
     }
 }
