@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Pytaj za każdym razem",
   "ui.horizon_submission.never": "Nigdy",
   "ui.horizon_submission.change_later": "Możesz to zmienić w Ustawieniach.",
-  "ui.horizon_submission.privacy": "Polityka prywatności"
+  "ui.horizon_submission.privacy": "Polityka prywatności",
+  "ui.render_video_when_processing_finishes": "Renderuj wideo po zakończeniu przetwarzania",
+  "ui.render_video_when_processing_finishes_help": "Po zakończeniu przetwarzania wideo zostanie wyrenderowane z zapisanymi ustawieniami wideo tej sekwencji, bez ponownego pytania."
 }

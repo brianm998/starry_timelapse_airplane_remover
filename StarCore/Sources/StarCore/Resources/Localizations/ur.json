@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "ہر بار پوچھیں",
   "ui.horizon_submission.never": "کبھی نہیں",
   "ui.horizon_submission.change_later": "آپ اسے ترجیحات میں بدل سکتے ہیں۔",
-  "ui.horizon_submission.privacy": "رازداری کی پالیسی"
+  "ui.horizon_submission.privacy": "رازداری کی پالیسی",
+  "ui.render_video_when_processing_finishes": "کارروائی مکمل ہونے پر ویڈیو رینڈر کریں",
+  "ui.render_video_when_processing_finishes_help": "کارروائی مکمل ہونے پر دوبارہ پوچھے بغیر اس سیکوینس کی محفوظ شدہ ویڈیو ترتیبات کے ساتھ ویڈیو رینڈر کی جاتی ہے۔"
 }

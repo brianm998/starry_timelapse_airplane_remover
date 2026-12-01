@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Pokaždé se zeptat",
   "ui.horizon_submission.never": "Nikdy",
   "ui.horizon_submission.change_later": "Toto můžete změnit v Nastavení.",
-  "ui.horizon_submission.privacy": "Zásady ochrany soukromí"
+  "ui.horizon_submission.privacy": "Zásady ochrany soukromí",
+  "ui.render_video_when_processing_finishes": "Po dokončení zpracování vykreslit video",
+  "ui.render_video_when_processing_finishes_help": "Po dokončení zpracování se video vykreslí s uloženým nastavením videa této sekvence bez dalšího dotazu."
 }

@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "اسأل في كل مرة",
   "ui.horizon_submission.never": "أبدًا",
   "ui.horizon_submission.change_later": "يمكنك تغيير هذا في التفضيلات.",
-  "ui.horizon_submission.privacy": "سياسة الخصوصية"
+  "ui.horizon_submission.privacy": "سياسة الخصوصية",
+  "ui.render_video_when_processing_finishes": "إخراج الفيديو عند انتهاء المعالجة",
+  "ui.render_video_when_processing_finishes_help": "عند انتهاء المعالجة، يُخرَج الفيديو بإعدادات الفيديو المحفوظة لهذه السلسلة دون السؤال مرة أخرى."
 }

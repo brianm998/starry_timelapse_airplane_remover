@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Tanya setiap kali",
   "ui.horizon_submission.never": "Jangan pernah",
   "ui.horizon_submission.change_later": "Anda dapat mengubahnya di Preferensi.",
-  "ui.horizon_submission.privacy": "Kebijakan privasi"
+  "ui.horizon_submission.privacy": "Kebijakan privasi",
+  "ui.render_video_when_processing_finishes": "Render video saat pemrosesan selesai",
+  "ui.render_video_when_processing_finishes_help": "Saat pemrosesan selesai, video dirender dengan pengaturan video tersimpan untuk sekuens ini tanpa bertanya lagi."
 }

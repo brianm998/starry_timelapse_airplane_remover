@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Her seferinde sor",
   "ui.horizon_submission.never": "Asla",
   "ui.horizon_submission.change_later": "Bunu Tercihler'den değiştirebilirsiniz.",
-  "ui.horizon_submission.privacy": "Gizlilik politikası"
+  "ui.horizon_submission.privacy": "Gizlilik politikası",
+  "ui.render_video_when_processing_finishes": "İşlem bitince videoyu oluştur",
+  "ui.render_video_when_processing_finishes_help": "İşlem bittiğinde video, tekrar sorulmadan bu dizinin kayıtlı video ayarlarıyla oluşturulur."
 }

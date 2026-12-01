@@ -1317,5 +1317,7 @@
   "ui.horizon_submission.ask": "Спрашивать каждый раз",
   "ui.horizon_submission.never": "Никогда",
   "ui.horizon_submission.change_later": "Это можно изменить в настройках.",
-  "ui.horizon_submission.privacy": "Политика конфиденциальности"
+  "ui.horizon_submission.privacy": "Политика конфиденциальности",
+  "ui.render_video_when_processing_finishes": "Отрендерить видео после завершения обработки",
+  "ui.render_video_when_processing_finishes_help": "После завершения обработки видео будет отрендерено с сохранёнными настройками видео этой последовательности без повторного вопроса."
 }
