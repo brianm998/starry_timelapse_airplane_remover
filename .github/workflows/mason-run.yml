@@ -203,6 +203,9 @@ jobs:
         with:
           name: ${{ inputs.sharded == 'true' && format('mason-run-{0}', matrix.shard) || 'mason-run' }}
           path: ${{ runner.temp }}/mason-out
+          # Suite results are copied to mason-out/results/.build/<suite>.xml; upload-artifact
+          # v4.4+ skips hidden paths unless told otherwise, which dropped the junit file.
+          include-hidden-files: true
           if-no-files-found: error
 
       # The verdict is result.json, which MASON reads from the artifact. A red suite
