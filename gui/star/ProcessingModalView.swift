@@ -105,7 +105,7 @@ struct ProcessingModalView: View {
               // config goes through `ConfigManager.onUpdate` to
               // `FrameGraphBuilder.update(from:)`, which moves every gate, the memory budget
               // and the operation queue's width there and then.
-              ResourceProfileView(textColor: .gray)
+              ResourceProfileView(textColor: .gray, fixedStatusWidth: true)
                 .font(.caption)
           }
         ) {
@@ -159,7 +159,8 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
     let framesComplete: Int
     let frameCount: Int
 
-    /// The newest finished frame's picture, shown at the heading's trailing end; nil shows nothing.
+    /// The newest finished frame's picture, shown at the heading's trailing end; nil leaves its box
+    /// empty (or showing the previous picture), so nothing beside it moves.
     var newestFrameURL: URL? = nil
     let steps: [ProcessingStepProgress]
 
@@ -320,7 +321,9 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        // Top-aligned, so the thumbnail does not move when the text on either side of it
+        // grows or shrinks a line.
+        HStack(alignment: .top, spacing: 12) {
             ProcessingRobotView()
 
             VStack(alignment: .leading, spacing: 2) {
@@ -352,9 +355,11 @@ struct ProcessingModalPanel<AlignmentContent: View, ConcurrencyContent: View>: V
                 }
             }
             Spacer()
-            if let newestFrameURL {
-                ProcessingFrameThumbnail(url: newestFrameURL)
-            }
+            ProcessingFrameThumbnail(url: newestFrameURL)
+              .background(GeometryReader { geometry in
+                  Color.clear.preference(key: ProcessingThumbnailFrameKey.self,
+                                         value: geometry.frame(in: .global))
+              })
             concurrencyContent()
         }
           .padding(20)
@@ -830,38 +835,103 @@ struct ProcessingRobotView: View {
 }
 
 
-/// The newest finished frame, 96 x 64, aspect fit with 4 pt corners.  A new frame replaces
-/// the picture at most every `minimumSwap` seconds, so a run finishing frames quickly does
-/// not flicker.
+/// Where the heading's thumbnail box sits, for the test that it does not move.
+struct ProcessingThumbnailFrameKey: PreferenceKey {
+    static var defaultValue: CGRect { .zero }
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
+}
+
+/// Which picture the heading's thumbnail shows.  A new frame's picture is loaded first and only
+/// then replaces the one on screen, so the box never goes empty between two frames.  A new
+/// picture replaces the shown one at most every `minimumSwap` seconds.
+/// The desktop's `ThumbnailSwap` does the same.
+@MainActor @Observable
+final class ProcessingThumbnailSwap {
+    /// The picture on screen; nil only until the first one has loaded.
+    private(set) var shown: NSImage?
+
+    @ObservationIgnored private let minimumSwap: TimeInterval
+    @ObservationIgnored private let retryDelay: TimeInterval
+    @ObservationIgnored private let load: @MainActor (URL) async -> NSImage?
+    @ObservationIgnored private var lastSwap = Date.distantPast
+    @ObservationIgnored private var requested = 0
+    @ObservationIgnored private var applied = 0
+
+    /// Tries at a picture that will not load (its file may not be written yet).
+    static let attempts = 5
+
+    init(minimumSwap: TimeInterval = ProcessingFrameThumbnail.minimumSwap,
+         retryDelay: TimeInterval = 2,
+         load: @escaping @MainActor (URL) async -> NSImage? = ProcessingThumbnailSwap.loadFromFrameImageLoader)
+    {
+        self.minimumSwap = minimumSwap
+        self.retryDelay = retryDelay
+        self.load = load
+    }
+
+    static func loadFromFrameImageLoader(_ url: URL) async -> NSImage? {
+        let entry = FrameImageLoader.shared.request(path: url.path)
+        await entry.settled()
+        if case .loaded(let image) = entry.phase { return image }
+        return nil
+    }
+
+    /// Shows the picture at `url` once it is loaded; nil keeps what is on screen.  Cancelling the
+    /// calling task ends the waiting, but a picture already loading is still shown if nothing
+    /// newer has been, so frames finishing faster than they load cannot starve the thumbnail.
+    func show(_ url: URL?) async {
+        guard let url else { return }
+        requested += 1
+        let generation = requested
+        if shown != nil {
+            let wait = minimumSwap - Date().timeIntervalSince(lastSwap)
+            if wait > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if Task.isCancelled { return }
+            }
+        }
+        for attempt in 1...Self.attempts {
+            if let picture = await load(url) {
+                guard generation > applied else { return }
+                applied = generation
+                shown = picture
+                lastSwap = Date()
+                return
+            }
+            if attempt == Self.attempts { return }
+            try? await Task.sleep(nanoseconds: UInt64(retryDelay * 1_000_000_000))
+            if Task.isCancelled { return }
+        }
+    }
+}
+
+/// The newest finished frame, 96 x 64, aspect fit with 4 pt corners.  The box is always there,
+/// empty until the first picture has loaded.  A new frame replaces the picture at most every
+/// `minimumSwap` seconds, so a run finishing frames quickly does not flicker.
 struct ProcessingFrameThumbnail: View {
     static let minimumSwap: TimeInterval = 2
+    static let size = CGSize(width: 96, height: 64)
 
-    let url: URL
-    @State private var shown: URL?
-    @State private var lastSwap = Date.distantPast
+    let url: URL?
+    @State private var swap = ProcessingThumbnailSwap()
 
     var body: some View {
         Group {
-            if let shown {
-                LoaderPicture(path: shown.path)
+            if let shown = swap.shown {
+                Image(nsImage: shown)
+                  .resizable()
                   .aspectRatio(contentMode: .fit)
             } else {
                 Color.clear
             }
         }
-          .frame(width: 96, height: 64)
+          .frame(width: Self.size.width, height: Self.size.height)
           .clipShape(RoundedRectangle(cornerRadius: 4))
+          .accessibilityElement()
           .accessibilityIdentifier("processing.thumbnail")
-          .task(id: url) {
-              if shown != nil {
-                  let wait = Self.minimumSwap - Date().timeIntervalSince(lastSwap)
-                  if wait > 0 {
-                      try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                      if Task.isCancelled { return }
-                  }
-              }
-              shown = url
-              lastSwap = Date()
-          }
+          .task(id: url) { await swap.show(url) }
     }
 }

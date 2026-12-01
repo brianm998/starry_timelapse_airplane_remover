@@ -874,6 +874,14 @@ public struct Config: Codable, Sendable {
     // the muxer (container) of the incoming and outgoing video
     public var muxer: FFmpegMuxer = .mov
 
+    // the size a rendered video is scaled to
+    public var outputResolution: OutputResolution = .original
+
+    // The user's answer to "render the video after processing?", so that a resumed sequence
+    // does not have to ask again.  nil: never answered.  The settings chosen with a yes are
+    // frameRate, codec, encoder, pixelFormat, muxer and outputResolution above.
+    public var renderVideoAfterProcessing: Bool? = nil
+
     // did the incoming video have a sound track that was kept beside its frames, for a render to
     // put back?  (see AudioSidecar: a sound that could not be kept counts as none)
     public var hasAudio: Bool = false
@@ -1644,6 +1652,9 @@ public struct Config: Codable, Sendable {
         } else {
             Log.w("the config names a video codec, encoder, pixel format or container this build does not know; using the default video settings")
         }
+        // a size this build does not know is no reason to refuse the whole config
+        self.outputResolution = (try? c.decodeIfPresent(OutputResolution.self, forKey: .outputResolution)) ?? self.outputResolution
+        self.renderVideoAfterProcessing = try c.decodeIfPresent(Bool.self, forKey: .renderVideoAfterProcessing)
         self.hasAudio = try c.decodeIfPresent(Bool.self, forKey: .hasAudio) ?? self.hasAudio
 
         self.horizonDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .horizonDetectionEnabled) ?? self.horizonDetectionEnabled

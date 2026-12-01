@@ -616,8 +616,13 @@ public final actor FrameGraphBuilder {
       endIndex: Int? = nil,      // will be last index of frames
       closure: @escaping ([String]) -> Void,
       errorClosure: @escaping @Sendable (String) -> Void,
-      cancelledClosure: (@Sendable () -> Void)? = nil
+      cancelledClosure: (@Sendable () -> Void)? = nil,
+      resumingPause: Bool = true
     ) async {
+        // A new run starts unpaused.  On entry rather than at the enqueue, so that a pause asked for
+        // while the graph is still being constructed holds.  A caller that can be paused before this
+        // is entered clears the pause itself and passes false.
+        if resumingPause { resume() }
         let generationOnEntry = cancelGeneration
         buildsInProgress += 1
         defer { buildsInProgress -= 1 }
@@ -1245,6 +1250,9 @@ public final actor FrameGraphBuilder {
               // skipped, but that includes the completion op, so report completion
               // here or whoever waits on it hangs.
               cancelledOperations.cancelAll(on: [queue])
+              // The run is over, so a pause is too: a suspended queue would hold on to the
+              // cancelled operations.
+              queue.isSuspended = false
               errorClosure(errorString)
               errors.append(errorString)
               abortCompletionQueue.addOperation(abortCompletionOp)
@@ -1513,8 +1521,12 @@ public final actor FrameGraphBuilder {
       sequenceFrames: [FrameAirplaneRemover] = [],
       refinementCompletion: @escaping @Sendable (FrameAirplaneRemover) async -> Void = { _ in },
       errorClosure: @escaping @Sendable (String) -> Void,
-      completion: @escaping @Sendable ([String]) -> Void
+      completion: @escaping @Sendable ([String]) -> Void,
+      resumingPause: Bool = true
     ) async {
+        // A pause left over with nothing to hold does not carry into this run.  One that is holding
+        // another run's operations stays: these join them.
+        if resumingPause && queue.operationCount == 0 { resume() }
         guard let configManager else {
             completion(["cannot enqueue horizon refinement without config manager"])
             return
@@ -1639,7 +1651,31 @@ public final actor FrameGraphBuilder {
         }
     }
 
-    /// Cancel all queued and running operations.
+    // MARK: - Pause
+
+    /// Start no more operations until `resume()`.  The ones already running finish, including
+    /// those still waiting on a resource gate (memory, CPU, disk): they have started.  Only the
+    /// frame queue is suspended: previews are still drawn, and a video's frames are still waited
+    /// for as they are extracted.  The run's completion is an operation on the suspended queue, so
+    /// a paused run is never reported as finished.
+    ///
+    /// Nonisolated (`OperationQueue` is thread safe) so that a caller can change this and its own
+    /// record of it without suspending in between.
+    public nonisolated func pause() {
+        queue.isSuspended = true
+        Log.i("FrameGraphBuilder: paused")
+    }
+
+    /// Carry on after `pause()`.  Nothing happens if not paused.
+    public nonisolated func resume() {
+        guard queue.isSuspended else { return }
+        queue.isSuspended = false
+        Log.i("FrameGraphBuilder: resumed")
+    }
+
+    public nonisolated var isPaused: Bool { queue.isSuspended }
+
+    /// Cancel all queued and running operations, and clear any pause.
     ///
     /// Queued operations are skipped immediately.  Running operations finish
     /// their current async step and then mark themselves finished.  The
@@ -1650,6 +1686,9 @@ public final actor FrameGraphBuilder {
     public func cancelAllOperations() {
         cancelGeneration += 1
         cancelledOperations.cancelAll(on: [queue, previewQueue, frameAvailabilityQueue])
+        // After the cancel, so nothing starts that has not been cancelled.  A suspended queue
+        // never lets go of its cancelled operations, and the next run is not paused.
+        resume()
         Log.i("FrameGraphBuilder: all operations cancelled")
     }
 

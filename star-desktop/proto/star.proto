@@ -427,6 +427,9 @@ message Config {
   // Config.outputJPEGQuality: the quality (1 to 100) the output JPEG frames are written at. 0 = same as the input's (nil in StarCore); always
   // sent. A present value is applied, 0 clearing the override. SessionInfo.source_jpeg_quality is the input's, where the slider starts.
   optional int32  output_jpeg_quality                                  = 71;
+  // The answer to "render the video after processing?" (StarCore Config.renderVideoAfterProcessing); absent = never answered. A present value
+  // is applied; an absent one leaves the session's own. The settings chosen with it are `video` (its output_height is Config.outputResolution).
+  optional bool   render_video_after_processing                        = 72;
 }
 
 enum CleanMethod {
@@ -864,6 +867,10 @@ enum ReprocessingType {
 message ReprocessFramesRequest  { string session_id = 1; repeated int32 frame_indices = 2; ReprocessingType type = 3; }
 message ReprocessFramesResponse {}
 message CancelResponse          {}
+// Processing.Pause / Processing.Resume (request: SessionRef).  A paused run starts no more operations; the ones running finish.
+// `paused` is the run's state afterwards: false from Pause when no run was going.  StepProgress.paused reports the same.
+message PauseResponse           { bool paused = 1; }
+message ResumeResponse          { bool paused = 1; }
 
 message ProgressEvent {
   oneof kind {
@@ -898,6 +905,7 @@ message StepProgress {
   string status            = 3;   // what the run is doing when it cannot be counted in operations (a horizon refinement); empty otherwise
   string limited_by        = 4;   // the resource the governor says is holding the run back (StarCore `LimitingResource.description`: "disk <volume>", "GPU", "CPU", "memory"); empty when none is
   bool   resources_sampled = 5;   // the governor has sampled the machine, so `limited_by` empty means "not limited" and not "not known yet"
+  bool   paused            = 6;   // the run is paused (Processing.Pause); steps may still count `running` operations that had started
 }
 
 // How far a previous run got on the open sequence, read off what it left on disk at the time of the call (macOS SequenceProgressSurvey,

@@ -91,6 +91,27 @@ struct RenderChoice: Equatable {
     var muxer: FFmpegMuxer
     var resolution: OutputResolution = .original
 
+    /// What a sequence's config says to render with, settled on settings this ffmpeg has.
+    static func settled(from config: Config) -> RenderChoice {
+        var choice = settled(frameRate: config.frameRate,
+                             codec: config.codec,
+                             encoder: config.encoder,
+                             pixelFormat: config.pixelFormat,
+                             muxer: config.muxer)
+        choice.resolution = config.outputResolution
+        return choice
+    }
+
+    /// Record this choice as the sequence's video settings.
+    func write(into config: inout Config) {
+        config.frameRate = frameRate
+        config.codec = codec
+        config.encoder = encoder
+        config.pixelFormat = pixelFormat
+        config.muxer = muxer
+        config.outputResolution = resolution
+    }
+
     /// A choice from settings that may not go together, or that the bundled ffmpeg does not have (they are saved
     /// with whatever was bundled then, and a GPU encoder only exists on a machine with the GPU): each part is kept
     /// if it fits the ones before it and otherwise replaced by one that does.
