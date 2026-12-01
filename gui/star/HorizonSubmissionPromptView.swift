@@ -1,0 +1,172 @@
+import SwiftUI
+import ImageIO
+import StarCore
+
+/// The offer to send a corrected horizon (desktop `HorizonSubmissionPromptDialog`).  Esc is "Not now"; no button has Return,
+/// so a stray key never sends anything.
+struct HorizonSubmissionPromptView: View {
+    @Bindable var model: HorizonSubmissionDialogModel
+
+    static func tagName(_ tag: String) -> String { localized("ui.horizon_submission.tag.\(tag)") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(localized("ui.horizon_submission.title"))
+                .font(.headline)
+            HorizonSubmissionPreview(image: model.preview, line: model.request.preview.line,
+                                     lineWidth: model.request.preview.width, lineHeight: model.request.preview.height)
+                .frame(height: 220)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("horizon_submission.preview")
+            precision
+            Text(localized("ui.horizon_submission.tags"))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
+                      alignment: .leading, spacing: 6) {
+                ForEach(HorizonSubmissionPrompt.tags, id: \.self) { tag in
+                    Toggle(Self.tagName(tag), isOn: Binding(get: { model.tags.contains(tag) },
+                                                            set: { _ in model.toggle(tag: tag) }))
+                        .toggleStyle(.checkbox)
+                        // the family "horizon_submission.tag.*" of gherkin/ui/ids.json, one per tag
+                        .accessibilityIdentifier("horizon_submission.tag.\(tag)")
+                }
+            }
+            if model.isStationary {
+                HStack(spacing: 8) {
+                    Text(localized("ui.horizon_submission.extra_frames"))
+                    ForEach(HorizonSubmissionPrompt.extraFrameChoices, id: \.self) { count in
+                        // the family "horizon_submission.extra.*" of gherkin/ui/ids.json, one per count
+                        choice(verbatim: "\(count)", selected: model.extraFrames == count) { model.extraFrames = count }
+                            .accessibilityIdentifier("horizon_submission.extra.\(count)")
+                    }
+                }
+                Toggle(localized("ui.horizon_submission.full_resolution"), isOn: $model.fullResolution)
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("horizon_submission.full_resolution")
+            }
+            Text(estimateText)
+                .foregroundColor(.gray)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("horizon_submission.estimate")
+            Text(localized("ui.horizon_submission.licence"))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("horizon_submission.licence")
+            HStack(spacing: 12) {
+                Spacer()
+                Button(localized("ui.horizon_submission.not_now")) { model.notNow() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("horizon_submission.not_now")
+                Button(localized("ui.horizon_submission.send")) { model.send() }
+                    .disabled(!model.canSend)
+                    .accessibilityIdentifier("horizon_submission.send")
+            }
+        }
+        .padding(20)
+        .frame(width: 620)
+        .onExitCommand { model.notNow() }
+        .interactiveDismissDisabled()
+        .onAppear { model.appear() }
+        .starDialogStyle()
+    }
+
+    @ViewBuilder
+    private var precision: some View {
+        Text(localized("ui.horizon_submission.precision_question"))
+            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 20) {
+            choice(verbatim: localized("ui.horizon_submission.exact"), selected: model.precision == .exact) {
+                model.precision = .exact
+            }
+            .accessibilityIdentifier("horizon_submission.precision.exact")
+            choice(verbatim: localized("ui.horizon_submission.approximate"), selected: model.precision == .approximate) {
+                model.precision = .approximate
+            }
+            .accessibilityIdentifier("horizon_submission.precision.approximate")
+        }
+        if model.precision == .approximate {
+            Text(localized("ui.horizon_submission.ground_instruction"))
+                .foregroundColor(.yellow)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("horizon_submission.instruction")
+            Button(localized("ui.horizon_submission.back_to_painting")) { model.backToPainting() }
+                .accessibilityIdentifier("horizon_submission.back")
+        }
+    }
+
+    private var estimateText: String {
+        switch model.estimate {
+        case .estimating:         localized("ui.horizon_submission.estimating")
+        case .ready(let size):    localized("ui.horizon_submission.estimate", size.frames,
+                                            HorizonSubmissionPrompt.sizeText(size.bytes))
+        case .failed(let reason): localized("ui.horizon_submission.estimate_failed", reason)
+        }
+    }
+
+    private func choice(verbatim title: String, selected: Bool, _ select: @escaping () -> Void) -> some View {
+        Button(action: select) {
+            HStack(spacing: 5) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .foregroundColor(.blue)
+                Text(verbatim: title)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The frame with the saved horizon drawn over it.
+struct HorizonSubmissionPreview: View {
+    let image: CGImage?
+    let line: [Int?]
+    let lineWidth: Int
+    let lineHeight: Int
+
+    /// The picture's size, drawn as large as `space` allows.
+    static func fitted(width: Int, height: Int, in space: CGSize) -> CGRect {
+        guard width > 0, height > 0 else { return .zero }
+        let scale = min(space.width / CGFloat(width), space.height / CGFloat(height))
+        let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
+        return CGRect(x: (space.width - size.width) / 2, y: (space.height - size.height) / 2,
+                      width: size.width, height: size.height)
+    }
+
+    /// The line scaled into `rect`, broken where a column has no horizon.
+    static func path(line: [Int?], width: Int, height: Int, in rect: CGRect) -> Path {
+        var path = Path()
+        guard width > 0, height > 0 else { return path }
+        var drawing = false
+        for (x, y) in line.enumerated() {
+            guard let y else { drawing = false; continue }
+            let point = CGPoint(x: rect.minX + CGFloat(x) * rect.width / CGFloat(width),
+                                y: rect.minY + CGFloat(y) * rect.height / CGFloat(height))
+            if drawing { path.addLine(to: point) } else { path.move(to: point) }
+            drawing = true
+        }
+        return path
+    }
+
+    /// The frame at `path`, shrunk for the dialog.
+    static func load(_ path: String) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            let url = URL(fileURLWithPath: path) as CFURL
+            guard let source = CGImageSourceCreateWithURL(url, nil) else { return nil }
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: 1200]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }.value
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let rect = Self.fitted(width: lineWidth, height: lineHeight, in: size)
+            if let image {
+                context.draw(Image(decorative: image, scale: 1), in: rect)
+            } else {
+                context.fill(Path(rect), with: .color(Color(white: 0.15)))
+            }
+            context.stroke(Self.path(line: line, width: lineWidth, height: lineHeight, in: rect),
+                           with: .color(.green), lineWidth: 2)
+        }
+    }
+}

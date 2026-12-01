@@ -335,6 +335,7 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
 
         XCTAssertEqual(stopped.state, .failed)
         XCTAssertEqual(stopped.errorCode, "github")
+        XCTAssertTrue(stopped.retryable)
         XCTAssertEqual(relay.count("PUT", anyPart), 5)
         XCTAssertEqual(sleeps.values, [2, 4, 5, 5])
         XCTAssertEqual(relay.count("DELETE"), 0, "it can still be resumed")
@@ -557,6 +558,7 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
 
             XCTAssertEqual(done.state, .failed, code)
             XCTAssertEqual(done.errorCode, code)
+            XCTAssertFalse(done.retryable, code)
             XCTAssertEqual(relay.count("PUT", anyPart), before.0 + 1, code)
             XCTAssertEqual(relay.count("DELETE"), before.1 + 1, "the slot is freed")
             // not tried again by itself, and cancel clears it away

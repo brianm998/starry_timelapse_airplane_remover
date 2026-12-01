@@ -479,6 +479,9 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
     private var pending: Snapshot? = null     // the state before the stroke being painted
     private var firstFit: Snapshot? = null    // the state refinement began in: what Reset restores
 
+    /** The line refinement began with in this session: the automatic result, or the horizon the painter opened with. */
+    fun firstFitHorizon(): List<Int>? = firstFit?.solvedHorizon?.toList()
+
     private fun snapshot() = Snapshot(
         currentPhase, hasStrokes, bandTop.copyOf(), bandBottom.copyOf(), knownSkyFloor.copyOf(),
         knownGroundCeiling.copyOf(), horizonY.copyOf(), solvedHorizon.copyOf(),

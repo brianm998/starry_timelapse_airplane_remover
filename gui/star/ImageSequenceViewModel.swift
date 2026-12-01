@@ -507,6 +507,87 @@ public final class ImageSequenceViewModel {
         config.update(cfg)
     }
 
+    // MARK: - Horizon submission
+
+    /// What has been saved from the painter, and the dialog offering to send it.
+    let horizonSubmission = HorizonSubmissionFlow()
+
+    /// Whether there is anywhere to send a submission; nothing is offered otherwise.  The services below are the app's,
+    /// and tests replace them.
+    @ObservationIgnored var horizonRelayConfigured = HorizonSubmissionUploader.shared.isConfigured
+    @ObservationIgnored var horizonSubmissionQuestion: HorizonSubmissionQuestion? = nil
+    @ObservationIgnored var horizonUploads: HorizonSubmissionUploads? = nil
+    @ObservationIgnored var horizonSubmissionBackend: (@MainActor () -> (any HorizonSubmissionBackend)?)? = nil
+
+    /// The one-time question or the dialog is up: what comes next is in place underneath, and is not presented yet.
+    var isHorizonSubmissionPromptUp: Bool {
+        horizonSubmission.dialog != nil || (horizonSubmissionQuestion?.isShowing ?? false)
+    }
+
+    var presentsInitialInstructions: Bool { shouldShowInitialInstructions && !isHorizonSubmissionPromptUp }
+
+    var presentsRefinementPrompt: Bool {
+        showHorizonRefinementPrompt && !isHorizonSubmissionPromptUp && !isShowingHorizonPainter
+    }
+
+    /// Note an explicit save of the painter's.  `automatic` is the automatic line in the same view: what was kept from
+    /// before the user's edit, else the painter's first fit.
+    func recordHorizonSave(frameIndex: Int, line: [Int?], width: Int, height: Int, automatic: [Int?]?) {
+        let corrected = automatic.map {
+            HorizonSubmissionPrompt.isCorrected(saved: line, automatic: $0, height: height)
+        } ?? false
+        horizonSubmission.record(HorizonSave(frameIndex: frameIndex, corrected: corrected,
+                                             line: line, width: width, height: height))
+    }
+
+    /// The painting is finished: offer to send what was corrected.  Called while the painter's mode and frames are
+    /// still those of the painting.
+    func offerHorizonSubmission(savedFrameIndex: Int) {
+        guard let question = horizonSubmissionQuestion, let uploads = horizonUploads else {
+            horizonSubmission.clear()
+            return
+        }
+        let current = config.config()
+        let sequence = frames.lazy.compactMap(\.frame).first?.imageAccessor.imageSequence
+        let override = horizonSubmissionBackend
+        horizonSubmission.offer(
+          savedFrameIndex: savedFrameIndex,
+          isStationary: !current.tripodHeadWasMoving,
+          startupIndices: horizonPainterMode == .startup ? horizonPainterStartupFrameIndices : nil,
+          relayConfigured: horizonRelayConfigured,
+          question: question,
+          backend: {
+              if let override { return override() }
+              return sequence.map { LiveHorizonSubmissionBackend(config: current, imageSequence: $0) }
+          },
+          preview: { index in
+              guard let sequence else { return nil }
+              let paths = await sequence.filenames
+              guard paths.indices.contains(index) else { return nil }
+              return await HorizonSubmissionPreview.load(paths[index])
+          },
+          send: { backend, options in uploads.submit(backend, options) },
+          reopen: { [weak self] request in self?.backToHorizonPainting(request) })
+    }
+
+    /// The dialog's *Back to painting*: the painter again, on the frame last saved, which loads what was saved there.
+    func backToHorizonPainting(_ request: HorizonSubmissionRequest) {
+        if let indices = request.startupIndices {
+            horizonPainterStartupFrameIndices = indices
+            horizonPainterStartupFramePosition = max(0, indices.count - 1)
+            recordStartupHorizonProgress()
+            horizonPainterMode = .startup
+        } else {
+            horizonPainterMode = .normal
+        }
+        shouldShowInitialInstructions = false
+        horizonFrameChangeApproved = true
+        currentIndex = request.savedFrameIndex
+        horizonFrameChangeApproved = false
+        interactionMode = .edit
+        isShowingHorizonPainter = true
+    }
+
     /// Called by the horizon painter toolbar when the user confirms a horizon
     /// during the startup flow — marks the reference saved and advances to the
     /// removal step.  For static sequences also sets the hasStaticReferenceHorizon flag.
@@ -540,6 +621,7 @@ public final class ImageSequenceViewModel {
         horizonPainterStartupFrameIndices = []
         horizonPainterStartupFramePosition = 0
         recordStartupHorizonProgress()   // the user backed out; there is nothing to resume
+        horizonSubmission.clear()
         startupState = .moving
         isShowingHorizonPainter = false
         shouldShowInitialInstructions = true
@@ -549,6 +631,7 @@ public final class ImageSequenceViewModel {
     /// indices, navigates to the first one, and opens the painter.
     func startMovingHorizonStartupFlow(count: Int) {
         let indices = Self.calculateFrameIndices(count: count, total: imageSequenceSize)
+        horizonSubmission.clear()
         horizonPainterStartupFrameIndices = indices
         horizonPainterStartupFramePosition = 0
         recordStartupHorizonProgress()
@@ -565,6 +648,7 @@ public final class ImageSequenceViewModel {
     /// downstream: everything that distinguishes the two flows asks for `count > 1`, and the
     /// painter's "is there another frame after this one" test is false either way.
     func startStaticHorizonStartupFlow() {
+        horizonSubmission.clear()
         horizonPainterStartupFrameIndices = [currentIndex]
         horizonPainterStartupFramePosition = 0
         recordStartupHorizonProgress()
@@ -2240,6 +2324,8 @@ public final class ImageSequenceViewModel {
       smallTrashMax: Int
     ) {
         self.topViewModel = viewModel
+        self.horizonSubmissionQuestion = viewModel?.horizonSubmissionQuestion
+        self.horizonUploads = viewModel?.horizonUploads
         self.trashLevel = trashLevel
         self.smallTrashMax = smallTrashMax
 

@@ -995,6 +995,15 @@ struct HorizonPainterToolbarView: View {
             )
             Log.i("HorizonPainterToolbarView: saved reference mask for frame \(frame.frameIndex)")
             savedAlready = true
+            // Still saving: what is recorded belongs to this frame, which nothing may move off yet.
+            if viewModel.horizonRelayConfigured {
+                let width = Int(paintState.viewWidth)
+                let height = Int(paintState.viewHeight)
+                let firstFit = paintState.firstFitHorizon
+                let automatic = await frame.loadAutomaticHorizonAsViewY(viewWidth: width, viewHeight: height)
+                viewModel.recordHorizonSave(frameIndex: frame.frameIndex, line: rawY, width: width, height: height,
+                                            automatic: automatic ?? firstFit)
+            }
             isSaving     = false
             if viewModel.horizonPainterMode == .startup {
                 let indices = viewModel.horizonPainterStartupFrameIndices
@@ -1015,6 +1024,7 @@ struct HorizonPainterToolbarView: View {
                     viewModel.currentFrameView.existingImages.insert(.userHorizon)
                     viewModel.currentFrameView.refreshHorizonOverlay()
                     viewModel.currentFrameView.refreshFrameHorizonOverlay()
+                    viewModel.offerHorizonSubmission(savedFrameIndex: frame.frameIndex)
                     viewModel.continueToRemovalFromHorizonPainter()
                 }
             } else {
@@ -1025,6 +1035,7 @@ struct HorizonPainterToolbarView: View {
                 viewModel.currentFrameView.existingImages.insert(.userHorizon)
                 viewModel.currentFrameView.refreshHorizonOverlay()
                 viewModel.currentFrameView.refreshFrameHorizonOverlay()
+                viewModel.offerHorizonSubmission(savedFrameIndex: frame.frameIndex)
                 if applyToNearbyFrames {
                     // Marks the neighbours and asks whether to re-run the refinement now
                     // or later — it no longer starts the run itself.

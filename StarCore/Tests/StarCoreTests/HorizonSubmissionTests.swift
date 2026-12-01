@@ -429,7 +429,9 @@ final class HorizonSubmissionTests: XCTestCase {
             // two painted frames leave room for 46 of the 48
             XCTAssertEqual(plan.extraFrames.count, min(count, 46))
             XCTAssertTrue(Set(plan.extraFrames).isSubset(of: Set(unpainted)))
-            if count > 0 {
+            if count == 1 {
+                XCTAssertEqual(plan.extraFrames, [1], "one extra is the first unpainted frame")
+            } else if count > 1 {
                 XCTAssertEqual(plan.extraFrames.first, 1)
                 XCTAssertEqual(plan.extraFrames.last, 59)
                 let positions = plan.extraFrames.map { unpainted.firstIndex(of: $0)! }
@@ -756,6 +758,22 @@ final class HorizonSubmissionTests: XCTestCase {
         XCTAssertEqual(horizonRow(sent), automatic)
         let mask = try XCTUnwrap(try list(json, "masks").first)["file"] as! String
         XCTAssertEqual(horizonRow(submission.directory.appendingPathComponent(mask).path), 36)
+        let line = await frame.loadAutomaticHorizonAsViewY(viewWidth: 32, viewHeight: 24)
+        XCTAssertEqual(line, [Int?](repeating: automatic / 2, count: 32),
+                       "the kept line, in the view's size")
+    }
+
+    func testReadingTheAutomaticHorizonComputesAndWritesNothing() async throws {
+        for moving in [false, true] {
+            let h = try await captureHarness(moving: moving)
+            let config = await h.configManager.config()
+            try h.plantImage(try maskImage(width: 64, height: 48, row: 20),
+                             ofType: .mergedHorizon, frameIndex: 1)
+            let line = await h.frames[1].loadAutomaticHorizonAsViewY(viewWidth: 64, viewHeight: 48)
+            XCTAssertNil(line, "nothing was kept, whatever masks there are")
+            XCTAssertFalse(FileManager.default.fileExists(
+                             atPath: "\(config.tempOutputPath)/horizonAuto"))
+        }
     }
 
     func testCaptureWhenTheStationaryPainterIsSeeded() async throws {
