@@ -1,0 +1,109 @@
+import XCTest
+@testable import StarCore
+@testable import star
+
+/// What the cli deletes once a run is over: `cleanUpAfterRun`, the step `run()` takes after the render.
+/// `StarCoreTests.RunCleanupTests` covers what `RunCleanup` itself will and will not delete.
+final class RunCleanupAfterRunTests: XCTestCase {
+
+    private var scratch: String!
+    private let fm = FileManager.default
+    private var config: Config!
+    private var framesDir: String { "\(scratch!)/clip" }
+    private var configPath: String { "\(config.tempOutputPath)/config.json" }
+    private var rendered: RunCleanup.Rendered {
+        RunCleanup.Rendered(videoPath: "\(scratch!)/out.mov", sourceFilenames: ["\(framesDir)/image_0001.tiff"])
+    }
+
+    override func setUpWithError() throws {
+        scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+          .appendingPathComponent("star-after-run-tests-" + UUID().uuidString).path
+        config = Config(outputPath: scratch, imageSequenceName: "clip", imageSequencePath: scratch,
+                        writeOutlierGroupFiles: false, writeFramePreviewFiles: false,
+                        writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
+        config.set(videoInfo: VideoInfo(frameRate: .fps_24, codec: .prores, encoder: .prores, pixelFormat: .yuv422p10le,
+                                        muxer: .mov, hasAudio: false, sourcePath: "\(scratch!)/clip.mov"))
+        for path in ["\(scratch!)/clip.mov", rendered.videoPath, "\(framesDir)/image_0001.tiff",
+                     "\(config.outputSequenceDirname)/image_0001.tiff", "\(config.tempOutputPath)/keypoints/0", configPath]
+        {
+            try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: URL(fileURLWithPath: path))
+        }
+        FrameExtractionSidecar(videoPath: "\(scratch!)/clip.mov", videoSize: 1, videoModified: 0, frameCount: 1,
+                               countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,
+                               complete: true).write(inFolder: framesDir)
+    }
+
+    override func tearDownWithError() throws {
+        try? fm.removeItem(atPath: scratch)
+    }
+
+    private func cleanUp(keepTempFiles: Bool = false, frameErrors: [String] = [],
+                         rendered: RunCleanup.Rendered?) async -> Bool {
+        await cleanUpAfterRun(config: config, configPath: configPath, keepTempFiles: keepTempFiles,
+                              frameErrors: frameErrors, rendered: rendered)
+    }
+
+    private var framesAndOutputExist: Bool {
+        fm.fileExists(atPath: "\(framesDir)/image_0001.tiff")
+          && fm.fileExists(atPath: "\(config.outputSequenceDirname)/image_0001.tiff")
+    }
+
+    private var tempWorkingFilesExist: Bool {
+        fm.fileExists(atPath: "\(config.tempOutputPath)/keypoints/0")
+    }
+
+    func testARenderedVideoRunDeletesEverythingButTheConfigAndTheVideos() async {
+        let removed = await cleanUp(rendered: rendered)
+
+        XCTAssertTrue(removed)
+        XCTAssertFalse(fm.fileExists(atPath: framesDir))
+        XCTAssertFalse(fm.fileExists(atPath: config.outputSequenceDirname))
+        XCTAssertFalse(tempWorkingFilesExist)
+        XCTAssertTrue(fm.fileExists(atPath: configPath))
+        XCTAssertTrue(fm.fileExists(atPath: "\(scratch!)/clip.mov"))
+        XCTAssertTrue(fm.fileExists(atPath: rendered.videoPath))
+    }
+
+    /// No `--render-video`, or a render that failed: the temp working files go, as they always have, and nothing else.
+    func testWithNoRenderedVideoOnlyTheTempFilesGo() async {
+        let removed = await cleanUp(rendered: nil)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(framesAndOutputExist)
+        XCTAssertFalse(tempWorkingFilesExist)
+        XCTAssertTrue(fm.fileExists(atPath: configPath))
+    }
+
+    func testKeepTempFilesKeepsEverything() async {
+        let removed = await cleanUp(keepTempFiles: true, rendered: rendered)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(framesAndOutputExist)
+        XCTAssertTrue(tempWorkingFilesExist)
+    }
+
+    #if !os(Windows)
+    /// With output frames possibly left behind, the success message still has to say where they are.
+    func testAFailedDeletionIsNotReportedAsRemovingTheFrames() async throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let outputDir = config.outputSequenceDirname
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: outputDir)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outputDir) }
+
+        let removed = await cleanUp(rendered: rendered)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(fm.fileExists(atPath: "\(outputDir)/image_0001.tiff"))
+        XCTAssertFalse(tempWorkingFilesExist, "the rest is still deleted")
+    }
+    #endif
+
+    func testFrameErrorsKeepEverything() async {
+        let removed = await cleanUp(frameErrors: ["frame 1 failed"], rendered: rendered)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(framesAndOutputExist)
+        XCTAssertTrue(tempWorkingFilesExist)
+    }
+}

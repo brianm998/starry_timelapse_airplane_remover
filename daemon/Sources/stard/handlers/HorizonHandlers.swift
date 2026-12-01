@@ -21,11 +21,11 @@ enum HorizonHandlers {
             switch req.source {
             case .columns(let cols):
                 // -1 sentinel → nil (unpainted/all-sky). StarCore scales view→image + interpolates.
-                let ys: [Int?] = cols.horizonY.map { $0 < 0 ? nil : Int($0) }
                 try await frame.saveHorizonReferenceMask(
-                    paintedYPerColumn: ys,
+                    paintedYPerColumn: optionalColumns(cols.horizonY),
                     viewWidth: Int(cols.spaceWidth),
-                    viewHeight: Int(cols.spaceHeight))
+                    viewHeight: Int(cols.spaceHeight),
+                    interaction: req.hasInteraction ? interaction(req.interaction) : nil)
             case .maskPath:
                 await transport.sendError(id: id, message: "mask_path source not supported; send HorizonColumns"); return
             case .none:
@@ -52,6 +52,16 @@ enum HorizonHandlers {
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
+    }
+
+    /// -1 sentinel → nil.
+    private static func optionalColumns(_ a: [Int32]) -> [Int?] { a.map { $0 < 0 ? nil : Int($0) } }
+
+    private static func interaction(_ message: Star_V1_HorizonPaintInteraction) -> HorizonPaintInteraction {
+        HorizonPaintInteraction(
+            firstHorizonY: optionalColumns(message.firstHorizonY),
+            bandTopY: message.bandTopY.isEmpty ? nil : optionalColumns(message.bandTopY),
+            bandBottomY: message.bandBottomY.isEmpty ? nil : optionalColumns(message.bandBottomY))
     }
 
     static func getReference(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
@@ -142,7 +152,9 @@ enum HorizonHandlers {
                 try? FileManager.default.removeItem(atPath: perFrame)
             }
             if req.clearGlobal_p {
-                try? FileManager.default.removeItem(atPath: "\(config.tempOutputPath)/horizonReference/reference.tiff")
+                for name in [StaticReferenceHorizon.paintedName, StaticReferenceHorizon.computedName] {
+                    try? FileManager.default.removeItem(atPath: "\(config.tempOutputPath)/horizonReference/\(name)")
+                }
                 if config.hasStaticReferenceHorizon { await session.setStaticReferenceHorizon(false) }
             }
             frame.imageAccessor.horizonLinesChanged(frameIndex: Int(req.frameIndex))

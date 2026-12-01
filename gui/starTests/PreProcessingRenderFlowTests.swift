@@ -11,7 +11,7 @@ import StarCppBridge
 
 /// The pre-processing "Render video after processing?" prompt: Yes leads to the render options, "Use These Settings" starts processing with
 /// auto-render on and the whole choice (resolution included) goes on to the automatic render, Cancel goes back to the question.
-/// `ImageSequenceViewModel` cannot be built in a test, so the flow it holds is tested on its own.
+/// The flow is tested on its own, and what the answers write into the sequence's config through a view model with no frames.
 final class PreProcessingRenderFlowTests: XCTestCase {
 
     private let chosen = RenderChoice(frameRate: .custom(29.97),
@@ -86,6 +86,169 @@ final class PreProcessingRenderFlowTests: XCTestCase {
         XCTAssertNil(flow.takeChoice())
     }
 
+    @MainActor
+    private func model() throws -> (ImageSequenceViewModel, ConfigManager, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("render-answer-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var config = Config()
+        config.useGPUForMerge = false
+        let manager = ConfigManager(configFilename: directory.appendingPathComponent("config.json").path, config: config)
+        let model = ImageSequenceViewModel(viewModel: nil, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        return (model, manager, directory)
+    }
+
+    @MainActor
+    func testConfirmingTheOptionsWritesTheAnswerAndEverySettingIntoTheConfig() async throws {
+        let (model, manager, directory) = try model()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertNil(manager.config().renderVideoAfterProcessing)
+
+        model.preProcessingFlow.open()
+        model.chooseRenderOptions()
+        model.confirmRenderOptions(chosen)
+
+        await manager.flush()
+        let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
+        XCTAssertEqual(saved.renderVideoAfterProcessing, true)
+        XCTAssertEqual(saved.frameRate, chosen.frameRate)
+        XCTAssertEqual(saved.codec, chosen.codec)
+        XCTAssertEqual(saved.encoder, chosen.encoder)
+        XCTAssertEqual(saved.pixelFormat, chosen.pixelFormat)
+        XCTAssertEqual(saved.muxer, chosen.muxer)
+        XCTAssertEqual(saved.outputResolution, .p1080)
+        XCTAssertEqual(model.renderVideoAfterProcessing, true)
+        XCTAssertEqual(model.initialRenderChoice.resolution, .p1080, "the options start from what was chosen last time")
+    }
+
+    @MainActor
+    func testAnsweringNoWritesFalseAndLeavesTheSettings() async throws {
+        let (model, manager, directory) = try model()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let before = manager.config()
+
+        model.preProcessingFlow.open()
+        model.confirmStartProcessing(autoRender: false, dontAskAgain: false)
+
+        await manager.flush()
+        let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
+        XCTAssertEqual(saved.renderVideoAfterProcessing, false)
+        XCTAssertEqual(saved.codec, before.codec)
+        XCTAssertEqual(saved.outputResolution, before.outputResolution)
+    }
+
+    @MainActor
+    func testRenderSettingsAreRecordedWithoutAnsweringTheQuestion() throws {
+        let (model, manager, directory) = try model()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        model.recordRenderSettings(chosen)
+
+        XCTAssertNil(manager.config().renderVideoAfterProcessing)
+        XCTAssertEqual(manager.config().outputResolution, .p1080)
+        XCTAssertEqual(manager.config().pixelFormat, chosen.pixelFormat)
+    }
+
+    // MARK: - the re-open panel's checkbox
+
+    func testHowAReopenedRunEndsFollowsTheStoredAnswer() {
+        XCTAssertEqual(ReopenedRunEnd.of(answer: true, skipRenderPrompts: false), .render)
+        XCTAssertEqual(ReopenedRunEnd.of(answer: true, skipRenderPrompts: true), .render, "a yes is not a prompt")
+        XCTAssertEqual(ReopenedRunEnd.of(answer: false, skipRenderPrompts: false), .nothing)
+        XCTAssertEqual(ReopenedRunEnd.of(answer: false, skipRenderPrompts: true), .nothing)
+        XCTAssertEqual(ReopenedRunEnd.of(answer: nil, skipRenderPrompts: false), .ask)
+        XCTAssertEqual(ReopenedRunEnd.of(answer: nil, skipRenderPrompts: true), .nothing)
+    }
+
+    /// A model of a sequence re-opened from a config holding `answer` and the `chosen` video settings.
+    @MainActor
+    private func reopened(answer: Bool?) throws -> (ImageSequenceViewModel, ConfigManager, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("reopen-render-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var config = Config()
+        config.useGPUForMerge = false
+        config.renderVideoAfterProcessing = answer
+        chosen.write(into: &config)
+        let manager = ConfigManager(configFilename: directory.appendingPathComponent("config.json").path, config: config)
+        let model = ImageSequenceViewModel(viewModel: nil, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        model.sequenceProgressModalShowing = true
+        return (model, manager, directory)
+    }
+
+    @MainActor
+    func testFinishingWithTheBoxTickedAsksNothingAndRendersWithTheStoredSettings() throws {
+        let (model, _, directory) = try reopened(answer: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertEqual(model.renderVideoAfterProcessing, true, "the box opens ticked")
+
+        model.finishProcessingOpenedSequence()
+
+        XCTAssertFalse(model.sequenceProgressModalShowing)
+        XCTAssertFalse(model.preProcessingRenderPromptShowing, "the question was answered already")
+        XCTAssertEqual(model.preProcessingFlow.step, .closed)
+        XCTAssertTrue(model.isProcessingFrames)
+
+        model.handleProcessingDone()
+
+        XCTAssertTrue(model.renderVideoSheetShowing)
+        XCTAssertTrue(model.renderVideoAutoStart)
+        XCTAssertEqual(model.renderVideoAutoChoice, model.initialRenderChoice)
+        XCTAssertEqual(model.renderVideoAutoChoice?.resolution, .p1080)
+        XCTAssertFalse(model.postProcessingRenderPromptShowing)
+    }
+
+    @MainActor
+    func testFinishingWithAStoredNoAsksNothingBeforeOrAfter() throws {
+        let (model, _, directory) = try reopened(answer: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        model.finishProcessingOpenedSequence()
+        XCTAssertFalse(model.preProcessingRenderPromptShowing)
+        XCTAssertTrue(model.isProcessingFrames)
+        model.handleProcessingDone()
+
+        XCTAssertFalse(model.postProcessingRenderPromptShowing)
+        XCTAssertFalse(model.renderVideoSheetShowing)
+    }
+
+    @MainActor
+    func testFinishingNeverAnsweredAsksOnlyAtTheEnd() throws {
+        let (model, manager, directory) = try reopened(answer: nil)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        model.finishProcessingOpenedSequence()
+        XCTAssertFalse(model.preProcessingRenderPromptShowing)
+        XCTAssertTrue(model.isProcessingFrames)
+        model.handleProcessingDone()
+
+        // the preference is this machine's own, which a test must not write
+        let skip = model.userPreferences.skipRenderPromptAfterProcessing == true
+        XCTAssertEqual(model.postProcessingRenderPromptShowing, !skip)
+        XCTAssertFalse(model.renderVideoSheetShowing)
+        XCTAssertNil(manager.config().renderVideoAfterProcessing, "finishing is not an answer")
+    }
+
+    @MainActor
+    func testTogglingTheBoxWritesTheConfigAndLeavesTheSettings() async throws {
+        let (model, manager, directory) = try reopened(answer: nil)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        model.setRenderVideoWhenProcessingFinishes(true)
+        XCTAssertEqual(model.renderVideoAfterProcessing, true)
+        XCTAssertEqual(manager.config().renderVideoAfterProcessing, true)
+
+        model.setRenderVideoWhenProcessingFinishes(false)
+        await manager.flush()
+        let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
+        XCTAssertEqual(saved.renderVideoAfterProcessing, false)
+        XCTAssertEqual(saved.codec, chosen.codec)
+        XCTAssertEqual(saved.outputResolution, .p1080)
+
+        model.finishProcessingOpenedSequence()
+        model.handleProcessingDone()
+        XCTAssertFalse(model.postProcessingRenderPromptShowing, "unticked is a no")
+        XCTAssertFalse(model.renderVideoSheetShowing)
+    }
+
     func testTheViewModelActsOnTheFlow() throws {
         let model = try source("ImageSequenceViewModel.swift")
         XCTAssertTrue(model.contains("preProcessingFlow.yes()"))
@@ -97,6 +260,7 @@ final class PreProcessingRenderFlowTests: XCTestCase {
         XCTAssertTrue(prompt.contains("prompt.options.confirm"))
         let sheet = try source("RenderVideoSheetView.swift")
         XCTAssertTrue(sheet.contains("autoChoice: RenderChoice?"), "the automatic render's sheet starts from the choice")
+        XCTAssertTrue(sheet.contains("viewModel.recordRenderSettings(draft.choice)"), "a render from the sheet records its settings")
     }
 
     private func source(_ relativePath: String) throws -> String {

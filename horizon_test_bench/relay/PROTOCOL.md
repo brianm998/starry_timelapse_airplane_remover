@@ -16,7 +16,7 @@ Body (at most 512 KiB):
 ```json
 {
   "protocol": 1,
-  "submission": { "schema": 1, "...": "the corpus submission.json" },
+  "submission": { "schema": 2, "...": "the corpus submission.json" },
   "files": [ { "path": "frames/image_0001.tiff", "size": 123, "sha256": "<64 lowercase hex>" } ]
 }
 ```
@@ -32,8 +32,8 @@ Body (at most 512 KiB):
 
 #### `files`
 
-- `path` is `thumbnail.jpg`, or `frames/<name>`, `frames-reduced/<name>`, `masks/<name>` or
-  `auto-masks/<name>`. `<name>` is one path component of 1-200 characters: no `/`, `\` or control character, no leading `.`. Paths are unique,
+- `path` is `thumbnail.jpg`, or `frames/<name>`, `frames-reduced/<name>`, `masks/<name>`,
+  `auto-masks/<name>` or `interaction/<name>`. `<name>` is one path component of 1-200 characters: no `/`, `\` or control character, no leading `.`. Paths are unique,
   also when case is ignored.
 - `size` is the exact byte count (≥ 1); `sha256` is of the whole file.
 - `thumbnail.jpg` is required: a small JPEG of a frame with the mask overlaid, at most 1,000,000 bytes (and
@@ -42,11 +42,11 @@ Body (at most 512 KiB):
 
 #### `submission`
 
-The corpus schema 1 (`README.md` in the corpus root):
+The corpus schema 1 or 2 (`README.md` in the corpus root). Schema 2 adds `interaction`:
 
 | key | rule |
 |---|---|
-| `schema` | `1` |
+| `schema` | `1` or `2` |
 | `sequence` | `name` (1-500 characters), `kind` `stationary` or `moving`, `frame_count`, `width`, `height` (integers ≥ 1), `bit_depth` 8 or 16, `format` `jpg`, `jpeg`, `tif`, `tiff` or `png` |
 | `scene_group` | 1-500 characters |
 | `licence` | 1-2000 characters |
@@ -56,6 +56,7 @@ The corpus schema 1 (`README.md` in the corpus root):
 | stationary | at most 48 frames; exactly one mask, `applies_to: "all"` |
 | moving | exactly one mask per `masked` frame, `applies_to` its name; at least one |
 | `auto_mask` | absent, `null`, or a non-empty list of `{ "file": "auto-masks/...", "sha256": "...", "applies_to": "..." }`; `applies_to` is `all` (stationary) or a masked frame's name (moving) |
+| `interaction` | schema 2 only, and required there: `null`, or a non-empty list with at most one record per `masked` frame: `{ "frame": "<its name>", "method": "combined-band" or "automatic", "star_version": "<1-100 characters>", "band": { "file": "interaction/...", "sha256": "..." } or null, "first_mask": { "file": "interaction/...", "sha256": "..." } }`; `band` is a file for `combined-band` and `null` for `automatic`; no file is used twice |
 | `star_version` | string of at most 100 characters, or `null` |
 | `tags` | optional, at most 30 strings of 1-64 characters |
 | `notes` | optional, at most 4000 characters |
@@ -100,7 +101,7 @@ also when already cancelled. Refused (`409 complete`) once complete. After a `50
 
 | status | code | meaning |
 |---|---|---|
-| 400 | `unknown_schema` | `protocol` or `submission.schema` is not 1 |
+| 400 | `unknown_schema` | `protocol` is not 1, or `submission.schema` is not 1 or 2 |
 | 400 | `invalid` | bad metadata or file list; `message` says what |
 | 400 | `bad_json`, `bad_id` | unreadable body; the id is not 16 hex digits |
 | 400 | `length_required`, `wrong_length` | no `Content-Length`; part shorter than `expected` |

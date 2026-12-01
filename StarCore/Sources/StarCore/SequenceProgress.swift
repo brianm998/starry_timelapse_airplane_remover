@@ -112,6 +112,8 @@ public enum SequenceProgressSurvey {
       config: Config,
       homographyDatabase: HomographyDatabase
     ) async -> SequenceProgress {
+        // As the run will see it: `FrameGraphBuilder` repairs the flag before it plans.
+        let config = StaticReferenceHorizon.repaired(config)
         let types = ProcessingSteps.types(for: config)
         var framesOnDisk: [OperationType: Int] = [:]
 

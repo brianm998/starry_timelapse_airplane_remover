@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
-// Builds a horizon submission folder (schema 1, `StarCore/Schemas/horizon-submission-1.schema.json`)
+// Builds a horizon submission folder (schema 2, `StarCore/Schemas/horizon-submission-2.schema.json`)
 // from an open sequence and its painted reference horizon.  Nothing here touches the network.
 //
 //   <staging>/<id>/submission.json
@@ -27,6 +27,7 @@ You should have received a copy of the GNU General Public License along with sta
 //   <staging>/<id>/frames-reduced/      long edge 3200, lossless, same bit depth
 //   <staging>/<id>/masks/               painted masks, 8-bit, white = sky
 //   <staging>/<id>/auto-masks/          the automatic masks from before the user's edit
+//   <staging>/<id>/interaction/         per painted frame, the painted band and the first mask
 
 public enum HorizonSubmissionPrecision: String, Sendable, CaseIterable {
     case exact
@@ -152,8 +153,10 @@ public struct HorizonSubmissionBuilder: Sendable {
         }
 
         let masks = try await writeMasks(layout, into: scratch)
-        for file in masks.masks + masks.automatic {
-            total += try size(of: scratch.appendingPathComponent(file.file))
+        for file in masks.masks.map(\.file) + masks.automatic.map(\.file)
+              + masks.interaction.flatMap(\.files)
+        {
+            total += try size(of: scratch.appendingPathComponent(file))
         }
         total += try await writeOverlay(layout, into: scratch)
         let placeholder = String(repeating: "0", count: 64)
@@ -252,6 +255,12 @@ public struct HorizonSubmissionBuilder: Sendable {
         var paintedOn: [String]? = nil
     }
 
+    /// A painted frame's interaction record on disk.
+    private struct InteractionSource: Sendable {
+        let frame: String
+        let directory: URL
+    }
+
     private struct Layout: Sendable {
         let kind: String
         let frameCount: Int
@@ -262,6 +271,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         let frames: [FrameEntry]
         let masks: [MaskSource]
         let automaticMasks: [MaskSource]
+        let interactions: [InteractionSource]
 
         func indices(role: String) -> [Int] {
             frames.filter { $0.role == role }.map(\.index)
@@ -389,12 +399,21 @@ public struct HorizonSubmissionBuilder: Sendable {
                          appliesTo: "all")
         }
 
+        let interactions = masked.compactMap { index -> InteractionSource? in
+            let directory = HorizonInteractionStore.directory(
+              referenceDir: URL(fileURLWithPath: referencePath),
+              frameFileName: ImageAccessor.losslessIntermediateName(names[index]))
+            guard FileManager.default.fileExists(atPath: directory.path) else { return nil }
+            return InteractionSource(frame: names[index], directory: directory)
+        }
+
         return Layout(kind: moving ? "moving" : "stationary",
                       frameCount: paths.count,
                       width: width, height: height,
                       bitDepth: firstImage.bitsPerComponent,
                       format: names[first].pathFileExtension.lowercased(),
-                      frames: frames, masks: masks, automaticMasks: automatic)
+                      frames: frames, masks: masks, automaticMasks: automatic,
+                      interactions: interactions)
     }
 
     /// `count` of `items`, first and last included, evenly spaced; all of them when there are
@@ -490,6 +509,30 @@ public struct HorizonSubmissionBuilder: Sendable {
         }
     }
 
+    private struct InteractionFile: Sendable {
+        let frame: String
+        let method: String
+        let starVersion: String
+        let band: MaskFile?
+        let firstMask: MaskFile
+
+        var files: [String] { (band.map { [$0.file] } ?? []) + [firstMask.file] }
+
+        var json: [String: Any] {
+            func entry(_ mask: MaskFile) -> [String: Any] {
+                ["file": mask.file, "sha256": mask.sha256]
+            }
+            return ["frame": frame, "method": method, "star_version": starVersion,
+                    "band": band.map(entry) as Any? ?? NSNull(), "first_mask": entry(firstMask)]
+        }
+    }
+
+    private struct MaskFiles: Sendable {
+        var masks: [MaskFile] = []
+        var automatic: [MaskFile] = []
+        var interaction: [InteractionFile] = []
+    }
+
     /// A mask file as sky (true) or ground per pixel, thresholded at half its stored range.
     /// (Not `asHorizonMask`, which stretches a 16-bit image.)
     private static func sky(of image: PixelatedImage) -> [Bool]? {
@@ -564,11 +607,43 @@ public struct HorizonSubmissionBuilder: Sendable {
                         appliesTo: source.appliesTo, paintedOn: source.paintedOn)
     }
 
+    /// One frame's interaction record, rewritten under `interaction/`.  Throws before
+    /// writing anything when the record or one of its masks cannot be used.
+    private func writeInteraction(_ source: InteractionSource, layout: Layout,
+                                  into directory: URL) async throws -> InteractionFile
+    {
+        guard let record = HorizonInteractionStore.record(in: source.directory) else {
+            throw HorizonSubmissionError.unreadable(HorizonInteractionStore.recordName)
+        }
+        let stem = source.frame.pathDeletingExtension
+        func mask(_ name: String, _ suffix: String) -> MaskSource {
+            MaskSource(file: "interaction/\(stem)-\(suffix).tif",
+                       source: source.directory.appendingPathComponent(name).path,
+                       appliesTo: source.frame)
+        }
+        let firstSource = mask(HorizonInteractionStore.firstName, "first")
+        let first = try await readMask(firstSource, layout: layout).sky
+        var band: (source: MaskSource, white: [Bool])?
+        if record.method == .combinedBand {
+            let bandSource = mask(HorizonInteractionStore.bandName, "band")
+            band = (bandSource, try await readMask(bandSource, layout: layout).sky)
+        }
+        var bandFile: MaskFile?
+        if let band {
+            bandFile = try await writeMask(band.source, sky: band.white, layout: layout,
+                                           into: directory)
+        }
+        return InteractionFile(
+          frame: source.frame, method: record.method.rawValue, starVersion: record.starVersion,
+          band: bandFile,
+          firstMask: try await writeMask(firstSource, sky: first, layout: layout,
+                                         into: directory))
+    }
+
     /// The painted masks, which must fit and mark both sky and ground, and the automatic
-    /// ones, which are sent as they were; one that cannot be used is left out.
-    private func writeMasks(
-      _ layout: Layout, into directory: URL
-    ) async throws -> (masks: [MaskFile], automatic: [MaskFile]) {
+    /// ones and the interaction records, which are sent as they were; one that cannot be
+    /// used is left out.
+    private func writeMasks(_ layout: Layout, into directory: URL) async throws -> MaskFiles {
         var masks: [MaskFile] = []
         for source in layout.masks {
             try Task.checkCancellation()
@@ -588,7 +663,18 @@ public struct HorizonSubmissionBuilder: Sendable {
                 Log.w("leaving the automatic mask \(source.file) out of a horizon submission: \(error)")
             }
         }
-        return (masks, automatic)
+        var interaction: [InteractionFile] = []
+        for source in layout.interactions {
+            try Task.checkCancellation()
+            do {
+                interaction.append(try await writeInteraction(source, layout: layout,
+                                                              into: directory))
+            } catch let error as HorizonSubmissionError {
+                Log.w("leaving the interaction record of \(source.frame) out of a horizon "
+                        + "submission: \(error)")
+            }
+        }
+        return MaskFiles(masks: masks, automatic: automatic, interaction: interaction)
     }
 
     /// `overlay.jpg`: the first masked frame, long edge 800, with the mask's edge in red.
@@ -644,8 +730,7 @@ public struct HorizonSubmissionBuilder: Sendable {
     // MARK: - submission.json
 
     private func json(id: String, layout: Layout, options: HorizonSubmissionOptions,
-                      frameSHAs: [String],
-                      masks: (masks: [MaskFile], automatic: [MaskFile])) throws -> Data
+                      frameSHAs: [String], masks: MaskFiles) throws -> Data
     {
         let name = config.imageSequenceDirname.pathLastComponent
         let frames: [[String: Any]] = zip(layout.frames, frameSHAs).map { frame, sha in
@@ -653,7 +738,7 @@ public struct HorizonSubmissionBuilder: Sendable {
              "file": frame.file, "sha256": sha]
         }
         let object: [String: Any] = [
-            "schema": 1,
+            "schema": 2,
             "id": id,
             "source": "user-upload",
             "created": ISO8601DateFormatter().string(from: Date()),
@@ -674,6 +759,8 @@ public struct HorizonSubmissionBuilder: Sendable {
             "masks": masks.masks.map(\.json),
             "auto_mask": masks.automatic.isEmpty
               ? NSNull() : masks.automatic.map(\.json) as Any,
+            "interaction": masks.interaction.isEmpty
+              ? NSNull() : masks.interaction.map(\.json) as Any,
             "precision": options.precision?.rawValue as Any? ?? NSNull(),
             "tags": options.tags,
             "notes": options.notes,

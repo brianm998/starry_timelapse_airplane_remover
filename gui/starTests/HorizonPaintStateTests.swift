@@ -1081,4 +1081,42 @@ final class HorizonPaintStateTests: XCTestCase {
         XCTAssertTrue(paint.hasStrokes)
         XCTAssertGreaterThan(paint.bandCoverage, 0.9)
     }
+
+    // MARK: - the interaction record of a horizon submission
+
+    func testTheInteractionIsTakenWhenRefinementStartsAndKeptThroughIt() throws {
+        let paint = state(width: CGFloat(uw), height: CGFloat(uh))
+        XCTAssertNil(paint.interaction)
+        paintBand(paint, y: 100)
+        XCTAssertNil(paint.interaction, "no horizon yet")
+        let band = paint.bandColumnTop, bandBottom = paint.bandColumnBottom
+        var detected = [Int?](repeating: 110, count: uw)
+        detected[0] = nil
+        paint.transitionToRefinement(horizon: detected)
+
+        let taken = try XCTUnwrap(paint.interaction)
+        XCTAssertEqual(taken.firstHorizonY, [Int?](repeating: 110, count: uw), "edge filled")
+        XCTAssertEqual(taken.bandTopY, band)
+        XCTAssertEqual(taken.bandBottomY, bandBottom)
+
+        refine(paint, y: 500)
+        XCTAssertNotEqual(paint.bandColumnBottom, bandBottom, "the stroke widened the band")
+        XCTAssertEqual(paint.interaction, taken)
+        paint.undo(); XCTAssertEqual(paint.interaction, taken)
+        paint.redo(); XCTAssertEqual(paint.interaction, taken)
+        paint.resetToFirstFit(); XCTAssertEqual(paint.interaction, taken)
+        paint.startOver()
+        XCTAssertNil(paint.interaction)
+    }
+
+    func testASeededHorizonHasAnInteractionWithNoBand() throws {
+        let paint = refinedState(horizonAt: 100)
+        refine(paint, y: 400)
+        let taken = try XCTUnwrap(paint.interaction)
+        XCTAssertEqual(taken.firstHorizonY, [Int?](repeating: 100, count: uw))
+        XCTAssertNil(taken.bandTopY)
+        XCTAssertNil(taken.bandBottomY)
+        paint.resetForNewFrame()
+        XCTAssertNil(paint.interaction, "it belongs to the frame left behind")
+    }
 }

@@ -193,14 +193,7 @@ public struct ImageAccessor: Sendable {
 
     private func writeCleanupScript() {
         let tempDir = config.tempOutputPath
-        let tempDirName = URL(fileURLWithPath: tempDir).lastPathComponent
-        let outputDirName = URL(fileURLWithPath: config.outputSequenceDirname).lastPathComponent
-        let script = """
-            #!/bin/bash
-            cd "$(dirname "$0")/.."
-            rm -rf "\(tempDirName)"
-            rm -rf "\(outputDirName)"
-            """
+        let script = RunCleanup.script(config: config, sourceFilenames: imageSequence.filenames)
         let scriptPath = "\(tempDir)/cleanup.sh"
         do {
             try script.write(toFile: scriptPath, atomically: true, encoding: .utf8)
@@ -727,7 +720,8 @@ public struct ImageAccessor: Sendable {
     }
 
     // Returns the path to the user-defined horizon mask for the given frame.
-    // For original: checks per-frame file first, then falls back to reference.tiff.
+    // For original: checks per-frame file first, then falls back to reference.tiff, then to a
+    // static sequence's computed.tiff.
     // For preview: returns a per-frame JPEG path in horizonReference-previews/.
     private func nameForUserHorizonImage(frameIndex: Int, atSize size: ImageDisplaySize) -> String? {
         guard let baseFileName = frameIndexToBaseNameMap[frameIndex] else { return nil }
@@ -745,11 +739,8 @@ public struct ImageAccessor: Sendable {
             if FileManager.default.fileExists(atPath: legacyPath) {
                 return legacyPath
             }
-            let globalPath = "\(dir)/reference.tiff"
-            if FileManager.default.fileExists(atPath: globalPath) {
-                return globalPath
-            }
-            return nil
+            return StaticReferenceHorizon.sharedPath(
+              inDirectory: dir, includeComputed: !config.tripodHeadWasMoving)
         case .preview:
             guard let dir = config.dirForImage(ofType: .userHorizon, atSize: .preview)
             else { return nil }

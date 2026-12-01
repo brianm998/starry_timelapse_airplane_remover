@@ -18,10 +18,12 @@ public struct VideoInfo: Sendable {
     public let hasAudio: Bool
     /// What a render scales to; the source video's own info never sets it.
     public let resolution: OutputResolution
+    /// The video this describes, when it was read from one (`readVideoInfo`).
+    public let sourcePath: String?
 
     public init(frameRate: FrameRate, codec: FFmpegCodec, encoder: FFmpegEncoder?,
                 pixelFormat: FFmpegPixelFormat, muxer: FFmpegMuxer, hasAudio: Bool,
-                resolution: OutputResolution = .original) {
+                resolution: OutputResolution = .original, sourcePath: String? = nil) {
         self.frameRate = frameRate
         self.codec = codec
         self.encoder = encoder
@@ -29,6 +31,7 @@ public struct VideoInfo: Sendable {
         self.muxer = muxer
         self.hasAudio = hasAudio
         self.resolution = resolution
+        self.sourcePath = sourcePath
     }
 }
 
@@ -103,7 +106,8 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
       encoder: codec.encoder(for: pixFmt),
       pixelFormat: pixFmt,
       muxer: muxer,
-      hasAudio: hasAudio
+      hasAudio: hasAudio,
+      sourcePath: inputPath
     )
 }
 

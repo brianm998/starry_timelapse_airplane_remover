@@ -350,7 +350,7 @@ final class DispatcherTests: XCTestCase {
           "Outlier.SetDecisionsInArea", "Outlier.SetDecisionsOverlapping", "Outlier.ApplyAreaTool", "Outlier.SetAll", "Outlier.GetFeatures",
           "Outlier.GetLineCandidates", "Outlier.SetLine", "Debug.GetHoughLineFinderArgs", "Debug.SetHoughLineFinderArgs",
           "Processing.Start", "Processing.Restart", "Processing.StreamProgress", "Processing.Cancel",
-          "Processing.ReprocessFrames",
+          "Processing.Pause", "Processing.Resume", "Processing.ReprocessFrames",
           "Export.RenderSequence", "Export.Video", "Export.GetVideoCapabilities", "Export.GetDefaultVideoPath",
           "Alignment.Get", "Alignment.GetSequence",
           "Horizon.SetReference", "Horizon.GetReference", "Horizon.ClearReference",

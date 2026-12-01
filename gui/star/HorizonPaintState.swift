@@ -336,6 +336,14 @@ final class HorizonPaintState {
     /// interim shape a half-finished gesture is showing.
     @ObservationIgnored private(set) var previewHorizonY: [Int?]? = nil
 
+    // MARK: - Interaction record
+
+    /// What this session's horizon started from, handed to StarCore with a save for a horizon
+    /// submission: the painted band and the first horizon detected within it, or, with no band,
+    /// the horizon the painter was opened with.  Taken when refinement starts and left alone by
+    /// strokes, Undo, Redo and Reset; ``clear()`` forgets it.
+    private(set) var interaction: HorizonPaintInteraction? = nil
+
     // MARK: - View dimensions
 
     /// Width of the frame view (view-coordinate points, not image pixels).
@@ -715,6 +723,8 @@ final class HorizonPaintState {
         bandColumnTop    = HorizonPaintState.fillEdgeNils(top)
         bandColumnBottom = HorizonPaintState.fillEdgeNils(bottom)
         transitionToRefinement(horizon: horizonY)
+        // The band above was synthesised: the user painted none.
+        interaction = HorizonPaintInteraction(firstHorizonY: lastHorizonY ?? horizonY)
     }
 
     /// Transition from `.computing` to `.refinement` after the initial
@@ -727,6 +737,10 @@ final class HorizonPaintState {
         strokes.removeAll()
         clearPaintedRegion()
         applyExpandedHorizonMask(horizon)
+        // Now, while the band is as the user painted it: refinement strokes widen it.
+        interaction = HorizonPaintInteraction(firstHorizonY: lastHorizonY ?? horizon,
+                                              bandTopY: bandColumnTop,
+                                              bandBottomY: bandColumnBottom)
         phase = .refinement
         isNewSegment = true
         let vw = Int(viewWidth)
@@ -773,6 +787,7 @@ final class HorizonPaintState {
         expandedPath = nil
         previewHorizonY = nil
         lastHorizonY = nil
+        interaction = nil
         lastGestureBounds = nil
         phase = .bandSelection
         isErasing = false

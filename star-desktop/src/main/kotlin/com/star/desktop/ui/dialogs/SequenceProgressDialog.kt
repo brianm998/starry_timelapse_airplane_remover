@@ -11,22 +11,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.ReopenVerdict
+import com.star.desktop.domain.ResumedRun
 import com.star.desktop.domain.SequenceProgressButton
 import com.star.desktop.domain.StepRow
 import com.star.desktop.i18n.localized
@@ -92,6 +98,7 @@ fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress) {
             }
 
             HorizontalDivider(color = StarColors.cellDefault)
+            if (!verdict.rendersVideo) RenderWhenFinishedCheckbox(app)
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (button in verdict.footer) {
                     when (button) {
@@ -112,6 +119,25 @@ fun SequenceProgressDialog(app: AppViewModel, progress: SequenceProgress) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** "Render video when processing finishes" (macOS `renderWhenFinishedToggle`), shown while there is processing left to do. */
+@Composable
+private fun RenderWhenFinishedCheckbox(app: AppViewModel) {
+    val session by app.sessions.session.collectAsState()
+    val checked = ResumedRun.rendersWhenFinished(session?.config)
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp), horizontalArrangement = Arrangement.End) {
+        HoverTip(localized("ui.render_video_when_processing_finishes_help")) {
+            Row(
+                Modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = app::setRenderVideoWhenProcessingFinishes),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(checked = checked, onCheckedChange = null)
+                Text(localized("ui.render_video_when_processing_finishes"), color = StarColors.white, fontSize = 13.sp)
             }
         }
     }

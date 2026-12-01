@@ -2567,6 +2567,17 @@ public struct Star_V1_Config: @unchecked Sendable {
   /// Clears the value of `outputJpegQuality`. Subsequent reads from it will return its default value.
   public mutating func clearOutputJpegQuality() {_uniqueStorage()._outputJpegQuality = nil}
 
+  /// The answer to "render the video after processing?" (StarCore Config.renderVideoAfterProcessing); absent = never answered. A present value
+  /// is applied; an absent one leaves the session's own. The settings chosen with it are `video` (its output_height is Config.outputResolution).
+  public var renderVideoAfterProcessing: Bool {
+    get {_storage._renderVideoAfterProcessing ?? false}
+    set {_uniqueStorage()._renderVideoAfterProcessing = newValue}
+  }
+  /// Returns true if `renderVideoAfterProcessing` has been explicitly set.
+  public var hasRenderVideoAfterProcessing: Bool {_storage._renderVideoAfterProcessing != nil}
+  /// Clears the value of `renderVideoAfterProcessing`. Subsequent reads from it will return its default value.
+  public mutating func clearRenderVideoAfterProcessing() {_uniqueStorage()._renderVideoAfterProcessing = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3733,6 +3744,32 @@ public struct Star_V1_CancelResponse: Sendable {
   public init() {}
 }
 
+/// Processing.Pause / Processing.Resume (request: SessionRef).  A paused run starts no more operations; the ones running finish.
+/// `paused` is the run's state afterwards: false from Pause when no run was going.  StepProgress.paused reports the same.
+public struct Star_V1_PauseResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var paused: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_ResumeResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var paused: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Star_V1_ProgressEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3908,6 +3945,9 @@ public struct Star_V1_StepProgress: Sendable {
 
   /// the governor has sampled the machine, so `limited_by` empty means "not limited" and not "not known yet"
   public var resourcesSampled: Bool = false
+
+  /// the run is paused (Processing.Pause); steps may still count `running` operations that had started
+  public var paused: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4438,6 +4478,26 @@ public struct Star_V1_HorizonColumns: Sendable {
   public init() {}
 }
 
+/// What the user did in the painter before the horizon being saved: the band painted and the first
+/// mask computed from it, kept for a horizon submission (StarCore HorizonPaintInteraction). Every list
+/// is in the request's HorizonColumns space (length == space_width, -1 = unset column); both band lists
+/// are empty when there was no band painting (the painter opened on a horizon that existed).
+public struct Star_V1_HorizonPaintInteraction: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var firstHorizonY: [Int32] = []
+
+  public var bandTopY: [Int32] = []
+
+  public var bandBottomY: [Int32] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -4470,6 +4530,16 @@ public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   /// set config.hasStaticReferenceHorizon (static sequences)
   public var setStaticReference: Bool = false
 
+  /// optional
+  public var interaction: Star_V1_HorizonPaintInteraction {
+    get {_interaction ?? Star_V1_HorizonPaintInteraction()}
+    set {_interaction = newValue}
+  }
+  /// Returns true if `interaction` has been explicitly set.
+  public var hasInteraction: Bool {self._interaction != nil}
+  /// Clears the value of `interaction`. Subsequent reads from it will return its default value.
+  public mutating func clearInteraction() {self._interaction = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public enum OneOf_Source: Equatable, Sendable {
@@ -4481,6 +4551,8 @@ public struct Star_V1_SetReferenceHorizonRequest: Sendable {
   }
 
   public init() {}
+
+  fileprivate var _interaction: Star_V1_HorizonPaintInteraction? = nil
 }
 
 public struct Star_V1_SetReferenceHorizonResponse: Sendable {
@@ -6750,7 +6822,7 @@ extension Star_V1_ConfigChangePreview: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Config"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{3}homography_smoothing_epsilon\0\u{3}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{3}alignment_ground_horizon_extension\0\u{3}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{c} \u{1}\u{c}%\u{1}\u{c}/\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{3}homography_smoothing_epsilon\0\u{3}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{3}alignment_ground_horizon_extension\0\u{3}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{c} \u{1}\u{c}%\u{1}\u{c}/\u{1}")
 
   fileprivate class _StorageClass {
     var _outputPath: String = String()
@@ -6821,6 +6893,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
     var _customIoPolicy: String? = nil
     var _startCustomFromProfile: Bool? = nil
     var _outputJpegQuality: Int32? = nil
+    var _renderVideoAfterProcessing: Bool? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6899,6 +6972,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       _customIoPolicy = source._customIoPolicy
       _startCustomFromProfile = source._startCustomFromProfile
       _outputJpegQuality = source._outputJpegQuality
+      _renderVideoAfterProcessing = source._renderVideoAfterProcessing
     }
   }
 
@@ -6985,6 +7059,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         case 69: try { try decoder.decodeSingularStringField(value: &_storage._customIoPolicy) }()
         case 70: try { try decoder.decodeSingularBoolField(value: &_storage._startCustomFromProfile) }()
         case 71: try { try decoder.decodeSingularInt32Field(value: &_storage._outputJpegQuality) }()
+        case 72: try { try decoder.decodeSingularBoolField(value: &_storage._renderVideoAfterProcessing) }()
         default: break
         }
       }
@@ -7201,6 +7276,9 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       try { if let v = _storage._outputJpegQuality {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 71)
       } }()
+      try { if let v = _storage._renderVideoAfterProcessing {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 72)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -7278,6 +7356,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         if _storage._customIoPolicy != rhs_storage._customIoPolicy {return false}
         if _storage._startCustomFromProfile != rhs_storage._startCustomFromProfile {return false}
         if _storage._outputJpegQuality != rhs_storage._outputJpegQuality {return false}
+        if _storage._renderVideoAfterProcessing != rhs_storage._renderVideoAfterProcessing {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -9547,6 +9626,66 @@ extension Star_V1_CancelResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageI
   }
 }
 
+extension Star_V1_PauseResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PauseResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}paused\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.paused) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.paused != false {
+      try visitor.visitSingularBoolField(value: self.paused, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_PauseResponse, rhs: Star_V1_PauseResponse) -> Bool {
+    if lhs.paused != rhs.paused {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_ResumeResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResumeResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}paused\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.paused) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.paused != false {
+      try visitor.visitSingularBoolField(value: self.paused, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_ResumeResponse, rhs: Star_V1_ResumeResponse) -> Bool {
+    if lhs.paused != rhs.paused {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProgressEvent"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}frame_state\0\u{3}frame_saving_state\0\u{3}frame_existing\0\u{3}outliers_loaded\0\u{3}io_progress\0\u{3}sequence_state\0\u{3}video_exported\0\u{3}image_saved\0\u{3}horizon_updated\0\u{3}step_progress\0\u{3}frame_extraction\0\u{3}frames_available\0")
@@ -9826,7 +9965,7 @@ extension Star_V1_StepCount: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
 
 extension Star_V1_StepProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".StepProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}steps\0\u{3}graph_built\0\u{1}status\0\u{3}limited_by\0\u{3}resources_sampled\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}steps\0\u{3}graph_built\0\u{1}status\0\u{3}limited_by\0\u{3}resources_sampled\0\u{1}paused\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9839,6 +9978,7 @@ extension Star_V1_StepProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 3: try { try decoder.decodeSingularStringField(value: &self.status) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.limitedBy) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.resourcesSampled) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.paused) }()
       default: break
       }
     }
@@ -9860,6 +10000,9 @@ extension Star_V1_StepProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if self.resourcesSampled != false {
       try visitor.visitSingularBoolField(value: self.resourcesSampled, fieldNumber: 5)
     }
+    if self.paused != false {
+      try visitor.visitSingularBoolField(value: self.paused, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -9869,6 +10012,7 @@ extension Star_V1_StepProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.status != rhs.status {return false}
     if lhs.limitedBy != rhs.limitedBy {return false}
     if lhs.resourcesSampled != rhs.resourcesSampled {return false}
+    if lhs.paused != rhs.paused {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -10960,9 +11104,49 @@ extension Star_V1_HorizonColumns: SwiftProtobuf.Message, SwiftProtobuf._MessageI
   }
 }
 
+extension Star_V1_HorizonPaintInteraction: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonPaintInteraction"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}first_horizon_y\0\u{3}band_top_y\0\u{3}band_bottom_y\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt32Field(value: &self.firstHorizonY) }()
+      case 2: try { try decoder.decodeRepeatedInt32Field(value: &self.bandTopY) }()
+      case 3: try { try decoder.decodeRepeatedInt32Field(value: &self.bandBottomY) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.firstHorizonY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.firstHorizonY, fieldNumber: 1)
+    }
+    if !self.bandTopY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.bandTopY, fieldNumber: 2)
+    }
+    if !self.bandBottomY.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.bandBottomY, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonPaintInteraction, rhs: Star_V1_HorizonPaintInteraction) -> Bool {
+    if lhs.firstHorizonY != rhs.firstHorizonY {return false}
+    if lhs.bandTopY != rhs.bandTopY {return false}
+    if lhs.bandBottomY != rhs.bandBottomY {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SetReferenceHorizonRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}frame_index\0\u{1}columns\0\u{3}mask_path\0\u{3}set_static_reference\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}frame_index\0\u{1}columns\0\u{3}mask_path\0\u{3}set_static_reference\0\u{1}interaction\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10994,6 +11178,7 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
         }
       }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.setStaticReference) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._interaction) }()
       default: break
       }
     }
@@ -11024,6 +11209,9 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
     if self.setStaticReference != false {
       try visitor.visitSingularBoolField(value: self.setStaticReference, fieldNumber: 5)
     }
+    try { if let v = self._interaction {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11032,6 +11220,7 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
     if lhs.frameIndex != rhs.frameIndex {return false}
     if lhs.source != rhs.source {return false}
     if lhs.setStaticReference != rhs.setStaticReference {return false}
+    if lhs._interaction != rhs._interaction {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -39,6 +39,21 @@ struct CorpusManifestMask: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey { case file, sha256, appliesTo = "applies_to" }
 }
 
+/// What the user did in the painter on one masked frame.
+struct CorpusManifestInteraction: Codable, Sendable, Equatable {
+    var frame: String
+    var method: String
+    var starVersion: String
+    var band: CorpusManifestFile?
+    var firstMask: CorpusManifestFile
+
+    enum CodingKeys: String, CodingKey {
+        case frame, method, band
+        case starVersion = "star_version"
+        case firstMask = "first_mask"
+    }
+}
+
 struct CorpusManifestSample: Codable, Sendable, Equatable {
     var id: String
     var kind: String
@@ -53,9 +68,11 @@ struct CorpusManifestSample: Codable, Sendable, Equatable {
     var frames: [CorpusManifestFrame]
     var reducedFrames: [CorpusManifestFile]?
     var masks: [CorpusManifestMask]
+    /// Absent for samples from before submissions carried it.
+    var interaction: [CorpusManifestInteraction]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, path, split, precision, tags, format, frames, masks
+        case id, kind, path, split, precision, tags, format, frames, masks, interaction
         case sceneGroup = "scene_group"
         case bitDepth = "bit_depth"
         case reducedFrames = "reduced_frames"
@@ -82,6 +99,18 @@ struct CorpusMask: Sendable, Equatable {
     let appliesTo: String?
 }
 
+struct CorpusInteraction: Sendable, Equatable {
+    /// The masked frame's name.
+    let frame: String
+    /// `combined-band` or `automatic`.
+    let method: String
+    let starVersion: String
+    /// White where the user painted the band; nil without a band.
+    let bandPath: String?
+    /// The mask computed before any correction.
+    let firstMaskPath: String
+}
+
 struct CorpusSample: Sendable, Equatable {
     let id: String
     let kind: String
@@ -91,6 +120,8 @@ struct CorpusSample: Sendable, Equatable {
     let tags: [String]
     let frames: [CorpusFrame]
     let masks: [CorpusMask]
+    /// Empty when the sample carries none.
+    var interaction: [CorpusInteraction] = []
 }
 
 // MARK: - Loader
@@ -193,9 +224,18 @@ enum CorpusLoader {
                 masks.append(CorpusMask(path: try resolve(m.file, m.sha256), appliesTo: m.appliesTo))
             }
 
+            var interaction: [CorpusInteraction] = []
+            for i in s.interaction ?? [] {
+                interaction.append(CorpusInteraction(
+                    frame: i.frame, method: i.method, starVersion: i.starVersion,
+                    bandPath: try i.band.map { try resolve($0.file, $0.sha256) },
+                    firstMaskPath: try resolve(i.firstMask.file, i.firstMask.sha256)))
+            }
+
             out.append(CorpusSample(
                 id: s.id, kind: s.kind, sceneGroup: s.sceneGroup, split: s.split,
-                precision: s.precision, tags: s.tags, frames: frames, masks: masks))
+                precision: s.precision, tags: s.tags, frames: frames, masks: masks,
+                interaction: interaction))
         }
         return out
     }

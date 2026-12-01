@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.star.desktop.i18n.localized
 import com.star.desktop.data.ExportRepository
 import com.star.desktop.data.FrameRepository
+import com.star.desktop.data.HorizonPaintInteraction
 import com.star.desktop.data.HorizonRepository
 import com.star.desktop.data.ImageCache
 import com.star.desktop.data.OutlierRepository
@@ -966,10 +967,12 @@ class SequenceViewModel(
      * Save a reference horizon for [frameIndex] without anyone waiting for it: the painter closing keeps what was painted,
      * and the painter's own coroutines are gone by then. A failure is only logged (macOS `try?`).
      */
-    fun saveHorizonReferenceInBackground(frameIndex: Int, horizonY: List<Int>, width: Int, height: Int) {
+    fun saveHorizonReferenceInBackground(
+        frameIndex: Int, horizonY: List<Int>, width: Int, height: Int, interaction: HorizonPaintInteraction? = null,
+    ) {
         if (horizonY.none { it >= 0 }) return
         scope.launch {
-            runCatching { horizon.setReference(sessionId, frameIndex, horizonY, width, height, setStaticReference = false) }
+            runCatching { horizon.setReference(sessionId, frameIndex, horizonY, width, height, setStaticReference = false, interaction = interaction) }
                 .onFailure { Log.w("Horizon") { "saving the reference horizon of frame $frameIndex on close failed: ${it.message}" } }
         }
     }

@@ -104,6 +104,34 @@ enum ProcessingHandlers {
         }
     }
 
+    static func pause(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
+        do {
+            let req = try Star_V1_SessionRef(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            var response = Star_V1_PauseResponse()
+            response.paused = await session.pauseProcessing()
+            try await transport.respond(id: id, payload: response.serializedData())
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    static func resume(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
+        do {
+            let req = try Star_V1_SessionRef(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            var response = Star_V1_ResumeResponse()
+            response.paused = await session.resumeProcessing()
+            try await transport.respond(id: id, payload: response.serializedData())
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
     static func cancel(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
             let req = try Star_V1_SessionRef(serializedBytes: payload)

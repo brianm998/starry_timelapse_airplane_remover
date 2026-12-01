@@ -469,7 +469,10 @@ A red mac gui feature prints its failure: `prove-xctest-features.sh` writes the 
 started, the log's last 40 lines and crash markers) into the job log, the `::error::` annotation and the step summary, and an
 `if: failure()` step prints the xcresult summary with `xcresulttool`.
 The failing xcodebuild step itself ends with a summary (`gherkin/summarize-xctest-failures.sh`): each failed test with its failure line
-and the runner's click evidence, and on the very last line `FAILED UI TESTS (N): ...`. MASON's CI watch does not tail that step: its
+and up to four lines of the runner's evidence (`last click:` and the like, cut to 300 characters; `after click:` and `ui state:`, cut to
+600), never the accessibility tree, and on the very last line `FAILED UI TESTS (N): ...`. A failed `is not shown`, `says` or `window is
+open` step writes a `ui state:` line: what the app traced about clicks, drags, sheets and the horizon painter (`UITestTrace`, written only
+under `-StarUITestProbes YES`), newest first, then the windows, sheets, status counts and painter elements (`docs/decisions/1484`). MASON's CI watch does not tail that step: its
 excerpt is a size-capped tail ending at the job's last `::error::` line. So the job's last step, "Failure evidence", prints its evidence
 and the same summary first, and ends with its one `::error::` line, which carries the failed test names (`docs/decisions/1443`). The
 xcresult summary's lines are cut to 400 characters, so an accessibility tree dump cannot crowd them out.

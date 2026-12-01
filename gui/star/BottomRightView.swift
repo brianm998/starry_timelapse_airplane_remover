@@ -220,6 +220,7 @@ struct BottomRightView: View {
                                            currentIndex: $viewModel.currentIndex,
                                            number_of_frames: $viewModel.number_of_frames,
                                            multiChoiceOutlierView: multiChoiceOutlierView)
+                        .onAppear { UITestTrace.note("multiChoice sheet appeared") }
                   }
               }
               .sheet(isPresented: $viewModel.multiSelectSheetShowing) {
@@ -231,6 +232,7 @@ struct BottomRightView: View {
                                        selectionStart: $viewModel.selectionStart,
                                        selectionEnd: $viewModel.selectionEnd,
                                        number_of_frames: $viewModel.number_of_frames)
+                    .onAppear { UITestTrace.note("multiSelect sheet appeared") }
               }
               .sheet(isPresented: $viewModel.renderVideoSheetShowing) {
                   RenderVideoSheetView(isVisible: $viewModel.renderVideoSheetShowing,

@@ -160,6 +160,37 @@ final class ConfigRoundTripTests: XCTestCase {
         XCTAssertEqual(decoded.startupHorizonFramePosition, 2)
     }
 
+    /// The answer to "render the video after processing?" and the settings chosen with it:
+    /// what a resumed sequence goes by instead of asking again.
+    func testTheRenderAnswerAndItsSettingsSurviveResume() throws {
+        var saved = Config()
+        saved.renderVideoAfterProcessing = true
+        saved.frameRate = .fps_29_97
+        saved.codec = Self.other(than: Config().codec)
+        saved.encoder = Self.other(than: Config().encoder)
+        saved.pixelFormat = Self.other(than: Config().pixelFormat)
+        saved.muxer = Self.other(than: Config().muxer)
+        saved.outputResolution = .p1440
+
+        let decoded = try JSONDecoder().decode(Config.self,
+                                               from: try JSONEncoder().encode(saved))
+
+        XCTAssertEqual(decoded.renderVideoAfterProcessing, true)
+        XCTAssertEqual(decoded.frameRate, saved.frameRate)
+        XCTAssertEqual(decoded.codec, saved.codec)
+        XCTAssertEqual(decoded.encoder, saved.encoder)
+        XCTAssertEqual(decoded.pixelFormat, saved.pixelFormat)
+        XCTAssertEqual(decoded.muxer, saved.muxer)
+        XCTAssertEqual(decoded.outputResolution, .p1440)
+
+        saved.renderVideoAfterProcessing = false
+        let no = try JSONDecoder().decode(Config.self, from: try JSONEncoder().encode(saved))
+        XCTAssertEqual(no.renderVideoAfterProcessing, false, "a no is an answer, not an absent one")
+        let never = try JSONDecoder().decode(Config.self, from: try JSONEncoder().encode(Config()))
+        XCTAssertNil(never.renderVideoAfterProcessing)
+        XCTAssertEqual(never.outputResolution, .original)
+    }
+
     // MARK: - building a config in which nothing is left at its default
 
     /// Values for the properties the generic perturbation cannot make up for itself: those
@@ -200,6 +231,11 @@ final class ConfigRoundTripTests: XCTestCase {
         // Optionals that default to nil, so the encoder leaves them out entirely
         try put("finalOutputDir", "some/final/output/dir")
         try put("outputJPEGQuality", 61)
+        try put("renderVideoAfterProcessing", true)
+        try put("sourceVideoPath", "/some/video.mov")
+
+        // an enum that encodes as an object
+        try put("outputResolution", OutputResolution.p1080)       // default is .original
 
         return out
     }

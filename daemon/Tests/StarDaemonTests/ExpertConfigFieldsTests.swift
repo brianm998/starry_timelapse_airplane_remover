@@ -11,6 +11,60 @@ import StarDaemonMessages
 // mentioning the field, and the daemon would silently apply the 900MB default instead.
 final class ExpertConfigFieldsTests: XCTestCase {
 
+    func testTheRenderAnswerAndItsSettingsRoundTripOverTheWire() throws {
+        var saved = Config()
+        saved.renderVideoAfterProcessing = true
+        saved.frameRate = .fps_59_94
+        saved.codec = .h264
+        saved.encoder = .libx264
+        saved.pixelFormat = .yuv420p
+        saved.muxer = .mp4
+        saved.outputResolution = .p720
+
+        let wire = try Star_V1_Config(serializedBytes: Mapping.protoConfig(saved).serializedData())
+        var back = Config()
+        Mapping.applyExpertConfig(&back, from: wire)
+
+        XCTAssertEqual(back.renderVideoAfterProcessing, true)
+        XCTAssertEqual(back.frameRate, .fps_59_94)
+        XCTAssertEqual(back.codec, .h264)
+        XCTAssertEqual(back.encoder, .libx264)
+        XCTAssertEqual(back.pixelFormat, .yuv420p)
+        XCTAssertEqual(back.muxer, .mp4)
+        XCTAssertEqual(back.outputResolution, .p720)
+
+        // a no, and the frames' own size, are answers too
+        saved.renderVideoAfterProcessing = false
+        saved.outputResolution = .original
+        Mapping.applyExpertConfig(&back, from: Mapping.protoConfig(saved))
+        XCTAssertEqual(back.renderVideoAfterProcessing, false)
+        XCTAssertEqual(back.outputResolution, .original)
+    }
+
+    func testAClientThatSaysNothingAboutTheRenderLeavesItAlone() {
+        var config = Config()
+        config.renderVideoAfterProcessing = true
+        config.outputResolution = .p1080
+        config.codec = .h264
+        Mapping.applyExpertConfig(&config, from: Star_V1_Config())
+        XCTAssertEqual(config.renderVideoAfterProcessing, true)
+        XCTAssertEqual(config.outputResolution, .p1080)
+        XCTAssertEqual(config.codec, .h264)
+        XCTAssertFalse(Mapping.protoConfig(Config()).hasRenderVideoAfterProcessing, "never answered stays absent")
+    }
+
+    func testVideoSettingsWithAnUnknownNameLeaveTheFourAsTheyWere() {
+        var config = Config()
+        var proto = Mapping.protoConfig(config)
+        proto.video.codec = "h264"
+        proto.video.encoder = "no such encoder"
+        proto.video.outputHeight = 720
+        Mapping.applyExpertConfig(&config, from: proto)
+        XCTAssertEqual(config.codec, Config().codec)
+        XCTAssertEqual(config.encoder, Config().encoder)
+        XCTAssertEqual(config.outputResolution, .original)
+    }
+
     func testHorizonFieldsRoundTripOverTheWire() throws {
         var c = Star_V1_Config()
         c.horizonMemoryMultiplier = 7

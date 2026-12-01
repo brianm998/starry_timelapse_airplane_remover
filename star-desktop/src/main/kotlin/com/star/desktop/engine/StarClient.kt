@@ -75,6 +75,7 @@ import com.star.proto.OutlierAreaTool
 import com.star.proto.OutlierDecision
 import com.star.proto.OutlierFeaturesResponse
 import com.star.proto.OutlierGroupList
+import com.star.proto.PauseResponse
 import com.star.proto.Point
 import com.star.proto.PreviewSize
 import com.star.proto.FreeSpaceRequest
@@ -87,6 +88,7 @@ import com.star.proto.ReprocessFramesRequest
 import com.star.proto.ReprocessFramesResponse
 import com.star.proto.ReprocessHorizonsRequest
 import com.star.proto.ReprocessingType
+import com.star.proto.ResumeResponse
 import com.star.proto.RunRefinementResponse
 import com.star.proto.SequenceProgress
 import com.star.proto.SessionInfo
@@ -501,6 +503,13 @@ class StarClient(private val conn: StdioConnection) {
 
     suspend fun cancelProcessing(sessionId: String): CancelResponse =
         call("Processing.Cancel", sessionRef(sessionId), CancelResponse.parser())
+
+    /** Start no more operations of the run in progress until [resumeProcessing]; the ones running finish. */
+    suspend fun pauseProcessing(sessionId: String): PauseResponse =
+        call("Processing.Pause", sessionRef(sessionId), PauseResponse.parser())
+
+    suspend fun resumeProcessing(sessionId: String): ResumeResponse =
+        call("Processing.Resume", sessionRef(sessionId), ResumeResponse.parser())
 
     suspend fun reprocessFrames(sessionId: String, frameIndices: List<Int>, type: ReprocessingType): ReprocessFramesResponse =
         call(

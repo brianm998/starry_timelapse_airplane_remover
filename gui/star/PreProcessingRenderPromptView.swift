@@ -91,6 +91,27 @@ struct RenderChoice: Equatable {
     var muxer: FFmpegMuxer
     var resolution: OutputResolution = .original
 
+    /// What a sequence's config says to render with, settled on settings this ffmpeg has.
+    static func settled(from config: Config) -> RenderChoice {
+        var choice = settled(frameRate: config.frameRate,
+                             codec: config.codec,
+                             encoder: config.encoder,
+                             pixelFormat: config.pixelFormat,
+                             muxer: config.muxer)
+        choice.resolution = config.outputResolution
+        return choice
+    }
+
+    /// Record this choice as the sequence's video settings.
+    func write(into config: inout Config) {
+        config.frameRate = frameRate
+        config.codec = codec
+        config.encoder = encoder
+        config.pixelFormat = pixelFormat
+        config.muxer = muxer
+        config.outputResolution = resolution
+    }
+
     /// A choice from settings that may not go together, or that the bundled ffmpeg does not have (they are saved
     /// with whatever was bundled then, and a GPU encoder only exists on a machine with the GPU): each part is kept
     /// if it fits the ones before it and otherwise replaced by one that does.
@@ -115,6 +136,25 @@ struct RenderChoice: Equatable {
             Log.w("video settings \(codec)/\(encoder)/\(pixelFormat)/\(muxer) do not fit this ffmpeg; using \(choice.codec)/\(choice.encoder)/\(choice.pixelFormat)/\(choice.muxer)")
         }
         return choice
+    }
+}
+
+/// How a run started by the re-open panel's Finish (or Start) Processing deals with the video, from the answer its "Render video when
+/// processing finishes" checkbox leaves in the config.  Nothing is asked before the run.
+enum ReopenedRunEnd: Equatable {
+    /// Ticked: render with the stored settings.
+    case render
+    /// The user answered No: nothing at all.
+    case nothing
+    /// Never answered, and the render prompts are on: ask once the frames are done.
+    case ask
+
+    static func of(answer: Bool?, skipRenderPrompts: Bool) -> ReopenedRunEnd {
+        switch answer {
+        case true?: .render
+        case false?: .nothing
+        case nil: skipRenderPrompts ? .nothing : .ask
+        }
     }
 }
 
@@ -172,6 +212,12 @@ struct PreProcessingRenderFlow: Equatable {
     mutating func dontAskAgain() -> Start {
         reset()
         return Start(autoRender: false, dontAskAgain: true)
+    }
+
+    /// A run is starting with the render already answered (the re-open panel's checkbox): no question, and `chosen` is held for its end.
+    mutating func arm(_ chosen: RenderChoice) {
+        step = .closed
+        choice = chosen
     }
 
     /// The run ended and is going to render: hand over the choice, once.

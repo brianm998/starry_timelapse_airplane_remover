@@ -168,6 +168,11 @@ public final class ImageSequenceViewModel {
     var pixelFormat: FFmpegPixelFormat = .yuv444p10le
     var muxer: FFmpegMuxer = .mov
     var hasAudio = false
+
+    /// `Config.renderVideoAfterProcessing`, the answer to the pre-processing prompt (nil: never answered), and
+    /// `Config.outputResolution`.  Written together with the other video settings by `recordRenderAnswer` and `recordRenderSettings`.
+    private(set) var renderVideoAfterProcessing: Bool?
+    private(set) var outputResolution: OutputResolution = .original
     
     var backgroundColor = ViewModel.defaultBackgroundColor
 
@@ -406,6 +411,8 @@ public final class ImageSequenceViewModel {
     // set by the pre-processing prompt's "Yes" button — when processing
     // finishes successfully, automatically start a video render.
     private var autoRenderAfterProcessing = false
+    // false for a run whose user has already said no to a video (see `beginProcessing`)
+    private var askAboutRenderingWhenDone = true
 
     /// When `true` the horizon-painting overlay is shown over the frame view.
     var isShowingHorizonPainter = false
@@ -2319,6 +2326,8 @@ public final class ImageSequenceViewModel {
         self.resourceProfile = config.resourceProfile
         self.customResources = config.customResources
         self.reprocessOnSettingsChange = config.reprocessOnSettingsChange
+        self.renderVideoAfterProcessing = config.renderVideoAfterProcessing
+        self.outputResolution = config.outputResolution
         self.memoryBudgetFraction = config.maxMatMemoryFraction
         self.keypointMemoryMultiplier = config.keypointMemoryMultiplier
         self.outputJPEGQuality = config.outputJPEGQuality
@@ -3039,26 +3048,42 @@ public final class ImageSequenceViewModel {
     /// The re-open panel's "Finish Processing" button — and its "Start Processing", which
     /// is the same button over a sequence nothing has been done to yet.
     ///
-    /// `processAll` rather than a range starting at the first unwritten frame: the frames
+    /// No render prompt first: the panel's checkbox has already answered it (see `ReopenedRunEnd`).
+    ///
+    /// The whole sequence rather than a range starting at the first unwritten frame: the frames
     /// that are not finished are not necessarily a contiguous tail — a user can reprocess
     /// any frame, and a stopped run leaves holes wherever its workers happened to be — and
     /// `FrameGraphBuilder` already builds no merge op for a frame whose output is written.
-    /// Running the whole sequence *is* finishing it, by the same route the startup
-    /// questionnaire takes, render prompt preference and all.
+    /// Running the whole sequence *is* finishing it.
     func finishProcessingOpenedSequence() {
         sequenceProgressModalShowing = false
         enterEditMode()
-        processAll()
+        let end = ReopenedRunEnd.of(answer: renderVideoAfterProcessing,
+                                    skipRenderPrompts: userPreferences.skipRenderPromptAfterProcessing == true)
+        autoRenderAfterProcessing = end == .render
+        if end == .render {
+            preProcessingFlow.arm(initialRenderChoice)
+        } else {
+            preProcessingFlow.reset()
+        }
+        preProcessingRenderPromptShowing = false
+        beginProcessing(askAboutRenderingWhenDone: end == .ask)
+    }
+
+    /// The re-open panel's "Render video when processing finishes" checkbox: kept in the sequence's config, as the answer to the
+    /// pre-processing prompt is.  The video settings stay as they are.
+    func setRenderVideoWhenProcessingFinishes(_ render: Bool) {
+        recordRenderAnswer(render, choice: nil)
     }
 
     /// Pick up a run that stopped, from the "Restart Now" button on the alert that reported
     /// it (`ViewModel.restartAbandonedRun`).
     ///
-    /// `beginProcessing()` rather than `processAll()`, which is what the panel's button
-    /// takes: `processAll` stops to ask whether to render the video afterwards, and a button
-    /// that says it restarts the run now must not answer with another question.  Nothing is
-    /// lost by skipping it — `handleProcessingDone()` asks the same thing at the end of the
-    /// run, when there is a video to render.
+    /// `beginProcessing()` rather than `processAll()`: `processAll` stops to ask whether to
+    /// render the video afterwards, and a button that says it restarts the run now must not
+    /// answer with another question.  Nothing is lost by skipping it —
+    /// `handleProcessingDone()` asks the same thing at the end of the run, when there is a
+    /// video to render.
     ///
     /// Like `finishProcessingOpenedSequence`, this runs the whole sequence: the frames left
     /// undone by a killed run are not a contiguous tail, and `FrameGraphBuilder` builds no
@@ -3112,6 +3137,8 @@ public final class ImageSequenceViewModel {
             userPreferences.skipRenderPromptAfterProcessing = true
         }
         autoRenderAfterProcessing = autoRender
+        // Kept with the sequence, so that resuming it need not ask again.  Before the run starts, which takes the config as it is.
+        recordRenderAnswer(autoRender, choice: autoRender ? preProcessingFlow.choice : nil)
         // An answer that is not a render at the end drops any choice held; one that is keeps what the options step chose.
         if autoRender {
             preProcessingFlow.finish()
@@ -3139,27 +3166,43 @@ public final class ImageSequenceViewModel {
     }
 
     /// What the render options start from: the config's settings, settled on ones this ffmpeg has.
-    var initialRenderChoice: RenderChoice {
-        let configured = config.config()
-        return RenderChoice.settled(frameRate: configured.frameRate,
-                                    codec: configured.codec,
-                                    encoder: configured.encoder,
-                                    pixelFormat: configured.pixelFormat,
-                                    muxer: configured.muxer)
+    var initialRenderChoice: RenderChoice { RenderChoice.settled(from: config.config()) }
+
+    /// Write the answer to "render the video after processing?" into the sequence's config, with the settings chosen for it if any.
+    private func recordRenderAnswer(_ render: Bool, choice: RenderChoice?) {
+        var updated = config.config()
+        updated.renderVideoAfterProcessing = render
+        choice?.write(into: &updated)
+        config.update(updated)
+        renderVideoAfterProcessing = render
+        outputResolution = updated.outputResolution
     }
 
-    private func beginProcessing() {
+    /// Write the settings a video is being rendered with into the sequence's config.  Not an answer to the question.
+    func recordRenderSettings(_ choice: RenderChoice) {
+        var updated = config.config()
+        choice.write(into: &updated)
+        config.update(updated)
+        outputResolution = updated.outputResolution
+    }
+
+    /// `askAboutRenderingWhenDone` false ends a run that is not to render without the "render now?" question, whatever the preference says.
+    private func beginProcessing(askAboutRenderingWhenDone: Bool = true) {
         Log.d("beginProcessing")
+        self.askAboutRenderingWhenDone = askAboutRenderingWhenDone
         // The run adopts whatever the settings now are, so this is the baseline the next
         // settings session compares against.  Until a run starts, a change the user made
         // and dismissed is still a change the frames on disk have not had.
+        // A painted static reference sets its flag first, so the baseline does not read that
+        // as a change.
+        StaticReferenceHorizon.repairFlag(in: config)
         self.settingsSnapshot = config.config()
         self.isProcessingFrames = true
         self.topViewModel?.menuBarOutcome.runStarted()
         self.startProcessingModal()
         processingGeneration += 1
         let capturedGen = processingGeneration
-        if let frame = frames[0].frame {
+        if let frame = frames.first?.frame {
             let stop = pendingStop
             pendingStop = nil
             Task {
@@ -3204,7 +3247,7 @@ public final class ImageSequenceViewModel {
         }
     }
 
-    private func handleProcessingDone() {
+    func handleProcessingDone() {
         Log.i("processing done: render after = \(autoRenderAfterProcessing), skip prompts = \(userPreferences.skipRenderPromptAfterProcessing == true)")
         if autoRenderAfterProcessing {
             // user already said yes in the pre-prompt — render directly
@@ -3212,11 +3255,11 @@ public final class ImageSequenceViewModel {
             renderVideoAutoChoice = preProcessingFlow.takeChoice()
             renderVideoAutoStart = true
             renderVideoSheetShowing = true
-        } else if userPreferences.skipRenderPromptAfterProcessing != true {
+        } else if askAboutRenderingWhenDone && userPreferences.skipRenderPromptAfterProcessing != true {
             // user hasn't suppressed prompts — ask whether to render now
             postProcessingRenderPromptShowing = true
         }
-        // otherwise: user has opted out of all render prompts; do nothing
+        // otherwise: user has opted out of all render prompts, or said no to this video; do nothing
     }
 
     // Called by PostProcessingRenderPromptView when the user picks an option.

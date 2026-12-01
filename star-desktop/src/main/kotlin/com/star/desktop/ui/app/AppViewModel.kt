@@ -505,6 +505,7 @@ class AppViewModel(
         // Said once, here: the dialog is not asked to start again by the render prompt's "Yes" after this.
         consumeRenderVideoAutoStart()
         pendingRenderSettings = null
+        writeToConfig { RenderAnswer.rendering(it, settings) } // kept with the sequence
         _renderState.value = RenderState.Rendering(fileName, 0, 0)
         startRun()
         renderJob = scope.launch {
@@ -578,7 +579,13 @@ class AppViewModel(
         armRenderQuestion(render = autoRender, ask = !dontAskAgain, settings = settings)
         preRenderFlow.reset()
         _showPreRenderPrompt.value = false
-        currentSequence?.processAll()
+        // Kept with the sequence, so that resuming it need not ask again. The run starts once it is written, and takes the config as it is.
+        val sequence = currentSequence ?: return
+        val written = writeToConfig { RenderAnswer.answered(it, autoRender, settings) }
+        scope.launch {
+            written.join()
+            if (currentSequence === sequence) sequence.processAll()
+        }
     }
 
     /** The prompt's Yes: the render options come next, and nothing starts yet. */
@@ -743,18 +750,18 @@ class AppViewModel(
     private val startupHasHorizon: Boolean get() = sessions.session.value?.config?.horizonDetectionEnabled ?: false
     private val startupCameraMoving: Boolean get() = sessions.session.value?.config?.tripodHeadWasMoving ?: false
 
-    /** The latest startup answer being written, so the next one is written after it. */
-    private var startupWrite: Job? = null
+    /** The latest answer being written, so the next one is written after it. */
+    private var configWrite: Job? = null
 
-    /** Write one startup answer into the session config, after any still being written. */
-    private fun writeStartupAnswer(change: (Config.Builder) -> Unit): Job {
-        val previous = startupWrite
+    /** Write one answer (a startup prompt's, or the render prompt's) into the session config, after any still being written. */
+    private fun writeToConfig(change: (Config.Builder) -> Unit): Job {
+        val previous = configWrite
         val job = scope.launch {
             previous?.join()
             val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
             runCatching { sessions.updateConfig(current.toBuilder().also(change).build()) }
         }
-        startupWrite = job
+        configWrite = job
         return job
     }
 
@@ -773,18 +780,18 @@ class AppViewModel(
      * Sending it is also what marks it chosen, so the daemon's automatic default does not pick another over it.
      */
     fun setKeypointDivisor(divisor: Double) {
-        writeStartupAnswer { it.setAlignmentKeypointDetectionDivisor(divisor) }
+        writeToConfig { it.setAlignmentKeypointDetectionDivisor(divisor) }
     }
 
     /** Prompt 1 answer: does the sequence include a horizon? */
     fun startupAnswerHorizon(hasHorizon: Boolean) {
-        writeStartupAnswer { it.setHorizonDetectionEnabled(hasHorizon) }
+        writeToConfig { it.setHorizonDetectionEnabled(hasHorizon) }
         _startupStep.value = StartupStep.MOVING
     }
 
     /** Prompt 2 answer: was the camera moving (false = static on a tripod)? */
     fun startupAnswerMoving(moving: Boolean) {
-        val written = writeStartupAnswer { it.setTripodHeadWasMoving(moving) }
+        val written = writeToConfig { it.setTripodHeadWasMoving(moving) }
         scope.launch {
             written.join()
             _startupStep.value = stepAfterCameraMotion(startupHasHorizon, moving)
@@ -809,7 +816,7 @@ class AppViewModel(
         val svm = currentSequence ?: return
         horizonSubmission.clear()
         scope.launch {
-            startupWrite?.join() // the answers that led here are in the config before references are saved against it
+            configWrite?.join() // the answers that led here are in the config before references are saved against it
             val indices = evenlySpacedFrameIndices(count, svm.frameCount)
             svm.beginStartupHorizon(indices)
             recordStartupHorizonProgress(indices, 0)
@@ -822,7 +829,7 @@ class AppViewModel(
         val svm = currentSequence ?: return
         horizonSubmission.clear()
         scope.launch {
-            startupWrite?.join()
+            configWrite?.join()
             // A one-frame list rather than the empty one this used to pass, so an interrupted
             // static selection resumes by the same route as a moving one. See
             // SequenceViewModel.beginStartupHorizon for why nothing downstream notices.
@@ -927,15 +934,32 @@ class AppViewModel(
 
     fun closeSequenceProgress() { _sequenceProgress.value = null }
 
+    /** The panel's "Render video when processing finishes" checkbox: kept with the sequence, as the prompt's answer is. */
+    fun setRenderVideoWhenProcessingFinishes(render: Boolean) {
+        writeToConfig { RenderAnswer.answered(it, render, null) }
+    }
+
     /**
      * The panel's Start/Finish Processing: the whole sequence rather than a range from the first unwritten frame, since the frames that
      * are not finished are not necessarily a contiguous tail (any frame can be reprocessed, and a stopped run leaves holes wherever its
      * workers happened to be) and a frame whose output is written is skipped anyway. Edit mode, where the frames and the progress are.
+     * No render prompt first: the panel's checkbox has already answered it ([com.star.desktop.domain.ResumedRun.finishingEnd]).
      */
     fun finishProcessingOpenedSequence() {
         closeSequenceProgress()
-        currentSequence?.setMode(com.star.desktop.domain.InteractionMode.EDIT)
-        requestProcessAll()
+        val sequence = currentSequence ?: return
+        sequence.setMode(com.star.desktop.domain.InteractionMode.EDIT)
+        val ticking = configWrite
+        scope.launch {
+            ticking?.join() // a tick still being written is the answer this run goes by
+            if (currentSequence !== sequence) return@launch
+            val info = sessions.session.value
+            val end = com.star.desktop.domain.ResumedRun.finishingEnd(
+                com.star.desktop.domain.ResumedRun.storedAnswer(info?.config), prefs.skipRenderPromptAfterProcessing,
+            )
+            armRenderQuestion(render = end.render, ask = end.ask, settings = com.star.desktop.ui.dialogs.storedVideoSettings(info))
+            sequence.processAll()
+        }
     }
 
     /** The panel's Render Video. */
@@ -976,7 +1000,7 @@ class AppViewModel(
     /** "Advanced" gear on a prompt: open the settings. The answers so far are already in the config the dialog shows. */
     fun startupOpenAdvanced() {
         scope.launch {
-            startupWrite?.join()
+            configWrite?.join()
             _startupStep.value = null
             openSettings()
         }
@@ -985,7 +1009,7 @@ class AppViewModel(
     /** Removal prompt "Start Processing": apply the chosen clean method + answers, then process. */
     fun startupStartProcessing(cleanMethod: CleanMethod, allowEarthAlignment: Boolean) {
         scope.launch {
-            startupWrite?.join()
+            configWrite?.join()
             applyRemovalChoices(cleanMethod, allowEarthAlignment)
             _startupStep.value = null
             requestProcessAll()

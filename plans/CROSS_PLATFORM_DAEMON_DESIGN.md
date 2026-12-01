@@ -343,6 +343,8 @@ This is the authoritative method list; the daemon's `Dispatcher` registers exact
 | `Processing.Start` | `StartProcessingRequest` | `StartProcessingResponse` | unary |
 | `Processing.StreamProgress` | `SessionRef` | `ProgressEvent` | server-stream |
 | `Processing.Cancel` | `SessionRef` | `CancelResponse` | unary |
+| `Processing.Pause` | `SessionRef` | `PauseResponse` | unary |
+| `Processing.Resume` | `SessionRef` | `ResumeResponse` | unary |
 | `Export.RenderSequence` | `SessionRef` | `ProgressEvent` | server-stream |
 | `Export.Video` | `ExportVideoRequest` | `ProgressEvent` | server-stream |
 | `Export.GetVideoCapabilities` | `GetVideoCapabilitiesRequest` | `VideoCapabilities` | unary |

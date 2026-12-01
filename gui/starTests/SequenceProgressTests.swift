@@ -218,6 +218,29 @@ final class SequenceProgressTests: XCTestCase {
                        "sequenceprogress.settings")
     }
 
+    /// "Render video when processing finishes" goes with Start and Finish Processing, and not with Render Video.
+    func testTheRenderCheckboxIsShownOnlyWithProcessingLeftToDo() throws {
+        let complete = progress(frameCount: 19, framesComplete: 19,
+                                steps: surveyed([.merge], frameCount: 19, [.merge: 19]))
+        XCTAssertFalse(SequenceProgressPanel.showsRenderWhenFinished(for: complete))
+        let untouched = progress(frameCount: 19, framesComplete: 0,
+                                 steps: surveyed([.merge], frameCount: 19, [:]))
+        XCTAssertTrue(SequenceProgressPanel.showsRenderWhenFinished(for: untouched))
+        let partial = progress(frameCount: 19, framesComplete: 4,
+                               steps: surveyed([.merge], frameCount: 19, [.merge: 4]))
+        XCTAssertTrue(SequenceProgressPanel.showsRenderWhenFinished(for: partial))
+
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+          .appendingPathComponent("star/SequenceProgressView.swift")
+        let view = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(view.contains("if Self.showsRenderWhenFinished(for: progress)"))
+        XCTAssertTrue(view.contains("Toggle(isOn: $renderWhenFinished)"))
+        XCTAssertTrue(view.contains("localized(\"ui.render_video_when_processing_finishes\")"))
+        XCTAssertTrue(view.contains("localized(\"ui.render_video_when_processing_finishes_help\")"))
+        XCTAssertTrue(view.contains("get: { viewModel.renderVideoAfterProcessing ?? false }"))
+        XCTAssertTrue(view.contains("set: { viewModel.setRenderVideoWhenProcessingFinishes($0) }"))
+    }
+
     /// Render and progress robots A1: the header robot follows the complete / rebuild / not-yet / partial decision.
     func testSequenceProgressArt() {
         let steps = surveyed([.merge], frameCount: 19, [.merge: 19])

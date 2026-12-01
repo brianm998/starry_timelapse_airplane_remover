@@ -3,9 +3,6 @@ import logging
 #if canImport(FoundationNetworking)
 import FoundationNetworking   // URLSession, URLRequest live here on Linux
 #endif
-#if os(Windows)
-import WinSDK
-#endif
 
 /*
 
@@ -895,6 +892,9 @@ public actor HorizonSubmissionUploader {
         func referenced(_ key: String) -> [String] {
             (json[key] as? [[String: Any]] ?? []).compactMap { $0["file"] as? String }
         }
+        let interaction = (json["interaction"] as? [[String: Any]] ?? []).flatMap { entry in
+            ["band", "first_mask"].compactMap { (entry[$0] as? [String: Any])?["file"] as? String }
+        }
         // every reduced copy goes, named by the submission or not
         let reducedPath = directory.appendingPathComponent("frames-reduced").path
         let reduced = ((try? FileManager.default.contentsOfDirectory(atPath: reducedPath)) ?? [])
@@ -902,10 +902,14 @@ public actor HorizonSubmissionUploader {
           .sorted()
           .map { "frames-reduced/\($0)" }
 
+        var listed = [overlay]
+        for group in [referenced("frames"), reduced, referenced("masks"),
+                      referenced("auto_mask"), interaction]
+        {
+            listed += group
+        }
         var seen = Set<String>()
-        let paths = ([overlay] + referenced("frames") + reduced + referenced("masks")
-                       + referenced("auto_mask"))
-          .filter { seen.insert($0).inserted }
+        let paths = listed.filter { seen.insert($0).inserted }
 
         var entries: [Entry] = []
         for source in paths {
@@ -951,47 +955,4 @@ public actor HorizonSubmissionUploader {
             return data
         }
     }
-}
-
-/// An exclusive lock on a file, between processes and between uploaders in one process.  The
-/// system drops it if the process dies.
-final class HorizonUploadLock {
-    #if os(Windows)
-    private var handle: HANDLE?
-
-    init?(path: String) {
-        // shared with nobody: a second open fails until this handle closes
-        let opened = path.withCString(encodedAs: UTF16.self) {
-            CreateFileW($0, DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), 0, nil,
-                        DWORD(OPEN_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
-        }
-        guard let opened, opened != INVALID_HANDLE_VALUE else { return nil }
-        handle = opened
-    }
-
-    func release() {
-        if let handle { CloseHandle(handle) }
-        handle = nil
-    }
-    #else
-    private var descriptor: Int32
-
-    init?(path: String) {
-        // not inherited by ffmpeg and the like, which would keep holding it
-        let opened = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard opened >= 0 else { return nil }
-        guard flock(opened, LOCK_EX | LOCK_NB) == 0 else {
-            close(opened)
-            return nil
-        }
-        descriptor = opened
-    }
-
-    func release() {
-        if descriptor >= 0 { close(descriptor) }
-        descriptor = -1
-    }
-    #endif
-
-    deinit { release() }
 }

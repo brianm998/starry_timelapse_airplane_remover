@@ -154,7 +154,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
         onDispose {
             val index = vm.currentIndex.value
             if (shouldSaveOnClose(vm.horizonPainterStartup.value, state.phase, savedAlready, cancelledExplicitly, saving)) {
-                vm.saveHorizonReferenceInBackground(index, state.solvedHorizonSnapshot(), imgW, imgH)
+                vm.saveHorizonReferenceInBackground(index, state.solvedHorizonSnapshot(), imgW, imgH, state.interaction)
             }
         }
     }
@@ -240,11 +240,12 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     suspend fun saveReference(frameIdx: Int): Boolean {
         val y = state.solvedHorizonSnapshot()   // what the solver produced, not the interim shape a stroke is showing
         if (saving || y.none { it >= 0 }) return false
+        val interaction = state.interaction
         saving = true
         errorText = null
         val firstFit = state.firstFitHorizon()
         return try {
-            app.horizonRepo.setReference(vm.sessionId, frameIdx, y, imgW, imgH, setStaticReference = startup)
+            app.horizonRepo.setReference(vm.sessionId, frameIdx, y, imgW, imgH, setStaticReference = startup, interaction = interaction)
             savedAlready = true
             // Still saving: what is recorded belongs to this frame, which nothing may move off yet.
             app.recordHorizonSave(vm, frameIdx, y, imgW, imgH, firstFit)

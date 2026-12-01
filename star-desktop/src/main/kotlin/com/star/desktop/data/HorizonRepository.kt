@@ -16,6 +16,16 @@ import com.star.proto.SetReferenceHorizonResponse
 import kotlinx.coroutines.flow.Flow
 
 /**
+ * What the user did in the painter before the horizon being saved, for a horizon submission (macOS
+ * `HorizonPaintInteraction`). Image space, `-1` = unset; the band lists are empty when no band was painted.
+ */
+data class HorizonPaintInteraction(
+    val firstHorizonY: List<Int>,
+    val bandTopY: List<Int> = emptyList(),
+    val bandBottomY: List<Int> = emptyList(),
+)
+
+/**
  * Reference-horizon painting. The painted line is sent as per-column horizon-Y in IMAGE space
  * (`-1` = unpainted/all-sky); the daemon owns the on-disk mask format/location.
  */
@@ -30,6 +40,7 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
         imageWidth: Int,
         imageHeight: Int,
         setStaticReference: Boolean,
+        interaction: HorizonPaintInteraction? = null,
     ): SetReferenceHorizonResponse {
         val cols = HorizonColumns.newBuilder()
             .setSpaceWidth(imageWidth)
@@ -41,8 +52,15 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
             .setFrameIndex(frameIndex)
             .setColumns(cols)
             .setSetStaticReference(setStaticReference)
-            .build()
-        return c().setReferenceHorizon(req)
+        interaction?.let {
+            req.setInteraction(
+                com.star.proto.HorizonPaintInteraction.newBuilder()
+                    .addAllFirstHorizonY(it.firstHorizonY)
+                    .addAllBandTopY(it.bandTopY)
+                    .addAllBandBottomY(it.bandBottomY),
+            )
+        }
+        return c().setReferenceHorizon(req.build())
     }
 
     suspend fun getReference(sessionId: String, frameIndex: Int): GetReferenceHorizonResponse? =
