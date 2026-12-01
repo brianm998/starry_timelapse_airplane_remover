@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import StarCppBridge
+import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
 #if canImport(Darwin)
@@ -86,6 +87,8 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         XCTAssertEqual(done.bytesSent, done.bytesTotal)
         XCTAssertEqual(relay.bytesReceived, Int(done.bytesTotal))
         XCTAssertEqual(relay.precisions, ["approximate"])
+        // what `paint` sent with the horizon is in the packaged submission
+        XCTAssertEqual(relay.interactions, [["frame_1.tif combined-band \(Config.latestVersion)"]])
 
         // a second upload, stopped in the middle of its first part
         relay.holdParts()
@@ -176,6 +179,9 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         request.frameIndex = 1
         request.columns = columns
         request.setStaticReference = true
+        request.interaction.firstHorizonY = [Int32](repeating: 16, count: 32)
+        request.interaction.bandTopY = [Int32](repeating: 6, count: 32)
+        request.interaction.bandBottomY = [Int32](repeating: 20, count: 32)
         let _: Star_V1_SetReferenceHorizonResponse =
           try await daemon.call(method: "Horizon.SetReference", request: request)
     }
@@ -216,6 +222,7 @@ private final class StubRelay: @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [String] = []
     private var _precisions: [String] = []
+    private var _interactions: [[String]] = []
     private var submissions: [String: Submission] = [:]
     private var created = 0
     private var gate: DispatchSemaphore?
@@ -226,6 +233,8 @@ private final class StubRelay: @unchecked Sendable {
 
     var requests: [String] { locked { _requests } }
     var precisions: [String] { locked { _precisions } }
+    /// Per created submission, "frame method star_version" of each interaction record.
+    var interactions: [[String]] { locked { _interactions } }
     var bytesReceived: Int {
         locked { submissions.values.reduce(0) { $0 + $1.parts.values.reduce(0, +) } }
     }
@@ -354,6 +363,11 @@ private final class StubRelay: @unchecked Sendable {
             created += 1
             let id = Self.id(created)
             _precisions.append(submission["precision"] as? String ?? "")
+            let records = submission["interaction"] as? [[String: Any]] ?? []
+            _interactions.append(records.map { record -> String in
+                let keys = ["frame", "method", "star_version"]
+                return keys.map { record[$0] as? String ?? "?" }.joined(separator: " ")
+            })
             submissions[id] = Submission(sizes: files.compactMap { $0["size"] as? Int })
             return (201, ["id": id, "part_size": Self.partSize])
         }

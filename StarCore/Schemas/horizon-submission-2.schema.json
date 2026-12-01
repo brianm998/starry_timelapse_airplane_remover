@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "star horizon submission, schema 2 (submission.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "id", "source", "created", "star_version", "licence", "sequence", "scene_group",
+    "frames", "masks", "auto_mask", "interaction", "precision", "tags", "notes",
+    "import_problems"
+  ],
+  "properties": {
+    "schema": { "const": 2 },
+    "id": { "type": "string", "pattern": "^[^./\\\\][^/\\\\]*$" },
+    "source": { "enum": ["owner-import-p0", "user-upload"] },
+    "created": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "star_version": { "type": ["string", "null"] },
+    "licence": { "type": "string" },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "frame_count", "width", "height", "bit_depth", "format"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["stationary", "moving"] },
+        "frame_count": { "type": "integer", "minimum": 1 },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "bit_depth": { "enum": [8, 16] },
+        "format": { "type": "string", "minLength": 1 },
+        "star_temp": { "type": ["string", "null"] },
+        "source_dir": { "type": ["string", "null"] }
+      }
+    },
+    "scene_group": { "type": "string", "minLength": 1 },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "index", "role", "file", "sha256"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "index": { "type": "integer", "minimum": 0 },
+          "role": { "enum": ["masked", "extra"] },
+          "file": { "type": "string", "pattern": "^(frames|frames-reduced)/[^/]+$" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "original_path": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "masks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "sha256", "applies_to"],
+        "properties": {
+          "file": { "type": "string", "pattern": "^masks/[^/]+$" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "applies_to": { "type": "string", "minLength": 1 },
+          "painted_on": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "auto_mask": {
+      "type": ["array", "null"],
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "sha256", "applies_to"],
+        "properties": {
+          "file": { "type": "string", "pattern": "^auto-masks/[^/]+$" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "applies_to": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "interaction": {
+      "type": ["array", "null"],
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["frame", "method", "star_version", "band", "first_mask"],
+        "properties": {
+          "frame": { "type": "string", "minLength": 1 },
+          "method": { "enum": ["combined-band", "automatic"] },
+          "star_version": { "type": "string", "minLength": 1 },
+          "band": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["file", "sha256"],
+            "properties": {
+              "file": { "type": "string", "pattern": "^interaction/[^/]+$" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          },
+          "first_mask": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "sha256"],
+            "properties": {
+              "file": { "type": "string", "pattern": "^interaction/[^/]+$" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    "precision": { "enum": ["exact", "approximate", null] },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "string" },
+    "import_problems": { "type": "array" }
+  }
+}

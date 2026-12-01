@@ -313,6 +313,129 @@ final class IngestTests: XCTestCase {
         XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
     }
 
+    // MARK: - Interaction records (schema 2)
+
+    /// `submission` rewritten as schema 2 with a banded record of `f0` and a seeded one of `f1`, which
+    /// are both masked frames of a moving sequence.
+    @discardableResult
+    func interactionSubmission(_ id: String, maskSize: (Int, Int) = (200, 100)) throws -> String {
+        let dir = try submission(id, group: id, kind: "moving")
+        func entry(_ name: String, _ value: Int) throws -> [String: Any] {
+            let rel = "interaction/\(name).png"
+            // all one value is allowed: it is what happened, not truth
+            try writeImage("\(dir)/\(rel)", width: maskSize.0, height: maskSize.1) { _, _ in value }
+            return ["file": rel, "sha256": try CorpusLoader.sha256Hex(path: "\(dir)/\(rel)")]
+        }
+        var json = try readJSON(dir + "/submission.json")
+        var frames = try XCTUnwrap(json["frames"] as? [[String: Any]])
+        for i in frames.indices { frames[i]["role"] = "masked" }
+        json["frames"] = frames
+        json["schema"] = 2
+        json["interaction"] = [
+            ["frame": "f0.png", "method": "combined-band", "star_version": "0.12.7",
+             "band": try entry("f0-band", 255), "first_mask": try entry("f0-first", 0)],
+            ["frame": "f1.png", "method": "automatic", "star_version": "0.12.6",
+             "band": NSNull(), "first_mask": try entry("f1-first", 255)],
+        ]
+        try writeJSON(json, dir + "/submission.json")
+        return dir
+    }
+
+    func testAcceptRecordsTheInteractionAndTheLoaderReadsIt() throws {
+        try interactionSubmission("a")
+        XCTAssertEqual(try codes("a").filter(\.isHard), [])
+        let sample = try accept("a")
+        XCTAssertEqual(sample.interaction?.map(\.frame), ["f0.png", "f1.png"])
+        XCTAssertEqual(sample.interaction?.map { $0.band?.file }, ["interaction/f0-band.png", nil])
+
+        let loaded = try XCTUnwrap(
+            CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true).first)
+        XCTAssertEqual(loaded.interaction.map(\.method), ["combined-band", "automatic"])
+        XCTAssertEqual(loaded.interaction.map(\.starVersion), ["0.12.7", "0.12.6"])
+        let moved = root + "/corpus/moving/a/interaction/"
+        XCTAssertEqual(loaded.interaction[0].bandPath, moved + "f0-band.png")
+        XCTAssertNil(loaded.interaction[1].bandPath)
+        XCTAssertEqual(loaded.interaction[1].firstMaskPath, moved + "f1-first.png")
+
+        try writeImage(moved + "f1-first.png", width: 200, height: 100) { x, _ in x % 200 }
+        XCTAssertThrowsError(
+            try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true))
+    }
+
+    func testSubmissionsWithoutInteractionAreAccepted() throws {
+        // schema 1 has none, whatever else it holds; schema 2 may say null
+        try submission("one")
+        let two = try submission("two", group: "h")
+        var json = try readJSON(two + "/submission.json")
+        json["schema"] = 2
+        json["interaction"] = NSNull()
+        try writeJSON(json, two + "/submission.json")
+        for id in ["one", "two"] {
+            XCTAssertNil(try accept(id).interaction, id)
+        }
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        XCTAssertEqual(loaded.map(\.interaction), [[], []])
+    }
+
+    func testMalformedInteractionCannotBeForced() throws {
+        func first(_ json: inout [String: Any], _ change: (inout [String: Any]) -> Void) {
+            var list = json["interaction"] as! [[String: Any]]
+            change(&list[0])
+            json["interaction"] = list
+        }
+        let cases: [(String, (inout [String: Any]) -> Void)] = [
+            ("schema3", { $0["schema"] = 3 }),
+            ("absent", { $0["interaction"] = nil }),
+            ("object", { $0["interaction"] = ["frame": "f0.png"] }),
+            ("empty", { $0["interaction"] = [Any]() }),
+            ("noframe", { j in first(&j) { $0["frame"] = nil } }),
+            ("unknownframe", { j in first(&j) { $0["frame"] = "zz.png" } }),
+            ("twice", { j in first(&j) { $0["frame"] = "f1.png" } }),
+            ("notmasked", {
+                var frames = $0["frames"] as! [[String: Any]]
+                frames[0]["role"] = "extra"
+                $0["frames"] = frames
+            }),
+            ("method", { j in first(&j) { $0["method"] = "guess" } }),
+            ("noversion", { j in first(&j) { $0["star_version"] = nil } }),
+            ("noband", { j in first(&j) { $0["band"] = nil } }),
+            ("nullband", { j in first(&j) { $0["band"] = NSNull() } }),
+            ("strayband", { j in first(&j) { $0["method"] = "automatic" } }),
+            ("nofirst", { j in first(&j) { $0["first_mask"] = nil } }),
+            ("nosha", { j in first(&j) { $0["first_mask"] = ["file": "interaction/f0-first.png"] } }),
+            ("escape", { j in
+                first(&j) { $0["first_mask"] = ["file": "interaction/../../x", "sha256": "0"] }
+            }),
+            ("folder", { j in
+                first(&j) { $0["first_mask"] = ["file": "masks/f0.png", "sha256": "0"] }
+            }),
+        ]
+        for (id, change) in cases {
+            let dir = try interactionSubmission(id)
+            var json = try readJSON(dir + "/submission.json")
+            change(&json)
+            try writeJSON(json, dir + "/submission.json")
+            XCTAssertThrowsError(try accept(id, force: true), id)
+            XCTAssertTrue(exists(dir), id)
+        }
+        XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
+    }
+
+    func testAWrongSizedInteractionMaskIsHard() throws {
+        try interactionSubmission("a", maskSize: (100, 50))
+        XCTAssertEqual(Set(try codes("a").filter(\.isHard)), [.maskSize])
+        XCTAssertThrowsError(try accept("a"))
+    }
+
+    func testAMissingOrChangedInteractionFileIsHardAndTheRecordLeftOutWhenForced() throws {
+        let dir = try interactionSubmission("a")
+        try FileManager.default.removeItem(atPath: dir + "/interaction/f0-band.png")
+        try writeImage(dir + "/interaction/f1-first.png", width: 200, height: 100) { x, _ in x % 200 }
+        XCTAssertEqual(try codes("a").filter(\.isHard), [.unreadable, .sha256])
+        XCTAssertThrowsError(try accept("a"))
+        XCTAssertEqual(try accept("a", force: true).interaction?.map(\.frame), ["f1.png"])
+    }
+
     // MARK: - A3 notches, and the other soft checks
 
     func testNotchDetectorFlagsRectangularNotches() {
