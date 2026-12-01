@@ -32,7 +32,7 @@ lines. Sheet and painter failures carried no state at all.
 ## Change
 
 - The summary prints `after click:` and `ui state:` lines (600 characters, up to four evidence lines per failure).
-- `UITestTrace` (under `-StarUITestProbes YES` only) appends what the app did to `$HOME/star-ui-trace.log`: outlier and arrow taps and
+- `UITestTrace` (under `-StarUITestProbes YES` only) appends what the app did to `star-ui-trace.log` beside the preferences (the runner's scratch `$HOME`): outlier and arrow taps and
   their outcome, the selection drag, both multi sheets appearing, the painter opening and its phases.
 - The runner reports one `ui state:` line (trace first) on a failed `is not shown`, `says` or `window is open` step, records click
   evidence for a drag on `outlier.first`, and passes the probes when it opens a copied sequence too.
