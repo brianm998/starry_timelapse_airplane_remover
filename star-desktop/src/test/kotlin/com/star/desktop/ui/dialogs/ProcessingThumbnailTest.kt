@@ -261,4 +261,3 @@ class ProcessingThumbnailTest {
         assertNull(decodeFlipbookPicture(byteArrayOf(1, 2, 3)))
     }
 }
-
