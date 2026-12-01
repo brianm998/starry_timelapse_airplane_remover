@@ -41,6 +41,11 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { viewModel.horizonSubmissionQuestion.isShowing }, set: { _ in })) {
             HorizonSubmissionQuestionView { viewModel.horizonSubmissionQuestion.answer(ask: $0) }
         }
+        .overlay(alignment: .bottomLeading) {
+            if !viewModel.horizonUploads.items.isEmpty {
+                HorizonUploadIndicatorView(uploads: viewModel.horizonUploads)
+            }
+        }
         // An overlay, deliberately, and not a member of the `ZStack` above: an overlay is
         // sized by what it is attached to and reports nothing back, so — unlike the panels in
         // that stack — no banner can ever be the reason this window changes size.  Measured

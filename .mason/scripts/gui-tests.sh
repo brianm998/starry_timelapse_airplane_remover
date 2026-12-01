@@ -6,6 +6,10 @@
 # background-only app with no windows. starUITests is never built or loaded.
 #
 #   .mason/scripts/gui-tests.sh [-only-testing:starTests/<Class>[/<method>]]...
+#
+# For scripts/ci/coverage.sh: STAR_GUI_COVERAGE=1 builds instrumented (the profile is
+# <derived data>/gui-tests.profraw), and STAR_GUI_DD=<absolute path> moves the derived data, so the
+# instrumented build does not replace the usual one.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -22,12 +26,17 @@ for a in "$@"; do
   esac
 done
 
-dd="$PWD/.build/gui-dd"
+dd="${STAR_GUI_DD:-$PWD/.build/gui-dd}"
+coverage=()
+if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
+  # -skipPackageUpdates: coverage.sh seeds the new derived data's packages, and an update would need the network.
+  coverage=(-enableCodeCoverage YES -skipPackageUpdates)
+fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
   -derivedDataPath "$dd" -destination 'platform=macOS' -only-testing:starTests \
-  ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
+  ${coverage[@]+"${coverage[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
 
 app="$dd/Build/Products/Debug/Star.app"
 bundle="$app/Contents/PlugIns/starTests.xctest"

@@ -125,6 +125,11 @@ struct ImageSequenceView: View {
           } message: {
               Text(viewModel.errorMessage)
           }
+        // The offer to send a corrected horizon.  Here, on the view every interaction mode shows, and not beside the
+        // painter that raises it or in `BottomRightView`'s edit-mode branch.  Only its own buttons dismiss it.
+          .sheet(item: Binding(get: { viewModel.horizonSubmission.dialog }, set: { _ in })) { dialog in
+              HorizonSubmissionPromptView(model: dialog)
+          }
         // Asked after a reference horizon is painted over an already-processed sequence,
         // because saying yes puts a span of frames back through the pipeline.  Attached
         // here, and not in the painter's own toolbar or the right panel that opens it:
@@ -134,7 +139,14 @@ struct ImageSequenceView: View {
         //
         // "Later" is the cancel role, so Escape lands on the answer that starts nothing.
           .alert(localized("ui.horizon_refinement_prompt_title"),
-                 isPresented: $viewModel.showHorizonRefinementPrompt)
+                 isPresented: Binding(
+                   get: { viewModel.presentsRefinementPrompt },
+                   // hidden under the submission prompt or the painter, the question is still owed
+                   set: { shown in
+                       if shown || viewModel.presentsRefinementPrompt {
+                           viewModel.showHorizonRefinementPrompt = shown
+                       }
+                   }))
           {
               Button(localized("ui.horizon_refinement_later"), role: .cancel) {
                   viewModel.deferHorizonRefinement()

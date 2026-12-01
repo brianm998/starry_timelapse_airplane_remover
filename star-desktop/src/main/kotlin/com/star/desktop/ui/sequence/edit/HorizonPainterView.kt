@@ -243,9 +243,12 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
         val interaction = state.interaction
         saving = true
         errorText = null
+        val firstFit = state.firstFitHorizon()
         return try {
             app.horizonRepo.setReference(vm.sessionId, frameIdx, y, imgW, imgH, setStaticReference = startup, interaction = interaction)
             savedAlready = true
+            // Still saving: what is recorded belongs to this frame, which nothing may move off yet.
+            app.recordHorizonSave(vm, frameIdx, y, imgW, imgH, firstFit)
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -297,6 +300,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
             if (saveReference(frameIdx)) {
                 // With "apply to nearby frames" the daemon marks the frames that interpolate from this reference and the
                 // sequence screen asks whether to redo them now (the painter closes, so it cannot host the question).
+                if (!startup) app.offerHorizonSubmission(vm, frameIdx)
                 vm.horizonReferenceSaved(frameIdx, applyToNearby)
                 if (!startup) vm.toggleHorizonPaint()
             }

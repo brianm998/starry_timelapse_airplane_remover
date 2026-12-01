@@ -356,7 +356,7 @@ final class DispatcherTests: XCTestCase {
           "Horizon.SetReference", "Horizon.GetReference", "Horizon.ClearReference",
           "Horizon.Reprocess", "Horizon.GetOverlay", "Horizon.ComputeInBand", "Horizon.GetBest",
           "Horizon.ReferenceUpdated", "Horizon.DeferRefinement", "Horizon.RunRefinement",
-          "Horizon.GetRefinementStatus", "Horizon.GetTunedParameters", "Horizon.SetTunedParameters",
+          "Horizon.GetAutomatic", "Horizon.GetRefinementStatus", "Horizon.GetTunedParameters", "Horizon.SetTunedParameters",
           "Horizon.EstimateSubmission", "Horizon.StartSubmission", "Horizon.SubmissionProgress",
           "Horizon.CancelSubmission",
         ]

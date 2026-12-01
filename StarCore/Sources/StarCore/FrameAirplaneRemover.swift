@@ -1137,6 +1137,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func loadBestExistingHorizonAsViewY(viewWidth: Int, viewHeight: Int) async throws -> [Int?]? {
         try await horizonProcessor.loadBestExistingHorizonAsViewY(viewWidth: viewWidth, viewHeight: viewHeight)
     }
+    public func loadAutomaticHorizonAsViewY(viewWidth: Int, viewHeight: Int) async -> [Int?]? {
+        await horizonProcessor.loadAutomaticHorizonAsViewY(viewWidth: viewWidth, viewHeight: viewHeight)
+    }
     public var hasHorizonReference: Bool {
         get async { await horizonProcessor.hasHorizonReference }
     }

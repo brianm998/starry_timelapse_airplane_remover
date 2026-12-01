@@ -92,7 +92,13 @@ fun SequenceScreen(app: AppViewModel, vm: SequenceViewModel, modifier: Modifier 
 
     // The "re-run horizon refinement now or later?" question, here because the painter that raises it closes first.
     val refinementPrompt by vm.refinementPrompt.collectAsState()
-    refinementPrompt?.let { com.star.desktop.ui.dialogs.HorizonRefinementPrompt(vm, it) }
+    // Not under the horizon submission question or dialog, nor over the painter: it is still owed afterwards.
+    val horizonQuestion by app.horizonSubmissionQuestion.showing.collectAsState()
+    val horizonDialog by app.horizonSubmission.dialog.collectAsState()
+    val paintingHorizon by vm.horizonPaintMode.collectAsState()
+    if (!horizonQuestion && horizonDialog == null && !paintingHorizon) {
+        refinementPrompt?.let { com.star.desktop.ui.dialogs.HorizonRefinementPrompt(vm, it) }
+    }
 
     // Multi-frame outlier sheets (overlay the whole screen when active).
     val multiChoice by vm.multiChoice.collectAsState()

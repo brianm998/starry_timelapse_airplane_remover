@@ -218,6 +218,21 @@ class SequenceViewModel(
         setCurrentIndex(idx[next], confirmed = true)
     }
 
+    /**
+     * The horizon submission dialog's "Back to painting": the painter again on [frameIndex], which loads what was saved there. With
+     * [startupIndices] the startup flow is taken up again at its last frame.
+     */
+    fun backToHorizonPainting(frameIndex: Int, startupIndices: List<Int>?) {
+        if (startupIndices != null) {
+            beginStartupHorizon(startupIndices, (startupIndices.size - 1).coerceAtLeast(0))
+            setCurrentIndex(frameIndex, confirmed = true)
+        } else {
+            setMode(InteractionMode.EDIT)
+            setCurrentIndex(frameIndex, confirmed = true)
+            if (!_horizonPaintMode.value) toggleHorizonPaint()
+        }
+    }
+
     /** Leave startup horizon-painting and close the painter (macOS resets horizonPainterMode to .normal). */
     fun endStartupHorizon() {
         _horizonPainterStartup.value = false

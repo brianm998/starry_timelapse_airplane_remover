@@ -283,7 +283,9 @@ public actor StarWarnings {
     @discardableResult
     public func post(_ warning: StarWarning) -> Bool {
         if let previous = lastDelivery[warning.kind],
-           warning.time.timeIntervalSince(previous) < minimumInterval,
+           // either way round: posts from separate tasks can arrive out of the order they
+           // were stamped in, and an interval of zero must still deliver the older one
+           abs(warning.time.timeIntervalSince(previous)) < minimumInterval,
            let seen = lastSeverity[warning.kind],
            warning.severity <= seen
         {
