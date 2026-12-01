@@ -3,6 +3,7 @@ package com.star.desktop.ui.sequence.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.star.desktop.data.HorizonPaintInteraction
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -108,6 +109,14 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
     private val knownGroundCeiling = IntArray(imageWidth) { -1 } // highest row known to be ground
     private val horizonY = IntArray(imageWidth) { -1 }           // detected/refined horizon, as shown (a stroke nudges it before the solver answers)
     private val solvedHorizon = IntArray(imageWidth) { -1 }      // the solver's last answer: what gets saved (macOS lastHorizonY)
+
+    /**
+     * What this session's horizon started from, sent with a save for a horizon submission: the painted band and the first
+     * horizon detected within it, or, with no band, the horizon the painter was opened with. Taken when refinement starts
+     * and left alone by strokes, Undo, Redo and Reset; [clear] forgets it (macOS `interaction`).
+     */
+    var interaction: HorizonPaintInteraction? = null
+        private set
 
     // ---- gesture tracking ----
     private var lastX: Int? = null
@@ -391,6 +400,8 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
             knownGroundCeiling[i] = bandBottom[i]
         }
         for (i in 0 until imageWidth) solvedHorizon[i] = horizonY[i]
+        // Now, while the band is as the user painted it: refinement strokes widen it. (`toList` copies.)
+        interaction = HorizonPaintInteraction(horizonY.toList(), bandTop.toList(), bandBottom.toList())
         phase = HorizonPhase.REFINEMENT
         preStrokeHorizon = null
         // The band's strokes are spent: the gui drops them here, so a change of frame is not asked about until a refinement stroke.
@@ -423,6 +434,8 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
         fillEdgeNilsInPlace(bandTop)
         fillEdgeNilsInPlace(bandBottom)
         transitionToRefinement(horizon)
+        // The band above was synthesised: the user painted none.
+        interaction = HorizonPaintInteraction(solvedHorizon.toList())
     }
 
     /** Reset to a fresh band-selection pass (macOS `clear` / the Reset button). Keeps [brushRadius]. */
@@ -436,6 +449,7 @@ class HorizonPaintState(val imageWidth: Int, val imageHeight: Int) {
         phase = HorizonPhase.BAND_SELECTION
         hasStrokes = false
         preStrokeHorizon = null
+        interaction = null
         gen++
         resetGesture()
         pending = null

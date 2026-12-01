@@ -545,12 +545,14 @@ struct HorizonPainterToolbarView: View {
                 }
                 let w = Int(paintState.viewWidth)
                 let h = Int(paintState.viewHeight)
+                let interaction = paintState.interaction
                 Task {
                     guard let frame else { return }
                     try? await frame.saveHorizonReferenceMask(
                         paintedYPerColumn: rawY,
                         viewWidth:  w,
-                        viewHeight: h
+                        viewHeight: h,
+                        interaction: interaction
                     )
                 }
             }
@@ -988,7 +990,8 @@ struct HorizonPainterToolbarView: View {
             try await frame.saveHorizonReferenceMask(
                 paintedYPerColumn: rawY,
                 viewWidth:  Int(paintState.viewWidth),
-                viewHeight: Int(paintState.viewHeight)
+                viewHeight: Int(paintState.viewHeight),
+                interaction: paintState.interaction
             )
             Log.i("HorizonPainterToolbarView: saved reference mask for frame \(frame.frameIndex)")
             savedAlready = true

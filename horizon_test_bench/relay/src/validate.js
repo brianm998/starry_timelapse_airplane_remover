@@ -1,9 +1,12 @@
-// Validates the body of a create request: { protocol: 1, submission: <corpus schema 1>, files: [...] }.
+// Validates the body of a create request: { protocol: 1, submission: <corpus schema 1 or 2>, files: [...] }.
 const KINDS = ["stationary", "moving"];
 const FORMATS = ["jpg", "jpeg", "tif", "tiff", "png"];
 const PRECISIONS = ["exact", "approximate"];
 const ROLES = ["masked", "extra"];
-const DIRS = ["frames", "frames-reduced", "masks", "auto-masks"];
+const DIRS = ["frames", "frames-reduced", "masks", "auto-masks", "interaction"];
+const SCHEMAS = [1, 2];
+const BAND_METHOD = "combined-band";
+const METHODS = [BAND_METHOD, "automatic"];
 export const THUMBNAIL = "thumbnail.jpg";
 export const MAX_STATIONARY_FRAMES = 48;
 const MAX_TAGS = 30;
@@ -165,9 +168,35 @@ function checkSubmission(s, byPath) {
     }
   }
 
+  if (s.schema >= 2) checkInteraction(s.interaction, masked, reference);
+
   for (const path of byPath.keys()) {
     need(used.has(path) || path === THUMBNAIL || path.startsWith("frames-reduced/"),
       `${path} is not referenced by the submission`);
+  }
+}
+
+/** Schema 2: what the user did in the painter, per masked frame; null when none was recorded. */
+function checkInteraction(interaction, masked, reference) {
+  if (interaction === null) return;
+  need(Array.isArray(interaction) && interaction.length > 0, "interaction must be null or a non-empty array");
+  const frames = new Set();
+  const files = new Set();
+  for (const r of interaction) {
+    need(isObject(r), "each interaction record must be an object");
+    need(masked.has(r.frame), "an interaction record names a masked frame");
+    need(!frames.has(r.frame), `two interaction records are of ${r.frame}`);
+    frames.add(r.frame);
+    oneOf(r.method, METHODS, "interaction.method");
+    text(r.star_version, "interaction.star_version", 100);
+    const banded = r.method === BAND_METHOD;
+    need(banded ? isObject(r.band) : r.band === null,
+      `interaction.band must be ${banded ? "a file" : "null"} for method ${r.method}`);
+    for (const [key, entry] of [...(banded ? [["band", r.band]] : []), ["first_mask", r.first_mask]]) {
+      reference(entry, ["interaction"], `interaction.${key}`);
+      need(!files.has(entry.file), `two interaction records use ${entry.file}`);
+      files.add(entry.file);
+    }
   }
 }
 
@@ -177,7 +206,7 @@ export function validateCreate(body, limits) {
     need(isObject(body), "body must be a JSON object");
     if (body.protocol !== 1) fail("unknown protocol version", "unknown_schema");
     need(isObject(body.submission), "submission is required");
-    if (body.submission.schema !== 1) fail("unknown submission schema", "unknown_schema");
+    if (!SCHEMAS.includes(body.submission.schema)) fail("unknown submission schema", "unknown_schema");
     const byPath = checkFiles(body.files, limits);
     checkSubmission(body.submission, byPath);
     return {

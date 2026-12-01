@@ -62,7 +62,7 @@ test("an oversize thumbnail is refused, a missing one too", () => {
 test("unknown protocol or schema", () => {
   refused((b) => (b.protocol = 2), 400, "unknown_schema");
   refused((b) => delete b.protocol, 400, "unknown_schema");
-  refused((b, s) => (s.schema = 2), 400, "unknown_schema");
+  refused((b, s) => (s.schema = 3), 400, "unknown_schema");
   refused((b, s) => delete s.schema, 400, "unknown_schema");
 });
 
@@ -173,4 +173,62 @@ test("the route answers with the validator's status, and refuses a huge or broke
   r = await relay.call("POST", "/v1/submissions", { body: " ".repeat(4001), headers: { "content-length": "10" } });
   assert.deepEqual([r.status, r.body.error], [413, "body_too_large"]);
   assert.equal(relay.gh.calls.length, 0);
+});
+
+/** Makes the sample schema 2, with a banded record of its first masked frame. */
+const withInteraction = (b, s) => {
+  s.schema = 2;
+  const add = (path, digit) => {
+    b.files.push({ path, size: 5, sha256: digit.repeat(64) });
+    return { file: path, sha256: digit.repeat(64) };
+  };
+  s.interaction = [{
+    frame: s.frames[0].name,
+    method: "combined-band",
+    star_version: "0.12.7",
+    band: add("interaction/image_1-band.tif", "c"),
+    first_mask: add("interaction/image_1-first.tif", "d"),
+  }];
+};
+
+test("schema 2 takes an interaction record, or null", () => {
+  assert.equal(check(withInteraction).error, undefined, check(withInteraction).message);
+  assert.equal(check((b, s) => Object.assign(s, { schema: 2, interaction: null })).error, undefined);
+  const seeded = check((b, s) => {
+    withInteraction(b, s);
+    s.interaction[0].method = "automatic";
+    s.interaction[0].band = null;
+    b.files = b.files.filter((f) => !f.path.endsWith("-band.tif"));
+  });
+  assert.equal(seeded.error, undefined, seeded.message);
+});
+
+test("a malformed interaction record is refused", () => {
+  const first = (change) => (b, s) => {
+    withInteraction(b, s);
+    change(s.interaction[0], s, b);
+  };
+  for (const change of [
+    (b, s) => (s.schema = 2),
+    first((r, s) => (s.interaction = [])),
+    first((r, s) => (s.interaction = r)),
+    first((r, s) => (s.interaction = [null])),
+    first((r, s) => (r.frame = s.frames[1].name)),
+    first((r) => (r.frame = "zz.tiff")),
+    first((r, s) => s.interaction.push({ ...r })),
+    first((r) => (r.method = "guess")),
+    first((r) => delete r.star_version),
+    first((r) => (r.star_version = "v".repeat(101))),
+    first((r) => delete r.band),
+    first((r) => (r.band = null)),
+    first((r) => (r.method = "automatic")),
+    first((r) => delete r.first_mask),
+    first((r) => (r.first_mask = r.band)),
+    first((r) => (r.first_mask.sha256 = "0".repeat(64))),
+    first((r) => (r.first_mask.file = "interaction/absent.tif")),
+    first((r, s) => (r.first_mask = { file: s.masks[0].file, sha256: s.masks[0].sha256 })),
+    // schema 1 knows no interaction files
+    first((r, s) => (s.schema = 1)),
+  ])
+    refused(change, 400, "invalid");
 });
