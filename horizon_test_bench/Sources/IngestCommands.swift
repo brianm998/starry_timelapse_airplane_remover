@@ -31,8 +31,11 @@ struct IngestReviewCommand: ParsableCommand {
     @Option(name: .long, help: "Write overlays and review.html here instead of <root>/incoming")
     var out: String?
 
+    @Option(name: .long, help: "Review only this submission id; review.html is not rewritten")
+    var only: String?
+
     func run() throws {
-        try IngestReview.run(root: corpus.path, out: out)
+        try IngestReview.run(root: corpus.path, out: out, only: only)
     }
 }
 

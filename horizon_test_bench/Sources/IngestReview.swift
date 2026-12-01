@@ -26,18 +26,23 @@ struct ReviewRow {
 
 enum IngestReview {
     /// Reviews every submission under `<root>/incoming` and returns the rows written to the sheet.
+    /// With `only`, reviews that one submission: its overlays are written, its findings and one
+    /// `overlay: <path>` line per image are logged, and the sheet is left as it is.
     @discardableResult
     static func run(
-        root: String, out: String? = nil, log: (String) -> Void = { print($0) }
+        root: String, out: String? = nil, only: String? = nil,
+        log: (String) -> Void = { print($0) }
     ) throws -> [ReviewRow] {
         let fm = FileManager.default
         let incoming = (root as NSString).appendingPathComponent("incoming")
         guard Submission.isRealDirectory(incoming) else {
             throw CorpusError("No incoming directory at \(incoming) (\(CorpusLoader.hint))")
         }
+        // throws before anything is written when the id is unsafe or unknown
+        if let only { _ = try Submission.directory(root: root, id: only) }
         let base = out ?? incoming
         try fm.createDirectory(atPath: base, withIntermediateDirectories: true)
-        let ids = try fm.contentsOfDirectory(atPath: incoming).sorted().filter {
+        let ids = try only.map { [$0] } ?? fm.contentsOfDirectory(atPath: incoming).sorted().filter {
             !$0.hasPrefix(".")
                 && Submission.isRealDirectory((incoming as NSString).appendingPathComponent($0))
         }
@@ -47,6 +52,12 @@ enum IngestReview {
             let row = review(id: id, root: root, base: base, corpusHashes: corpusHashes)
             rows.append(row)
             log("\(id): " + (row.findings.isEmpty ? "ok" : "\n  " + row.findings.joined(separator: "\n  ")))
+        }
+        if only != nil {
+            for image in rows.flatMap(\.images) {
+                log("overlay: " + (base as NSString).appendingPathComponent(image))
+            }
+            return rows
         }
         let sheet = (base as NSString).appendingPathComponent("review.html")
         try Data(html(rows).utf8).write(to: URL(fileURLWithPath: sheet), options: .atomic)
