@@ -62,7 +62,6 @@ final class ProcessingStepsTests: XCTestCase {
         XCTAssertEqual(row.total, 1)
     }
 
-    @MainActor
     func testTheOpCountsEachFrameItValidates() async throws {
         let harness = try await FrameHarness.make(frameCount: 3, named: "validation-progress")
         defer { harness.cleanUp() }
@@ -73,14 +72,24 @@ final class ProcessingStepsTests: XCTestCase {
           errorClosure: { _ in },
           abortClosure: { _ in })
         // the totals arrive through the main actor
-        for _ in 0..<100 where frameGraphViewModel.units[.alignmentValidation]?.total != 3 {
+        for _ in 0..<100 {
+            if await Self.units().total == 3 { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(frameGraphViewModel.units[.alignmentValidation]?.total, 3)
+        let total = await Self.units().total
+        XCTAssertEqual(total, 3)
         await op.asyncExecute()
-        for _ in 0..<100 where frameGraphViewModel.units[.alignmentValidation]?.done != 3 {
+        for _ in 0..<100 {
+            if await Self.units().done == 3 { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertEqual(frameGraphViewModel.units[.alignmentValidation]?.done, 3)
+        let done = await Self.units().done
+        XCTAssertEqual(done, 3)
+    }
+
+    @MainActor
+    private static func units() -> (total: Int?, done: Int?) {
+        let u = frameGraphViewModel.units[.alignmentValidation]
+        return (u?.total, u?.done)
     }
 }
