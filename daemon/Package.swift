@@ -60,10 +60,9 @@ let package = Package(
             name: "StarDaemonTests",
             dependencies: [
                 // Depending on stard itself is what lets the tests exercise the real
-                // Mapping/Dispatcher/SessionManager rather than hand-copied shims of them.
-                // The shims in EnumParityTests predate this and could drift from
-                // Mapping.swift without anything noticing.  cli/Package.swift already
-                // takes this shape for the `star` executable target.
+                // Mapping/Dispatcher/SessionManager, so a change there fails a test.
+                // cli/Package.swift already takes this shape for the `star`
+                // executable target.
                 "stard",
                 "StarDaemonMessages",
                 .product(name: "StarCore", package: "StarCore"),
