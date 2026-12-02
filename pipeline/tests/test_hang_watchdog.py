@@ -105,6 +105,7 @@ def testWatchdogRunsGdbAndStacksThroughTimeout(fake_stard: tuple[subprocess.Pope
         "timeout": 'shift\nexec "$@"\n',  # like the real one: runs a program, cannot run a function
         "sudo": 'shift\nexec "$@"\n',  # `sudo -n <cmd>`
         "gdb": 'echo "GDB-SHIM-RAN $*"\n',
+        "uname": "echo Linux\n",  # forces linux_sections' non-Darwin branch so the gdb section runs on macOS hosts too
     }.items():
         shim = shims / name
         shim.write_text("#!/bin/bash\n" + body)
