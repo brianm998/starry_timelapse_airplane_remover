@@ -110,9 +110,11 @@ struct EvalResults: Codable, Sendable, Equatable {
     var requestedSplit: String
     var only: String?
     var splits: [String: EvalSplit]
+    /// `precomputed-masks` when scored from `--masks-dir`; absent for the shipped detector.
+    var method: String?
 
     enum CodingKeys: String, CodingKey {
-        case schema, only, splits
+        case schema, only, splits, method
         case starSHA = "star_sha"
         case manifestSHA256 = "manifest_sha256"
         case inputMode = "input_mode"
@@ -215,6 +217,13 @@ struct CorpusEvaluator: Sendable {
     var full = false
     /// Frames decoded and detected at once.
     var jobs = 4
+    /// When set, the per-frame detection is read from `<masksDir>/<sample id>/<frame stem>.png`
+    /// (white = sky) instead of run.  A missing mask fails the run.  The temporal path is skipped:
+    /// it needs a line from the sample's median, which a per-frame mask does not give.
+    var masksDir: String?
+    /// When set, the shipped detector's per-frame masks of dev samples are written to
+    /// `<dumpMasksDir>/<sample id>/<frame stem>.png` (never for holdout), for offline research.
+    var dumpMasksDir: String?
 
     struct Evaluated: Sendable {
         var row: EvalSampleRow
@@ -318,7 +327,7 @@ struct CorpusEvaluator: Sendable {
         guard !work.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no masked frame") }
         let keepOverlay = s.split == "dev"
         var out = [try await perFrame(s, work, precision, keepOverlay)]
-        if s.kind == "stationary" {
+        if s.kind == "stationary", masksDir == nil {
             out.append(try await temporal(s, maskPath: work[0].mask, precision, keepOverlay))
         }
         return out
@@ -342,7 +351,29 @@ struct CorpusEvaluator: Sendable {
             let image = try loadImage(input.path)
             let painted = try fit(shared ?? loadMask(item.mask), width: image.width,
                                   height: image.height, maskPath: item.mask)
-            let detected = try SkyMask(image: try await detectors.perFrame(image))
+            let detected: SkyMask
+            if let masksDir {
+                let stem = ((item.frame.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                let maskPath = (masksDir as NSString).appendingPathComponent(s.id + "/" + stem + ".png")
+                guard FileManager.default.fileExists(atPath: maskPath) else {
+                    throw CorpusError("Corpus sample \(s.id): no precomputed mask \(maskPath)")
+                }
+                detected = try fit(loadMask(maskPath), width: image.width, height: image.height,
+                                   maskPath: maskPath)
+            } else {
+                let found = try await detectors.perFrame(image)
+                detected = try SkyMask(image: found)
+                if let dump = dumpMasksDir, s.split == "dev" {
+                    let stem = ((item.frame.path as NSString).lastPathComponent as NSString)
+                        .deletingPathExtension
+                    let dir = (dump as NSString).appendingPathComponent(s.id)
+                    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                    let file = (dir as NSString).appendingPathComponent(stem + ".png")
+                    guard found.writeTIFFEncoding(toFilename: file) else {
+                        throw CorpusError("cannot write mask \(file)")
+                    }
+                }
+            }
             guard detected.width == image.width, detected.height == image.height else {
                 throw CorpusError("Corpus sample \(s.id): detection of \(input.path) has the wrong size")
             }
@@ -440,7 +471,8 @@ struct CorpusEvaluator: Sendable {
         }
         let results = EvalResults(
             starSHA: starSHA, manifestSHA256: manifestSHA, inputMode: full ? "full" : "reduced",
-            requestedSplit: split.rawValue, only: only, splits: splits)
+            requestedSplit: split.rawValue, only: only, splits: splits,
+            method: masksDir.map { _ in "precomputed-masks" })
 
         let fm = FileManager.default
         try fm.createDirectory(atPath: outDir, withIntermediateDirectories: true)
@@ -474,6 +506,7 @@ struct CorpusEvaluator: Sendable {
             "- manifest sha256: `\(r.manifestSHA256)`",
             "- input: \(r.inputMode); split: \(r.requestedSplit)" + (r.only.map { "; only: \($0)" } ?? ""),
         ]
+        if let method = r.method { lines.append("- method: \(method) (temporal path skipped)") }
         func cell(_ m: Metrics) -> String {
             m.keys.sorted().map { "\($0)=" + String(format: "%.3f", m[$0]!) }.joined(separator: " ")
         }
@@ -567,6 +600,12 @@ struct CorpusEval: AsyncParsableCommand {
     @Option(name: .long, help: "Manifest (default: horizon_test_bench/corpus/manifest.json)")
     var manifest: String?
 
+    @Option(name: .long, help: "Score precomputed masks <dir>/<sample id>/<frame stem>.png (white = sky) instead of the shipped detector")
+    var masksDir: String?
+
+    @Option(name: .long, help: "Write the shipped detector's dev masks to <dir>/<sample id>/<frame stem>.png")
+    var dumpMasks: String?
+
     @Flag(name: .long, help: "Also check the sha256 of every listed file")
     var verify = false
 
@@ -576,7 +615,8 @@ struct CorpusEval: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
-        let evaluator = CorpusEvaluator(full: full, jobs: jobs)
+        let evaluator = CorpusEvaluator(full: full, jobs: jobs, masksDir: masksDir,
+                                       dumpMasksDir: dumpMasks)
         let results = try await evaluator.run(
             root: CorpusLoader.resolveRoot(option: corpusRoot),
             manifestPath: manifest ?? CorpusLoader.defaultManifestPath,
