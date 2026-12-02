@@ -842,7 +842,7 @@
   "ui.restart_now": "Jetzt neu starten",
   "ui.restart_re_opens_this_session_from_its_saved": "Ein Neustart öffnet diese Sitzung aus ihrer gespeicherten Konfiguration erneut.",
   "ui.restarting_engine": "Engine wird neu gestartet",
-  "ui.resume": "Fortsetzen …",
+  "ui.resume": "Fortsetzen",
   "ui.resume_from_config_json": "Aus config.json fortsetzen …",
   "ui.resume_from_config_title": "Aus config.json fortsetzen",
   "ui.resuming_session": "Sitzung wird fortgesetzt",
@@ -1353,10 +1353,15 @@
   "ui.horizon_submission.upload.failed": "Die Horizont-Einsendung ist fehlgeschlagen: {0}",
   "ui.horizon_submission.upload.retry_later": "star versucht es beim nächsten Start erneut.",
   "ui.horizon_submission.upload.copy": "ID kopieren",
-  "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln.",
+  "ui.pause_processing": "Verarbeitung anhalten",
+  "ui.resume_processing": "Verarbeitung fortsetzen",
+  "ui.paused": "Angehalten",
+  "ui.pause_processing_help": "Bis zum Fortsetzen keine neuen Vorgänge starten; bereits laufende werden abgeschlossen",
+  "ui.resume_processing_help": "Die angehaltene Verarbeitung fortsetzen",
   "ui.alignment_validation": "Ausrichtungsprüfung",
   "ui.step_help.alignment_validation": "Prüft die Ausrichtung der gesamten Sequenz gemeinsam: Sie vergleicht die Ausrichtung jedes Bildes mit der seiner Nachbarn, ersetzt abweichende und legt eine ruhige Ausrichtung für das Video fest.\n\nSchnell, braucht aber zuerst die Ausrichtung jedes Bildes, und bei einer langen Sequenz dauert das Einlesen aller ein bis zwei Minuten.",
   "ui.status.alignment_validation": "Die Ausrichtung wird über die gesamte Sequenz geprüft und jedes abweichende Bild korrigiert.",
   "ui.status.brief.alignment_validation": "Ausrichtung wird geprüft",
-  "ui.steps_info.needs.alignment_validation": "Stützt sich auf die Ausrichtung jedes Bildes: Sie vergleicht die Ausrichtung jedes Bildes mit der seiner Nachbarn über die ganze Sequenz, daher müssen zuerst alle berechnet sein."
+  "ui.steps_info.needs.alignment_validation": "Stützt sich auf die Ausrichtung jedes Bildes: Sie vergleicht die Ausrichtung jedes Bildes mit der seiner Nachbarn über die ganze Sequenz, daher müssen zuerst alle berechnet sein.",
+  "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln."
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "Reiniciar agora",
   "ui.restart_re_opens_this_session_from_its_saved": "Reiniciar reabre esta sessão a partir da configuração salva.",
   "ui.restarting_engine": "Reiniciando o mecanismo",
-  "ui.resume": "Retomar…",
+  "ui.resume": "Retomar",
   "ui.resume_from_config_json": "Retomar do config.json…",
   "ui.resume_from_config_title": "Retomar do config.json",
   "ui.resuming_session": "Retomando a sessão",
@@ -1353,10 +1353,15 @@
   "ui.horizon_submission.upload.failed": "O envio do horizonte falhou: {0}",
   "ui.horizon_submission.upload.retry_later": "O star tentará de novo na próxima vez que for iniciado.",
   "ui.horizon_submission.upload.copy": "Copiar ID",
-  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente.",
+  "ui.pause_processing": "Pausar processamento",
+  "ui.resume_processing": "Retomar processamento",
+  "ui.paused": "Pausado",
+  "ui.pause_processing_help": "Não iniciar novas operações até o processamento ser retomado; as que já estão em execução terminam",
+  "ui.resume_processing_help": "Continuar o processamento pausado",
   "ui.alignment_validation": "Validação do alinhamento",
   "ui.step_help.alignment_validation": "Confere o alinhamento da sequência inteira de uma vez: compara o alinhamento de cada quadro com o dos vizinhos, substitui os que divergem e define um alinhamento estável para o vídeo.\n\nÉ rápida, mas precisa antes do alinhamento de cada quadro, e em uma sequência longa leva um ou dois minutos para ler todos.",
   "ui.status.alignment_validation": "Conferindo o alinhamento da sequência inteira e reparando os quadros que divergem.",
   "ui.status.brief.alignment_validation": "conferindo o alinhamento",
-  "ui.steps_info.needs.alignment_validation": "Depende do alinhamento de cada quadro: compara o alinhamento de cada um com o dos vizinhos em toda a sequência, então todos precisam ser calculados antes."
+  "ui.steps_info.needs.alignment_validation": "Depende do alinhamento de cada quadro: compara o alinhamento de cada um com o dos vizinhos em toda a sequência, então todos precisam ser calculados antes.",
+  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente."
 }

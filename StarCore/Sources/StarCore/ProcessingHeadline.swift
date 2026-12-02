@@ -9,19 +9,48 @@ import Foundation
 /// step has finished a couple of operations over a few seconds — a rate from one sample is a
 /// guess, and a wrong estimate that then shrinks reads worse than none.
 public final class StepRateTracker {
-    private struct Sample { let time: Date; let done: Int }
+    private struct Sample { let time: Date; let done: Int; var remaining = 0 }
     private var starts: [OperationType: Sample] = [:]
     private var latest: [OperationType: Sample] = [:]
+    /// Since when the run has been paused, nil while it is going.
+    private var pausedSince: Date?
+    /// What each step had finished at the last look while paused.
+    private var doneWhilePaused: [OperationType: Int] = [:]
 
     public static let minimumOperations = 2
     public static let minimumSeconds: TimeInterval = 3
 
     public init() {}
 
+    /// Tell the tracker the run is paused, or going again.  The estimates stand still while it is paused, and neither
+    /// the time spent paused nor the operations that finished during it (the ones already running) count towards a rate.
+    /// Saying the same thing twice changes nothing.
+    public func setPaused(_ paused: Bool, at now: Date = Date()) {
+        if paused {
+            if pausedSince == nil { pausedSince = now }
+            return
+        }
+        guard let since = pausedSince else { return }
+        pausedSince = nil
+        let gap = now.timeIntervalSince(since)
+        for (type, start) in starts {
+            guard let last = latest[type] else { continue }
+            let finished = (doneWhilePaused[type] ?? last.done) - last.done
+            starts[type] = Sample(time: start.time.addingTimeInterval(gap), done: start.done + finished)
+            latest[type] = Sample(time: last.time.addingTimeInterval(gap), done: last.done + finished,
+                                  remaining: max(0, last.remaining - finished))
+        }
+        doneWhilePaused = [:]
+    }
+
     /// Record where each step has got to.  Safe to call as often as is convenient.
     public func observe(_ steps: [ProcessingStepProgress], at now: Date = Date()) {
         for step in steps where step.hasWork {
-            let sample = Sample(time: now, done: step.done)
+            if pausedSince != nil {
+                doneWhilePaused[step.type] = step.done
+                continue
+            }
+            let sample = Sample(time: now, done: step.done, remaining: step.queued + step.running)
             if starts[step.type] == nil, step.running > 0 || step.done > 0 {
                 starts[step.type] = sample
             }
@@ -36,7 +65,7 @@ public final class StepRateTracker {
         let operations = now.done - start.done
         let seconds = now.time.timeIntervalSince(start.time)
         guard operations >= Self.minimumOperations, seconds >= Self.minimumSeconds else { return nil }
-        let remaining = step.queued + step.running
+        let remaining = pausedSince == nil ? step.queued + step.running : now.remaining
         return Double(remaining) * seconds / Double(operations)
     }
 }
@@ -55,8 +84,10 @@ public enum ProcessingHeadline {
       extraction: FrameExtractionProgress?,
       hasPlan: Bool,
       framesComplete: Int,
-      frameCount: Int
+      frameCount: Int,
+      paused: Bool = false
     ) -> String? {
+        if paused { return localized("ui.paused") }
         let working = steps.filter { $0.hasWork && ($0.queued > 0 || $0.running > 0) }
         let running = working.filter { $0.running > 0 }
         // Every step that is running, not only the farthest advanced: the steps overlap, and

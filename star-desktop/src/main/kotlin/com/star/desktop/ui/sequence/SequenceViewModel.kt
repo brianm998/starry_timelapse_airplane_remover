@@ -271,6 +271,10 @@ class SequenceViewModel(
     /** How far each step of the run in progress has got (see [ProcessingRepository.stepProgress]). */
     val stepProgress: StateFlow<com.star.proto.StepProgress?> = processing.stepProgress
 
+    /** Whether the run in progress is paused, as its step reports say (`StepProgress.paused`); false without a run. */
+    val isPaused: StateFlow<Boolean> = combine(isProcessing, stepProgress) { running, report -> running && report?.paused == true }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
     /** Whether each frame's outliers are loading (1) or in memory (2), as the daemon reports it; a frame not listed has them on disk. */
     val outlierLoadState: StateFlow<Map<Int, Int>> = processing.outlierLoadState
 
@@ -735,6 +739,16 @@ class SequenceViewModel(
         block()
     }
     fun cancelProcessing() = scope.launch { processing.cancel(sessionId) }
+
+    /** Pause Processing: the operations already running finish, and nothing new starts until [resumeProcessing]. */
+    fun pauseProcessing() = scope.launch {
+        runCatching { processing.pause(sessionId) }.onFailure { reportFailure(it) }
+    }
+
+    /** Resume Processing: carry on with the paused run. */
+    fun resumeProcessing() = scope.launch {
+        runCatching { processing.resume(sessionId) }.onFailure { reportFailure(it) }
+    }
 
     /** How many runs this session has started (see [ProcessingRepository.runsStarted]). */
     val runsStarted: Int get() = processing.runsStarted

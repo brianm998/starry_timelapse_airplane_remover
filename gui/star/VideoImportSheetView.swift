@@ -159,6 +159,23 @@ struct VideoImportSheetView: View {
     }
 }
 
+/// Re-reads the free space of a volume every `interval` until the surrounding task is cancelled (the dialog closing), so freeing space
+/// clears the warning.  The previous value stays shown while a read is under way.
+enum FreeSpacePoller {
+    static let interval: Duration = .seconds(15)
+
+    static func poll(interval: Duration,
+                     read: @Sendable () async -> UInt64?,
+                     update: @MainActor (UInt64?) -> Void) async {
+        while !Task.isCancelled {
+            let value = await read()
+            if Task.isCancelled { return }
+            await update(value)
+            do { try await Task.sleep(for: interval) } catch { return }
+        }
+    }
+}
+
 /// Where the output, the working files and (for a video) the extracted frames go, with what that will take and what the volume has
 /// free, so the user can see whether it fits before agreeing.  `outputDir` nil is beside the `source`.
 ///
@@ -245,7 +262,9 @@ struct WorkingLocationSectionView: View {
         }
           .task(id: effectiveFolder) {
               let folder = effectiveFolder
-              available = .some(await Task.detached { DiskSpaceCheck.availableBytes(forPath: folder) }.value)
+              await FreeSpacePoller.poll(interval: FreeSpacePoller.interval,
+                                         read: { await Task.detached { DiskSpaceCheck.availableBytes(forPath: folder) }.value },
+                                         update: { available = .some($0) })
           }
     }
 

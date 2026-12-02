@@ -20,9 +20,23 @@ import com.star.desktop.i18n.localized
 import com.star.desktop.ui.initial.chooseDirectory
 import com.star.desktop.ui.theme.StarColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 private const val UNKNOWN_FREE = -1L
+
+/** How often the free space of the chosen volume is re-read while the section is shown. */
+const val FREE_SPACE_POLL_MS = 15_000L
+
+/** Reads, publishes, waits [intervalMs], and repeats until the calling coroutine is cancelled (the dialog closing). */
+suspend fun pollFreeSpace(intervalMs: Long, read: suspend () -> Long, publish: (Long) -> Unit) {
+    while (currentCoroutineContext().isActive) {
+        publish(read())
+        delay(intervalMs)
+    }
+}
 
 /**
  * Where the output, the working files and (for a video) the extracted frames go, with what that will take and what the volume has free, so the
@@ -40,10 +54,13 @@ fun WorkingLocationSection(
     frameBytes: Long? = null,
     /** What the daemon says is free on the volume holding a path; without it this machine's own count is shown. */
     freeSpace: suspend (String) -> Long? = { null },
+    pollMs: Long = FREE_SPACE_POLL_MS,
 ) {
     val effective = folder ?: WorkingLocation.defaultFolder(source)
     // null while it is being read, UNKNOWN_FREE when the volume would not say.
-    val freeOrUnknown by produceState<Long?>(null, effective) { value = withContext(Dispatchers.IO) { WorkingLocation.freeBytesAsTheDaemonCountsThem(effective, freeSpace) ?: UNKNOWN_FREE } }
+    val freeOrUnknown by produceState<Long?>(null, effective) {
+        pollFreeSpace(pollMs, { withContext(Dispatchers.IO) { WorkingLocation.freeBytesAsTheDaemonCountsThem(effective, freeSpace) ?: UNKNOWN_FREE } }) { value = it }
+    }
     val free = freeOrUnknown?.takeIf { it != UNKNOWN_FREE }
     val processing = inputBytes?.let(WorkingLocation::runBytes)
     val total = processing?.let { it + (frameBytes ?: 0L) }
