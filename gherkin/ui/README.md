@@ -21,7 +21,7 @@ The shared expectations for the macOS gui and the desktop client (see `plans/GUI
   | `processingHeadline.json` | the processing screen's headline, overall and duration texts (record with `TEST_RUNNER_STAR_VECTORS_RECORD=1`) | `ProcessingHeadlineVectorsTests` | `ProcessingHeadlineVectorsTest` |
   | `stepRates.json` | the "about N left" per step | StarCore `StepRateVectorTests` | `StepRateVectorTest` |
   | `byteFormat.json` | a byte count as a user reads it | StarCore `ByteFormattingTests` | `SharedConstantsTest` |
-  | `outlierColumns.json` | the outlier table's columns, order, defaults and header keys | `OutlierColumnsTests` | `OutlierColumnsTest` |
+  | `outlierColumns.json` | the outlier table's columns, order, defaults and header keys | `OutlierTableTests` | `OutlierColumnsTest` |
   | `clickRules.json` | what a click on an outlier group does (the decision it leaves; apply the tool or open the multi-choice sheet) | `ClickRuleTests` | `ClickRulesVectorTest` |
   | `startScreen.json` | the start screen's controls, in order, with their labels and hover texts | `StartScreenTests` | `StartScreenTest` |
   | `multiSheets.json` | the two multi-frame sheets' titles, the area sheet's Trash switch and the inline "the next [N] frames" count | `MultiSheetLayoutTests` | `MultiSheetLayoutTest` |

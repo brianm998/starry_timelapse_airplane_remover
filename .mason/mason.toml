@@ -406,7 +406,7 @@ remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suite
 command = "env STAR_USE_GPU_FOR_MERGE=0 python3 .mason/scripts/shards.py --package-path daemon --junit .build/test-daemon.xml --workers 8 --shard ExportSequenceTests --shard ExportVideoAudioTests,SessionConfigPersistenceTests --serial-shard BackgroundExtractionSessionTests 2>&1"
 parser = "junit"
 results_file = ".build/test-daemon.xml"
-min_tests = 313 # measured 2026-11-12: 316 test cases, 3 skipped, 313 run; the junit count excludes skips
+min_tests = 311 # measured 2026-11-12: 316 cases, 3 skipped, 313 run; #1536 merged two duplicate tests away (311)
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a

@@ -380,6 +380,48 @@ final class CorpusEvalTests: XCTestCase {
         XCTAssertEqual(big.splits["dev"]!.samples![0].metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
     }
 
+    // Precomputed masks: the corpus' own masks score perfectly, a missing one fails the run.
+    func testMasksDirWithPerfectMasksScoresPerfect() async throws {
+        let m = try manifest([
+            sample("devmoving", split: "dev"),
+            sample("devstill", split: "dev", kind: "stationary", precision: "approximate", frames: 2),
+        ])
+        let masks = tmp + "/pre"
+        for (id, kind) in [("devmoving", "moving"), ("devstill", "stationary")] {
+            for i in 0..<(kind == "moving" ? 2 : 2) {
+                _ = try writeImage("pre/\(id)/f\(i).png", width: 320, height: 200, horizon: 130,
+                                   bits: 8, channels: 1, isMask: true)
+            }
+        }
+        var evaluator = CorpusEvaluator()
+        evaluator.masksDir = masks
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        XCTAssertEqual(results.method, "precomputed-masks")
+        let dev = try XCTUnwrap(results.splits["dev"])
+        XCTAssertEqual(Set(dev.aggregates.keys),
+                       ["moving/per-frame/exact", "stationary/per-frame/approximate"])
+        XCTAssertEqual(dev.aggregates["moving/per-frame/exact"]!.metrics["mean_error_pct"]!, 0,
+                       accuracy: 1e-9)
+        XCTAssertEqual(dev.aggregates["moving/per-frame/exact"]!.metrics["sky_iou"]!, 1, accuracy: 1e-9)
+        XCTAssertEqual(dev.aggregates["stationary/per-frame/approximate"]!.metrics["ground_leak_pct"]!, 0,
+                       accuracy: 1e-9)
+    }
+
+    func testMasksDirMissingMaskFailsTheRun() async throws {
+        let m = try manifest([sample("devmoving", split: "dev", frames: 2)])
+        _ = try writeImage("pre/devmoving/f0.png", width: 320, height: 200, horizon: 130, bits: 8,
+                           channels: 1, isMask: true)
+        var evaluator = CorpusEvaluator()
+        evaluator.masksDir = tmp + "/pre"
+        do {
+            try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
+            XCTFail("a missing precomputed mask was accepted")
+        } catch {
+            XCTAssertTrue("\(error)".contains("f1.png"), "\(error)")
+        }
+    }
+
     // A6: the real detectors on 8 bit JPEG and 16 bit TIFF, narrower and wider than the
     // working width, moving and stationary.
     func testEightBitJPEGAndSixteenBitTIFFEvaluate() async throws {
