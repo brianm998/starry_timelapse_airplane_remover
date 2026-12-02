@@ -59,6 +59,7 @@ import java.io.File
 import java.nio.file.Files
 import com.star.desktop.domain.FrameFormatChoice
 import com.star.desktop.domain.RenderState
+import com.star.desktop.ui.dialogs.FREE_SPACE_READ_ONCE
 import com.star.desktop.ui.dialogs.VideoImportDialog
 import kotlin.test.assertTrue
 
@@ -468,7 +469,15 @@ class DesktopFeatureRunner {
         model.openVideo(sequenceCopy.absolutePath)
 
         // Only the dialog is composed: the start screen behind it plays an ffmpeg video background, which a test host should not spawn.
-        t.setContent { VideoImportDialog(sequenceCopy.absolutePath, probe = { null }, onImport = model::confirmVideoImport, onCancel = model::cancelVideoImport) }
+        // A never-idle Compose clock (CI: the AWT thread spun in Skia drawPicture, #1563) would hold setContent forever, so its frames are
+        // stepped by hand with autoAdvance off, and the waitFor below bounds the dialog appearing.
+        t.mainClock.autoAdvance = false
+        try {
+            t.setContent { VideoImportDialog(sequenceCopy.absolutePath, probe = { null }, onImport = model::confirmVideoImport, onCancel = model::cancelVideoImport, freeSpacePollMs = FREE_SPACE_READ_ONCE) }
+            repeat(5) { t.mainClock.advanceTimeByFrame() }
+        } finally {
+            t.mainClock.autoAdvance = true
+        }
         val format = FrameFormatChoice.valueOf(param("frame_format").uppercase())
         waitFor(t, "the video import dialog", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists("videoimport.import") }
         t.onNodeWithTag("videoimport.format.${format.name.lowercase()}").performClick()

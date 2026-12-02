@@ -876,6 +876,11 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
+      - name: Warm Gradle dependencies (retrying)
+        if: ${{ steps.f.outputs.run_desktop == 'true' }}
+        run: scripts/ci/gradle-warm-retry.sh
+
       # gherkin/run-desktop-features.sh runs each feature in a Gradle run of its own (the runner allows one per JVM) and applies the "not a
       # vacuous green" check to each one's XML.  Hosted macOS VMs vary (one run had ~2GB free, so stard's memory gate admitted a frame every few
       # minutes): fail fast per attempt and try once more; the retry kills any stard left behind.
@@ -1713,6 +1718,10 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
+      - name: Warm Gradle dependencies (retrying)
+        run: scripts/ci/gradle-warm-retry.sh
+
       # gherkin/run-desktop-features.sh runs each feature in a Gradle run of its own (the runner allows one per JVM) and applies the
       # "not a vacuous green" check to each one's XML: exactly one test, it ran, was not skipped, and nothing failed.
       # stard intermittently wedges outright after frame 0's alignment (no governor line for the rest of the run, so it is stuck, not slow;
@@ -2034,6 +2043,10 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
+      - name: Warm Gradle dependencies (retrying)
+        run: scripts/ci/gradle-warm-retry.sh
+
       # gherkin/run-desktop-features.sh runs each feature in a Gradle run of its own (the runner allows one per JVM) and applies the
       # "not a vacuous green" check to each one's XML: exactly one test, it ran, was not skipped, and nothing failed.
       # Ticket #53: autoMovingTiff16 hung here silently after `frame 4 findFeatures input`. STAR_HANG_WATCHDOG_SECONDS makes
@@ -2180,6 +2193,10 @@ jobs:
         with:
           cache-read-only: true
           cache-cleanup: on-success
+
+      # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
+      - name: Warm Gradle dependencies (retrying)
+        run: scripts/ci/gradle-warm-retry.sh
 
       # gherkin/run-desktop-features.sh runs each feature in a Gradle run of its own (the runner allows one per JVM) and applies the
       # "not a vacuous green" check to each one's XML: exactly one test, it ran, was not skipped, and nothing failed.

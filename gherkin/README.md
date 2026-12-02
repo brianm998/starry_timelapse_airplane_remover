@@ -319,6 +319,12 @@ per-feature summary rows and fails the job if a feature has none.
 
 ### The stard hang watchdog (both desktop legs)
 
+Not every dump is a stard wedge. A dump with stard idle (`ready`, 0% CPU, waiting on stdin) and the test JVM's `AWT-EventQueue-0`
+spinning in Skia `Canvas.drawPicture` while the test worker sits in `SkikoComposeUiTest.waitForIdle` is a never-idle Compose clock
+(the `importVideo` case, #1563), so `importVideo` composes the dialog with `mainClock.autoAdvance = false` and hand-stepped frames. A
+Maven Central 429 on the protoc download fails an attempt in `:generateProto`; the desktop jobs pre-warm it with
+`scripts/ci/gradle-warm-retry.sh`.
+
 stard intermittently wedges on the desktop legs (autoHorizonVideo on ubuntu, ticket #54; autoSkyOnlyTiff16, autoHorizonVideo and the
 windows autoMovingTiff16, ticket #53): no log line after some frame's `findFeatures input`, not even the governor's 30 s one. When
 `STAR_HANG_WATCHDOG_SECONDS` is set (the desktop-linux and desktop-windows jobs set 360), `run-desktop-features.sh` starts
