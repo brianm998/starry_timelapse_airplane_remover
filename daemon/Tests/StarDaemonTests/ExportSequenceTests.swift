@@ -239,24 +239,15 @@ final class ExportSequenceTests: ExportEndToEndTestCase {
         var start = Star_V1_StartProcessingRequest()
         start.sessionID = info.sessionID
         start.endIndex = -1     // to the end of the sequence: an end_index of 0 is the first frame alone
-        let _: Star_V1_StartProcessingResponse = try await daemon.call(method: "Processing.Start", request: start)
 
-        // wait for every frame's image to be there, and to have stopped growing
-        var rendered: [String] = []
-        var sizes: [String: Int] = [:]
-        let deadline = Date().addingTimeInterval(240)
-        var settled = false
-        while Date() < deadline, !settled {
-            rendered = ((try? FileManager.default.contentsOfDirectory(atPath: config.outputSequenceDirname)) ?? []).sorted()
-            var now: [String: Int] = [:]
-            for name in rendered {
-                let attributes = try? FileManager.default.attributesOfItem(atPath: "\(config.outputSequenceDirname)/\(name)")
-                now[name] = (attributes?[.size] as? Int) ?? 0
-            }
-            settled = rendered.count == count && now == sizes && !now.values.contains(0)
-            sizes = now
-            if !settled { try await Task.sleep(nanoseconds: 300_000_000) }
+        // Wait for the daemon to say the run is over, not for the folder to look finished.
+        let end = try await daemon.runProcessingToEnd(sessionID: info.sessionID,
+                                                      startPayload: try start.serializedData())
+        if end.state != "done" {
+            XCTFail("the run ended \"\(end.state)\", not \"done\": \(end.message)")
+            return
         }
+        let rendered = ((try? FileManager.default.contentsOfDirectory(atPath: config.outputSequenceDirname)) ?? []).sorted()
         XCTAssertEqual(rendered, inputNames,
                        "a frame is rendered under the name it had, in the output sequence folder")
 
