@@ -2355,6 +2355,10 @@ public final class ImageSequenceViewModel {
         self.init(viewModel: viewModel, configManager: configManager,
                   trashLevel: trashLevel, smallTrashMax: smallTrashMax)
 
+        // A sequence being re-opened has its config.json already, so it is listed before anything of it is loaded.  A new one has
+        // none yet, and is listed when `openSequence` first writes it.
+        viewModel.recordRecent(configManager)
+
         Log.d("loaded config \(config.imageSequenceDirname)")
 
         try await openSequence(configManager: configManager, config: config,
@@ -2480,6 +2484,10 @@ public final class ImageSequenceViewModel {
         var updatedConfig = self.config.config()
         updatedConfig.set(imageInfo: imageInfo)
         self.config.update(updatedConfig)
+        // On disk now rather than when the queued write gets to it, and on Open Recent from here: loading every frame, below, is
+        // what takes long.
+        self.config.save()
+        topViewModel?.recordRecent(self.config)
         
         let callbacks = self.makeCallbacks()
 

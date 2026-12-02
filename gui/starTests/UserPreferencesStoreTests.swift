@@ -17,11 +17,9 @@ import StarCppBridge
 /// another sequence was enough, since that writes the recent-files list.
 ///
 /// The fix is that there is now one live copy, in `UserPreferencesStore`, and both view models
-/// expose `userPreferences` as a view onto it.  That is a shape rather than a behaviour, and the
-/// objects that would demonstrate it cannot be stood up in a test: `ViewModel.init` reads the
-/// real preferences file and prunes it (writing it back), and `ImageSequenceViewModel`'s init is
-/// `async throws` over a `ConfigManager`.  So it is checked the way `SettingsWiringTests` checks
-/// its own two-site convention — over the source.
+/// expose `userPreferences` as a view onto it.  That is a shape rather than a behaviour, and
+/// two view models would take a whole opened sequence to demonstrate it.  So it is checked the way
+/// `SettingsWiringTests` checks its own two-site convention — over the source.
 @MainActor
 final class UserPreferencesStoreTests: XCTestCase {
 
@@ -198,7 +196,7 @@ final class UserPreferencesStoreTests: XCTestCase {
 
     /// Holding the value rather than vending copies of it is the whole point.  Assigning a whole
     /// struct does not touch the file — only the individual field setters save — so this cannot
-    /// disturb the preferences of whoever runs it; the original is put back regardless.
+    /// disturb the file (which in a test host is not the user's anyway); the original is put back regardless.
     func testTheStoreHoldsTheValueEveryReaderSees() throws {
         let store = UserPreferencesStore.shared
         let original = store.preferences
