@@ -31,12 +31,24 @@ private final class RecordingHandler: LogHandler, @unchecked Sendable {
     /// unstructured `Task`, so a line logged before it has run is dropped, not delivered late.
     func drain() async {
         let sentinel = "OpenLogNoiseTests-sentinel-\(UUID().uuidString)"
-        for attempt in 0..<1000 {
+        for attempt in 0..<3000 {
             if attempt % 50 == 0 { Log.d(sentinel) }
             if lines.contains(where: { $0.message.contains(sentinel) }) { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTFail("the log handler never saw the sentinel")
+        let pending = await gremlin.pendingLogCount()
+        let installed = await gremlin.getHandlers()[.gui] != nil
+        XCTFail("the log handler never saw the sentinel (pending lines: \(pending), handler installed: \(installed))")
+    }
+
+    /// `Log.add` installs the handler in an unstructured `Task`; wait until it has run, because
+    /// the queue drops every line logged before that.
+    static func waitForHandlerInstalled() async {
+        for _ in 0..<3000 {
+            let installed = await gremlin.getHandlers()[.gui] != nil
+            if installed { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
     }
 }
 
@@ -62,6 +74,7 @@ final class OpenLogNoiseTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         // wait until the handler is installed, then start each test from an empty record
+        await RecordingHandler.waitForHandlerInstalled()
         await handler.drain()
         handler.reset()
     }
