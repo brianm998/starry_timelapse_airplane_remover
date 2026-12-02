@@ -2188,7 +2188,10 @@ jobs:
       - name: Run the Gherkin features in the Compose UI
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '' }}
+          # Task #1562: autoHorizonVideoBackground wedged silently until the 135 min retry timeout, twice. A per-feature limit and the hang
+          # watchdog (stacks of stard and the test JVM into gherkin-each/hang-watchdog.log) bound and explain it.
+          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '2700' }}
+          STAR_HANG_WATCHDOG_SECONDS: '360'
         uses: nick-fields/retry@v4
         with:
           # an attempt of a shard is all its features; a retry runs only those that failed (the script keeps what passed)
@@ -2198,7 +2201,7 @@ jobs:
           polling_interval_seconds: 5
           warning_on_retry: true
           # The killed run's marker would make the next stard report a crashed run and cover the UI with an alert.
-          on_retry_command: pkill -x stard || true; rm -rf star-desktop/build/run-markers
+          on_retry_command: pkill -x stard || true; rm -rf star-desktop/build/run-markers; pkill -f 'hang-watchdog[.]sh' || true
           shell: bash
           # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
           # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
