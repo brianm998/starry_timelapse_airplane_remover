@@ -59,6 +59,7 @@ import java.io.File
 import java.nio.file.Files
 import com.star.desktop.domain.FrameFormatChoice
 import com.star.desktop.domain.RenderState
+import com.star.desktop.ui.dialogs.FREE_SPACE_READ_ONCE
 import com.star.desktop.ui.dialogs.VideoImportDialog
 import kotlin.test.assertTrue
 
@@ -443,7 +444,7 @@ class DesktopFeatureRunner {
         // stepped by hand with autoAdvance off, and the waitFor below bounds the dialog appearing.
         t.mainClock.autoAdvance = false
         try {
-            t.setContent { VideoImportDialog(sequenceCopy.absolutePath, probe = { null }, onImport = model::confirmVideoImport, onCancel = model::cancelVideoImport) }
+            t.setContent { VideoImportDialog(sequenceCopy.absolutePath, probe = { null }, onImport = model::confirmVideoImport, onCancel = model::cancelVideoImport, freeSpacePollMs = FREE_SPACE_READ_ONCE) }
             repeat(5) { t.mainClock.advanceTimeByFrame() }
         } finally {
             t.mainClock.autoAdvance = true

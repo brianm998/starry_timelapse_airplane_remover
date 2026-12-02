@@ -30,10 +30,14 @@ private const val UNKNOWN_FREE = -1L
 /** How often the free space of the chosen volume is re-read while the section is shown. */
 const val FREE_SPACE_POLL_MS = 15_000L
 
-/** Reads, publishes, waits [intervalMs], and repeats until the calling coroutine is cancelled (the dialog closing). */
+/** An interval that reads once and never again: a poll's pending delay keeps a Compose UI test host from ever going idle (#1563). */
+const val FREE_SPACE_READ_ONCE = Long.MAX_VALUE
+
+/** Reads, publishes, waits [intervalMs], and repeats until the calling coroutine is cancelled (the dialog closing); [FREE_SPACE_READ_ONCE] reads once. */
 suspend fun pollFreeSpace(intervalMs: Long, read: suspend () -> Long, publish: (Long) -> Unit) {
     while (currentCoroutineContext().isActive) {
         publish(read())
+        if (intervalMs == FREE_SPACE_READ_ONCE) return
         delay(intervalMs)
     }
 }
