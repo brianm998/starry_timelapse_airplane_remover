@@ -296,6 +296,12 @@ public final class ViewModel {
     /// have to wait a minute.
     var bannerLifetime: TimeInterval = 60
 
+    /// How the banner waits out its lifetime.  A seam for tests, which hand in a sleeper they
+    /// release by hand so the restart behaviour does not depend on wall-clock timing.
+    var bannerSleep: @Sendable (TimeInterval) async -> Void = { seconds in
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
     private var bannerExpiry: Task<Void, Never>?
 
     /// Show a warning in the banner, replacing whatever was there.
@@ -313,8 +319,9 @@ public final class ViewModel {
         guard warning.describesAPassingCondition, bannerLifetime > 0 else { return }
 
         let lifetime = bannerLifetime
+        let sleep = bannerSleep
         bannerExpiry = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
+            await sleep(lifetime)
             guard !Task.isCancelled else { return }
             guard let self, self.bannerWarning?.time == warning.time else { return }
             self.bannerWarning = nil

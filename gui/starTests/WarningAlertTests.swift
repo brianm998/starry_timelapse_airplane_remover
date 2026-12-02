@@ -255,6 +255,137 @@ final class WarningAlertTests: XCTestCase {
     /// Each report restarts the clock, which is what keeps the banner up for as long as a
     /// condition keeps being reported.
     func testAFreshReportRestartsTheBannerClock() async {
+        let sleeper = ManualSleeper()
+        let viewModel = ViewModel()
+        viewModel.bannerLifetime = 0.4
+        viewModel.bannerSleep = { await sleeper.sleep($0) }
+
+        let t0 = Date()
+        viewModel.report(warning: warning(.memoryPressure, .warning, time: t0))
+        viewModel.report(warning: warning(.memoryPressure, .warning,
+                                          time: t0.addingTimeInterval(1)))
+        for _ in 0..<100 where await sleeper.pending < 2 { await Task.yield() }
+        let pending = await sleeper.pending
+        XCTAssertEqual(pending, 2)
+
+        // The first timer fires: it was cancelled, so it must leave the second warning alone.
+        await sleeper.release(0)
+        for _ in 0..<200 { await Task.yield() }
+        XCTAssertNotNil(viewModel.bannerWarning,
+                        "the first timer must not take down the second warning")
+
+        // The second timer fires: now the banner comes down.
+        await sleeper.release(1)
+        await waitForBannerToClear(viewModel)
+        XCTAssertNil(viewModel.bannerWarning)
+    }
+
+    func testClosingTheSequenceForgetsWhatWasAcknowledged() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+        viewModel.acknowledgeWarning()
+
+        viewModel.unloadSequence()
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+
+        XCTAssertTrue(viewModel.showWarningAlert)
+    }
+
+    // MARK: - the banner
+
+    /// The banner is the whole reason a non-interrupting severity is worth having: before it
+    /// existed, a `warning` in the gui went to the log and nowhere else, which in an app with
+    /// no terminal means nowhere at all.
+    func testTheBannerShowsWhatDidNotInterrupt() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.footprintOverBudget, .warning))
+
+        XCTAssertEqual(viewModel.bannerWarning?.kind, .footprintOverBudget)
+        XCTAssertFalse(viewModel.showWarningAlert)
+    }
+
+    /// A condition that gets the modal does not also get the banner: the user is already
+    /// reading it.
+    func testAConditionThatInterruptsDoesNotAlsoGetABanner() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+
+        XCTAssertTrue(viewModel.showWarningAlert)
+        XCTAssertNil(viewModel.bannerWarning)
+    }
+
+    /// And dismissing the alert does not leave the same sentence behind to be dismissed a
+    /// second time.
+    func testAcknowledgingTheAlertLeavesNoBanner() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+        viewModel.acknowledgeWarning()
+
+        XCTAssertNil(viewModel.bannerWarning)
+    }
+
+    /// The pair of the suppression test above: an acknowledged condition that happens again
+    /// is not silent, it is quiet.  This is what a long run under memory pressure looks like
+    /// — one alert, then the banner for as long as it lasts.
+    func testARepeatOfAnAcknowledgedConditionGoesToTheBanner() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+        viewModel.acknowledgeWarning()
+
+        viewModel.report(warning: warning(.memoryPressure, .critical))
+
+        XCTAssertFalse(viewModel.showWarningAlert)
+        XCTAssertEqual(viewModel.bannerWarning?.kind, .memoryPressure)
+        XCTAssertEqual(viewModel.bannerWarning?.severity, .critical,
+                       "the banner colours by severity, so it must keep it")
+    }
+
+    func testDismissingTheBannerTakesItDown() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.memoryPressure, .warning))
+        viewModel.dismissBanner()
+
+        XCTAssertNil(viewModel.bannerWarning)
+    }
+
+    /// The newest report wins.  These arrive at most every 30 seconds per kind, so a queue
+    /// would be showing the user a condition from several minutes ago.
+    func testANewerWarningReplacesWhatTheBannerWasShowing() {
+        let viewModel = ViewModel()
+        viewModel.report(warning: warning(.footprintOverBudget, .warning))
+        viewModel.report(warning: warning(.lowSystemMemory, .warning))
+
+        XCTAssertEqual(viewModel.bannerWarning?.kind, .lowSystemMemory)
+    }
+
+    /// A machine state that has passed takes its banner with it: a strip still saying the
+    /// system is short of memory ten minutes after it stopped being true is worse than no
+    /// strip at all.
+    func testABannerAboutAPassingConditionTakesItselfDown() async {
+        let viewModel = ViewModel()
+        viewModel.bannerLifetime = 0.1
+        viewModel.report(warning: warning(.memoryPressure, .warning))
+        XCTAssertNotNil(viewModel.bannerWarning)
+
+        await waitForBannerToClear(viewModel)
+        XCTAssertNil(viewModel.bannerWarning)
+    }
+
+    /// Whereas a fact about the run does not stop being true, and is posted once — so a banner
+    /// that expired could take it away before anyone read it.
+    func testABannerAboutTheRunItselfStaysUntilDismissed() async {
+        let viewModel = ViewModel()
+        viewModel.bannerLifetime = 0.1
+        viewModel.report(warning: warning(.outputWriteFailed, .warning))
+
+        await waitForBannerToClear(viewModel)
+        XCTAssertEqual(viewModel.bannerWarning?.kind, .outputWriteFailed,
+                       "an output write failure must not time out")
+    }
+
+    /// Each report restarts the clock, which is what keeps the banner up for as long as a
+    /// condition keeps being reported.
+    func testAFreshReportRestartsTheBannerClock() async {
         let viewModel = ViewModel()
         viewModel.bannerLifetime = 0.4
         viewModel.report(warning: warning(.memoryPressure, .warning))
@@ -510,7 +641,8 @@ final class WarningAlertTests: XCTestCase {
     }
 
     private func warning(_ kind: StarWarning.Kind,
-                         _ severity: StarWarning.Severity) -> StarWarning
+                         _ severity: StarWarning.Severity,
+                         time: Date = Date()) -> StarWarning
     {
         StarWarning(kind: kind,
                     severity: severity,
@@ -519,7 +651,8 @@ final class WarningAlertTests: XCTestCase {
                       + "hand-drawn panel's height unbounded.",
                     suggestion: "Closing other applications now may let this run finish. If it "
                       + "is stopped, resume it and add --keypoint-divisor 1.5 to use less "
-                      + "memory.")
+                      + "memory.",
+                    time: time)
     }
 
     /// SwiftUI pushes size changes onto the window on its own update cycle, not inside the
@@ -537,5 +670,28 @@ final class WarningAlertTests: XCTestCase {
         while Date() < deadline, viewModel.bannerWarning != nil {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+    }
+}
+
+
+/// A sleep the test releases by hand: each call suspends until `release(index)`.
+actor ManualSleeper {
+    private var waiting: [CheckedContinuation<Void, Never>?] = []
+    private var released: Set<Int> = []
+
+    var pending: Int { waiting.count }
+
+    func sleep(_ seconds: TimeInterval) async {
+        let index = waiting.count
+        waiting.append(nil)
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if released.contains(index) { c.resume() } else { waiting[index] = c }
+        }
+    }
+
+    func release(_ index: Int) {
+        released.insert(index)
+        waiting[index]?.resume()
+        waiting[index] = nil
     }
 }
