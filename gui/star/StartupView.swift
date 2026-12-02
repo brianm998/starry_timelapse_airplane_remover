@@ -67,6 +67,13 @@ struct PictureChoiceButton: View {
     let action: () -> Void
     @State private var hovering = false
     @FocusState private var focused: Bool
+    @State private var keyboard = PictureChoiceKeyboard.shared
+
+    /// Hover always outlines a choice; keyboard focus does so only once a key has been pressed, because
+    /// `.focusable()` hands the first button focus on appear and that must not look like a pre-selected answer.
+    static func outlineVisible(hovering: Bool, focused: Bool, keyboardNavigated: Bool) -> Bool {
+        hovering || (focused && keyboardNavigated)
+    }
 
     init(_ choice: StartupPictureChoice, action: @escaping () -> Void) {
         self.choice = choice
@@ -85,7 +92,7 @@ struct PictureChoiceButton: View {
               .overlay(
                 RoundedRectangle(cornerRadius: 12)
                   .stroke(Color.white, lineWidth: 2)
-                  .opacity(hovering || focused ? 0.9 : 0)
+                  .opacity(PictureChoiceButton.outlineVisible(hovering: hovering, focused: focused, keyboardNavigated: keyboard.navigated) ? 0.9 : 0)
               )
               .contentShape(Rectangle())
         }
@@ -94,9 +101,22 @@ struct PictureChoiceButton: View {
           .focusEffectDisabled()
           .focused($focused)
           .onHover { hovering = $0 }
+          .onAppear { keyboard.navigated = false }
+          .onKeyPress(phases: .down) { _ in
+              keyboard.navigated = true
+              return .ignored
+          }
           .fixedSize(horizontal: true, vertical: true)
           .accessibilityIdentifier(choice.id)
     }
+}
+
+/// Whether the user has pressed a key since the current question appeared; shared by both buttons of a question,
+/// since Tab is pressed in one and moves focus to the other.
+@Observable
+final class PictureChoiceKeyboard {
+    @MainActor static let shared = PictureChoiceKeyboard()
+    var navigated = false
 }
 
 

@@ -1,9 +1,25 @@
 import SwiftUI
 
 import StarCore
+
+/// Whether a file drag is in the start window, which makes the drop zone grow to cover it.  Entering sets it; leaving or
+/// dropping clears it (the desktop's `DropExpansion`).
+struct DropExpansion: Equatable {
+    private(set) var expanded = false
+    /// What `onDrop(isTargeted:)` reports: true when a drag enters the window, false when it leaves.
+    mutating func targetChanged(_ targeted: Bool) { expanded = targeted }
+    mutating func dropped() { expanded = false }
+}
+
+/// Where the zone sits, in the start view's "startWindow" coordinate space, so the grown rectangle can start from it.
+struct DropZoneFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
 struct FinderStyleDropZone: View {
-    @State private var isTargeted = false
-    var onDropAction: ([NSItemProvider]) -> Void
+    /// A file drag is in the window (not just over the zone): the window-level target sets it.
+    var isTargeted = false
     /// A click on the zone, which the desktop client's zone has too: it opens the image sequence chooser.
     var onTap: () -> Void = {}
 
@@ -24,6 +40,8 @@ struct FinderStyleDropZone: View {
                 .shadow(color: isTargeted ? Color.accentColor.opacity(0.7) : Color.clear,
                         radius: isTargeted ? 8 : 0)
                 .animation(.easeInOut(duration: 0.15), value: isTargeted)
+                // While a drag is in the window the growing rectangle drawn by InitialView is the border.
+                .opacity(isTargeted ? 0 : 1)
 
             VStack(spacing: 6) {
                 // Both pictures sit in the same 96 pt box, so the zone keeps its size when one replaces the other.
@@ -35,18 +53,14 @@ struct FinderStyleDropZone: View {
             }
         }
         .frame(minWidth: 280, minHeight: 150)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: DropZoneFrameKey.self, value: geo.frame(in: .named("startWindow")))
+        })
         .padding()
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .help(localized("ui.load_an_image_sequence_yet_to_be_processed"))
         .accessibilityIdentifier("startup.dropzone")
-        .onDrop(of: ["public.file-url"], isTargeted: $isTargeted) { providers in
-            handleDrop(providers)
-            return true
-        }
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) {
-        onDropAction(providers)
-    }
 }
