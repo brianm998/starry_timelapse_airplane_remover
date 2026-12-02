@@ -261,6 +261,61 @@ final class DaemonProcess: @unchecked Sendable {
         }.value
     }
 
+    /// How a processing run ended, by the daemon's own `sequence_state` event.
+    struct RunEnd { var state: String; var message: String }
+
+    /// Subscribes to `Processing.StreamProgress` for the session, starts `Processing.Start` with
+    /// `startPayload`, and returns when the progress stream announces the end of the run ("done",
+    /// "error" or "cancelled").  The progress stream is cancelled and read to its end before this
+    /// returns, so no second reader or unread stream item is left on the pipe for the next call.
+    /// The idle timeout applies per message, as for every other call.
+    func runProcessingToEnd(sessionID: String, startPayload: Data) async throws -> RunEnd {
+        let streamID = nextRequestID()
+        let startID = nextRequestID()
+        var ref = Star_V1_SessionRef()
+        ref.sessionID = sessionID
+        var streamEnv = Star_V1_Envelope()
+        streamEnv.id = streamID; streamEnv.kind = .request
+        streamEnv.method = "Processing.StreamProgress"; streamEnv.payload = try ref.serializedData()
+        var startEnv = Star_V1_Envelope()
+        startEnv.id = startID; startEnv.kind = .request
+        startEnv.method = "Processing.Start"; startEnv.payload = startPayload
+        let first = streamEnv, second = startEnv
+        var cancelEnv = Star_V1_Envelope()
+        cancelEnv.id = streamID; cancelEnv.kind = .cancel
+        let cancel = cancelEnv
+
+        return try await Task.detached {
+            try self.writeEnvelope(first)
+            // The stream has to be heard before the run starts: its events are not replayed.
+            try self.writeEnvelope(second)
+            var startAnswered = false
+            var ended: RunEnd?
+            while !(startAnswered && ended != nil) {
+                let reply = try self.readEnvelope(waitingFor: "the processing run to end")
+                if reply.id == startID {
+                    if reply.kind == .error { throw DaemonDriverError.remoteError(reply.error, reply.errorCode) }
+                    if reply.kind == .response { startAnswered = true }
+                } else if reply.id == streamID {
+                    if reply.kind == .error { throw DaemonDriverError.remoteError(reply.error, reply.errorCode) }
+                    if reply.kind == .streamEnd { throw DaemonDriverError.unexpectedShape }
+                    if reply.kind == .streamItem, ended == nil,
+                       let event = try? Star_V1_ProgressEvent(serializedBytes: reply.payload),
+                       case .sequenceState(let s) = event.kind,
+                       s.state == "done" || s.state == "error" || s.state == "cancelled" {
+                        ended = RunEnd(state: s.state, message: s.message)
+                    }
+                }
+            }
+            try self.writeEnvelope(cancel)
+            while true {
+                let reply = try self.readEnvelope(waitingFor: "the progress stream to close")
+                if reply.id == streamID, reply.kind == .streamEnd || reply.kind == .error { break }
+            }
+            return ended!
+        }.value
+    }
+
     enum DaemonDriverError: Error, CustomStringConvertible {
         case eof
         /// The daemon sent nothing for this long, while this call waited on it.
