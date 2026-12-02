@@ -103,11 +103,16 @@ extension Dispatcher {
         register(method: "Session.GetFreeSpace")   { id, payload, transport in await SessionHandlers.freeSpace(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
         register(method: "Session.OpenSequence") { id, payload, transport in await SessionHandlers.openSequence(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Session.OpenConfig")   { id, payload, transport in await SessionHandlers.openConfig(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Session.InspectConfig") { id, payload, transport in await CleanupHandlers.inspectConfig(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
         register(method: "Session.OpenVideo")    { id, payload, transport in await SessionHandlers.openVideo(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Session.OpenSequenceStream") { id, payload, transport in await SessionHandlers.openSequenceStream(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Session.OpenConfigStream")   { id, payload, transport in await SessionHandlers.openConfigStream(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Session.Close")        { id, payload, transport in await SessionHandlers.close(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Session.List")         { id, payload, transport in await SessionHandlers.list(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+
+        // Cleanup after a render
+        register(method: "Cleanup.Estimate") { id, payload, transport in await CleanupHandlers.estimate(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
+        register(method: "Cleanup.Run")      { id, payload, transport in await CleanupHandlers.run(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
 
         // Sequence
         register(method: "Sequence.GetConfig")    { id, payload, transport in await SequenceHandlers.getConfig(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }

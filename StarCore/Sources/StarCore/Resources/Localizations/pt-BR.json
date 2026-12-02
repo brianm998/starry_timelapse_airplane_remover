@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "Não iniciar novas operações até o processamento ser retomado; as que já estão em execução terminam",
   "ui.resume_processing_help": "Continuar o processamento pausado",
   "ui.horizon_painter_unsaved_blocks_processing": "O horizonte que você está pintando ainda não foi salvo. Conclua com Continuar ou Salvar, ou cancele o pintor, e depois inicie o processamento.",
-  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente."
+  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente.",
+  "ui.delete_intermediate_files": "Excluir os arquivos intermediários?",
+  "ui.delete_intermediate_files_frees": "Excluir os arquivos de trabalho libera {0}. O vídeo renderizado e os ajustes desta sequência são mantidos.",
+  "ui.delete_intermediate_files_frames": "Os quadros de saída e os quadros extraídos do vídeo também são excluídos. Para trabalhar neste vídeo novamente, importe-o de novo.",
+  "ui.delete": "Excluir",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Manter os arquivos e não perguntar de novo após renderizar",
+  "ui.offer_to_delete_intermediate_files": "Oferecer a exclusão dos arquivos intermediários após renderizar",
+  "ui.offer_to_delete_intermediate_files_help": "Quando ativado, o star oferece excluir os arquivos de trabalho depois que um vídeo é renderizado (e, em uma fonte de vídeo, também os quadros extraídos e os de saída) para liberar espaço em disco. O vídeo renderizado e os ajustes da sequência são sempre mantidos.",
+  "ui.intermediate_files_delete_failed": "Alguns arquivos não puderam ser excluídos: {0}",
+  "ui.frames_deleted_after_rendering": "Os quadros foram excluídos após a renderização.",
+  "ui.frames_deleted_after_rendering_detail": "Restam apenas o vídeo e os ajustes desta sequência, então não há nada para abrir. Importe o vídeo novamente para trabalhar nele.",
+  "ui.working_files_deleted_after_rendering": "Os arquivos de trabalho foram excluídos após a renderização, então os valores atípicos, o alinhamento e os horizontes só poderão ser exibidos depois que a sequência for processada de novo.",
+  "ui.reveal_video": "Mostrar vídeo",
+  "ui.import_video_again": "Importar o vídeo novamente",
+  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente."
 }

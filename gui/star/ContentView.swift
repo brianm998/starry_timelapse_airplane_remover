@@ -41,6 +41,15 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { viewModel.horizonSubmissionQuestion.isShowing }, set: { _ in })) {
             HorizonSubmissionQuestionView { viewModel.horizonSubmissionQuestion.answer(ask: $0) }
         }
+        // Over the start screen, as an overlay for the reason given below: a sequence whose frames were deleted after a render.
+        .overlay {
+            if let cleaned = viewModel.cleanedUpSequence, viewModel.imageSequence == nil {
+                CleanedUpSequenceView(sequence: cleaned,
+                                      close: { viewModel.closeCleanedUpSequence() },
+                                      revealVideo: { viewModel.revealCleanedUpVideo() },
+                                      reimportVideo: { viewModel.reimportCleanedUpVideo() })
+            }
+        }
         .overlay(alignment: .bottomLeading) {
             if !viewModel.horizonUploads.items.isEmpty {
                 HorizonUploadIndicatorView(uploads: viewModel.horizonUploads)
@@ -171,6 +180,7 @@ struct UserPreferencesEditingView: View {
     @State private var showHorizonOnMainViewInfo = false
     @State private var showHorizonPainterInstructionsInfo = false
     @State private var showSkipRenderPromptInfo = false
+    @State private var showOfferCleanupInfo = false
     @State private var showProcessingWindowInfo = false
 
     var body: some View {
@@ -350,6 +360,40 @@ struct UserPreferencesEditingView: View {
 
                         if showSkipRenderPromptInfo {
                             Text(localized("ui.when_enabled_the_render_prompts_before_and"))
+                                .foregroundColor(.white)
+                                .font(.body)
+                                .padding(8)
+                                .background(Color(red: 0.2, green: 0.2, blue: 0.2))
+                                .cornerRadius(4)
+                        }
+                    }
+                    .padding()
+                    .background(Color(red: 0.12, green: 0.12, blue: 0.12))
+                    .cornerRadius(6)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text(localized("ui.offer_to_delete_intermediate_files"))
+                                .font(.headline)
+                                .foregroundColor(.white)
+                            Spacer()
+                            Toggle(isOn: Binding(
+                                // On unless "Don't ask me again" was chosen on the prompt itself.
+                                get: { viewModel.userPreferences.skipCleanupPromptAfterRender != true },
+                                set: { newValue in
+                                    viewModel.userPreferences.skipCleanupPromptAfterRender = !newValue
+                                }
+                            )) { }
+                            .toggleStyle(.switch)
+                            Button(action: { showOfferCleanupInfo.toggle() }) {
+                                Image(systemName: showOfferCleanupInfo ? "chevron.up" : "chevron.down")
+                                    .foregroundColor(.blue)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+
+                        if showOfferCleanupInfo {
+                            Text(localized("ui.offer_to_delete_intermediate_files_help"))
                                 .foregroundColor(.white)
                                 .font(.body)
                                 .padding(8)

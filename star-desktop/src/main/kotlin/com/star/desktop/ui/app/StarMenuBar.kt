@@ -99,7 +99,12 @@ class MenuState(
     val processing: Boolean = false,
     /** A video is rendering. */
     val renderingVideo: Boolean = false,
+    /** The working files were deleted after a render (`Config.intermediateDataDeleted`), so what reads them is off. */
+    val workingFilesGone: Boolean = false,
 ) {
+    /** The Window menu's outlier and alignment items: they read the working files. */
+    val canOpenWorkingFileWindows: Boolean get() = hasSession && !workingFilesGone
+
     /** The gui's `!isProcessingModalUp`: Process Current Frame, Processing Settings, the horizon painter. */
     val notUnderModal: Boolean get() = hasSession && !modalUp
 
@@ -128,6 +133,7 @@ fun starMenus(app: AppViewModel): List<MenuSpec> {
         paintingHorizon = svm?.horizonPaintMode?.collectAsState()?.value == true,
         processing = svm?.isProcessing?.collectAsState()?.value == true,
         renderingVideo = app.renderState.collectAsState().value.isRendering,
+        workingFilesGone = svm?.workingFilesGone?.collectAsState()?.value == true,
     )
     return starMenus(app, svm, state)
 }
@@ -144,6 +150,7 @@ fun starMenusNow(app: AppViewModel): List<MenuSpec> {
         paintingHorizon = svm?.horizonPaintMode?.value == true,
         processing = svm?.isProcessing?.value == true,
         renderingVideo = app.isRendering,
+        workingFilesGone = svm?.workingFilesGone?.value == true,
     )
     return starMenus(app, svm, state)
 }
@@ -232,8 +239,8 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
 
         Menu(localized("ui.window"), mnemonic = 'W') {
             Item(localized("ui.blob_processing_window"), shortcut = windowShortcut(Key.P, IS_MAC)) { app.toggleBlobWindow() }
-            Item(localized("ui.outlier_information_window"), enabled = hasSession, shortcut = windowShortcut(Key.O, IS_MAC)) { app.toggleOutlierWindow() }
-            Item(localized("ui.alignment_information_window"), enabled = hasSession, shortcut = windowShortcut(Key.A, IS_MAC)) { app.toggleAlignmentWindow() }
+            Item(localized("ui.outlier_information_window"), enabled = state.canOpenWorkingFileWindows, shortcut = windowShortcut(Key.O, IS_MAC)) { app.toggleOutlierWindow() }
+            Item(localized("ui.alignment_information_window"), enabled = state.canOpenWorkingFileWindows, shortcut = windowShortcut(Key.A, IS_MAC)) { app.toggleAlignmentWindow() }
             Item(localized("ui.debug_window"), shortcut = windowShortcut(Key.D, IS_MAC)) { app.toggleDebugWindow() }
         }
 

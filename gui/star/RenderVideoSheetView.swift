@@ -61,6 +61,13 @@ struct RenderVideoSheetView: View {
                 self.renderingView
             } else if renderingError != nil {
                 self.renderingErrorView
+            } else if renderSuccess, let prompt = viewModel.cleanupPrompt {
+                // asked in the same sheet, once the video is written: nothing else is up to be stacked under a second sheet
+                DeleteIntermediateView(
+                  prompt: prompt,
+                  delete: { Task { await viewModel.deleteIntermediateData() } },
+                  keep: { viewModel.keepIntermediateData() },
+                  keepAndStopAsking: { viewModel.keepIntermediateData(dontAskAgain: true) })
             } else if renderSuccess {
                 self.renderingSuccessView
             } else {

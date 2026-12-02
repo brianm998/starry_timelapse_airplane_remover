@@ -23,6 +23,7 @@ struct SequenceProgressModalView: View {
         if let progress = viewModel.progressWhenOpened {
             SequenceProgressPanel(
               progress: progress,
+              workingFilesDeleted: viewModel.workingFilesGone,
               finishProcessing: { viewModel.finishProcessingOpenedSequence() },
               renderWhenFinished: Binding(
                 get: { viewModel.renderVideoAfterProcessing ?? false },
@@ -38,12 +39,16 @@ struct SequenceProgressModalView: View {
 /// The buttons along the bottom of the re-open modal, left to right.
 enum SequenceProgressAction: Equatable {
     case close, settings, renderVideo, startProcessing, finishProcessing
+    /// A cleaned-up sequence's: show the video the frames came from, or import it again (`CleanedUpSequenceView`).
+    case revealVideo, reimportVideo
 
     /// The id the UI tests and the Gherkin steps find the button by (`gherkin/ui/ids.json`).
     var accessibilityIdentifier: String? {
         switch self {
         case .close: "sequenceprogress.close"
         case .settings: "sequenceprogress.settings"
+        case .revealVideo: "sequenceprogress.revealvideo"
+        case .reimportVideo: "sequenceprogress.reimportvideo"
         case .renderVideo, .startProcessing, .finishProcessing: nil
         }
     }
@@ -52,6 +57,8 @@ enum SequenceProgressAction: Equatable {
 /// Everything the re-open modal draws, over values rather than over a view model.
 struct SequenceProgressPanel: View {
     let progress: SequenceProgress
+    /// The working files were deleted after a render but the frames are there: the counts below are of files that are gone on purpose.
+    var workingFilesDeleted = false
     let finishProcessing: () -> Void
     /// "Render video when processing finishes", shown while there is processing left to do.
     @Binding var renderWhenFinished: Bool
@@ -126,7 +133,16 @@ struct SequenceProgressPanel: View {
     /// finished frame at the `alreadyDone` end of its bar, since none of this is work that
     /// a run in front of the user did.
     private var content: some View {
-        ProcessingStepsView(steps: progress.steps)
+        VStack(alignment: .leading, spacing: 12) {
+            if workingFilesDeleted {
+                Text(localized("ui.working_files_deleted_after_rendering"))
+                  .font(.callout)
+                  .foregroundColor(.gray)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .accessibilityIdentifier("sequenceprogress.workingfilesgone")
+            }
+            ProcessingStepsView(steps: progress.steps)
+        }
           .padding(20)
           .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -245,6 +261,9 @@ struct SequenceProgressPanel: View {
                    action: finishProcessing)
               .keyboardShortcut(.defaultAction)
               .help(localized("ui.process_the_frames_that_are_not_finished"))
+        case .revealVideo, .reimportVideo:
+            // only the cleaned-up panel has these (`CleanedUpSequenceView`)
+            EmptyView()
         }
     }
 }

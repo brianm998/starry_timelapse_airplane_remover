@@ -1474,6 +1474,111 @@ public struct Star_V1_OpenConfigRequest: Sendable {
   public init() {}
 }
 
+/// Session.InspectConfig: what a saved config.json says about whether the intermediate data was deleted after a render (StarCore
+/// `RunCleanup.State`), read without opening a session. A client asks before Session.OpenConfig: a sequence whose frames are gone cannot be
+/// opened, and the daemon would fail on the missing folder.
+public struct Star_V1_InspectConfigRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var configJsonPath: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_InspectConfigResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Config.intermediateDataDeleted
+  public var intermediateDataDeleted: Bool = false
+
+  /// ...and the frames went with it (a video source): there is no sequence to open, only the config
+  public var framesMissing: Bool = false
+
+  public var sequenceName: String = String()
+
+  /// empty for an image sequence the user brought
+  public var sourceVideoPath: String = String()
+
+  /// the video the frames were extracted from is still where it was, so it can be imported again
+  public var sourceVideoExists: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Cleanup.Estimate / Cleanup.Run: delete the intermediate data after a render (StarCore `RunCleanup`, the cli's plan): the temp working
+/// files, and for a video source the output and extracted frames. config.json, the source video and the rendered video are kept.
+/// video_path is the video Export.Video wrote (its VideoExportedEvent): without one nothing is planned beyond the working files.
+public struct Star_V1_CleanupEstimateRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var videoPath: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_CleanupEstimateResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// what Cleanup.Run would free
+  public var bytes: Int64 = 0
+
+  /// the output and extracted frames are among it (a video source whose video was rendered)
+  public var removesFrames: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Cleanup.Run stops the session's extraction and run, closes the session (the client must not use session_id afterwards: its files are
+/// gone, and on Windows an open one could not be deleted), deletes, then sets Config.intermediateDataDeleted in the saved config.json.
+public struct Star_V1_CleanupRunRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  public var videoPath: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_CleanupRunResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var bytesFreed: Int64 = 0
+
+  public var removedFrames: Bool = false
+
+  /// the first thing that could not be deleted; empty when all went. The rest was still tried.
+  public var error: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public struct Star_V1_OpenStageEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2588,6 +2693,16 @@ public struct Star_V1_Config: @unchecked Sendable {
   public var hasRenderVideoAfterProcessing: Bool {_storage._renderVideoAfterProcessing != nil}
   /// Clears the value of `renderVideoAfterProcessing`. Subsequent reads from it will return its default value.
   public mutating func clearRenderVideoAfterProcessing() {_uniqueStorage()._renderVideoAfterProcessing = nil}
+
+  /// Config.intermediateDataDeleted: the intermediate data was deleted after a render. Always sent; a client does not set it (Cleanup.Run does).
+  public var intermediateDataDeleted: Bool {
+    get {_storage._intermediateDataDeleted ?? false}
+    set {_uniqueStorage()._intermediateDataDeleted = newValue}
+  }
+  /// Returns true if `intermediateDataDeleted` has been explicitly set.
+  public var hasIntermediateDataDeleted: Bool {_storage._intermediateDataDeleted != nil}
+  /// Clears the value of `intermediateDataDeleted`. Subsequent reads from it will return its default value.
+  public mutating func clearIntermediateDataDeleted() {_uniqueStorage()._intermediateDataDeleted = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3991,6 +4106,12 @@ public struct Star_V1_SequenceProgress: Sendable {
   /// Work on disk was made by other settings or an older version of star's code, so the next run makes it again (and the output with it):
   /// those steps are counted as not done, and the panel says why.
   public var needsRebuild: Bool = false
+
+  /// The intermediate data was deleted after a render (Config.intermediateDataDeleted): the counts above are of files that are gone on purpose,
+  /// so the panel says that instead of offering a run. frames_missing: the frames went too (a video source), so only a re-import works.
+  public var intermediateDataDeleted: Bool = false
+
+  public var framesMissing: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5930,6 +6051,231 @@ extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
   }
 }
 
+extension Star_V1_InspectConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InspectConfigRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}config_json_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.configJsonPath) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.configJsonPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.configJsonPath, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_InspectConfigRequest, rhs: Star_V1_InspectConfigRequest) -> Bool {
+    if lhs.configJsonPath != rhs.configJsonPath {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_InspectConfigResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InspectConfigResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}intermediate_data_deleted\0\u{3}frames_missing\0\u{3}sequence_name\0\u{3}source_video_path\0\u{3}source_video_exists\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.intermediateDataDeleted) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.framesMissing) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.sequenceName) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.sourceVideoPath) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.sourceVideoExists) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.intermediateDataDeleted != false {
+      try visitor.visitSingularBoolField(value: self.intermediateDataDeleted, fieldNumber: 1)
+    }
+    if self.framesMissing != false {
+      try visitor.visitSingularBoolField(value: self.framesMissing, fieldNumber: 2)
+    }
+    if !self.sequenceName.isEmpty {
+      try visitor.visitSingularStringField(value: self.sequenceName, fieldNumber: 3)
+    }
+    if !self.sourceVideoPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.sourceVideoPath, fieldNumber: 4)
+    }
+    if self.sourceVideoExists != false {
+      try visitor.visitSingularBoolField(value: self.sourceVideoExists, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_InspectConfigResponse, rhs: Star_V1_InspectConfigResponse) -> Bool {
+    if lhs.intermediateDataDeleted != rhs.intermediateDataDeleted {return false}
+    if lhs.framesMissing != rhs.framesMissing {return false}
+    if lhs.sequenceName != rhs.sequenceName {return false}
+    if lhs.sourceVideoPath != rhs.sourceVideoPath {return false}
+    if lhs.sourceVideoExists != rhs.sourceVideoExists {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CleanupEstimateRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CleanupEstimateRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}video_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.videoPath) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.videoPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.videoPath, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CleanupEstimateRequest, rhs: Star_V1_CleanupEstimateRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.videoPath != rhs.videoPath {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CleanupEstimateResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CleanupEstimateResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}bytes\0\u{3}removes_frames\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.bytes) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.removesFrames) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.bytes != 0 {
+      try visitor.visitSingularInt64Field(value: self.bytes, fieldNumber: 1)
+    }
+    if self.removesFrames != false {
+      try visitor.visitSingularBoolField(value: self.removesFrames, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CleanupEstimateResponse, rhs: Star_V1_CleanupEstimateResponse) -> Bool {
+    if lhs.bytes != rhs.bytes {return false}
+    if lhs.removesFrames != rhs.removesFrames {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CleanupRunRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CleanupRunRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}video_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.videoPath) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.videoPath.isEmpty {
+      try visitor.visitSingularStringField(value: self.videoPath, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CleanupRunRequest, rhs: Star_V1_CleanupRunRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.videoPath != rhs.videoPath {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_CleanupRunResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CleanupRunResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}bytes_freed\0\u{3}removed_frames\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.bytesFreed) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.removedFrames) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.bytesFreed != 0 {
+      try visitor.visitSingularInt64Field(value: self.bytesFreed, fieldNumber: 1)
+    }
+    if self.removedFrames != false {
+      try visitor.visitSingularBoolField(value: self.removedFrames, fieldNumber: 2)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_CleanupRunResponse, rhs: Star_V1_CleanupRunResponse) -> Bool {
+    if lhs.bytesFreed != rhs.bytesFreed {return false}
+    if lhs.removedFrames != rhs.removedFrames {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 extension Star_V1_OpenStageEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenStageEvent"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}stage\0\u{1}name\0")
@@ -6845,7 +7191,7 @@ extension Star_V1_ConfigChangePreview: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Config"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{3}homography_smoothing_epsilon\0\u{3}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{3}alignment_ground_horizon_extension\0\u{3}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{c} \u{1}\u{c}%\u{1}\u{c}/\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{3}homography_smoothing_epsilon\0\u{3}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{3}alignment_ground_horizon_extension\0\u{3}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{3}intermediate_data_deleted\0\u{c} \u{1}\u{c}%\u{1}\u{c}/\u{1}")
 
   fileprivate class _StorageClass {
     var _outputPath: String = String()
@@ -6917,6 +7263,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
     var _startCustomFromProfile: Bool? = nil
     var _outputJpegQuality: Int32? = nil
     var _renderVideoAfterProcessing: Bool? = nil
+    var _intermediateDataDeleted: Bool? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6996,6 +7343,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       _startCustomFromProfile = source._startCustomFromProfile
       _outputJpegQuality = source._outputJpegQuality
       _renderVideoAfterProcessing = source._renderVideoAfterProcessing
+      _intermediateDataDeleted = source._intermediateDataDeleted
     }
   }
 
@@ -7083,6 +7431,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         case 70: try { try decoder.decodeSingularBoolField(value: &_storage._startCustomFromProfile) }()
         case 71: try { try decoder.decodeSingularInt32Field(value: &_storage._outputJpegQuality) }()
         case 72: try { try decoder.decodeSingularBoolField(value: &_storage._renderVideoAfterProcessing) }()
+        case 73: try { try decoder.decodeSingularBoolField(value: &_storage._intermediateDataDeleted) }()
         default: break
         }
       }
@@ -7302,6 +7651,9 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       try { if let v = _storage._renderVideoAfterProcessing {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 72)
       } }()
+      try { if let v = _storage._intermediateDataDeleted {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 73)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -7380,6 +7732,7 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         if _storage._startCustomFromProfile != rhs_storage._startCustomFromProfile {return false}
         if _storage._outputJpegQuality != rhs_storage._outputJpegQuality {return false}
         if _storage._renderVideoAfterProcessing != rhs_storage._renderVideoAfterProcessing {return false}
+        if _storage._intermediateDataDeleted != rhs_storage._intermediateDataDeleted {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -10043,7 +10396,7 @@ extension Star_V1_StepProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 extension Star_V1_SequenceProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SequenceProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_name\0\u{3}frame_count\0\u{3}frames_complete\0\u{1}steps\0\u{3}is_untouched\0\u{3}is_complete\0\u{3}needs_rebuild\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_name\0\u{3}frame_count\0\u{3}frames_complete\0\u{1}steps\0\u{3}is_untouched\0\u{3}is_complete\0\u{3}needs_rebuild\0\u{3}intermediate_data_deleted\0\u{3}frames_missing\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10058,6 +10411,8 @@ extension Star_V1_SequenceProgress: SwiftProtobuf.Message, SwiftProtobuf._Messag
       case 5: try { try decoder.decodeSingularBoolField(value: &self.isUntouched) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.isComplete) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.needsRebuild) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.intermediateDataDeleted) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.framesMissing) }()
       default: break
       }
     }
@@ -10085,6 +10440,12 @@ extension Star_V1_SequenceProgress: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if self.needsRebuild != false {
       try visitor.visitSingularBoolField(value: self.needsRebuild, fieldNumber: 7)
     }
+    if self.intermediateDataDeleted != false {
+      try visitor.visitSingularBoolField(value: self.intermediateDataDeleted, fieldNumber: 8)
+    }
+    if self.framesMissing != false {
+      try visitor.visitSingularBoolField(value: self.framesMissing, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -10096,6 +10457,8 @@ extension Star_V1_SequenceProgress: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.isUntouched != rhs.isUntouched {return false}
     if lhs.isComplete != rhs.isComplete {return false}
     if lhs.needsRebuild != rhs.needsRebuild {return false}
+    if lhs.intermediateDataDeleted != rhs.intermediateDataDeleted {return false}
+    if lhs.framesMissing != rhs.framesMissing {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

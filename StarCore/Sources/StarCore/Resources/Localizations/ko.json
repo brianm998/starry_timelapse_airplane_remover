@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "처리를 다시 시작할 때까지 새 작업을 시작하지 않습니다. 이미 실행 중인 작업은 끝까지 진행됩니다",
   "ui.resume_processing_help": "일시 정지된 처리를 계속합니다",
   "ui.horizon_painter_unsaved_blocks_processing": "그리고 있는 수평선이 아직 저장되지 않았습니다. 계속 또는 저장으로 마치거나 페인터를 취소한 다음 처리를 시작하세요.",
-  "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다."
+  "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다.",
+  "ui.delete_intermediate_files": "중간 파일을 삭제할까요?",
+  "ui.delete_intermediate_files_frees": "작업 파일을 삭제하면 {0}의 공간이 확보됩니다. 렌더링한 영상과 이 시퀀스의 설정은 유지됩니다.",
+  "ui.delete_intermediate_files_frames": "출력 프레임과 영상에서 추출한 프레임도 함께 삭제됩니다. 이 영상을 다시 작업하려면 영상을 다시 가져오세요.",
+  "ui.delete": "삭제",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "파일을 유지하고 렌더링 후 다시 묻지 않기",
+  "ui.offer_to_delete_intermediate_files": "렌더링 후 중간 파일 삭제 제안",
+  "ui.offer_to_delete_intermediate_files_help": "켜면 영상을 렌더링한 뒤 디스크 공간을 확보하기 위해 작업 파일(영상이 원본인 경우 추출한 프레임과 출력 프레임 포함)의 삭제를 제안합니다. 렌더링한 영상과 시퀀스 설정은 항상 유지됩니다.",
+  "ui.intermediate_files_delete_failed": "일부 파일을 삭제하지 못했습니다: {0}",
+  "ui.frames_deleted_after_rendering": "렌더링 후 프레임이 삭제되었습니다.",
+  "ui.frames_deleted_after_rendering_detail": "영상과 이 시퀀스의 설정만 남아 있어 열 것이 없습니다. 작업하려면 영상을 다시 가져오세요.",
+  "ui.working_files_deleted_after_rendering": "렌더링 후 작업 파일이 삭제되어, 시퀀스를 다시 처리하기 전에는 이상치, 정렬, 수평선을 표시할 수 없습니다.",
+  "ui.reveal_video": "영상 보기",
+  "ui.import_video_again": "영상 다시 가져오기",
+  "ui.the_original_video_is_missing": "원본 영상이 원래 위치에 없어 다시 가져올 수 없습니다."
 }

@@ -119,6 +119,10 @@ fun StarApp(vm: AppViewModel) {
             }
             val sequenceProgress by vm.sequenceProgress.collectAsState()
             sequenceProgress?.let { if (screen is AppScreen.Sequence) com.star.desktop.ui.dialogs.SequenceProgressDialog(vm, it) }
+            val cleanedUp by vm.cleanedUp.collectAsState()
+            cleanedUp?.let { if (screen is AppScreen.Initial) com.star.desktop.ui.dialogs.SequenceProgressDialog(vm, it.progress, it) }
+            val cleanupPrompt by vm.cleanupPrompt.collectAsState()
+            cleanupPrompt?.let { if (screen is AppScreen.Sequence) com.star.desktop.ui.dialogs.DeleteIntermediateDialog(vm, it) }
             val showPre by vm.showPreRenderPrompt.collectAsState()
             val preStep by vm.preRenderStep.collectAsState()
             if (showPre && screen is AppScreen.Sequence) {

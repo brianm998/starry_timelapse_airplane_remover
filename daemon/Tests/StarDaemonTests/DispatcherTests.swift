@@ -340,7 +340,7 @@ final class DispatcherTests: XCTestCase {
     func testTheExpectedMethodSurfaceIsRegistered() throws {
         let expected: Set<String> = [
           "Daemon.Hello", "Daemon.Shutdown", "Daemon.SetLogLevel", "Blob.GetSteps", "Blob.SetCustomSteps",
-          "Session.OpenSequence", "Session.OpenConfig", "Session.OpenVideo", "Session.ProbeVideo", "Session.GetFreeSpace", "Session.OpenSequenceStream", "Session.OpenConfigStream",
+          "Session.OpenSequence", "Session.OpenConfig", "Session.OpenVideo", "Session.ProbeVideo", "Session.GetFreeSpace", "Session.OpenSequenceStream", "Session.OpenConfigStream", "Session.InspectConfig",
           "Session.Close", "Session.List",
           "Sequence.GetConfig", "Sequence.UpdateConfig", "Sequence.GetProgressSurvey", "Sequence.GetKeypointAdvice", "Sequence.PreviewConfigChange",
           "Frame.Get", "Frame.GetPreview", "Frame.GetOutlierLabelImage", "Frame.GetOutlierTrashImage", "Frame.SetCleanMethod", "Frame.SetNeighborOverride",
@@ -359,6 +359,7 @@ final class DispatcherTests: XCTestCase {
           "Horizon.GetAutomatic", "Horizon.GetRefinementStatus", "Horizon.GetTunedParameters", "Horizon.SetTunedParameters",
           "Horizon.EstimateSubmission", "Horizon.StartSubmission", "Horizon.SubmissionProgress",
           "Horizon.CancelSubmission",
+          "Cleanup.Estimate", "Cleanup.Run",
         ]
         let actual = Set(try registerAllMethodNames())
 

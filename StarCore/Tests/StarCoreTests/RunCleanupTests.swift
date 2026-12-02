@@ -96,6 +96,87 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"], file: file, line: line)
     }
 
+    // MARK: - estimate, markDeleted and State
+
+    /// The estimate is what `perform` frees: the volume's files before minus after, counted by name.
+    func testEstimateCountsWhatPerformDeletes() throws {
+        let tree = try makeTree()
+        let plan = RunCleanup.plan(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        let estimate = RunCleanup.estimate(plan)
+
+        func files(under path: String) -> [String: Int64] {
+            var found: [String: Int64] = [:]
+            for relative in fm.enumerator(atPath: path)?.allObjects as? [String] ?? [] {
+                let full = "\(path)/\(relative)"
+                var isDirectory: ObjCBool = false
+                guard fm.fileExists(atPath: full, isDirectory: &isDirectory), !isDirectory.boolValue else { continue }
+                found[full] = ((try? fm.attributesOfItem(atPath: full))?[.size] as? NSNumber)?.int64Value ?? 0
+            }
+            return found
+        }
+        let before = files(under: scratch)
+        try RunCleanup.perform(plan)
+        let after = files(under: scratch)
+        let freed = before.filter { after[$0.key] == nil }
+        XCTAssertGreaterThan(estimate, 0)
+        XCTAssertEqual(estimate, freed.values.reduce(0, +), "what perform deleted, by size")
+        XCTAssertNil(freed[tree.video])
+        XCTAssertNil(freed[tree.configPath])
+    }
+
+    func testEstimateOfAnImageSequenceIsOnlyTheWorkingFiles() throws {
+        let tree = try makeTree(fromVideo: false)
+        let plan = RunCleanup.plan(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        // keypoints/0, aligned/nested/0.tiff and cleanup.sh; config.json is kept
+        XCTAssertEqual(RunCleanup.estimate(plan), 3)
+    }
+
+    func testMarkDeletedKeepsTheRestOfTheConfig() throws {
+        var tree = try makeTree()
+        tree.config.frameRate = .fps_30
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
+
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let read = try Config.read(fromJsonFilename: tree.configPath)
+        XCTAssertTrue(read.intermediateDataDeleted)
+        XCTAssertEqual(read.frameRate, .fps_30)
+        XCTAssertEqual(read.sourceVideoPath, tree.video)
+        XCTAssertEqual(read.imageSequenceDirname, tree.config.imageSequenceDirname)
+    }
+
+    func testAConfigWithoutTheFlagIsNotCleanedUp() throws {
+        let tree = try makeTree()
+        XCTAssertFalse(tree.config.intermediateDataDeleted)
+        XCTAssertEqual(RunCleanup.State.of(tree.config), .intact)
+    }
+
+    func testStateOfAVideoSequenceWhoseFramesWentIsFramesDeleted() throws {
+        let tree = try makeTree()
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        XCTAssertEqual(RunCleanup.State.of(config), .framesDeleted)
+        XCTAssertFalse(RunCleanup.State.of(config).framesAvailable)
+        XCTAssertTrue(RunCleanup.State.of(config).workingFilesGone)
+    }
+
+    func testStateOfAnImageSequenceKeepsItsFrames() throws {
+        let tree = try makeTree(fromVideo: false)
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        try RunCleanup.markDeleted(configPath: tree.configPath)
+
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        XCTAssertEqual(RunCleanup.State.of(config), .workingFilesDeleted)
+        XCTAssertTrue(RunCleanup.State.of(config).framesAvailable)
+    }
+
     // MARK: - video in, video out
 
     func testAVideoRunKeepsOnlyTheConfigAndTheVideos() throws {

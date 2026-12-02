@@ -42,7 +42,11 @@ enum SequenceHandlers {
                 return
             }
             let progress = await session.surveyProgress()
-            try await transport.respond(id: id, payload: StepProgressReport.proto(progress).serializedData())
+            var report = StepProgressReport.proto(progress)
+            let state = RunCleanup.State.of(await session.configManager.config())
+            report.intermediateDataDeleted = state.workingFilesGone
+            report.framesMissing = !state.framesAvailable
+            try await transport.respond(id: id, payload: report.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }

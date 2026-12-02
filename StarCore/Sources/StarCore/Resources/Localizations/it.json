@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "Non avvia nuove operazioni finché l’elaborazione non riprende; quelle già in corso terminano",
   "ui.resume_processing_help": "Continua l’elaborazione in pausa",
   "ui.horizon_painter_unsaved_blocks_processing": "L'orizzonte che stai dipingendo non è ancora salvato. Termina con Continua o Salva, oppure annulla il pennello, poi avvia l'elaborazione.",
-  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa."
+  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa.",
+  "ui.delete_intermediate_files": "Eliminare i file intermedi?",
+  "ui.delete_intermediate_files_frees": "Eliminare i file di lavoro libera {0}. Il video renderizzato e le impostazioni di questa sequenza vengono conservati.",
+  "ui.delete_intermediate_files_frames": "Vengono eliminati anche i fotogrammi di output e quelli estratti dal video. Per lavorare di nuovo su questo video, importalo nuovamente.",
+  "ui.delete": "Elimina",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Mantieni i file e non chiedere più dopo un rendering",
+  "ui.offer_to_delete_intermediate_files": "Proponi di eliminare i file intermedi dopo il rendering",
+  "ui.offer_to_delete_intermediate_files_help": "Se attivata, star propone di eliminare i file di lavoro dopo il rendering di un video (e, per una sorgente video, anche i fotogrammi estratti e quelli di output) per liberare spazio su disco. Il video renderizzato e le impostazioni della sequenza vengono sempre conservati.",
+  "ui.intermediate_files_delete_failed": "Alcuni file non hanno potuto essere eliminati: {0}",
+  "ui.frames_deleted_after_rendering": "I fotogrammi sono stati eliminati dopo il rendering.",
+  "ui.frames_deleted_after_rendering_detail": "Restano solo il video e le impostazioni di questa sequenza, quindi non c'è nulla da aprire. Importa di nuovo il video per lavorarci.",
+  "ui.working_files_deleted_after_rendering": "I file di lavoro sono stati eliminati dopo il rendering, quindi anomalie, allineamento e orizzonti non possono essere mostrati finché la sequenza non viene elaborata di nuovo.",
+  "ui.reveal_video": "Mostra video",
+  "ui.import_video_again": "Importa di nuovo il video",
+  "ui.the_original_video_is_missing": "Il video originale non si trova più dove era, quindi non può essere importato di nuovo."
 }

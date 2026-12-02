@@ -246,6 +246,30 @@ class StarClient(private val conn: StdioConnection) {
     suspend fun openConfig(configJsonPath: String): SessionInfo =
         call("Session.OpenConfig", OpenConfigRequest.newBuilder().setConfigJsonPath(configJsonPath).build(), SessionInfo.parser())
 
+    /** What a saved config.json says about the intermediate data being deleted after a render, without opening a session. */
+    suspend fun inspectConfig(configJsonPath: String): com.star.proto.InspectConfigResponse =
+        call(
+            "Session.InspectConfig",
+            com.star.proto.InspectConfigRequest.newBuilder().setConfigJsonPath(configJsonPath).build(),
+            com.star.proto.InspectConfigResponse.parser(),
+        )
+
+    /** What deleting the intermediate data after rendering [videoPath] would free. */
+    suspend fun cleanupEstimate(sessionId: String, videoPath: String): com.star.proto.CleanupEstimateResponse =
+        call(
+            "Cleanup.Estimate",
+            com.star.proto.CleanupEstimateRequest.newBuilder().setSessionId(sessionId).setVideoPath(videoPath).build(),
+            com.star.proto.CleanupEstimateResponse.parser(),
+        )
+
+    /** Deletes the intermediate data. The daemon closes the session first, so [sessionId] is gone when this returns. */
+    suspend fun cleanupRun(sessionId: String, videoPath: String): com.star.proto.CleanupRunResponse =
+        call(
+            "Cleanup.Run",
+            com.star.proto.CleanupRunRequest.newBuilder().setSessionId(sessionId).setVideoPath(videoPath).build(),
+            com.star.proto.CleanupRunResponse.parser(),
+        )
+
     suspend fun closeSession(sessionId: String): CloseSessionResponse =
         call("Session.Close", CloseSessionRequest.newBuilder().setSessionId(sessionId).build(), CloseSessionResponse.parser())
 

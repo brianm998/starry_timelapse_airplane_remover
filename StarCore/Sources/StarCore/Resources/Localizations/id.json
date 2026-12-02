@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "Tidak memulai operasi baru sampai pemrosesan dilanjutkan; yang sedang berjalan akan diselesaikan",
   "ui.resume_processing_help": "Lanjutkan pemrosesan yang dijeda",
   "ui.horizon_painter_unsaved_blocks_processing": "Cakrawala yang sedang Anda lukis belum disimpan. Selesaikan dengan Lanjutkan atau Simpan, atau batalkan pelukis, lalu mulai pemrosesan.",
-  "ui.processing_thumbnail_help": "Klik untuk beralih antara putaran berulang bingkai yang sudah selesai dan bingkai terbaru."
+  "ui.processing_thumbnail_help": "Klik untuk beralih antara putaran berulang bingkai yang sudah selesai dan bingkai terbaru.",
+  "ui.delete_intermediate_files": "Hapus file perantara?",
+  "ui.delete_intermediate_files_frees": "Menghapus file kerja membebaskan {0}. Video hasil render dan pengaturan sekuens ini tetap disimpan.",
+  "ui.delete_intermediate_files_frames": "Bingkai keluaran dan bingkai yang diekstrak dari video juga dihapus. Untuk mengerjakan video ini lagi, impor ulang video tersebut.",
+  "ui.delete": "Hapus",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Simpan file dan jangan tanya lagi setelah render",
+  "ui.offer_to_delete_intermediate_files": "Tawarkan penghapusan file perantara setelah render",
+  "ui.offer_to_delete_intermediate_files_help": "Jika diaktifkan, star menawarkan untuk menghapus file kerja setelah video dirender (dan, untuk sumber video, juga bingkai hasil ekstraksi dan bingkai keluaran) guna membebaskan ruang disk. Video hasil render dan pengaturan sekuens selalu disimpan.",
+  "ui.intermediate_files_delete_failed": "Beberapa file tidak dapat dihapus: {0}",
+  "ui.frames_deleted_after_rendering": "Bingkai dihapus setelah render.",
+  "ui.frames_deleted_after_rendering_detail": "Yang tersisa hanya video dan pengaturan sekuens ini, jadi tidak ada yang bisa dibuka. Impor ulang video untuk mengerjakannya.",
+  "ui.working_files_deleted_after_rendering": "File kerja dihapus setelah render, sehingga pencilan, penyelarasan, dan cakrawala tidak dapat ditampilkan sampai sekuens diproses lagi.",
+  "ui.reveal_video": "Tampilkan video",
+  "ui.import_video_again": "Impor video lagi",
+  "ui.the_original_video_is_missing": "Video asli sudah tidak berada di tempat semula, sehingga tidak dapat diimpor lagi."
 }

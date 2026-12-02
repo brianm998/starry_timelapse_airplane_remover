@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "在继续处理之前不启动新的操作；正在运行的操作会完成",
   "ui.resume_processing_help": "继续已暂停的处理",
   "ui.horizon_painter_unsaved_blocks_processing": "您正在绘制的地平线尚未保存。请点击“继续”或“保存”完成，或取消绘制，然后再开始处理。",
-  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。"
+  "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。",
+  "ui.delete_intermediate_files": "要删除中间文件吗？",
+  "ui.delete_intermediate_files_frees": "删除工作文件可释放 {0}。渲染好的视频和此序列的设置会保留。",
+  "ui.delete_intermediate_files_frames": "输出帧和从视频中提取的帧也会一并删除。若要再次处理此视频，请重新导入。",
+  "ui.delete": "删除",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "保留文件，渲染后不再询问",
+  "ui.offer_to_delete_intermediate_files": "渲染后提示删除中间文件",
+  "ui.offer_to_delete_intermediate_files_help": "启用后，视频渲染完成时 star 会提示删除工作文件（视频来源还包括提取的帧和输出帧），以释放磁盘空间。渲染好的视频和序列的设置始终保留。",
+  "ui.intermediate_files_delete_failed": "部分文件无法删除：{0}",
+  "ui.frames_deleted_after_rendering": "渲染后，帧已被删除。",
+  "ui.frames_deleted_after_rendering_detail": "只剩下视频和此序列的设置，因此没有可打开的内容。请重新导入视频以继续处理。",
+  "ui.working_files_deleted_after_rendering": "渲染后工作文件已被删除，因此在重新处理序列之前，无法显示离群点、对齐和地平线。",
+  "ui.reveal_video": "显示视频",
+  "ui.import_video_again": "重新导入视频",
+  "ui.the_original_video_is_missing": "原始视频已不在原位置，因此无法重新导入。"
 }

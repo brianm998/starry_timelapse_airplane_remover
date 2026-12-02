@@ -1,0 +1,231 @@
+import XCTest
+import SwiftUI
+import StarCore
+// The app target is named `Star`, not `star`: see SequenceProgressTests.
+@testable import Star
+
+/// The question asked after a video render ("Delete the intermediate files?"), what Delete does, and what a sequence that was
+/// cleaned up looks like when it is opened again.  The desktop client's `AppViewModel` prompt tests and `ReopenVerdictTest` say the same.
+@MainActor
+final class CleanupPromptTests: XCTestCase {
+
+    private let fm = FileManager.default
+    private var scratch = ""
+    private let frames = ["image_0001.tiff", "image_0002.tiff", "image_0003.tiff"]
+
+    override func setUpWithError() throws {
+        scratch = fm.temporaryDirectory.appendingPathComponent("star-cleanup-prompt-" + UUID().uuidString).path
+        try fm.createDirectory(atPath: scratch, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? fm.removeItem(atPath: scratch)
+    }
+
+    // MARK: - the tree a run leaves
+
+    private func write(_ path: String) throws {
+        try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: URL(fileURLWithPath: path))
+    }
+
+    private struct Tree {
+        var config: Config
+        let video: String
+        let framesDir: String
+        let outputDir: String
+        let tempDir: String
+        let configPath: String
+        let rendered: RunCleanup.Rendered
+    }
+
+    private func makeTree(fromVideo: Bool) throws -> Tree {
+        let video = "\(scratch)/clip.mov"
+        let framesDir = "\(scratch)/clip"
+        var config = Config(outputPath: scratch, imageSequenceName: "clip", imageSequencePath: scratch,
+                            writeOutlierGroupFiles: false, writeFramePreviewFiles: false,
+                            writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
+        config.useGPUForMerge = false
+        if fromVideo {
+            config.set(videoInfo: VideoInfo(frameRate: .fps_24, codec: .prores, encoder: .prores,
+                                            pixelFormat: .yuv422p10le, muxer: .mov, hasAudio: false, sourcePath: video))
+        }
+        try write(video)
+        for name in frames { try write("\(framesDir)/\(name)") }
+        if fromVideo {
+            FrameExtractionSidecar(videoPath: video, videoSize: 1, videoModified: 0, frameCount: frames.count,
+                                   countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,
+                                   complete: true).write(inFolder: framesDir)
+        }
+        let outputDir = config.outputSequenceDirname
+        for name in frames { try write("\(outputDir)/\(name)") }
+        let tempDir = config.tempOutputPath
+        for file in ["keypoints/0", "aligned/0.tiff"] { try write("\(tempDir)/\(file)") }
+        let configPath = "\(tempDir)/config.json"
+        config.writeJson(named: configPath, overwrite: true)
+        let output = "\(scratch)/clip-out.mov"
+        try write(output)
+        return Tree(config: config, video: video, framesDir: framesDir, outputDir: outputDir, tempDir: tempDir,
+                    configPath: configPath,
+                    rendered: RunCleanup.Rendered(videoPath: output, sourceFilenames: frames.map { "\(framesDir)/\($0)" }))
+    }
+
+    private func model(for tree: Tree) -> (ImageSequenceViewModel, ConfigManager) {
+        let manager = ConfigManager(configFilename: tree.configPath, config: tree.config)
+        return (ImageSequenceViewModel(viewModel: nil, configManager: manager, trashLevel: 0.5, smallTrashMax: 0), manager)
+    }
+
+    // MARK: - A1: the prompt carries the size, and Delete runs RunCleanup
+
+    func testThePromptCarriesWhatDeletingWouldFree() throws {
+        let tree = try makeTree(fromVideo: true)
+
+        let prompt = try XCTUnwrap(IntermediateCleanup.prompt(config: tree.config, configPath: tree.configPath,
+                                                              rendered: tree.rendered, skipped: false))
+
+        // keypoints/0 and aligned/0.tiff, the three output frames and the three extracted ones with their record
+        XCTAssertEqual(prompt.bytes, 2 + 3 + 3 + Int64(fm.fileSize(tree.framesDir + "/extraction.json")))
+        XCTAssertTrue(prompt.removesFrames)
+        XCTAssertEqual(prompt.videoPath, tree.rendered.videoPath)
+        XCTAssertFalse(prompt.sizeText.isEmpty)
+    }
+
+    func testAnImageSequenceIsOfferedOnlyItsWorkingFiles() throws {
+        let tree = try makeTree(fromVideo: false)
+
+        let prompt = try XCTUnwrap(IntermediateCleanup.prompt(config: tree.config, configPath: tree.configPath,
+                                                              rendered: tree.rendered, skipped: false))
+
+        XCTAssertEqual(prompt.bytes, 2, "the images, input and output, are the user's")
+        XCTAssertFalse(prompt.removesFrames)
+    }
+
+    func testDontAskAgainAsksNothing() throws {
+        let tree = try makeTree(fromVideo: true)
+        XCTAssertNil(IntermediateCleanup.prompt(config: tree.config, configPath: tree.configPath,
+                                                rendered: tree.rendered, skipped: true))
+    }
+
+    func testDeleteRemovesThePlannedFilesAndMarksTheConfig() async throws {
+        let tree = try makeTree(fromVideo: true)
+
+        let outcome = await IntermediateCleanup.delete(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertNil(outcome.error)
+        XCTAssertTrue(outcome.removedFrames)
+        XCTAssertFalse(fm.fileExists(atPath: tree.framesDir), "the extracted frames")
+        XCTAssertFalse(fm.fileExists(atPath: tree.outputDir), "the output frames")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
+        XCTAssertTrue(fm.fileExists(atPath: tree.video))
+        XCTAssertTrue(fm.fileExists(atPath: tree.rendered.videoPath))
+        let saved = try Config.read(fromJsonFilename: tree.configPath)
+        XCTAssertTrue(saved.intermediateDataDeleted)
+        XCTAssertEqual(saved.sourceVideoPath, tree.video, "the rest of the config is kept")
+    }
+
+    func testTheViewModelsPromptIsAnsweredByDelete() async throws {
+        let tree = try makeTree(fromVideo: false)
+        let (model, manager) = model(for: tree)
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
+
+        let outcome = await model.deleteIntermediateData()
+
+        XCTAssertNil(model.cleanupPrompt)
+        XCTAssertEqual(outcome?.error, nil)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
+        XCTAssertTrue(manager.config().intermediateDataDeleted, "the live config says so too, so a later write keeps the mark")
+        XCTAssertTrue(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
+    }
+
+    func testKeepLeavesEverythingAndPutsTheQuestionAway() throws {
+        let tree = try makeTree(fromVideo: true)
+        let (model, _) = model(for: tree)
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 8, removesFrames: true)
+
+        model.keepIntermediateData()
+
+        XCTAssertNil(model.cleanupPrompt)
+        XCTAssertTrue(fm.fileExists(atPath: tree.outputDir))
+        XCTAssertTrue(fm.fileExists(atPath: tree.tempDir + "/keypoints/0"))
+        XCTAssertFalse(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
+    }
+
+    // MARK: - A2: reopening a cleaned-up sequence
+
+    func testAVideoSequenceWhoseFramesWentIsNotOpenedButShownAsCleanedUp() async throws {
+        let tree = try makeTree(fromVideo: true)
+        XCTAssertNil(CleanedUpSequence.of(config: tree.config, configPath: tree.configPath), "nothing is cleaned up yet")
+        _ = await IntermediateCleanup.delete(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        let cleaned = try XCTUnwrap(CleanedUpSequence.of(config: config, configPath: tree.configPath))
+
+        XCTAssertEqual(cleaned.sourceVideoPath, tree.video)
+        XCTAssertTrue(cleaned.canImportAgain)
+        XCTAssertEqual(cleaned.actions, [.close, .revealVideo, .reimportVideo])
+        for action in cleaned.actions { XCTAssertNotEqual(action, .startProcessing); XCTAssertNotEqual(action, .renderVideo) }
+    }
+
+    func testTheCleanedUpPanelOffersNoVideoActionsWhenTheVideoIsGone() async throws {
+        let tree = try makeTree(fromVideo: true)
+        _ = await IntermediateCleanup.delete(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        try fm.removeItem(atPath: tree.video)
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        let cleaned = try XCTUnwrap(CleanedUpSequence.of(config: config, configPath: tree.configPath))
+
+        XCTAssertFalse(cleaned.canImportAgain)
+        XCTAssertEqual(cleaned.actions, [.close])
+    }
+
+    func testAnImageSequenceThatLostOnlyItsWorkingFilesStillOpens() async throws {
+        let tree = try makeTree(fromVideo: false)
+        _ = await IntermediateCleanup.delete(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+        let config = try Config.read(fromJsonFilename: tree.configPath)
+
+        XCTAssertEqual(RunCleanup.State.of(config), .workingFilesDeleted)
+        XCTAssertNil(CleanedUpSequence.of(config: config, configPath: tree.configPath), "its images are there")
+        XCTAssertTrue(fm.fileExists(atPath: tree.framesDir + "/" + frames[0]))
+    }
+
+    // MARK: - the features that need the working files
+
+    func testEveryFeatureThatReadsWorkingFilesIsOffWhenTheyWereDeleted() {
+        for feature in WorkingFilesFeature.allCases {
+            XCTAssertFalse(feature.isAvailable(workingFilesGone: true), "\(feature)")
+            XCTAssertTrue(feature.isAvailable(workingFilesGone: false), "\(feature)")
+        }
+        XCTAssertEqual(WorkingFilesFeature.allCases.count, 6, "the list in docs/decisions/1510-cleanup-after-render.md")
+    }
+
+    func testAModelOpenedFromACleanedUpConfigGatesTheOutlierToolsAndWindows() throws {
+        var tree = try makeTree(fromVideo: false)
+        tree.config.intermediateDataDeleted = true
+        let (model, _) = model(for: tree)
+
+        XCTAssertTrue(model.workingFilesGone)
+        XCTAssertEqual(model.selectionMode, .none, "no outlier tool is armed")
+        model.selectionMode = .remove
+        XCTAssertEqual(model.selectionMode, .none, "and none can be chosen")
+        for feature in WorkingFilesFeature.allCases { XCTAssertFalse(model.isAvailable(feature), "\(feature)") }
+        let windows = SecondaryWindowState()
+        XCTAssertFalse(windows.isMenuItemEnabled(.outlier, hasSequence: true, workingFilesGone: true))
+        XCTAssertFalse(windows.isMenuItemEnabled(.alignment, hasSequence: true, workingFilesGone: true))
+        XCTAssertTrue(windows.isMenuItemEnabled(.debug, hasSequence: true, workingFilesGone: true))
+        XCTAssertTrue(windows.isMenuItemEnabled(.outlier, hasSequence: true, workingFilesGone: false))
+    }
+
+    func testTheReopenPanelSaysTheWorkingFilesAreGone() {
+        let progress = SequenceProgress(sequenceName: "a_sequence", frameCount: 3, framesComplete: 3, steps: [])
+        // the verdict is unchanged: the frames are there, so the same action is offered, with the banner above the counts
+        XCTAssertEqual(SequenceProgressPanel.footerActions(for: progress), [.close, .settings, .renderVideo])
+        XCTAssertEqual(SequenceProgressAction.revealVideo.accessibilityIdentifier, "sequenceprogress.revealvideo")
+        XCTAssertEqual(SequenceProgressAction.reimportVideo.accessibilityIdentifier, "sequenceprogress.reimportvideo")
+    }
+}
+
+private extension FileManager {
+    func fileSize(_ path: String) -> Int {
+        ((try? attributesOfItem(atPath: path))?[.size] as? NSNumber)?.intValue ?? 0
+    }
+}

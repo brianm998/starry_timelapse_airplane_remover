@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "İşleme sürdürülene kadar yeni işlem başlatma; çalışmakta olanlar tamamlanır",
   "ui.resume_processing_help": "Duraklatılan işlemeye devam et",
   "ui.horizon_painter_unsaved_blocks_processing": "Çizdiğiniz ufuk henüz kaydedilmedi. Devam veya Kaydet ile bitirin ya da çizimi iptal edin, ardından işlemeyi başlatın.",
-  "ui.processing_thumbnail_help": "Tamamlanan karelerin döngüsü ile en yeni kare arasında geçiş yapmak için tıklayın."
+  "ui.processing_thumbnail_help": "Tamamlanan karelerin döngüsü ile en yeni kare arasında geçiş yapmak için tıklayın.",
+  "ui.delete_intermediate_files": "Ara dosyalar silinsin mi?",
+  "ui.delete_intermediate_files_frees": "Çalışma dosyalarını silmek {0} yer açar. Oluşturulan video ve bu dizinin ayarları korunur.",
+  "ui.delete_intermediate_files_frames": "Çıktı kareleri ve videodan çıkarılan kareler de silinir. Bu videoyla yeniden çalışmak için videoyu tekrar içe aktarın.",
+  "ui.delete": "Sil",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Dosyaları koru ve bir oluşturmadan sonra bir daha sorma",
+  "ui.offer_to_delete_intermediate_files": "Oluşturmadan sonra ara dosyaların silinmesini öner",
+  "ui.offer_to_delete_intermediate_files_help": "Açıkken star, bir video oluşturulduktan sonra disk alanı açmak için çalışma dosyalarını (video kaynaklarda ayrıca çıkarılan ve çıktı karelerini) silmeyi önerir. Oluşturulan video ve dizinin ayarları her zaman korunur.",
+  "ui.intermediate_files_delete_failed": "Bazı dosyalar silinemedi: {0}",
+  "ui.frames_deleted_after_rendering": "Kareler, oluşturmadan sonra silindi.",
+  "ui.frames_deleted_after_rendering_detail": "Yalnızca video ve bu dizinin ayarları kaldı, bu yüzden açılacak bir şey yok. Üzerinde çalışmak için videoyu tekrar içe aktarın.",
+  "ui.working_files_deleted_after_rendering": "Çalışma dosyaları oluşturmadan sonra silindi; bu yüzden aykırı değerler, hizalama ve ufuk çizgileri, dizi yeniden işlenene kadar gösterilemez.",
+  "ui.reveal_video": "Videoyu göster",
+  "ui.import_video_again": "Videoyu tekrar içe aktar",
+  "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz."
 }

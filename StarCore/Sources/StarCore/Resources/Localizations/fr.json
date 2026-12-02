@@ -1359,5 +1359,19 @@
   "ui.pause_processing_help": "Ne lancer aucune nouvelle opération avant la reprise du traitement ; celles en cours se terminent",
   "ui.resume_processing_help": "Poursuivre le traitement en pause",
   "ui.horizon_painter_unsaved_blocks_processing": "L'horizon que vous peignez n'est pas encore enregistré. Terminez-le avec Continuer ou Enregistrer, ou annulez le pinceau, puis lancez le traitement.",
-  "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement."
+  "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement.",
+  "ui.delete_intermediate_files": "Supprimer les fichiers intermédiaires ?",
+  "ui.delete_intermediate_files_frees": "La suppression des fichiers de travail libère {0}. La vidéo rendue et les réglages de cette séquence sont conservés.",
+  "ui.delete_intermediate_files_frames": "Les images de sortie et les images extraites de la vidéo sont également supprimées. Pour retravailler cette vidéo, importez-la de nouveau.",
+  "ui.delete": "Supprimer",
+  "ui.keep_the_files_and_stop_asking_after_a_render": "Conserver les fichiers et ne plus demander après un rendu",
+  "ui.offer_to_delete_intermediate_files": "Proposer de supprimer les fichiers intermédiaires après le rendu",
+  "ui.offer_to_delete_intermediate_files_help": "Si cette option est activée, star propose de supprimer les fichiers de travail après le rendu d'une vidéo (et, pour une source vidéo, aussi les images extraites et les images de sortie) afin de libérer de l'espace disque. La vidéo rendue et les réglages de la séquence sont toujours conservés.",
+  "ui.intermediate_files_delete_failed": "Certains fichiers n'ont pas pu être supprimés : {0}",
+  "ui.frames_deleted_after_rendering": "Les images ont été supprimées après le rendu.",
+  "ui.frames_deleted_after_rendering_detail": "Il ne reste que la vidéo et les réglages de cette séquence : il n'y a donc rien à ouvrir. Importez de nouveau la vidéo pour travailler dessus.",
+  "ui.working_files_deleted_after_rendering": "Les fichiers de travail ont été supprimés après le rendu : les valeurs aberrantes, l'alignement et les horizons ne peuvent plus être affichés tant que la séquence n'est pas traitée de nouveau.",
+  "ui.reveal_video": "Afficher la vidéo",
+  "ui.import_video_again": "Importer de nouveau la vidéo",
+  "ui.the_original_video_is_missing": "La vidéo d'origine ne se trouve plus à son emplacement : elle ne peut pas être importée de nouveau."
 }

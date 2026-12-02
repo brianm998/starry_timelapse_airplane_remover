@@ -20,6 +20,22 @@ public struct FrameExtractionSidecar: Codable, Sendable, Equatable {
     public var accessKind: FrameAccessKind
     public var complete: Bool
 
+    /// Public so the daemon's and gui's tests, which import StarCore without `@testable`, can plant a sidecar.
+    public init(version: Int = FrameExtractionSidecar.currentVersion, videoPath: String, videoSize: Int64,
+                videoModified: Double, frameCount: Int, countIsExact: Bool, digits: Int,
+                format: FrameDecodeFormat, accessKind: FrameAccessKind, complete: Bool) {
+        self.version = version
+        self.videoPath = videoPath
+        self.videoSize = videoSize
+        self.videoModified = videoModified
+        self.frameCount = frameCount
+        self.countIsExact = countIsExact
+        self.digits = digits
+        self.format = format
+        self.accessKind = accessKind
+        self.complete = complete
+    }
+
     public static func path(inFolder folder: String) -> String { "\(folder)/\(fileName)" }
 
     public static func read(inFolder folder: String) -> FrameExtractionSidecar? {

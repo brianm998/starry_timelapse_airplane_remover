@@ -65,6 +65,15 @@ class SessionRepository(private val clientProvider: () -> StarClient?) {
         _session.value = null
     }
 
+    suspend fun inspectConfig(configJsonPath: String): com.star.proto.InspectConfigResponse = client().inspectConfig(configJsonPath)
+
+    /** What deleting the intermediate data after rendering [videoPath] would free, for the open session. */
+    suspend fun cleanupEstimate(videoPath: String): com.star.proto.CleanupEstimateResponse = client().cleanupEstimate(requireSession(), videoPath)
+
+    /** Deletes the intermediate data. The daemon closes the session as it does, so it is forgotten here too. */
+    suspend fun cleanupRun(videoPath: String): com.star.proto.CleanupRunResponse =
+        client().cleanupRun(requireSession(), videoPath).also { _session.value = null }
+
     /** Forget the current session locally without an RPC (e.g. after the engine died). */
     fun clearLocal() { _session.value = null }
 
