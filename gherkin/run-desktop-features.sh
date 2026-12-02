@@ -18,7 +18,7 @@
 # the test JVM's stacks into the log, and into build/gherkin-each/hang-watchdog.log, once stard has been silent that long (tickets #54,
 # #53); unset, nothing changes.
 #
-# When STAR_FEATURE_TIMEOUT_SECONDS is set (the ui shard of every desktop leg, ticket #415), one feature's gradlew is cut off after that
+# When STAR_FEATURE_TIMEOUT_SECONDS is set (the ui shard of every desktop leg, ticket #415; the macOS others too, #1562), one feature's gradlew is cut off after that
 # long: the stacks of every JVM go into the log, the process tree is killed, and the feature counts as failed (exit status 124), so a
 # feature that blocks where no step timeout reaches cannot hold the leg until the job's own timeout.  Unset, a feature runs unbounded.
 

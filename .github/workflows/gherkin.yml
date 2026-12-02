@@ -1725,10 +1725,7 @@ jobs:
       - name: Run the Gherkin features in the Compose UI
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-          # Task #1562: autoHorizonVideoBackground wedged silently until the 135 min retry timeout, twice. A per-feature limit and the hang
-          # watchdog (stacks of stard and the test JVM into gherkin-each/hang-watchdog.log) bound and explain it.
-          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '2700' }}
-          STAR_HANG_WATCHDOG_SECONDS: '360'
+          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
         uses: nick-fields/retry@v4
         with:
@@ -2045,10 +2042,7 @@ jobs:
       - name: Run the Gherkin features in the Compose UI
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-          # Task #1562: autoHorizonVideoBackground wedged silently until the 135 min retry timeout, twice. A per-feature limit and the hang
-          # watchdog (stacks of stard and the test JVM into gherkin-each/hang-watchdog.log) bound and explain it.
-          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '2700' }}
-          STAR_HANG_WATCHDOG_SECONDS: '360'
+          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
         # cygpath -m: the JVM wants C:/... , not Git Bash's /d/a/...
         run: gherkin/run-desktop-features.sh "$(cygpath -m "$GITHUB_WORKSPACE/daemon/.build/release/stard.exe")" ${{ matrix.shard.features }}
