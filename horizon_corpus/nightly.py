@@ -44,6 +44,13 @@ DETECTION_FILES = (
     "StarCpp/Sources/StarCpp/RandomWalkerHorizon.cpp",
     "StarCpp/Sources/StarCpp/SkyTrackingHorizon.cpp",
 )
+# What the band-guided path runs (the painter's band fit), for the tasks of its failure modes.
+BAND_FILES = (
+    "StarCore/Sources/StarCore/FrameHorizonProcessor.swift",
+    "StarCore/Sources/StarCore/CombinedHorizonDetector.swift",
+    "StarCore/Sources/StarCore/HorizonInteraction.swift",
+)
+BAND_PATH = "band-guided"
 
 # A sample misses its target above these, in percent.
 EXACT_MEAN_PCT = 1.0
@@ -56,6 +63,11 @@ MODES = {
     "local-spikes": "the line is right on average but far off in places",
     "sky-miss": "painted sky is detected as ground",
     "ground-leak": "painted ground well below the line is detected as sky",
+    "band-line-too-high": "the band-guided line is too high: sky is called ground inside the user's band",
+    "band-line-too-low": "the band-guided line is too low: ground is called sky inside the user's band",
+    "band-local-spikes": "the band-guided line is right on average but far off in places",
+    "band-sky-miss": "painted sky is detected as ground by the band-guided fit",
+    "band-ground-leak": "painted ground well below the band-guided line is detected as sky",
 }
 # The metric that measures how bad each mode is.
 MODE_METRIC = {
@@ -64,6 +76,11 @@ MODE_METRIC = {
     "local-spikes": "p95_error_pct",
     "sky-miss": "sky_miss_pct",
     "ground-leak": "ground_leak_pct",
+    "band-line-too-high": "mean_error_pct",
+    "band-line-too-low": "mean_error_pct",
+    "band-local-spikes": "p95_error_pct",
+    "band-sky-miss": "sky_miss_pct",
+    "band-ground-leak": "ground_leak_pct",
 }
 
 TASKS_PER_RUN = 2
@@ -83,8 +100,12 @@ class Failure(Exception):
 # ---- clusters ----
 
 
-def failure_modes(precision: str, metrics: Mapping[str, float]) -> list[str]:
-    """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed."""
+def failure_modes(precision: str, metrics: Mapping[str, float], path: str = "per-frame") -> list[str]:
+    """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed.
+
+    The band-guided path has its own family (`band-` modes): its failures are the band fit's, not the detectors'."""
+    if path == BAND_PATH:
+        return ["band-" + mode for mode in failure_modes(precision, metrics)]
     if precision == "exact":
         mean, p95 = metrics["mean_error_pct"], metrics["p95_error_pct"]
         if mean <= EXACT_MEAN_PCT and p95 <= EXACT_P95_PCT:
@@ -129,7 +150,7 @@ def clusters_of(results: Doc) -> list[Cluster]:
         raise Failure(f"results schema is {results.get('schema')!r}, not 1")
     found: dict[str, Cluster] = {}
     for row in results["splits"]["dev"]["samples"]:
-        for mode in failure_modes(row["precision"], row["metrics"]):
+        for mode in failure_modes(row["precision"], row["metrics"], row["path"]):
             for tag in sorted(set(row["tags"])) or ["untagged"]:
                 cluster = Cluster(row["precision"], mode, tag)
                 found.setdefault(cluster.key, cluster).rows.append(row)
@@ -212,7 +233,7 @@ def task_body(cluster: Cluster, report: Path, sha: str) -> str:
         *evidence_lines(cluster, report),
         "",
         "## Detection files",
-        *[f"- {path}" for path in DETECTION_FILES],
+        *[f"- {path}" for path in (BAND_FILES if cluster.mode.startswith("band-") else DETECTION_FILES)],
         "",
         "## Acceptance criteria",
         (
