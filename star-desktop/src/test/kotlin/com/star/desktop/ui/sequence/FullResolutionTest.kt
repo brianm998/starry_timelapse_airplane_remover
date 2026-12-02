@@ -1,5 +1,6 @@
 package com.star.desktop.ui.sequence
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.star.desktop.data.ExportRepository
@@ -55,6 +56,7 @@ class FullResolutionTest {
         val before = clientRequests.get()
         v.setShowFullResolution(true)
         v.transform.zoomBy(3f, Offset.Zero, Size(50f, 50f))   // the image is 100 px wide: fit is 0.5, so this is allowed
+        Snapshot.sendApplyNotifications()   // headless: no frame clock sends them, so snapshotFlow in watchFullResolution would miss the write
         assertTrue(until { clientRequests.get() > before }, "no full-size image was requested")
         assertTrue(failures.isEmpty(), "$failures")
     }
