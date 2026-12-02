@@ -233,6 +233,11 @@ class DesktopFeatureRunner {
                 try { Thread.sleep(POLL_MS) } catch (_: InterruptedException) { if (stopped) return }
                 val name = step
                 if (name.isEmpty()) continue
+                if (renderWedged()) {
+                    System.out.println("RENDER WEDGE: $name; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}")
+                    System.out.flush()
+                    Runtime.getRuntime().halt(1)
+                }
                 val ranMs = (System.nanoTime() - startedNs) / 1_000_000
                 if (ranMs <= limitMs) continue
                 System.out.println("STEP HUNG: $name after ${ranMs / 1000}s (limit ${limitMs / 1000}s). Stacks of every thread:\n${allStacks()}")
@@ -243,6 +248,29 @@ class DesktopFeatureRunner {
                 System.out.println("STEP HUNG: $name ignored the interrupt for ${GRACE_MS / 1000}s; ending the test JVM")
                 System.out.flush()
                 Runtime.getRuntime().halt(1)
+            }
+        }
+
+        private var drawSinceNs = 0L
+
+        /** True once the AWT event thread has been inside Skia's native draw at every poll for [WEDGE_MS] (a draw takes milliseconds; ticket #1566). */
+        private fun renderWedged(): Boolean {
+            val edt = Thread.getAllStackTraces().entries.firstOrNull { it.key.name.startsWith("AWT-EventQueue") }?.value
+            val drawing = edt?.firstOrNull()?.let { it.methodName == "_nDrawPicture" } == true
+            if (!drawing) { drawSinceNs = 0L; return false }
+            val now = System.nanoTime()
+            if (drawSinceNs == 0L) drawSinceNs = now
+            return (now - drawSinceNs) / 1_000_000 > WEDGE_MS
+        }
+
+        /** CPU seconds per thread of this JVM, so a pegged event thread shows apart from a parked one. */
+        private fun edtCpu(): String = buildString {
+            val mx = java.lang.management.ManagementFactory.getThreadMXBean()
+            append("Thread CPU (s):\n")
+            for (id in mx.allThreadIds) {
+                val info = mx.getThreadInfo(id) ?: continue
+                val ns = mx.getThreadCpuTime(id)
+                if (ns > 1_000_000_000L) append("    ${info.threadName}: ${ns / 1_000_000_000}\n")
             }
         }
 
@@ -257,6 +285,7 @@ class DesktopFeatureRunner {
         private companion object {
             const val POLL_MS = 5_000L
             const val GRACE_MS = 20_000L
+            const val WEDGE_MS = 120_000L
         }
     }
 
