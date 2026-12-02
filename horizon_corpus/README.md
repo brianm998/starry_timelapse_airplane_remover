@@ -64,6 +64,14 @@ timeout = "4h" # a fresh release build, then the eval; the default is 1h
 
 then runs `mason project reload --project star`.
 
+## The result cache
+
+`corpus-eval` keeps one result per sample in `~/Library/Caches/star-horizon-eval` (`--cache-dir` moves it,
+`--no-cache` skips it), keyed by the sample's manifest entry and file sizes/mtimes, the input mode, and a
+fingerprint of the detector code (git trees plus uncommitted changes). A new sample therefore costs only itself;
+any change under `StarCore/Sources`, `StarCpp`, `StarDecisionTrees` or `horizon_test_bench/Sources` reruns
+everything. Safe to delete at any time.
+
 ## The band-guided path
 
 Samples whose `submission.json` carries a `combined-band` interaction record also get a `band-guided` row

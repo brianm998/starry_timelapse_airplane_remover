@@ -148,6 +148,12 @@ struct Overlay: Sendable {
     let height: Int
     var bgr: [UInt8]
 
+    init(width: Int, height: Int, bgr: [UInt8]) {
+        self.width = width
+        self.height = height
+        self.bgr = bgr
+    }
+
     init(image: PixelatedImage, painted: [Int], detected: [Int], sourceHeight: Int) throws {
         var shown = image
         if image.width > Self.maxWidth {
@@ -236,6 +242,11 @@ struct CorpusEvaluator: Sendable {
     /// When set, the shipped detector's per-frame masks of dev samples are written to
     /// `<dumpMasksDir>/<sample id>/<frame stem>.png` (never for holdout), for offline research.
     var dumpMasksDir: String?
+    /// Directory of per-sample results (see EvalCache), used with `cacheCodeKey`.  Ignored when
+    /// `masksDir` or `dumpMasksDir` is set: those runs are not a pure function of the sample.
+    var cacheDir: String?
+    /// `EvalCache.codeFingerprint()` for the shipped detector; nil turns the cache off.
+    var cacheCodeKey: String?
 
     struct Evaluated: Sendable {
         var row: EvalSampleRow
@@ -500,6 +511,11 @@ struct CorpusEvaluator: Sendable {
             overlay: overlay)
     }
 
+    private func cacheKey(_ s: CorpusSample) -> String? {
+        guard cacheDir != nil, masksDir == nil, dumpMasksDir == nil, let code = cacheCodeKey else { return nil }
+        return EvalCache.key(sample: s, codeKey: code, full: full)
+    }
+
     // MARK: A whole run
 
     /// Loads the corpus, evaluates the chosen samples and writes `results.json`, `summary.md`
@@ -527,7 +543,16 @@ struct CorpusEvaluator: Sendable {
         for (i, sample) in samples.enumerated() {
             let shown = sample.split == "dev" ? sample.id : "a holdout sample"
             progress("[\(i + 1)/\(samples.count)] \(shown)")
-            for result in try await evaluate(sample) {
+            let results: [Evaluated]
+            let key = cacheKey(sample)
+            if let key, let dir = cacheDir, let hit = EvalCache.load(dir: dir, key: key) {
+                progress("  cached")
+                results = hit
+            } else {
+                results = try await evaluate(sample)
+                if let key, let dir = cacheDir { EvalCache.store(results, dir: dir, key: key) }
+            }
+            for result in results {
                 rows[sample.split, default: []].append(result.row)
                 guard let overlay = result.overlay else { continue }
                 var list = overlays[result.row.category, default: []]
@@ -678,6 +703,12 @@ struct CorpusEval: AsyncParsableCommand {
     @Option(name: .long, help: "Write the shipped detector's dev masks to <dir>/<sample id>/<frame stem>.png")
     var dumpMasks: String?
 
+    @Option(name: .long, help: "Per-sample result cache (default: ~/Library/Caches/star-horizon-eval)")
+    var cacheDir: String?
+
+    @Flag(name: .long, help: "Do not read or write the per-sample result cache")
+    var noCache = false
+
     @Flag(name: .long, help: "Also check the sha256 of every listed file")
     var verify = false
 
@@ -687,8 +718,13 @@ struct CorpusEval: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
-        let evaluator = CorpusEvaluator(full: full, jobs: jobs, masksDir: masksDir,
+        var evaluator = CorpusEvaluator(full: full, jobs: jobs, masksDir: masksDir,
                                        dumpMasksDir: dumpMasks)
+        if !noCache {
+            evaluator.cacheDir = cacheDir ?? (NSHomeDirectory() as NSString)
+                .appendingPathComponent("Library/Caches/star-horizon-eval")
+            evaluator.cacheCodeKey = EvalCache.codeFingerprint()
+        }
         let results = try await evaluator.run(
             root: CorpusLoader.resolveRoot(option: corpusRoot),
             manifestPath: manifest ?? CorpusLoader.defaultManifestPath,

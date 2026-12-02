@@ -30,15 +30,19 @@ What the review path does, and what a growing corpus asks of the gate (the open 
 - **Cost grows with samples times frames.** A stationary sample is scored on up to 48 extra frames; the whole
   `--split all` run is repeated by every task whose diff selects `test-horizon-corpus` (anything under
   `horizon_test_bench/`, `horizon_corpus/` or a `*Horizon*` file in StarCore/StarCpp), on this Mac, exclusive.
-  There is no per-sample cache: all of it reruns for a one-line change. Not measured here (no timing is recorded
+  Before the cache, all of it reran for a one-line change. Not measured here (no timing is recorded
   in `results.json`); recording the wall time per sample is the first step.
 
 ## New code against a growing corpus (open)
 
-- **Cache by what a score depends on.** A sample's score depends on its inputs (sha256s in the manifest) and the
+- **Cache by what a score depends on (built, `EvalCache.swift`).** A sample's score depends on its inputs (sha256s in the manifest) and the
   detector code. Key results by (sample sha, detector code fingerprint, eval version): a new sample then costs
-  only itself, and a detector change reruns everything, which is correct. Fingerprint = the git tree of the
-  files `CODE_GLOBS` in nightly.py names.
+  only itself, and a detector change reruns everything, which is correct. As built: the key hashes the cache
+  version, the input mode, the sample's manifest entry plus the size and mtime of every file it names, and a code
+  fingerprint (git tree hashes of `StarCore/Sources`, `StarCpp`, `StarDecisionTrees`, `horizon_test_bench/Sources`
+  and the two Package.swift files, plus any uncommitted change to them). Outside a git checkout the cache is off.
+  Entries live in `~/Library/Caches/star-horizon-eval` (`--cache-dir`, `--no-cache`); runs with `--masks-dir` or
+  `--dump-masks` never use it. `run_eval.sh` clears its output directory but not the cache.
 - **Two tiers for a task.** The task's own test step could score the dev split only, or a fixed stratified subset
   (one sample per camera and kind), and leave the whole corpus to the nightly and to landing. A detector change
   would be judged on all of it before it lands, not on every round of every task.
@@ -50,5 +54,5 @@ What the review path does, and what a growing corpus asks of the gate (the open 
 
 ## Not decided
 
-Which tier to build first. The cache is a pure win and independent of the rest; the two tiers and the ratchet
+Which tier to build first. The cache is built; the two tiers and the ratchet
 change what the gate means and need the owner's say.

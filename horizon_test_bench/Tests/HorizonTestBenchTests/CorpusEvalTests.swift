@@ -304,6 +304,89 @@ final class CorpusEvalTests: XCTestCase {
         }
     }
 
+    /// Counts how many frames the per-frame detector saw.
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func bump() { lock.lock(); n += 1; lock.unlock() }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
+
+    private func counting(_ calls: Calls) -> HorizonDetectors {
+        var d = fake
+        let inner = d.perFrame
+        d.perFrame = { image in calls.bump(); return try await inner(image) }
+        return d
+    }
+
+    func testCacheServesAnUnchangedSampleAndMissesOnChange() async throws {
+        let m = try manifest([sample("a", split: "dev"), sample("b", split: "dev")])
+        let cache = tmp + "/cache"
+        let calls = Calls()
+        func run(code: String, full: Bool = false, out: String) async throws -> EvalResults {
+            var e = CorpusEvaluator()
+            e.detectors = counting(calls)
+            e.full = full
+            e.cacheDir = cache
+            e.cacheCodeKey = code
+            return try await e.run(root: tmp, manifestPath: m, outDir: out, starSHA: "x")
+        }
+        let first = try await run(code: "c1", out: tmp + "/o1")
+        XCTAssertEqual(calls.count, 4)  // 2 samples x 2 frames
+        let second = try await run(code: "c1", out: tmp + "/o2")
+        XCTAssertEqual(calls.count, 4, "an unchanged run must be served from the cache")
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(pngs(under: tmp + "/o1/overlays").count, pngs(under: tmp + "/o2/overlays").count)
+        XCTAssertGreaterThan(pngs(under: tmp + "/o2/overlays").count, 0)
+
+        _ = try await run(code: "c2", out: tmp + "/o3")
+        XCTAssertEqual(calls.count, 8, "a detector change reruns every sample")
+        _ = try await run(code: "c2", full: true, out: tmp + "/o4")
+        XCTAssertEqual(calls.count, 12, "the input mode is part of the key")
+
+        // Rewriting one sample's frame changes only that sample's key.
+        _ = try writeImage("corpus/moving/a/frames/f0.png", width: 320, height: 200,
+                                 horizon: 90, bits: 8)
+        _ = try await run(code: "c2", out: tmp + "/o5")
+        XCTAssertEqual(calls.count, 14, "only the changed sample is rerun")
+    }
+
+    func testCacheIsOffWithoutACodeKeyOrWithPrecomputedMasks() async throws {
+        let m = try manifest([sample("a", split: "dev")])
+        let calls = Calls()
+        var e = CorpusEvaluator()
+        e.detectors = counting(calls)
+        e.cacheDir = tmp + "/cache"
+        try await e.run(root: tmp, manifestPath: m, outDir: tmp + "/o1", starSHA: "x")
+        try await e.run(root: tmp, manifestPath: m, outDir: tmp + "/o2", starSHA: "x")
+        XCTAssertEqual(calls.count, 4)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tmp + "/cache"))
+    }
+
+    func testCodeFingerprintTracksUncommittedChange() throws {
+        let repo = tmp + "/repo"
+        try FileManager.default.createDirectory(atPath: repo + "/horizon_test_bench/Sources",
+                                                withIntermediateDirectories: true)
+        func git(_ args: String...) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            p.arguments = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"] + args
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            try p.run(); p.waitUntilExit()
+            XCTAssertEqual(p.terminationStatus, 0, "\(args)")
+        }
+        try "a".write(toFile: repo + "/horizon_test_bench/Sources/x.swift", atomically: true, encoding: .utf8)
+        try git("init"); try git("add", "-A"); try git("commit", "-m", "m")
+        let clean = try XCTUnwrap(EvalCache.codeFingerprint(directory: repo))
+        XCTAssertEqual(clean, EvalCache.codeFingerprint(directory: repo))
+        try "b".write(toFile: repo + "/horizon_test_bench/Sources/x.swift", atomically: true, encoding: .utf8)
+        let edited = try XCTUnwrap(EvalCache.codeFingerprint(directory: repo))
+        XCTAssertNotEqual(clean, edited)
+        try "c".write(toFile: repo + "/horizon_test_bench/Sources/new.swift", atomically: true, encoding: .utf8)
+        XCTAssertNotEqual(edited, EvalCache.codeFingerprint(directory: repo))
+        XCTAssertNil(EvalCache.codeFingerprint(directory: tmp))
+    }
+
     func testOnlyRefusesAHoldoutSample() async throws {
         let m = try manifest([sample("h", split: "holdout")])
         var evaluator = CorpusEvaluator()
