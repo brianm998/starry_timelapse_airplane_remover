@@ -1358,6 +1358,8 @@
   "ui.paused": "En pausa",
   "ui.pause_processing_help": "No iniciar operaciones nuevas hasta que se reanude el procesamiento; las que ya están en curso terminan",
   "ui.resume_processing_help": "Continuar el procesamiento en pausa",
+  "ui.horizon_painter_unsaved_blocks_processing": "El horizonte que está pintando aún no está guardado. Termínelo con Continuar o Guardar, o cancele el pintor, y luego inicie el procesamiento.",
+  "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente.",
   "ui.delete_intermediate_files": "¿Eliminar los archivos intermedios?",
   "ui.delete_intermediate_files_frees": "Eliminar los archivos de trabajo libera {0}. El vídeo renderizado y los ajustes de esta secuencia se conservan.",
   "ui.delete_intermediate_files_frames": "También se eliminan los fotogramas de salida y los fotogramas extraídos del vídeo. Para volver a trabajar con este vídeo, impórtalo de nuevo.",
@@ -1371,6 +1373,5 @@
   "ui.working_files_deleted_after_rendering": "Los archivos de trabajo se eliminaron tras renderizar, por lo que no se pueden mostrar los valores atípicos, la alineación ni los horizontes hasta que la secuencia se procese de nuevo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar el vídeo de nuevo",
-  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo.",
-  "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente."
+  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo."
 }

@@ -1358,6 +1358,8 @@
   "ui.paused": "Pozastaveno",
   "ui.pause_processing_help": "Dokud zpracování nebude pokračovat, nespouštět nové operace; již běžící se dokončí",
   "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horizont, který malujete, ještě není uložen. Dokončete ho tlačítkem Pokračovat nebo Uložit, případně malování zrušte, a poté spusťte zpracování.",
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem.",
   "ui.delete_intermediate_files": "Smazat mezisoubory?",
   "ui.delete_intermediate_files_frees": "Smazáním pracovních souborů se uvolní {0}. Vykreslené video a nastavení této sekvence zůstanou zachovány.",
   "ui.delete_intermediate_files_frames": "Smažou se také výstupní snímky a snímky extrahované z videa. Chcete-li s tímto videem znovu pracovat, naimportujte jej znovu.",
@@ -1371,6 +1373,5 @@
   "ui.working_files_deleted_after_rendering": "Pracovní soubory byly po vykreslení smazány, proto nelze zobrazit odlehlé hodnoty, zarovnání ani horizonty, dokud se sekvence znovu nezpracuje.",
   "ui.reveal_video": "Zobrazit video",
   "ui.import_video_again": "Naimportovat video znovu",
-  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu.",
-  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
+  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu."
 }

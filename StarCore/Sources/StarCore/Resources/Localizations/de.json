@@ -1358,6 +1358,8 @@
   "ui.paused": "Angehalten",
   "ui.pause_processing_help": "Bis zum Fortsetzen keine neuen Vorgänge starten; bereits laufende werden abgeschlossen",
   "ui.resume_processing_help": "Die angehaltene Verarbeitung fortsetzen",
+  "ui.horizon_painter_unsaved_blocks_processing": "Der Horizont, den Sie malen, ist noch nicht gespeichert. Schließen Sie ihn mit „Weiter“ oder „Speichern“ ab oder brechen Sie das Malen ab, und starten Sie dann die Verarbeitung.",
+  "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln.",
   "ui.delete_intermediate_files": "Zwischendateien löschen?",
   "ui.delete_intermediate_files_frees": "Das Löschen der Arbeitsdateien gibt {0} frei. Das gerenderte Video und die Einstellungen dieser Sequenz bleiben erhalten.",
   "ui.delete_intermediate_files_frames": "Auch die Ausgabebilder und die aus dem Video extrahierten Bilder werden gelöscht. Um dieses Video erneut zu bearbeiten, importieren Sie es noch einmal.",
@@ -1371,6 +1373,5 @@
   "ui.working_files_deleted_after_rendering": "Die Arbeitsdateien wurden nach dem Rendern gelöscht, daher können Ausreißer, Ausrichtung und Horizonte erst nach einer erneuten Verarbeitung der Sequenz angezeigt werden.",
   "ui.reveal_video": "Video zeigen",
   "ui.import_video_again": "Video erneut importieren",
-  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden.",
-  "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln."
+  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden."
 }

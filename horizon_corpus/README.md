@@ -63,6 +63,16 @@ timeout = "4h" # a fresh release build, then the eval; the default is 1h
 
 then runs `mason project reload --project star`.
 
+## The band-guided path
+
+Samples whose `submission.json` carries a `combined-band` interaction record also get a `band-guided` row
+(category `<kind>/band-guided/<precision>`). corpus-eval hands the recorded `band.tif` to the painter's band fit
+(`BandFit.currentBandFit`, a reproduction of `computeCombinedHorizonInBand`) and scores the line against the frame's
+corrected mask. Samples without such a record (older ones, or `automatic` records only) get no row. Refine-stroke
+floors and ceilings are not recorded, so only the band-driven fit is scored. The gate and baseline treat the rows like
+any other category; nightly clusters their failures as `band-*` modes. The first `update_baseline.sh` run after this
+lands adds the category to `baseline.json`; until then it shows as `new` and passes.
+
 ## The drain
 
 `drain.py` moves user submissions from GitHub to the corpus. The corpus layout and `submission.json` are described

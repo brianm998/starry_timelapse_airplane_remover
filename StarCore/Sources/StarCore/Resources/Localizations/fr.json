@@ -1358,6 +1358,8 @@
   "ui.paused": "En pause",
   "ui.pause_processing_help": "Ne lancer aucune nouvelle opération avant la reprise du traitement ; celles en cours se terminent",
   "ui.resume_processing_help": "Poursuivre le traitement en pause",
+  "ui.horizon_painter_unsaved_blocks_processing": "L'horizon que vous peignez n'est pas encore enregistré. Terminez-le avec Continuer ou Enregistrer, ou annulez le pinceau, puis lancez le traitement.",
+  "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement.",
   "ui.delete_intermediate_files": "Supprimer les fichiers intermédiaires ?",
   "ui.delete_intermediate_files_frees": "La suppression des fichiers de travail libère {0}. La vidéo rendue et les réglages de cette séquence sont conservés.",
   "ui.delete_intermediate_files_frames": "Les images de sortie et les images extraites de la vidéo sont également supprimées. Pour retravailler cette vidéo, importez-la de nouveau.",
@@ -1371,6 +1373,5 @@
   "ui.working_files_deleted_after_rendering": "Les fichiers de travail ont été supprimés après le rendu : les valeurs aberrantes, l'alignement et les horizons ne peuvent plus être affichés tant que la séquence n'est pas traitée de nouveau.",
   "ui.reveal_video": "Afficher la vidéo",
   "ui.import_video_again": "Importer de nouveau la vidéo",
-  "ui.the_original_video_is_missing": "La vidéo d'origine ne se trouve plus à son emplacement : elle ne peut pas être importée de nouveau.",
-  "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement."
+  "ui.the_original_video_is_missing": "La vidéo d'origine ne se trouve plus à son emplacement : elle ne peut pas être importée de nouveau."
 }

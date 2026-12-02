@@ -1358,6 +1358,8 @@
   "ui.paused": "Paused",
   "ui.pause_processing_help": "Start no new operations until processing is resumed; the ones already running finish",
   "ui.resume_processing_help": "Carry on with the paused processing",
+  "ui.horizon_painter_unsaved_blocks_processing": "The horizon you are painting is not saved yet. Finish it with Continue or Save, or Cancel the painter, then start processing.",
+  "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame.",
   "ui.delete_intermediate_files": "Delete the intermediate files?",
   "ui.delete_intermediate_files_frees": "Deleting the working files frees {0}. The rendered video and this sequence's settings are kept.",
   "ui.delete_intermediate_files_frames": "The output frames and the frames extracted from the video are deleted too. To work on this video again, import it again.",
@@ -1371,6 +1373,5 @@
   "ui.working_files_deleted_after_rendering": "The working files were deleted after rendering, so outliers, alignment and horizons cannot be shown until the sequence is processed again.",
   "ui.reveal_video": "Reveal Video",
   "ui.import_video_again": "Import Video Again",
-  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again.",
-  "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame."
+  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again."
 }

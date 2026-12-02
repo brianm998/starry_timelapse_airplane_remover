@@ -718,6 +718,7 @@ class SequenceViewModel(
     private fun findOutliersInline(startOver: Boolean, type: com.star.proto.ReprocessingType) {
         if (!available(com.star.desktop.domain.WorkingFilesFeature.FRAME_REPROCESS)) return
         if (_rendering.value || isProcessing.value) return
+        if (refusedByHorizonPainter()) return
         val index = _currentIndex.value
         _rendering.value = true
         scope.launch {
@@ -750,10 +751,29 @@ class SequenceViewModel(
         _processingModalDismissed.value = prefs?.showProcessingWindow == false
     }
 
-    private fun startProcessingRun(block: suspend () -> Unit) = scope.launch {
-        armProcessingModal()
-        block()
+    /**
+     * Whether the startup painter, or unsaved strokes on a static sequence, stand between the user and a run. Nothing is on disk yet in
+     * either case, so the engine cannot know. Mirrors macOS `processingBlockedByHorizonPainter`.
+     */
+    val processingBlockedByHorizonPainter: Boolean
+        get() = horizonPainterBlocksProcessing(_horizonPaintMode.value, _horizonPainterStartup.value, _horizonPaintStarted.value,
+            info.config.tripodHeadWasMoving)
+
+    /** Refuses a start while the painter holds an unsaved horizon: says so through [onError], starts nothing. */
+    private fun refusedByHorizonPainter(): Boolean {
+        if (!processingBlockedByHorizonPainter) return false
+        onError(localized("ui.horizon_painter_unsaved_blocks_processing"))
+        return true
     }
+
+    private fun startProcessingRun(block: suspend () -> Unit): kotlinx.coroutines.Job {
+        if (refusedByHorizonPainter()) return scope.launch { }
+        return scope.launch {
+            armProcessingModal()
+            block()
+        }
+    }
+
     fun cancelProcessing() = scope.launch { processing.cancel(sessionId) }
 
     /** Pause Processing: the operations already running finish, and nothing new starts until [resumeProcessing]. */
@@ -1289,3 +1309,7 @@ class SequenceViewModel(
  * once by the next.
  */
 internal fun frameDelayMs(fps: Int, spentMs: Long): Long = ((1000L / fps.coerceAtLeast(1)) - spentMs).coerceAtLeast(0L)
+
+/** The pure rule behind [SequenceViewModel.processingBlockedByHorizonPainter]: the startup painter, or strokes begun on a static sequence. */
+fun horizonPainterBlocksProcessing(paintMode: Boolean, startup: Boolean, strokesStarted: Boolean, tripodMoving: Boolean): Boolean =
+    startup || (paintMode && strokesStarted && !tripodMoving)

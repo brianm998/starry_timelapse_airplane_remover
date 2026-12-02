@@ -381,3 +381,28 @@ def test_an_error_line_is_the_error_even_beside_results(tmp_path: Path) -> None:
     out = write(tmp_path, results_doc(), baseline_doc())
     reply = parse_text(f"HORIZON-CORPUS-RESULTS {out}\nHORIZON-CORPUS-ERROR the baseline is stale\n")
     assert error_of(reply) == "horizon-corpus: the baseline is stale"
+
+
+BAND = "moving/band-guided/exact"
+
+
+def with_band(doc: Doc, metrics: dict[str, float]) -> Doc:
+    dev_split = doc["splits"]["dev"]
+    dev_split["aggregates"][BAND] = {"samples": 1, "frames": 1, "metrics": metrics}
+    dev_split["samples"].append({"id": "b", "path": "band-guided", "metrics": metrics, "frame_count": 1})
+    return doc
+
+
+@pytest.mark.parametrize(("value", "status"), [(1.6, "fail"), (1.4, "pass")])
+def test_band_guided_regression_is_judged_like_any_path(tmp_path: Path, value: float, status: str) -> None:
+    base = with_band(baseline_doc(), exact())
+    results = with_band(results_doc(), exact(mean_error_pct=value))
+    got = cases(tmp_path, results, base)
+    assert got[f"category/dev/{BAND}"]["status"] == status
+    assert got["sample/b"]["status"] == status
+
+
+def test_band_guided_missing_from_the_baseline_is_new(tmp_path: Path) -> None:
+    got = cases(tmp_path, with_band(results_doc(), exact(mean_error_pct=9.0)))
+    assert got[f"category/dev/{BAND}"]["status"] == "pass"
+    assert got["sample/b"]["status"] == "pass"

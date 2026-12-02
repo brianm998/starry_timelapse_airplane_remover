@@ -171,7 +171,85 @@ final class CorpusEvalTests: XCTestCase {
                     horizonY: Array(repeating: 140, count: image.width))
                 return try XCTUnwrap(PixelatedImage(mat: mat))
             },
-            temporal: { working, width, _ in (Array(repeating: 140, count: width), working[0]) })
+            temporal: { working, width, _ in (Array(repeating: 140, count: width), working[0]) },
+            bandGuided: { image, _, _ in Array(repeating: 140, count: image.width) })
+    }
+
+    /// Records what the band-guided detector was handed.
+    private final class Captured: @unchecked Sendable {
+        private let lock = NSLock()
+        private var bands: [(top: [Int32], bottom: [Int32])] = []
+        func add(_ top: [Int32], _ bottom: [Int32]) { lock.lock(); bands.append((top, bottom)); lock.unlock() }
+        var all: [(top: [Int32], bottom: [Int32])] { lock.lock(); defer { lock.unlock() }; return bands }
+    }
+
+    /// `s` with a record for its first frame: a band painted down to row 120 for `combined-band`.
+    private func withRecord(_ s: CorpusManifestSample, method: String, id: String,
+                            bandRows: Int = 120, bandWidth: Int = 320) throws -> CorpusManifestSample {
+        var s = s
+        let first = try XCTUnwrap(s.masks.first)
+        var band: CorpusManifestFile?
+        if method == "combined-band" {
+            let rel = "\(s.path)/interaction/band.png"
+            let sha = try writeImage(rel, width: bandWidth, height: 200, horizon: bandRows, bits: 8,
+                                     channels: 1, isMask: true)
+            band = .init(file: "interaction/band.png", sha256: sha)
+        }
+        let frame = try XCTUnwrap(s.frames.first)
+        s.interaction = [.init(frame: (frame.file as NSString).lastPathComponent, method: method,
+                               starVersion: "0.0", band: band,
+                               firstMask: .init(file: first.file, sha256: first.sha256))]
+        return s
+    }
+
+    func testBandGuidedScoredOnlyForCombinedBandRecords() async throws {
+        let banded = try withRecord(sample("banded", split: "dev"), method: "combined-band", id: "banded")
+        let plain = try sample("plain", split: "dev")
+        let auto = try withRecord(sample("auto", split: "dev"), method: "automatic", id: "auto")
+        let hidden = try withRecord(sample("hidden", split: "holdout"), method: "combined-band", id: "hidden")
+        let m = try manifest([banded, plain, auto, hidden])
+        let captured = Captured()
+        var evaluator = CorpusEvaluator()
+        var detectors = fake
+        detectors.bandGuided = { image, top, bottom in
+            captured.add(top, bottom)
+            return Array(repeating: 140, count: image.width)
+        }
+        evaluator.detectors = detectors
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let dev = try XCTUnwrap(results.splits["dev"])
+        let rows = (dev.samples ?? []).filter { $0.path == "band-guided" }
+        XCTAssertEqual(rows.map(\.id), ["banded"])
+        XCTAssertEqual(rows.first?.category, "moving/band-guided/exact")
+        XCTAssertEqual(rows.first?.frameCount, 1)
+        XCTAssertEqual(dev.aggregates["moving/band-guided/exact"]?.samples, 1)
+        // 140 against a painted 130, of 200 rows.
+        XCTAssertEqual(try XCTUnwrap(rows.first).metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
+        // The band is white (sky) down to row 120: top 0, bottom 119.
+        let seen = captured.all
+        XCTAssertEqual(seen.count, 2)  // dev and holdout
+        for band in seen {
+            XCTAssertEqual(Set(band.top), [0])
+            XCTAssertEqual(Set(band.bottom), [119])
+        }
+        let holdout = try XCTUnwrap(results.splits["holdout"])
+        XCTAssertNil(holdout.samples)
+        XCTAssertEqual(holdout.aggregates["moving/band-guided/exact"]?.samples, 1)
+    }
+
+    func testBandOfAnotherShapeFailsTheRun() async throws {
+        let bad = try withRecord(sample("bad", split: "dev"), method: "combined-band", id: "bad",
+                                 bandWidth: 100)
+        let m = try manifest([bad])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        do {
+            try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
+            XCTFail("a band of the wrong shape was scored")
+        } catch {
+            XCTAssertTrue("\(error)".contains("band.png"), "\(error)")
+        }
     }
 
     private func pngs(under dir: String) -> [String] {
