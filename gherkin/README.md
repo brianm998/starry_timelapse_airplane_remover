@@ -325,6 +325,9 @@ spinning in Skia `Canvas.drawPicture` while the test worker sits in `SkikoCompos
 Maven Central 429 on the protoc download fails an attempt in `:generateProto`; the desktop jobs pre-warm it with
 `scripts/ci/gradle-warm-retry.sh`.
 
+The desktop runner's `RENDER WEDGE` ends the JVM only when the event thread has sat in `_nDrawPicture` for 120 s *and* no `waitFor`
+condition has run in that time (a stuck draw stops the polling; many slow draws do not, #1578). The dump is flushed and given 3 s before `halt`.
+
 stard intermittently wedges on the desktop legs (autoHorizonVideo on ubuntu, ticket #54; autoSkyOnlyTiff16, autoHorizonVideo and the
 windows autoMovingTiff16, ticket #53): no log line after some frame's `findFeatures input`, not even the governor's 30 s one. When
 `STAR_HANG_WATCHDOG_SECONDS` is set (the desktop-linux and desktop-windows jobs set 360), `run-desktop-features.sh` starts

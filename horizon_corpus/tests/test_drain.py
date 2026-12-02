@@ -175,8 +175,11 @@ class Base(unittest.TestCase):
         self.cache = os.path.join(self.tmp, "cache")
         self.github = FakeGitHub()
         self.env = {"STAR_HORIZON_CORPUS": self.root, "STAR_HORIZON_BENCH": "/bench",
-                    "STAR_HORIZON_MANIFEST": self.manifest}
+                    "STAR_HORIZON_MANIFEST": self.manifest,
+                    "STAR_HORIZON_NOTIFIER": "/notifier"}
         self.commands = []  # (argv, env)
+        self.notifications = []
+        self.notifier_status = 0
         self.logged = []
         self.broken = {}  # ingest subcommand or program -> (status, stderr)
         self.token = TOKEN
@@ -191,6 +194,9 @@ class Base(unittest.TestCase):
         if argv[0] == "/usr/bin/security":
             self.assertEqual(argv[1:], ["find-generic-password", "-s", "star-horizon-drain", "-w"])
             return done(out=self.token + "\n") if self.token else done(44, err="not found")
+        if argv[0] == "/notifier":
+            self.notifications.append(argv)
+            return done(self.notifier_status)
         key = argv[2] if len(argv) > 2 and argv[1] == "ingest" else argv[0]
         if key in self.broken:
             status, err = self.broken[key]
@@ -213,6 +219,12 @@ class Base(unittest.TestCase):
         if command == "accept":
             os.makedirs(os.path.join(self.root, "corpus", "stationary"), exist_ok=True)
             os.rename(folder, os.path.join(self.root, "corpus", "stationary", sid))
+            manifest = argv[argv.index("--manifest") + 1]
+            with open(manifest) as f:
+                document = json.load(f)
+            document["samples"].append({"id": sid, "kind": "stationary"})
+            with open(manifest, "w") as f:
+                json.dump(document, f)
             return done(out=f"accepted {sid}\n")
         shutil.rmtree(folder)
         return done(out=f"rejected {sid}\n")
@@ -276,6 +288,55 @@ class Base(unittest.TestCase):
         return sorted(os.listdir(os.path.join(self.root, "incoming")))
 
 
+class Notification(Base):
+    def script(self):
+        path = os.path.join(self.tmp, "review.py")
+        open(path, "w").close()
+        self.env["STAR_HORIZON_REVIEW_SCRIPT"] = path
+        return path
+
+    def test_a_newly_drained_submission_raises_one_notification_that_starts_the_review(self):
+        self.submission()
+        self.github.issue(SID)
+        script = self.script()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        [argv] = self.notifications
+        self.assertEqual(argv[0], "/notifier")
+        self.assertIn("1 new submission downloaded", argv[argv.index("-message") + 1])
+        self.assertEqual(argv[argv.index("-execute") + 1], f"/usr/bin/python3 {script} --open")
+        self.assertNotIn(SID, " ".join(argv), "the notification says nothing a submitter wrote")
+
+    def test_a_quiet_pass_says_nothing(self):
+        self.submission()
+        self.github.issue(SID)
+        self.script()
+        self.run_drain()
+        self.notifications.clear()
+        self.run_drain()
+        self.assertEqual(self.notifications, [])
+
+    def test_without_review_py_it_is_a_plain_notification(self):
+        self.submission()
+        self.github.issue(SID)
+        self.env["STAR_HORIZON_REVIEW_SCRIPT"] = os.path.join(self.tmp, "nowhere.py")
+        self.run_drain()
+        self.assertNotIn("-execute", self.notifications[0])
+
+    def test_it_can_be_switched_off_and_a_failure_does_not_fail_the_pass(self):
+        self.submission()
+        self.github.issue(SID)
+        self.env["STAR_HORIZON_NOTIFY"] = "0"
+        self.assertEqual(self.run_drain(), 0)
+        self.assertEqual(self.notifications, [])
+        shutil.rmtree(self.folder())
+        self.submission(sid="fedcba9876543210")
+        self.github.issue("fedcba9876543210")
+        del self.env["STAR_HORIZON_NOTIFY"]
+        self.notifier_status = 1
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertTrue(any("notification not shown" in line for line in self.logged))
+
+
 class DrainReleases(Base):
     def test_complete_multi_part_release_is_drained(self):
         data = self.submission()
@@ -296,7 +357,7 @@ class DrainReleases(Base):
         self.assertEqual(self.incoming(), [SID])
         self.assertEqual(self.ingests(),
                          [["/bench", "ingest", "review", "--only", SID, "--root", self.root]])
-        self.assertEqual(self.commands[-1][1]["STAR_USE_GPU_FOR_MERGE"], "0")
+        self.assertEqual([c for c in self.commands if c[0][0] != "/notifier"][-1][1]["STAR_USE_GPU_FOR_MERGE"], "0")
         [report] = self.github.bodies()
         self.assertIn(f"{SID}: ok", report)
         self.assertIn("overlay: ", report)
