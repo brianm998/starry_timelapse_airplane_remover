@@ -61,6 +61,8 @@ struct Submission: Sendable {
     /// The file as read, so that rewriting it keeps the keys this code does not know.
     let json: Data
     let kind: String
+    /// `user-upload` for what the relay received; absent for the maintainer's own corpus.
+    let source: String?
     let sceneGroup: String
     let precision: String?
     let tags: [String]
@@ -201,7 +203,8 @@ struct Submission: Sendable {
 
         let problems = (top["import_problems"] as? [Any] ?? []).map { "\($0)" }
         return Submission(
-            id: id, directory: directory, json: data, kind: kind, sceneGroup: group,
+            id: id, directory: directory, json: data, kind: kind, source: top["source"] as? String,
+            sceneGroup: group,
             precision: (top["precision"] as? String).flatMap { precisions.contains($0) ? $0 : nil },
             tags: top["tags"] as? [String] ?? [],
             notes: top["notes"] as? String ?? "",

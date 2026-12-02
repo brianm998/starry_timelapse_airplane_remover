@@ -50,7 +50,7 @@ Star sends the submission to a relay (a Cloudflare Worker). The relay stores it 
 
 By sending a submission you agree to this: what you send **may be used to test and improve star; not published**. This covers keeping, copying, resizing and testing it for that purpose. You keep ownership of your images.
 
-Your images and masks are not published. For an accepted submission, however, Star's public source code lists a description of it: its id, scene name, whether the camera was stationary or moving, frame file names and positions, file checksums, tags, precision, image format and bit depth, the detection method and Star version from the painter record, and test scores.
+Your images and masks are not published. For an accepted submission, however, Star's public source code lists a description of it: its id, a neutral scene label (`upload-` and 12 characters computed from the sequence's folder name, not the name itself), whether the camera was stationary or moving, neutral frame positions and file names (`frame-0001.png` and so on; your folder and file names are replaced before the entry is written), file checksums, tags, precision, image format and bit depth, the detection method and Star version from the painter record, and test scores. The checksums and tags are the only parts of it that come from you directly: do not put a name or a place in a tag.
 
 ### Deleting a submission
 

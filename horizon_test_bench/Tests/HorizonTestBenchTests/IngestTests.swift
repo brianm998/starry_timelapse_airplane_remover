@@ -51,7 +51,8 @@ final class IngestTests: XCTestCase {
         _ id: String, group: String = "g", kind: String = "stationary", width: Int = 200,
         height: Int = 100, ext: String = "png", bits: Int = 8, frames: Int = 2,
         precision: String? = nil, tags: [String] = [], notes: String = "",
-        maskSize: (Int, Int)? = nil, maskValue: ((Int, Int) -> Int)? = nil
+        maskSize: (Int, Int)? = nil, maskValue: ((Int, Int) -> Int)? = nil,
+        stem: String = "f", source: String = "maintainer"
     ) throws -> String {
         let dir = "\(root)/incoming/\(id)"
         let horizon = height * 6 / 10
@@ -59,7 +60,7 @@ final class IngestTests: XCTestCase {
         var maskList: [[String: Any]] = []
         let (mw, mh) = maskSize ?? (width, height)
         for i in 0..<frames {
-            let name = "f\(i).\(ext)"
+            let name = "\(stem)\(i).\(ext)"
             try writeImage("\(dir)/frames/\(name)", width: width, height: height, bits: bits) { x, y in
                 y < horizon ? 100 + (x * 7 / max(1, width / 20) + i) % 40 : 10
             }
@@ -68,7 +69,7 @@ final class IngestTests: XCTestCase {
                 "sha256": try CorpusLoader.sha256Hex(path: "\(dir)/frames/\(name)"),
             ])
             if kind == "moving" || i == 0 {
-                let mask = kind == "moving" ? "masks/f\(i).png" : "masks/horizon.png"
+                let mask = kind == "moving" ? "masks/\(stem)\(i).png" : "masks/horizon.png"
                 try writeImage("\(dir)/\(mask)", width: mw, height: mh) { x, y in
                     maskValue?(x, y) ?? (y < mh * 6 / 10 ? 255 : 0)
                 }
@@ -79,7 +80,7 @@ final class IngestTests: XCTestCase {
             }
         }
         var json: [String: Any] = [
-            "schema": 1, "id": id, "source": "user-upload", "scene_group": group,
+            "schema": 1, "id": id, "source": source, "scene_group": group,
             "sequence": ["name": id, "kind": kind, "frame_count": 500, "format": ext, "bit_depth": bits],
             "frames": frameList, "masks": maskList, "tags": tags, "notes": notes,
             "licence": "kept as is",
@@ -318,8 +319,10 @@ final class IngestTests: XCTestCase {
     /// `submission` rewritten as schema 2 with a banded record of `f0` and a seeded one of `f1`, which
     /// are both masked frames of a moving sequence.
     @discardableResult
-    func interactionSubmission(_ id: String, maskSize: (Int, Int) = (200, 100)) throws -> String {
-        let dir = try submission(id, group: id, kind: "moving")
+    func interactionSubmission(
+        _ id: String, maskSize: (Int, Int) = (200, 100), source: String = "maintainer"
+    ) throws -> String {
+        let dir = try submission(id, group: id, kind: "moving", source: source)
         func entry(_ name: String, _ value: Int) throws -> [String: Any] {
             let rel = "interaction/\(name).png"
             // all one value is allowed: it is what happened, not truth
@@ -360,6 +363,80 @@ final class IngestTests: XCTestCase {
         try writeImage(moved + "f1-first.png", width: 200, height: 100) { x, _ in x % 200 }
         XCTAssertThrowsError(
             try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true))
+    }
+
+    // MARK: - Neutral names for user uploads
+
+    func testUserUploadNamesNeverReachTheManifest() throws {
+        let group = "Smith-Backyard-Oslo"
+        let dir = try submission("u1", group: group, kind: "moving", stem: "IMG_Smith",
+                                 source: "user-upload")
+        let sample = try accept("u1")
+        XCTAssertEqual(sample.sceneGroup, Ingest.neutralGroup(group))
+        XCTAssertTrue(sample.sceneGroup.hasPrefix("upload-"))
+
+        let text = try XCTUnwrap(String(data: try XCTUnwrap(
+            FileManager.default.contents(atPath: manifestPath)), encoding: .utf8))
+        for word in ["Smith", "Backyard", "Oslo", "IMG_", "u1/frames/IMG"] {
+            XCTAssertFalse(text.contains(word), word)
+        }
+        XCTAssertEqual(sample.frames.map(\.file), ["frames/frame-0001.png", "frames/frame-0002.png"])
+        XCTAssertEqual(sample.masks.map(\.file), ["masks/frame-0001.png", "masks/frame-0002.png"])
+        XCTAssertEqual(sample.masks.map(\.appliesTo), ["frame-0001.png", "frame-0002.png"])
+
+        let moved = root + "/corpus/moving/u1/"
+        for rel in sample.frames.map(\.file) + sample.masks.map(\.file) {
+            XCTAssertTrue(exists(moved + rel), rel)
+        }
+        XCTAssertFalse(exists(moved + "frames/IMG_Smith0.png"))
+        XCTAssertFalse(exists(dir))
+        // the stored submission.json carries no user name either
+        let stored = try XCTUnwrap(String(data: try XCTUnwrap(
+            FileManager.default.contents(atPath: moved + "submission.json")), encoding: .utf8))
+        XCTAssertFalse(stored.contains("Smith"))
+        let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+        XCTAssertEqual(loaded.count, 1)
+    }
+
+    func testUserUploadInteractionRecordsAreRenamedAndResolve() throws {
+        try interactionSubmission("a", source: "user-upload")
+        let sample = try accept("a")
+        XCTAssertEqual(sample.interaction?.map(\.frame), ["frame-0001.png", "frame-0002.png"])
+        XCTAssertEqual(sample.interaction?.map { $0.band?.file },
+                       ["interaction/frame-0001-band.png", nil])
+        XCTAssertEqual(sample.interaction?.map(\.firstMask.file),
+                       ["interaction/frame-0001-first.png", "interaction/frame-0002-first.png"])
+        let loaded = try XCTUnwrap(
+            CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true).first)
+        XCTAssertEqual(loaded.interaction.map(\.method), ["combined-band", "automatic"])
+    }
+
+    func testOneSequenceKeepsOneNeutralGroupAndSplit() throws {
+        try submission("a", group: "Smith-Backyard-Oslo", source: "user-upload")
+        try submission("b", group: "Smith-Backyard-Oslo", stem: "other", source: "user-upload")
+        try submission("c", group: "Jones-Garden", stem: "pic", source: "user-upload")
+        let a = try accept("a"), b = try accept("b"), c = try accept("c")
+        XCTAssertEqual(a.sceneGroup, b.sceneGroup)
+        XCTAssertEqual(a.split, b.split)
+        XCTAssertNotEqual(a.sceneGroup, c.sceneGroup)
+        _ = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+    }
+
+    func testARefusedUserUploadKeepsItsNamesInIncoming() throws {
+        let dir = try submission("u", group: "Smith", stem: "IMG_Smith", source: "user-upload")
+        let json = FileManager.default.contents(atPath: dir + "/submission.json")
+        XCTAssertThrowsError(try accept("u", precision: nil))
+        XCTAssertTrue(exists(dir + "/frames/IMG_Smith0.png"))
+        XCTAssertTrue(exists(dir + "/masks/horizon.png"))
+        XCTAssertFalse(exists(dir + "/frames/frame-0001.png"))
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/submission.json"), json)
+    }
+
+    func testOtherSourcesKeepTheirNames() throws {
+        try submission("m", group: "Maintainer-Scene", stem: "IMG_", source: "maintainer")
+        let sample = try accept("m")
+        XCTAssertEqual(sample.sceneGroup, "Maintainer-Scene")
+        XCTAssertEqual(sample.frames.map(\.file), ["frames/IMG_0.png", "frames/IMG_1.png"])
     }
 
     func testSubmissionsWithoutInteractionAreAccepted() throws {
