@@ -1944,11 +1944,13 @@ public struct Config: Codable, Sendable {
     // 0.12.6 video decode in background
     //        UI improvements
     // 0.12.7 new graphics, better UI
+    // 1.0.0  horizon test submission logic
+    //        lots of other small fixes
 
 
     public var starVersion = Config.latestVersion
 
-    public static let latestVersion = "0.12.7"
+    public static let latestVersion = "1.0.0"
 
     // defaults to basename below if not set
     public var finalOutputDir: String? = nil
