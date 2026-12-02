@@ -142,6 +142,11 @@ class FakeGitHub:
         if method == "DELETE" and m:
             self.releases = [r for r in self.releases if r["id"] != int(m.group(1))]
             return Response()
+        m = re.fullmatch(r"/issues/(\d+)/labels", path)
+        if method == "POST" and m:
+            issue = self.issues[int(m.group(1)) - 1]
+            issue["labels"] += [{"name": n} for n in json.loads(request.data)["labels"]]
+            return answer(issue["labels"])
         m = re.fullmatch(r"/issues/(\d+)/comments", path)
         if m:
             number = int(m.group(1))

@@ -10,6 +10,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 | `run_eval.sh <out> [split]` | builds `horizon_test_bench` and runs `corpus-eval` (default split `all`) |
 | `nightly.py` | the nightly run below (docs/stages/s1458.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
+| `review.py` | a local page to accept or reject the drained submissions, below |
 | `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
 ## The nightly run
@@ -103,6 +104,24 @@ replaces every user-chosen name (`Ingest.neutralize`): the scene group becomes `
 follow their frame, interaction files become `interaction/frame-NNNN-band|first.<ext>`. The files are renamed on
 disk and submission.json is rewritten to match; bytes and sha256s do not change. A failed accept restores the names.
 Other sources keep theirs.
+
+### Reviewing in a browser
+
+The draft release holds the only copy of the thumbnail, and the drain deletes the release, so the issue shows no
+pictures once a submission is drained. Review it locally instead:
+
+```
+python3 horizon_corpus/review.py [--port 8765]
+```
+
+and open the printed `http://127.0.0.1:8765/`. Every drained `incoming/<id>/` appears with its overlay pictures
+(click one for full size), metadata, precision and tags (the submitter's choices are preselected), and a link to its
+issue. **Accept** needs a precision. Accept and **Reject** do what the labels do: they add `precision:*`, `tag:*` and
+then `accepted` (or `rejected`) to the issue with the drain's Keychain token, then run one drain pass, which ingests
+or rejects the sample, comments and closes the issue. Labelling on GitHub still works and does the same.
+
+It listens on 127.0.0.1 only, refuses other `Host` names, needs the page's token for a decision, and never opens a
+browser by itself. Accept still leaves the manifest uncommitted, as above.
 
 ### Failures
 

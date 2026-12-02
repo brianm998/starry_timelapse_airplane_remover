@@ -175,6 +175,9 @@ class GitHub:
     def comment(self, number, body):
         self._json("POST", f"/issues/{number}/comments", {"body": body})
 
+    def add_labels(self, number, labels):
+        self._json("POST", f"/issues/{number}/labels", {"labels": list(labels)})
+
     def close(self, number):
         self._json("PATCH", f"/issues/{number}", {"state": "closed"})
 
