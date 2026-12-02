@@ -25,7 +25,7 @@ def test_suite_runs_in_the_test_step_offline_on_this_mac(name: str) -> None:
     suite = config["suite"][name]
     assert suite["remote"] is False
     command = suite["command"]
-    assert command.startswith("bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && ")
+    assert command.startswith("bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && ")
     assert "STAR_USE_GPU_FOR_MERGE=0" in command
     assert "--skip-update" in command
     assert "--package-path horizon_test_bench" in command
