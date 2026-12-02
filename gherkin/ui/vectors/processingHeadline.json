@@ -1,5 +1,5 @@
 {
-  "comment" : "Inputs and expected English output of StarCore's ProcessingHeadline (the reference). The gui's StarCore test evaluates it and checks 'expected'; set TEST_RUNNER_STAR_VECTORS_RECORD=1 to rewrite them. The Kotlin client's ProcessingHeadline.kt is a copy of it and its test reads this same file, so the two cannot drift apart unnoticed. Step types are the proto's names.",
+  "comment" : "Inputs and expected English output of StarCore's ProcessingHeadline (the reference). StarCore's ProcessingHeadlineVectorsTests evaluates it and checks 'expected'; set STAR_VECTORS_RECORD=1 under swift test to rewrite them. The Kotlin client's ProcessingHeadline.kt is a copy of it and its test reads this same file, so the two cannot drift apart unnoticed. Step types are the proto's names.",
   "duration" : [
     {
       "expected" : "5s",
@@ -51,6 +51,10 @@
     },
     {
       "expected" : "2m",
+      "seconds" : 100
+    },
+    {
+      "expected" : "2m",
       "seconds" : 119
     },
     {
@@ -68,6 +72,10 @@
     {
       "expected" : "1h 1m",
       "seconds" : 3661
+    },
+    {
+      "expected" : "1h 30m",
+      "seconds" : 5400
     },
     {
       "expected" : "2h 2m",
