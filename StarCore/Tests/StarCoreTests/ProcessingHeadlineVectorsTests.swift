@@ -1,22 +1,14 @@
 import XCTest
-import AVFoundation
-import SwiftUI
-import Observation
-import StarCore
-import StarCppBridge
-// The app target is named `Star`, not `star` — the lowercase name belongs to the .xcodeproj
-// and to this test target.  TEST_HOST points at Star.app, so this is what links.
-@testable import Star
-
+@testable import StarCore
 
 /// Layer 0 of the parity plan (§6.2.4): the processing headline is StarCore's, and the Kotlin client keeps a copy of it
 /// (`ProcessingHeadline.kt`), which had already drifted once.  `gherkin/ui/vectors/processingHeadline.json` holds inputs and the
 /// output StarCore gives for them; this test checks StarCore still gives it, and the Kotlin client's test checks its copy against the
-/// same file.  `TEST_RUNNER_STAR_VECTORS_RECORD=1` rewrites the file from what StarCore says now, to be reviewed in the diff.
+/// same file.  `STAR_VECTORS_RECORD=1` (under `swift test`) rewrites the file from what StarCore says now, to be reviewed in the diff.
 final class ProcessingHeadlineVectorsTests: XCTestCase {
     private static var path: URL {
         URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("gherkin/ui/vectors/processingHeadline.json")
     }
 

@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 
 /**
  * Layer 0 of the parity plan (§6.2.4): `ProcessingHeadline.kt` is a copy of StarCore's `ProcessingHeadline`, which had drifted once.
- * `gherkin/ui/vectors/processingHeadline.json` holds inputs and what StarCore says for them (the gui's test records and checks it); this
+ * `gherkin/ui/vectors/processingHeadline.json` holds inputs and what StarCore says for them (StarCore's ProcessingHeadlineVectorsTests records and checks it); this
  * checks the copy says the same.
  */
 class ProcessingHeadlineVectorsTest {
