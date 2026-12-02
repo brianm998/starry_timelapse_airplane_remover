@@ -193,7 +193,7 @@ class DesktopFeatureRunner {
     private var watchdog: StepWatchdog? = null
 
     /**
-     * The longest one step of a @ui feature may run: past this it is hung, not slow. Every wait in a step has a deadline of its own that is
+     * The longest one step of a feature may run: past this it is hung, not slow. Every wait in a step has a deadline of its own that is
      * shorter (15 s to 10 min), and checks it from inside the wait; a step that never gets back to its wait is what this catches. Waits for
      * processing and the video render have the longest limits of their own, so they get those, plus a margin. `STAR_GHERKIN_STEP_HANG_SECONDS`
      * overrides it (a test of the watchdog itself).
@@ -283,9 +283,9 @@ class DesktopFeatureRunner {
             // entry is removed (the parity backlog is that file, and it only shrinks).
             val gap = if ("@ui" in feature.tags) knownGap(feature.id) else null
             var failure: Throwable? = null
-            // A @ui feature's step that never returns (a wait with no deadline of its own, a blocked UI thread, a waitForIdle that never goes
+            // A feature's step (every feature, since ticket #1562) that never returns (a wait with no deadline of its own, a blocked UI thread, a waitForIdle that never goes
             // idle) would hold the job until its timeout: the watchdog dumps every thread and ends the JVM instead (ticket #415).
-            watchdog = if ("@ui" in feature.tags) StepWatchdog(Thread.currentThread()).also { it.start() } else null
+            watchdog = StepWatchdog(Thread.currentThread()).also { it.start() }
             runDesktopComposeUiTest(width = 1400, height = 1100) {
                 try {
                     for (step in feature.steps) {

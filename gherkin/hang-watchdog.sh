@@ -153,6 +153,15 @@ dump() {
 linux_sections() {
     local pid=$1 task tid
     echo "--- ps"
+    if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
+        # BSD ps has no --sort; -r sorts by CPU.
+        t ps -r -eo pid,ppid,stat,pcpu,etime,args 2>&1 | head -40 || true
+        if [ -z "$pid" ]; then echo "(no stard is running)"; return 0; fi
+        # No /proc, top -H or gdb on macOS: sample gives every thread's native stack.
+        echo "--- sample of $pid"
+        if command -v sample >/dev/null 2>&1; then t sample "$pid" 5 2>&1 | head -n 600 || true; else echo "(sample not installed)"; fi
+        return 0
+    fi
     t ps -eo pid,ppid,stat,pcpu,etime,args --sort=-pcpu 2>/dev/null | head -40 || t ps -eo pid,ppid,stat,pcpu,etime,args | head -40 || true
 
     if [ -z "$pid" ]; then echo "(no stard is running)"; return 0; fi
