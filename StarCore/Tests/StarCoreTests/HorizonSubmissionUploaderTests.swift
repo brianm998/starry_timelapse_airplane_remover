@@ -601,7 +601,9 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
     }
 
     func testTheRelayAddressComesFromTheEnvironment() {
-        XCTAssertNil(HorizonRelay.baseURL(environment: [:]))
+        XCTAssertEqual(
+          HorizonRelay.baseURL(environment: [:])?.absoluteString, HorizonRelay.defaultBaseURL)
+        XCTAssertEqual(HorizonRelay.defaultBaseURL.hasPrefix("https://"), true)
         XCTAssertNil(HorizonRelay.baseURL(environment: [HorizonRelay.environmentKey: "relay"]))
         XCTAssertNil(HorizonRelay.baseURL(environment: [HorizonRelay.environmentKey: "file:///x"]))
         XCTAssertEqual(
