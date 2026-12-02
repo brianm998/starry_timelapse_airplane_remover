@@ -92,8 +92,11 @@ class FakeGitHub:
         method = request.get_method()
         url = request.full_url
         prefix = "https://api.github.com/repos/brianm998/star-horizon-test-data"
-        assert url.startswith(prefix), url
-        path, _, query = url[len(prefix):].partition("?")
+        if url == "https://api.github.com/graphql":
+            path, query = "/graphql", ""
+        else:
+            assert url.startswith(prefix), url
+            path, _, query = url[len(prefix):].partition("?")
         for (m, pattern), status in self.fail.items():
             if m == method and re.search(pattern, path):
                 raise urllib.error.HTTPError(url, status, "no", email.message.Message(), io.BytesIO())
@@ -107,7 +110,26 @@ class FakeGitHub:
             return Response(json.dumps(value).encode())
 
         if method == "GET" and path == "/releases":
-            return answer(listed(self.releases))
+            # as on GitHub: drafts are not listed here, which is why the drain looks them up by tag
+            return answer(listed([r for r in self.releases if not r["draft"]]))
+        if method == "POST" and path == "/graphql":
+            query_text = json.loads(request.data)["query"]
+            if "issues(first" in query_text:
+                assert f'labels: ["horizon-submission"]' in query_text
+                after = re.search(r'after: "(\d+)"', query_text)
+                start = int(after.group(1)) if after else 0
+                batch = self.issues[start:start + 100]
+                nodes = [{"number": i["number"], "title": i["title"], "state": i["state"].upper(),
+                          "labels": {"nodes": i["labels"]}} for i in batch]
+                more = start + 100 < len(self.issues)
+                return answer({"data": {"repository": {"issues": {
+                    "pageInfo": {"hasNextPage": more, "endCursor": str(start + 100)}, "nodes": nodes}}}})
+            by_tag = {r["tag_name"]: r for r in self.releases}
+            repository = {}
+            for alias, tag in re.findall(r'(r\d+): release\(tagName: "([^"]+)"\)', query_text):
+                r = by_tag.get(tag)
+                repository[alias] = r and {"databaseId": r["id"], "isDraft": r["draft"], "tagName": r["tag_name"]}
+            return answer({"data": {"repository": repository}})
         m = re.fullmatch(r"/releases/(\d+)/assets", path)
         if method == "GET" and m:
             return answer(listed(self.assets[int(m.group(1))]))
@@ -120,9 +142,6 @@ class FakeGitHub:
         if method == "DELETE" and m:
             self.releases = [r for r in self.releases if r["id"] != int(m.group(1))]
             return Response()
-        if method == "GET" and path == "/issues":
-            assert "labels=horizon-submission" in query and "state=all" in query
-            return answer(listed(self.issues))
         m = re.fullmatch(r"/issues/(\d+)/comments", path)
         if m:
             number = int(m.group(1))
@@ -606,7 +625,8 @@ class Secrets(Base):
             self.assertNotIn(TOKEN, " ".join(argv) + json.dumps(env))
 
     def test_an_api_failure_is_reported_without_the_token(self):
-        self.github.fail[("GET", r"^/releases$")] = 401
+        self.github.issue(SID)
+        self.github.fail[("POST", r"^/graphql$")] = 401
         self.assertEqual(self.run_drain(), 1)
         self.assertIn("401", self.logged[-1])
         self.assertNotIn(TOKEN, "".join(self.logged))
@@ -618,6 +638,21 @@ class Secrets(Base):
             self.assertIn("Keychain", self.logged[-1])
             self.assertNotIn("lines", self.logged[-1])
         self.assertEqual(self.github.requests, [])
+
+
+class Discovery(Base):
+    def test_more_than_a_page_of_issues_and_a_draft_the_list_does_not_show(self):
+        for i in range(130):
+            self.github.issue(f"{i:016x}", state="closed")
+        last = f"{130:016x}"
+        self.github.issue(last)
+        self.github.release(last, [])
+        client = drain.GitHub(TOKEN, drain.DEFAULT_REPO, opener=self.github)
+        self.assertEqual(len(client.issues()), 131)
+        self.assertEqual(client.issues()[-1]["state"], "open")
+        self.assertEqual([r["tag_name"] for r in client.draft_releases([last, SID])], [f"incoming-{last}"])
+        # GET /releases lists no draft (GitHub, 2026-12-02), so nothing but the tag lookup finds one
+        self.assertEqual(client._all("/releases"), [])
 
 
 class Setup(Base):

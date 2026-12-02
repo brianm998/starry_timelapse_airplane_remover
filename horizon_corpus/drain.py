@@ -70,12 +70,14 @@ class ContentError(DrainError):
 class GitHub:
     def __init__(self, token, repo, opener=None):
         self._token = token
+        self._repo = repo
         self._base = f"{API}/repos/{repo}"
         self._opener = opener or urllib.request.build_opener()
 
     def _open(self, method, path, body=None, accept="application/vnd.github+json"):
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(self._base + path, data=data, method=method)
+        url = path if path.startswith("https://") else self._base + path
+        request = urllib.request.Request(url, data=data, method=method)
         request.add_header("Accept", accept)
         request.add_header("User-Agent", "horizon-drain")
         if data is not None:
@@ -107,15 +109,65 @@ class GitHub:
                 return out
             page += 1
 
-    def releases(self):
-        return self._all("/releases")
+    def draft_releases(self, sids):
+        """The draft release `incoming-<sid>` of each id that has one, as {id, tag_name, draft}.
+
+        GET /releases does not list drafts in this repository, even for its owner (found on the first real
+        submission, 2026-12-02), so each is looked up by its tag with GraphQL; its id then works with the REST calls.
+        `sids` are 16 hex digits (TITLE), so they are safe in a query.
+        """
+        owner, _, name = self._repo.partition("/")
+        found = []
+        sids = list(sids)
+        for start in range(0, len(sids), 50):
+            chunk = sids[start:start + 50]
+            fields = " ".join(f'r{i}: release(tagName: "incoming-{sid}") {{ databaseId isDraft tagName }}'
+                              for i, sid in enumerate(chunk))
+            query = f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ {fields} }} }}"
+            repository = self._graphql(query).get("repository")
+            if not isinstance(repository, dict):
+                raise DrainError("GitHub's GraphQL lookup of the draft releases failed")
+            for i in range(len(chunk)):
+                release = repository.get(f"r{i}")
+                if release and release.get("databaseId") is not None:
+                    found.append({"id": release["databaseId"], "tag_name": release.get("tagName"),
+                                  "draft": bool(release.get("isDraft"))})
+        return found
 
     def assets(self, release_id):
         return self._all(f"/releases/{release_id}/assets")
 
+    def _graphql(self, query):
+        answer = self._json("POST", f"{API}/graphql", {"query": query})
+        data = (answer or {}).get("data") if isinstance(answer, dict) else None
+        if not isinstance(data, dict) or answer.get("errors"):
+            raise DrainError("GitHub's GraphQL query failed")
+        return data
+
     def issues(self):
-        found = self._all(f"/issues?state=all&labels={LABEL}")
-        return [i for i in found if "pull_request" not in i]
+        """The issues labelled `horizon-submission`, in the REST shape (number, state, title, labels).
+
+        GET /issues omitted a new issue for at least 13 minutes (found on the first real submission, 2026-12-02,
+        when #3 existed and was listed by GraphQL but not by REST), so the list comes from GraphQL.
+        """
+        owner, _, name = self._repo.partition("/")
+        out, cursor = [], None
+        while True:
+            after = f", after: {json.dumps(cursor)}" if cursor else ""
+            data = self._graphql(
+                f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(name)}) {{ "
+                f"issues(first: 100, labels: [{json.dumps(LABEL)}], states: [OPEN, CLOSED]{after}) {{ "
+                f"pageInfo {{ hasNextPage endCursor }} "
+                f"nodes {{ number title state labels(first: 50) {{ nodes {{ name }} }} }} }} }} }}")
+            issues = ((data.get("repository") or {}).get("issues")) or {}
+            for node in issues.get("nodes") or []:
+                out.append({"number": node["number"], "title": node.get("title") or "",
+                            "state": str(node.get("state") or "").lower(),
+                            "labels": [{"name": n["name"]} for n in (node.get("labels") or {}).get("nodes") or []]})
+            page = issues.get("pageInfo") or {}
+            if not page.get("hasNextPage") or not page.get("endCursor"):
+                return out
+            cursor = page["endCursor"]
 
     def comments(self, number):
         return self._all(f"/issues/{number}/comments")
@@ -555,16 +607,16 @@ class Drain:
     # ------------------------------------------------------------------------------------- one pass
 
     def run(self):
-        drafts = {}
-        for release in self.github.releases():
-            match = TAG.match(release.get("tag_name") or "")
-            if match and release.get("draft"):
-                drafts.setdefault(match.group(1), []).append(release)
         issues = {}
         for issue in sorted(self.github.issues(), key=lambda i: i["number"]):
             match = TITLE.match(issue.get("title") or "")
             if match:
                 issues.setdefault(match.group(1), issue)
+        drafts = {}
+        for release in self.github.draft_releases(issues):
+            match = TAG.match(release.get("tag_name") or "")
+            if match and release.get("draft"):
+                drafts.setdefault(match.group(1), []).append(release)
         labels = {sid: {label["name"] for label in i.get("labels", [])} for sid, i in issues.items()}
         open_ids = [sid for sid, i in issues.items() if i.get("state") == "open"]
 
