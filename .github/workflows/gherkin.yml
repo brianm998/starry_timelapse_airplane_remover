@@ -432,6 +432,22 @@ jobs:
               }
           }
 
+      - name: Prefer the Swift toolchain's clang/lld-link on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The Pin step put vcvars' PATH in GITHUB_ENV, which lists VS's and
+          # LLVM's clang/lld-link ahead of the Swift toolchain's. A newer
+          # lld-link rejects a flag swiftc passes ("lld-link: error: not
+          # supported"). GITHUB_PATH prepends, so it wins over that PATH.
+          $swiftBin = Split-Path -Parent (Get-Command swift).Source
+          Write-Host "Swift toolchain bin: $swiftBin"
+          $swiftBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$swiftBin;$env:PATH"
+          where.exe lld-link clang
+          lld-link --version
+          clang --version
+
       - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
         shell: pwsh
         run: |
@@ -1879,6 +1895,22 @@ jobs:
                   }
               }
           }
+
+      - name: Prefer the Swift toolchain's clang/lld-link on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The Pin step put vcvars' PATH in GITHUB_ENV, which lists VS's and
+          # LLVM's clang/lld-link ahead of the Swift toolchain's. A newer
+          # lld-link rejects a flag swiftc passes ("lld-link: error: not
+          # supported"). GITHUB_PATH prepends, so it wins over that PATH.
+          $swiftBin = Split-Path -Parent (Get-Command swift).Source
+          Write-Host "Swift toolchain bin: $swiftBin"
+          $swiftBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$swiftBin;$env:PATH"
+          where.exe lld-link clang
+          lld-link --version
+          clang --version
 
       - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
         shell: pwsh
