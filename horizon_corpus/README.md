@@ -97,6 +97,13 @@ Add the other labels before `accepted`, so that a pass cannot run between them.
 **Commit the manifest.** `accept` adds the sample to `horizon_test_bench/corpus/manifest.json` in the main
 checkout. The drain does not commit it: the nightly run files a task that lands it.
 
+**Names of user uploads.** The manifest is public, so for a `source: "user-upload"` submission `accept` first
+replaces every user-chosen name (`Ingest.neutralize`): the scene group becomes `upload-<12 hex of sha256(group)>`
+(one sequence keeps one group and one split), frames become `frames/frame-NNNN.<ext>`, masks and automatic masks
+follow their frame, interaction files become `interaction/frame-NNNN-band|first.<ext>`. The files are renamed on
+disk and submission.json is rewritten to match; bytes and sha256s do not change. A failed accept restores the names.
+Other sources keep theirs.
+
 ### Failures
 
 A failure leaves the release where it is, is commented once on the issue, and does not stop the other

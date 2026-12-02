@@ -82,11 +82,20 @@ enum Ingest {
         guard !manifest.samples.contains(where: { $0.id == id }) else {
             throw CorpusError("\(id) is already in the manifest")
         }
-        let submission = try Submission.load(directory: source, id: id)
-        let relative = "corpus/\(submission.kind)/\(id)"
+        let loaded = try Submission.load(directory: source, id: id)
+        let relative = "corpus/\(loaded.kind)/\(id)"
         let destination = (root as NSString).appendingPathComponent(relative)
         guard (try? fm.attributesOfItem(atPath: destination)) == nil else {
             throw CorpusError("\(destination) already exists")
+        }
+
+        // a user's folder and file names never reach the public manifest
+        let neutral = try neutralize(loaded)
+        let submission = neutral?.submission ?? loaded
+        var accepted = false
+        defer { if !accepted { neutral?.rollback() } }
+        if neutral != nil {
+            log("user upload: names replaced; scene group \(submission.sceneGroup)")
         }
 
         let precision = requested ?? submission.precision
@@ -173,7 +182,167 @@ enum Ingest {
         }
         log("accepted \(id): \(relative), scene group \(sample.sceneGroup) (\(split)), "
             + "precision \(precision ?? "unreviewed"), \(reducedEntries.count) reduced frame(s)")
+        accepted = true
         return sample
+    }
+
+    // MARK: - Neutral names
+
+    /// A submission whose names have been replaced, and the way back.
+    struct Neutralized {
+        let submission: Submission
+        let rollback: () -> Void
+    }
+
+    /// The scene group a user upload is filed under: `upload-` and 12 hex digits of the sha256 of
+    /// the user's group. The same sequence always gets the same one, so its submissions still
+    /// share a split; the user's folder name is not recoverable from it by reading.
+    static func neutralGroup(_ group: String) -> String {
+        let digest = SHA256.hash(data: Data(group.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "upload-" + digest.prefix(12)
+    }
+
+    /// For a `user-upload` submission: renames every listed file on disk to a neutral name
+    /// (`frames/frame-0001.<ext>`, `masks/frame-0001.<ext>`, `interaction/frame-0001-band.<ext>`, ...),
+    /// rewrites submission.json to match, replaces the scene group and the sequence name, and
+    /// returns the reloaded submission. The bytes are untouched, so every sha256 stays valid.
+    /// Anything else (the maintainer's own corpus) returns nil and keeps its names.
+    static func neutralize(_ submission: Submission) throws -> Neutralized? {
+        guard submission.source == "user-upload" else { return nil }
+        guard var top = try JSONSerialization.jsonObject(with: submission.json) as? [String: Any] else {
+            throw CorpusError("submission.json is not a JSON object")
+        }
+        var strings: [String: String] = [:]
+        var moves: [(from: String, to: String)] = []
+        var used = Set<String>()
+
+        func safe(_ rel: String) throws {
+            let parts = rel.split(separator: "/", omittingEmptySubsequences: false)
+            guard !rel.isEmpty, !rel.hasPrefix("/"),
+                  !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+                throw CorpusError("unsafe file path '\(rel)'")
+            }
+        }
+        func move(_ from: String, folder: String, stem: String) throws {
+            if strings[from] != nil { return }
+            try safe(from)
+            let ext = (from as NSString).pathExtension
+            let suffix = ext.isEmpty ? "" : "." + ext
+            var candidate = "\(folder)/\(stem)\(suffix)"
+            var n = 1
+            while !used.insert(candidate.lowercased()).inserted {
+                n += 1
+                candidate = "\(folder)/\(stem)-\(n)\(suffix)"
+            }
+            strings[from] = candidate
+            moves.append((from, candidate))
+        }
+
+        var frameStems: [String: String] = [:]
+        for (i, frame) in submission.frames.enumerated() {
+            let stem = String(format: "frame-%04d", i + 1)
+            guard frameStems[frame.name] == nil else {
+                throw CorpusError("two frames are named '\(frame.name)'")
+            }
+            frameStems[frame.name] = stem
+            let ext = (frame.name as NSString).pathExtension
+            strings[frame.name] = stem + (ext.isEmpty ? "" : "." + ext)
+            try move(frame.file, folder: Submission.isReducedOnly(frame.file) ? Submission.reducedFolder
+                : "frames", stem: stem)
+        }
+        func maskFiles(_ key: String, folder: String) throws {
+            guard let list = top[key] as? [[String: Any]] else { return }
+            for (i, entry) in list.enumerated() {
+                guard let file = entry["file"] as? String else { continue }
+                let stem = (entry["applies_to"] as? String).flatMap { frameStems[$0] }
+                    ?? String(format: "mask-%04d", i + 1)
+                try move(file, folder: folder, stem: stem)
+            }
+        }
+        try maskFiles("masks", folder: "masks")
+        try maskFiles("auto_mask", folder: "auto-masks")
+        for (i, entry) in (top["interaction"] as? [[String: Any]] ?? []).enumerated() {
+            let stem = (entry["frame"] as? String).flatMap { frameStems[$0] }
+                ?? String(format: "record-%04d", i + 1)
+            for (key, tail) in [("band", "band"), ("first_mask", "first")] {
+                if let file = (entry[key] as? [String: Any])?["file"] as? String {
+                    try move(file, folder: Submission.interactionFolder, stem: stem + "-" + tail)
+                }
+            }
+        }
+
+        func rewrite(_ value: Any) -> Any {
+            if let text = value as? String { return strings[text] ?? text }
+            if let list = value as? [Any] { return list.map(rewrite) }
+            if let object = value as? [String: Any] { return object.mapValues(rewrite) }
+            return value
+        }
+        top = rewrite(top) as? [String: Any] ?? top
+        let group = neutralGroup(submission.sceneGroup)
+        top["scene_group"] = group
+        var sequence = top["sequence"] as? [String: Any] ?? [:]
+        sequence["name"] = group
+        top["sequence"] = sequence
+        let data = try JSONSerialization.data(
+            withJSONObject: top, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+
+        let directory = submission.directory
+        try relocate(moves, in: directory)
+        let jsonURL = URL(fileURLWithPath: submission.path("submission.json"))
+        let original = submission.json
+        let reversed = moves.map { (from: $0.to, to: $0.from) }
+        func rollback() {
+            try? relocate(reversed, in: directory)
+            try? original.write(to: jsonURL, options: .atomic)
+        }
+        do {
+            try data.write(to: jsonURL, options: .atomic)
+            let reloaded = try Submission.load(directory: directory, id: submission.id)
+            return Neutralized(submission: reloaded, rollback: rollback)
+        } catch {
+            rollback()
+            throw error
+        }
+    }
+
+    /// Moves each existing `from` to `to` (under `directory`) through temporary names, so that a
+    /// name may be both a source and a target; undoes what it did when one move fails.
+    private static func relocate(_ pairs: [(from: String, to: String)], in directory: String) throws {
+        let fm = FileManager.default
+        func path(_ rel: String) -> String { (directory as NSString).appendingPathComponent(rel) }
+        func exists(_ rel: String) -> Bool { (try? fm.attributesOfItem(atPath: path(rel))) != nil }
+        let present = pairs.filter { exists($0.from) }
+        let sources = Set(present.map { $0.from.lowercased() })
+        for pair in present where exists(pair.to) && !sources.contains(pair.to.lowercased()) {
+            throw CorpusError("\(pair.to) already exists")
+        }
+        var staged: [(temp: String, pair: (from: String, to: String))] = []
+        var finished: [(from: String, to: String)] = []
+        do {
+            for (i, pair) in present.enumerated() {
+                let temp = ".neutral-\(i)"
+                try fm.moveItem(atPath: path(pair.from), toPath: path(temp))
+                staged.append((temp, pair))
+            }
+            for (temp, pair) in staged {
+                try fm.createDirectory(
+                    atPath: (path(pair.to) as NSString).deletingLastPathComponent,
+                    withIntermediateDirectories: true)
+                try fm.moveItem(atPath: path(temp), toPath: path(pair.to))
+                finished.append(pair)
+            }
+        } catch {
+            for (temp, pair) in staged {
+                if finished.contains(where: { $0.from == pair.from }) {
+                    try? fm.moveItem(atPath: path(pair.to), toPath: path(temp))
+                }
+                try? fm.createDirectory(
+                    atPath: (path(pair.from) as NSString).deletingLastPathComponent,
+                    withIntermediateDirectories: true)
+                try? fm.moveItem(atPath: path(temp), toPath: path(pair.from))
+            }
+            throw error
+        }
     }
 
     /// Writes into `frames-reduced/` area-averaged copies (long edge 3200, same bit depth,
