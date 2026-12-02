@@ -131,3 +131,26 @@ def merges_cleanly(root: Path, a: str, b: str) -> bool:
     """Would merging `b` into `a` conflict? Answered without touching any working tree (git merge-tree exits 1 on conflicts)."""
     code, _ = run(root, "merge-tree", "--write-tree", a, b)
     return code == 0
+
+
+def rev_parse(root: Path, ref: str) -> str | None:
+    """The commit `ref` names, or None when it names nothing."""
+    code, out = run(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    return out.strip() if code == 0 and out.strip() else None
+
+
+def worktree_branches(root: Path) -> dict[str, Path]:
+    """Branch name -> the worktree that has it checked out (the main checkout included)."""
+    found: dict[str, Path] = {}
+    path: Path | None = None
+    for line in git(root, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            path = Path(line[len("worktree "):])
+        elif line.startswith("branch refs/heads/") and path is not None:
+            found[line[len("branch refs/heads/"):]] = path
+    return found
+
+
+def remote_push_ref(root: Path, owner: str, repo: str, sha: str, branch: str) -> None:
+    """Push `sha` to <branch> over https, never forced: the remote itself refuses anything but a fast-forward."""
+    remote_git(root, owner, repo, "push", "--quiet", "@URL@", f"{sha}:refs/heads/{branch}")
