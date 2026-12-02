@@ -80,6 +80,7 @@ extension OperationType {
         case .earthKeypoints:   localized("ui.steps_info.needs.earth_keypoints")
         case .starHomography:   localized("ui.steps_info.needs.star_alignment")
         case .earthHomography:  localized("ui.steps_info.needs.earth_alignment")
+        case .alignmentValidation: localized("ui.steps_info.needs.alignment_validation")
         case .horizonConsensus: localized("ui.steps_info.needs.horizon_consensus")
         case .outliers:         localized("ui.steps_info.needs.outliers")
         case .merge:            localized("ui.steps_info.needs.merged")

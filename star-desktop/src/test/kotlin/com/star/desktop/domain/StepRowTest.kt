@@ -1,6 +1,7 @@
 package com.star.desktop.domain
 
 import com.star.desktop.i18n.Strings
+import com.star.desktop.i18n.localized
 import com.star.proto.StepCount
 import com.star.proto.StepProgress
 import kotlin.test.AfterTest
@@ -34,11 +35,25 @@ class StepRowTest {
     }
 
     @Test fun everyStepHasANameAndHelpInTheCatalogue() {
-        for (type in listOf("horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "outliers", "merge")) {
+        for (type in listOf("horizon", "mergedHorizon", "starKeypoints", "earthKeypoints", "starHomography", "earthHomography", "alignmentValidation", "outliers", "merge")) {
             val row = StepRow(type, 1, 0, 0, 0)
             assertTrue(!row.name.startsWith("ui."), "$type: ${row.name}")
             assertTrue(row.help.startsWith(row.name) && row.help.length > row.name.length, "$type has no help")
         }
+    }
+
+    @Test fun alignmentValidationShowsAsARowFromTheDaemonReport() {
+        val report = StepProgress.newBuilder()
+            .addSteps(StepCount.newBuilder().setType("starHomography").setDone(10))
+            .addSteps(StepCount.newBuilder().setType("alignmentValidation").setQueued(6).setRunning(1).setDone(3))
+            .addSteps(StepCount.newBuilder().setType("merge").setQueued(10)).build()
+        val rows = StepRow.of(report)
+        assertEquals(listOf("starHomography", "alignmentValidation", "merge"), rows.map { it.type })
+        val row = rows[1]
+        assertEquals(StepRow("alignmentValidation", 6, 1, 3, 0), row)
+        assertEquals(0.3f, row.doneFraction)
+        assertEquals(localized("ui.alignment_validation"), row.name)
+        assertTrue(row.help.startsWith(row.name) && row.help.length > row.name.length)
     }
 
     @Test fun anUnknownStepIsNamedByItsType() {

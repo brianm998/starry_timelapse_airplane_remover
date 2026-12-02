@@ -34,6 +34,7 @@ final class ProcessingStepsTests: XCTestCase {
                        [.horizon, .mergedHorizon,
                         .starKeypoints, .earthKeypoints,
                         .starHomography, .earthHomography,
+                        .alignmentValidation,
                         .horizonConsensus,
                         .outliers, .merge])
     }
@@ -68,7 +69,7 @@ final class ProcessingStepsTests: XCTestCase {
                                           allowEarthAlignment: false,
                                           usesOutliers: true)
         XCTAssertEqual(types, [.horizon, .mergedHorizon, .starKeypoints, .starHomography,
-                               .outliers, .merge])
+                               .alignmentValidation, .outliers, .merge])
     }
 
     /// The setting is not enough on its own: `FrameGraphBuilder` needs the camera to have
@@ -91,7 +92,7 @@ final class ProcessingStepsTests: XCTestCase {
                                           cameraWasMoving: true,
                                           allowEarthAlignment: true,
                                           usesOutliers: true)
-        XCTAssertEqual(types, [.starKeypoints, .starHomography, .outliers, .merge])
+        XCTAssertEqual(types, [.starKeypoints, .starHomography, .alignmentValidation, .outliers, .merge])
     }
 
     func testHorizonStepsAreNotListedWhenHorizonDetectionIsOff() {
@@ -100,7 +101,7 @@ final class ProcessingStepsTests: XCTestCase {
                                           cameraWasMoving: false,
                                           allowEarthAlignment: false,
                                           usesOutliers: true)
-        XCTAssertEqual(types, [.starKeypoints, .starHomography, .outliers, .merge])
+        XCTAssertEqual(types, [.starKeypoints, .starHomography, .alignmentValidation, .outliers, .merge])
     }
 
     /// A painted reference horizon on a static sequence is used directly, so neither

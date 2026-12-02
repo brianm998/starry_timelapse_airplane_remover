@@ -41,6 +41,32 @@ public final class FrameGraphViewModel {
     /// move needs no separate baseline for this.
     public private(set) var alreadyDone: [OperationType: UInt] = [:]
 
+    /// Progress inside one operation, for a step that is a single op over the whole sequence
+    /// (alignment validation) and would otherwise read 0 of 1 and then 1 of 1.  Counted in
+    /// frames, or whatever the op's own unit is; when present for a type, the processing
+    /// rows measure that step by these instead of by operation counts
+    /// (`ProcessingSteps.progress`).  Replaced when the op is made, cleared by `reset`.
+    public struct UnitProgress: Equatable, Sendable {
+        public var done: Int
+        public var total: Int
+        public init(done: Int, total: Int) {
+            self.done = done
+            self.total = total
+        }
+    }
+
+    public private(set) var units: [OperationType: UnitProgress] = [:]
+
+    public func setUnits(ofType type: OperationType, total: Int) {
+        units[type] = UnitProgress(done: 0, total: max(0, total))
+    }
+
+    public func advanceUnits(ofType type: OperationType, by count: Int = 1) {
+        guard var progress = units[type] else { return }
+        progress.done = min(progress.total, progress.done + count)
+        units[type] = progress
+    }
+
     public func finishedBuildingGraph(alreadyDone: [OperationType: UInt] = [:]) {
         self.alreadyDone = alreadyDone
         graphBuildsCompleted += 1
@@ -69,6 +95,7 @@ public final class FrameGraphViewModel {
 
     public func reset() {
         operations = [:]
+        units = [:]
         alreadyDone = [:]
         graphBuildsCompleted = 0
     }
