@@ -5,7 +5,11 @@
    per-frame  `CombinedHorizonDetector.detectAtWorkingSize`, every masked frame of a moving
               sample and every frame of a stationary one.
    temporal   stationary only: `TemporalHorizonDetector` on the median of all the sample's frames.
+ band-guided  a sample's `combined-band` interaction records: the painter's band fit
+              (`BandFit.currentBandFit`) handed the recorded band.tif, scored against the frame's
+              corrected mask.  Samples without such a record have no row.
  Guided-by-reference detection is not evaluated: the corpus mask would be its own reference.
+ Refine-stroke floors and ceilings are not recorded, so only the band-driven fit is scored.
 
  A sample's score on a path is the mean over its frames; a category's aggregate
  (`kind/path/precision`) is the mean over its samples, so a long sequence weighs no more than a
@@ -28,6 +32,10 @@ struct HorizonDetectors: Sendable {
     /// `width` x `height` frame, plus the clean image it was found in.
     var temporal: @Sendable (_ working: [PixelatedImage], _ width: Int, _ height: Int)
         async throws -> (line: [Int], clean: PixelatedImage)
+    /// A frame and the recorded band's per-column top and bottom rows (-1 = unpainted) to the first
+    /// ground row of each column (-1 = none).
+    var bandGuided: @Sendable (_ image: PixelatedImage, _ top: [Int32], _ bottom: [Int32])
+        async throws -> [Int32]
 
     static let star = HorizonDetectors(
         perFrame: { try await CombinedHorizonDetector.detectAtWorkingSize(image: $0).image },
@@ -38,6 +46,10 @@ struct HorizonDetectors: Sendable {
             let found = try await TemporalHorizonDetector.horizon(
                 inClean: clean, sampled: working, outputWidth: width, outputHeight: height)
             return (found.line, clean)
+        },
+        bandGuided: { image, top, bottom in
+            try await BandFit.currentBandFit(
+                image: image, band: BandFit.Band(name: "recorded", top: top, bot: bottom))
         })
 }
 
@@ -321,6 +333,7 @@ struct CorpusEvaluator: Sendable {
         if s.kind == "stationary" {
             out.append(try await temporal(s, maskPath: work[0].mask, precision, keepOverlay))
         }
+        if let guided = try await bandGuided(s, work, precision, keepOverlay) { out.append(guided) }
         return out
     }
 
@@ -358,6 +371,65 @@ struct CorpusEvaluator: Sendable {
         let worst = results.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
         return Evaluated(
             row: row(s, path: "per-frame", precision, reduced: results.map(\.reduced),
+                     metrics: CorpusScoring.mean(results.map(\.metrics)),
+                     frames: results.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
+                     frameCount: results.count),
+            overlay: worst?.overlay)
+    }
+
+    /// The painter's band fit on every frame with a `combined-band` record; nil when there is none.
+    private func bandGuided(_ s: CorpusSample, _ work: [(frame: CorpusFrame, mask: String)],
+                            _ precision: Precision, _ keepOverlay: Bool) async throws -> Evaluated? {
+        struct Item: Sendable { let frame: CorpusFrame; let mask: String; let band: String }
+        var items: [Item] = []
+        for record in s.interaction.sorted(by: { $0.frame < $1.frame })
+        where record.method == Submission.bandMethod {
+            guard let band = record.bandPath else {
+                throw CorpusError("Corpus sample \(s.id): the band record of \(record.frame) has no band")
+            }
+            guard let hit = work.first(where: {
+                ($0.frame.path as NSString).lastPathComponent == record.frame
+            }) else {
+                throw CorpusError("Corpus sample \(s.id): the interaction record names \(record.frame), "
+                                    + "which is not a masked frame")
+            }
+            items.append(Item(frame: hit.frame, mask: hit.mask, band: band))
+        }
+        guard !items.isEmpty else { return nil }
+        let results = try await concurrently(items) { i, item -> FrameResult in
+            let input = inputPath(item.frame)
+            let image = try loadImage(input.path)
+            let painted = try fit(loadMask(item.mask), width: image.width, height: image.height,
+                                  maskPath: item.mask)
+            let band = try fit(loadMask(item.band), width: image.width, height: image.height,
+                               maskPath: item.band)
+            var top = [Int32](repeating: -1, count: image.width)
+            var bottom = top
+            for x in 0..<image.width {
+                for y in 0..<image.height where band.sky[y * image.width + x] {
+                    if top[x] < 0 { top[x] = Int32(y) }
+                    bottom[x] = Int32(y)
+                }
+            }
+            let line = try await detectors.bandGuided(image, top, bottom)
+            guard line.count == image.width, line.contains(where: { $0 >= 0 }) else {
+                throw CorpusError("Corpus sample \(s.id): the band-guided line of \(input.path) is "
+                                    + "\(line.count) columns or has no ground")
+            }
+            let detected = SkyMask(rows: line.map { $0 < 0 ? image.height : Int($0) },
+                                   height: image.height)
+            let overlay = keepOverlay
+                ? try Overlay(image: image, painted: painted.horizonRows(),
+                              detected: detected.horizonRows(), sourceHeight: image.height)
+                : nil
+            return FrameResult(
+                order: i, name: (item.frame.path as NSString).lastPathComponent,
+                metrics: CorpusScoring.score(detected: detected, painted: painted, precision: precision),
+                reduced: input.reduced, overlay: overlay)
+        }
+        let worst = results.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
+        return Evaluated(
+            row: row(s, path: "band-guided", precision, reduced: results.map(\.reduced),
                      metrics: CorpusScoring.mean(results.map(\.metrics)),
                      frames: results.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
                      frameCount: results.count),
