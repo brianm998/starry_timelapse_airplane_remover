@@ -1,6 +1,6 @@
 {
   "input_mode": "reduced",
-  "manifest_sha256": "403189c7ad7946370dd766ae4ce3ce9db48b7e3d0fef012af2cabc48691c177c",
+  "manifest_sha256": "f8cc60958caed0c36b2f334ae9911d04fdfa4960c90deb3cd4c1bedf3b222a79",
   "sample_tolerances": {
     "ground_leak_pct": 1.0,
     "mean_error_pct": 0.5,
@@ -182,32 +182,43 @@
     },
     "holdout": {
       "aggregates": {
-        "stationary/per-frame/exact": {
-          "frames": 48,
+        "stationary/band-guided/exact": {
+          "frames": 1,
           "metrics": {
-            "columns_off_pct": 4.9609375,
-            "mean_error_pct": 0.20677656079394788,
-            "p95_error_pct": 0.7682108875370458,
-            "signed_mean_pct": -0.0030708937763219376,
-            "sky_iou": 0.9974840962109659
+            "columns_off_pct": 0.5,
+            "mean_error_pct": 0.05267396907216495,
+            "p95_error_pct": 0.32802249297094654,
+            "signed_mean_pct": 0.044824859418931585,
+            "sky_iou": 0.9993337641547334
           },
           "samples": 1
         },
-        "stationary/temporal/exact": {
-          "frames": 48,
+        "stationary/per-frame/exact": {
+          "frames": 50,
           "metrics": {
-            "columns_off_pct": 2,
-            "mean_error_pct": 0.1472127983153954,
-            "p95_error_pct": 0.7955077211043519,
-            "signed_mean_pct": 0.08986020121665887,
-            "sky_iou": 0.9982090442287975
+            "columns_off_pct": 11.40234375,
+            "mean_error_pct": 0.5626490582788859,
+            "p95_error_pct": 2.0710782647619626,
+            "signed_mean_pct": 0.43482233193095804,
+            "sky_iou": 0.993050896432665
           },
-          "samples": 1
+          "samples": 2
+        },
+        "stationary/temporal/exact": {
+          "frames": 50,
+          "metrics": {
+            "columns_off_pct": 5.03125,
+            "mean_error_pct": 0.26817938416238374,
+            "p95_error_pct": 2.2955982841697953,
+            "signed_mean_pct": 0.17499687661582708,
+            "sky_iou": 0.9966520637588472
+          },
+          "samples": 2
         }
       }
     }
   },
-  "star_sha": "8f4304f80daeac07e84d46709f3d1c683005dc3a",
+  "star_sha": "91f70e740721140b63b7d413cf96cf42cf0a3aa1",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,
