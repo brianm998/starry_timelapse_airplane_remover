@@ -9,8 +9,15 @@ the issue it belongs to. Accept or Reject does what labelling the issue does, wi
 the labels (`precision:*`, `tag:*`, then `accepted`, or `rejected`) with the drain's token and runs one drain
 pass, which ingests or rejects the sample, comments on the issue and closes it. There is one code path for both.
 
-It never opens a browser by itself. Only this Mac can reach it, and a POST needs the token printed in the page.
-Standard library only, Python 3.9 or newer.
+    python3 horizon_corpus/review.py --open
+
+starts it if it is not running (it then stops after 30 idle minutes) and opens the browser on it: what the drain's
+desktop notification runs when you click it.
+
+Accepting leaves the main checkout alone. `ingest accept` writes into a scratch copy of origin/develop's manifest, the
+new entries are kept in <corpus>/reports/landing/<id>.entry.json, and one MASON task per review lands them with the
+baseline (`mason task add`, as horizon_corpus/nightly.py does). A manual run never opens a browser by itself. Only this
+Mac can reach the page, and a POST needs the token in it. Standard library only, Python 3.9 or newer.
 """
 
 from __future__ import annotations
@@ -24,36 +31,109 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import urllib.parse
+import urllib.request
+from pathlib import Path
 
 import drain
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SID = re.compile(r"^[0-9a-f]{16}$")
+FILE_SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
 PICTURE = re.compile(r"^[A-Za-z0-9_.-]{1,100}\.png$")
 TAG = re.compile(r"^[a-z0-9_]{1,40}$")
 #: The scene tags the app offers (HorizonSubmissionPrompt.tags); a submission's own tags are offered too.
 TAGS = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
         "lit_foreground", "dark_foreground", "water", "city_lights"]
 DECISIONS = ("accept", "reject")
+HEALTH = "horizon-review"
+IDLE_EXIT_WHEN_OPENED = 1800
 
 
 class ReviewError(Exception):
     """A request that cannot be carried out; the text is shown to the reviewer."""
 
 
-def run_drain_pass(env):
-    """One drain pass in a child process; returns (exit code, its output)."""
-    done = subprocess.run([sys.executable, os.path.join(HERE, "drain.py")], env=env, capture_output=True,
-                          text=True, timeout=3 * 3600)
+MANIFEST = "horizon_test_bench/corpus/manifest.json"
+
+
+def run_drain_pass(env, extra=None):
+    """One drain pass in a child process; returns (exit code, its output). `extra` is added to its environment."""
+    done = subprocess.run([sys.executable, os.path.join(HERE, "drain.py")], env={**env, **(extra or {})},
+                          capture_output=True, text=True, timeout=3 * 3600)
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
+class Landing:
+    """Gets accepted samples to the base branch without touching the main checkout.
+
+    `stage()` writes a scratch manifest from origin/develop for the drain's `ingest accept`; `collect()` turns what
+    it added into <corpus>/reports/landing/<id>.entry.json; `file_task()` queues the MASON task that lands them.
+    """
+
+    def __init__(self, root, main_repo, file_task, git=None):
+        self.entries_dir = os.path.join(root, "reports", "landing")
+        self.main_repo = main_repo
+        self.file_task = file_task
+        self.git = git or self._git
+
+    def _git(self, *args):
+        done = subprocess.run(["/usr/bin/git", "-C", self.main_repo, *args], capture_output=True, text=True, timeout=120)
+        if done.returncode != 0:
+            raise ReviewError(f"git {args[0]} failed: {done.stderr.strip()[:300]}")
+        return done.stdout
+
+    def stage(self):
+        """(path of a scratch manifest, the ids it already lists)."""
+        try:
+            self.git("fetch", "--quiet", "origin", "develop")
+        except (ReviewError, OSError, subprocess.SubprocessError):
+            pass  # an older origin/develop only makes the task's copy step do more
+        text = self.git("show", f"origin/develop:{MANIFEST}")
+        try:
+            known = {s["id"] for s in json.loads(text)["samples"]}
+        except (ValueError, KeyError, TypeError):
+            raise ReviewError("origin/develop's manifest could not be read") from None
+        os.makedirs(self.entries_dir, exist_ok=True)
+        handle, path = tempfile.mkstemp(prefix="staging-", suffix=".json", dir=self.entries_dir)
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path, known
+
+    def collect(self, path, known):
+        """The ids `ingest accept` added to the scratch manifest; their entries are saved, the scratch removed."""
+        try:
+            with open(path, encoding="utf-8") as f:
+                samples = json.load(f)["samples"]
+            new = [s for s in samples if isinstance(s, dict) and s.get("id") not in known]
+            for sample in new:
+                if not FILE_SAFE.match(str(sample["id"])):
+                    continue
+                target = os.path.join(self.entries_dir, f"{sample['id']}.entry.json")
+                with open(target + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(sample, f, indent=2, sort_keys=True)
+                    f.write("\n")
+                os.replace(target + ".tmp", target)
+            return [s["id"] for s in new]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
 class Reviewer:
-    def __init__(self, github, root, run_pass):
+    def __init__(self, github, root, run_pass, landing=None):
         self.github = github
         self.root = root
         self.run_pass = run_pass
+        self.landing = landing
+        self.busy = threading.Lock()
 
     def incoming(self, *parts):
         return os.path.join(self.root, "incoming", *parts)
@@ -117,22 +197,47 @@ class Reviewer:
         if item["issue"] is None or item["state"] != "open":
             raise ReviewError(f"{sid} has no open issue to carry the decision")
         number = item["issue"]
-        if decision == "accept":
-            if precision not in drain.PRECISIONS:
-                raise ReviewError("choose exact or approximate before accepting")
-            chosen = sorted({t for t in tags if isinstance(t, str) and TAG.match(t)})
-            # the other labels first, so that a pass cannot run between them and `accepted`
-            self.github.add_labels(number, [f"precision:{precision}"] + [f"tag:{t}" for t in chosen])
-            self.github.add_labels(number, ["accepted"])
-        else:
-            self.github.add_labels(number, ["rejected"])
-        code, output = self.run_pass()
+        if not self.busy.acquire(blocking=False):
+            raise ReviewError("another decision is being carried out; wait for it to finish")
+        try:
+            return self._decide(sid, decision, precision, tags, number)
+        finally:
+            self.busy.release()
+
+    def _decide(self, sid, decision, precision, tags, number):
+        if decision == "accept" and precision not in drain.PRECISIONS:
+            raise ReviewError("choose exact or approximate before accepting")
+        staged = self.landing.stage() if decision == "accept" and self.landing else None
+        try:
+            if decision == "accept":
+                chosen = sorted({t for t in tags if isinstance(t, str) and TAG.match(t)})
+                # the other labels first, so that a pass cannot run between them and `accepted`
+                self.github.add_labels(number, [f"precision:{precision}"] + [f"tag:{t}" for t in chosen])
+                self.github.add_labels(number, ["accepted"])
+            else:
+                self.github.add_labels(number, ["rejected"])
+        except BaseException:
+            if staged:
+                self.landing.collect(*staged)  # nothing was accepted: removes the scratch file
+            raise
+        code, output = self.run_pass({"STAR_HORIZON_MANIFEST": staged[0]} if staged else {})
         done = self.in_corpus(sid) if decision == "accept" else not os.path.lexists(self.incoming(sid))
-        return {"ok": code == 0 and done, "issue": number, "output": output,
-                "message": ("Accepted" if decision == "accept" else "Rejected") + f" {sid}."
-                           if code == 0 and done else
+        ok = code == 0 and done
+        note = ""
+        if staged:
+            ids = self.landing.collect(*staged)
+            if ids:
+                try:
+                    task = self.landing.file_task(ids)
+                    note = (f" MASON task #{task} lands its manifest entry and baseline." if task
+                            else " Its landing task is already open.")
+                except Exception as e:  # mason down, a bad state file: the entries are kept for the nightly run
+                    note = (f" Its manifest entry is kept in {self.landing.entries_dir}, but the landing task could "
+                            f"not be filed ({e}).")
+        return {"ok": ok, "issue": number, "output": output,
+                "message": (("Accepted" if decision == "accept" else "Rejected") + f" {sid}." + note) if ok else
                            "The labels are on the issue, but the drain pass did not finish the job; "
-                           "see its output. The next hourly pass will try again."}
+                           "see its output. The next hourly pass will try again." + note}
 
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>horizon submissions</title>
@@ -223,7 +328,10 @@ def make_handler(reviewer, repo, token, hosts):
         def do_GET(self):
             if not self.host_ok():
                 return self.reply(403, "wrong host")
+            self.server.last_request = time.monotonic()
             path = urllib.parse.urlsplit(self.path).path
+            if path == "/health":
+                return self.reply(200, HEALTH, "text/plain")
             if path == "/":
                 try:
                     items = reviewer.pending()
@@ -246,6 +354,7 @@ def make_handler(reviewer, repo, token, hosts):
         def do_POST(self):
             if not self.host_ok() or self.path != "/api/decide":
                 return self.reply(403 if not self.host_ok() else 404, "no")
+            self.server.last_request = time.monotonic()
             if not secrets.compare_digest(self.headers.get("X-Review-Token") or "", token):
                 return self.reply(403, json.dumps({"error": "bad token: reload the page"}), "application/json")
             try:
@@ -267,10 +376,85 @@ def make_handler(reviewer, repo, token, hosts):
     return Handler
 
 
+def is_running(port, fetch=None):
+    """Whether a review page is already answering on `port`."""
+    fetch = fetch or (lambda url: urllib.request.urlopen(url, timeout=3).read().decode())
+    try:
+        return fetch(f"http://127.0.0.1:{port}/health").strip() == HEALTH
+    except (OSError, ValueError):
+        return False
+
+
+LOG_PATH = os.path.join(tempfile.gettempdir(), "star-horizon-review.log")
+
+
+def spawn_server(port):
+    """The page's server, detached from whoever started it, stopping itself when it is no longer used."""
+    with open(LOG_PATH, "ab") as log:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "--port", str(port),
+                          "--idle-exit", str(IDLE_EXIT_WHEN_OPENED)],
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+
+def open_review(port, running=is_running, spawn=None, opener=None, wait=15.0, sleep=time.sleep):
+    """Make sure the page is being served, starting it if not, and open the browser on it. 0 on success."""
+    url = f"http://127.0.0.1:{port}/"
+    if not running(port):
+        (spawn or (lambda: spawn_server(port)))()
+        deadline = time.monotonic() + wait
+        while not running(port):
+            if time.monotonic() > deadline:
+                print(f"the review page did not start; see {LOG_PATH}", file=sys.stderr)
+                return 1
+            sleep(0.3)
+    (opener or (lambda u: subprocess.run(["/usr/bin/open", u], check=False)))(url)
+    return 0
+
+
+def watch_idle(server, reviewer, seconds, poll=15.0):
+    """Stops `server` once nothing has asked it for `seconds` and no decision is being carried out."""
+    def loop():
+        while True:
+            time.sleep(poll)
+            if reviewer.busy.locked():
+                server.last_request = time.monotonic()
+            elif time.monotonic() - server.last_request > seconds:
+                server.shutdown()
+                return
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def main_checkout(runner):
+    """The main checkout, where the repository's common git dir lives."""
+    done = runner(["/usr/bin/git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=drain.REPO_DIR)
+    if done.returncode != 0 or not done.stdout.strip():
+        raise drain.DrainError(f"cannot find the main checkout: {done.stderr.strip()}")
+    return os.path.dirname(done.stdout.strip())
+
+
+def nightly_filer(main, root, env):
+    """File the landing task the way horizon_corpus/nightly.py does: its state file, its task body."""
+    def file_task(ids):
+        import datetime
+
+        import nightly  # imported late: it needs a newer Python than the drain's 3.9 when run on its own
+
+        runner = nightly.Nightly(repo=Path(main), root=Path(root), env=env, date=datetime.date.today().isoformat(),
+                                 mason=nightly.mason_cli(env), evaluate=lambda out: None)
+        return runner.file_landing_for(ids, Path(root) / "reports" / "landing")
+
+    return file_task
+
+
 def main(argv=None, env=None, runner=drain.run_command):
     parser = argparse.ArgumentParser(description="Review the downloaded horizon submissions in a browser.")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--open", action="store_true", help="start the page if needed and open the browser on it")
+    parser.add_argument("--idle-exit", type=int, default=0, metavar="SECONDS",
+                        help="stop after this long without a request (0: never)")
     args = parser.parse_args(argv)
+    if args.open:
+        return open_review(args.port)
     env = dict(os.environ if env is None else env)
     try:
         root = os.path.abspath(env.get("STAR_HORIZON_CORPUS") or drain.DEFAULT_ROOT)
@@ -278,13 +462,22 @@ def main(argv=None, env=None, runner=drain.run_command):
             raise drain.DrainError(f"horizon corpus not found: {root}/incoming does not exist")
         repo = env.get("STAR_HORIZON_REPO") or drain.DEFAULT_REPO
         github = drain.GitHub(drain.keychain_token(runner), repo)
+        main = main_checkout(runner)
     except drain.DrainError as e:
         print(f"review failed: {e}", file=sys.stderr)
         return 1
     token = secrets.token_urlsafe(24)
-    reviewer = Reviewer(github, root, lambda: run_drain_pass(env))
+    landing = Landing(root, main, nightly_filer(main, root, env))
+    reviewer = Reviewer(github, root, lambda extra=None: run_drain_pass(env, extra), landing)
     hosts = {f"127.0.0.1:{args.port}", f"localhost:{args.port}"}
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(reviewer, repo, token, hosts))
+    try:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(reviewer, repo, token, hosts))
+    except OSError as e:
+        print(f"review failed: port {args.port}: {e}", file=sys.stderr)
+        return 1
+    server.last_request = time.monotonic()
+    if args.idle_exit > 0:
+        watch_idle(server, reviewer, args.idle_exit)
     print(f"Reviewing horizon submissions at http://127.0.0.1:{args.port}/  (Ctrl-C to stop)", flush=True)
     try:
         server.serve_forever()

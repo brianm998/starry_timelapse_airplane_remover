@@ -248,7 +248,24 @@ def task_body(cluster: Cluster, report: Path, sha: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def landing_body(ids: list[str], main_manifest: Path) -> str:
+def landing_body(ids: list[str], main_manifest: Path | None, entries_dir: Path | None = None) -> str:
+    where = (
+        [
+            f"`ingest accept` wrote their manifest entries to {entries_dir}/<id>.entry.json (review.py keeps the "
+            "main checkout clean).",
+            "",
+            "## Approach",
+            f"- Append the entry of each id above, from {entries_dir}/<id>.entry.json, to `samples` in {MANIFEST} in "
+            "your worktree.",
+        ]
+        if entries_dir is not None
+        else [
+            f"`ingest accept` wrote their manifest entries to {main_manifest} (the main checkout).",
+            "",
+            "## Approach",
+            f"- Copy the entries of these ids from {main_manifest} into {MANIFEST} in your worktree.",
+        ]
+    )
     return "\n".join(
         [
             "## Goal",
@@ -257,10 +274,7 @@ def landing_body(ids: list[str], main_manifest: Path) -> str:
             "## Context",
             *[f"- {one_line(i)}" for i in ids],
             "",
-            f"`ingest accept` wrote their manifest entries to {main_manifest} (the main checkout).",
-            "",
-            "## Approach",
-            f"- Copy the entries of these ids from {main_manifest} into {MANIFEST} in your worktree.",
+            *where,
             "- Run `mason run --needs compile --exclusive -- horizon_corpus/update_baseline.sh`.",
             f"- Commit {MANIFEST} and horizon_corpus/baseline.json together.",
             "",
@@ -414,7 +428,8 @@ class Nightly:
 
     def file_landing(self, ids: list[str], filed: Doc) -> None:
         listed = {sample["id"] for sample in baseline.load(self.repo / MANIFEST).get("samples", [])}
-        unlanded = [i for i in ids if i not in listed]
+        # review.py files a task of its own for what it accepts (`landing:<id>`): not again here while it is open
+        unlanded = [i for i in ids if i not in listed and not self.is_open(f"{LANDING_KEY}:{i}", filed)]
         if not unlanded or self.is_open(LANDING_KEY, filed):
             return
         common = git(self.repo, "rev-parse", "--git-common-dir").strip()
@@ -422,7 +437,24 @@ class Nightly:
         title = f"Land horizon corpus additions: {', '.join(one_line(i) for i in unlanded)}"
         if len(title) > 200:
             title = title[:197] + "..."
-        self.add_task(LANDING_KEY, title, landing_body(unlanded, main_manifest), filed)
+        entries = self.reports / "landing"
+        kept = entries if all((entries / f"{i}.entry.json").is_file() for i in unlanded) else None
+        self.add_task(LANDING_KEY, title, landing_body(unlanded, main_manifest, kept), filed)
+
+    def file_landing_for(self, ids: list[str], entries_dir: Path) -> int | None:
+        """One queued task that lands `ids` (accepted in review.py, entries in `entries_dir`); None if all have one."""
+        filed = read_object(self.filed_path)
+        ids = [i for i in ids if not self.is_open(f"{LANDING_KEY}:{i}", filed)]
+        if not ids:
+            return None
+        title = f"Land horizon corpus additions: {', '.join(one_line(i) for i in ids)}"
+        if len(title) > 200:
+            title = title[:197] + "..."
+        task = self.add_task(f"{LANDING_KEY}:{ids[0]}", title, landing_body(ids, None, entries_dir), filed)
+        for i in ids[1:]:
+            filed[f"{LANDING_KEY}:{i}"] = task
+        write_json(self.filed_path, filed)
+        return task
 
     def file_clusters(self, clusters: list[Cluster], filed: Doc, report: Path, sha: str) -> list[str]:
         """Proposes tasks for the largest clusters without an open one; returns the report's task lines."""
