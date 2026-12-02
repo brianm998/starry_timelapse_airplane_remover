@@ -394,29 +394,15 @@ final class ConfigOverridesTests: XCTestCase {
                       "still untouched by a command line that did not mention it")
     }
 
-    /// The dirty method overrides a saved config like any other, and survives the config.json
-    /// a resume reads back (`{"dirty":{}}`).  The retired spellings override it as `.dirty` too.
-    func testDirtyCleanMethodsApplyAndRoundTripThroughConfigJSON() throws {
-        for (spelling, method, key) in [("dirty", CleanMethod.dirty, "dirty"),
-                                        ("dirtySky", CleanMethod.dirty, "dirty"),
-                                        ("dirtyEarth", CleanMethod.dirty, "dirty")] {
+    /// The dirty method overrides a saved config like any other, and so do the retired spellings (as `.dirty`).
+    /// How they spell in config.json is `DirtyCleanMethodTests`'s and `ConfigRoundTripTests`'s.
+    func testDirtyCleanMethodsApply() throws {
+        for spelling in ["dirty", "dirtySky", "dirtyEarth"] {
             var config = savedConfig()
             config.horizonDetectionEnabled = true
             try StarCli.parse(["--clean-method", spelling, "/some/seq"]).configOverrides.apply(to: &config)
-            XCTAssertEqual(config.cleanMethod, method)
-
-            let methodJSON = String(decoding: try JSONEncoder().encode(method), as: UTF8.self)
-            XCTAssertEqual(methodJSON, "{\"\(key)\":{}}")
-
-            let dir = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("star-config-dirty-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: dir) }
-            let file = dir.appendingPathComponent("config.json")
-            try JSONEncoder().encode(config).write(to: file)
-            let decoded = try Config.read(fromJsonFilename: file.path)
-            XCTAssertEqual(decoded.cleanMethod, method)
-            XCTAssertEqual(decoded.horizonDetectionEnabled, true)
+            XCTAssertEqual(config.cleanMethod, .dirty, spelling)
+            XCTAssertEqual(config.horizonDetectionEnabled, true, spelling)
         }
     }
 
@@ -486,38 +472,6 @@ final class ConfigOverridesTests: XCTestCase {
     // processes it, so which branch applies what is checked as the syntactic property it
     // is. The bug was one branch of an if/else quietly doing less than the other; what
     // has to hold is that neither branch touches a Config field on its own.
-
-    private func cliSource(named filename: String) throws -> String {
-        // cli/Tests/starTests/ConfigOverridesTests.swift -> cli/Sources/star/<filename>
-        let cliDir = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let file = cliDir.appendingPathComponent("Sources/star").appendingPathComponent(filename)
-        return try String(contentsOf: file, encoding: .utf8)
-    }
-
-    private func starCliSource() throws -> String {
-        let source = try cliSource(named: "StarCli.swift")
-        XCTAssertTrue(source.contains("struct StarCli"), "did not find StarCli.swift itself")
-        return source
-    }
-
-    private func offsets(of needle: String, in source: String) -> [Int] {
-        var found: [Int] = []
-        var searchFrom = source.startIndex
-        while let range = source.range(of: needle, range: searchFrom..<source.endIndex) {
-            found.append(source.distance(from: source.startIndex, to: range.lowerBound))
-            searchFrom = range.upperBound
-        }
-        return found
-    }
-
-    private func offset(of needle: String, in source: String) throws -> Int {
-        let found = offsets(of: needle, in: source)
-        XCTAssertEqual(found.count, 1, "expected exactly one '\(needle)' in StarCli.swift")
-        return try XCTUnwrap(found.first)
-    }
 
     func testBothInputPathsApplyTheOverrides() throws {
         let source = try starCliSource()
