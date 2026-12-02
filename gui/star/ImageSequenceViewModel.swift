@@ -2172,7 +2172,8 @@ public final class ImageSequenceViewModel {
             for: processingStepTypes,
             counts: frameGraphViewModel.operations,
             since: processingStepBaseline,
-            alreadyDone: graphIsBuilt ? frameGraphViewModel.alreadyDone : [:]
+            alreadyDone: graphIsBuilt ? frameGraphViewModel.alreadyDone : [:],
+            units: graphIsBuilt ? frameGraphViewModel.units : [:]
           ),
           graphIsBuilt: graphIsBuilt
         )

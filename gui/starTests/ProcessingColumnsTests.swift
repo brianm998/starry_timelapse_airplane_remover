@@ -15,7 +15,7 @@ import StarCppBridge
 final class ProcessingColumnsTests: XCTestCase {
     private let stepTypes: [OperationType] = [
         .horizon, .mergedHorizon, .starKeypoints, .earthKeypoints, .starHomography,
-        .earthHomography, .horizonConsensus, .outliers, .merge,
+        .earthHomography, .alignmentValidation, .horizonConsensus, .outliers, .merge,
     ]
     private var steps: [ProcessingStepProgress] {
         stepTypes.map { ProcessingStepProgress(type: $0, queued: 1, running: 1, done: 1) }

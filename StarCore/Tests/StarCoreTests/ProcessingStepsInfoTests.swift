@@ -79,7 +79,7 @@ final class ProcessingStepsInfoTests: XCTestCase {
     }
 
     func testTypesTheModalHasNoRowForAreSkipped() {
-        XCTAssertEqual(make(steps: [.preview, .starKeypoints, .alignmentValidation]).entries.map(\.id),
+        XCTAssertEqual(make(steps: [.preview, .starKeypoints]).entries.map(\.id),
                        [OperationType.starKeypoints.rawValue])
     }
 
@@ -87,7 +87,7 @@ final class ProcessingStepsInfoTests: XCTestCase {
 
     func testEveryProcessingStepTypeHasWhatAndNeedsText() {
         let info = make(steps: everyStep, extraction: true)
-        XCTAssertEqual(info.entries.count, 10)
+        XCTAssertEqual(info.entries.count, 11)
         for entry in info.entries {
             XCTAssertFalse(entry.what.isEmpty, "\(entry.id) has no description")
             XCTAssertFalse(entry.needs.isEmpty, "\(entry.id) has no dependency text")

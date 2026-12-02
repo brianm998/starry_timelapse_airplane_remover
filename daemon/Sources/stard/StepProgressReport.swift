@@ -20,13 +20,16 @@ enum StepProgressReport {
         var operations: [OperationType: [OperationState: UInt]]
         var alreadyDone: [OperationType: UInt]
         var graphBuilds: Int
+        /// Progress inside a step's single op (alignment validation), in frames.
+        var units: [OperationType: FrameGraphViewModel.UnitProgress] = [:]
     }
 
     @MainActor
     static func sampleNow() -> Sample {
         Sample(operations: frameGraphViewModel.operations,
                alreadyDone: frameGraphViewModel.alreadyDone,
-               graphBuilds: frameGraphViewModel.graphBuildsCompleted)
+               graphBuilds: frameGraphViewModel.graphBuildsCompleted,
+               units: frameGraphViewModel.units)
     }
 
     static func sample() async -> Sample { await MainActor.run { sampleNow() } }
@@ -41,7 +44,8 @@ enum StepProgressReport {
         let graphIsBuilt = now.graphBuilds > baseline.graphBuilds
         let steps = ProcessingSteps.visible(
             ProcessingSteps.progress(for: types, counts: now.operations, since: baseline.operations,
-                                     alreadyDone: graphIsBuilt ? now.alreadyDone : [:]),
+                                     alreadyDone: graphIsBuilt ? now.alreadyDone : [:],
+                                     units: graphIsBuilt ? now.units : [:]),
             graphIsBuilt: graphIsBuilt)
         var report = Star_V1_StepProgress()
         report.graphBuilt = graphIsBuilt

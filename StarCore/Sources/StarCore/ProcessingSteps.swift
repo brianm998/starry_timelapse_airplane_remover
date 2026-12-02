@@ -67,9 +67,9 @@ public enum ProcessingSteps {
     /// static reference horizon replaces horizon detection and its merge outright.
     ///
     /// Deliberately not `OperationType.allCases`: `preview` is thumbnail work that has
-    /// nothing to do with a processing run, and `alignmentValidation` is an internal stage
-    /// this display does not break out.  `horizonConsensus` is one op per frame,
-    /// and has a row of its own.
+    /// nothing to do with a processing run.  `horizonConsensus` is one op per frame,
+    /// and has a row of its own, and so does `alignmentValidation`, which is one op over the
+    /// whole sequence and reports its progress in frames (`FrameGraphViewModel.units`).
     public static func types(
       horizonDetectionEnabled: Bool,
       hasStaticReferenceHorizon: Bool,
@@ -91,6 +91,9 @@ public enum ProcessingSteps {
         if processesEarth { types.append(.earthKeypoints) }
         types.append(.starHomography)
         if processesEarth { types.append(.earthHomography) }
+        // Between the alignment and everything that uses it: on a long sequence it takes
+        // minutes, and with no row of its own the run looks stuck there.
+        types.append(.alignmentValidation)
         // Its own row, after the alignment it is carried along and before the outlier
         // subtraction and the merge that composite with it.  A sequence with painted
         // references skips it; the built graph then has no op for it and the row is dropped.
@@ -141,7 +144,8 @@ public enum ProcessingSteps {
       for types: [OperationType],
       counts: [OperationType: [OperationState: UInt]],
       since baseline: [OperationType: [OperationState: UInt]] = [:],
-      alreadyDone: [OperationType: UInt] = [:]
+      alreadyDone: [OperationType: UInt] = [:],
+      units: [OperationType: FrameGraphViewModel.UnitProgress] = [:]
     ) -> [ProcessingStepProgress] {
         types.map { type in
             let now = counts[type] ?? [:]
@@ -158,6 +162,22 @@ public enum ProcessingSteps {
             let done = max(0, count(now, .done) - count(base, .done))
             let running = min(count(now, .running), created)
             let all = max(created, done + running)
+
+            // A step that counts inside its one op: measured in those units.  Finished
+            // once its op is, whatever the units say (a cancelled or failed op may stop
+            // short of the last one), and running while its op is.
+            if created > 0, let unit = units[type], unit.total > 0 {
+                let finished = done > 0
+                let completed = finished ? unit.total : min(unit.done, unit.total)
+                let remaining = unit.total - completed
+                let active = !finished && running > 0 && remaining > 0 ? 1 : 0
+                return ProcessingStepProgress(
+                  type: type,
+                  queued: remaining - active,
+                  running: active,
+                  done: completed
+                )
+            }
 
             return ProcessingStepProgress(
               type: type,
@@ -184,6 +204,7 @@ extension OperationType {
         case .earthKeypoints:  localized("ui.earth_keypoints")
         case .starHomography:  localized("ui.star_alignment")
         case .earthHomography: localized("ui.earth_alignment")
+        case .alignmentValidation: localized("ui.alignment_validation")
         case .horizonConsensus: localized("ui.horizon_consensus")
         case .outliers:        localized("ui.outliers")
         case .merge:           localized("ui.merged")
@@ -208,6 +229,7 @@ extension OperationType {
         case .earthKeypoints:  localized("ui.step_help.earth_keypoints")
         case .starHomography:  localized("ui.step_help.star_alignment")
         case .earthHomography: localized("ui.step_help.earth_alignment")
+        case .alignmentValidation: localized("ui.step_help.alignment_validation")
         case .horizonConsensus: localized("ui.step_help.horizon_consensus")
         case .outliers:        localized("ui.step_help.outliers")
         case .merge:           localized("ui.step_help.merged")

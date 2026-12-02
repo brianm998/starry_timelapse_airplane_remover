@@ -255,16 +255,29 @@ final class WarningAlertTests: XCTestCase {
     /// Each report restarts the clock, which is what keeps the banner up for as long as a
     /// condition keeps being reported.
     func testAFreshReportRestartsTheBannerClock() async {
+        let sleeper = ManualSleeper()
         let viewModel = ViewModel()
         viewModel.bannerLifetime = 0.4
-        viewModel.report(warning: warning(.memoryPressure, .warning))
+        viewModel.bannerSleep = { await sleeper.sleep($0) }
 
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        viewModel.report(warning: warning(.memoryPressure, .warning))
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        let t0 = Date()
+        viewModel.report(warning: warning(.memoryPressure, .warning, time: t0))
+        viewModel.report(warning: warning(.memoryPressure, .warning,
+                                          time: t0.addingTimeInterval(1)))
+        for _ in 0..<100 where await sleeper.pending < 2 { await Task.yield() }
+        let pending = await sleeper.pending
+        XCTAssertEqual(pending, 2)
 
+        // The first timer fires: it was cancelled, so it must leave the second warning alone.
+        await sleeper.release(0)
+        for _ in 0..<200 { await Task.yield() }
         XCTAssertNotNil(viewModel.bannerWarning,
                         "the first timer must not take down the second warning")
+
+        // The second timer fires: now the banner comes down.
+        await sleeper.release(1)
+        await waitForBannerToClear(viewModel)
+        XCTAssertNil(viewModel.bannerWarning)
     }
 
     func testClosingTheSequenceTakesTheBannerDown() {
@@ -510,7 +523,8 @@ final class WarningAlertTests: XCTestCase {
     }
 
     private func warning(_ kind: StarWarning.Kind,
-                         _ severity: StarWarning.Severity) -> StarWarning
+                         _ severity: StarWarning.Severity,
+                         time: Date = Date()) -> StarWarning
     {
         StarWarning(kind: kind,
                     severity: severity,
@@ -519,7 +533,8 @@ final class WarningAlertTests: XCTestCase {
                       + "hand-drawn panel's height unbounded.",
                     suggestion: "Closing other applications now may let this run finish. If it "
                       + "is stopped, resume it and add --keypoint-divisor 1.5 to use less "
-                      + "memory.")
+                      + "memory.",
+                    time: time)
     }
 
     /// SwiftUI pushes size changes onto the window on its own update cycle, not inside the
@@ -537,5 +552,28 @@ final class WarningAlertTests: XCTestCase {
         while Date() < deadline, viewModel.bannerWarning != nil {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+    }
+}
+
+
+/// A sleep the test releases by hand: each call suspends until `release(index)`.
+actor ManualSleeper {
+    private var waiting: [CheckedContinuation<Void, Never>?] = []
+    private var released: Set<Int> = []
+
+    var pending: Int { waiting.count }
+
+    func sleep(_ seconds: TimeInterval) async {
+        let index = waiting.count
+        waiting.append(nil)
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if released.contains(index) { c.resume() } else { waiting[index] = c }
+        }
+    }
+
+    func release(_ index: Int) {
+        released.insert(index)
+        waiting[index]?.resume()
+        waiting[index] = nil
     }
 }

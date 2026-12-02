@@ -1256,7 +1256,9 @@ public final actor FrameGraphBuilder {
               errorClosure(errorString)
               errors.append(errorString)
               abortCompletionQueue.addOperation(abortCompletionOp)
-          }
+          },
+          // the ground is validated in a second pass over the frames, moving sequences only
+          progressPasses: config.allowEarthAlignment && config.tripodHeadWasMoving ? 2 : 1
         )
         validationOp.qualityOfService = .userInteractive
         Log.d("\(homographyOps.count) homographyOps")

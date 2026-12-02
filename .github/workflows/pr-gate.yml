@@ -289,6 +289,14 @@ jobs:
         shell: bash
         run: swift test --package-path daemon 2>&1 | tee daemon-test.log
 
+      # The red feedback keeps only the tail of the job log, so name the failed tests there.
+      - name: List failed tests
+        if: failure()
+        shell: bash
+        run: |
+          grep -hE ": error: |Test Case .* failed" starcore-test.log daemon-test.log 2>/dev/null \
+            | sort -u | head -100 | sed 's/^/::error::/' || true
+
       - name: Prove tests ran (not a vacuous green)
         run: |
           for log in starcore-test.log daemon-test.log; do

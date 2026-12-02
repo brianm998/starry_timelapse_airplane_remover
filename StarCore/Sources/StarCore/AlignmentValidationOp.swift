@@ -14,18 +14,36 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
     /// any frame.  Everything downstream needs one, so the caller should end the run.
     let abortClosure: ((String) -> Void)?
 
+    /// How many times over the frames this op reports its progress: once per pass that
+    /// reads every frame's stored homography, which is where the time goes.  Static is
+    /// one; a moving sequence with earth alignment validates the ground as well.
+    let progressPasses: Int
+
+    /// Counts one frame of progress into the processing rows.
+    private func reportFrameDone() {
+        Task { @MainActor in
+            frameGraphViewModel.advanceUnits(ofType: .alignmentValidation)
+        }
+    }
+
     init(
       frames: [FrameAirplaneRemover],
       configManager: ConfigManager,
       errorClosure: @escaping (String) -> Void,
-      abortClosure: ((String) -> Void)? = nil
+      abortClosure: ((String) -> Void)? = nil,
+      progressPasses: Int = 1
     ) {
+        self.progressPasses = progressPasses
         self.frames = frames
         self.configManager = configManager
         self.errorClosure = errorClosure
         self.abortClosure = abortClosure
         super.init(for: .alignmentValidation)
         self.name = "alignment validation"
+        let total = frames.count * progressPasses
+        Task { @MainActor in
+            frameGraphViewModel.setUnits(ofType: .alignmentValidation, total: total)
+        }
     }
 
     /// True when this op, its task, or any dependency was cancelled.  A Stop cancels the
@@ -77,6 +95,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             {
                 homographies.append(homography)
             }
+            reportFrameDone()
         }
         Log.d("found \(homographies.count) neighbor homography groups")
 
@@ -405,6 +424,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                 neighborFrameIndices: neighborFrameIndices
               )
             )
+            reportFrameDone()
         }
 
         let nonNilCount = entries.lazy.filter { $0.homography != nil }.count
@@ -761,6 +781,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                 neighborFrameIndices: await frame.getAlignmentFrameIndices()
               )
             )
+            reportFrameDone()
         }
         guard let firstFrame = frames.first else { return }
 
