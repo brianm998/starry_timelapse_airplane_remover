@@ -19,6 +19,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ DEFAULT_ROOT = "/mammoth/star_horizon_test_data"
 DEFAULT_REPO = "brianm998/star-horizon-test-data"
 KEYCHAIN_SERVICE = "star-horizon-drain"
 LABEL = "horizon-submission"
+NOTIFIER = "/usr/local/bin/terminal-notifier"
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.expanduser("~/Library/Caches/star-horizon-drain")
 #: The packages the bench is built from: a change to one of them rebuilds it.
@@ -363,6 +365,7 @@ class Drain:
         self._log = log
         self._bench = env.get("STAR_HORIZON_BENCH")
         self.failed = False
+        self.drained = []  # the ids downloaded in this pass
 
     def redact(self, text):
         return text.replace(self._token, "[token]")
@@ -562,6 +565,7 @@ class Drain:
                  "To accept, add the label `precision:exact` or `precision:approximate` (and any `tag:*` "
                  "labels), then `accepted`. To discard it, add `rejected`.")
         self.github.delete_release(release["id"])
+        self.drained.append(sid)
         self.log(f"{sid}: drained")
 
     # --------------------------------------------------------------------------------------- labels
@@ -659,7 +663,36 @@ class Drain:
                 number = issues[sid]["number"]
                 self.attempt(number, f"accept `{sid}`",
                              lambda: self.accept(sid, number, labels[sid]))
+        if self.drained:
+            self.notify(self.drained)
         return 1 if self.failed else 0
+
+    def review_script(self):
+        """review.py in the main checkout (this one may be a throwaway), or what STAR_HORIZON_REVIEW_SCRIPT names."""
+        named = self.env.get("STAR_HORIZON_REVIEW_SCRIPT")
+        if named:
+            return named
+        main = os.path.dirname(os.path.dirname(os.path.dirname(self.manifest)))
+        return os.path.join(main, "horizon_corpus", "review.py")
+
+    def notify(self, ids):
+        """A desktop notification that submissions wait for review. Clicking it starts review.py and opens the
+        browser on it, when terminal-notifier and review.py are there. Never fails the pass."""
+        if self.env.get("STAR_HORIZON_NOTIFY") == "0":
+            return
+        tool = self.env.get("STAR_HORIZON_NOTIFIER") or NOTIFIER
+        count = len(ids)
+        argv = [tool, "-title", "Horizon submissions to review", "-group", "star-horizon-review",
+                "-message", f"{count} new submission{'s' if count != 1 else ''} downloaded. Click to review."]
+        script = self.review_script()
+        if os.path.isfile(script):
+            argv += ["-execute", f"/usr/bin/python3 {shlex.quote(script)} --open"]
+        try:
+            done = self.runner(argv)
+            if done.returncode != 0:
+                self.log(f"notification not shown (exit {done.returncode})")
+        except (OSError, subprocess.SubprocessError) as e:
+            self.log(f"notification not shown: {e}")
 
 
 # ---------------------------------------------------------------------------------------------- main

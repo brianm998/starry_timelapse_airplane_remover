@@ -25,12 +25,29 @@ class ReviewBase(Base):
     def setUp(self):
         super().setUp()
         self.passes = 0
+        self.filed = []
+        self.git_calls = []
 
-        def run_pass():
+        def run_pass(extra=None):
             self.passes += 1
-            return self.run_drain(), "drain output"
+            saved = self.env
+            self.env = {**saved, **(extra or {})}
+            try:
+                return self.run_drain(), "drain output"
+            finally:
+                self.env = saved
 
-        self.reviewer = review.Reviewer(drain.GitHub(DRAIN_TOKEN, drain.DEFAULT_REPO, opener=self.github), self.root, run_pass)
+        def git(*args):
+            self.git_calls.append(args)
+            return json.dumps({"schema": 1, "samples": [{"id": "p0-old"}]}) if args[0] == "show" else ""
+
+        def file_task(ids):
+            self.filed.append(ids)
+            return 77
+
+        self.landing = review.Landing(self.root, "/main", file_task, git=git)
+        self.reviewer = review.Reviewer(drain.GitHub(DRAIN_TOKEN, drain.DEFAULT_REPO, opener=self.github), self.root,
+                                        run_pass, self.landing)
 
     def downloaded(self, sid=SID, precision="exact", tags=("snow",)):
         folder = os.path.join(self.root, "incoming", sid)
@@ -71,6 +88,56 @@ class Decisions(ReviewBase):
         accept = next(a for a in self.ingests() if a[2] == "accept")
         self.assertIn("approximate", accept)
         self.assertIn("clouds,snow", accept)
+
+    def test_accept_leaves_the_main_manifest_alone_and_queues_one_landing_task(self):
+        self.downloaded()
+        self.github.issue(SID)
+        before = open(self.manifest).read()
+        result = self.reviewer.decide(SID, "accept", "exact")
+        self.assertEqual(open(self.manifest).read(), before, "the real manifest is not written")
+        self.assertIn("MASON task #77", result["message"])
+        self.assertEqual(self.filed, [[SID]])
+        self.assertEqual(self.git_calls[-1], ("show", "origin/develop:horizon_test_bench/corpus/manifest.json"))
+        entry = os.path.join(self.root, "reports", "landing", f"{SID}.entry.json")
+        self.assertEqual(json.load(open(entry))["id"], SID)
+        accept = next(a for a in self.ingests() if a[2] == "accept")
+        manifest_used = accept[accept.index("--manifest") + 1]
+        self.assertNotEqual(manifest_used, self.manifest)
+        self.assertFalse(os.path.exists(manifest_used), "the scratch manifest is removed")
+
+    def test_a_task_that_cannot_be_filed_keeps_the_entry_and_still_accepts(self):
+        self.downloaded()
+        self.github.issue(SID)
+
+        def broken(ids):
+            raise RuntimeError("mason is down")
+
+        self.landing.file_task = broken
+        result = self.reviewer.decide(SID, "accept", "exact")
+        self.assertTrue(result["ok"])
+        self.assertIn("could not be filed", result["message"])
+        self.assertTrue(os.path.exists(os.path.join(self.root, "reports", "landing", f"{SID}.entry.json")))
+
+    def test_a_bad_request_leaves_no_scratch_manifest(self):
+        self.downloaded()
+        self.github.issue(SID)
+        with self.assertRaises(review.ReviewError):
+            self.reviewer.decide(SID, "accept", None)
+        self.assertEqual(self.git_calls, [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "reports", "landing")))
+
+    def test_rejecting_touches_no_manifest(self):
+        self.downloaded()
+        self.github.issue(SID)
+        self.reviewer.decide(SID, "reject")
+        self.assertEqual((self.git_calls, self.filed), ([], []))
+
+    def test_two_decisions_at_once_are_refused(self):
+        self.downloaded()
+        self.github.issue(SID)
+        self.reviewer.busy.acquire()
+        with self.assertRaises(review.ReviewError):
+            self.reviewer.decide(SID, "reject")
 
     def test_reject_deletes_it_and_closes_the_issue(self):
         folder = self.downloaded()
@@ -166,6 +233,41 @@ class Served(ReviewBase):
         status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept"}, {"X-Review-Token": TOKEN})
         self.assertEqual(status, 400)
         self.assertIn("error", json.loads(body))
+
+
+class Launcher(unittest.TestCase):
+    def test_it_only_opens_the_browser_when_a_page_is_already_up(self):
+        opened, spawned = [], []
+        code = review.open_review(8765, running=lambda port: True, spawn=lambda: spawned.append(1),
+                                  opener=opened.append)
+        self.assertEqual((code, opened, spawned), (0, ["http://127.0.0.1:8765/"], []))
+
+    def test_it_starts_the_page_then_opens_the_browser(self):
+        state = {"up": False}
+        opened, spawned = [], []
+
+        def spawn():
+            spawned.append(1)
+            state["up"] = True
+
+        code = review.open_review(8765, running=lambda port: state["up"], spawn=spawn, opener=opened.append,
+                                  sleep=lambda s: None)
+        self.assertEqual((code, spawned, opened), (0, [1], ["http://127.0.0.1:8765/"]))
+
+    def test_a_page_that_never_comes_up_is_an_error(self):
+        opened = []
+        code = review.open_review(8765, running=lambda port: False, spawn=lambda: None, opener=opened.append,
+                                  wait=0.0, sleep=lambda s: None)
+        self.assertEqual((code, opened), (1, []))
+
+    def test_is_running_wants_our_answer(self):
+        self.assertTrue(review.is_running(1, fetch=lambda url: review.HEALTH + "\n"))
+        self.assertFalse(review.is_running(1, fetch=lambda url: "something else"))
+
+        def refused(url):
+            raise OSError("refused")
+
+        self.assertFalse(review.is_running(1, fetch=refused))
 
 
 if __name__ == "__main__":

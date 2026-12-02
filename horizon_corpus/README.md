@@ -121,7 +121,33 @@ then `accepted` (or `rejected`) to the issue with the drain's Keychain token, th
 or rejects the sample, comments and closes the issue. Labelling on GitHub still works and does the same.
 
 It listens on 127.0.0.1 only, refuses other `Host` names, needs the page's token for a decision, and never opens a
-browser by itself. Accept still leaves the manifest uncommitted, as above.
+browser by itself when you run it. `review.py --open` starts it if needed (it stops after 30 idle minutes) and opens the
+browser: that is what the notification runs.
+
+**Accepting leaves the main checkout alone.** The page's Accept runs `ingest accept` against a scratch copy of
+origin/develop's manifest. The new entry is kept in `<corpus>/reports/landing/<id>.entry.json`, and one queued MASON
+task, "Land horizon corpus additions: <ids>", adds it to the manifest, runs `update_baseline.sh` and commits both (the
+gate wants the baseline made from exactly that manifest, so they land together). It is filed with `nightly.py`'s code
+and state, so the nightly run does not file a second one. If MASON is down, the entry stays where it is and the
+nightly run files the task later.
+
+### The desktop notification
+
+When a pass downloads submissions, the drain runs `terminal-notifier` ("N new submissions downloaded. Click to
+review."); clicking it runs `review.py --open` from the main checkout. It needs `/usr/local/bin/terminal-notifier` and
+`horizon_corpus/review.py` in the main checkout (merge develop there), and it never fails the pass. To see it without a
+submission:
+
+```
+/usr/local/bin/terminal-notifier -title "Horizon submissions to review" -message test \
+  -execute "/usr/bin/python3 $PWD/horizon_corpus/review.py --open"
+```
+
+| environment variable | effect |
+|---|---|
+| `STAR_HORIZON_NOTIFY=0` | no notification |
+| `STAR_HORIZON_NOTIFIER` | another notifier program |
+| `STAR_HORIZON_REVIEW_SCRIPT` | the script a click runs (default: `review.py` in the main checkout) |
 
 ### Failures
 
