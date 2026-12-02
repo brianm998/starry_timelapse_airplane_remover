@@ -227,7 +227,12 @@ class DesktopFeatureRunner {
             step = name
             limitMs = limit
             startedNs = System.nanoTime()
+            lastPollNs = startedNs
         }
+
+        /** When a `waitFor` condition last ran; a truly stuck render stops it (ticket #1578). */
+        @Volatile private var lastPollNs = System.nanoTime()
+        fun polled() { lastPollNs = System.nanoTime() }
 
         private fun watch() {
             while (!stopped) {
@@ -237,6 +242,8 @@ class DesktopFeatureRunner {
                 if (renderWedged()) {
                     System.out.println("RENDER WEDGE: $name; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}")
                     System.out.flush()
+                    System.err.flush()
+                    try { Thread.sleep(3_000) } catch (_: InterruptedException) {}   // let Gradle's pipe deliver the dump before halt
                     Runtime.getRuntime().halt(1)
                 }
                 val ranMs = (System.nanoTime() - startedNs) / 1_000_000
@@ -261,6 +268,8 @@ class DesktopFeatureRunner {
             if (!drawing) { drawSinceNs = 0L; return false }
             val now = System.nanoTime()
             if (drawSinceNs == 0L) drawSinceNs = now
+            // Slow draws that let the wait condition run between them are progress, not a wedge (#1578).
+            if (lastPollNs > drawSinceNs) drawSinceNs = lastPollNs
             return (now - drawSinceNs) / 1_000_000 > WEDGE_MS
         }
 
@@ -1710,6 +1719,7 @@ class DesktopFeatureRunner {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         try {
             t.waitUntil(timeoutMillis = timeoutMs) {
+                watchdog?.polled()
                 if (System.nanoTime() > deadline) throw RunnerError("timed out after ${timeoutMs / 1000}s waiting for $what ${detail()}\n" + t.onAllNodes(isRoot()).printToString(80))
                 condition()
             }
