@@ -591,6 +591,13 @@ public final class ImageSequenceViewModel {
         let corrected = automatic.map {
             HorizonSubmissionPrompt.isCorrected(saved: line, automatic: $0, height: height)
         } ?? false
+        let deviation = automatic.flatMap {
+            HorizonSubmissionPrompt.meanDeviation(saved: line, automatic: $0, height: height)
+        }
+        Log.i("horizon submission: save of frame \(frameIndex): "
+              + (deviation.map { "mean deviation from the automatic line \(String(format: "%.2f", $0 * 100))% of the height "
+                                 + "(counts as differing over \(HorizonSubmissionPrompt.correctionThreshold * 100)%)" }
+                 ?? "no automatic line to compare with") + ", corrected \(corrected)")
         horizonSubmission.record(HorizonSave(frameIndex: frameIndex, corrected: corrected,
                                              line: line, width: width, height: height))
     }
@@ -599,6 +606,7 @@ public final class ImageSequenceViewModel {
     /// still those of the painting.
     func offerHorizonSubmission(savedFrameIndex: Int) {
         guard let question = horizonSubmissionQuestion, let uploads = horizonUploads else {
+            Log.w("horizon submission: no question or upload queue on this view model, nothing offered")
             horizonSubmission.clear()
             return
         }

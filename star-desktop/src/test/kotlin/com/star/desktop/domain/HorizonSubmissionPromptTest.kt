@@ -159,7 +159,7 @@ class HorizonSubmissionPromptTest {
         for (case in vector.getAsJsonArray("promptGate").map { it.asJsonObject }) {
             val question = question(HorizonSubmissionPreference.valueOf(case["state"].asString.uppercase()))
             val flow = HorizonSubmissionFlow(question)
-            flow.record(save(3, case["corrected"].asBoolean))
+            flow.record(save(3, false))
             offer(flow, 3, relay = case["relay"].asBoolean)
             val did = if (question.showing.value) "question" else if (flow.dialog.value != null) "prompt" else "nothing"
             assertEquals(case["does"].asString, did, case.toString())
@@ -197,7 +197,7 @@ class HorizonSubmissionPromptTest {
         stationary.record(save(5, true))
         stationary.record(save(9, false))
         offer(stationary, 9)
-        assertNull(stationary.dialog.value)
+        assertEquals(9, assertNotNull(stationary.dialog.value).request.preview.frameIndex, "only the last save counts, corrected or not")
     }
 
     @Test fun aNewerSaveOfAFrameReplacesTheOlderAndClearForgets() {

@@ -31,7 +31,7 @@ Star processes the following data on your device. It stays there, except what go
 
 ## Horizon Submissions (opt-in)
 
-You can send a painted horizon to the developer to help improve automatic horizon detection. Star can offer this after you correct a horizon. You choose "Ask each time" or "Never", and can change that in Preferences. Nothing is sent unless you press Send for that submission.
+You can send a painted horizon to the developer to help improve automatic horizon detection. Star can offer this after you paint a horizon. You choose "Ask each time" or "Never", and can change that in Preferences. Nothing is sent unless you press Send for that submission.
 
 ### What is sent
 

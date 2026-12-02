@@ -17,7 +17,7 @@
     { "state": "never", "offer": "nothing" }
   ],
   "trigger": {
-    "comment": "Corrected: the mean over columns of |saved - automatic| divided by the height is strictly greater than the threshold. A column with no horizon (null, -1 on the wire) counts as y = height.",
+    "comment": "Differs from the automatic line (this picks the frame the dialog previews; it does not gate the offer): the mean over columns of |saved - automatic| divided by the height is strictly greater than the threshold. A column with no horizon (null, -1 on the wire) counts as y = height.",
     "threshold": 0.01,
     "cases": [
       { "name": "identical", "height": 100, "automatic": [50, 50, 50, 50], "saved": [50, 50, 50, 50], "corrected": false },
@@ -30,14 +30,13 @@
       { "name": "different widths", "height": 100, "automatic": [50, 50], "saved": [90, 90, 90], "corrected": false }
     ]
   },
+  "promptGateComment": "Any explicit save is offered, whether or not it differs from the automatic line; the tests record one that does not.",
   "promptGate": [
-    { "state": "unset", "relay": true, "corrected": true, "does": "question" },
-    { "state": "ask", "relay": true, "corrected": true, "does": "prompt" },
-    { "state": "never", "relay": true, "corrected": true, "does": "nothing" },
-    { "state": "unset", "relay": false, "corrected": true, "does": "nothing" },
-    { "state": "ask", "relay": false, "corrected": true, "does": "nothing" },
-    { "state": "unset", "relay": true, "corrected": false, "does": "nothing" },
-    { "state": "ask", "relay": true, "corrected": false, "does": "nothing" }
+    { "state": "unset", "relay": true, "does": "question" },
+    { "state": "ask", "relay": true, "does": "prompt" },
+    { "state": "never", "relay": true, "does": "nothing" },
+    { "state": "unset", "relay": false, "does": "nothing" },
+    { "state": "ask", "relay": false, "does": "nothing" }
   ],
   "tags": ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds", "lit_foreground", "dark_foreground", "water", "city_lights"],
   "extraFrameChoices": [1, 8, 24, 48],

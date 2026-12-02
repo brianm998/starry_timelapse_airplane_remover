@@ -16,17 +16,24 @@ enum HorizonSubmissionPrompt {
     /// The grant sent with a submission: English whatever language the dialog is in.
     static let licence = "may be used to test and improve star; not published"
 
-    /// Whether `saved` differs materially from `automatic`, both per column in a view `height` rows tall.  A column
+    /// Whether `saved` differs materially from `automatic` (it picks the frame the dialog previews; it no longer gates the offer), both per column in a view `height` rows tall.  A column
     /// with no horizon counts as `height`.
     static func isCorrected(saved: [Int?], automatic: [Int?], height: Int) -> Bool {
-        guard height > 0, !saved.isEmpty, saved.count == automatic.count else { return false }
-        var total = 0
-        for (a, b) in zip(saved, automatic) { total += abs((a ?? height) - (b ?? height)) }
-        return Double(total) / Double(saved.count * height) > correctionThreshold
+        guard let deviation = meanDeviation(saved: saved, automatic: automatic, height: height) else { return false }
+        return deviation > correctionThreshold
     }
 
-    /// Whether a horizon is offered to the preference's gate (`HorizonSubmissionQuestion.offer`) at all.
-    static func isOffered(relayConfigured: Bool, corrected: Bool) -> Bool { relayConfigured && corrected }
+    /// The mean per-column distance between `saved` and `automatic` as a fraction of `height`; nil when they cannot be compared.
+    static func meanDeviation(saved: [Int?], automatic: [Int?], height: Int) -> Double? {
+        guard height > 0, !saved.isEmpty, saved.count == automatic.count else { return nil }
+        var total = 0
+        for (a, b) in zip(saved, automatic) { total += abs((a ?? height) - (b ?? height)) }
+        return Double(total) / Double(saved.count * height)
+    }
+
+    /// Whether a horizon is offered to the preference's gate (`HorizonSubmissionQuestion.offer`) at all: any explicit save is, whether or
+    /// not it differs from the automatic line, because a painting that agrees with detection is a test case too.
+    static func isOffered(relayConfigured: Bool, hasSave: Bool) -> Bool { relayConfigured && hasSave }
 
     static func sizeText(_ bytes: Int) -> String {
         if bytes >= 1_000_000_000 {
@@ -269,7 +276,7 @@ final class HorizonSubmissionFlow {
     func clear() { saves = [] }
 
     /// The last save of a painting has been made: offer what was recorded, through `question`.  A stationary sequence
-    /// has one horizon, so only that last save counts; a moving one is offered if any frame was corrected.
+    /// has one horizon, so only that last save counts; a moving one is offered if any frame was saved.
     func offer(savedFrameIndex: Int,
                isStationary: Bool,
                startupIndices: [Int]?,
@@ -283,11 +290,15 @@ final class HorizonSubmissionFlow {
         let recorded = saves
         saves = []
         let candidates = isStationary ? recorded.filter { $0.frameIndex == savedFrameIndex } : recorded
-        let corrected = candidates.first { $0.corrected }
-        guard HorizonSubmissionPrompt.isOffered(relayConfigured: relayConfigured, corrected: corrected != nil),
-              let corrected
-        else { return }
-        let request = HorizonSubmissionRequest(preview: corrected, savedFrameIndex: savedFrameIndex,
+        // The dialog previews the first save that differs from the automatic line, else the first save.
+        let shown = candidates.first { $0.corrected } ?? candidates.first
+        let offered = HorizonSubmissionPrompt.isOffered(relayConfigured: relayConfigured, hasSave: shown != nil)
+        Log.i("horizon submission: offer for frame \(savedFrameIndex): stationary \(isStationary), "
+              + "\(recorded.count) save(s) recorded, \(candidates.count) candidate(s), "
+              + "differs from automatic \(candidates.contains { $0.corrected }), relay configured \(relayConfigured) -> "
+              + (offered ? "offered to the preference gate" : "not offered"))
+        guard offered, let shown else { return }
+        let request = HorizonSubmissionRequest(preview: shown, savedFrameIndex: savedFrameIndex,
                                                startupIndices: startupIndices, saves: recorded)
         question.offer { [weak self] in
             guard let self, let backend = backend() else { return }

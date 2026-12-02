@@ -996,11 +996,16 @@ struct HorizonPainterToolbarView: View {
             Log.i("HorizonPainterToolbarView: saved reference mask for frame \(frame.frameIndex)")
             savedAlready = true
             // Still saving: what is recorded belongs to this frame, which nothing may move off yet.
+            if !viewModel.horizonRelayConfigured {
+                Log.i("horizon submission: no relay configured, the save of frame \(frame.frameIndex) is not recorded")
+            }
             if viewModel.horizonRelayConfigured {
                 let width = Int(paintState.viewWidth)
                 let height = Int(paintState.viewHeight)
                 let firstFit = paintState.firstFitHorizon
                 let automatic = await frame.loadAutomaticHorizonAsViewY(viewWidth: width, viewHeight: height)
+                Log.i("horizon submission: automatic line for frame \(frame.frameIndex) comes from "
+                      + (automatic != nil ? "the stored automatic mask" : firstFit != nil ? "the painter's first fit" : "nowhere"))
                 viewModel.recordHorizonSave(frameIndex: frame.frameIndex, line: rawY, width: width, height: height,
                                             automatic: automatic ?? firstFit)
             }

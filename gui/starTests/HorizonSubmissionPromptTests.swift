@@ -123,7 +123,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
             let state = try XCTUnwrap(HorizonSubmissionPreference(rawValue: try XCTUnwrap(entry["state"] as? String)))
             let subject = question(Prefs(state))
             let flow = HorizonSubmissionFlow()
-            flow.record(save(3, corrected: try XCTUnwrap(entry["corrected"] as? Bool)))
+            flow.record(save(3, corrected: false))
             offer(flow, savedFrame: 3, relay: try XCTUnwrap(entry["relay"] as? Bool), question: subject,
                   backend: StubBackend())
             let did = subject.isShowing ? "question" : flow.dialog != nil ? "prompt" : "nothing"
@@ -155,7 +155,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         stationary.record(save(5, corrected: true))
         stationary.record(save(9, corrected: false))
         offer(stationary, savedFrame: 9, question: subject, backend: StubBackend())
-        XCTAssertNil(stationary.dialog)
+        XCTAssertEqual(stationary.dialog?.request.preview.frameIndex, 9, "only the last save counts, corrected or not")
     }
 
     func testANewerSaveOfAFrameReplacesTheOlderAndClearForgets() {
@@ -301,14 +301,11 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         model.continueToRemovalFromHorizonPainter()
     }
 
-    func testAnUnchangedAutomaticHorizonIsNotOffered() {
+    func testAnUnchangedAutomaticHorizonIsOfferedToo() {
         let model = sequence(Prefs(.ask), backend: StubBackend(), uploads: HorizonSubmissionUploads())
         model.recordHorizonSave(frameIndex: 0, line: [10, 10], width: 2, height: 20, automatic: [10, 10])
         model.offerHorizonSubmission(savedFrameIndex: 0)
-        XCTAssertNil(model.horizonSubmission.dialog)
-        model.recordHorizonSave(frameIndex: 0, line: [15, 15], width: 2, height: 20, automatic: nil)
-        model.offerHorizonSubmission(savedFrameIndex: 0)
-        XCTAssertNil(model.horizonSubmission.dialog, "with nothing to compare with, nothing was corrected")
+        XCTAssertNotNil(model.horizonSubmission.dialog, "a painting that agrees with detection is offered too")
     }
 
     func testTheNextStepIsInPlaceButNotPresentedWhileTheQuestionOrTheDialogIsUp() {

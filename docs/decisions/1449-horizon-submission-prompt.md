@@ -2,12 +2,16 @@
 
 ## When it is offered
 
-- **Corrected** means the mean over columns of |saved - automatic| divided by the height is strictly above 0.01; a
-  column with no horizon counts as the height. "Automatic" is the mask kept in `horizonAuto/` before the user's edit,
-  else the painter's first fit this session, so an accepted automatic line never prompts.
+- **Every explicit save is offered**, whether or not it differs from the automatic line (changed 2026-12-02): a
+  painting that agrees with detection is a test case too, and offering only corrections would leave a corpus of
+  failures that cannot catch a regression on what already works. Before that, a save was offered only when the mean
+  over columns of |saved - automatic| divided by the height was strictly above 0.01.
+- **"Differs"** keeps that 0.01 test (a column with no horizon counts as the height; "automatic" is the mask kept in
+  `horizonAuto/` before the user's edit, else the painter's first fit this session). It picks which frame the dialog
+  previews: the first that differs, else the first save.
 - Only explicit saves are recorded. The offer is made on the startup flow's last *Continue* and on *Save reference
   horizon*; not on *Next*, *Cancel* or save-on-close. A stationary sequence counts its last save; a moving one any
-  recorded frame, and the dialog previews the first corrected one.
+  recorded frame, and the dialog previews the first one that differs from the automatic line.
 - With no relay nothing is recorded, so neither the one-time question nor the dialog appears.
 
 ## What comes next waits underneath

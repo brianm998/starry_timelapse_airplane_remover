@@ -40,7 +40,7 @@ object HorizonSubmissionPrompt {
     const val LICENCE = "may be used to test and improve star; not published"
 
     /**
-     * Whether [saved] differs materially from [automatic], both per column in a view [height] rows tall. A column with no horizon (-1)
+     * Whether [saved] differs materially from [automatic] (it picks the frame the dialog previews; it no longer gates the offer), both per column in a view [height] rows tall. A column with no horizon (-1)
      * counts as [height].
      */
     fun isCorrected(saved: List<Int>, automatic: List<Int>, height: Int): Boolean {
@@ -50,8 +50,11 @@ object HorizonSubmissionPrompt {
         return total.toDouble() / (saved.size.toLong() * height) > CORRECTION_THRESHOLD
     }
 
-    /** Whether a horizon is offered to the preference's gate ([HorizonSubmissionQuestion.offer]) at all. */
-    fun isOffered(relayConfigured: Boolean, corrected: Boolean): Boolean = relayConfigured && corrected
+    /**
+     * Whether a horizon is offered to the preference's gate ([HorizonSubmissionQuestion.offer]) at all: any explicit save is, whether or
+     * not it differs from the automatic line, because a painting that agrees with detection is a test case too.
+     */
+    fun isOffered(relayConfigured: Boolean, hasSave: Boolean): Boolean = relayConfigured && hasSave
 
     fun sizeText(bytes: Long): String {
         if (bytes >= 1_000_000_000) {
@@ -205,7 +208,7 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
 
     /**
      * The last save of a painting has been made: offer what was recorded, through the question. A stationary sequence has one horizon,
-     * so only that last save counts; a moving one is offered if any frame was corrected.
+     * so only that last save counts; a moving one is offered if any frame was saved.
      */
     fun offer(
         savedFrameIndex: Int,
@@ -219,9 +222,10 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
         val recorded = saves
         saves = emptyList()
         val candidates = if (isStationary) recorded.filter { it.frameIndex == savedFrameIndex } else recorded
-        val corrected = candidates.firstOrNull { it.corrected }
-        if (!HorizonSubmissionPrompt.isOffered(relayConfigured, corrected != null) || corrected == null) return
-        val request = HorizonSubmissionRequest(corrected, savedFrameIndex, startupIndices, recorded)
+        // The dialog previews the first save that differs from the automatic line, else the first save.
+        val shown = candidates.firstOrNull { it.corrected } ?: candidates.firstOrNull()
+        if (!HorizonSubmissionPrompt.isOffered(relayConfigured, shown != null) || shown == null) return
+        val request = HorizonSubmissionRequest(shown, savedFrameIndex, startupIndices, recorded)
         val offeredFor = closed
         question.offer {
             if (offeredFor != closed) return@offer
