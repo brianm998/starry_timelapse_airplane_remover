@@ -61,29 +61,6 @@ final class LastFrameTests: XCTestCase {
     // receives the flag is checked as the syntactic property it is — the same approach
     // `ConfigOverridesTests` takes for `--log-op-memory`.
 
-    private func starCliSource() throws -> String {
-        // cli/Tests/starTests/LastFrameTests.swift -> cli/Sources/star/StarCli.swift
-        let cliDir = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: cliDir.appendingPathComponent("Sources/star/StarCli.swift"),
-                               encoding: .utf8)
-        XCTAssertTrue(source.contains("struct StarCli"), "did not find StarCli.swift itself")
-        return source
-    }
-
-    private func offset(of needle: String, in source: String) throws -> Int {
-        var found: [Int] = []
-        var searchFrom = source.startIndex
-        while let range = source.range(of: needle, range: searchFrom..<source.endIndex) {
-            found.append(source.distance(from: source.startIndex, to: range.lowerBound))
-            searchFrom = range.upperBound
-        }
-        XCTAssertEqual(found.count, 1, "expected exactly one '\(needle)' in StarCli.swift")
-        return try XCTUnwrap(found.first)
-    }
-
     /// The wiring itself: the one `process` call carries the flag.  Without this the flag
     /// goes back to parsing and doing nothing, which is the bug it had.
     func testTheFlagReachesTheProcessorAfterBothInputPaths() throws {
@@ -100,12 +77,7 @@ final class LastFrameTests: XCTestCase {
     /// And that the processor takes it, rather than the argument label happening to
     /// compile against something else.
     func testTheProcessorForwardsItToTheFrameGraph() throws {
-        let cliDir = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: cliDir.appendingPathComponent("Sources/star/Processor.swift"),
-                               encoding: .utf8)
+        let source = try cliSource(named: "Processor.swift")
         XCTAssertTrue(source.contains("func process(endIndex: Int? = nil)"),
                       "Processor.process no longer takes an endIndex")
         XCTAssertTrue(source.contains("endIndex: endIndex"),

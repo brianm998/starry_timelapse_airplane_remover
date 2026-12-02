@@ -78,6 +78,7 @@ final class AbandonedRunReportsTests: XCTestCase {
         XCTAssertEqual(back.restartableConfigPath, "/x/config.json")
         XCTAssertTrue(back.passingCondition)
         XCTAssertEqual(Array(try w.serializedData().suffix(2)), [0x38, 0x01], "field 7 (passing_condition) is a varint: tag 0x38, value 1")
+        XCTAssertFalse(try Star_V1_Warning(serializedBytes: Star_V1_Warning().serializedData()).passingCondition, "an unset warning does not pass")
     }
 
     func testThePassingConditionsAreTheMachineStateOnes() {

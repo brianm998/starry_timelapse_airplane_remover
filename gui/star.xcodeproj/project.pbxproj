@@ -93,7 +93,6 @@
 		A806C2601DDC2A576633B3AF /* MultiSheetLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A706C2601DDC2A576633B3AF /* MultiSheetLayoutTests.swift */; };
 		A81333772778FE35A59A5804 /* NoHardCodedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */; };
 		A897A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */; };
-		A866219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */; };
 		A8F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */; };
 		A8F1415A2B1C000100000006 /* HorizonSubmissionPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000006 /* HorizonSubmissionPromptTests.swift */; };
 		A86FA452C4F657E1682D318D /* OutlierTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76FA452C4F657E1682D318D /* OutlierTableTests.swift */; };
@@ -308,7 +307,6 @@
 		A706C2601DDC2A576633B3AF /* MultiSheetLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiSheetLayoutTests.swift; sourceTree = "<group>"; };
 		A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoHardCodedStringsTests.swift; sourceTree = "<group>"; };
 		A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberFieldValidationTests.swift; sourceTree = "<group>"; };
-		A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierColumnsTests.swift; sourceTree = "<group>"; };
 		A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPreferenceTests.swift; sourceTree = "<group>"; };
 		A7F1415A2B1C000100000006 /* HorizonSubmissionPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPromptTests.swift; sourceTree = "<group>"; };
 		A76FA452C4F657E1682D318D /* OutlierTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierTableTests.swift; sourceTree = "<group>"; };
@@ -621,7 +619,6 @@
 				A706C2601DDC2A576633B3AF /* MultiSheetLayoutTests.swift */,
 				A71333772778FE35A59A5804 /* NoHardCodedStringsTests.swift */,
 				A797A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift */,
-				A766219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift */,
 				A7F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift */,
 				A7F1415A2B1C000100000006 /* HorizonSubmissionPromptTests.swift */,
 				A76FA452C4F657E1682D318D /* OutlierTableTests.swift */,
@@ -976,7 +973,6 @@
 				A806C2601DDC2A576633B3AF /* MultiSheetLayoutTests.swift in Sources */,
 				A81333772778FE35A59A5804 /* NoHardCodedStringsTests.swift in Sources */,
 				A897A4BECC7AFE7162C24F97 /* NumberFieldValidationTests.swift in Sources */,
-				A866219E292A5E0D9C6B0E47 /* OutlierColumnsTests.swift in Sources */,
 				A8F1415A2B1C000100000002 /* HorizonSubmissionPreferenceTests.swift in Sources */,
 				A8F1415A2B1C000100000006 /* HorizonSubmissionPromptTests.swift in Sources */,
 				A86FA452C4F657E1682D318D /* OutlierTableTests.swift in Sources */,

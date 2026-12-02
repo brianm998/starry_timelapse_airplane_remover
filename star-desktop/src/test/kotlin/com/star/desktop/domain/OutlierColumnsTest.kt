@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 
 /**
  * Layer 0 of the parity plan (§6.2.4): the outlier table's columns are the ones `gherkin/ui/vectors/outlierColumns.json` lists, in the same
- * order, named with the same catalogue keys and shown at first by the same defaults. The gui's `OutlierColumnsTests` checks its own table
+ * order, named with the same catalogue keys and shown at first by the same defaults. The gui's `OutlierTableTests` checks its own table
  * against the same file.
  */
 class OutlierColumnsTest {

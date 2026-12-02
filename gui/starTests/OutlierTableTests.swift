@@ -16,11 +16,49 @@ final class OutlierTableTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func vectorColumns() throws -> [(key: String, isDefault: Bool)] {
+    private func vectorEntries(_ key: String) throws -> [[String: Any]] {
         let url = Self.root.appendingPathComponent("gherkin/ui/vectors/outlierColumns.json")
         let doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let optional = try XCTUnwrap(doc["optional"] as? [[String: Any]])
-        return optional.map { ($0["key"] as! String, $0["default"] as! Bool) }
+        return try XCTUnwrap(doc[key] as? [[String: Any]])
+    }
+
+    private func vectorColumns() throws -> [(key: String, isDefault: Bool)] {
+        try vectorEntries("optional").map { ($0["key"] as! String, $0["default"] as! Bool) }
+    }
+
+    override func tearDown() {
+        StarLocalization.shared.languageOverride = nil
+    }
+
+    func testTheOptionalColumnsAreTheVectorsInOrder() throws {
+        let source = try String(contentsOf: Self.root.appendingPathComponent("gui/star/OutlierGroupTable.swift"), encoding: .utf8)
+        let pattern = try NSRegularExpression(pattern: #"(?m)^\s*self\.tableColumn\(for: "([A-Za-z]+)""#)
+        let found = pattern.matches(in: source, range: NSRange(source.startIndex..., in: source)).map {
+            String(source[Range($0.range(at: 1), in: source)!])
+        }
+        // The id column is its own property, ahead of the decision and the size.
+        XCTAssertEqual(["name"] + found, try vectorEntries("optional").map { $0["key"] as! String })
+    }
+
+    func testEveryHeaderIsItsCatalogueName() throws {
+        let columns = try vectorEntries("fixed") + vectorEntries("optional")
+        for language in ["en", "de"] {
+            StarLocalization.shared.languageOverride = language
+            for column in columns {
+                let key = column["key"] as! String
+                let label = column["label"] as! String
+                XCTAssertNotEqual(localized(label), label, "\(label) is missing from the catalogue")
+                XCTAssertEqual(OutlierGroupTable.header(for: key), localized(label), "\(key) in \(language)")
+            }
+        }
+        StarLocalization.shared.languageOverride = "de"
+        XCTAssertEqual(OutlierGroupTable.header(for: "size"), "Größe")
+        XCTAssertEqual(OutlierGroupTable.header(for: "remove"), "Entfernen")
+        XCTAssertEqual(OutlierGroupTable.header(for: "classificationScore"), "Klassifikationswert")
+        let source = try String(contentsOf: Self.root.appendingPathComponent("gui/star/OutlierGroupTable.swift"), encoding: .utf8)
+        for literal in ["TableColumn(\"id\"", "TableColumn(\"size\"", "TableColumn(\"remove\""] {
+            XCTAssertFalse(source.contains(literal), "\(literal) is a header in English")
+        }
     }
 
     private func group() -> OutlierGroup {
