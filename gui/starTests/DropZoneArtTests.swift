@@ -14,4 +14,30 @@ final class DropZoneArtTests: XCTestCase {
         XCTAssertEqual(FinderStyleDropZone.art(isTargeted: true), .dropHover)
         XCTAssertEqual(FinderStyleDropZone.art(isTargeted: false), .drop)
     }
+
+    private var root: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// A2: a drag entering the window expands the zone, leaving or dropping collapses it.
+    func testDragEnterExpandsAndExitClears() {
+        var e = DropExpansion()
+        XCTAssertFalse(e.expanded)
+        e.targetChanged(true)
+        XCTAssertTrue(e.expanded)
+        e.targetChanged(false)
+        XCTAssertFalse(e.expanded)
+        e.targetChanged(true)
+        e.dropped()
+        XCTAssertFalse(e.expanded)
+    }
+
+    /// A1: the drop is taken by the window, not the zone, and handled by the same `handleDrop`.
+    func testWindowTakesTheDrop() throws {
+        let view = try String(contentsOf: root.appendingPathComponent("gui/star/InitialView.swift"), encoding: .utf8)
+        let zone = try String(contentsOf: root.appendingPathComponent("gui/star/FinderStyleDropZone.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains(".onDrop(of: [\"public.file-url\"]"))
+        XCTAssertTrue(view.contains("handleDrop(providers: providers)"))
+        XCTAssertFalse(zone.contains(".onDrop("), "the zone must not be the only drop target")
+    }
 }

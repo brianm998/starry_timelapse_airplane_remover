@@ -1,7 +1,15 @@
 package com.star.desktop.ui.initial
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,11 +74,30 @@ import com.star.desktop.util.headingVersion
 import com.star.desktop.i18n.localized
 
 /** The startup screen (macOS `StartupView`/`InitialView`): open actions, a drop zone, recent files. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
     val recent by vm.recentFiles.collectAsState()
 
-    BoxWithConstraints(modifier.fillMaxSize().background(StarColors.appBackground)) {
+    val expansion = remember { DropExpansion() }
+    val dropTarget = remember(vm) { windowDropTarget(expansion) { files -> handleDroppedFiles(vm, files) } }
+    var zoneRect by remember { mutableStateOf(Rect.Zero) }
+    val grow by animateFloatAsState(if (expansion.expanded) 1f else 0f, animationSpec = tween(250), label = "dropZoneGrow")
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier.fillMaxSize().background(StarColors.appBackground)
+            // The whole window takes the drop, so one anywhere lands; only file drags count, as the gui's does.
+            .dragAndDropTarget(shouldStartDragAndDrop = { runCatching { isFileDrag(it.awtTransferable) }.getOrDefault(false) }, target = dropTarget)
+            .drawWithContent {
+                drawContent()
+                // The dashed rectangle grows from the zone's rect to the window (inset by the zone's 16dp padding) while a drag is in the window.
+                if (grow > 0f) {
+                    val inset = with(density) { 16.dp.toPx() }
+                    val full = Rect(inset, inset, size.width - inset, size.height - inset)
+                    drawDropRect(lerpRect(zoneRect, full, grow), grow)
+                }
+            },
+    ) {
         // The night-sky still, cropped (never stretched); the intro video covers it when it plays, and draws nothing when it is missing.
         Image(
             painter = painterResource(StarArt.ART_WELCOME_BACKGROUND.resourcePath),
@@ -101,7 +128,11 @@ fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.widthIn(min = 280.dp, max = 1200.dp).heightIn(min = 150.dp, max = 800.dp).fillMaxSize()) {
                         HoverTip(localized("ui.load_an_image_sequence_yet_to_be_processed")) {
-                            DropZone(vm = vm, onOpenSequence = { open(vm, OpenKind.SEQUENCE) })
+                            DropZone(
+                                isHovering = expansion.expanded,
+                                onBounds = { zoneRect = it },
+                                onOpenSequence = { open(vm, OpenKind.SEQUENCE) },
+                            )
                         }
                     }
                 }
@@ -138,24 +169,56 @@ fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
 /** The picture in the drop zone: the catching robot while a file is dragged over it, the drop target otherwise. */
 internal fun dropZoneArt(hovering: Boolean): StarArt = if (hovering) StarArt.ART_DROP_HOVER else StarArt.ART_DROP
 
+/**
+ * Whether a file drag is in the start window, which makes the drop zone grow to cover it (the gui's `InitialView` `dropExpanded`).
+ * Entering sets it, leaving, ending or dropping clears it.
+ */
+internal class DropExpansion {
+    var expanded by mutableStateOf(false)
+        private set
+    fun entered() { expanded = true }
+    fun exited() { expanded = false }
+    fun dropped() { expanded = false }
+}
+
+/** The window-wide drop target: every drop anywhere opens through [onFiles], exactly as the zone's own target did. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
-@Composable
-private fun DropZone(vm: AppViewModel, onOpenSequence: () -> Unit) {
-    var isHovering by remember { mutableStateOf(false) }
-    val target = remember(vm) {
-        object : DragAndDropTarget {
-            override fun onEntered(event: DragAndDropEvent) { isHovering = true }
-            override fun onExited(event: DragAndDropEvent) { isHovering = false }
-            override fun onEnded(event: DragAndDropEvent) { isHovering = false }
-            override fun onDrop(event: DragAndDropEvent): Boolean {
-                isHovering = false
-                val files = droppedFiles(event.awtTransferable)
-                if (files.isEmpty()) return false
-                handleDroppedFiles(vm, files)
-                return true
-            }
+internal fun windowDropTarget(expansion: DropExpansion, onFiles: (List<File>) -> Unit): DragAndDropTarget =
+    object : DragAndDropTarget {
+        override fun onEntered(event: DragAndDropEvent) { expansion.entered() }
+        override fun onExited(event: DragAndDropEvent) { expansion.exited() }
+        override fun onEnded(event: DragAndDropEvent) { expansion.exited() }
+        override fun onDrop(event: DragAndDropEvent): Boolean {
+            expansion.dropped()
+            val files = droppedFiles(event.awtTransferable)
+            if (files.isEmpty()) return false
+            onFiles(files)
+            return true
         }
     }
+
+internal fun lerpRect(a: Rect, b: Rect, t: Float): Rect =
+    Rect(lerp(a.left, b.left, t), lerp(a.top, b.top, t), lerp(a.right, b.right, t), lerp(a.bottom, b.bottom, t))
+
+/** The accent dashed 8pt-cornered border and 0.15 fill of a targeted zone, drawn over [rect] (fading in with [alpha]). */
+private fun DrawScope.drawDropRect(rect: Rect, alpha: Float) {
+    val stroke = 2.dp.toPx()
+    drawRoundRect(
+        color = StarColors.accent.copy(alpha = 0.15f * alpha),
+        topLeft = rect.topLeft, size = rect.size, cornerRadius = CornerRadius(8.dp.toPx()),
+    )
+    drawRoundRect(
+        color = StarColors.accent,
+        topLeft = Offset(rect.left + stroke / 2, rect.top + stroke / 2),
+        size = Size(rect.width - stroke, rect.height - stroke),
+        cornerRadius = CornerRadius(8.dp.toPx()),
+        style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))),
+    )
+}
+
+@Composable
+private fun DropZone(isHovering: Boolean, onBounds: (Rect) -> Unit, onOpenSequence: () -> Unit) {
+    // While a drag is in the window the growing rectangle drawn by InitialView is the border, so the zone draws none of its own.
     val borderColor = if (isHovering) StarColors.accent else Color.White
     val shape = RoundedCornerShape(8.dp)
     // The gui's FinderStyleDropZone: a 2pt dashed 8pt-cornered border, white until a drag is over it, then accent with a 0.15 fill.
@@ -163,9 +226,10 @@ private fun DropZone(vm: AppViewModel, onOpenSequence: () -> Unit) {
         Modifier
             .fillMaxSize()
             .testTag("startup.dropzone")
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .clip(shape)
-            .background(if (isHovering) StarColors.accent.copy(alpha = 0.15f) else Color.Transparent)
             .drawBehind {
+                if (isHovering) return@drawBehind
                 val stroke = 2.dp.toPx()
                 drawRoundRect(
                     color = borderColor,
@@ -175,9 +239,7 @@ private fun DropZone(vm: AppViewModel, onOpenSequence: () -> Unit) {
                     style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))),
                 )
             }
-            .clickable(onClick = onOpenSequence)
-            // Only file drags (a Java file list or a text/uri-list) light the zone, as the gui's accepts only file URLs.
-            .dragAndDropTarget(shouldStartDragAndDrop = { runCatching { isFileDrag(it.awtTransferable) }.getOrDefault(false) }, target = target),
+            .clickable(onClick = onOpenSequence),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -39,7 +39,9 @@ final class StepRateVectorTests: XCTestCase {
             for observation in try XCTUnwrap(scenario["observations"] as? [[String: Any]]) {
                 let ms = try XCTUnwrap(observation["timeMs"] as? Int)
                 let steps = try XCTUnwrap(observation["steps"] as? [[String: Any]]).map(step)
-                tracker.observe(steps, at: start.addingTimeInterval(Double(ms) / 1000))
+                let at = start.addingTimeInterval(Double(ms) / 1000)
+                tracker.setPaused(observation["paused"] as? Bool ?? false, at: at)
+                tracker.observe(steps, at: at)
             }
             let got = tracker.secondsRemaining(for: try step(try XCTUnwrap(scenario["query"] as? [String: Any])))
             if let expected = scenario["expected"] as? Double {

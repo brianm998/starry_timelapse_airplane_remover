@@ -34,7 +34,9 @@ class StepRateVectorTest {
             val tracker = StepRateTracker()
             for (obs in scenario.getAsJsonArray("observations")) {
                 val o = obs.asJsonObject
-                tracker.observe(o.getAsJsonArray("steps").map { row(it.asJsonObject) }, o["timeMs"].asLong)
+                val now = o["timeMs"].asLong
+                tracker.setPaused(o["paused"]?.asBoolean ?: false, now)
+                tracker.observe(o.getAsJsonArray("steps").map { row(it.asJsonObject) }, now)
             }
             val got = tracker.secondsRemaining(row(scenario.getAsJsonObject("query")))
             val expected = scenario["expected"]

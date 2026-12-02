@@ -842,7 +842,7 @@
   "ui.restart_now": "Riavvia ora",
   "ui.restart_re_opens_this_session_from_its_saved": "Il riavvio riapre questa sessione dalla sua configurazione salvata.",
   "ui.restarting_engine": "Riavvio del motore",
-  "ui.resume": "Riprendi…",
+  "ui.resume": "Riprendi",
   "ui.resume_from_config_json": "Riprendi da config.json…",
   "ui.resume_from_config_title": "Riprendi da config.json",
   "ui.resuming_session": "Ripresa della sessione",
@@ -1353,6 +1353,11 @@
   "ui.horizon_submission.upload.failed": "L'invio dell'orizzonte non è riuscito: {0}",
   "ui.horizon_submission.upload.retry_later": "star riproverà al prossimo avvio.",
   "ui.horizon_submission.upload.copy": "Copia ID",
-  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa.",
-  "ui.horizon_painter_unsaved_blocks_processing": "L'orizzonte che stai dipingendo non è ancora salvato. Termina con Continua o Salva, oppure annulla il pennello, poi avvia l'elaborazione."
+  "ui.pause_processing": "Metti in pausa elaborazione",
+  "ui.resume_processing": "Riprendi elaborazione",
+  "ui.paused": "In pausa",
+  "ui.pause_processing_help": "Non avvia nuove operazioni finché l’elaborazione non riprende; quelle già in corso terminano",
+  "ui.resume_processing_help": "Continua l’elaborazione in pausa",
+  "ui.horizon_painter_unsaved_blocks_processing": "L'orizzonte che stai dipingendo non è ancora salvato. Termina con Continua o Salva, oppure annulla il pennello, poi avvia l'elaborazione.",
+  "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa."
 }

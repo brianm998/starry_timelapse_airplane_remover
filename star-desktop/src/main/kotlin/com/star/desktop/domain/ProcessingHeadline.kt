@@ -9,14 +9,42 @@ import com.star.proto.FrameExtraction
  * the one before it would look slow for its whole turn. Nothing is estimated until a step has finished a couple of operations over a few seconds.
  */
 class StepRateTracker {
-    private class Sample(val timeMs: Long, val done: Int)
+    private class Sample(val timeMs: Long, val done: Int, val remaining: Int = 0)
 
     private val starts = HashMap<String, Sample>()
     private val latest = HashMap<String, Sample>()
+    /** Since when the run has been paused, null while it is going. */
+    private var pausedSinceMs: Long? = null
+    /** What each step had finished at the last look while paused. */
+    private val doneWhilePaused = HashMap<String, Int>()
+
+    /**
+     * Tell the tracker the run is paused, or going again. The estimates stand still while it is paused, and neither the time spent paused nor
+     * the operations that finished during it (the ones already running) count towards a rate. Saying the same thing twice changes nothing.
+     */
+    fun setPaused(paused: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        if (paused) {
+            if (pausedSinceMs == null) pausedSinceMs = nowMs
+            return
+        }
+        val gap = nowMs - (pausedSinceMs ?: return)
+        pausedSinceMs = null
+        for ((type, start) in starts.toMap()) {
+            val last = latest[type] ?: continue
+            val finished = (doneWhilePaused[type] ?: last.done) - last.done
+            starts[type] = Sample(start.timeMs + gap, start.done + finished)
+            latest[type] = Sample(last.timeMs + gap, last.done + finished, maxOf(0, last.remaining - finished))
+        }
+        doneWhilePaused.clear()
+    }
 
     fun observe(steps: List<StepRow>, nowMs: Long = System.currentTimeMillis()) {
         for (step in steps.filter { it.hasWork }) {
-            val sample = Sample(nowMs, step.done)
+            if (pausedSinceMs != null) {
+                doneWhilePaused[step.type] = step.done
+                continue
+            }
+            val sample = Sample(nowMs, step.done, step.queued + step.running)
             if (step.type !in starts && (step.running > 0 || step.done > 0)) starts[step.type] = sample
             latest[step.type] = sample
         }
@@ -29,7 +57,8 @@ class StepRateTracker {
         val operations = now.done - start.done
         val seconds = (now.timeMs - start.timeMs) / 1000.0
         if (operations < MINIMUM_OPERATIONS || seconds < MINIMUM_SECONDS) return null
-        return (step.queued + step.running) * seconds / operations
+        val remaining = if (pausedSinceMs == null) step.queued + step.running else now.remaining
+        return remaining * seconds / operations
     }
 
     companion object {
@@ -70,7 +99,9 @@ object ProcessingHeadline {
         hasPlan: Boolean,
         framesComplete: Int,
         frameCount: Int,
+        paused: Boolean = false,
     ): String? {
+        if (paused) return localized("ui.paused")
         val working = steps.filter { it.hasWork && (it.queued > 0 || it.running > 0) }
         val running = working.filter { it.running > 0 }
         // Every step that is running, not only the farthest advanced: the steps overlap, and naming one reads as the others standing idle.

@@ -101,3 +101,21 @@ final class ClickRuleTests: XCTestCase {
         XCTAssertNil(OutlierGroupView.probeGroupId(groups: [], pointsPerPixel: pointsPerPixel))
     }
 }
+
+
+/// #1511: a startup picture choice is outlined by hover, or by focus only after a key was pressed.
+final class PictureChoiceOutlineTests: XCTestCase {
+    func testNothingOutlinedOnFirstAppearance() {
+        XCTAssertFalse(PictureChoiceButton.outlineVisible(hovering: false, focused: true, keyboardNavigated: false))
+        XCTAssertFalse(PictureChoiceButton.outlineVisible(hovering: false, focused: false, keyboardNavigated: false))
+    }
+
+    func testHoverOutlines() {
+        XCTAssertTrue(PictureChoiceButton.outlineVisible(hovering: true, focused: false, keyboardNavigated: false))
+    }
+
+    func testFocusOutlinesAfterKeyboardNavigation() {
+        XCTAssertTrue(PictureChoiceButton.outlineVisible(hovering: false, focused: true, keyboardNavigated: true))
+        XCTAssertFalse(PictureChoiceButton.outlineVisible(hovering: false, focused: false, keyboardNavigated: true))
+    }
+}
