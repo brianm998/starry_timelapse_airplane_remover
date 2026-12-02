@@ -1358,5 +1358,6 @@
   "ui.paused": "Duraklatıldı",
   "ui.pause_processing_help": "İşleme sürdürülene kadar yeni işlem başlatma; çalışmakta olanlar tamamlanır",
   "ui.resume_processing_help": "Duraklatılan işlemeye devam et",
+  "ui.horizon_painter_unsaved_blocks_processing": "Çizdiğiniz ufuk henüz kaydedilmedi. Devam veya Kaydet ile bitirin ya da çizimi iptal edin, ardından işlemeyi başlatın.",
   "ui.processing_thumbnail_help": "Tamamlanan karelerin döngüsü ile en yeni kare arasında geçiş yapmak için tıklayın."
 }

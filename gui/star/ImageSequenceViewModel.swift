@@ -2065,6 +2065,7 @@ public final class ImageSequenceViewModel {
     /// wait is what keeps the new build's invalidation pass from deleting artifacts the
     /// old build's stragglers are still writing.
     func updateSettingsAndProcess(reprocess: Bool) {
+        if refuseIfHorizonPainterUnsaved() { return }
         reprocessOnSettingsChange = reprocess
 
         guard isProcessingFrames else {
@@ -3112,8 +3113,31 @@ public final class ImageSequenceViewModel {
         }
     }
 
+    /// Whether the startup horizon painter, or unsaved strokes on a static sequence, stand between the user and a run.
+    /// Nothing is on disk yet in either case, so `StaticReferenceHorizon.repairFlag` cannot see it.
+    nonisolated static func horizonPainterBlocksProcessing(painterShowing: Bool, mode: HorizonPainterMode,
+                                               strokesStarted: Bool, tripodMoving: Bool) -> Bool {
+        guard painterShowing else { return false }
+        return mode == .startup || (strokesStarted && !tripodMoving)
+    }
+
+    var processingBlockedByHorizonPainter: Bool {
+        Self.horizonPainterBlocksProcessing(painterShowing: isShowingHorizonPainter, mode: horizonPainterMode,
+                                            strokesStarted: horizonPaintingStarted,
+                                            tripodMoving: config.config().tripodHeadWasMoving)
+    }
+
+    /// Refuses a start while the painter holds an unsaved horizon: says so, starts nothing.
+    private func refuseIfHorizonPainterUnsaved() -> Bool {
+        guard processingBlockedByHorizonPainter else { return false }
+        Log.w("processing refused: the horizon painter holds an unsaved horizon")
+        report(error: localized("ui.horizon_painter_unsaved_blocks_processing"))
+        return true
+    }
+
     func processAll() {
         Log.d("processAll")
+        if refuseIfHorizonPainterUnsaved() { return }
         // If the user has opted out of render prompts, start immediately.
         // Otherwise show the pre-processing "render after?" sheet, which
         // will call beginProcessing() once the user chooses.
@@ -3138,6 +3162,7 @@ public final class ImageSequenceViewModel {
     /// `FrameGraphBuilder` already builds no merge op for a frame whose output is written.
     /// Running the whole sequence *is* finishing it.
     func finishProcessingOpenedSequence() {
+        if refuseIfHorizonPainterUnsaved() { return }
         sequenceProgressModalShowing = false
         enterEditMode()
         let end = ReopenedRunEnd.of(answer: renderVideoAfterProcessing,
@@ -3177,6 +3202,7 @@ public final class ImageSequenceViewModel {
             Log.w("cannot restart processing: no frames loaded")
             return
         }
+        if refuseIfHorizonPainterUnsaved() { return }
         sequenceProgressModalShowing = false
         enterEditMode()
         autoRenderAfterProcessing = false
@@ -3222,6 +3248,10 @@ public final class ImageSequenceViewModel {
     // - autoRender: render video automatically after processing succeeds
     // - dontAskAgain: persist the don't-ask preference (suppresses both prompts going forward)
     func confirmStartProcessing(autoRender: Bool, dontAskAgain: Bool) {
+        if refuseIfHorizonPainterUnsaved() {
+            preProcessingRenderPromptShowing = false
+            return
+        }
         if dontAskAgain {
             userPreferences.skipRenderPromptAfterProcessing = true
         }
@@ -3278,6 +3308,7 @@ public final class ImageSequenceViewModel {
     /// `askAboutRenderingWhenDone` false ends a run that is not to render without the "render now?" question, whatever the preference says.
     private func beginProcessing(askAboutRenderingWhenDone: Bool = true) {
         Log.d("beginProcessing")
+        if refuseIfHorizonPainterUnsaved() { return }
         self.askAboutRenderingWhenDone = askAboutRenderingWhenDone
         // The run adopts whatever the settings now are, so this is the baseline the next
         // settings session compares against.  Until a run starts, a change the user made

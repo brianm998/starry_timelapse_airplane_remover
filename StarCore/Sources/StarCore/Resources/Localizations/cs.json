@@ -1358,5 +1358,6 @@
   "ui.paused": "Pozastaveno",
   "ui.pause_processing_help": "Dokud zpracování nebude pokračovat, nespouštět nové operace; již běžící se dokončí",
   "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horizont, který malujete, ještě není uložen. Dokončete ho tlačítkem Pokračovat nebo Uložit, případně malování zrušte, a poté spusťte zpracování.",
   "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
 }

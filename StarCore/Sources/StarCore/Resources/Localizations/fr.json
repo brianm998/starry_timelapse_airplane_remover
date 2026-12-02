@@ -1358,5 +1358,6 @@
   "ui.paused": "En pause",
   "ui.pause_processing_help": "Ne lancer aucune nouvelle opération avant la reprise du traitement ; celles en cours se terminent",
   "ui.resume_processing_help": "Poursuivre le traitement en pause",
+  "ui.horizon_painter_unsaved_blocks_processing": "L'horizon que vous peignez n'est pas encore enregistré. Terminez-le avec Continuer ou Enregistrer, ou annulez le pinceau, puis lancez le traitement.",
   "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement."
 }

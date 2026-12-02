@@ -1358,5 +1358,6 @@
   "ui.paused": "일시 정지됨",
   "ui.pause_processing_help": "처리를 다시 시작할 때까지 새 작업을 시작하지 않습니다. 이미 실행 중인 작업은 끝까지 진행됩니다",
   "ui.resume_processing_help": "일시 정지된 처리를 계속합니다",
+  "ui.horizon_painter_unsaved_blocks_processing": "그리고 있는 수평선이 아직 저장되지 않았습니다. 계속 또는 저장으로 마치거나 페인터를 취소한 다음 처리를 시작하세요.",
   "ui.processing_thumbnail_help": "클릭하면 완료된 프레임의 반복 재생과 최신 프레임 사이를 전환합니다."
 }

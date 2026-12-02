@@ -1358,5 +1358,6 @@
   "ui.paused": "一時停止中",
   "ui.pause_processing_help": "処理を再開するまで新しい操作を開始しません。実行中の操作は完了します",
   "ui.resume_processing_help": "一時停止中の処理を続行します",
+  "ui.horizon_painter_unsaved_blocks_processing": "描いている水平線はまだ保存されていません。「続行」または「保存」で完了するか、ペイントをキャンセルしてから、処理を開始してください。",
   "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
 }

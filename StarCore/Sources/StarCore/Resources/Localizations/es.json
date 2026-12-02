@@ -1358,5 +1358,6 @@
   "ui.paused": "En pausa",
   "ui.pause_processing_help": "No iniciar operaciones nuevas hasta que se reanude el procesamiento; las que ya están en curso terminan",
   "ui.resume_processing_help": "Continuar el procesamiento en pausa",
+  "ui.horizon_painter_unsaved_blocks_processing": "El horizonte que está pintando aún no está guardado. Termínelo con Continuar o Guardar, o cancele el pintor, y luego inicie el procesamiento.",
   "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente."
 }

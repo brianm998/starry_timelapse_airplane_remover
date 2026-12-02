@@ -1358,5 +1358,6 @@
   "ui.paused": "Gepauzeerd",
   "ui.pause_processing_help": "Geen nieuwe bewerkingen starten tot de verwerking wordt hervat; lopende bewerkingen worden voltooid",
   "ui.resume_processing_help": "Doorgaan met de gepauzeerde verwerking",
+  "ui.horizon_painter_unsaved_blocks_processing": "De horizon die u schildert is nog niet opgeslagen. Rond hem af met Doorgaan of Opslaan, of annuleer het schilderen, en start daarna de verwerking.",
   "ui.processing_thumbnail_help": "Klik om te wisselen tussen een lus van de voltooide beelden en het nieuwste beeld."
 }

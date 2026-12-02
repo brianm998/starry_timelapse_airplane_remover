@@ -1358,5 +1358,6 @@
   "ui.paused": "Dijeda",
   "ui.pause_processing_help": "Tidak memulai operasi baru sampai pemrosesan dilanjutkan; yang sedang berjalan akan diselesaikan",
   "ui.resume_processing_help": "Lanjutkan pemrosesan yang dijeda",
+  "ui.horizon_painter_unsaved_blocks_processing": "Cakrawala yang sedang Anda lukis belum disimpan. Selesaikan dengan Lanjutkan atau Simpan, atau batalkan pelukis, lalu mulai pemrosesan.",
   "ui.processing_thumbnail_help": "Klik untuk beralih antara putaran berulang bingkai yang sudah selesai dan bingkai terbaru."
 }

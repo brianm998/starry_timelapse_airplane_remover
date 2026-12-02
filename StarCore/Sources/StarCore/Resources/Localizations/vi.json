@@ -1358,5 +1358,6 @@
   "ui.paused": "Đã tạm dừng",
   "ui.pause_processing_help": "Không bắt đầu thao tác mới cho đến khi tiếp tục xử lý; các thao tác đang chạy sẽ hoàn tất",
   "ui.resume_processing_help": "Tiếp tục phần xử lý đang tạm dừng",
+  "ui.horizon_painter_unsaved_blocks_processing": "Đường chân trời bạn đang vẽ chưa được lưu. Hãy hoàn tất bằng Tiếp tục hoặc Lưu, hoặc hủy trình vẽ, rồi bắt đầu xử lý.",
   "ui.processing_thumbnail_help": "Nhấp để chuyển giữa vòng lặp các khung hình đã hoàn tất và khung hình mới nhất."
 }

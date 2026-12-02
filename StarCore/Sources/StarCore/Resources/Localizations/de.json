@@ -1358,5 +1358,6 @@
   "ui.paused": "Angehalten",
   "ui.pause_processing_help": "Bis zum Fortsetzen keine neuen Vorgänge starten; bereits laufende werden abgeschlossen",
   "ui.resume_processing_help": "Die angehaltene Verarbeitung fortsetzen",
+  "ui.horizon_painter_unsaved_blocks_processing": "Der Horizont, den Sie malen, ist noch nicht gespeichert. Schließen Sie ihn mit „Weiter“ oder „Speichern“ ab oder brechen Sie das Malen ab, und starten Sie dann die Verarbeitung.",
   "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln."
 }

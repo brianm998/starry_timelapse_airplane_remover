@@ -1358,5 +1358,6 @@
   "ui.paused": "Wstrzymano",
   "ui.pause_processing_help": "Nie uruchamiaj nowych operacji do czasu wznowienia przetwarzania; już trwające zostaną dokończone",
   "ui.resume_processing_help": "Kontynuuj wstrzymane przetwarzanie",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horyzont, który malujesz, nie został jeszcze zapisany. Zakończ go przyciskiem Kontynuuj lub Zapisz albo anuluj malowanie, a potem rozpocznij przetwarzanie.",
   "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką."
 }

@@ -1358,5 +1358,6 @@
   "ui.paused": "Paused",
   "ui.pause_processing_help": "Start no new operations until processing is resumed; the ones already running finish",
   "ui.resume_processing_help": "Carry on with the paused processing",
+  "ui.horizon_painter_unsaved_blocks_processing": "The horizon you are painting is not saved yet. Finish it with Continue or Save, or Cancel the painter, then start processing.",
   "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame."
 }
