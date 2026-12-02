@@ -643,7 +643,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
       startIndex: Int = 0,
       endIndex: Int? = nil,      // will be last index of frames
       progressClosure: @Sendable @escaping (SequenceProcessingState) -> Void,
-      cancelledClosure: @Sendable @escaping () -> Void = {}
+      cancelledClosure: @Sendable @escaping () -> Void = {},
+      resumingPause: Bool = true
     ) async {
         Log.d("processAll")
 
@@ -653,8 +654,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             await frameGraphBuilder.build(
               frames: await self.allFrames,
               startIndex: startIndex,
-              endIndex: endIndex
-            ) { errorArray in
+              endIndex: endIndex,
+              closure: { errorArray in
                 if errorArray.count == 0 {
                     // success
                     progressClosure(.done) // XXX make more of these
@@ -662,11 +663,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     // some failures, also reported in errorClosure first
                     progressClosure(.error(String(errorArray.joined(separator: "\n"))))
                 }
-            } errorClosure: { errorString in
+            }, errorClosure: { errorString in
                 Log.e("handle this error: \(errorString)")
-            } cancelledClosure: {
+            }, cancelledClosure: {
                 cancelledClosure()
-            }
+            }, resumingPause: resumingPause)
         }
     }
 

@@ -49,7 +49,11 @@ fun ApplicationScope.StatusTray(app: AppViewModel) {
     val rows = StepRow.of(report)
     // One tracker per run, replaced when a run starts so the last one's samples are gone; fed as the counts change, as the processing screen does.
     val rates = remember(svm, processing) { StepRateTracker() }
-    if (processing) rates.observe(rows)
+    val paused = processing && report?.paused == true
+    if (processing) {
+        rates.setPaused(paused)
+        rates.observe(rows)
+    }
 
     val status = MenuBarStatus.of(
         sequenceName = if (svm != null) session?.config?.imageSequenceDirname else null,
@@ -63,6 +67,7 @@ fun ApplicationScope.StatusTray(app: AppViewModel) {
         framesComplete = if (svm != null && frameStates != null) FrameStateCounts(frameStates, svm.frameCount).complete else 0,
         frameCount = svm?.frameCount ?: 0,
         secondsRemaining = { rates.secondsRemaining(it) },
+        paused = paused,
     )
 
     val outcome by app.menuBarOutcome.collectAsState()

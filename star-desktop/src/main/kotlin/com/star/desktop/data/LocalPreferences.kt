@@ -71,6 +71,7 @@ class LocalPreferences {
             // What the macOS app does on load: forget recents whose file is gone (an unplugged drive, a
             // deleted project), rather than listing something that can only fail to open.
             val gone = recentOf(map).keys.filter { !File(it).exists() }
+            gone.forEach { Log.i("Prefs") { "removing $it from the recent list: missing file" } }
             if (gone.isNotEmpty()) map[RECENT_KEY] = recentOf(map).filterKeys { it !in gone }
         }
     }

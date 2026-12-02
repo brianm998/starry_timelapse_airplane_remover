@@ -1505,6 +1505,8 @@ public struct Star_V1_FramesLoaded: Sendable {
 
 /// The stream of Session.OpenVideo, Session.OpenSequenceStream and Session.OpenConfigStream: stage and progress events, then `done` last.
 /// Cancelling the call (a transport CANCEL) stops the open, stops ffmpeg if it was decoding, and leaves no session behind.
+/// `config_written` comes once, as soon as the session's config.json is on disk (opening a config: has been read), before the frames
+/// are loaded, carrying its path, so that a client can list it as recent even if the open never finishes.
 public struct Star_V1_OpenProgress: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1544,6 +1546,14 @@ public struct Star_V1_OpenProgress: Sendable {
     set {kind = .loaded(newValue)}
   }
 
+  public var configWritten: String {
+    get {
+      if case .configWritten(let v)? = kind {return v}
+      return String()
+    }
+    set {kind = .configWritten(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public enum OneOf_Kind: Equatable, Sendable {
@@ -1551,6 +1561,7 @@ public struct Star_V1_OpenProgress: Sendable {
     case done(Star_V1_SessionInfo)
     case stage(Star_V1_OpenStageEvent)
     case loaded(Star_V1_FramesLoaded)
+    case configWritten(String)
 
   }
 
@@ -5991,7 +6002,7 @@ extension Star_V1_FramesLoaded: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}progress\0\u{1}done\0\u{1}stage\0\u{1}loaded\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}progress\0\u{1}done\0\u{1}stage\0\u{1}loaded\0\u{3}config_written\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6051,6 +6062,14 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
           self.kind = .loaded(v)
         }
       }()
+      case 5: try {
+        var v: String?
+        try decoder.decodeSingularStringField(value: &v)
+        if let v = v {
+          if self.kind != nil {try decoder.handleConflictingOneOf()}
+          self.kind = .configWritten(v)
+        }
+      }()
       default: break
       }
     }
@@ -6077,6 +6096,10 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     case .loaded?: try {
       guard case .loaded(let v)? = self.kind else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case .configWritten?: try {
+      guard case .configWritten(let v)? = self.kind else { preconditionFailure() }
+      try visitor.visitSingularStringField(value: v, fieldNumber: 5)
     }()
     case nil: break
     }

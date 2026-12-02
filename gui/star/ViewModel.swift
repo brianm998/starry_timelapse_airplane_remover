@@ -764,7 +764,18 @@ public final class ViewModel {
         raiseReopenStep(for: imageSequenceViewModel)
         loadingImageSequenceFilename = nil
         isLoadingImageSequence = false
-        // just opened handled in InitialView where we know the full path
+        // listed as soon as the load began (`recordRecent`); InitialView records it again once it is over
+    }
+
+    /// Put a sequence's config.json on Open Recent.  Called as soon as there is one on disk, before the frames are loaded, so that a
+    /// sequence whose load is stopped, or quit during, is still listed.  Recording it again only moves when it was last opened.
+    /// Nothing is recorded while there is no file.
+    func recordRecent(_ configManager: ConfigManager) {
+        let filename = configManager.jsonFilename()
+        // A bare name lives in the sequence's temp output directory; anything else already says where it is.
+        let path = filename.contains("/") ? filename : configManager.config().jsonPath(named: filename)
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        userPreferences.justOpened(filename: path)
     }
 
     func startup(withNewImageSequence imageSequenceDirname: String,
@@ -803,9 +814,8 @@ public final class ViewModel {
         isLoadingImageSequence = false
         loadingImageSequenceFilename = nil
         if let configManager = imageSequence?.config {
-            let config = configManager.config()
             configManager.save()
-            self.userPreferences.justOpened(filename: "\(config.tempOutputPath)/\(configManager.jsonFilename())")
+            recordRecent(configManager)
         }
     }
 

@@ -49,7 +49,7 @@ sealed interface MenuBarStatus {
         /**
          * [sequenceName] is null when no sequence is open, which is idle whatever the flags say. [steps] are the processing screen's rows, [hasPlan] its
          * `graph_built`, [statusText] what the run is doing before it has operations (said in place of a stage), and [secondsRemaining] the per-step time left
-         * from the same [StepRateTracker] the screen reads. Rendering wins over a processing run, as in the gui.
+         * from the same [StepRateTracker] the screen reads; a [paused] run's stage line says so. Rendering wins over a processing run, as in the gui.
          */
         fun of(
             sequenceName: String?,
@@ -63,11 +63,12 @@ sealed interface MenuBarStatus {
             framesComplete: Int,
             frameCount: Int,
             secondsRemaining: (StepRow) -> Double?,
+            paused: Boolean = false,
         ): MenuBarStatus {
             if (sequenceName == null) return Idle
             if (isRendering) return Rendering(renderFraction.coerceIn(0f, 1f))
             if (!isProcessing) return Idle
-            val stage = ProcessingHeadline.text(steps, extraction, hasPlan, framesComplete, frameCount)
+            val stage = ProcessingHeadline.text(steps, extraction, hasPlan, framesComplete, frameCount, paused)
             return Processing(
                 sequenceName = sequenceName,
                 stage = stage ?: statusText,
