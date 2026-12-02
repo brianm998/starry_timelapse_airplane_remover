@@ -110,6 +110,8 @@ setup says (`GPUCapability.mergeForcedOff`); the default is otherwise on wheneve
 (`~/.star.userprefs.json` is the gui's own preferences and does not do this; the cli ignores it.) Don't run GPU merge
 tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 
+- A coverage or measurement run that a task's plan names (scripts/ci/coverage.sh, the per-test coverage generator) may run once on this Mac, queued through `pipeline/bin/starpipe heavy` with `MASON_REMOTE_SHIM=off` set for that command only, CPU merge only; do not ask. Ordinary test runs still go through run_check.
+
 ## Building and testing in a worktree
 
 - **A wedged test run** sits at ~0 CPU in `DVTLocalComputer primaryInstrumentsServer` (waiting on
