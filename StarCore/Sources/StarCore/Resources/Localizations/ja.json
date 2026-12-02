@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "シーケンス全体のアライメントを確認し、食い違うフレームを修復しています。",
   "ui.status.brief.alignment_validation": "アライメントを検証中",
   "ui.steps_info.needs.alignment_validation": "すべてのフレームのアライメントに依存します。シーケンス全体で各フレームのアライメントを隣接フレームと比べるため、先にすべて求めておく必要があります。",
+  "ui.horizon_painter_unsaved_blocks_processing": "描いている水平線はまだ保存されていません。「続行」または「保存」で完了するか、ペイントをキャンセルしてから、処理を開始してください。",
   "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
 }

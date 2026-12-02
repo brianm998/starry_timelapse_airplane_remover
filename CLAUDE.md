@@ -67,6 +67,12 @@ apply to it: don't translate it and don't build a Kotlin twin.
   `mason pause --mode all` and holds `mason hold --exclusive --pipeline starpipe --label freeze`, so MASON's tasks, the daemon,
   the agents in ticket worktrees and wrapped session commands all wait in masond's queue. It does not stop a run already
   going: kill that first.
+- **To land a finished branch on `develop`: `pipeline/bin/starpipe land <branch>`.** Sessions use it unasked, e.g. for a
+  workflow fix MASON cannot change from a task branch (MASON runs the base branch's copy of `.github/workflows/`). It merges
+  in a throwaway worktree cut from `origin/develop`, runs the checks `starpipe check --explain` names, and pushes only a
+  fast-forward of `develop`; the main checkout's tree and index are never touched, and a local `develop` checked out there is
+  reported, not moved. It refuses (non-zero, nothing published) on a conflict, a red check, or `develop` moving meanwhile.
+  `--dry-run` publishes nothing; `--no-checks` skips T1. Still no PRs.
 - **Model sessions are limited by MASON**: each starpipe session holds `llm:claude` (`mason hold`) for its life, and the count is
   MASON's (`mason resources limit llm:claude N`). starpipe has no `max_llm_sessions` or CPU gate; `starpipe limits` says so.
 - **MASON files develop-red tickets, starpipe does not.** `[watch.ci]` in `.mason/mason.toml` watches the CI of `develop`

@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "De uitlijning over de hele reeks wordt gecontroleerd en elk afwijkend beeld wordt hersteld.",
   "ui.status.brief.alignment_validation": "uitlijning controleren",
   "ui.steps_info.needs.alignment_validation": "Steunt op de uitlijning van elk beeld: vergelijkt de uitlijning van elk beeld met die van de buren over de hele reeks, dus alle moeten eerst bepaald zijn.",
+  "ui.horizon_painter_unsaved_blocks_processing": "De horizon die u schildert is nog niet opgeslagen. Rond hem af met Doorgaan of Opslaan, of annuleer het schilderen, en start daarna de verwerking.",
   "ui.processing_thumbnail_help": "Klik om te wisselen tussen een lus van de voltooide beelden en het nieuwste beeld."
 }

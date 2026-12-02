@@ -131,6 +131,11 @@ count = 3
 [resource.test-suite]
 count = 2
 
+# All star-desktop gradlew jobs share ~/.gradle and its fileHashes lock; two at once made one time out
+# ("Timeout waiting to lock file hash cache", #1548). One slot, so masond never runs two together.
+[resource.gradle]
+count = 1
+
 [resource.exclusive]
 count = 1
 
@@ -182,7 +187,7 @@ command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio
 parser = "regex"
 pass_regex = "^T0-PROTO-OK$"
 level = "t0"
-uses = { compile = 1 }
+uses = { compile = 1, gradle = 1 }
 
 [suite.t0-gherkin-generated]
 remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
@@ -310,7 +315,7 @@ parser = "regex"
 pass_regex = "^BUILD-build-desktop-OK$"
 fail_regex = "FAILURE: Build failed|(^|: )error: "
 level = "t1"
-uses = { compile = 1 }
+uses = { compile = 1, gradle = 1 }
 
 # ---------------------------------------------------------------------------------------------
 # T1 tests (starpipe `test:*`). Minimum counts are starpipe's own, from adapter_star.py's comments
@@ -502,8 +507,8 @@ min_tests = 700 # floor: ~90% of a static count of test functions (2026-11, #601
 level = "t1"
 # One test-suite slot, not the whole machine (2026-11-14): the tests run with java.awt.headless=true,
 # the Compose UI tests render offscreen, and no test asserts a time budget (only 30-120 s deadlines).
-# As `exclusive` it drained the machine for every desktop change.
-uses = { test-suite = 1 }
+# As `exclusive` it drained the machine for every desktop change. Plus the one `gradle` slot (#1548).
+uses = { test-suite = 1, gradle = 1 }
 # In a task's test step, only the test classes the change needs (MASON s386): edited test files, and
 # tests that name a changed file. The landing batch also runs them all, whole, because of the
 # `batch` tier in landing.toml (task #441), and pr-gate.yml:204 runs `gradlew test` whole. Build files, resources, strings

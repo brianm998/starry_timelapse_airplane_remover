@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Đang kiểm tra căn chỉnh trên toàn bộ chuỗi và sửa những khung không khớp.",
   "ui.status.brief.alignment_validation": "đang kiểm tra căn chỉnh",
   "ui.steps_info.needs.alignment_validation": "Dựa vào căn chỉnh của mọi khung: so sánh căn chỉnh của từng khung với các khung lân cận trên toàn bộ chuỗi, nên tất cả phải được tính trước.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Đường chân trời bạn đang vẽ chưa được lưu. Hãy hoàn tất bằng Tiếp tục hoặc Lưu, hoặc hủy trình vẽ, rồi bắt đầu xử lý.",
   "ui.processing_thumbnail_help": "Nhấp để chuyển giữa vòng lặp các khung hình đã hoàn tất và khung hình mới nhất."
 }

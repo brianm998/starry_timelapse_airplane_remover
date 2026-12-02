@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Vérification de l'alignement sur toute la séquence et réparation des images qui divergent.",
   "ui.status.brief.alignment_validation": "vérification de l'alignement",
   "ui.steps_info.needs.alignment_validation": "Dépend de l'alignement de chaque image : il compare l'alignement de chacune à celui de ses voisines sur toute la séquence, donc tous doivent être calculés d'abord.",
+  "ui.horizon_painter_unsaved_blocks_processing": "L'horizon que vous peignez n'est pas encore enregistré. Terminez-le avec Continuer ou Enregistrer, ou annulez le pinceau, puis lancez le traitement.",
   "ui.processing_thumbnail_help": "Cliquez pour passer d'une boucle des images terminées à l'image la plus récente, et inversement."
 }

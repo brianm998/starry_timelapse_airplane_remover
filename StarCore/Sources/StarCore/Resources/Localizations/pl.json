@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Sprawdzanie wyrównania w całej sekwencji i naprawianie klatek, które się nie zgadzają.",
   "ui.status.brief.alignment_validation": "sprawdzanie wyrównania",
   "ui.steps_info.needs.alignment_validation": "Opiera się na wyrównaniu każdej klatki: porównuje wyrównanie każdej z sąsiednimi w całej sekwencji, więc wszystkie muszą być najpierw wyznaczone.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horyzont, który malujesz, nie został jeszcze zapisany. Zakończ go przyciskiem Kontynuuj lub Zapisz albo anuluj malowanie, a potem rozpocznij przetwarzanie.",
   "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką."
 }

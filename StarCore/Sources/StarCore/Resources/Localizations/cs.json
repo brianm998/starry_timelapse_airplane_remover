@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Kontroluje se zarovnání v celé sekvenci a opravují se snímky, které se neshodují.",
   "ui.status.brief.alignment_validation": "kontrola zarovnání",
   "ui.steps_info.needs.alignment_validation": "Vychází ze zarovnání každého snímku: porovnává zarovnání každého snímku se sousedními v celé sekvenci, takže všechna musí být nejdřív spočítána.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Horizont, který malujete, ještě není uložen. Dokončete ho tlačítkem Pokračovat nebo Uložit, případně malování zrušte, a poté spusťte zpracování.",
   "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
 }

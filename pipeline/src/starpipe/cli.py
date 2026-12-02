@@ -121,6 +121,24 @@ def check(tier: str, base: str | None, paths: tuple[str, ...], explain: bool, al
 
 
 @main.command()
+@click.argument("branch")
+@click.option("--no-checks", is_flag=True, help="Skip the T1 builds and tests (T0 still runs).")
+@click.option("--dry-run", is_flag=True, help="Merge and check in the throwaway worktree, publish nothing.")
+@click.option("--worktree", type=click.Path(exists=True, file_okay=False, path_type=Path), default=Path.cwd)
+def land(branch: str, no_checks: bool, dry_run: bool, worktree: Path) -> None:
+    """Land a finished BRANCH on develop from a throwaway worktree, never touching the main checkout."""
+    from . import land as land_mod
+
+    try:
+        done = land_mod.land(gitutil.repo_root(worktree), config_mod.load(), branch, run_checks=not no_checks,
+                             dry_run=dry_run, say=_say)
+    except (land_mod.LandError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    for note in done.notes:
+        click.echo(note)
+
+
+@main.command()
 @click.option("--worktree", type=click.Path(exists=True, file_okay=False, path_type=Path), default=Path.cwd)
 def doctor(worktree: Path) -> None:
     """Check the owner's prerequisites and the tools the pipeline needs."""

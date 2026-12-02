@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Hizalama tüm dizi boyunca denetleniyor ve uyuşmayan kareler onarılıyor.",
   "ui.status.brief.alignment_validation": "hizalama denetleniyor",
   "ui.steps_info.needs.alignment_validation": "Her karenin hizalamasına dayanır: tüm dizi boyunca her karenin hizalamasını komşularınınkiyle karşılaştırır, bu yüzden hepsinin önce hesaplanmış olması gerekir.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Çizdiğiniz ufuk henüz kaydedilmedi. Devam veya Kaydet ile bitirin ya da çizimi iptal edin, ardından işlemeyi başlatın.",
   "ui.processing_thumbnail_help": "Tamamlanan karelerin döngüsü ile en yeni kare arasında geçiş yapmak için tıklayın."
 }

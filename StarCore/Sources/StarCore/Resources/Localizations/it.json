@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Controllo dell'allineamento sull'intera sequenza e riparazione dei fotogrammi che non coincidono.",
   "ui.status.brief.alignment_validation": "verifica dell'allineamento",
   "ui.steps_info.needs.alignment_validation": "Dipende dall'allineamento di ogni fotogramma: confronta l'allineamento di ciascuno con quello dei vicini lungo tutta la sequenza, quindi devono essere calcolati tutti prima.",
+  "ui.horizon_painter_unsaved_blocks_processing": "L'orizzonte che stai dipingendo non è ancora salvato. Termina con Continua o Salva, oppure annulla il pennello, poi avvia l'elaborazione.",
   "ui.processing_thumbnail_help": "Fai clic per passare da un ciclo dei fotogrammi completati al fotogramma più recente e viceversa."
 }

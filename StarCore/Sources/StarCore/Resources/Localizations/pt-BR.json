@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Conferindo o alinhamento da sequência inteira e reparando os quadros que divergem.",
   "ui.status.brief.alignment_validation": "conferindo o alinhamento",
   "ui.steps_info.needs.alignment_validation": "Depende do alinhamento de cada quadro: compara o alinhamento de cada um com o dos vizinhos em toda a sequência, então todos precisam ser calculados antes.",
+  "ui.horizon_painter_unsaved_blocks_processing": "O horizonte que você está pintando ainda não foi salvo. Conclua com Continuar ou Salvar, ou cancele o pintor, e depois inicie o processamento.",
   "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente."
 }

@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "正在检查整个序列的对齐,并修复与相邻帧不一致的帧。",
   "ui.status.brief.alignment_validation": "正在验证对齐",
   "ui.steps_info.needs.alignment_validation": "依赖每一帧的对齐:在整个序列上把每一帧的对齐与相邻帧比较,因此必须先全部算出。",
+  "ui.horizon_painter_unsaved_blocks_processing": "您正在绘制的地平线尚未保存。请点击“继续”或“保存”完成，或取消绘制，然后再开始处理。",
   "ui.processing_thumbnail_help": "点击可在循环播放已完成的帧和显示最新帧之间切换。"
 }

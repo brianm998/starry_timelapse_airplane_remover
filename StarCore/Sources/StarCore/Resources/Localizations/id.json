@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Memeriksa penyelarasan di seluruh urutan dan memperbaiki bingkai yang tidak cocok.",
   "ui.status.brief.alignment_validation": "memeriksa penyelarasan",
   "ui.steps_info.needs.alignment_validation": "Bergantung pada penyelarasan setiap bingkai: membandingkan penyelarasan tiap bingkai dengan tetangganya di seluruh urutan, sehingga semuanya harus dihitung lebih dulu.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Cakrawala yang sedang Anda lukis belum disimpan. Selesaikan dengan Lanjutkan atau Simpan, atau batalkan pelukis, lalu mulai pemrosesan.",
   "ui.processing_thumbnail_help": "Klik untuk beralih antara putaran berulang bingkai yang sudah selesai dan bingkai terbaru."
 }

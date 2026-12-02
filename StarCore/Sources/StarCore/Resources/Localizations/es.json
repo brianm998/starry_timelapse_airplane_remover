@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Comprobando la alineación de toda la secuencia y reparando los fotogramas que no coinciden.",
   "ui.status.brief.alignment_validation": "comprobando la alineación",
   "ui.steps_info.needs.alignment_validation": "Depende de la alineación de cada fotograma: compara la alineación de cada uno con la de sus vecinos en toda la secuencia, así que todas deben calcularse antes.",
+  "ui.horizon_painter_unsaved_blocks_processing": "El horizonte que está pintando aún no está guardado. Termínelo con Continuar o Guardar, o cancele el pintor, y luego inicie el procesamiento.",
   "ui.processing_thumbnail_help": "Haz clic para alternar entre un bucle de los fotogramas terminados y el fotograma más reciente."
 }

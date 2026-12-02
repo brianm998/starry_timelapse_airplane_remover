@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Die Ausrichtung wird über die gesamte Sequenz geprüft und jedes abweichende Bild korrigiert.",
   "ui.status.brief.alignment_validation": "Ausrichtung wird geprüft",
   "ui.steps_info.needs.alignment_validation": "Stützt sich auf die Ausrichtung jedes Bildes: Sie vergleicht die Ausrichtung jedes Bildes mit der seiner Nachbarn über die ganze Sequenz, daher müssen zuerst alle berechnet sein.",
+  "ui.horizon_painter_unsaved_blocks_processing": "Der Horizont, den Sie malen, ist noch nicht gespeichert. Schließen Sie ihn mit „Weiter“ oder „Speichern“ ab oder brechen Sie das Malen ab, und starten Sie dann die Verarbeitung.",
   "ui.processing_thumbnail_help": "Klicken, um zwischen einer Schleife der fertigen Bilder und dem neuesten Bild zu wechseln."
 }

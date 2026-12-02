@@ -20,12 +20,19 @@ private final class RecordingHandler: LogHandler, @unchecked Sendable {
         return recorded
     }
 
+    /// Forget everything delivered so far.
+    func reset() {
+        lock.lock(); defer { lock.unlock() }
+        recorded.removeAll()
+    }
+
     /// Log delivery is asynchronous and in order: once a sentinel arrives, everything logged
-    /// before it has too.
+    /// before it has too.  The sentinel is logged again now and then: installing a handler is an
+    /// unstructured `Task`, so a line logged before it has run is dropped, not delivered late.
     func drain() async {
         let sentinel = "OpenLogNoiseTests-sentinel-\(UUID().uuidString)"
-        Log.d(sentinel)
-        for _ in 0..<500 {
+        for attempt in 0..<1000 {
+            if attempt % 50 == 0 { Log.d(sentinel) }
             if lines.contains(where: { $0.message.contains(sentinel) }) { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
@@ -35,15 +42,31 @@ private final class RecordingHandler: LogHandler, @unchecked Sendable {
 
 final class OpenLogNoiseTests: XCTestCase {
     private var harness: FrameHarness?
-    private let handler = RecordingHandler()
 
-    override func setUp() {
+    /// One handler for the whole class, added once and removed once.  `Log.add` and
+    /// `Log.removeHandler` each start an unordered `Task`, so adding and removing per test let one
+    /// test's removal run after the next test's add and silently drop every line it logged.
+    private static let shared = RecordingHandler()
+    private var handler: RecordingHandler { Self.shared }
+
+    override class func setUp() {
         super.setUp()
-        Log.add(handler: handler, for: .gui)
+        Log.add(handler: shared, for: .gui)
+    }
+
+    override class func tearDown() {
+        Log.removeHandler(for: .gui)
+        super.tearDown()
+    }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        // wait until the handler is installed, then start each test from an empty record
+        await handler.drain()
+        handler.reset()
     }
 
     override func tearDown() {
-        Log.removeHandler(for: .gui)
         harness?.cleanUp()
         harness = nil
         super.tearDown()

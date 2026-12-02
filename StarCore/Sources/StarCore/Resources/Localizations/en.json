@@ -1363,5 +1363,6 @@
   "ui.status.alignment_validation": "Checking the alignment across the whole sequence and repairing any frame that disagrees.",
   "ui.status.brief.alignment_validation": "checking the alignment",
   "ui.steps_info.needs.alignment_validation": "Relies on the alignment of every frame: it compares each frame's alignment with its neighbours' across the whole sequence, so all of them must be worked out first.",
+  "ui.horizon_painter_unsaved_blocks_processing": "The horizon you are painting is not saved yet. Finish it with Continue or Save, or Cancel the painter, then start processing.",
   "ui.processing_thumbnail_help": "Click to switch between a loop of the finished frames and the newest frame."
 }
