@@ -842,7 +842,7 @@
   "ui.restart_now": "Uruchom ponownie teraz",
   "ui.restart_re_opens_this_session_from_its_saved": "Ponowne uruchomienie otwiera tę sesję z jej zapisanej konfiguracji.",
   "ui.restarting_engine": "Ponowne uruchamianie silnika",
-  "ui.resume": "Wznów…",
+  "ui.resume": "Wznów",
   "ui.resume_from_config_json": "Wznów z config.json…",
   "ui.resume_from_config_title": "Wznów z config.json",
   "ui.resuming_session": "Wznawianie sesji",
@@ -1353,7 +1353,11 @@
   "ui.horizon_submission.upload.failed": "Nie udało się wysłać horyzontu: {0}",
   "ui.horizon_submission.upload.retry_later": "star spróbuje ponownie przy następnym uruchomieniu.",
   "ui.horizon_submission.upload.copy": "Kopiuj ID",
-  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką.",
+  "ui.pause_processing": "Wstrzymaj przetwarzanie",
+  "ui.resume_processing": "Wznów przetwarzanie",
+  "ui.paused": "Wstrzymano",
+  "ui.pause_processing_help": "Nie uruchamiaj nowych operacji do czasu wznowienia przetwarzania; już trwające zostaną dokończone",
+  "ui.resume_processing_help": "Kontynuuj wstrzymane przetwarzanie",
   "ui.delete_intermediate_files": "Usunąć pliki pośrednie?",
   "ui.delete_intermediate_files_frees": "Usunięcie plików roboczych zwalnia {0}. Wyrenderowany film i ustawienia tej sekwencji zostają zachowane.",
   "ui.delete_intermediate_files_frames": "Usunięte zostaną też klatki wyjściowe i klatki wyodrębnione z filmu. Aby znów pracować nad tym filmem, zaimportuj go ponownie.",
@@ -1367,5 +1371,6 @@
   "ui.working_files_deleted_after_rendering": "Pliki robocze zostały usunięte po renderowaniu, więc elementy odstające, wyrównanie i horyzonty nie mogą być pokazane, dopóki sekwencja nie zostanie przetworzona ponownie.",
   "ui.reveal_video": "Pokaż film",
   "ui.import_video_again": "Zaimportuj film ponownie",
-  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie."
+  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie.",
+  "ui.processing_thumbnail_help": "Kliknij, aby przełączać między pętlą ukończonych klatek a najnowszą klatką."
 }

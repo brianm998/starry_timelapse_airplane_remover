@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.FrameState
@@ -32,8 +33,9 @@ import com.star.desktop.ui.theme.StarColors
 internal fun operationsRunning(report: com.star.proto.StepProgress?): Int = report?.stepsList?.sumOf { it.running } ?: 0
 
 /**
- * What is going on, while a run is (macOS `BottomRightView`): a spinner, how much is left, and a red Stop. In every mode: edit counts the
- * frames being worked on now, scrub and grid the frames still to do. It shows nothing when nothing is running.
+ * What is going on, while a run is (macOS `BottomRightView`): a spinner, how much is left, and a red Stop, which is a blue Resume while the run
+ * is paused. In every mode: edit counts the frames being worked on now, scrub and grid the frames still to do. It shows nothing when nothing
+ * is running.
  */
 @Composable
 fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
@@ -41,6 +43,7 @@ fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
     if (!processing) return
     val states by vm.frameStates.collectAsState()
     val report by vm.stepProgress.collectAsState()
+    val paused by vm.isPaused.collectAsState()
     val text = if (mode == InteractionMode.EDIT) {
         localized("ui.n_frames_processing", operationsRunning(report))
     } else {
@@ -49,15 +52,16 @@ fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CircularProgressIndicator(Modifier.size(16.dp), color = StarColors.white, strokeWidth = 2.dp)
         Text(text, color = StarColors.white, fontSize = 12.sp)
-        HoverTip(localized("ui.cancel_all_pending_processing_operations")) {
+        HoverTip(localized(if (paused) "ui.resume_processing_help" else "ui.cancel_all_pending_processing_operations")) {
             Text(
-                localized("ui.stop"),
+                localized(if (paused) "ui.resume" else "ui.stop"),
                 color = Color.White,
                 fontSize = 12.sp,
                 modifier = Modifier
+                    .testTag("processing.stop_or_resume")
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Red.copy(alpha = 0.8f))
-                    .clickable { vm.cancelProcessing() }
+                    .background(if (paused) StarColors.accent else Color.Red.copy(alpha = 0.8f))
+                    .clickable { if (paused) vm.resumeProcessing() else vm.cancelProcessing() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }

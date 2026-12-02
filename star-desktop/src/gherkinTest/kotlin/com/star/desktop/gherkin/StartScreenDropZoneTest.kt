@@ -27,6 +27,10 @@ class StartScreenDropZoneTest {
         // The view model resolves a stard path when it is made, though this test never starts the engine: any executable file will do.
         val stard = kotlin.io.path.createTempFile("stard").toFile().apply { setExecutable(true); deleteOnExit() }
         System.setProperty("star.stard.path", stard.absolutePath)
+        // The view model reads, prunes and writes `~/.star.userprefs.json`: a home of the test's own, never the user's.
+        val realHome = System.getProperty("user.home")
+        val home = kotlin.io.path.createTempDirectory("star-home").toFile()
+        System.setProperty("user.home", home.absolutePath)
         try {
             runDesktopComposeUiTest(width = 1400, height = 1100) {
                 setContent {
@@ -47,6 +51,8 @@ class StartScreenDropZoneTest {
         } finally {
             System.clearProperty(NO_INTRO_VIDEO_PROPERTY)
             System.clearProperty("star.stard.path")
+            System.setProperty("user.home", realHome)
+            home.deleteRecursively()
         }
     }
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "Reiniciar agora",
   "ui.restart_re_opens_this_session_from_its_saved": "Reiniciar reabre esta sessão a partir da configuração salva.",
   "ui.restarting_engine": "Reiniciando o mecanismo",
-  "ui.resume": "Retomar…",
+  "ui.resume": "Retomar",
   "ui.resume_from_config_json": "Retomar do config.json…",
   "ui.resume_from_config_title": "Retomar do config.json",
   "ui.resuming_session": "Retomando a sessão",
@@ -1353,7 +1353,11 @@
   "ui.horizon_submission.upload.failed": "O envio do horizonte falhou: {0}",
   "ui.horizon_submission.upload.retry_later": "O star tentará de novo na próxima vez que for iniciado.",
   "ui.horizon_submission.upload.copy": "Copiar ID",
-  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente.",
+  "ui.pause_processing": "Pausar processamento",
+  "ui.resume_processing": "Retomar processamento",
+  "ui.paused": "Pausado",
+  "ui.pause_processing_help": "Não iniciar novas operações até o processamento ser retomado; as que já estão em execução terminam",
+  "ui.resume_processing_help": "Continuar o processamento pausado",
   "ui.delete_intermediate_files": "Excluir os arquivos intermediários?",
   "ui.delete_intermediate_files_frees": "Excluir os arquivos de trabalho libera {0}. O vídeo renderizado e os ajustes desta sequência são mantidos.",
   "ui.delete_intermediate_files_frames": "Os quadros de saída e os quadros extraídos do vídeo também são excluídos. Para trabalhar neste vídeo novamente, importe-o de novo.",
@@ -1367,5 +1371,6 @@
   "ui.working_files_deleted_after_rendering": "Os arquivos de trabalho foram excluídos após a renderização, então os valores atípicos, o alinhamento e os horizontes só poderão ser exibidos depois que a sequência for processada de novo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar o vídeo novamente",
-  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente."
+  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente.",
+  "ui.processing_thumbnail_help": "Clique para alternar entre um loop dos quadros concluídos e o quadro mais recente."
 }

@@ -842,7 +842,7 @@
   "ui.restart_now": "今すぐ再開",
   "ui.restart_re_opens_this_session_from_its_saved": "再起動すると、保存された設定からこのセッションを開き直します。",
   "ui.restarting_engine": "エンジンを再起動しています",
-  "ui.resume": "再開…",
+  "ui.resume": "再開",
   "ui.resume_from_config_json": "config.json から再開…",
   "ui.resume_from_config_title": "config.json から再開",
   "ui.resuming_session": "セッションを再開しています",
@@ -1353,7 +1353,11 @@
   "ui.horizon_submission.upload.failed": "地平線の送信に失敗しました: {0}",
   "ui.horizon_submission.upload.retry_later": "star は次回の起動時にもう一度試します。",
   "ui.horizon_submission.upload.copy": "ID をコピー",
-  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。",
+  "ui.pause_processing": "処理を一時停止",
+  "ui.resume_processing": "処理を再開",
+  "ui.paused": "一時停止中",
+  "ui.pause_processing_help": "処理を再開するまで新しい操作を開始しません。実行中の操作は完了します",
+  "ui.resume_processing_help": "一時停止中の処理を続行します",
   "ui.delete_intermediate_files": "中間ファイルを削除しますか？",
   "ui.delete_intermediate_files_frees": "作業ファイルを削除すると {0} の空き容量が増えます。レンダリングした動画とこのシーケンスの設定は残ります。",
   "ui.delete_intermediate_files_frames": "出力フレームと、動画から抽出したフレームも削除されます。この動画をもう一度扱うには、動画を取り込み直してください。",
@@ -1367,5 +1371,6 @@
   "ui.working_files_deleted_after_rendering": "レンダリング後に作業ファイルが削除されたため、シーケンスを再処理するまで、外れ値、アライメント、水平線は表示できません。",
   "ui.reveal_video": "動画を表示",
   "ui.import_video_again": "動画を取り込み直す",
-  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。"
+  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。",
+  "ui.processing_thumbnail_help": "クリックすると、完了したフレームのループ再生と最新のフレームの表示を切り替えます。"
 }

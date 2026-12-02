@@ -842,7 +842,7 @@
   "ui.restart_now": "Restartovat nyní",
   "ui.restart_re_opens_this_session_from_its_saved": "Restart znovu otevře tuto relaci z její uložené konfigurace.",
   "ui.restarting_engine": "Restartuje se modul",
-  "ui.resume": "Pokračovat…",
+  "ui.resume": "Pokračovat",
   "ui.resume_from_config_json": "Pokračovat z config.json…",
   "ui.resume_from_config_title": "Pokračovat z config.json",
   "ui.resuming_session": "Obnovuje se relace",
@@ -1353,7 +1353,11 @@
   "ui.horizon_submission.upload.failed": "Odeslání horizontu se nezdařilo: {0}",
   "ui.horizon_submission.upload.retry_later": "star to zkusí znovu při příštím spuštění.",
   "ui.horizon_submission.upload.copy": "Kopírovat ID",
-  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem.",
+  "ui.pause_processing": "Pozastavit zpracování",
+  "ui.resume_processing": "Pokračovat ve zpracování",
+  "ui.paused": "Pozastaveno",
+  "ui.pause_processing_help": "Dokud zpracování nebude pokračovat, nespouštět nové operace; již běžící se dokončí",
+  "ui.resume_processing_help": "Pokračovat v pozastaveném zpracování",
   "ui.delete_intermediate_files": "Smazat mezisoubory?",
   "ui.delete_intermediate_files_frees": "Smazáním pracovních souborů se uvolní {0}. Vykreslené video a nastavení této sekvence zůstanou zachovány.",
   "ui.delete_intermediate_files_frames": "Smažou se také výstupní snímky a snímky extrahované z videa. Chcete-li s tímto videem znovu pracovat, naimportujte jej znovu.",
@@ -1367,5 +1371,6 @@
   "ui.working_files_deleted_after_rendering": "Pracovní soubory byly po vykreslení smazány, proto nelze zobrazit odlehlé hodnoty, zarovnání ani horizonty, dokud se sekvence znovu nezpracuje.",
   "ui.reveal_video": "Zobrazit video",
   "ui.import_video_again": "Naimportovat video znovu",
-  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu."
+  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu.",
+  "ui.processing_thumbnail_help": "Kliknutím přepínáte mezi smyčkou dokončených snímků a nejnovějším snímkem."
 }

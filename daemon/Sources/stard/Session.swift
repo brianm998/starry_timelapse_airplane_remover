@@ -1262,6 +1262,7 @@ extension Session {
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         await configManager.save()   // the initial file; nothing has updated the manager yet
+        OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 
         // A folder of a video that was not fully extracted carries on from the frames that are there.
@@ -1370,6 +1371,7 @@ extension Session {
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         await configManager.save()   // the initial file; nothing has updated the manager yet
+        OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 
         let source: FrameSource
@@ -1417,6 +1419,7 @@ extension Session {
         let configManager = try await ConfigManager(configFilename: configPath)
         let config = await configManager.config()
         report(OpenEvents.stage(.loadingFrames, name: config.imageSequenceDirname))
+        OpenEvents.reportConfig(configPath, to: report)
         await constants.set(detectionType: config.detectionType)
 
         let sequenceDir = "\(config.imageSequencePath)/\(config.imageSequenceDirname)"
@@ -1498,6 +1501,14 @@ enum OpenEvents {
         var progress = Star_V1_OpenProgress()
         progress.kind = .stage(event)
         return progress
+    }
+
+    /// Say that the session's config.json is at `path`, if it is: a write that failed, or a config that is not there, says nothing.
+    static func reportConfig(_ path: String, to report: OpenReport) {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        var progress = Star_V1_OpenProgress()
+        progress.kind = .configWritten(path)
+        report(progress)
     }
 
     static func loaded(_ loaded: Int, of total: Int) -> Star_V1_OpenProgress {
