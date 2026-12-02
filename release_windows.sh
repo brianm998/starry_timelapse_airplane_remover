@@ -74,7 +74,11 @@ fi
 echo "==> Building star CLI (release configuration)..."
 cd "$REPO_ROOT/cli"
 # No -static-stdlib on Windows; Swift runtime DLLs are bundled in the zip instead.
-swift build -c release
+if ! swift build -c release; then
+    echo "==> swift build failed; re-running verbose to show the link command" >&2
+    swift build -c release -v 2>&1 | tail -n 120 >&2 || true
+    exit 1
+fi
 
 BINARY="$REPO_ROOT/cli/.build/release/star.exe"
 
