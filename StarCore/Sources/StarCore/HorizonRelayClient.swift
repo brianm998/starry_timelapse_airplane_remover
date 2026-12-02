@@ -22,7 +22,7 @@ You should have received a copy of the GNU General Public License along with sta
 public enum HorizonRelay {
     /// The production relay (a Cloudflare Worker, `horizon_test_bench/relay/README.md`).
     /// `environmentKey` overrides it.
-    public static let defaultBaseURL = "https://task-1464-readme-location-81834a.brian-beholden.workers.dev"
+    public static let defaultBaseURL = "https://star-horizon-relay.brian-beholden.workers.dev"
     /// Replaces `defaultBaseURL` when set, for tests and the development relay.
     public static let environmentKey = "STAR_HORIZON_RELAY_URL"
 
