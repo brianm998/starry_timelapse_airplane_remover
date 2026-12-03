@@ -443,7 +443,68 @@ public enum CombinedHorizonDetector {
                 out[x] = y < med ? med - tolerance : med + tolerance
             }
         }
-        return bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
+        let bridged = bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
+        return repairFragmentedStretches(bridged, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
+    }
+
+    /// Window (as a fraction of the width) over which line breaks are counted.
+    static let fragmentWindowFraction = 8
+    /// Line breaks (jumps over 2% of height, or nil/defined transitions) within one window
+    /// that mark a stretch as dashed, i.e. unreliable.  A real cliff is one or two breaks.
+    static let fragmentBreakThreshold = 6
+
+    /// Repairs stretches where the line is dashed on something off the median (a cloud edge):
+    /// many separate breaks within a narrow window.  The stretch is replaced by a linear
+    /// continuation between the nearest trusted columns outside it.  Smooth steps, isolated
+    /// cliffs and isolated nil columns have too few breaks and are untouched.
+    static func repairFragmentedStretches(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+        let n = line.count
+        guard n > 8 else { return line }
+        let w = max(9, imageWidth / fragmentWindowFraction)
+        let tolerance = max(2, Int(Double(imageHeight) * 0.02))
+        // brk[x] = 1 when there is a break between column x and x+1.
+        var brk = [Int](repeating: 0, count: n)
+        for x in 0..<(n - 1) {
+            switch (line[x], line[x + 1]) {
+            case let (a?, b?): if abs(a - b) > tolerance { brk[x] = 1 }
+            case (nil, nil): break
+            default: brk[x] = 1
+            }
+        }
+        var prefix = [Int](repeating: 0, count: n + 1)
+        for x in 0..<n { prefix[x + 1] = prefix[x] + brk[x] }
+        var bad = [Bool](repeating: false, count: n)
+        for x in 0..<n {
+            let lo = max(0, x - w / 2), hi = min(n, x + w / 2 + 1)
+            if prefix[hi] - prefix[lo] >= fragmentBreakThreshold { bad[x] = true }
+        }
+        // Extend each bad stretch to cover the dashes at its ends.
+        var out = line
+        var x = 0
+        while x < n {
+            guard bad[x] else { x += 1; continue }
+            var end = x
+            while end + 1 < n, bad[end + 1] { end += 1 }
+            var a = x, b = end
+            while a > 0, brk[a - 1] == 1 { a -= 1 }
+            while b < n - 1, brk[b] == 1 { b += 1 }
+            var l = a - 1
+            while l >= 0, line[l] == nil { l -= 1 }
+            var r = b + 1
+            while r < n, line[r] == nil { r += 1 }
+            let left = l >= 0 ? line[l] : nil
+            let right = r < n ? line[r] : nil
+            for i in a...b {
+                if let lv = left, let rv = right {
+                    let t = Double(i - l) / Double(max(1, r - l))
+                    out[i] = Int((Double(lv) + t * Double(rv - lv)).rounded())
+                } else if let v = left ?? right {
+                    out[i] = v
+                }
+            }
+            x = b + 1
+        }
+        return out
     }
 
     private static func imgWidthOrDefault(_ w: Int) -> Int { max(w, 1) }
