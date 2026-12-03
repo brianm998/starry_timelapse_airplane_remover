@@ -165,6 +165,22 @@ final class CombinedHorizonDetectorTests: XCTestCase {
         XCTAssertGreaterThan(median, 20)
     }
 
+    func testBandTopJamIsRecognisedAndRealHorizonsAreNot() {
+        let h = 1000
+        func line(_ y: Int) -> [Int?] { [Int?](repeating: y, count: 50) }
+        // ~4% of height with a 5% band top: the band edge, not a skyline.
+        XCTAssertTrue(CombinedHorizonDetector.isBandTopJammed(line(40), imageHeight: h, searchTopFraction: 0.05))
+        XCTAssertTrue(CombinedHorizonDetector.isBandTopJammed(line(60), imageHeight: h, searchTopFraction: 0.05))
+        // Normal 60-90% horizons are untouched.
+        for y in [600, 750, 900] {
+            XCTAssertFalse(CombinedHorizonDetector.isBandTopJammed(line(y), imageHeight: h, searchTopFraction: 0.05))
+        }
+        // A real low horizon (ground in the bottom 3-6%) is not guarded.
+        for y in [940, 970] {
+            XCTAssertFalse(CombinedHorizonDetector.isBandTopJammed(line(y), imageHeight: h, searchTopFraction: 0.05))
+        }
+    }
+
     func testEdgeJammedAnswersAreRecognised() {
         XCTAssertTrue(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 1, count: 50), imageHeight: 200))
         XCTAssertTrue(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 199, count: 50), imageHeight: 200))
