@@ -25,4 +25,65 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[1200], 700)
         XCTAssertEqual(out[400], 1000)
     }
+
+    func testLargeDashOverDarkMountainBridged() {
+        var line: [Int?] = Array(repeating: 1000, count: 1600)
+        for x in 1300..<1450 { line[x] = 800 }   // 150 columns, 10% of height
+        let out = CombinedHorizonDetector.bridgeFragments(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 1300..<1450 { XCTAssertEqual(out[x], 1000) }
+    }
+
+    func testLargeWideStepKept() {
+        var line: [Int?] = Array(repeating: 1000, count: 1600)
+        for x in 1000..<1600 { line[x] = 800 }
+        let out = CombinedHorizonDetector.bridgeFragments(line, imageWidth: 1600, imageHeight: 2000)
+        XCTAssertEqual(out[1300], 800)
+    }
+
+    func testBoundedBySeedClampsWanderingWalker() {
+        let seed: [Int?] = [500, 500, 500, 500, nil]
+        let walker: [Int?] = [505, 300, 700, nil, 100]
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
+        XCTAssertEqual(out[0], 505)
+        XCTAssertEqual(out[1], 470)   // offsets too scattered to be a shift: band on the seed
+        XCTAssertEqual(out[2], 530)
+        XCTAssertNil(out[3])
+        XCTAssertEqual(out[4], 100)
+    }
+
+    /// A seed off by the same amount everywhere (coarse base methods on a thin ground strip)
+    /// is corrected by the walker across the width; that is not wandering and is kept, while
+    /// a local dash on top of it is still clamped.
+    func testBoundedBySeedKeepsAWalkerThatCorrectsTheWholeSeed() {
+        let seed: [Int?] = Array(repeating: 731, count: 100)
+        var walker: [Int?] = Array(repeating: 768, count: 100)
+        for x in 10..<20 { walker[x] = 600 }
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 800)
+        XCTAssertEqual(out[50], 768)
+        XCTAssertEqual(out[15], 768 - 24)
+    }
+
+    /// A walker that wanders over most of the width without a common offset moves the median
+    /// too, but is not a translation: it stays bounded by the seed itself.
+    func testBoundedBySeedDoesNotFollowAWanderingWalker() {
+        let seed: [Int?] = Array(repeating: 700, count: 100)
+        let walker: [Int?] = (0..<100).map { 700 - 2 * $0 }   // drifts up to 198 rows away
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 800)
+        XCTAssertEqual(out[5], 690)
+        XCTAssertEqual(out[90], 700 - 24)
+    }
+
+    func testOpeningRemovesPointStarsAndKeepsEdge() {
+        let w = 40, h = 40
+        var plane = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<20 { for x in 0..<w { plane[y * w + x] = 200 } }   // bright sky over dark ground
+        plane[30 * w + 10] = 255                                          // a star on the ground
+        plane[31 * w + 25] = 255; plane[31 * w + 26] = 255
+        let out = CombinedHorizonDetector.openedPlane(plane, width: w, height: h, channels: 1, radius: 2)
+        XCTAssertEqual(out[30 * w + 10], 0)
+        XCTAssertEqual(out[31 * w + 25], 0)
+        XCTAssertEqual(out[5 * w + 5], 200)
+        XCTAssertEqual(out[19 * w + 20], 200)
+        XCTAssertEqual(out[20 * w + 20], 0)
+    }
 }
