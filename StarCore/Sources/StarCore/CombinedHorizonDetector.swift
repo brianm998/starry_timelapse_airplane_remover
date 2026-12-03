@@ -294,6 +294,10 @@ public enum CombinedHorizonDetector {
             methods.append(WeightedMethod(name: "siox", horizonY: sioxResult, confidence: 1.0))
             methods.append(WeightedMethod(name: "grad", horizonY: gradResult, confidence: 1.0))
             methods.append(WeightedMethod(name: "tex", horizonY: texResult, confidence: 1.0))
+            // Answers jammed against the frame edge are the frame boundary, not a skyline;
+            // do not let them outvote the rest in the fallback.
+            let inFrame = methods.filter { !isEdgeJammed($0.horizonY, imageHeight: imgH) }
+            if !inFrame.isEmpty { methods = inFrame }
         }
 
         guard !methods.isEmpty else {
@@ -1155,6 +1159,15 @@ public enum CombinedHorizonDetector {
         return coverage * smoothness * continuity * clampedPlausibility
     }
 
+    /// True when the mean defined row lies within `edgeRejectFloor` of the top or bottom edge.
+    static func isEdgeJammed(_ horizonY: [Int?], imageHeight: Int) -> Bool {
+        let defined = horizonY.compactMap { $0 }
+        guard !defined.isEmpty else { return true }
+        let avg = Double(defined.reduce(0, +)) / Double(defined.count)
+        let frac = avg / Double(max(1, imageHeight))
+        return min(frac, 1.0 - frac) < edgeRejectFloor
+    }
+
     /// Largest single-column jump, as a fraction of image height, that `continuity` does not
     /// penalise at all.  The ground-truth horizons measured here peak at 0.08%, and the widest
     /// jump any base method makes on them is 2.3%.
@@ -1433,7 +1446,11 @@ public enum CombinedHorizonDetector {
         let plausibility = 1.0 - abs(heightFrac - 0.5) * 1.5
         let clampedPlausibility = max(0.1, min(1.0, plausibility))
 
-        return 0.3 * coverage + 0.4 * smoothness + 0.3 * clampedPlausibility
+        // A line pressed against a frame edge is the boundary, not a skyline: it must not win.
+        let edgeDistance = min(heightFrac, 1.0 - heightFrac)
+        let edgeFactor = edgeDistance < edgeRejectFloor ? 0.25 : 1.0
+
+        return edgeFactor * (0.3 * coverage + 0.4 * smoothness + 0.3 * clampedPlausibility)
     }
 
     /// Scale image for processing.

@@ -154,6 +154,33 @@ final class CombinedHorizonDetectorTests: XCTestCase {
         XCTAssertEqual(median, 192, accuracy: 3, "rows: \(rows)")
     }
 
+    /// A night frame whose ground is a black strip in the bottom ~10% is found there, not at the top.
+    func testABlackBottomStripIsNotTheTopEdge() async throws {
+        let image = FrameHarness.syntheticFrame(width: 256, height: 200, horizonRow: 180)
+        let mask = try await CombinedHorizonDetector.detect(image: image)
+        let rows = CombinedHorizonDetector.extractHorizonY(from: mask.image).compactMap { $0 }
+        XCTAssertFalse(rows.isEmpty)
+        let median = rows.sorted()[rows.count / 2]
+        XCTAssertEqual(median, 180, accuracy: 8, "rows: \(rows)")
+        XCTAssertGreaterThan(median, 20)
+    }
+
+    func testEdgeJammedAnswersAreRecognised() {
+        XCTAssertTrue(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 1, count: 50), imageHeight: 200))
+        XCTAssertTrue(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 199, count: 50), imageHeight: 200))
+        XCTAssertFalse(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 180, count: 50), imageHeight: 200))
+    }
+
+    /// The aurora failure: a perfectly smooth full-width line on the top edge out-scored a slightly
+    /// ragged but correct line low in the frame.  Without the edge factor the top line scores ~0.78
+    /// against ~0.46 and wins; with it the top line drops to ~0.19.
+    func testSelfScorePrefersARaggedInFrameLineOverASmoothEdgeJammedOne() {
+        let top = CombinedHorizonDetector.selfScore(horizonY: [Int?](repeating: 1, count: 50), imageHeight: 200)
+        let ragged: [Int?] = (0..<50).map { $0 % 2 == 0 ? 175 : 185 }
+        let low = CombinedHorizonDetector.selfScore(horizonY: ragged, imageHeight: 200)
+        XCTAssertGreaterThan(low, top)
+    }
+
     /// More than one brush radius is essential: the pipeline picks the best-scoring one, so a single
     /// radius removes the choice entirely.
     func testTheBrushRadiiOfferMoreThanOneChoice() {
