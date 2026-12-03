@@ -75,16 +75,22 @@ cpu_total() { # seconds, whole tree
     { n = split($1, a, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + a[i]; t += s }
     END { printf "%d\n", t }'
 }
+alive() { # running and not a zombie: an exited process reads as 0 CPU, which is not a hang
+  local st
+  kill -0 "$1" 2>/dev/null || return 1
+  st=$(/bin/ps -o stat= -p "$1" 2>/dev/null | tr -d ' ')
+  [ -n "$st" ] && [ "${st#Z}" = "$st" ]
+}
 "${cmd[@]}" &
 pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
 SECONDS=0
 hung=0
-while kill -0 "$pid" 2>/dev/null; do
+while alive "$pid"; do
   /bin/sleep "$poll" &
   wait $! 2>/dev/null
-  kill -0 "$pid" 2>/dev/null || break
-  if [ "$SECONDS" -ge "$hang_after" ] && [ "$(cpu_total "$pid")" -lt "$hang_cpu" ]; then
+  alive "$pid" || break
+  if [ "$SECONDS" -ge "$hang_after" ] && [ "$(cpu_total "$pid")" -lt "$hang_cpu" ] && alive "$pid"; then
     hung=1
     break
   fi
