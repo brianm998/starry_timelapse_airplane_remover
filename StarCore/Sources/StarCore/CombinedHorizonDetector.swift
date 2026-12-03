@@ -383,8 +383,9 @@ public enum CombinedHorizonDetector {
             }
         }
         if let bestHorizon {
+            let guarded = suppressSpikes(bestHorizon, imageWidth: imgW, imageHeight: imgH)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
-              width: Int32(imgW), height: Int32(imgH), horizonY: bestHorizon))
+              width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
         }
 
         guard let finalMask = bestMask else {
@@ -397,6 +398,33 @@ public enum CombinedHorizonDetector {
 
         Log.i("CombinedHorizonDetector: done, horizon Y range [\(horizonMask.horizonTopY)..\(horizonMask.horizonBottomY)]")
         return horizonMask
+    }
+
+    /// Flattens isolated excursions (dashes) of the per-column horizon: a column whose Y differs
+    /// from the wide running median by more than ~2% of the image height is clamped to that
+    /// median.  Excursions wider than half the window (real cliffs) survive, nil columns stay nil.
+    static func suppressSpikes(_ horizonY: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+        let n = horizonY.count
+        guard n > 8 else { return horizonY }
+        var window = max(9, imageWidth / 16)
+        if window % 2 == 0 { window += 1 }
+        let half = window / 2
+        let tolerance = max(2, Int(Double(imageHeight) * 0.02))
+        var out = horizonY
+        for x in 0..<n {
+            guard let y = horizonY[x] else { continue }
+            let lo = max(0, x - half), hi = min(n - 1, x + half)
+            var vals: [Int] = []
+            vals.reserveCapacity(hi - lo + 1)
+            for i in lo...hi { if let v = horizonY[i] { vals.append(v) } }
+            guard vals.count >= 3 else { continue }
+            vals.sort()
+            let med = vals[vals.count / 2]
+            if abs(y - med) > tolerance {
+                out[x] = y < med ? med - tolerance : med + tolerance
+            }
+        }
+        return out
     }
 
     // MARK: - Base methods
