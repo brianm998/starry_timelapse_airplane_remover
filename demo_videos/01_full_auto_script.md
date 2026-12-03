@@ -36,9 +36,9 @@ they should match what is on screen. Rehearse once anyway: anything marked
 > If you've ever shot a night-sky timelapse, you know the problem: you set up for
 > hours to catch the stars, and half your frames have an airplane or a satellite
 > streaking straight through them. Star is a free app that removes those trails
-> for you. In this video I'll take a timelapse straight off the camera, run it
+> for you. In this video I'll take a timelapse initially processed with LRTimelapse, run it
 > through Star's fully automatic mode, and render out a clean video — start to
-> finish.
+> finish.  Nearly any video type can be decoded.
 
 ## 1. Decoding the video into an image sequence
 
@@ -47,7 +47,7 @@ they should match what is on screen. Rehearse once anyway: anything marked
 
 **SAY:**
 > Star works on individual frames, not on the video itself, so the first thing it
-> does is turn the video into one image per frame.
+> does is turn the video into one image per frame.  
 
 **ON SCREEN:** Point at the **Frame format** choices: JPEG, TIFF 8 bit, TIFF 16 bit
 (best quality). Point at the disk-space estimate line.
@@ -56,8 +56,11 @@ they should match what is on screen. Rehearse once anyway: anything marked
 > You get a choice of format here. Sixteen-bit TIFF keeps the most detail from the
 > original — that's what I use — but it's big; Star tells you right here how much
 > disk space it's going to need. JPEG is much smaller if you're tight on space.
+> The 8 extra bits helps give more room in further post processing of the video.
+> If it's already how you want it except for removing bad signals then eight bit JPEG is fine.
 > If you shot stills instead of video, you skip this step entirely and just load
-> the folder of images.
+> the folder of images.  Star doesn't do raw image conversion or leveling and ramping,
+> I use LRTimelapse and Adobe Lightroom for that.
 
 **ON SCREEN:** Pick **TIFF, 16 bit**, click **Import**. **[CUT]** the wait.
 
@@ -143,6 +146,46 @@ and start over if it goes badly.
 > needs to be right where it matters.
 
 **ON SCREEN:** Press **Return** — "Save horizon and continue".
+
+
+### 3a-2. Sending your horizon to Star for help (optional)
+
+**ON SCREEN:** The first time you save a horizon, a one-time question appears: "Help
+improve horizon detection?" — with **Ask each time**, **Never**, and a Privacy policy
+link. Point at the line "Nothing is sent unless you agree each time." Choose **Ask each
+time**. (You can change this later in Preferences.)
+
+Then a **"Send this horizon?"** dialog comes up, showing the frame and the horizon you
+just painted. Walk down it:
+
+- **Exact or Approximate** — is the horizon exact, or approximate (trees, branches,
+  complex obstructions)? If it's approximate, the dialog reminds you to paint uncertain
+  areas as ground: some sky marked as ground is fine, ground marked as sky is not. There
+  is a **Back to painting** button if you want to tidy it first.
+- **Scene tags** — tick everything that applies: trees near or far, mountains, snow,
+  moon, clouds, lit or dark foreground, water, city lights.
+- **Extra frames** — choose how many more frames to include (1, 8, 24 or 48), and
+  optionally send them at full resolution. A line underneath shows the frame count and
+  roughly how much will be uploaded.
+- A note that what you send may be used to test and improve Star, and is not published.
+
+Click **Send**. A progress message follows — preparing, uploading with a percentage —
+and finishes with "Horizon submission sent" and an ID you can copy. If the upload
+fails, Star keeps it and tries again the next time it starts.
+
+**SAY:**
+> If Star ever gets your horizon wrong, you can help make it better for everyone.
+> After you save a horizon, Star can offer to send me that frame and the horizon you
+> painted. It only ever asks — nothing leaves your computer unless you say yes, every
+> single time, and you can turn it off for good.
+>
+> The dialog shows you exactly what you're sending. Tell me whether your horizon is
+> exact or approximate, tag what's in the scene — trees, mountains, moon, clouds — and
+> pick how many extra frames to include. It tells you up front roughly how big the
+> upload will be. Hit Send, and you get an ID back, in case you want to get in touch
+> about it. What you send is used to test and improve Star, and it's never published.
+> It's entirely optional, and it's how the horizon detection keeps getting better.
+
 
 ### 3b. What to remove — choosing Automatic
 
