@@ -279,6 +279,7 @@ enum class StarArt(val slot: String, val file: String, val kind: ArtKind, val wi
 @Composable
 fun ArtImage(art: StarArt, modifier: Modifier = Modifier, fitting: Int? = null) {{
     val (w, h) = art.fittedSize(fitting)
+    if (plainArt()) { PlainArtSpacer(modifier.size(w.dp, h.dp)); return }
     Image(
         painter = painterResource(art.resourcePath),
         contentDescription = null,
