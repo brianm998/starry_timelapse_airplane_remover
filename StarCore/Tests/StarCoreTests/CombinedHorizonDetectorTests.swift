@@ -171,9 +171,13 @@ final class CombinedHorizonDetectorTests: XCTestCase {
         XCTAssertFalse(CombinedHorizonDetector.isEdgeJammed([Int?](repeating: 180, count: 50), imageHeight: 200))
     }
 
-    func testSelfScorePrefersAnInFrameLineOverAnEdgeJammedOne() {
+    /// The aurora failure: a perfectly smooth full-width line on the top edge out-scored a slightly
+    /// ragged but correct line low in the frame.  Without the edge factor the top line scores ~0.78
+    /// against ~0.46 and wins; with it the top line drops to ~0.19.
+    func testSelfScorePrefersARaggedInFrameLineOverASmoothEdgeJammedOne() {
         let top = CombinedHorizonDetector.selfScore(horizonY: [Int?](repeating: 1, count: 50), imageHeight: 200)
-        let low = CombinedHorizonDetector.selfScore(horizonY: [Int?](repeating: 180, count: 50), imageHeight: 200)
+        let ragged: [Int?] = (0..<50).map { $0 % 2 == 0 ? 175 : 185 }
+        let low = CombinedHorizonDetector.selfScore(horizonY: ragged, imageHeight: 200)
         XCTAssertGreaterThan(low, top)
     }
 
