@@ -434,8 +434,10 @@ public enum CombinedHorizonDetector {
     private static func imgWidthOrDefault(_ w: Int) -> Int { max(w, 1) }
 
     /// Replaces wide dashes the clamp pass leaves behind.  Against a much wider running median
-    /// (width/6), a run of consecutive columns off by more than 2% of height and narrower than
+    /// (width/6), a run of consecutive columns off by 2% of height or more and narrower than
     /// half that window is a fragment, not a real step: it is set to the median outright.
+    /// "Or more" matters: the clamp pass leaves a dash at exactly median ± 2%, and a strict
+    /// comparison would never bridge it.
     /// Wider runs move the median itself, so real cliffs survive; nil columns stay nil.
     static func bridgeFragments(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
         let n = line.count
@@ -454,9 +456,9 @@ public enum CombinedHorizonDetector {
         var out = line
         var x = 0
         while x < n {
-            guard let y = line[x], let m = meds[x], abs(y - m) > tolerance else { x += 1; continue }
+            guard let y = line[x], let m = meds[x], abs(y - m) >= tolerance else { x += 1; continue }
             var end = x
-            while end + 1 < n, let v = line[end + 1], let mm = meds[end + 1], abs(v - mm) > tolerance { end += 1 }
+            while end + 1 < n, let v = line[end + 1], let mm = meds[end + 1], abs(v - mm) >= tolerance { end += 1 }
             if end - x + 1 < half {
                 for i in x...end { if let m2 = meds[i] { out[i] = m2 } }
             }
