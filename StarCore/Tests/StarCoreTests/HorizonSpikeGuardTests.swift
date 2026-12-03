@@ -45,8 +45,8 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let walker: [Int?] = [505, 300, 700, nil, 100]
         let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
         XCTAssertEqual(out[0], 505)
-        XCTAssertEqual(out[1], 475)   // band centred on seed + median offset (5)
-        XCTAssertEqual(out[2], 535)
+        XCTAssertEqual(out[1], 470)   // offsets too scattered to be a shift: band on the seed
+        XCTAssertEqual(out[2], 530)
         XCTAssertNil(out[3])
         XCTAssertEqual(out[4], 100)
     }
@@ -61,6 +61,16 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 800)
         XCTAssertEqual(out[50], 768)
         XCTAssertEqual(out[15], 768 - 24)
+    }
+
+    /// A walker that wanders over most of the width without a common offset moves the median
+    /// too, but is not a translation: it stays bounded by the seed itself.
+    func testBoundedBySeedDoesNotFollowAWanderingWalker() {
+        let seed: [Int?] = Array(repeating: 700, count: 100)
+        let walker: [Int?] = (0..<100).map { 700 - 2 * $0 }   // drifts up to 198 rows away
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 800)
+        XCTAssertEqual(out[5], 690)
+        XCTAssertEqual(out[90], 700 - 24)
     }
 
     func testOpeningRemovesPointStarsAndKeepsEdge() {

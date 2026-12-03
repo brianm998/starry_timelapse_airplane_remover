@@ -454,6 +454,10 @@ public enum CombinedHorizonDetector {
     /// combined seed it grew out of.
     static let seedBandFraction = 0.03
 
+    /// Fraction of columns that must lie within the band of the walker's median offset from
+    /// the seed for `boundedBySeed` to follow that offset.
+    static let seedShiftCoherence = 0.8
+
     /// Clamps the Random Walker's line to a band around the seed it grew from.  The walker
     /// refines where the seed already is; where it wanders far (a7sii at 20% of the width,
     /// onto a cloud edge 100px above a seed that was right) the seed is the better witness.
@@ -462,7 +466,11 @@ public enum CombinedHorizonDetector {
     /// seed itself.  The seed comes from 512px base methods and can sit off the edge by the
     /// same amount across the whole width (a ground strip in the bottom 4%: ~37 working rows
     /// high); the walker correcting that everywhere is not wandering, and must not be pulled
-    /// back.  A local excursion does not move the median, so it is still clamped.
+    /// back.  A local excursion does not move the median, so it is still clamped.  The shift
+    /// is taken only when it is a coherent translation (`seedShiftCoherence` of the columns
+    /// within the band of it): a walker that wanders over most of the width (a7riii aurora
+    /// per-frame, onto cloud over glow) also moves the median, but not coherently, and stays
+    /// bounded by the seed itself.
     /// Columns without an RW answer, or the seed, are left as they are.
     static func boundedBySeed(_ line: [Int?], seed: [Int?], imageHeight: Int) -> [Int?] {
         let band = max(2, Int(Double(imageHeight) * seedBandFraction))
@@ -472,7 +480,9 @@ public enum CombinedHorizonDetector {
         }
         guard !offsets.isEmpty else { return line }
         offsets.sort()
-        let shift = offsets[offsets.count / 2]
+        let median = offsets[offsets.count / 2]
+        let coherent = offsets.filter { abs($0 - median) <= band }.count
+        let shift = Double(coherent) >= seedShiftCoherence * Double(offsets.count) ? median : 0
         return line.enumerated().map { x, y in
             guard let y, x < seed.count, let s = seed[x] else { return y }
             let centre = s + shift
