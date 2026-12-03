@@ -1609,9 +1609,6 @@ public enum CombinedHorizonDetector {
     /// Opening radius, in working-size pixels, for `withoutPointStars`.
     static let starSuppressionRadius = 2
 
-    /// Minimum drop (of 255) the opening must make at a pixel for it to count as a star.
-    static let starSuppressionMargin = 30
-
     /// Grayscale opening (erode then dilate, square window of 2r+1) of each channel of an
     /// 8-bit rendering of `image`.  Bright features narrower than the window, which is what
     /// a star is at working size, vanish; edges and wider glow are kept.  Returns the input
@@ -1628,12 +1625,7 @@ public enum CombinedHorizonDetector {
             for i in 0..<(w * cpp) { plane[y * w * cpp + i] = buf[y * stride + i] }
         }
         let opened = openedPlane(plane, width: w, height: h, channels: cpp, radius: radius)
-        // Only pixels the opening lowers by a clear margin are stars; everything else (ground
-        // grain, sky noise, edges) keeps its own value, so the opening cannot shift a boundary.
-        var pixels = plane
-        for i in 0..<pixels.count where Int(plane[i]) - Int(opened[i]) > starSuppressionMargin {
-            pixels[i] = opened[i]
-        }
+        var pixels = opened
         return pixels.withUnsafeMutableBytes { raw in
             guard let base = raw.baseAddress,
                   let out = PixelatedImage(mat: MatWrapper(
