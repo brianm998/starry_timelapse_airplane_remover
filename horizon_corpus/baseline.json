@@ -14,22 +14,22 @@
         "moving/per-frame/exact": {
           "frames": 47,
           "metrics": {
-            "columns_off_pct": 14.115718482905981,
-            "mean_error_pct": 0.5368630728058471,
-            "p95_error_pct": 2.4309808022888193,
-            "signed_mean_pct": -0.20497562094037125,
-            "sky_iou": 0.9934293563426317
+            "columns_off_pct": 14.127176816239317,
+            "mean_error_pct": 0.5371960450050287,
+            "p95_error_pct": 2.4492007965988276,
+            "signed_mean_pct": -0.20454236013439595,
+            "sky_iou": 0.9934106231242581
           },
           "samples": 5
         },
         "stationary/per-frame/exact": {
           "frames": 146,
           "metrics": {
-            "columns_off_pct": 21.933212868480723,
-            "mean_error_pct": 2.5744043157559697,
-            "p95_error_pct": 7.002297741495192,
-            "signed_mean_pct": -2.4386263075422643,
-            "sky_iou": 0.9702958460088958
+            "columns_off_pct": 22.04455428004535,
+            "mean_error_pct": 2.5340321564666013,
+            "p95_error_pct": 6.742840827900991,
+            "signed_mean_pct": -2.4153694781273787,
+            "sky_iou": 0.9707500742312791
           },
           "samples": 3
         },
@@ -37,10 +37,10 @@
           "frames": 146,
           "metrics": {
             "columns_off_pct": 4.46875,
-            "mean_error_pct": 0.4950005729630584,
-            "p95_error_pct": 3.3692749560451176,
-            "signed_mean_pct": -0.42053030933463265,
-            "sky_iou": 0.994381340735024
+            "mean_error_pct": 0.44076761398629966,
+            "p95_error_pct": 3.1976948593363357,
+            "signed_mean_pct": -0.366297350357874,
+            "sky_iou": 0.9949941384811445
           },
           "samples": 3
         }
@@ -50,11 +50,11 @@
           "category": "moving/per-frame/exact",
           "id": "p0-03_01_2025-a9-1",
           "metrics": {
-            "columns_off_pct": 8.794270833333334,
-            "mean_error_pct": 0.3050024906235349,
-            "p95_error_pct": 1.7815283638068447,
-            "signed_mean_pct": -0.0877200050789186,
-            "sky_iou": 0.9962639595416759
+            "columns_off_pct": 8.809895833333334,
+            "mean_error_pct": 0.3035593940459447,
+            "p95_error_pct": 1.7776215033598997,
+            "signed_mean_pct": -0.08331501992498828,
+            "sky_iou": 0.9962820669232371
           },
           "path": "per-frame"
         },
@@ -63,10 +63,10 @@
           "id": "p0-03_16_2024-a9-2",
           "metrics": {
             "columns_off_pct": 10.942307692307692,
-            "mean_error_pct": 0.3436012387752894,
-            "p95_error_pct": 1.6985827112409386,
-            "signed_mean_pct": 0.18789106170435288,
-            "sky_iou": 0.9958159434737149
+            "mean_error_pct": 0.3467612878214143,
+            "p95_error_pct": 1.7743156983663309,
+            "signed_mean_pct": 0.18473101265822786,
+            "sky_iou": 0.9957776323169789
           },
           "path": "per-frame"
         },
@@ -75,10 +75,10 @@
           "id": "p0-05_16_2026-a9-3",
           "metrics": {
             "columns_off_pct": 34.328125,
-            "mean_error_pct": 1.1126084153774027,
-            "p95_error_pct": 3.7365213314580403,
-            "signed_mean_pct": -0.2996337318330989,
-            "sky_iou": 0.985513246576717
+            "mean_error_pct": 1.1608972105016409,
+            "p95_error_pct": 3.9849976558837312,
+            "signed_mean_pct": -0.35000293014533507,
+            "sky_iou": 0.9848947577819279
           },
           "path": "per-frame"
         },
@@ -86,11 +86,11 @@
           "category": "moving/per-frame/exact",
           "id": "p0-07_11_2026-a9-1",
           "metrics": {
-            "columns_off_pct": 14.940972222222221,
-            "mean_error_pct": 0.838500156274418,
-            "p95_error_pct": 4.391311142365995,
-            "signed_mean_pct": -0.801681252279002,
-            "sky_iou": 0.9905649809963847
+            "columns_off_pct": 14.98263888888889,
+            "mean_error_pct": 0.7901592696775538,
+            "p95_error_pct": 4.162108662811898,
+            "signed_mean_pct": -0.7503906860446945,
+            "sky_iou": 0.9911100074744795
           },
           "path": "per-frame"
         },
@@ -98,11 +98,11 @@
           "category": "stationary/per-frame/exact",
           "id": "p0-08_15_2026-a7riii-1-aurora",
           "metrics": {
-            "columns_off_pct": 36.088010204081634,
-            "mean_error_pct": 4.98397961574508,
-            "p95_error_pct": 8.212994663657405,
-            "signed_mean_pct": -4.901799461584069,
-            "sky_iou": 0.94185055828728
+            "columns_off_pct": 36.49234693877551,
+            "mean_error_pct": 4.994699519920434,
+            "p95_error_pct": 8.302890040739822,
+            "signed_mean_pct": -4.974081560928028,
+            "sky_iou": 0.9417233013861984
           },
           "path": "per-frame"
         },
@@ -122,11 +122,11 @@
           "category": "stationary/per-frame/exact",
           "id": "p0-09_16_2023-a7sii-1",
           "metrics": {
-            "columns_off_pct": 28.869791666666668,
-            "mean_error_pct": 2.6630626316097334,
-            "p95_error_pct": 12.488301357042587,
-            "signed_mean_pct": -2.358008939712994,
-            "sky_iou": 0.9699457188250246
+            "columns_off_pct": 28.799479166666668,
+            "mean_error_pct": 2.532718423412884,
+            "p95_error_pct": 11.637225081890504,
+            "signed_mean_pct": -2.2174485259709877,
+            "sky_iou": 0.9714178591849106
           },
           "path": "per-frame"
         },
@@ -135,10 +135,10 @@
           "id": "p0-09_16_2023-a7sii-1",
           "metrics": {
             "columns_off_pct": 10.8125,
-            "mean_error_pct": 1.3390559195133367,
-            "p95_error_pct": 9.171736078614881,
-            "signed_mean_pct": -1.3311300889096864,
-            "sky_iou": 0.9848695246416735
+            "mean_error_pct": 1.1763570425830605,
+            "p95_error_pct": 8.656995788488535,
+            "signed_mean_pct": -1.1684312119794105,
+            "sky_iou": 0.9867079178800349
           },
           "path": "temporal"
         },
@@ -159,10 +159,10 @@
           "id": "p0-10_17_2026-fx3-1",
           "metrics": {
             "columns_off_pct": 0.8418367346938775,
-            "mean_error_pct": 0.07617069991309579,
-            "p95_error_pct": 0.30559720378558564,
-            "signed_mean_pct": -0.05607052132972982,
-            "sky_iou": 0.9990912609143829
+            "mean_error_pct": 0.07467852606648649,
+            "p95_error_pct": 0.2884073610726465,
+            "signed_mean_pct": -0.05457834748312053,
+            "sky_iou": 0.9991090621227282
           },
           "path": "per-frame"
         },
@@ -197,10 +197,10 @@
           "frames": 50,
           "metrics": {
             "columns_off_pct": 11.370442708333334,
-            "mean_error_pct": 0.5096744354989052,
-            "p95_error_pct": 1.807513430597627,
-            "signed_mean_pct": 0.3832132977553517,
-            "sky_iou": 0.9936935038592913
+            "mean_error_pct": 0.4924714429515,
+            "p95_error_pct": 1.7479630985111256,
+            "signed_mean_pct": 0.3695104210431506,
+            "sky_iou": 0.9939036626139035
           },
           "samples": 2
         },
@@ -208,17 +208,17 @@
           "frames": 50,
           "metrics": {
             "columns_off_pct": 5.03125,
-            "mean_error_pct": 0.26834046663661054,
+            "mean_error_pct": 0.268867645643171,
             "p95_error_pct": 2.2955982841697953,
-            "signed_mean_pct": 0.17485043800289363,
-            "sky_iou": 0.9966500338783337
+            "signed_mean_pct": 0.17429397127374652,
+            "sky_iou": 0.9966433882430392
           },
           "samples": 2
         }
       }
     }
   },
-  "star_sha": "3ba3c9e572c014ff66c25583f5dfc84eb43aea8d-dirty",
+  "star_sha": "9e4849d217b5eeb48926f8882754e92eace0945e-dirty",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,
