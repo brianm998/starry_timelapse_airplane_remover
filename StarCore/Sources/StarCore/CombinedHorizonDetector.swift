@@ -304,6 +304,21 @@ public enum CombinedHorizonDetector {
             throw "CombinedHorizonDetector: all base methods failed"
         }
 
+        // A method whose line hugs the top of the unguided search band found nothing and
+        // returned the band edge.  Drop those while any other method survives.  Not applied
+        // under a prior (its band top is the prior's, and a line there can be real).
+        if band == nil {
+            let placed = methods.filter {
+                !isBandTopJammed($0.horizonY, imageHeight: imgH, searchTopFraction: searchTop)
+            }
+            if !placed.isEmpty && placed.count < methods.count {
+                let dropped = methods.filter { m in !placed.contains { $0.name == m.name } }
+                Log.w("CombinedHorizonDetector: dropped band-top-jammed "
+                        + dropped.map { $0.name }.joined(separator: ", "))
+                methods = placed
+            }
+        }
+
         // Weight each method by how much of it landed inside the prior's band, and drop the
         // ones that mostly did not.  Banding the search is not enough on its own: a method
         // that finds no edge in the band still returns *something* — the band's own edge, or
@@ -1195,6 +1210,21 @@ public enum CombinedHorizonDetector {
         let frac = avg / Double(max(1, imageHeight))
         return min(frac, 1.0 - frac) < edgeRejectFloor
     }
+
+    /// True when the mean defined row lies within `bandTopMargin` of the top of the search band
+    /// (or above it): the method returned the band edge rather than a skyline.  Only the top is
+    /// guarded; the band bottom is deliberately low for a9's low horizons.
+    static func isBandTopJammed(_ horizonY: [Int?], imageHeight: Int,
+                                searchTopFraction: Double) -> Bool {
+        let defined = horizonY.compactMap { $0 }
+        guard !defined.isEmpty else { return false }
+        let avg = Double(defined.reduce(0, +)) / Double(defined.count)
+        let frac = avg / Double(max(1, imageHeight))
+        return frac < searchTopFraction + bandTopMargin
+    }
+
+    /// How far below the search band top (fraction of height) still counts as jammed there.
+    static let bandTopMargin = 0.02
 
     /// Largest single-column jump, as a fraction of image height, that `continuity` does not
     /// penalise at all.  The ground-truth horizons measured here peak at 0.08%, and the widest
