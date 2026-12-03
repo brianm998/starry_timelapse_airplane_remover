@@ -35,6 +35,22 @@ class ProcessingArtTest {
     }
 
     @Test
+    fun reduceMotionKeepsGearStillAndClockIdle() = runComposeUiTest {
+        var angle: () -> Float = { -1f }
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.star.desktop.ui.components.LocalReduceMotion provides true) {
+                val a = rememberGearAngle()
+                angle = a
+                ProcessingRobot(a)
+            }
+        }
+        mainClock.advanceTimeBy(2000, ignoreFrameDuration = true)
+        assertEquals(0f, angle())
+        mainClock.autoAdvance = true
+        waitForIdle()
+    }
+
+    @Test
     fun gearAngleIsOneLinearTurnPerFourSeconds() {
         assertEquals(0f, ProcessingRobotGeometry.gearAngle(0))
         assertEquals(90f, ProcessingRobotGeometry.gearAngle(1000))
