@@ -25,4 +25,43 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[1200], 700)
         XCTAssertEqual(out[400], 1000)
     }
+
+    func testLargeDashOverDarkMountainBridged() {
+        var line: [Int?] = Array(repeating: 1000, count: 1600)
+        for x in 1300..<1450 { line[x] = 800 }   // 150 columns, 10% of height
+        let out = CombinedHorizonDetector.bridgeFragments(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 1300..<1450 { XCTAssertEqual(out[x], 1000) }
+    }
+
+    func testLargeWideStepKept() {
+        var line: [Int?] = Array(repeating: 1000, count: 1600)
+        for x in 1000..<1600 { line[x] = 800 }
+        let out = CombinedHorizonDetector.bridgeFragments(line, imageWidth: 1600, imageHeight: 2000)
+        XCTAssertEqual(out[1300], 800)
+    }
+
+    func testBoundedBySeedClampsWanderingWalker() {
+        let seed: [Int?] = [500, 500, 500, 500, nil]
+        let walker: [Int?] = [505, 300, 700, nil, 100]
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
+        XCTAssertEqual(out[0], 505)
+        XCTAssertEqual(out[1], 470)
+        XCTAssertEqual(out[2], 530)
+        XCTAssertNil(out[3])
+        XCTAssertEqual(out[4], 100)
+    }
+
+    func testOpeningRemovesPointStarsAndKeepsEdge() {
+        let w = 40, h = 40
+        var plane = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<20 { for x in 0..<w { plane[y * w + x] = 200 } }   // bright sky over dark ground
+        plane[30 * w + 10] = 255                                          // a star on the ground
+        plane[31 * w + 25] = 255; plane[31 * w + 26] = 255
+        let out = CombinedHorizonDetector.openedPlane(plane, width: w, height: h, channels: 1, radius: 2)
+        XCTAssertEqual(out[30 * w + 10], 0)
+        XCTAssertEqual(out[31 * w + 25], 0)
+        XCTAssertEqual(out[5 * w + 5], 200)
+        XCTAssertEqual(out[19 * w + 20], 200)
+        XCTAssertEqual(out[20 * w + 20], 0)
+    }
 }

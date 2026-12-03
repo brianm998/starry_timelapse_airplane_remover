@@ -166,7 +166,10 @@ public enum CombinedHorizonDetector {
         let imgH = image.height
 
         // Scale down for base method processing
-        let (scaled, _, _) = scaleForProcessing(image, maxDim: params.baseWorkingSize)
+        let (unsuppressed, _, _) = scaleForProcessing(image, maxDim: params.baseWorkingSize)
+        // Point stars are not structure: left in, a dense star field gives every base method
+        // a "ground" of its own (a7riii aurora per-frame put the line at 12% of height).
+        let scaled = withoutPointStars(unsuppressed, radius: starSuppressionRadius)
         let sW = scaled.width
         let sH = scaled.height
 
@@ -402,7 +405,8 @@ public enum CombinedHorizonDetector {
             }
         }
         if let bestHorizon {
-            let guarded = suppressSpikes(bestHorizon, imageWidth: imgW, imageHeight: imgH)
+            let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH)
+            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
               width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
         }
@@ -446,6 +450,22 @@ public enum CombinedHorizonDetector {
         return bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
     }
 
+    /// How far, as a fraction of image height, the Random Walker may move the line from the
+    /// combined seed it grew out of.
+    static let seedBandFraction = 0.03
+
+    /// Clamps the Random Walker's line to a band around the seed it grew from.  The walker
+    /// refines where the seed already is; where it wanders far (a7sii at 20% of the width,
+    /// onto a cloud edge 100px above a seed that was right) the seed is the better witness.
+    /// Columns without an RW answer, or the seed, are left as they are.
+    static func boundedBySeed(_ line: [Int?], seed: [Int?], imageHeight: Int) -> [Int?] {
+        let band = max(2, Int(Double(imageHeight) * seedBandFraction))
+        return line.enumerated().map { x, y in
+            guard let y, x < seed.count, let s = seed[x] else { return y }
+            return max(s - band, min(s + band, y))
+        }
+    }
+
     private static func imgWidthOrDefault(_ w: Int) -> Int { max(w, 1) }
 
     /// Replaces wide dashes the clamp pass leaves behind.  Against a much wider running median
@@ -455,12 +475,27 @@ public enum CombinedHorizonDetector {
     /// comparison would never bridge it.
     /// Wider runs move the median itself, so real cliffs survive; nil columns stay nil.
     static func bridgeFragments(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+        let narrow = bridgeRuns(line, window: imageWidth / 6,
+                                tolerance: max(2, Int(Double(imageHeight) * 0.02)), maxRun: { $0 })
+        // A second, coarser tier for the large dashes the first cannot see: against a median
+        // a third of the width wide, a run off by 6% of height or more and under a ninth of
+        // the width is a dash over a dark mountain or cloud, not ground texture (which stays
+        // within the first tier's 2%).
+        return bridgeRuns(narrow, window: imageWidth / 3,
+                          tolerance: max(2, Int(Double(imageHeight) * 0.06)), maxRun: { $0 * 2 / 3 })
+    }
+
+    /// One tier of `bridgeFragments`: runs of columns off the running median (of `window`
+    /// columns) by `tolerance` or more, and shorter than `maxRun(half window)`, are set to
+    /// the median.
+    static func bridgeRuns(_ line: [Int?], window rawWindow: Int, tolerance: Int,
+                           maxRun maxRunFor: (Int) -> Int) -> [Int?] {
         let n = line.count
         guard n > 8 else { return line }
-        var window = max(9, imageWidth / 6)
+        var window = max(9, rawWindow)
         if window % 2 == 0 { window += 1 }
         let half = window / 2
-        let tolerance = max(2, Int(Double(imageHeight) * 0.02))
+        let maxRun = max(1, maxRunFor(half))
         var meds = [Int?](repeating: nil, count: n)
         for x in 0..<n {
             let lo = max(0, x - half), hi = min(n - 1, x + half)
@@ -474,7 +509,7 @@ public enum CombinedHorizonDetector {
             guard let y = line[x], let m = meds[x], abs(y - m) >= tolerance else { x += 1; continue }
             var end = x
             while end + 1 < n, let v = line[end + 1], let mm = meds[end + 1], abs(v - mm) >= tolerance { end += 1 }
-            if end - x + 1 < half {
+            if end - x + 1 < maxRun {
                 for i in x...end { if let m2 = meds[i] { out[i] = m2 } }
             }
             x = end + 1
@@ -1545,6 +1580,70 @@ public enum CombinedHorizonDetector {
         let edgeFactor = edgeDistance < edgeRejectFloor ? 0.25 : 1.0
 
         return edgeFactor * (0.3 * coverage + 0.4 * smoothness + 0.3 * clampedPlausibility)
+    }
+
+    /// Opening radius, in working-size pixels, for `withoutPointStars`.
+    static let starSuppressionRadius = 2
+
+    /// Grayscale opening (erode then dilate, square window of 2r+1) of each channel of an
+    /// 8-bit rendering of `image`.  Bright features narrower than the window, which is what
+    /// a star is at working size, vanish; edges and wider glow are kept.  Returns the input
+    /// unchanged when it cannot be read or `radius` is 0.
+    static func withoutPointStars(_ image: PixelatedImage, radius: Int) -> PixelatedImage {
+        guard radius > 0 else { return image }
+        let img8 = PixelatedImage(mat: image.mat.ensureEightBit()) ?? image
+        guard case .eightBit(let buf) = img8.imageData else { return image }
+        let w = img8.width, h = img8.height, cpp = img8.componentsPerPixel
+        let stride = img8.bytesPerRow
+        guard w > 2 * radius, h > 2 * radius, cpp >= 1 else { return image }
+        var plane = [UInt8](repeating: 0, count: w * h * cpp)
+        for y in 0..<h {
+            for i in 0..<(w * cpp) { plane[y * w * cpp + i] = buf[y * stride + i] }
+        }
+        let opened = openedPlane(plane, width: w, height: h, channels: cpp, radius: radius)
+        var pixels = opened
+        return pixels.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress,
+                  let out = PixelatedImage(mat: MatWrapper(
+                    width: w, height: h,
+                    cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: Int32(cpp)),
+                    bytesPerRow: w * cpp, data: base, takeOwnership: true))
+            else { return image }
+            return out
+        }
+    }
+
+    /// Per-channel grayscale opening of tightly packed 8-bit `plane`.
+    static func openedPlane(_ plane: [UInt8], width w: Int, height h: Int,
+                            channels cpp: Int, radius r: Int) -> [UInt8] {
+        func pass(_ src: [UInt8], horizontal: Bool, takeMin: Bool) -> [UInt8] {
+            var dst = src
+            let lineCount = horizontal ? h : w
+            let len = horizontal ? w : h
+            let step = horizontal ? cpp : w * cpp
+            let lineStep = horizontal ? w * cpp : cpp
+            for line in 0..<lineCount {
+                for c in 0..<cpp {
+                    let base = line * lineStep + c
+                    for i in 0..<len {
+                        let lo = max(0, i - r), hi = min(len - 1, i + r)
+                        var v = src[base + lo * step]
+                        if lo < hi {
+                            for j in (lo + 1)...hi {
+                                let q = src[base + j * step]
+                                if takeMin ? q < v : q > v { v = q }
+                            }
+                        }
+                        dst[base + i * step] = v
+                    }
+                }
+            }
+            return dst
+        }
+        var p = pass(plane, horizontal: true, takeMin: true)
+        p = pass(p, horizontal: false, takeMin: true)
+        p = pass(p, horizontal: true, takeMin: false)
+        return pass(p, horizontal: false, takeMin: false)
     }
 
     /// Scale image for processing.
