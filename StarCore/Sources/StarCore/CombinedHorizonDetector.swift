@@ -457,12 +457,26 @@ public enum CombinedHorizonDetector {
     /// Clamps the Random Walker's line to a band around the seed it grew from.  The walker
     /// refines where the seed already is; where it wanders far (a7sii at 20% of the width,
     /// onto a cloud edge 100px above a seed that was right) the seed is the better witness.
+    ///
+    /// The band is centred on the seed *plus the walker's median offset from it*, not on the
+    /// seed itself.  The seed comes from 512px base methods and can sit off the edge by the
+    /// same amount across the whole width (a ground strip in the bottom 4%: ~37 working rows
+    /// high); the walker correcting that everywhere is not wandering, and must not be pulled
+    /// back.  A local excursion does not move the median, so it is still clamped.
     /// Columns without an RW answer, or the seed, are left as they are.
     static func boundedBySeed(_ line: [Int?], seed: [Int?], imageHeight: Int) -> [Int?] {
         let band = max(2, Int(Double(imageHeight) * seedBandFraction))
+        var offsets: [Int] = []
+        for (x, y) in line.enumerated() {
+            if let y, x < seed.count, let s = seed[x] { offsets.append(y - s) }
+        }
+        guard !offsets.isEmpty else { return line }
+        offsets.sort()
+        let shift = offsets[offsets.count / 2]
         return line.enumerated().map { x, y in
             guard let y, x < seed.count, let s = seed[x] else { return y }
-            return max(s - band, min(s + band, y))
+            let centre = s + shift
+            return max(centre - band, min(centre + band, y))
         }
     }
 

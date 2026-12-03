@@ -45,10 +45,22 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let walker: [Int?] = [505, 300, 700, nil, 100]
         let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 1000)
         XCTAssertEqual(out[0], 505)
-        XCTAssertEqual(out[1], 470)
-        XCTAssertEqual(out[2], 530)
+        XCTAssertEqual(out[1], 475)   // band centred on seed + median offset (5)
+        XCTAssertEqual(out[2], 535)
         XCTAssertNil(out[3])
         XCTAssertEqual(out[4], 100)
+    }
+
+    /// A seed off by the same amount everywhere (coarse base methods on a thin ground strip)
+    /// is corrected by the walker across the width; that is not wandering and is kept, while
+    /// a local dash on top of it is still clamped.
+    func testBoundedBySeedKeepsAWalkerThatCorrectsTheWholeSeed() {
+        let seed: [Int?] = Array(repeating: 731, count: 100)
+        var walker: [Int?] = Array(repeating: 768, count: 100)
+        for x in 10..<20 { walker[x] = 600 }
+        let out = CombinedHorizonDetector.boundedBySeed(walker, seed: seed, imageHeight: 800)
+        XCTAssertEqual(out[50], 768)
+        XCTAssertEqual(out[15], 768 - 24)
     }
 
     func testOpeningRemovesPointStarsAndKeepsEdge() {
