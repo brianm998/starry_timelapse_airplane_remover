@@ -557,6 +557,8 @@ internal fun ProcessingRobot(angle: () -> Float = rememberGearAngle()) {
 
 @Composable
 internal fun rememberGearAngle(): () -> Float {
+    // Reduce Motion: a still gear, and no infinite transition to keep the test clock from going idle.
+    if (com.star.desktop.ui.components.LocalReduceMotion.current) return { 0f }
     val turn = rememberInfiniteTransition()
     val angle by turn.animateFloat(
         0f, 360f,
