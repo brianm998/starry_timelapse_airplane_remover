@@ -825,7 +825,20 @@ private suspend fun <T> loadOrNull(frame: Int, load: suspend () -> T?): T? = try
 
 /** The newest finished frame's processed preview, as the sequence view shows it. */
 private fun newestPictureLoader(svm: SequenceViewModel): suspend (Int) -> ImageBitmap? =
-    { frame -> svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED) }
+    newestPictureLoader { frame, thumbnail -> svm.loadThumb(frame, com.star.proto.FrameViewMode.VIEW_PROCESSED, thumbnail) }
+
+/**
+ * The thumbnail-size preview first, so Skia's software rasteriser never downsamples a 12 MP bitmap into the 96x64 dp box (ticket #1606:
+ * a Windows CI draw wedged in `drawPicture`); the full preview when the daemon has no thumbnail. [load] gets (frame, thumbnail).
+ */
+internal fun newestPictureLoader(load: suspend (Int, Boolean) -> ImageBitmap?): suspend (Int) -> ImageBitmap? = { frame ->
+    (load(frame, true) ?: load(frame, false))?.also { ProcessingThumbnailDebug.lastSize = "${it.width}x${it.height}" }
+}
+
+/** The size of the newest-frame thumbnail last loaded; the Gherkin harness prints it when a render wedges. */
+object ProcessingThumbnailDebug {
+    @Volatile var lastSize: String = "none"
+}
 
 /** A processed preview decoded small for the flipbook; not through the view model's image cache, which keeps full-size pictures. */
 private fun flipbookPictureLoader(svm: SequenceViewModel): suspend (Int) -> ImageBitmap? = { frame ->
