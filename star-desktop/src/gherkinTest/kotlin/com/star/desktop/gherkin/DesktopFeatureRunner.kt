@@ -972,7 +972,11 @@ class DesktopFeatureRunner {
      * (`Window(onKeyEvent = ...)`) on an ancestor, in the bubble phase, with the focus put on it to begin with.
      */
     private fun showApp(t: ComposeUiTest, model: AppViewModel) {
-        if ("@ui" in feature.tags) t.setContent { KeyHost(model) { SecondaryWindowOverlay(model) { StarApp(model) } } } else t.setContent { StarApp(model) }
+        if ("@ui" in feature.tags) t.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.star.desktop.ui.components.LocalReduceMotion provides true) {
+                KeyHost(model) { SecondaryWindowOverlay(model) { StarApp(model) } }
+            }
+        } else t.setContent { StarApp(model) }
     }
 
     /** The secondary window the parity gallery is drawing now (null the rest of the time). */
@@ -1720,8 +1724,9 @@ class DesktopFeatureRunner {
         try {
             t.waitUntil(timeoutMillis = timeoutMs) {
                 watchdog?.polled()
+                if (condition()) return@waitUntil true
                 if (System.nanoTime() > deadline) throw RunnerError("timed out after ${timeoutMs / 1000}s waiting for $what ${detail()}\n" + t.onAllNodes(isRoot()).printToString(80))
-                condition()
+                false
             }
         } catch (e: ComposeTimeoutException) {
             throw RunnerError("timed out after ${timeoutMs / 1000}s waiting for $what ${detail()}")
