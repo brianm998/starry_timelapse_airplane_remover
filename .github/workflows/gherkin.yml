@@ -876,6 +876,13 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # setup-gradle is read-only here, so protoc is never cached by it: keep it in its own small writable cache, same key as pr-gate.yml.
+      - name: Cache protoc
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
+          key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
+
       # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
       - name: Warm Gradle dependencies (retrying)
         if: ${{ steps.f.outputs.run_desktop == 'true' }}
@@ -1718,6 +1725,13 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # setup-gradle is read-only here, so protoc is never cached by it: keep it in its own small writable cache, same key as pr-gate.yml.
+      - name: Cache protoc
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
+          key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
+
       # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
       - name: Warm Gradle dependencies (retrying)
         run: scripts/ci/gradle-warm-retry.sh
@@ -2043,6 +2057,13 @@ jobs:
           cache-read-only: true
           cache-cleanup: on-success
 
+      # setup-gradle is read-only here, so protoc is never cached by it: keep it in its own small writable cache, same key as pr-gate.yml.
+      - name: Cache protoc
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
+          key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
+
       # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
       - name: Warm Gradle dependencies (retrying)
         run: scripts/ci/gradle-warm-retry.sh
@@ -2193,6 +2214,13 @@ jobs:
         with:
           cache-read-only: true
           cache-cleanup: on-success
+
+      # setup-gradle is read-only here, so protoc is never cached by it: keep it in its own small writable cache, same key as pr-gate.yml.
+      - name: Cache protoc
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
+          key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
       # Pre-warm protoc: Maven Central answers 429 now and then, and Gradle does not retry it (#1563).
       - name: Warm Gradle dependencies (retrying)
