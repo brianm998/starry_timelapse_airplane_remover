@@ -12,10 +12,12 @@ import androidx.compose.ui.unit.Dp
 /** A piece of art drawn at a given [height], keeping its aspect. Decoration: no content description, no strings. */
 @Composable
 fun ScaledArtImage(art: StarArt, height: Dp, modifier: Modifier = Modifier) {
+    val sized = modifier.height(height).aspectRatio(art.width.toFloat() / art.height.toFloat())
+    if (plainArt()) { PlainArtSpacer(sized); return }
     Image(
         painter = painterResource(art.resourcePath),
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        modifier = modifier.height(height).aspectRatio(art.width.toFloat() / art.height.toFloat()),
+        modifier = sized,
     )
 }
