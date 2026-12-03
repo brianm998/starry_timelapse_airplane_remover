@@ -240,7 +240,7 @@ class DesktopFeatureRunner {
                 val name = step
                 if (name.isEmpty()) continue
                 if (renderWedged()) {
-                    System.out.println("RENDER WEDGE: $name; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}")
+                    System.out.println("RENDER WEDGE: $name; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}\nprocessing.thumbnail bitmap: ${com.star.desktop.ui.dialogs.ProcessingThumbnailDebug.lastSize}")
                     System.out.flush()
                     System.err.flush()
                     try { Thread.sleep(3_000) } catch (_: InterruptedException) {}   // let Gradle's pipe deliver the dump before halt
