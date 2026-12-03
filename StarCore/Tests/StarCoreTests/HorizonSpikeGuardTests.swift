@@ -130,11 +130,27 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let flat: [Int?] = Array(repeating: 1000, count: 1600)
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(flat, imageWidth: 1600, imageHeight: 2000), flat)
         var cliff = ridge()
-        for x in 800..<1600 { cliff[x] = 700 + (x % 3) * 2 }   // jittery, not flat
+        for x in 800..<1600 { cliff[x] = 700 + (x % 3) * 40 }   // jittery, not quiet
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(cliff, imageWidth: 1600, imageHeight: 2000), cliff)
         var below = ridge()
         for x in 600..<1000 { below[x] = 1300 }   // flat run below (ground side): kept
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(below, imageWidth: 1600, imageHeight: 2000), below)
+    }
+
+    func testStairSteppedHighRunRepaired() {
+        var line = ridge()
+        let truth = line
+        for x in 500..<1600 {
+            line[x] = x < 800 ? 800 : x < 1000 ? 780 : 760 - (x - 1000) / 150
+        }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 600..<1600 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 100, "x=\(x)") }
+    }
+
+    func testGentleRealSlopeUntouched() {
+        var line = ridge()
+        for x in 600..<660 { line[x] = 1000 - (x - 600) * 2 }   // rises 120px over 60 columns
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000), line)
     }
 
     func testFlatRunKeepsNils() {

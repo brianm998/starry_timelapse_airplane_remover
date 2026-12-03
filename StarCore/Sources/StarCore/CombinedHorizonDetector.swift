@@ -457,7 +457,7 @@ public enum CombinedHorizonDetector {
 
     /// Repairs long, perfectly flat runs that sit well above the rest of the line.  A band edge
     /// or a seed clamp leaves the line pinned on one row across open sky (aurora, a7sii, a9-3);
-    /// a real skyline never stays within 1px over `width/40` columns.  Only runs *above* the
+    /// a real skyline never stays this quiet (range under 1.5% of the height, stair-steps included) over `width/40` columns.  Only runs *above* the
     /// median of the trusted columns around them (within a third of the width on each side) are
     /// touched, so a flat horizon level with its neighbours stays.  The run is replaced by a
     /// linear continuation between the nearest defined columns outside it (flat from one side at
@@ -467,40 +467,70 @@ public enum CombinedHorizonDetector {
         guard n > 8 else { return line }
         let minLen = max(8, imageWidth / 40)
         let margin = max(2, Int(Double(imageHeight) * flatRunHeightFraction))
-        let around = max(9, imageWidth / 3)
-        // Collect the flat runs first, on the unmodified line.
+        let quietRange = max(2, Int(Double(imageHeight) * quietRunRangeFraction))
+        let window = max(9, imageWidth / 20)
+        let reach = max(9, imageWidth / 3)
+        // Collect the quiet runs first, on the unmodified line.  A run grows while its total
+        // vertical range stays within `quietRange`, so a stair-stepped stretch counts too.
         var runs: [(a: Int, b: Int)] = []
         var x = 0
         while x < n {
             guard let y0 = line[x] else { x += 1; continue }
             var lo = y0, hi = y0
             var end = x
-            while end + 1 < n, let v = line[end + 1], max(hi, v) - min(lo, v) <= 1 {
+            while end + 1 < n, let v = line[end + 1], max(hi, v) - min(lo, v) <= quietRange {
                 lo = min(lo, v); hi = max(hi, v); end += 1
             }
             if end - x + 1 >= minLen { runs.append((x, end)) }
             x = end + 1
         }
         guard !runs.isEmpty else { return line }
-        func inRun(_ i: Int) -> Bool { runs.contains { i >= $0.a && i <= $0.b } }
-        var out = line
-        for (a, b) in runs {
+        var flagged = [Bool](repeating: false, count: runs.count)
+        var column = [Int](repeating: -1, count: n)   // run index covering each column
+        for (k, r) in runs.enumerated() { for i in r.a...r.b { column[i] = k } }
+        func trusted(_ i: Int) -> Bool { column[i] < 0 || !flagged[column[i]] }
+        /// Median of the nearest trusted columns (up to `window` each side, within `reach`).
+        func reference(_ a: Int, _ b: Int) -> Int? {
             var ref: [Int] = []
-            for i in max(0, a - around)..<a where !inRun(i) { if let v = line[i] { ref.append(v) } }
-            for i in (b + 1)..<min(n, b + 1 + around) where !inRun(i) { if let v = line[i] { ref.append(v) } }
-            guard ref.count >= 3 else { continue }
+            var i = a - 1, got = 0
+            while i >= 0, a - i <= reach, got < window {
+                if trusted(i), let v = line[i] { ref.append(v); got += 1 }
+                i -= 1
+            }
+            i = b + 1; got = 0
+            while i < n, i - b <= reach, got < window {
+                if trusted(i), let v = line[i] { ref.append(v); got += 1 }
+                i += 1
+            }
+            guard ref.count >= 3 else { return nil }
             ref.sort()
-            let runY = line[a]!
-            guard ref[ref.count / 2] - runY > margin else { continue }
+            return ref[ref.count / 2]
+        }
+        // Flag runs high above their trusted surroundings; flagged runs stop counting as
+        // surroundings for the next pass, so a high stair-step does not vouch for its neighbour.
+        for _ in 0..<4 {
+            var changed = false
+            for (k, r) in runs.enumerated() where !flagged[k] {
+                guard let ref = reference(r.a, r.b) else { continue }
+                var vals: [Int] = []
+                for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
+                vals.sort()
+                if ref - vals[vals.count / 2] > margin { flagged[k] = true; changed = true }
+            }
+            if !changed { break }
+        }
+        var out = line
+        for (k, r) in runs.enumerated() where flagged[k] {
+            let a = r.a, b = r.b
             var l = a - 1
-            while l >= 0, line[l] == nil || inRun(l) { l -= 1 }
-            var r = b + 1
-            while r < n, line[r] == nil || inRun(r) { r += 1 }
+            while l >= 0, line[l] == nil || !trusted(l) { l -= 1 }
+            var rr = b + 1
+            while rr < n, line[rr] == nil || !trusted(rr) { rr += 1 }
             let left = l >= 0 ? line[l] : nil
-            let right = r < n ? line[r] : nil
+            let right = rr < n ? line[rr] : nil
             for i in a...b {
                 if let lv = left, let rv = right {
-                    let t = Double(i - l) / Double(max(1, r - l))
+                    let t = Double(i - l) / Double(max(1, rr - l))
                     out[i] = Int((Double(lv) + t * Double(rv - lv)).rounded())
                 } else if let v = left ?? right {
                     out[i] = v
@@ -509,6 +539,10 @@ public enum CombinedHorizonDetector {
         }
         return out
     }
+
+    /// Total vertical range (fraction of the image height) a stretch may span and still count
+    /// as one quiet run, so stair-steps of 1-2px are covered.
+    static let quietRunRangeFraction = 0.015
 
     /// Window (as a fraction of the width) over which line breaks are counted.
     static let fragmentWindowFraction = 8
