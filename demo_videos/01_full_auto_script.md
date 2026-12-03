@@ -148,7 +148,43 @@ and start over if it goes badly.
 **ON SCREEN:** Press **Return** — "Save horizon and continue".
 
 
-### ADD MORE HERE ABOUT SENDING RESULTS TO STAR FOR HELP
+### 3a-2. Sending your horizon to Star for help (optional)
+
+**ON SCREEN:** The first time you save a horizon, a one-time question appears: "Help
+improve horizon detection?" — with **Ask each time**, **Never**, and a Privacy policy
+link. Point at the line "Nothing is sent unless you agree each time." Choose **Ask each
+time**. (You can change this later in Preferences.)
+
+Then a **"Send this horizon?"** dialog comes up, showing the frame and the horizon you
+just painted. Walk down it:
+
+- **Exact or Approximate** — is the horizon exact, or approximate (trees, branches,
+  complex obstructions)? If it's approximate, the dialog reminds you to paint uncertain
+  areas as ground: some sky marked as ground is fine, ground marked as sky is not. There
+  is a **Back to painting** button if you want to tidy it first.
+- **Scene tags** — tick everything that applies: trees near or far, mountains, snow,
+  moon, clouds, lit or dark foreground, water, city lights.
+- **Extra frames** — choose how many more frames to include (1, 8, 24 or 48), and
+  optionally send them at full resolution. A line underneath shows the frame count and
+  roughly how much will be uploaded.
+- A note that what you send may be used to test and improve Star, and is not published.
+
+Click **Send**. A progress message follows — preparing, uploading with a percentage —
+and finishes with "Horizon submission sent" and an ID you can copy. If the upload
+fails, Star keeps it and tries again the next time it starts.
+
+**SAY:**
+> If Star ever gets your horizon wrong, you can help make it better for everyone.
+> After you save a horizon, Star can offer to send me that frame and the horizon you
+> painted. It only ever asks — nothing leaves your computer unless you say yes, every
+> single time, and you can turn it off for good.
+>
+> The dialog shows you exactly what you're sending. Tell me whether your horizon is
+> exact or approximate, tag what's in the scene — trees, mountains, moon, clouds — and
+> pick how many extra frames to include. It tells you up front roughly how big the
+> upload will be. Hit Send, and you get an ID back, in case you want to get in touch
+> about it. What you send is used to test and improve Star, and it's never published.
+> It's entirely optional, and it's how the horizon detection keeps getting better.
 
 
 ### 3b. What to remove — choosing Automatic
