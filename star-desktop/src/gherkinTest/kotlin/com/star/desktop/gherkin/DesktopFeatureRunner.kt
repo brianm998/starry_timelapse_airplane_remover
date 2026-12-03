@@ -213,12 +213,18 @@ class DesktopFeatureRunner {
      * its limit it prints `STEP HUNG: <step>` and every thread's stack (so the log says what the step was blocked in), interrupts the test
      * thread and, if that does nothing, ends the JVM, which Gradle reports as a failed test run so the job goes on to its next feature.
      */
+    private fun allTags(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
+        listOfNotNull(n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)) + n.children.flatMap { allTags(it) }
+
     private class StepWatchdog(private val testThread: Thread) {
         @Volatile private var step = ""
         @Volatile private var limitMs = 0L
         @Volatile private var startedNs = 0L
         @Volatile private var stopped = false
         private val thread = Thread(::watch, "gherkin-step-watchdog").apply { isDaemon = true }
+
+        /** The screen and visible test tags captured on the test thread before the current step; named in a RENDER WEDGE dump. */
+        @Volatile var screen = ""
 
         fun start() = thread.start()
         fun stop() { stopped = true; thread.interrupt() }
@@ -240,7 +246,7 @@ class DesktopFeatureRunner {
                 val name = step
                 if (name.isEmpty()) continue
                 if (renderWedged()) {
-                    System.out.println("RENDER WEDGE: $name; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}\nprocessing.thumbnail bitmap: ${com.star.desktop.ui.dialogs.ProcessingThumbnailDebug.lastSize}")
+                    System.out.println("RENDER WEDGE: $name; ${screen.ifEmpty { "screen unknown" }}; plainArt=${com.star.desktop.ui.components.plainArt()}; a Skia draw (_nDrawPicture) has not returned for ${WEDGE_MS / 1000}s. Stacks of every thread:\n${allStacks()}\n${edtCpu()}\nprocessing.thumbnail bitmap: ${com.star.desktop.ui.dialogs.ProcessingThumbnailDebug.lastSize}")
                     System.out.flush()
                     System.err.flush()
                     try { Thread.sleep(3_000) } catch (_: InterruptedException) {}   // let Gradle's pipe deliver the dump before halt
@@ -312,6 +318,8 @@ class DesktopFeatureRunner {
             com.star.desktop.i18n.Strings.setOverride(feature.steps.firstOrNull { it.action == StepAction.LANGUAGE_IS }?.args?.firstOrNull() ?: "en")
             System.setProperty(com.star.desktop.ui.initial.NO_INTRO_VIDEO_PROPERTY, "true")
             System.setProperty(com.star.desktop.ui.sequence.edit.PROBES_PROPERTY, "true")
+            // Ticket #1607: on the Windows software-Skia runner a draw of the art bitmaps wedges _nDrawPicture; layout is kept, pixels are not drawn.
+            if (System.getProperty("os.name").orEmpty().startsWith("Windows")) System.setProperty(com.star.desktop.ui.components.PLAIN_ART_PROPERTY, "true")
         }
         scratch = Files.createTempDirectory("star-gherkin-").toFile()
         val realHome = System.getProperty("user.home")
@@ -332,6 +340,10 @@ class DesktopFeatureRunner {
                             "no method for step \"$step\". Implemented steps:\n" +
                                 methodMap.keys.map { "  ${it.text}" }.sorted().joinToString("\n"))
                         println("STEP: $step")
+                        watchdog?.screen = runCatching {
+                            val tags = onAllNodes(isRoot()).fetchSemanticsNodes().flatMap { n -> allTags(n) }.distinct().sorted()
+                            "screen=${vm?.screen?.value} tags=$tags"
+                        }.getOrElse { "screen unknown (${it.message})" }
                         watchdog?.enter(step.toString(), stepHangLimitMs(step.action))
                         args = step.args
                         try {
