@@ -36,9 +36,9 @@ they should match what is on screen. Rehearse once anyway: anything marked
 > If you've ever shot a night-sky timelapse, you know the problem: you set up for
 > hours to catch the stars, and half your frames have an airplane or a satellite
 > streaking straight through them. Star is a free app that removes those trails
-> for you. In this video I'll take a timelapse straight off the camera, run it
+> for you. In this video I'll take a timelapse initially processed with LRTimelapse, run it
 > through Star's fully automatic mode, and render out a clean video — start to
-> finish.
+> finish.  Nearly any video type can be decoded.
 
 ## 1. Decoding the video into an image sequence
 
@@ -47,7 +47,7 @@ they should match what is on screen. Rehearse once anyway: anything marked
 
 **SAY:**
 > Star works on individual frames, not on the video itself, so the first thing it
-> does is turn the video into one image per frame.
+> does is turn the video into one image per frame.  
 
 **ON SCREEN:** Point at the **Frame format** choices: JPEG, TIFF 8 bit, TIFF 16 bit
 (best quality). Point at the disk-space estimate line.
@@ -56,8 +56,11 @@ they should match what is on screen. Rehearse once anyway: anything marked
 > You get a choice of format here. Sixteen-bit TIFF keeps the most detail from the
 > original — that's what I use — but it's big; Star tells you right here how much
 > disk space it's going to need. JPEG is much smaller if you're tight on space.
+> The 8 extra bits helps give more room in further post processing of the video.
+> If it's already how you want it except for removing bad signals then eight bit JPEG is fine.
 > If you shot stills instead of video, you skip this step entirely and just load
-> the folder of images.
+> the folder of images.  Star doesn't do raw image conversion or leveling and ramping,
+> I use LRTimelapse and Adobe Lightroom for that.
 
 **ON SCREEN:** Pick **TIFF, 16 bit**, click **Import**. **[CUT]** the wait.
 
@@ -143,6 +146,10 @@ and start over if it goes badly.
 > needs to be right where it matters.
 
 **ON SCREEN:** Press **Return** — "Save horizon and continue".
+
+
+### ADD MORE HERE ABOUT SENDING RESULTS TO STAR FOR HELP
+
 
 ### 3b. What to remove — choosing Automatic
 
