@@ -9,6 +9,13 @@ final class HorizonSpikeGuardTests: XCTestCase {
         for x in 800..<1400 { XCTAssertLessThanOrEqual(abs(out[x]! - 1000), 40) }
     }
 
+    func testWideDashesRemoved() {
+        var line: [Int?] = Array(repeating: 1000, count: 1600)
+        for (s, w) in [(800, 30), (950, 45), (1150, 60)] { for i in 0..<w { line[s + i] = 800 } }
+        let out = CombinedHorizonDetector.suppressSpikes(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 700..<1300 { XCTAssertEqual(out[x], 1000) }
+    }
+
     func testCliffAndNilsKept() {
         var line: [Int?] = Array(repeating: 1000, count: 1600)
         for x in 800..<1600 { line[x] = 700 }
