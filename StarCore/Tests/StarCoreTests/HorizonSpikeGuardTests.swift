@@ -106,4 +106,44 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[19 * w + 20], 200)
         XCTAssertEqual(out[20 * w + 20], 0)
     }
+
+    private func ridge() -> [Int?] { (0..<1600).map { 1000 + Int(40 * sin(Double($0) / 120)) } }
+
+    func testDetachedFlatHighRunRepaired() {
+        var line = ridge()
+        let truth = line
+        for x in 600..<1000 { line[x] = 700 }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 600..<1000 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 60) }
+        XCTAssertEqual(out[300], truth[300])
+        XCTAssertEqual(out[1200], truth[1200])
+    }
+
+    func testFlatRunAtImageEdgeRepaired() {
+        var line = ridge()
+        for x in 1300..<1600 { line[x] = 700 }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 1300..<1600 { XCTAssertEqual(out[x], line[1299]) }
+    }
+
+    func testGenuinelyFlatHorizonAndCliffUntouched() {
+        let flat: [Int?] = Array(repeating: 1000, count: 1600)
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(flat, imageWidth: 1600, imageHeight: 2000), flat)
+        var cliff = ridge()
+        for x in 800..<1600 { cliff[x] = 700 + (x % 3) * 2 }   // jittery, not flat
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(cliff, imageWidth: 1600, imageHeight: 2000), cliff)
+        var below = ridge()
+        for x in 600..<1000 { below[x] = 1300 }   // flat run below (ground side): kept
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(below, imageWidth: 1600, imageHeight: 2000), below)
+    }
+
+    func testFlatRunKeepsNils() {
+        var line = ridge()
+        for x in 600..<1000 { line[x] = 700 }
+        line[100] = nil
+        line[800] = nil
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        XCTAssertNil(out[100])
+        XCTAssertNil(out[800])
+    }
 }
