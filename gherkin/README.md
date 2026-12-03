@@ -323,7 +323,7 @@ Not every dump is a stard wedge. A dump with stard idle (`ready`, 0% CPU, waitin
 spinning in Skia `Canvas.drawPicture` while the test worker sits in `SkikoComposeUiTest.waitForIdle` is a never-idle Compose clock
 (the `importVideo` case, #1563), so `importVideo` composes the dialog with `mainClock.autoAdvance = false` and hand-stepped frames. A
 Maven Central 429 on the protoc download fails an attempt in `:generateProto`; the desktop jobs pre-warm it with
-`scripts/ci/gradle-warm-retry.sh`.
+`scripts/ci/gradle-warm-retry.sh` (5 attempts, 30-120s waits), after a small writable `Cache protoc` step shared with pr-gate.
 
 The desktop runner's `RENDER WEDGE` ends the JVM only when the event thread has sat in `_nDrawPicture` for 120 s *and* no `waitFor`
 condition has run in that time (a stuck draw stops the polling; many slow draws do not, #1578). The dump is flushed and given 3 s before `halt`.
