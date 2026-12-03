@@ -50,6 +50,7 @@ final class GuiFeatureRunner {
     private var rendersVideo = false
     private var finishedReview = false
     private var pendingRightClick: String?     // the cell the last step right-clicked, until another click step
+    private var pendingPostClick: (identifier: String, point: CGPoint?)?   // post-click probe, run only when a failure message is built
     private var lastCellClick = ""              // where the last click on a grid cell or the probe group landed, for the detail of a failed step
     /// What the step being run was given for its inline arguments (`I click "<id>"`).
     private var args: [String] = []
@@ -260,10 +261,11 @@ final class GuiFeatureRunner {
         }
         let centre = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let probe = identifier == "outlier.first"
+        pendingPostClick = nil
         if probe { lastCellClick = describeProbeClick(e, identifier) }
         let dragPoint = probe && e.exists ? CGPoint(x: e.frame.midX, y: e.frame.midY) : nil
         centre.withOffset(CGVector(dx: -12, dy: -12)).press(forDuration: 0.2, thenDragTo: centre.withOffset(CGVector(dx: 12, dy: 12)))
-        if probe { lastCellClick += describePostClick(identifier, at: dragPoint) }
+        if probe { pendingPostClick = (identifier, dragPoint) }
     }
 
     /// Clicks the control that shows the catalogue's text for [key]: the one in the sheet when a sheet is up (what is behind it is still in the
@@ -510,10 +512,11 @@ final class GuiFeatureRunner {
             frame = now
         }
         pendingRightClick = how == .right ? identifier : nil
+        pendingPostClick = nil
         if identifier == "outlier.first" { lastCellClick = describeProbeClick(e, identifier) }
         if isCell { lastCellClick = describeCellClick(e, identifier, how: how, centreSteps: centreSteps) }
         let clickPoint = e.exists ? CGPoint(x: e.frame.midX, y: e.frame.midY) : nil
-        defer { if identifier == "outlier.first" { lastCellClick += describePostClick(identifier, at: clickPoint) } }
+        defer { if identifier == "outlier.first" { pendingPostClick = (identifier, clickPoint) } }
         switch how {
         case .plain: e.click()
         case .command: XCUIElement.perform(withKeyModifiers: .command) { e.click() }
@@ -537,6 +540,13 @@ final class GuiFeatureRunner {
 
     /// What a click on the probe group left: the status counts afterwards, how many `outlier.first` elements there are, and the elements whose
     /// frame holds the click point (the smallest first), which names whatever covers the group.
+    /// The last click's description, with the post-click probe (slow: it walks the accessibility tree) run now, on failure only.
+    private func lastClickDetail() -> String {
+        var s = lastCellClick
+        if let p = pendingPostClick { s += describePostClick(p.identifier, at: p.point) }
+        return s
+    }
+
     private func describePostClick(_ identifier: String, at point: CGPoint?) -> String {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "click lands")], timeout: 1)
         let counts = ["status.keep", "status.remove"].map { id -> String in
@@ -545,7 +555,7 @@ final class GuiFeatureRunner {
         }
         var covering = "n/a"
         if let point {
-            let hits = app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).compactMap { el -> (CGFloat, String)? in
+            let hits = app.descendants(matching: .any).allElementsBoundByIndex.prefix(120).compactMap { el -> (CGFloat, String)? in
                 guard el.exists else { return nil }
                 let f = el.frame
                 guard f.contains(point) else { return nil }
@@ -715,7 +725,7 @@ final class GuiFeatureRunner {
     private func expectShown(_ identifier: String, shown: Bool) throws {
         if shown {
             guard element(identifier).waitForExistence(timeout: 60) else {
-                throw RunnerError("\(identifier) is not shown\(lastCellClick)\(uiState())\(app.debugDescription)")
+                throw RunnerError("\(identifier) is not shown\(lastClickDetail())\(uiState())\(app.debugDescription)")
             }
         } else {
             let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element(identifier))
@@ -904,7 +914,7 @@ final class GuiFeatureRunner {
         try expectShown(identifier, shown: true)
         let e = element(identifier)
         func texts() -> [String] { [e.label, e.title, (e.value as? String) ?? ""] }
-        try waitFor("\(identifier) to say \"\(expected)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastCellClick)\(self.uiState())" }) { texts().contains(expected) }
+        try waitFor("\(identifier) to say \"\(expected)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastClickDetail())\(self.uiState())" }) { texts().contains(expected) }
     }
 
     /// The element says [expected] now, with no waiting for it to: for a state that must have been there all along, which a check that waits
@@ -921,7 +931,7 @@ final class GuiFeatureRunner {
         try expectShown(identifier, shown: true)
         let e = element(identifier)
         func texts() -> [String] { [e.label, e.title, (e.value as? String) ?? ""] }
-        try waitFor("\(identifier) to stop saying \"\(unwanted)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastCellClick)" }) { !texts().contains(unwanted) }
+        try waitFor("\(identifier) to stop saying \"\(unwanted)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastClickDetail())" }) { !texts().contains(unwanted) }
     }
 
     /// The element says something with [part] in it before long: for a line whose rest the feature does not pin (the steps a run is working on).
@@ -1450,7 +1460,7 @@ final class GuiFeatureRunner {
             app.windows.allElementsBoundByIndex.filter { w in titles.contains(w.title) || prefixes.contains { w.title.hasPrefix($0) } }.count
         }
         try waitFor("the \(name) window to be \(open ? "open" : "closed")", timeout: 15,
-                    detail: { "(windows: \(self.app.windows.allElementsBoundByIndex.map { $0.title }))\(self.lastCellClick)\(self.uiState())" }) { count() == (open ? 1 : 0) }
+                    detail: { "(windows: \(self.app.windows.allElementsBoundByIndex.map { $0.title }))\(self.lastClickDetail())\(self.uiState())" }) { count() == (open ? 1 : 0) }
     }
 
     private var preferencesFile: URL { scratch.appendingPathComponent("home/.star.userprefs.json") }
