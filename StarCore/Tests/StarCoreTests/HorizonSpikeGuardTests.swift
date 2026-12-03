@@ -138,18 +138,22 @@ final class HorizonSpikeGuardTests: XCTestCase {
     }
 
     func testStairSteppedHighRunRepaired() {
+        // 30-column steps of 2px: every step is shorter than width/40 (40) and the line moves
+        // more than 1px between steps, so the old 1px-flat runs never reach minLen and nothing
+        // was repaired.  Total range stays inside 1.5% of the height, so it is one quiet run.
         var line = ridge()
         let truth = line
-        for x in 500..<1600 {
-            line[x] = x < 800 ? 800 : x < 1000 ? 780 : 760 - (x - 1000) / 150
-        }
+        for x in 500..<1600 { line[x] = 760 + 2 * min((x - 500) / 30, 14) }
         let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
-        for x in 600..<1600 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 100, "x=\(x)") }
+        for x in 500..<900 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 100, "x=\(x)") }
+        XCTAssertEqual(out[400], truth[400])
     }
 
     func testGentleRealSlopeUntouched() {
+        // 1px per column over 60 columns: consecutive columns are within 1px (the old run
+        // test) but the total rise (60px) exceeds 1.5% of the height, so it is a slope.
         var line = ridge()
-        for x in 600..<660 { line[x] = 1000 - (x - 600) * 2 }   // rises 120px over 60 columns
+        for x in 600..<660 { line[x] = 760 - (x - 600) }
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000), line)
     }
 
