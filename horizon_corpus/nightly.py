@@ -128,11 +128,21 @@ class Cluster:
         self.precision = precision
         self.mode = mode
         self.tag = tag
+        self.tags = [tag]
         self.rows: list[Doc] = []
 
     @property
     def key(self) -> str:
         return f"{self.precision}/{self.mode}/{self.tag}"
+
+    @property
+    def keys(self) -> list[str]:
+        """One key per tag: clusters that differ only by tag are one cluster with several."""
+        return [f"{self.precision}/{self.mode}/{tag}" for tag in self.tags]
+
+    @property
+    def signature(self) -> str:
+        return f"{self.precision}/{self.mode}/{json.dumps(self.ids)}"
 
     @property
     def ids(self) -> list[str]:
@@ -154,7 +164,13 @@ def clusters_of(results: Doc) -> list[Cluster]:
             for tag in sorted(set(row["tags"])) or ["untagged"]:
                 cluster = Cluster(row["precision"], mode, tag)
                 found.setdefault(cluster.key, cluster).rows.append(row)
-    return sorted(found.values(), key=lambda c: (-len(c.ids), -c.error, c.key))
+    merged: dict[str, Cluster] = {}
+    for cluster in found.values():
+        same = merged.setdefault(cluster.signature, cluster)
+        if same is not cluster:
+            same.tags = sorted(same.tags + cluster.tags)
+            same.tag = same.tags[0]
+    return sorted(merged.values(), key=lambda c: (-len(c.ids), -c.error, c.key))
 
 
 def matches(glob: str, path: str) -> bool:
@@ -214,7 +230,8 @@ def task_title(cluster: Cluster) -> str:
     count = len(cluster.ids)
     return (
         f"Horizon detection: {cluster.mode} on {count} {cluster.precision} corpus "
-        f"sample{'' if count == 1 else 's'} (tag {one_line(cluster.tag)})"
+        f"sample{'' if count == 1 else 's'} ({'tag' if len(cluster.tags) == 1 else 'tags'} "
+        f"{', '.join(one_line(t) for t in cluster.tags)})"
     )[:200]
 
 
@@ -226,7 +243,7 @@ def task_body(cluster: Cluster, report: Path, sha: str) -> str:
         "",
         "## Evidence",
         f"Filed by horizon_corpus/nightly.py from `corpus-eval --split dev` at {sha}.",
-        f"Cluster `{one_line(cluster.key)}`; samples: {ids}.",
+        f"Cluster `{one_line(cluster.key)}`; tags: {', '.join(one_line(t) for t in cluster.tags)}; samples: {ids}.",
         f"Report: {report / 'report.md'}",
         "Overlays show the painted line in green and the detected one in red.",
         "",
@@ -357,6 +374,7 @@ class Nightly:
         self.reports = root / "reports"
         self.filed_path = self.reports / "filed.json"
         self.state_path = self.reports / "state.json"
+        self.clusters_path = self.reports / "filed_clusters.json"
 
     def run(self) -> None:
         if not self.root.is_dir():
@@ -460,14 +478,34 @@ class Nightly:
         """Proposes tasks for the largest clusters without an open one; returns the report's task lines."""
         lines: list[str] = []
         new = 0
+        # signature (precision, mode, sample ids) -> task: a tag added later finds the task filed without it
+        signed = read_object(self.clusters_path)
         for cluster in clusters:
             if new == TASKS_PER_RUN:
                 break
-            if self.is_open(cluster.key, filed):
-                lines.append(f"- {one_line(cluster.key)}: task #{filed[cluster.key]} is still open")
+            open_task = next(
+                (
+                    source[k]
+                    for k, source in [*((k, filed) for k in cluster.keys), (cluster.signature, signed)]
+                    if self.is_open(k, source)
+                ),
+                None,
+            )
+            if open_task is not None:
+                for k in cluster.keys:
+                    filed[k] = open_task
+                signed[cluster.signature] = open_task
+                write_json(self.filed_path, filed)
+                write_json(self.clusters_path, signed)
+                lines.append(f"- {one_line(cluster.key)}: task #{open_task} is still open")
                 continue
             body = task_body(cluster, report, sha)
             task = self.add_task(cluster.key, task_title(cluster), body, filed, "--proposed")
+            for k in cluster.keys:
+                filed[k] = task
+            signed[cluster.signature] = task
+            write_json(self.filed_path, filed)
+            write_json(self.clusters_path, signed)
             lines.append(f"- {one_line(cluster.key)}: proposed task #{task}")
             new += 1
         return lines or ["None."]

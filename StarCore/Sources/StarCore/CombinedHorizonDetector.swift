@@ -522,7 +522,7 @@ public enum CombinedHorizonDetector {
         guard !runs.isEmpty else { return line }
         var inRun = [Bool](repeating: false, count: n)
         for r in runs { for i in r.a...r.b { inRun[i] = true } }
-        func reference(_ a: Int, _ b: Int) -> Int? {
+        func reference(_ a: Int, _ b: Int, reach: Int, window: Int, minCount: Int = 3) -> Int? {
             var ref: [Int] = []
             var i = a - 1, got = 0
             while i >= 0, a - i <= reach, got < window {
@@ -534,14 +534,21 @@ public enum CombinedHorizonDetector {
                 if !inRun[i], let v = line[i] { ref.append(v); got += 1 }
                 i += 1
             }
-            guard ref.count >= 3 else { return nil }
+            guard ref.count >= minCount else { return nil }
             ref.sort()
             return ref[ref.count / 2]
         }
         var flagged = [Bool](repeating: false, count: n)
         var flaggedRuns: [(a: Int, b: Int)] = []
         for r in runs {
-            guard let ref = reference(r.a, r.b) else { continue }
+            // A run covering most of the width has no trusted columns within reach: fall back to
+            // the median of every column outside the runs, at any distance (one is enough; a line
+            // that is flat from edge to edge has none and is never touched).
+            var found = reference(r.a, r.b, reach: reach, window: window)
+            if found == nil, r.b - r.a + 1 > n / 2 {
+                found = reference(r.a, r.b, reach: n, window: n, minCount: 1)
+            }
+            guard let ref = found else { continue }
             var vals: [Int] = []
             for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
             vals.sort()

@@ -184,6 +184,21 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000), line)
     }
 
+    func testFlatRunSpanningMostOfWidthRepaired() {
+        // Flat run over all but the first two columns: fewer than 3 trusted columns exist,
+        // so only the any-distance fallback can find the reference.
+        var line = ridge()
+        let truth = line
+        for x in 2..<1600 { line[x] = 700 }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 300..<1500 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 400, "x=\(x)") }
+    }
+
+    func testFullWidthFlatHorizonStillUntouched() {
+        let flat: [Int?] = Array(repeating: 700, count: 1600)
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(flat, imageWidth: 1600, imageHeight: 2000), flat)
+    }
+
     func testFlatRunKeepsNils() {
         var line = ridge()
         for x in 600..<1000 { line[x] = 700 }
