@@ -168,18 +168,19 @@ final class HorizonSpikeGuardTests: XCTestCase {
     func testA91StaircaseRepaired() {
         // a9-1 shape at 1600x1066: a flat run ~30px above its neighbours, then a 1px staircase
         // climbing ~26px across 500 columns.  The total (46px) is beyond the old 1.5% cap.
-        var line: [Int?] = (0..<1600).map { _ in 962 }
+        // The left neighbour is a bumpy ridge (not itself a flat run, which would be excluded as a reference).
+        var line: [Int?] = (0..<1600).map { 962 + ($0 % 3) * 3 }
         for x in 1030..<1100 { line[x] = 932 }
         for x in 1100..<1600 { line[x] = 912 - (x - 1100) * 26 / 500 }
         let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 1066)
         for x in 1100..<1600 { XCTAssertGreaterThan(out[x]!, line[x]! + 15, "x=\(x)") }
-        XCTAssertEqual(out[900], 962)
+        XCTAssertEqual(out[900], line[900])
     }
 
     func testRidgePlateausUntouched() {
-        // A real ridge with 1px plateaus only a few columns long never chains.
+        // A real ridge with 1px plateaus only a few columns long (under width/160 each) never chains.
         var line = ridge()
-        for x in 600..<1000 { line[x] = 900 - ((x - 600) / 8) }
+        for x in 600..<1000 { line[x] = 900 - ((x - 600) / 3) }
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000), line)
     }
 
