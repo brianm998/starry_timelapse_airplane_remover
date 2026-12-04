@@ -466,7 +466,7 @@ public enum CombinedHorizonDetector {
     /// clamp leaves the line pinned on one row across open sky (aurora, a7sii, a9-3), or on a
     /// staircase of such rows (a9-1).  A candidate is either one run within 1px over `width/40`
     /// columns, or a chain of shorter 1px-flat steps (each at least `width/160`, joined by at
-    /// most that many transition columns) spanning `width/40` with a total range under 1.5% of
+    /// most that many transition columns) spanning `width/40` with a total range under 2.8% of
     /// the height.  A smooth real skyline never chains like that: away from its crests its
     /// 1px plateaus are a few columns long.  Only candidates *above* the median of the nearest
     /// columns outside every candidate (up to `width/20` each side, within a third of the width)
@@ -481,7 +481,7 @@ public enum CombinedHorizonDetector {
         let minLen = max(8, imageWidth / 40)
         let stepMin = max(4, minLen / 4)
         let margin = max(2, Int(Double(imageHeight) * flatRunHeightFraction))
-        let quietRange = max(2, Int(Double(imageHeight) * quietRunRangeFraction))
+        let quietRange = max(2, Int(Double(imageHeight) * quietRunRangeFraction))  // chain cap, per-frame only
         let reach = max(9, imageWidth / 3)
         // The narrow reference is part of the staircase rule; without it keep the #1616 reference
         // (every trusted column within a third of the width) so the temporal guess is unchanged.
@@ -571,7 +571,7 @@ public enum CombinedHorizonDetector {
 
     /// Total vertical range (fraction of the image height) a chain of 1px-flat steps may span
     /// and still count as one quiet run.
-    static let quietRunRangeFraction = 0.015
+    static let quietRunRangeFraction = 0.028
 
     /// Window (as a fraction of the width) over which line breaks are counted.
     static let fragmentWindowFraction = 8
