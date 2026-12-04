@@ -22,6 +22,10 @@ public enum CombinedHorizonDetector {
         /// Maximum dimension for base method processing (Otsu, DP, SIOX).
         public var baseWorkingSize: Int = 512
 
+        /// Whether the flat-run repair may chain 1px-flat steps into a staircase (a9-1).  The
+        /// temporal detector's guess turns it off: on a7sii it flattened real terrain.
+        public var chainStairSteps: Bool = true
+
         /// Brush radii to try for Random Walker refinement.
         /// Multiple radii are tested and the best-scoring result is kept.
         public var brushRadii: [Int] = [40, 80, 160]
@@ -406,7 +410,8 @@ public enum CombinedHorizonDetector {
         }
         if let bestHorizon {
             let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH)
-            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH)
+            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH,
+                                        chainSteps: params.chainStairSteps)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
               width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
         }
@@ -426,7 +431,8 @@ public enum CombinedHorizonDetector {
     /// Flattens isolated excursions (dashes) of the per-column horizon: a column whose Y differs
     /// from the wide running median by more than ~2% of the image height is clamped to that
     /// median.  Excursions wider than half the window (real cliffs) survive, nil columns stay nil.
-    static func suppressSpikes(_ horizonY: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+    static func suppressSpikes(_ horizonY: [Int?], imageWidth: Int, imageHeight: Int,
+                               chainSteps: Bool = true) -> [Int?] {
         let n = horizonY.count
         guard n > 8 else { return horizonY }
         var window = max(9, imageWidth / 16)
@@ -449,7 +455,8 @@ public enum CombinedHorizonDetector {
         }
         let bridged = bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
         let repaired = repairFragmentedStretches(bridged, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
-        return repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
+        return repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth),
+                                      imageHeight: imageHeight, chainSteps: chainSteps)
     }
 
     /// Fraction of the image height a flat run must sit above its surroundings to be repaired.
@@ -465,8 +472,10 @@ public enum CombinedHorizonDetector {
     /// columns outside every candidate (up to `width/20` each side, within a third of the width)
     /// are touched, so a flat horizon level with its neighbours stays.  A flagged run is replaced
     /// by a linear continuation between the nearest defined, unflagged columns outside it (flat
-    /// from one side at an image edge).  Nil columns end a run and stay nil.
-    static func repairDetachedFlatRuns(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+    /// from one side at an image edge).  Nil columns end a run and stay nil.  With `chainSteps`
+    /// false only single 1px-flat runs count (the #1616 behaviour).
+    static func repairDetachedFlatRuns(_ line: [Int?], imageWidth: Int, imageHeight: Int,
+                                       chainSteps: Bool = true) -> [Int?] {
         let n = line.count
         guard n > 8 else { return line }
         let minLen = max(8, imageWidth / 40)
@@ -495,7 +504,7 @@ public enum CombinedHorizonDetector {
             let a = steps[k].a
             var b = steps[k].b, lo = steps[k].lo, hi = steps[k].hi
             var j = k + 1
-            chain: while j < steps.count, steps[j].a - b - 1 <= stepMin {
+            chain: while chainSteps, j < steps.count, steps[j].a - b - 1 <= stepMin {
                 var nlo = min(lo, steps[j].lo), nhi = max(hi, steps[j].hi)
                 for i in (b + 1)..<steps[j].a {
                     guard let v = line[i] else { break chain }

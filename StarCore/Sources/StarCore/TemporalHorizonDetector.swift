@@ -183,7 +183,9 @@ public enum TemporalHorizonDetector {
 
     /// The first ground row of every column of `clean`, at its own size.
     static func workingLine(inClean clean: PixelatedImage) async throws -> [Int] {
-        let mask = try await CombinedHorizonDetector.detect(image: clean)
+        var guessParams = CombinedHorizonDetector.Params()
+        guessParams.chainStairSteps = false
+        let mask = try await CombinedHorizonDetector.detect(image: clean, params: guessParams)
         let guess = CombinedHorizonDetector.extractHorizonY(from: mask.image)
         guard let logLuminance = logLuminance(of: clean) else {
             throw "TemporalHorizonDetector: clean image is not 16-bit"

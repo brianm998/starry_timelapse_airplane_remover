@@ -27,5 +27,12 @@ Tests: HorizonSpikeGuardTests. testStairSteppedHighRunRepaired (30-column, 2px s
 (checked with a standalone harness of both versions: base fails only that test, the new code passes all) and
 passes now; the jittery-cliff case jitters by 80px.
 
-Numbers: not measured in this step. `corpus-eval --split dev` could not run in the task shell (no network for SwiftPM
-packages), so before/after figures are to come from the test-horizon-corpus gate at the test step.
+Round 3 (gate red on the temporal aggregate): the staircase chain also ran in the temporal detector's guess
+(`TemporalHorizonDetector.workingLine` calls `CombinedHorizonDetector.detect` on the median frame) and flattened real
+a7sii terrain. Measured by test-horizon-corpus at 726fc76ea: stationary/temporal/exact mean_error_pct 0.441 -> 0.495
+(tolerance +0.05), all from p0-09_16_2023-a7sii-1 temporal (mean 1.176 -> 1.339, p95 8.657 -> 9.172). a9-1 per-frame
+p95 4.162 -> 4.105 and every other sample equal or better.
+Fix: `Params.chainStairSteps` (default true) feeds `suppressSpikes(chainSteps:)` and `repairDetachedFlatRuns(chainSteps:)`.
+The temporal guess sets it false, so it keeps the #1616 single-run behaviour (its numbers return to the pre-chain
+values); the per-frame path keeps the chain, so the a9-1 gain stays. Test: testStaircaseKeptWhenChainingOff.
+Re-measure at the next test-horizon-corpus run: temporal aggregate mean must be <= 0.490, a9-1 p95 < 4.162.

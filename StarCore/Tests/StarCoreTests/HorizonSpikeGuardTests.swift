@@ -149,6 +149,14 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[400], truth[400])
     }
 
+    func testStaircaseKeptWhenChainingOff() {
+        // The temporal guess turns chaining off: real terrain with long plateaus must stay.
+        var line = ridge()
+        for x in 500..<1600 { line[x] = 760 + 2 * min((x - 500) / 30, 14) }
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(
+            line, imageWidth: 1600, imageHeight: 2000, chainSteps: false), line)
+    }
+
     func testGentleRealSlopeUntouched() {
         // 1px per column over 60 columns: consecutive columns are within 1px (the old run
         // test) but the total rise (60px) exceeds 1.5% of the height, so it is a slope.
