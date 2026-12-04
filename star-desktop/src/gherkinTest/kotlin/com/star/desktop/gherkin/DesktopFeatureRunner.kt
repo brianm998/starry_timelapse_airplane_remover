@@ -698,7 +698,9 @@ class DesktopFeatureRunner {
     private fun expectShown(t: ComposeUiTest, id: String, shown: Boolean) {
         // The unmerged tree: a control inside a merging parent (the badge on a grid cell, whose text the cell's own node takes in) is drawn, and so
         // shown, though only the unmerged tree has it under its own tag; "is not shown" of it would otherwise pass whether it was drawn or not.
-        waitFor(t, "\"$id\" ${if (shown) "shown" else "not shown"}", UI_TIMEOUT_MS) {
+        val model = vm
+        val detail = { if (id == "processing.modal") "(showProcessingModal ${model?.openShowsProcessingModal}, isProcessing ${model?.openIsProcessing})" else "" }
+        waitFor(t, "\"$id\" ${if (shown) "shown" else "not shown"}", UI_TIMEOUT_MS, detail) {
             t.onAllNodes(hasTestTag(id), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() == shown
         }
     }

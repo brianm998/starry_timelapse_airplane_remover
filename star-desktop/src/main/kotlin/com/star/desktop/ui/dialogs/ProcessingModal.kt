@@ -862,9 +862,11 @@ private fun ProcessingFrameThumbnail(svm: SequenceViewModel, newest: Int?, run: 
  */
 @Composable
 internal fun ProcessingFrameThumbnail(
-    newest: Int?, run: List<Int>, showsFlipbook: Boolean, onToggle: () -> Unit,
+    newest: Int?, run: List<Int>, showsFlipbookWanted: Boolean, onToggle: () -> Unit,
     loadNewest: suspend (Int) -> ImageBitmap?, loadSmall: suspend (Int) -> ImageBitmap?,
 ) {
+    // Reduce Motion (the test host sets it): no 12 fps flipbook redrawing the modal and the scene under its scrim; the newest frame shows.
+    val showsFlipbook = showsFlipbookWanted && !com.star.desktop.ui.components.LocalReduceMotion.current
     val showing = LocalWindowShowing.current
     val wanted by rememberUpdatedState(if (showing) newest else null)
     val swap = remember(loadNewest) { ThumbnailSwap { frame -> loadOrNull(frame) { loadNewest(frame) } } }

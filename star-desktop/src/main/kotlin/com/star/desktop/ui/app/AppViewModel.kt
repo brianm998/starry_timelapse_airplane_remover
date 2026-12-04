@@ -317,6 +317,7 @@ class AppViewModel(
 
     /** How many runs the open sequence has started, and whether one is going now (for the Gherkin runner). */
     val openRunsStarted: Int get() = currentSequence?.runsStarted ?: 0
+    val openShowsProcessingModal: Boolean? get() = currentSequence?.showProcessingModal?.value
     val openIsProcessing: Boolean get() = currentSequence?.isProcessing?.value == true
 
     /** The open sequence's current frame index; 0 without one. */
