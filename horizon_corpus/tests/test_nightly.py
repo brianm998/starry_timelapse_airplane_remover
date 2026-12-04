@@ -268,6 +268,49 @@ class RunTests(unittest.TestCase):
         self.assertEqual(len(self.mason.added), 4)
         self.assertEqual(sorted(self.filed().values()), [102, 103])
 
+    def test_clusters_differing_only_by_tag_are_one_task(self) -> None:
+        self.rows = [high("a", 2.0, ["clouds", "snow"]), high("b", 2.0, ["clouds", "snow"])]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+        self.assertIn("tags clouds, snow", self.mason.added[0]["title"])
+        self.assertEqual(self.filed(), {"exact/line-too-high/clouds": 100, "exact/line-too-high/snow": 100})
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+
+    def test_a_merged_cluster_uses_one_place_of_the_run(self) -> None:
+        self.rows = [
+            high("a", 2.0, ["x", "y"]),
+            high("b", 2.0, ["x", "y"]),
+            high("c", 1.5, ["other"]),
+            high("d", 1.4, ["third"]),
+        ]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 2)
+
+    def test_a_tag_added_after_filing_gets_no_second_task(self) -> None:
+        self.rows = [high("a", 2.0, ["clouds"])]
+        self.run_nightly()
+        self.rows = [high("a", 2.0, ["clouds", "snow"])]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+        self.assertEqual(self.filed()["exact/line-too-high/snow"], 100)
+        self.rows = [high("a", 2.0, ["fog"])]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+        self.mason.states[100] = "landed"
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 2)
+
+    def test_other_mode_or_samples_get_their_own_tasks(self) -> None:
+        self.rows = [
+            high("a", 2.0, ["t"]),
+            high("b", 2.0, ["t", "u"]),
+            row("c", mean_error_pct=2.0, p95_error_pct=4.0, signed_mean_pct=2.0, tags=["t"]),
+        ]
+        self.run_nightly()
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 3)
+
     def test_a_tag_cannot_add_a_heading(self) -> None:
         self.rows = [high("a", tags=["x\n## Approach"])]
         self.run_nightly()
