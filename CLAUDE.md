@@ -138,6 +138,7 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
   bisect your own edits when you see it.
 - **async XCTest**: `XCTAssertEqual(await x, y)` doesn't compile (the arguments are non-async
   autoclosures). Put each `await` in a local first.
+- Before `submit_change` on a horizon-detection change (CombinedHorizonDetector, TemporalHorizonDetector, HorizonSpikeGuard), run `run_check` on `test-StarCore` with tests `["Horizon"]`, then `test-horizon-corpus`, and fix every red: four tasks (#1595, #1596, #1617, #1629) came back from the test step on exactly these.
 
 ## Adding or removing a `Config` property
 
