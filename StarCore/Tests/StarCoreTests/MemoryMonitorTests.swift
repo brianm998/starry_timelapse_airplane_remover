@@ -1018,8 +1018,11 @@ final class MemoryMonitorTests: XCTestCase {
             if await done.value { return true }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+        // Read before cancelling: cancelling a queued waiter lets `work` return shortly after,
+        // which would report a request that was still queued at the deadline as granted.
+        let finished = await done.value
         worker.cancel()
-        return await done.value
+        return finished
     }
 
     private actor Flag {
