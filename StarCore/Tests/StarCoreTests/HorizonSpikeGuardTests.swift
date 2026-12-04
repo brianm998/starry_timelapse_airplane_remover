@@ -130,11 +130,39 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let flat: [Int?] = Array(repeating: 1000, count: 1600)
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(flat, imageWidth: 1600, imageHeight: 2000), flat)
         var cliff = ridge()
-        for x in 800..<1600 { cliff[x] = 700 + (x % 3) * 2 }   // jittery, not flat
+        for x in 800..<1600 { cliff[x] = 700 + (x % 3) * 40 }   // jittery, not quiet
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(cliff, imageWidth: 1600, imageHeight: 2000), cliff)
         var below = ridge()
         for x in 600..<1000 { below[x] = 1300 }   // flat run below (ground side): kept
         XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(below, imageWidth: 1600, imageHeight: 2000), below)
+    }
+
+    func testStairSteppedHighRunRepaired() {
+        // 30-column steps of 2px: every step is shorter than width/40 (40) and the line moves
+        // more than 1px between steps, so the old 1px-flat runs never reach minLen and nothing
+        // was repaired.  Total range stays inside 1.5% of the height, so it is one quiet run.
+        var line = ridge()
+        let truth = line
+        for x in 500..<1600 { line[x] = 760 + 2 * min((x - 500) / 30, 14) }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
+        for x in 500..<900 { XCTAssertLessThan(abs(out[x]! - truth[x]!), 100, "x=\(x)") }
+        XCTAssertEqual(out[400], truth[400])
+    }
+
+    func testStaircaseKeptWhenChainingOff() {
+        // The temporal guess turns chaining off: real terrain with long plateaus must stay.
+        var line = ridge()
+        for x in 500..<1600 { line[x] = 760 + 2 * min((x - 500) / 30, 14) }
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(
+            line, imageWidth: 1600, imageHeight: 2000, chainSteps: false), line)
+    }
+
+    func testGentleRealSlopeUntouched() {
+        // 1px per column over 60 columns: consecutive columns are within 1px (the old run
+        // test) but the total rise (60px) exceeds 1.5% of the height, so it is a slope.
+        var line = ridge()
+        for x in 600..<660 { line[x] = 760 - (x - 600) }
+        XCTAssertEqual(CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000), line)
     }
 
     func testFlatRunKeepsNils() {

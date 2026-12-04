@@ -22,6 +22,10 @@ public enum CombinedHorizonDetector {
         /// Maximum dimension for base method processing (Otsu, DP, SIOX).
         public var baseWorkingSize: Int = 512
 
+        /// Whether the flat-run repair may chain 1px-flat steps into a staircase (a9-1).  The
+        /// temporal detector's guess turns it off: on a7sii it flattened real terrain.
+        public var chainStairSteps: Bool = true
+
         /// Brush radii to try for Random Walker refinement.
         /// Multiple radii are tested and the best-scoring result is kept.
         public var brushRadii: [Int] = [40, 80, 160]
@@ -406,7 +410,8 @@ public enum CombinedHorizonDetector {
         }
         if let bestHorizon {
             let bounded = boundedBySeed(bestHorizon, seed: seedY, imageHeight: imgH)
-            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH)
+            let guarded = suppressSpikes(bounded, imageWidth: imgW, imageHeight: imgH,
+                                        chainSteps: params.chainStairSteps)
             bestMask = PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
               width: Int32(imgW), height: Int32(imgH), horizonY: guarded))
         }
@@ -426,7 +431,8 @@ public enum CombinedHorizonDetector {
     /// Flattens isolated excursions (dashes) of the per-column horizon: a column whose Y differs
     /// from the wide running median by more than ~2% of the image height is clamped to that
     /// median.  Excursions wider than half the window (real cliffs) survive, nil columns stay nil.
-    static func suppressSpikes(_ horizonY: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+    static func suppressSpikes(_ horizonY: [Int?], imageWidth: Int, imageHeight: Int,
+                               chainSteps: Bool = true) -> [Int?] {
         let n = horizonY.count
         guard n > 8 else { return horizonY }
         var window = max(9, imageWidth / 16)
@@ -449,27 +455,39 @@ public enum CombinedHorizonDetector {
         }
         let bridged = bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
         let repaired = repairFragmentedStretches(bridged, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
-        return repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
+        return repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth),
+                                      imageHeight: imageHeight, chainSteps: chainSteps)
     }
 
     /// Fraction of the image height a flat run must sit above its surroundings to be repaired.
     static let flatRunHeightFraction = 0.04
 
-    /// Repairs long, perfectly flat runs that sit well above the rest of the line.  A band edge
-    /// or a seed clamp leaves the line pinned on one row across open sky (aurora, a7sii, a9-3);
-    /// a real skyline never stays within 1px over `width/40` columns.  Only runs *above* the
-    /// median of the trusted columns around them (within a third of the width on each side) are
-    /// touched, so a flat horizon level with its neighbours stays.  The run is replaced by a
-    /// linear continuation between the nearest defined columns outside it (flat from one side at
-    /// an image edge).  Nil columns end a run and stay nil.
-    static func repairDetachedFlatRuns(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+    /// Repairs long, quiet runs that sit well above the rest of the line.  A band edge or a seed
+    /// clamp leaves the line pinned on one row across open sky (aurora, a7sii, a9-3), or on a
+    /// staircase of such rows (a9-1).  A candidate is either one run within 1px over `width/40`
+    /// columns, or a chain of shorter 1px-flat steps (each at least `width/160`, joined by at
+    /// most that many transition columns) spanning `width/40` with a total range under 1.5% of
+    /// the height.  A smooth real skyline never chains like that: away from its crests its
+    /// 1px plateaus are a few columns long.  Only candidates *above* the median of the nearest
+    /// columns outside every candidate (up to `width/20` each side, within a third of the width)
+    /// are touched, so a flat horizon level with its neighbours stays.  A flagged run is replaced
+    /// by a linear continuation between the nearest defined, unflagged columns outside it (flat
+    /// from one side at an image edge).  Nil columns end a run and stay nil.  With `chainSteps`
+    /// false only single 1px-flat runs count (the #1616 behaviour).
+    static func repairDetachedFlatRuns(_ line: [Int?], imageWidth: Int, imageHeight: Int,
+                                       chainSteps: Bool = true) -> [Int?] {
         let n = line.count
         guard n > 8 else { return line }
         let minLen = max(8, imageWidth / 40)
+        let stepMin = max(4, minLen / 4)
         let margin = max(2, Int(Double(imageHeight) * flatRunHeightFraction))
-        let around = max(9, imageWidth / 3)
-        // Collect the flat runs first, on the unmodified line.
-        var runs: [(a: Int, b: Int)] = []
+        let quietRange = max(2, Int(Double(imageHeight) * quietRunRangeFraction))
+        let reach = max(9, imageWidth / 3)
+        // The narrow reference is part of the staircase rule; without it keep the #1616 reference
+        // (every trusted column within a third of the width) so the temporal guess is unchanged.
+        let window = chainSteps ? max(9, imageWidth / 20) : reach
+        // 1px-flat steps on the unmodified line.
+        var steps: [(a: Int, b: Int, lo: Int, hi: Int)] = []
         var x = 0
         while x < n {
             guard let y0 = line[x] else { x += 1; continue }
@@ -478,27 +496,68 @@ public enum CombinedHorizonDetector {
             while end + 1 < n, let v = line[end + 1], max(hi, v) - min(lo, v) <= 1 {
                 lo = min(lo, v); hi = max(hi, v); end += 1
             }
-            if end - x + 1 >= minLen { runs.append((x, end)) }
+            if end - x + 1 >= stepMin { steps.append((x, end, lo, hi)) }
             x = end + 1
         }
+        // Chain neighbouring steps into staircases while the total range stays quiet.
+        var runs: [(a: Int, b: Int)] = []
+        var k = 0
+        while k < steps.count {
+            let a = steps[k].a
+            var b = steps[k].b, lo = steps[k].lo, hi = steps[k].hi
+            var j = k + 1
+            chain: while chainSteps, j < steps.count, steps[j].a - b - 1 <= stepMin {
+                var nlo = min(lo, steps[j].lo), nhi = max(hi, steps[j].hi)
+                for i in (b + 1)..<steps[j].a {
+                    guard let v = line[i] else { break chain }
+                    nlo = min(nlo, v); nhi = max(nhi, v)
+                }
+                guard nhi - nlo <= quietRange else { break }
+                b = steps[j].b; lo = nlo; hi = nhi
+                j += 1
+            }
+            if b - a + 1 >= minLen { runs.append((a, b)) }
+            k = j
+        }
         guard !runs.isEmpty else { return line }
-        func inRun(_ i: Int) -> Bool { runs.contains { i >= $0.a && i <= $0.b } }
-        var out = line
-        for (a, b) in runs {
+        var inRun = [Bool](repeating: false, count: n)
+        for r in runs { for i in r.a...r.b { inRun[i] = true } }
+        func reference(_ a: Int, _ b: Int) -> Int? {
             var ref: [Int] = []
-            for i in max(0, a - around)..<a where !inRun(i) { if let v = line[i] { ref.append(v) } }
-            for i in (b + 1)..<min(n, b + 1 + around) where !inRun(i) { if let v = line[i] { ref.append(v) } }
-            guard ref.count >= 3 else { continue }
+            var i = a - 1, got = 0
+            while i >= 0, a - i <= reach, got < window {
+                if !inRun[i], let v = line[i] { ref.append(v); got += 1 }
+                i -= 1
+            }
+            i = b + 1; got = 0
+            while i < n, i - b <= reach, got < window {
+                if !inRun[i], let v = line[i] { ref.append(v); got += 1 }
+                i += 1
+            }
+            guard ref.count >= 3 else { return nil }
             ref.sort()
-            let runY = line[a]!
-            guard ref[ref.count / 2] - runY > margin else { continue }
+            return ref[ref.count / 2]
+        }
+        var flagged = [Bool](repeating: false, count: n)
+        var flaggedRuns: [(a: Int, b: Int)] = []
+        for r in runs {
+            guard let ref = reference(r.a, r.b) else { continue }
+            var vals: [Int] = []
+            for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
+            vals.sort()
+            guard ref - vals[vals.count / 2] > margin else { continue }
+            flaggedRuns.append(r)
+            for i in r.a...r.b { flagged[i] = true }
+        }
+        var out = line
+        for (a, b) in flaggedRuns {
             var l = a - 1
-            while l >= 0, line[l] == nil || inRun(l) { l -= 1 }
+            while l >= 0, line[l] == nil || flagged[l] { l -= 1 }
             var r = b + 1
-            while r < n, line[r] == nil || inRun(r) { r += 1 }
+            while r < n, line[r] == nil || flagged[r] { r += 1 }
             let left = l >= 0 ? line[l] : nil
             let right = r < n ? line[r] : nil
-            for i in a...b {
+            for i in a...b where line[i] != nil {
                 if let lv = left, let rv = right {
                     let t = Double(i - l) / Double(max(1, r - l))
                     out[i] = Int((Double(lv) + t * Double(rv - lv)).rounded())
@@ -509,6 +568,10 @@ public enum CombinedHorizonDetector {
         }
         return out
     }
+
+    /// Total vertical range (fraction of the image height) a chain of 1px-flat steps may span
+    /// and still count as one quiet run.
+    static let quietRunRangeFraction = 0.015
 
     /// Window (as a fraction of the width) over which line breaks are counted.
     static let fragmentWindowFraction = 8
