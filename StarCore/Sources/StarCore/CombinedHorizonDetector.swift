@@ -482,8 +482,10 @@ public enum CombinedHorizonDetector {
         let stepMin = max(4, minLen / 4)
         let margin = max(2, Int(Double(imageHeight) * flatRunHeightFraction))
         let quietRange = max(2, Int(Double(imageHeight) * quietRunRangeFraction))
-        let window = max(9, imageWidth / 20)
         let reach = max(9, imageWidth / 3)
+        // The narrow reference is part of the staircase rule; without it keep the #1616 reference
+        // (every trusted column within a third of the width) so the temporal guess is unchanged.
+        let window = chainSteps ? max(9, imageWidth / 20) : reach
         // 1px-flat steps on the unmodified line.
         var steps: [(a: Int, b: Int, lo: Int, hi: Int)] = []
         var x = 0

@@ -36,3 +36,10 @@ Fix: `Params.chainStairSteps` (default true) feeds `suppressSpikes(chainSteps:)`
 The temporal guess sets it false, so it keeps the #1616 single-run behaviour (its numbers return to the pre-chain
 values); the per-frame path keeps the chain, so the a9-1 gain stays. Test: testStaircaseKeptWhenChainingOff.
 Re-measure at the next test-horizon-corpus run: temporal aggregate mean must be <= 0.490, a9-1 p95 < 4.162.
+
+Round 4 (gate still red at c50cadf00, same a7sii temporal numbers 1.339/9.172): turning the chain off was not enough,
+because the narrow width/20 reference window (also new in this task) still ran for single runs and shifted the
+temporal guess. Diagnosis: the rounds shared one cause, the temporal path was never back at #1616 behaviour.
+Fix: with `chainSteps` false the reference window is the #1616 one (every trusted column within a third of the
+width), so the temporal guess is identical to #1616; the narrow window applies only to the per-frame chain.
+Re-measure at the next test-horizon-corpus run: temporal aggregate mean must be back at 0.441, a9-1 p95 < 4.162.
