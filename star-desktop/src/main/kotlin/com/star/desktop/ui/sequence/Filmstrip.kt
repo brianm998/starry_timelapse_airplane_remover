@@ -199,7 +199,9 @@ private fun FilmstripCell(
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(aspect), contentAlignment = Alignment.BottomStart) {
                 val t = thumb
-                if (t != null) {
+                if (t != null && com.star.desktop.ui.components.plainPictures()) {
+                    com.star.desktop.ui.components.PlainArtSpacer(Modifier.fillMaxSize())
+                } else if (t != null) {
                     Image(
                         bitmap = t,
                         contentDescription = localized("ui.frame_n", index),

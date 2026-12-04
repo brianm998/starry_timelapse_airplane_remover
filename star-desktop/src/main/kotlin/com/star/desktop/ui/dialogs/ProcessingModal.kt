@@ -55,6 +55,7 @@ import com.star.desktop.domain.longestCompleteRun
 import com.star.desktop.domain.FLIPBOOK_CAPACITY
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -646,7 +647,10 @@ internal class ThumbnailSwap<T : Any>(
 internal fun ProcessingThumbnailBox(bitmap: ImageBitmap?, onClick: (() -> Unit)? = null) {
     val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Box(Modifier.size(96.dp, 64.dp).clip(RoundedCornerShape(4.dp)).then(click).testTag("processing.thumbnail")) {
-        bitmap?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        bitmap?.let {
+            if (com.star.desktop.ui.components.plainPictures()) com.star.desktop.ui.components.PlainArtSpacer(Modifier.fillMaxSize())
+            else Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -832,7 +836,36 @@ private fun newestPictureLoader(svm: SequenceViewModel): suspend (Int) -> ImageB
  * a Windows CI draw wedged in `drawPicture`); the full preview when the daemon has no thumbnail. [load] gets (frame, thumbnail).
  */
 internal fun newestPictureLoader(load: suspend (Int, Boolean) -> ImageBitmap?): suspend (Int) -> ImageBitmap? = { frame ->
-    (load(frame, true) ?: load(frame, false))?.also { ProcessingThumbnailDebug.lastSize = "${it.width}x${it.height}" }
+    (load(frame, true) ?: load(frame, false))?.let { fitToFlipbookBox(it) }?.also { ProcessingThumbnailDebug.lastSize = "${it.width}x${it.height}" }
+}
+
+/** [picture] itself when it already fits the 192 x 128 box, else a mipmapped copy that does (ticket #1631: no big bitmap into a 96x64 dp box). */
+internal fun fitToFlipbookBox(picture: ImageBitmap): ImageBitmap {
+    val scale = minOf(1f, FLIPBOOK_PIXEL_WIDTH.toFloat() / picture.width, FLIPBOOK_PIXEL_HEIGHT.toFloat() / picture.height)
+    if (scale >= 1f) return picture
+    return try {
+        val width = (picture.width * scale).toInt().coerceAtLeast(1)
+        val height = (picture.height * scale).toInt().coerceAtLeast(1)
+        val source = org.jetbrains.skia.Image.makeFromBitmap(picture.asSkiaBitmap())
+        val small = org.jetbrains.skia.Bitmap()
+        small.allocPixels(org.jetbrains.skia.ImageInfo.makeN32Premul(width, height))
+        org.jetbrains.skia.Canvas(small).use { canvas ->
+            canvas.drawImageRect(
+                source,
+                org.jetbrains.skia.Rect.makeWH(source.width.toFloat(), source.height.toFloat()),
+                org.jetbrains.skia.Rect.makeWH(width.toFloat(), height.toFloat()),
+                org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR),
+                null,
+                true,
+            )
+        }
+        source.close()
+        small.setImmutable()
+        small.asComposeImageBitmap()
+    } catch (e: Exception) {
+        Log.w("ProcessingModal") { "thumbnail downscale: ${e.message}" }
+        picture
+    }
 }
 
 /** The size of the newest-frame thumbnail last loaded; the Gherkin harness prints it when a render wedges. */

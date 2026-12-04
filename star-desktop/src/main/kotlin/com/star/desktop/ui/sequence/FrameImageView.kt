@@ -36,7 +36,9 @@ fun FrameImageView(vm: SequenceViewModel, background: Color = StarColors.appBack
 
     Box(modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
         val current = bmp
-        if (current != null) {
+        if (current != null && com.star.desktop.ui.components.plainPictures()) {
+            com.star.desktop.ui.components.PlainArtSpacer(Modifier.fillMaxSize())
+        } else if (current != null) {
             Image(
                 bitmap = current,
                 contentDescription = localized("ui.frame_n", idx),
