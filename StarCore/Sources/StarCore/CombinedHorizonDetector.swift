@@ -489,17 +489,19 @@ public enum CombinedHorizonDetector {
         var column = [Int](repeating: -1, count: n)   // run index covering each column
         for (k, r) in runs.enumerated() { for i in r.a...r.b { column[i] = k } }
         func trusted(_ i: Int) -> Bool { column[i] < 0 || !flagged[column[i]] }
-        /// Median of the nearest trusted columns (up to `window` each side, within `reach`).
+        /// Median of the nearest columns that belong to no quiet run (up to `window` each side,
+        /// within `reach`): a run is never judged against another run, so two flat levels, or a
+        /// flat level beside a ridge, do not vouch for or condemn each other.
         func reference(_ a: Int, _ b: Int) -> Int? {
             var ref: [Int] = []
             var i = a - 1, got = 0
             while i >= 0, a - i <= reach, got < window {
-                if trusted(i), let v = line[i] { ref.append(v); got += 1 }
+                if column[i] < 0, let v = line[i] { ref.append(v); got += 1 }
                 i -= 1
             }
             i = b + 1; got = 0
             while i < n, i - b <= reach, got < window {
-                if trusted(i), let v = line[i] { ref.append(v); got += 1 }
+                if column[i] < 0, let v = line[i] { ref.append(v); got += 1 }
                 i += 1
             }
             guard ref.count >= 3 else { return nil }
