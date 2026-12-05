@@ -119,3 +119,11 @@ final class PictureChoiceOutlineTests: XCTestCase {
         XCTAssertFalse(PictureChoiceButton.outlineVisible(hovering: false, focused: false, keyboardNavigated: true))
     }
 }
+
+/// The tap handler reads the frame's authoritative group, not the view's copy (StarCore `outlierGroupLoading`).
+final class ClickAuthoritativeGroupTests: XCTestCase {
+    func testRemoveAllThenRemoveToolKeeps() {
+        // what the handler computes once it reads remove=true from the authoritative group
+        XCTAssertFalse(OutlierGroupView.decisionAfterClick(.userSelected(true), tool: .remove).willRemove)
+    }
+}

@@ -1196,6 +1196,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func outlierGroupList() async -> [OutlierGroup]? { await outlierProcessor.outlierGroupList() }
     public func outlierGroupTrashList() async -> [OutlierGroup]? { await outlierProcessor.outlierGroupTrashList() }
     public func outlierGroup(named outlierName: UInt16) async -> OutlierGroup? { await outlierProcessor.outlierGroup(named: outlierName) }
+    /// See `FrameOutlierProcessor.outlierGroupLoading(named:)`.
+    public func outlierGroupLoading(named outlierName: UInt16) async -> OutlierGroup? { await outlierProcessor.outlierGroupLoading(named: outlierName) }
     public func foreachOutlierGroup(includingTrash: Bool, _ closure: @Sendable (OutlierGroup, Bool) async -> Bool) async -> Bool {
         await outlierProcessor.foreachOutlierGroup(includingTrash: includingTrash, closure)
     }

@@ -212,7 +212,14 @@ struct OutlierGroupView: View {
                       handleDetailsMode()
                   } else {                   
                       Task {
-                          let origShouldPaint = await groupViewModel.group.shouldRemove() 
+                          // the frame's own group is authoritative: this view's copy can be stale after Remove All etc.
+                          let authoritative: OutlierGroup?
+                          if let frame = viewModel.frames[groupViewModel.group.frameIndex].frame {
+                              authoritative = await frame.outlierGroupLoading(named: groupViewModel.group.id)
+                          } else {
+                              authoritative = nil
+                          }
+                          let origShouldPaint = await (authoritative ?? groupViewModel.group).shouldRemove()
                           
                           await MainActor.run {
                               Log.d("viewModel.selectionMode \(viewModel.selectionMode)")
@@ -408,10 +415,8 @@ struct OutlierGroupView: View {
                                  
             // update frame view model too
             
-            if let frame = viewModel.currentFrame,
-               let outlierGroups = await frame.getOutlierGroups()
-            {
-                if let outlier_group = await outlierGroups.members[self.groupViewModel.group.id] {
+            if let frame = viewModel.frames[self.groupViewModel.group.frameIndex].frame {
+                if let outlier_group = await frame.outlierGroupLoading(named: self.groupViewModel.group.id) {
                     // update the outlier group in the background
                     _ = await outlier_group.shouldRemove(shouldRemove)
                     await frame.markAsChanged()
@@ -425,7 +430,7 @@ struct OutlierGroupView: View {
                     UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) not in the frame's groups")
                 }
             } else {
-                Log.e("toggleRemoveReason: no current frame or its outlier groups are not loaded (group \(self.groupViewModel.group.id))")
+                Log.e("toggleRemoveReason: no frame (group \(self.groupViewModel.group.id))")
                 UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) no current frame or groups")
             }
         }
