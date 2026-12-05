@@ -68,8 +68,26 @@
     .tagline {
       color: var(--text-muted);
       font-size: 15px;
-      margin-bottom: 44px;
+      margin-bottom: 28px;
     }
+
+    /* ── Demo video ────────────────────────────────────────────────────────── */
+    .demo { width: 100%; max-width: 700px; margin-bottom: 32px; }
+    .demo iframe {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+    .demo figcaption {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .demo a { color: var(--accent); }
 
     /* ── Main card ──────────────────────────────────────────────────────────── */
     .card {
@@ -294,6 +312,14 @@
   </div>
 
   <div class="tagline">Clean night-sky timelapses — airplane and satellite streaks removed automatically.</div>
+
+  <!-- Demo video -->
+  <figure class="demo">
+    <iframe src="https://player.vimeo.com/video/1252978865?dnt=1" title="Star 1.0.0 demo video"
+            allow="autoplay; fullscreen; picture-in-picture" allowfullscreen
+            referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <figcaption>A full video-to-video run of a 12 MP overnight timelapse with Star 1.0.0. <a href="https://vimeo.com/1252978865" target="_blank" rel="noopener">Watch on Vimeo</a></figcaption>
+  </figure>
 
   <!-- Main download card -->
   <div class="card" id="main-card">
