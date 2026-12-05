@@ -41,6 +41,14 @@ struct OutlierGroupView: View {
         return multiChoice && decided ? .openMultiChoice : .applyTool
     }
 
+    /// The decision a tap reads: the frame's own group is authoritative (this view's copy can be stale after Remove All),
+    /// reloaded from disk when the frame's groups were released; the view's copy only when there is no frame.
+    static func tapDecision(frame: FrameAirplaneRemover?, group: OutlierGroup) async -> RemoveReason? {
+        var authoritative: OutlierGroup?
+        if let frame { authoritative = await frame.outlierGroupLoading(named: group.id) }
+        return await (authoritative ?? group).shouldRemove()
+    }
+
     /// The decision a click leaves. A group that has one is flipped, whichever tool is chosen; one that has none takes the tool's: Keep keeps
     /// it and every other tool removes it. (The click used to ignore the tool, so Keep marked an undecided group for removal.)
     nonisolated static func decisionAfterClick(_ current: RemoveReason?, tool: ToolType) -> RemoveReason {
@@ -212,14 +220,8 @@ struct OutlierGroupView: View {
                       handleDetailsMode()
                   } else {                   
                       Task {
-                          // the frame's own group is authoritative: this view's copy can be stale after Remove All etc.
-                          let authoritative: OutlierGroup?
-                          if let frame = viewModel.frames[groupViewModel.group.frameIndex].frame {
-                              authoritative = await frame.outlierGroupLoading(named: groupViewModel.group.id)
-                          } else {
-                              authoritative = nil
-                          }
-                          let origShouldPaint = await (authoritative ?? groupViewModel.group).shouldRemove()
+                          let origShouldPaint = await Self.tapDecision(frame: viewModel.frames[groupViewModel.group.frameIndex].frame,
+                                                                       group: groupViewModel.group)
                           
                           await MainActor.run {
                               Log.d("viewModel.selectionMode \(viewModel.selectionMode)")

@@ -145,6 +145,27 @@ final class OutlierWindowTests: XCTestCase {
         return loaded
     }
 
+    /// A tap reads the frame's own group: after Remove All the view's stale copy says undecided, but the tap must see
+    /// remove=true so a Remove-tool click keeps it; and it still finds the group after the frame released its groups.
+    func testTapDecisionSeesRemoveAllAndSurvivesRelease() async throws {
+        let f = try await fixture(count: 1)
+        let frame = f.frames[0]
+        let stale = group(id: 3, at: 18, frameIndex: 0)   // the view's copy: undecided
+        let changed = await frame.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        XCTAssertTrue(changed)
+        var reason = await OutlierGroupView.tapDecision(frame: frame, group: stale)
+        XCTAssertEqual(reason?.willRemove, true)
+        XCTAssertFalse(OutlierGroupView.decisionAfterClick(reason, tool: .remove).willRemove)
+
+        _ = await frame.releaseOutlierGroups()
+        let released = await frame.getOutlierGroups()
+        XCTAssertNil(released)
+        reason = await OutlierGroupView.tapDecision(frame: frame, group: stale)
+        XCTAssertNotNil(reason, "reloaded, not dropped")
+        let loaded = await frame.getOutlierGroups()
+        XCTAssertNotNil(loaded)
+    }
+
     // A1 and A2
     func testOpenLoadsGroupsOnlyInTheWindowButCountsForEveryFrame() async throws {
         let f = try await fixture(count: 12)
