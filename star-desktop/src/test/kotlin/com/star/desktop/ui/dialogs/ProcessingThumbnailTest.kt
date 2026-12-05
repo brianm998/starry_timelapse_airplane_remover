@@ -205,7 +205,7 @@ class ProcessingThumbnailTest {
             StarTheme {
                 CompositionLocalProvider(LocalWindowShowing provides showing) {
                     if (present) ProcessingFrameThumbnail(
-                        newest = 99, run = (0..99).toList(), showsFlipbook = flipbook,
+                        newest = 99, run = (0..99).toList(), showsFlipbookWanted = flipbook,
                         onToggle = { toggles++; flipbook = !flipbook }, loadNewest = loadNewest, loadSmall = loadSmall,
                     )
                 }
@@ -242,6 +242,30 @@ class ProcessingThumbnailTest {
         count = small
         pass()
         assertEquals(count, small, "gone")
+    }
+
+    @Test fun reduceMotionNeverStartsTheFlipbookAndOtherwiseItPlays() {
+        fun smallLoads(reduce: Boolean): Int {
+          var small = 0
+          runComposeUiTest {
+            mainClock.autoAdvance = false
+            setContent {
+                StarTheme {
+                    CompositionLocalProvider(com.star.desktop.ui.components.LocalReduceMotion provides reduce) {
+                        ProcessingFrameThumbnail(
+                            newest = 9, run = (0..9).toList(), showsFlipbookWanted = true, onToggle = {},
+                            loadNewest = { ImageBitmap(2, 2) }, loadSmall = { small++; ImageBitmap(2, 2) },
+                        )
+                    }
+                }
+            }
+            mainClock.advanceTimeBy(2000)
+            waitForIdle()
+          }
+          return small
+        }
+        assertEquals(0, smallLoads(true))
+        assertTrue(smallLoads(false) > 0)
     }
 
     @Test fun aFlipbookPictureIsDecodedToThumbnailSize() {
