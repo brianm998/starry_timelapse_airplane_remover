@@ -5,6 +5,12 @@
 
 Star removes airplane and satellite trails from night-sky timelapse videos. It takes a sequence of still images, automatically detects and paints out bright transient streaks, and writes back a cleaned sequence ready to render into video.
 
+## Demo video
+
+[![Watch the Star 1.0.0 demo video on Vimeo](https://i.vimeocdn.com/filter/overlay?src0=https%3A%2F%2Fi.vimeocdn.com%2Fvideo%2F2234286629-a15f16072fe04cb93a57ee80f88766f3adbf1fa9a520372ba4a306d70f76b605-d_1280x720%3Fregion%3Dus&src1=http%3A%2F%2Ff.vimeocdn.com%2Fp%2Fimages%2Fcrawler_play.png)](https://vimeo.com/1252978865)
+
+**[Watch the demo](https://vimeo.com/1252978865):** A full video-to-video run of a 12 MP overnight timelapse with Star 1.0.0.
+
 ## Example comparisons
 
 ### Northern Esmeralda County, Nevada
