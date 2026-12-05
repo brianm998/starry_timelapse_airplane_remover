@@ -319,9 +319,10 @@ class DesktopFeatureRunner {
             System.setProperty(com.star.desktop.ui.initial.NO_INTRO_VIDEO_PROPERTY, "true")
             System.setProperty(com.star.desktop.ui.sequence.edit.PROBES_PROPERTY, "true")
         }
-        // Tickets #1607, #1631: on the Windows software-Skia runner a draw of a bitmap wedges _nDrawPicture (processing features too, not only @ui);
+        // Tickets #1607, #1631, #1728: on the Windows and macOS software-Skia runners a draw of a bitmap wedges _nDrawPicture (processing features too, not only @ui);
         // layout is kept, pixels are not drawn.
-        if (System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+        val osName = System.getProperty("os.name").orEmpty()
+        if (osName.startsWith("Windows") || osName.startsWith("Mac OS X")) {
             System.setProperty(com.star.desktop.ui.components.PLAIN_ART_PROPERTY, "true")
             System.setProperty(com.star.desktop.ui.components.PLAIN_PICTURES_PROPERTY, "true")
         }
