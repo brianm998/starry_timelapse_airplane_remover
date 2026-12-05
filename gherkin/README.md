@@ -319,6 +319,10 @@ per-feature summary rows and fails the job if a feature has none.
 
 ### The stard hang watchdog (both desktop legs)
 
+On Windows the runner sets `star.gherkin.plainArt` and `star.gherkin.plainPictures` for every feature (#1607, #1631): art and frame
+pictures (main view, filmstrip cells, processing thumbnail) keep their size and test tags but draw no bitmap, because software Skia wedges in
+`_nDrawPicture`. Both flags are printed in the RENDER WEDGE header. Other OSes set neither.
+
 Not every dump is a stard wedge. A dump with stard idle (`ready`, 0% CPU, waiting on stdin) and the test JVM's `AWT-EventQueue-0`
 spinning in Skia `Canvas.drawPicture` while the test worker sits in `SkikoComposeUiTest.waitForIdle` is a never-idle Compose clock
 (the `importVideo` case, #1563), so `importVideo` composes the dialog with `mainClock.autoAdvance = false` and hand-stepped frames. A

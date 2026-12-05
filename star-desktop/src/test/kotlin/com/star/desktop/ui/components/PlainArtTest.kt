@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 /** Plain art (ticket #1607) keeps the layout of the art and drops the bitmap; unset, nothing changes. */
 @OptIn(ExperimentalTestApi::class)
 class PlainArtTest {
-    @AfterTest fun clear() { System.clearProperty(PLAIN_ART_PROPERTY) }
+    @AfterTest fun clear() { System.clearProperty(PLAIN_ART_PROPERTY); System.clearProperty(PLAIN_PICTURES_PROPERTY) }
 
     private fun sizes(): Pair<Pair<Int, Int>, Pair<Int, Int>> {
         var scaled = 0 to 0
@@ -40,4 +40,14 @@ class PlainArtTest {
 
     @Test
     fun unsetByDefault() = assertEquals(false, plainArt())
+
+    @Test
+    fun picturesUnsetByDefault() = assertEquals(false, plainPictures())
+
+    @Test
+    fun picturesEnabledOnlyByProperty() {
+        System.setProperty(PLAIN_PICTURES_PROPERTY, "true")
+        assertEquals(true, plainPictures())
+        assertEquals(false, plainArt())
+    }
 }

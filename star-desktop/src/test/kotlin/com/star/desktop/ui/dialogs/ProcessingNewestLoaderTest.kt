@@ -28,4 +28,10 @@ class ProcessingNewestLoaderTest {
     @Test fun neitherIsNull() = runTest {
         assertNull(newestPictureLoader { _, _ -> null }(7))
     }
+
+    @Test fun bigPreviewIsDecodedToTheBox() = runTest {
+        val got = newestPictureLoader { _, _ -> ImageBitmap(1617, 1080) }(7)!!
+        assertEquals(true, got.width <= 192 && got.height <= 128)
+        assertEquals("${got.width}x${got.height}", ProcessingThumbnailDebug.lastSize)
+    }
 }
