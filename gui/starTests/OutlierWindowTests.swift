@@ -149,6 +149,7 @@ final class OutlierWindowTests: XCTestCase {
     /// remove=true so a Remove-tool click keeps it; and it still finds the group after the frame released its groups.
     func testTapDecisionSeesRemoveAllAndSurvivesRelease() async throws {
         let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
         let frame = f.frames[0]
         let stale = group(id: 3, at: 18, frameIndex: 0)   // the view's copy: undecided
         let changed = await frame.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
@@ -157,14 +158,28 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(reason?.willRemove, true)
         XCTAssertFalse(OutlierGroupView.decisionAfterClick(reason, tool: .remove).willRemove)
 
-        // an edited frame is never released; settle it first, as a save does
+        // An edited frame is never released; settle it first, as a save does. Remove All marks the frame
+        // changed from a separate main-actor task, so wait for that mark to land before settling, or it
+        // lands after `changesHandled` and the release is (rightly) refused.
+        var marked = false
+        for _ in 0..<200 {
+            marked = await frame.hasChanges()
+            if marked { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(marked, "Remove All marks the frame changed")
         await frame.changesHandled()
+        let stillEdited = await frame.hasChanges()
+        XCTAssertFalse(stillEdited)
         let didRelease = await frame.releaseOutlierGroups()
         XCTAssertTrue(didRelease)
         let released = await frame.getOutlierGroups()
         XCTAssertNil(released)
-        reason = await OutlierGroupView.tapDecision(frame: frame, group: stale)
-        XCTAssertNotNil(reason, "reloaded, not dropped")
+        // Group 1 is stored as removed; the view's copy of it is undecided. Only a reload from disk sees the
+        // stored decision. (Group 3 would reload undecided: the settled Remove All was never saved here.)
+        let staleOne = group(id: 1, at: 2, frameIndex: 0)
+        reason = await OutlierGroupView.tapDecision(frame: frame, group: staleOne)
+        XCTAssertEqual(reason?.willRemove, true, "reloaded, not dropped")
         let loaded = await frame.getOutlierGroups()
         XCTAssertNotNil(loaded)
     }
