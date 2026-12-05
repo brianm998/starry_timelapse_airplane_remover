@@ -157,7 +157,10 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(reason?.willRemove, true)
         XCTAssertFalse(OutlierGroupView.decisionAfterClick(reason, tool: .remove).willRemove)
 
-        _ = await frame.releaseOutlierGroups()
+        // an edited frame is never released; settle it first, as a save does
+        await frame.changesHandled()
+        let didRelease = await frame.releaseOutlierGroups()
+        XCTAssertTrue(didRelease)
         let released = await frame.getOutlierGroups()
         XCTAssertNil(released)
         reason = await OutlierGroupView.tapDecision(frame: frame, group: stale)
