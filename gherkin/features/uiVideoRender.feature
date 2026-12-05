@@ -3,7 +3,8 @@ Feature: The Render Video dialog starts from the config, holds a custom frame ra
 
   P12, P14 and L12 of the parity plan. From the processed sequence the dialog opens with the frame rate the config holds (30, not the first entry of
   the list); choosing Custom starts the field at that rate; a rate outside 0.01 to 1000 shows the message and disables Render, a rate inside takes
-  both away; and a valid render writes a video with one frame per frame of the sequence, at the rate typed.
+  both away; and a valid render writes a video with one frame per frame of the sequence, at the rate typed. The render then asks whether to
+  delete the intermediate files (in the macOS sheet, in place of the done message); Keep leaves the sequence and shows the done message.
 
   Scenario: The dialog starts from the config, a custom rate is checked and the render writes the video
     Given a processed copy of the sequence {sequence}
@@ -24,5 +25,7 @@ Feature: The Render Video dialog starts from the config, holds a custom frame ra
     Then  "render.custom_frame_rate.message" is not shown
       And "render.start" is enabled
     When  I click "render.start"
+    Then  "cleanup.keep" is shown
+    When  I click "cleanup.keep"
     Then  "render.done" is shown
       And the rendered video has one frame per frame of the sequence at 20 frames per second

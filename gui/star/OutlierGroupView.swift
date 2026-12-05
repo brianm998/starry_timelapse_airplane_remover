@@ -41,6 +41,14 @@ struct OutlierGroupView: View {
         return multiChoice && decided ? .openMultiChoice : .applyTool
     }
 
+    /// The decision a tap reads: the frame's own group is authoritative (this view's copy can be stale after Remove All),
+    /// reloaded from disk when the frame's groups were released; the view's copy only when there is no frame.
+    static func tapDecision(frame: FrameAirplaneRemover?, group: OutlierGroup) async -> RemoveReason? {
+        var authoritative: OutlierGroup?
+        if let frame { authoritative = await frame.outlierGroupLoading(named: group.id) }
+        return await (authoritative ?? group).shouldRemove()
+    }
+
     /// The decision a click leaves. A group that has one is flipped, whichever tool is chosen; one that has none takes the tool's: Keep keeps
     /// it and every other tool removes it. (The click used to ignore the tool, so Keep marked an undecided group for removal.)
     nonisolated static func decisionAfterClick(_ current: RemoveReason?, tool: ToolType) -> RemoveReason {
@@ -212,7 +220,8 @@ struct OutlierGroupView: View {
                       handleDetailsMode()
                   } else {                   
                       Task {
-                          let origShouldPaint = await groupViewModel.group.shouldRemove() 
+                          let origShouldPaint = await Self.tapDecision(frame: viewModel.frames[groupViewModel.group.frameIndex].frame,
+                                                                       group: groupViewModel.group)
                           
                           await MainActor.run {
                               Log.d("viewModel.selectionMode \(viewModel.selectionMode)")
@@ -408,10 +417,8 @@ struct OutlierGroupView: View {
                                  
             // update frame view model too
             
-            if let frame = viewModel.currentFrame,
-               let outlierGroups = await frame.getOutlierGroups()
-            {
-                if let outlier_group = await outlierGroups.members[self.groupViewModel.group.id] {
+            if let frame = viewModel.frames[self.groupViewModel.group.frameIndex].frame {
+                if let outlier_group = await frame.outlierGroupLoading(named: self.groupViewModel.group.id) {
                     // update the outlier group in the background
                     _ = await outlier_group.shouldRemove(shouldRemove)
                     await frame.markAsChanged()
@@ -425,7 +432,7 @@ struct OutlierGroupView: View {
                     UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) not in the frame's groups")
                 }
             } else {
-                Log.e("toggleRemoveReason: no current frame or its outlier groups are not loaded (group \(self.groupViewModel.group.id))")
+                Log.e("toggleRemoveReason: no frame (group \(self.groupViewModel.group.id))")
                 UITestTrace.note("toggle failed: g=\(self.groupViewModel.group.id) no current frame or groups")
             }
         }

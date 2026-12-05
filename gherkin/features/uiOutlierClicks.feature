@@ -12,6 +12,8 @@ Feature: A click on a kept outlier group makes it one to remove
       And I click "mode.edit"
       And I choose the menu command "keepAll"
     Then  "status.remove" says "0 will remove"
+      And "status.keep" says "21 will keep"
     When  I press "1"
       And I click "outlier.first"
     Then  "status.remove" says "1 will remove"
+      And "status.keep" says "20 will keep"

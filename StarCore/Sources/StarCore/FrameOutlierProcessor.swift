@@ -427,6 +427,15 @@ final public actor FrameOutlierProcessor {
         await outlierGroups?.getMembers()[outlierName]
     }
 
+    /// Like `outlierGroup(named:)`, but reloads the frame's groups from disk first if they were released,
+    /// so a click on a group never meets a frame with nothing loaded.
+    public func outlierGroupLoading(named outlierName: UInt16) async -> OutlierGroup? {
+        if outlierGroups == nil {
+            try? await loadOutliers(loadOnly: true)
+        }
+        return await outlierGroup(named: outlierName)
+    }
+
     // returns true if anything changed 
     public func foreachOutlierGroupMulti(
       between startLocation: CGPoint,

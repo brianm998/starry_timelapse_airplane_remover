@@ -13,6 +13,8 @@ Feature: A click with the Multi tool changes the group's decision, unless Multi 
       And I click "mode.edit"
       And I choose the menu command "keepAll"
     Then  "status.remove" says "0 will remove"
+      And "status.keep" says "21 will keep"
     When  I press "7"
       And I click "outlier.first"
     Then  "status.remove" says "1 will remove"
+      And "status.keep" says "20 will keep"

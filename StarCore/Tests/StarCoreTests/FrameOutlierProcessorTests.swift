@@ -406,6 +406,28 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         }
     }
 
+    /// A click on a group reads and writes the frame's own group, reloading it when the frame's groups
+    /// were released or never loaded: it used to find nothing and drop the click.
+    func testOutlierGroupLoadingReloadsFromDiskAndSeesRemoveAll() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "grouploading")
+        harness = h
+        let outlier = await processor(h)
+
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        await saved.add(group(id: 1, x: 10, y: 10))
+        try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
+        let before = await outlier.getOutlierGroups()
+        XCTAssertNil(before)
+
+        let first = await outlier.outlierGroupLoading(named: 1)
+        XCTAssertNotNil(first, "loaded on demand")
+        let changed = await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        XCTAssertTrue(changed)
+        let again = await outlier.outlierGroupLoading(named: 1)
+        let reason = await again?.shouldRemove()
+        XCTAssertEqual(reason?.willRemove, true, "the authoritative group carries Remove All")
+    }
+
     /// A decision is user intent and has to be saved even when `writeOutlierGroupFiles` is off (the
     /// harness, like a cli run without -w, has it off). Only OutlierGroupPaintData.json holds decisions,
     /// and that write was gated on the option, so a Remove All was gone after Close and reopen.
