@@ -6,6 +6,8 @@ compatibility_date = "2026-11-01"
 [vars]
 GITHUB_OWNER = "brianm998"
 REPO = "star-horizon-test-data"
+# Where POST /v1/help opens issues (public). Unset: the endpoint answers 503 help_disabled.
+HELP_REPO = "starry_timelapse_airplane_remover"
 
 [[durable_objects.bindings]]
 name = "REGISTRY"
@@ -23,6 +25,8 @@ crons = ["17 * * * *"]
 [env.dev.vars]
 GITHUB_OWNER = "brianm998"
 REPO = "star-horizon-test-data"
+# The dev Worker may point at a scratch repository instead, so e2e runs do not open issues in star's.
+HELP_REPO = "starry_timelapse_airplane_remover"
 MAX_PART_BYTES = "1048576"
 SUBMISSIONS_PER_IP_PER_DAY = "100"
 
