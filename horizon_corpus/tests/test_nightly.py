@@ -171,6 +171,10 @@ class RunTests(unittest.TestCase):
         self.manifest([])
         self.first = self.commit("manifest")
         self.mason = FakeMason()
+        self.seed: dict[str, list[int]] = {}
+        seeded = mock.patch.object(nightly, "SEED_HISTORY", self.seed)
+        seeded.start()
+        self.addCleanup(seeded.stop)
         self.rows: list[dict[str, Any]] = []
         self.evaluations = 0
 
@@ -260,13 +264,109 @@ class RunTests(unittest.TestCase):
         self.run_nightly()
         self.assertEqual(len(self.mason.added), 3)
 
-    def test_a_landed_or_canceled_task_may_be_refiled(self) -> None:
-        self.rows = [high("a", 4.0, ["one"]), high("b", 3.0, ["two"])]
+    def report(self) -> str:
+        return (self.root / "reports" / DATE / "report.md").read_text()
+
+    def history(self) -> dict[str, Any]:
+        return json.loads((self.root / "reports/filed_history.json").read_text())
+
+    def test_one_landed_task_may_be_refiled(self) -> None:
+        self.rows = [high("a", 4.0, ["one"])]
         self.run_nightly()
-        self.mason.states.update({100: "landed", 101: "canceled"})
+        self.mason.states[100] = "landed"
         self.run_nightly()
-        self.assertEqual(len(self.mason.added), 4)
-        self.assertEqual(sorted(self.filed().values()), [102, 103])
+        self.assertEqual(len(self.mason.added), 2)
+        entries = self.history()["signatures"]['exact/line-too-high/["a"]']
+        self.assertEqual([e["task"] for e in entries], [100, 101])
+        self.assertEqual(entries[0]["error"], 4.0)
+
+    def test_two_landed_tasks_are_reported_not_filed(self) -> None:
+        self.rows = [high("a", 4.0, ["one"])]
+        self.run_nightly()
+        self.mason.states[100] = "landed"
+        self.rows = [high("a", 3.5, ["one"])]
+        self.run_nightly()
+        self.mason.states[101] = "landed"
+        self.rows = [high("a", 3.25, ["one"])]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 2)
+        line = next(x for x in self.report().splitlines() if "not filed" in x)
+        for text in ("exact/line-too-high/one", "#100", "#101", "4.000 -> 3.500 -> now 3.250", "owner to decide"):
+            self.assertIn(text, line)
+
+    def test_a_canceled_task_is_not_refiled_but_a_new_sample_set_is(self) -> None:
+        self.rows = [high("a", 4.0, ["one"])]
+        self.run_nightly()
+        self.mason.states[100] = "canceled"
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+        self.assertIn("#100 canceled", self.report())
+        self.rows = [high("a", 4.0, ["one"]), high("b", 4.0, ["one"])]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 2)
+
+    def test_open_states_block_even_after_a_landed_task(self) -> None:
+        for state in ("proposed", "queued", "deferred", "failed"):
+            with self.subTest(state=state):
+                self.setUp()
+                self.rows = [high("a", 4.0, ["one"])]
+                self.run_nightly()
+                self.mason.states[100] = "landed"
+                self.run_nightly()
+                self.mason.states[101] = state
+                self.run_nightly()
+                self.assertEqual(len(self.mason.added), 2)
+                self.assertIn("task #101 is still open", self.report())
+
+    def test_blocked_clusters_do_not_use_the_quota_and_history_is_written_at_once(self) -> None:
+        self.rows = [
+            high("a", 5.0, ["one"]),
+            high("b", 4.0, ["two"]),
+            high("c", 3.0, ["three"]),
+            high("d", 2.0, ["four"]),
+        ]
+        self.run_nightly()
+        self.mason.states.update({100: "canceled", 101: "proposed"})
+        self.mason.fail_add_after = 3
+        with self.assertRaises(nightly.Failure):
+            self.run_nightly()
+        # "one" is blocked, "two" open, "three" is filed (#102) and written at once; "four" then fails.
+        self.assertEqual(len(self.mason.added), 3)
+        tasks = sorted(e["task"] for v in self.history()["signatures"].values() for e in v)
+        self.assertEqual(tasks, [100, 101, 102])
+
+    def seed_run(self, states: dict[int, str]) -> None:
+        self.seed.update(
+            {"exact/line-too-high/untagged": [1588, 1592, 1595, 1616, 1628, 1662]}
+        )
+        self.mason.states.update(states)
+        self.rows = [high("a", 3.0)]
+        self.run_nightly()
+
+    def test_the_seeded_history_blocks_the_known_clusters(self) -> None:
+        self.seed_run({n: "landed" for n in (1588, 1592, 1595, 1616, 1628, 1662)})
+        self.assertEqual(self.mason.added, [])
+        line = next(x for x in self.report().splitlines() if "not filed" in x)
+        for n in (1588, 1592, 1595, 1616, 1628, 1662):
+            self.assertIn(f"#{n}", line)
+        # adopted once: another sample set is a new signature and is filed
+        self.rows = [high("a", 3.0), high("b", 3.0)]
+        self.run_nightly()
+        self.assertEqual(len(self.mason.added), 1)
+
+    def test_a_seed_with_an_open_task_blocks(self) -> None:
+        states = {n: "landed" for n in (1588, 1592, 1595, 1616, 1628, 1662)}
+        states[1662] = "deferred"
+        self.seed_run(states)
+        self.assertEqual(self.mason.added, [])
+        self.assertIn("task #1662 is still open", self.report())
+
+    def test_a_corrupt_history_is_an_error(self) -> None:
+        (self.root / "reports").mkdir()
+        (self.root / "reports/filed_history.json").write_text("{")
+        self.rows = [high("a")]
+        with self.assertRaises(baseline.Failure):
+            self.run_nightly()
 
     def test_clusters_differing_only_by_tag_are_one_task(self) -> None:
         self.rows = [high("a", 2.0, ["clouds", "snow"]), high("b", 2.0, ["clouds", "snow"])]
