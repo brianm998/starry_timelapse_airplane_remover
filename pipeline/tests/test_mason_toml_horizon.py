@@ -12,12 +12,12 @@ def _mason() -> dict[str, Any]:
     return tomllib.loads((ROOT / ".mason/mason.toml").read_text())
 
 
-def test_the_suites_run_in_the_test_step_on_this_mac_with_the_cpu_merge() -> None:
+def test_the_suites_run_in_the_test_step_with_the_cpu_merge() -> None:
     mason = _mason()
     for name in SUITES:
         suite = mason["suite"][name]
         assert name in mason["step"]["test"]["suites"]
-        assert suite["remote"] is False
+        assert suite.get("remote", True) is not False  # a node or a runner may take them (decision 1129)
         assert "--package-path horizon_test_bench" in suite["command"]
         assert "STAR_USE_GPU_FOR_MERGE=0" in suite["command"]
 
