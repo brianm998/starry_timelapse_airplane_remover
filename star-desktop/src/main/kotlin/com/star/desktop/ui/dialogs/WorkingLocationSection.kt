@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -33,6 +34,9 @@ const val FREE_SPACE_POLL_MS = 15_000L
 /** An interval that reads once and never again: a poll's pending delay keeps a Compose UI test host from ever going idle (#1563). */
 const val FREE_SPACE_READ_ONCE = Long.MAX_VALUE
 
+/** The poll interval the dialogs use unless a caller passes one; a test host provides [FREE_SPACE_READ_ONCE] (shipping never sets it). */
+val LocalFreeSpacePollMs = compositionLocalOf { FREE_SPACE_POLL_MS }
+
 /** Reads, publishes, waits [intervalMs], and repeats until the calling coroutine is cancelled (the dialog closing); [FREE_SPACE_READ_ONCE] reads once. */
 suspend fun pollFreeSpace(intervalMs: Long, read: suspend () -> Long, publish: (Long) -> Unit) {
     while (currentCoroutineContext().isActive) {
@@ -58,7 +62,7 @@ fun WorkingLocationSection(
     frameBytes: Long? = null,
     /** What the daemon says is free on the volume holding a path; without it this machine's own count is shown. */
     freeSpace: suspend (String) -> Long? = { null },
-    pollMs: Long = FREE_SPACE_POLL_MS,
+    pollMs: Long = LocalFreeSpacePollMs.current,
 ) {
     val effective = folder ?: WorkingLocation.defaultFolder(source)
     // null while it is being read, UNKNOWN_FREE when the volume would not say.

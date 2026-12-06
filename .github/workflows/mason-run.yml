@@ -108,6 +108,14 @@ jobs:
       - name: Install Eigen3
         if: runner.os == 'macOS'
         run: brew install eigen
+      # star's pipeline suites run uv (`needs = ["uv"]`, decision 1129); the image need not have it.
+      - name: Install uv when the command uses it
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if jq -r '.command, (.build // "")' .mason/run.json | grep -qw uv && ! command -v uv >/dev/null; then
+            brew install uv
+          fi
       - name: OpenCV cache key
         if: runner.os == 'macOS'
         id: opencv-key

@@ -13,13 +13,19 @@ ARTIFACT_PACKAGES = {"StarCpp", "StarDecisionTrees"}
 ON_GITHUB = {"build-StarCore", "test-StarCore"}
 # Run on a MASON node that has /Volumes/rp/git/star-artifacts (an arm64 OpenCV, StarDecisionTrees and
 # ffmpeg built there; docs/decisions/1129, "Suites on a node"), or on GitHub. Each was run in a node-like
-# slot on marmot on 2026-12-05. test-StarCpp stays local (a GPU-pyramid test differs on Apple silicon);
-# decision_tree_generator and horizon_test_bench seed SwiftPM from this Mac's cache.
+# slot on marmot (2026-12-05; decision_tree_generator and horizon_test_bench, which seed SwiftPM from the
+# artifacts directory there, on 2026-12-06). test-StarCpp stays local (a GPU-pyramid test differs on Apple
+# silicon).
 ON_A_NODE = {
     "build-StarCpp", "build-cli", "build-daemon", "build-trail_tools",
     "test-cli", "test-daemon", "test-trail_tools",
+    "build-decision_tree_generator", "test-decision_tree_generator",
+    "build-horizon_test_bench", "test-horizon_test_bench",
 }  # fmt: skip
-PLACEABLE = ON_GITHUB | ON_A_NODE
+# Need no artifacts, only uv: on a node whose job PATH has it (`needs = ["uv"]`), or on GitHub, where
+# mason-run.yml installs it.
+WITH_UV = {"t0-pipeline-static", "test-pipeline"}
+PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
 
@@ -78,7 +84,18 @@ def test_the_github_suites_name_a_macos_runner() -> None:
     assert not any("runs_on" in suites[n] for n in ON_A_NODE)
 
 
-def test_suites_running_uv_are_not_remote() -> None:
-    """A node may lack uv (exit 127, task #1165): suites that call it stay on this Mac."""
-    placeable = [n for n, s in _suites().items() if re.search(r"\buv\b", s["command"]) and s.get("remote") is not False]
-    assert not placeable, f"add `remote = false` to these suites (nodes may have no uv): {placeable}"
+def test_suites_running_uv_need_it() -> None:
+    """A node may lack uv (exit 127, task #1165): a suite that calls it and may leave this Mac says
+    `needs = ["uv"]`, so only a node that has it is sent the suite (decision 1129, 2026-12-06)."""
+    missing = [
+        n
+        for n, s in _suites().items()
+        if re.search(r"\buv\b", s["command"]) and s.get("remote") is not False and "uv" not in s.get("needs", [])
+    ]
+    assert not missing, f'add `needs = ["uv"]` (or `remote = false`) to these suites: {missing}'
+
+
+def test_the_github_runner_installs_uv_when_a_command_uses_it() -> None:
+    """GitHub's macOS image need not have uv; mason-run.yml installs it for a command that calls it."""
+    workflow = (ROOT / ".github/workflows/mason-run.yml").read_text()
+    assert "brew install uv" in workflow

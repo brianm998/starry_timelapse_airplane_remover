@@ -37,9 +37,11 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 
 State, in `<corpus>/reports/`:
 
-- `filed.json`: cluster key (and `landing`) to MASON task number. A task is open until it is landed or canceled,
-  so a cluster whose proposal you rejected or canceled may be proposed again. To keep a cluster quiet, leave its
-  task proposed or deferred instead.
+- `filed.json`: cluster key (and `landing`) to MASON task number. A task is open until it is landed or canceled.
+- `filed_history.json`: per cluster signature (precision, mode, sample ids), the tasks filed for it and the error
+  at each filing. A signature with a canceled task, or two landed tasks, that still misses is not proposed again:
+  `report.md` names the cluster, its tasks and the error over time for the owner to decide. A changed sample set is a
+  new signature. To keep a cluster quiet otherwise, leave its task proposed or deferred.
 - `state.json`: the commit and corpus folders of the last successful eval. Delete it to force an eval.
 
 A failure (no corpus root, an unreadable state file, a failing `mason` call, build or eval) prints
