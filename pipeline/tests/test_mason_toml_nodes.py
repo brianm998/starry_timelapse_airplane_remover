@@ -9,9 +9,17 @@ ROOT = Path(__file__).resolve().parents[2]
 # Gitignored artifacts link-artifacts.sh takes from the main checkout: a package needs them if it is,
 # or depends on, one of these.
 ARTIFACT_PACKAGES = {"StarCpp", "StarDecisionTrees"}
-# Run on a GitHub macOS runner, which builds or restores those artifacts itself. MASON's nodes must
-# not take star's runs (the coordinator excludes star from them).
+# Run on a GitHub macOS runner, which builds or restores those artifacts itself.
 ON_GITHUB = {"build-StarCore", "test-StarCore"}
+# Run on a MASON node that has /Volumes/rp/git/star-artifacts (an arm64 OpenCV, StarDecisionTrees and
+# ffmpeg built there; docs/decisions/1129, "Suites on a node"), or on GitHub. Each was run in a node-like
+# slot on marmot on 2026-12-05. test-StarCpp stays local (a GPU-pyramid test differs on Apple silicon);
+# decision_tree_generator and horizon_test_bench seed SwiftPM from this Mac's cache.
+ON_A_NODE = {
+    "build-StarCpp", "build-cli", "build-daemon", "build-trail_tools",
+    "test-cli", "test-daemon", "test-trail_tools",
+}  # fmt: skip
+PLACEABLE = ON_GITHUB | ON_A_NODE
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
 
@@ -57,7 +65,7 @@ def test_suites_needing_this_mac_are_not_remote() -> None:
     placeable = {
         n: why
         for n, why in _local_only().items()
-        if suites[n].get("remote") is not False and n not in ON_GITHUB
+        if suites[n].get("remote") is not False and n not in PLACEABLE
     }
     assert not placeable, f"add `remote = false` to these suites (what a node lacks): {placeable}"
 
@@ -65,8 +73,9 @@ def test_suites_needing_this_mac_are_not_remote() -> None:
 def test_the_github_suites_name_a_macos_runner() -> None:
     """mason-run.yml sets up their artifacts on macOS only (decision 1129, amended)."""
     suites = _suites()
-    assert {n for n, s in suites.items() if s.get("remote") is not False} == ON_GITHUB
+    assert {n for n, s in suites.items() if s.get("remote") is not False} == PLACEABLE
     assert all(suites[n]["runs_on"].startswith("macos-") for n in ON_GITHUB)
+    assert not any("runs_on" in suites[n] for n in ON_A_NODE)
 
 
 def test_suites_running_uv_are_not_remote() -> None:

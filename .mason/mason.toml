@@ -149,11 +149,13 @@ when = ["development", "test_step", "batch"]
 when = ["test_step", "batch"]
 
 # ---------------------------------------------------------------------------------------------
-# Suites that stay on this Mac (`remote = false`, owner's decision, docs/decisions/1129). A node has
-# no linked OpenCV or StarDecisionTrees (link-artifacts.sh links them from the main checkout, #1175),
-# so nothing that builds StarCpp or a dependent can compile there; the desktop suites name Android
-# Studio's JDK and the gui suites sign with the owner's certificate. Drop a line only once a node is
-# provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
+# Suites that stay on this Mac (`remote = false`, owner's decision, docs/decisions/1129). The StarCpp
+# build and the suites on StarCore, cli, daemon and trail_tools run on a node that has the artifacts in
+# /Volumes/rp/git/star-artifacts (link-artifacts.sh falls back to it; "Suites on a node" in the decision).
+# What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
+# suites, decision_tree_generator and horizon_test_bench (they seed SwiftPM from this Mac's cache), the
+# desktop suites (Android Studio's JDK) and the gui suites (the owner's signing certificate). Drop a
+# line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------------------------
@@ -218,7 +220,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-StarCpp]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path StarCpp 2>&1 && echo BUILD-build-StarCpp-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-StarCpp-OK$"
@@ -236,7 +238,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-cli]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path cli 2>&1 && echo BUILD-build-cli-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-cli-OK$"
@@ -245,7 +247,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-daemon]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path daemon -c release 2>&1 && echo BUILD-build-daemon-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-daemon-OK$"
@@ -254,7 +256,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-trail_tools]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path trail_tools 2>&1 && echo BUILD-build-trail_tools-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-trail_tools-OK$"
@@ -402,7 +404,7 @@ narrow_smoke = ["LocalizationTests", "ConfigRoundTripTests", "ArtifactInputsTest
 whole_later = "ci" # pr-gate.yml:255 (static job, StarCore package tests) and :332 (macos job)
 
 [suite.test-daemon]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 python3 .mason/scripts/shards.py --package-path daemon --junit .build/test-daemon.xml --workers 8 --shard ExportSequenceTests --shard ExportVideoAudioTests,SessionConfigPersistenceTests --serial-shard BackgroundExtractionSessionTests 2>&1"
 parser = "junit"
 results_file = ".build/test-daemon.xml"
@@ -419,7 +421,7 @@ narrow_never = ["daemon/Package.swift", "daemon/Package.resolved", "daemon/Tests
 whole_later = "ci" # pr-gate.yml:258 (daemon package tests)
 
 [suite.test-cli]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path cli --skip GherkinTests 2>&1"
 parser = "xctest"
 min_tests = 70 # floor: ~90% of the 78 starTests functions on develop (GherkinTests is skipped and not counted; #937)
@@ -435,7 +437,7 @@ narrow_never = ["cli/Package.swift", "cli/Package.resolved"]
 whole_later = "batch"
 
 [suite.test-trail_tools]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
+# a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path trail_tools 2>&1"
 parser = "xctest"
 min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
