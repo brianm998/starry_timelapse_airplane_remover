@@ -238,6 +238,77 @@ final class CorpusEvalTests: XCTestCase {
         XCTAssertEqual(holdout.aggregates["moving/band-guided/exact"]?.samples, 1)
     }
 
+    /// `s` with a record whose first mask has its horizon at `firstHorizon`.
+    private func withFirstMask(_ s: CorpusManifestSample, firstHorizon: Int, version: String = "1.0.0")
+        throws -> CorpusManifestSample {
+        var s = s
+        let rel = "\(s.path)/interaction/first.png"
+        let sha = try writeImage(rel, width: 320, height: 200, horizon: firstHorizon, bits: 8,
+                                 channels: 1, isMask: true)
+        let frame = try XCTUnwrap(s.frames.first)
+        s.interaction = [.init(frame: (frame.file as NSString).lastPathComponent, method: "automatic",
+                               starVersion: version, band: nil,
+                               firstMask: .init(file: "interaction/first.png", sha256: sha))]
+        return s
+    }
+
+    private var throwing: HorizonDetectors {
+        HorizonDetectors(
+            perFrame: { _ in throw CorpusError("no detector") },
+            temporal: { _, _, _ in throw CorpusError("no detector") },
+            bandGuided: { _, _, _ in throw CorpusError("no detector") })
+    }
+
+    // A1, A2
+    func testFirstFitScoresTheStoredFirstMask() async throws {
+        let same = try withFirstMask(sample("same", split: "dev"), firstHorizon: 130)
+        let off = try withFirstMask(sample("off", split: "dev"), firstHorizon: 150, version: "0.9")
+        let plain = try sample("plain", split: "dev")
+        let m = try manifest([same, off, plain])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let rows = (try XCTUnwrap(results.splits["dev"]).samples ?? []).filter { $0.path == "first-fit" }
+        XCTAssertEqual(rows.map(\.id).sorted(), ["off", "same"])
+        let sameRow = try XCTUnwrap(rows.first { $0.id == "same" })
+        let offRow = try XCTUnwrap(rows.first { $0.id == "off" })
+        XCTAssertEqual(sameRow.category, "moving/first-fit/exact")
+        XCTAssertEqual(sameRow.metrics["mean_error_pct"]!, 0, accuracy: 1e-9)
+        // 20 rows of 200.
+        XCTAssertEqual(offRow.metrics["mean_error_pct"]!, 10, accuracy: 1e-9)
+        XCTAssertEqual(offRow.starVersions, ["0.9"])
+    }
+
+    // A3
+    func testFirstFitRunsNoDetector() async throws {
+        let m = try manifest([try withFirstMask(sample("a", split: "dev"), firstHorizon: 140)])
+        for i in 0..<2 {
+            _ = try writeImage("pre/a/f\(i).png", width: 320, height: 200, horizon: 130, bits: 8,
+                               channels: 1, isMask: true)
+        }
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = throwing
+        evaluator.masksDir = tmp + "/pre"
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let rows = try XCTUnwrap(results.splits["dev"]).samples ?? []
+        XCTAssertTrue(rows.contains { $0.path == "first-fit" })
+    }
+
+    // A5
+    func testResultsWithoutStarVersionsStillDecode() throws {
+        let row = EvalSampleRow(
+            id: "a", sceneGroup: "g", kind: "moving", path: "per-frame", precision: "exact",
+            category: "moving/per-frame/exact", tags: [], input: "full", frameCount: 1, metrics: [:],
+            frames: nil, starVersions: nil)
+        let data = try JSONEncoder().encode(row)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "star_versions")
+        let old = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertEqual(try JSONDecoder().decode(EvalSampleRow.self, from: old), row)
+    }
+
     func testBandOfAnotherShapeFailsTheRun() async throws {
         let bad = try withRecord(sample("bad", split: "dev"), method: "combined-band", id: "bad",
                                  bandWidth: 100)

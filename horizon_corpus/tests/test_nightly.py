@@ -54,6 +54,31 @@ def results(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"schema": 1, "splits": {"dev": {"samples": rows}}}
 
 
+class FirstFitTests(unittest.TestCase):
+    def first_fit(self, sample: str, version: str, error: float, frames: int = 1) -> dict[str, Any]:
+        r = row(sample, path="first-fit", mean_error_pct=error, p95_error_pct=error * 2, columns_off_pct=50.0)
+        r.update(star_versions=[version], frame_count=frames)
+        return r
+
+    # A4
+    def test_first_fit_rows_form_no_cluster(self) -> None:
+        metrics = {"mean_error_pct": 9.0, "p95_error_pct": 9.0, "signed_mean_pct": -9.0}
+        self.assertEqual(nightly.failure_modes("exact", metrics, "first-fit"), [])
+        self.assertEqual(nightly.clusters_of(results([self.first_fit("a", "1.0.0", 9.0)])), [])
+
+    def test_report_has_a_table_per_star_version(self) -> None:
+        rows = [self.first_fit("a", "1.0.0", 2.0, 2), self.first_fit("b", "1.0.0", 4.0, 1),
+                self.first_fit("c", "1.1.0", 1.0)]
+        text = nightly.report_text("sha", "s", [], Path("r/2026-12-01"), results(rows))
+        self.assertIn("## User correction (first fit)", text)
+        self.assertIn("| 1.0.0 | 2 | 3 | 3.000 | 6.000 | 50.000 |", text)
+        self.assertIn("| 1.1.0 | 1 | 1 | 1.000 | 2.000 | 50.000 |", text)
+
+    def test_report_leaves_the_section_out_without_first_fit_rows(self) -> None:
+        text = nightly.report_text("sha", "s", [], Path("r/2026-12-01"), results([high("a")]))
+        self.assertNotIn("first fit", text)
+
+
 class ClusterTests(unittest.TestCase):
     def test_exact_modes_and_thresholds(self) -> None:
         cases = [

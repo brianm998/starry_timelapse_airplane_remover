@@ -84,6 +84,17 @@ floors and ceilings are not recorded, so only the band-driven fit is scored. The
 any other category; nightly clusters their failures as `band-*` modes. The first `update_baseline.sh` run after this
 lands adds the category to `baseline.json`; until then it shows as `new` and passes.
 
+## The first-fit row
+
+Samples whose `submission.json` carries interaction records of any method also get a `first-fit` row (category
+`<kind>/first-fit/<precision>`): the stored `first_mask`, the automatic horizon star showed the submitter, scored
+against the corrected mask. No detector runs. The row carries `star_versions` (the versions of the records). It is
+a pure function of the manifest, so it never changes for a sample; it stays in `baseline.json` like the other
+categories, and the first `update_baseline.sh` run after this lands adds the category (until then it shows as `new`
+and passes). Nightly gives it no failure modes (code cannot change what an old version showed) and its report has a
+"User correction (first fit)" table of the dev rows by star version. Next to `band-guided` on the same frames it
+shows how much the code has improved since.
+
 ## The drain
 
 `drain.py` moves user submissions from GitHub to the corpus. The corpus layout and `submission.json` are described
@@ -152,6 +163,14 @@ submission:
 /usr/local/bin/terminal-notifier -title "Horizon submissions to review" -message test \
   -execute "/usr/bin/python3 $PWD/horizon_corpus/review.py --open"
 ```
+
+#### In MASON
+
+The `horizon-corpus` extension also provides `notice:horizon-review`: MASON's notification bar shows "N horizon
+submission(s) to review" (checked every 5 minutes and after each `horizon-drain`), and its **Review** button runs
+`review.py --open` from the project directory. The count is the `incoming/<id>/` folders with a `submission.json`
+that are not yet in the corpus. A missing corpus root (NAS unmounted) hides the row. The extension's hash changed, so
+after this lands run `mason extension approve horizon-corpus --project star`.
 
 | environment variable | effect |
 |---|---|

@@ -5,7 +5,7 @@ set -euo pipefail
 export STAR_USE_GPU_FOR_MERGE=0
 cd "$(dirname "$0")/../.."
 doc=docs/horizon-learned-segmentation.md
-for h in "## Method" "## Results" "## Costs" "## TileClassifier verdict" "## Recommendation"; do
+for h in "## Method" "## Results" "## Costs" "## Tile[C]lassifier verdict" "## Recommendation"; do
   grep -q "^$h" "$doc" || { echo "FAIL: $doc lacks '$h'"; exit 1; }
 done
 grep -q "holdout" "$doc" || { echo "FAIL: doc does not state the holdout rule"; exit 1; }
