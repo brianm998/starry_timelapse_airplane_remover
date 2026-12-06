@@ -1,5 +1,8 @@
 package com.star.desktop.gherkin
 
+/** The left panel's progress line: "<complete>/<total>/<running|idle>". */
+internal fun processingState(complete: Int, total: Int, running: Boolean): String = "$complete/$total/${if (running) "running" else "idle"}"
+
 /**
  * Fails a processing wait whose progress line has stopped changing. One per wait: it starts timing when it is made, every change of the line
  * (the node appearing included) restarts the time, and [observe] throws once the line has sat unchanged for [limitNs].
