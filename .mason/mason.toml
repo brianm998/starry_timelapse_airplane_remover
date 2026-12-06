@@ -150,10 +150,12 @@ when = ["test_step", "batch"]
 
 # ---------------------------------------------------------------------------------------------
 # Suites that stay on this Mac (`remote = false`, owner's decision, docs/decisions/1129). The StarCpp
-# build and the suites on StarCore, cli, daemon and trail_tools run on a node that has the artifacts in
-# /Volumes/rp/git/star-artifacts (link-artifacts.sh falls back to it; "Suites on a node" in the decision).
+# build and the suites on StarCore, cli, daemon, trail_tools, decision_tree_generator and horizon_test_bench
+# run on a node that has the artifacts in /Volumes/rp/git/star-artifacts (link-artifacts.sh falls back to it,
+# and seed-swiftpm.sh to its swiftpm/repositories; "Suites on a node" in the decision). The uv suites go to a
+# node whose job PATH has uv (`needs = ["uv"]`).
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
-# suites, decision_tree_generator and horizon_test_bench (they seed SwiftPM from this Mac's cache), the
+# suites, the corpus suite (the owner's NAS), the
 # desktop suites (Android Studio's JDK) and the gui suites (the owner's signing certificate). Drop a
 # line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
@@ -176,8 +178,8 @@ pass_regex = "^T0-I18N-OK$"
 level = "t0"
 
 [suite.t0-pipeline-static]
-# Local only: node marmot has no uv (exit 127, task #1131 run 6765). Remove once every node daemon's PATH has uv.
-remote = false
+# On a node only where `uv` is on a job's PATH (marmot: /opt/homebrew/bin); a GitHub runner installs it (mason-run.yml).
+needs = ["uv"]
 command = "export STAR_USE_GPU_FOR_MERGE=0 && uv run --project pipeline ruff check pipeline && uv run --project pipeline pyright --project pipeline/pyproject.toml && uv run --project pipeline ruff check --config pipeline/pyproject.toml .mason/extensions && echo T0-PIPELINE-OK"
 parser = "regex"
 pass_regex = "^T0-PIPELINE-OK$"
@@ -265,11 +267,11 @@ level = "t1"
 uses = { compile = 1 }
 
 # horizon_test_bench has a remote dependency (swift-argument-parser), which a task session cannot clone
-# (https is refused): its repositories are seeded into .build from this Mac's SwiftPM cache, and
+# (https is refused): its repositories are seeded into .build from this Mac's SwiftPM cache (on a node, from
+# the artifacts directory's swiftpm/repositories; docs/decisions/1129), and
 # --skip-update keeps SwiftPM off the network (docs/decisions/1425). --build-tests so that an API change
 # upstream that breaks only the test code is caught too.
 [suite.build-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --skip-update --build-tests --package-path horizon_test_bench 2>&1 && echo BUILD-build-horizon_test_bench-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-horizon_test_bench-OK$"
@@ -280,7 +282,6 @@ uses = { compile = 1 }
 # Both decision_tree_generator suites link the artifacts (non-fatally) and seed SwiftPM themselves: the
 # base run's worktree has had no `setup` step (docs/decisions/1501).
 [suite.build-decision_tree_generator]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1 && echo BUILD-build-decision_tree_generator-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-decision_tree_generator-OK$"
@@ -445,7 +446,6 @@ level = "t1"
 uses = { test-suite = 1 }
 
 [suite.test-horizon_test_bench]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
 parser = "xctest"
 min_tests = 48 # floor: ~90% of 53 test functions, none skipping (53 executed, 0 failures, 2026-11-29, #1429)
@@ -453,7 +453,6 @@ level = "t1"
 uses = { test-suite = 1 }
 
 [suite.test-decision_tree_generator]
-remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
@@ -524,8 +523,8 @@ narrow_smoke = ["com.star.desktop.ui.NoHardCodedStringsTest", "com.star.desktop.
 whole_later = "ci" # pr-gate.yml:204 (desktop job, gradlew test on both OSes)
 
 [suite.test-pipeline]
-# Local only: node marmot has no uv (exit 127, task #1131 run 6765). Remove once every node daemon's PATH has uv.
-remote = false
+# On a node only where `uv` is on a job's PATH (marmot: /opt/homebrew/bin); a GitHub runner installs it (mason-run.yml).
+needs = ["uv"]
 command = "cd pipeline && STAR_USE_GPU_FOR_MERGE=0 uv run pytest -v 2>&1"
 parser = "pytest"
 min_tests = 480 # floor: ~90% of a static count of test functions (2026-11, #601)
