@@ -8,6 +8,10 @@ export const DEFAULT_LIMITS = Object.freeze({
   ABANDON_AFTER_HOURS: 24,
   MAX_BODY_BYTES: 512 * 1024, // the create request
   MAX_THUMBNAIL_BYTES: 1e6,
+  HELP_PER_IP_PER_DAY: 5,
+  MAX_HELP_BODY_BYTES: 64 * 1024,
+  MAX_HELP_SUMMARY_CHARS: 120,
+  MAX_HELP_DESCRIPTION_CHARS: 20000,
   MAX_PARTS: 998, // 1000 assets per release, less submission.json and files.json
 });
 

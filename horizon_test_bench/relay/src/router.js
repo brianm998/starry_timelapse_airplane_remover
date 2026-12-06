@@ -1,5 +1,6 @@
 // Protocol v1 (PROTOCOL.md). Takes its environment as an argument, so the tests run it under Node.
-import { github, GitHubError } from "./github.js";
+import { github, GitHubError, HELP_LABEL } from "./github.js";
+import { helpIssueBody, helpIssueTitle, validateHelp } from "./help.js";
 import { issueBody, issueTitle } from "./issue.js";
 import { limitsFrom } from "./limits.js";
 import { partCount, THUMBNAIL, validateCreate } from "./validate.js";
@@ -117,6 +118,26 @@ async function create(request, { env, registry, gh, limits, now }) {
   );
 }
 
+async function help(request, { env, registry, limits, fetch }) {
+  if (!env.HELP_REPO) return json({ error: "help_disabled" }, 503);
+  const raw = await readText(request, limits.MAX_HELP_BODY_BYTES);
+  if (raw === null) return json({ error: "body_too_large" }, 413);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: "bad_json" }, 400);
+  }
+  const valid = validateHelp(body, limits);
+  if (valid.error) return problem(valid);
+  const ipHash = await hashIp(env, request.headers.get("cf-connecting-ip"));
+  const reserved = await registry.reserveHelp(ipHash);
+  if (reserved.error) return problem(reserved);
+  const gh = github({ ...env, REPO: env.HELP_REPO }, fetch);
+  const made = await gh.createIssue(helpIssueTitle(valid.help), helpIssueBody(valid.help), [HELP_LABEL]);
+  return json({ number: made.number, url: made.html_url });
+}
+
 const good = (asset, size) => asset?.state === "uploaded" && asset.size === size;
 
 async function putPart(request, { registry, gh }, id, file, part) {
@@ -197,8 +218,19 @@ async function abort({ registry, gh }, id) {
 }
 
 export async function handle(request, { env, registry, fetch, now = Date.now }) {
-  const context = { env, registry, now, gh: github(env, fetch), limits: limitsFrom(env) };
-  const match = new URL(request.url).pathname.match(/^\/v1\/submissions(?:\/([^/]+)(\/.*)?)?$/);
+  const context = { env, registry, fetch, now, gh: github(env, fetch), limits: limitsFrom(env) };
+  const pathname = new URL(request.url).pathname;
+  if (pathname === "/v1/help") {
+    if (request.method !== "POST") return json({ error: "not_found" }, 404);
+    try {
+      return await help(request, context);
+    } catch (e) {
+      if (e instanceof GitHubError) return json({ error: "github", status: e.status }, 502);
+      console.error(e?.stack ?? String(e));
+      return json({ error: "internal" }, 500);
+    }
+  }
+  const match = pathname.match(/^\/v1\/submissions(?:\/([^/]+)(\/.*)?)?$/);
   if (!match) return json({ error: "not_found" }, 404);
   const [, id, rest = ""] = match;
   const method = request.method;

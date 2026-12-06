@@ -1,7 +1,7 @@
 // Submission state and per-IP limits. Runs inside one Durable Object (see index.js); `storage` is the
 // Durable Object storage API (get, put, delete, list).
 //
-// Keys: sub:<id> record, doc:<id> submission.json, part:<id>:<file>:<part>, ip:<hash> creation times.
+// Keys: sub:<id> record, doc:<id> submission.json, part:<id>:<file>:<part>, ip:<hash> creation times, help:<hash> help request times.
 // States: creating -> open <-> completing -> complete; creating/open -> aborted.
 import { COMPLETING_STALE_MS, DAY_MS, HOUR_MS } from "./limits.js";
 import { partCount, THUMBNAIL } from "./validate.js";
@@ -68,6 +68,16 @@ export class Registry {
   async #recent(ipHash) {
     const times = (await this.storage.get(`ip:${ipHash}`)) ?? [];
     return times.filter((t) => this.now() - t < DAY_MS);
+  }
+
+  /** Counts a help request against the IP's daily limit, atomically. */
+  reserveHelp(ipHash, now = this.now()) {
+    return this.#atomic(async () => {
+      const times = ((await this.storage.get(`help:${ipHash}`)) ?? []).filter((t) => now - t < DAY_MS);
+      if (times.length >= this.limits.HELP_PER_IP_PER_DAY) return err(429, "rate_limited");
+      await this.storage.put(`help:${ipHash}`, [...times, now]);
+      return {};
+    });
   }
 
   /** Takes the id and the IP's slot, if the limits allow. */
@@ -281,8 +291,10 @@ export class Registry {
       for (const [key, r] of await this.storage.list({ prefix: "sub:" })) {
         if (!INCOMPLETE.has(r.state) && this.now() - r.finished >= KEEP_FINISHED_MS) await this.storage.delete(key);
       }
-      for (const [key, times] of await this.storage.list({ prefix: "ip:" })) {
-        if (times.every((t) => this.now() - t >= DAY_MS)) await this.storage.delete(key);
+      for (const prefix of ["ip:", "help:"]) {
+        for (const [key, times] of await this.storage.list({ prefix })) {
+          if (times.every((t) => this.now() - t >= DAY_MS)) await this.storage.delete(key);
+        }
       }
       return {};
     });

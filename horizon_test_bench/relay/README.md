@@ -19,6 +19,9 @@ Run in this directory. `GITHUB_OWNER` and `REPO` are in `wrangler.toml`.
 3. Create a fine-grained GitHub token limited to that one repository, with **Contents: read and write**
    (releases and assets) and **Issues: read and write**. Note its expiry date: when it expires every
    request answers `502` with `status: 401`.
+   For `POST /v1/help` the token also needs **Issues: read and write** on star's own repository
+   (`HELP_REPO`, `starry_timelapse_airplane_remover`); add it to the token's repositories. GitHub creates
+   the `user-help` label on first use. Remove `HELP_REPO` to switch the endpoint off (`503`).
 4. `npx wrangler login` (once).
 5. `npx wrangler deploy`
 6. `npx wrangler secret put GITHUB_TOKEN` and paste the token. It lives only in the Worker secret:

@@ -151,3 +151,17 @@ test("old finished records and IP counts are purged, GitHub untouched", async ()
   assert.equal(relay.gh.calls.length, calls);
   assert.equal(relay.gh.releases.length, 1);
 });
+
+test("the cron prunes old help keys and keeps recent ones", async () => {
+  const relay = makeRelay();
+  await relay.call("POST", "/v1/help", {
+    body: { protocol: 1, summary: "s", description: "", system: null, client: "cli" },
+  });
+  assert.equal((await relay.storage.list({ prefix: "help:" })).size, 1);
+  relay.clock.time += 23 * HOUR;
+  await relay.cron();
+  assert.equal((await relay.storage.list({ prefix: "help:" })).size, 1);
+  relay.clock.time += 2 * HOUR;
+  await relay.cron();
+  assert.equal((await relay.storage.list({ prefix: "help:" })).size, 0);
+});
