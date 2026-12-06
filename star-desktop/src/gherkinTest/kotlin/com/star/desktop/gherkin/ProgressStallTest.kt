@@ -55,4 +55,9 @@ class ProgressStallTest {
         now = 10 * minute
         assertFailsWith<DesktopFeatureRunner.RunnerError> { s.observe(null) }
     }
+
+    @Test fun theProcessingStateIsTheLeftPanelsLine() {
+        kotlin.test.assertEquals("3/19/running", processingState(3, 19, true))
+        kotlin.test.assertEquals("19/19/idle", processingState(19, 19, false))
+    }
 }

@@ -151,6 +151,8 @@ final class GuiFeatureRunner {
         .largeWindow: { try $0.makeWindowLarge() },
         .idStillSays: { try $0.expectStillSays($0.args[0], text: $0.args[1]) },
         .idStopsSaying: { try $0.expectStopsSaying($0.args[0], text: $0.args[1]) },
+        .noteSays: { try $0.noteSays($0.args[0]) },
+        .idSaysOneFewerThanNoted: { try $0.expectSaysOneFewer($0.args[0]) },
         .idSaysSomethingWith: { try $0.expectSaysSomethingWith($0.args[0], text: $0.args[1]) },
         .processedCopy: { try $0.makeProcessedCopy() },
         .plantRunMarker: { try $0.plantRunMarker() },
@@ -932,6 +934,25 @@ final class GuiFeatureRunner {
         let e = element(identifier)
         func texts() -> [String] { [e.label, e.title, (e.value as? String) ?? ""] }
         try waitFor("\(identifier) to stop saying \"\(unwanted)\"", timeout: 90, detail: { "(it says \(texts()))\(self.lastClickDetail())" }) { !texts().contains(unwanted) }
+    }
+
+    private var notedSays: String?
+
+    /// Remembers what the element says now, for `expectSaysOneFewer`.
+    private func noteSays(_ identifier: String) throws {
+        try expectShown(identifier, shown: true)
+        let e = element(identifier)
+        guard let text = [e.label, e.title, (e.value as? String) ?? ""].first(where: { !$0.isEmpty }) else { throw RunnerError("\(identifier) says nothing to note") }
+        notedSays = text
+    }
+
+    /// The element says what `noteSays` noted with its leading whole number one lower: a count that one click took one off.
+    private func expectSaysOneFewer(_ identifier: String) throws {
+        guard let noted = notedSays else { throw RunnerError("nothing noted: \"I note what \"\(identifier)\" says\" has to come first") }
+        guard let range = noted.range(of: "^[0-9]+", options: .regularExpression), let number = Int(noted[range]) else {
+            throw RunnerError("the noted text \"\(noted)\" does not start with a number")
+        }
+        try expectSays(identifier, text: "\(number - 1)" + noted[range.upperBound...])
     }
 
     /// The element says something with [part] in it before long: for a line whose rest the feature does not pin (the steps a run is working on).
