@@ -69,6 +69,7 @@ final class HelpRPCTests: XCTestCase {
         XCTAssertTrue(sent.issueURL.hasSuffix("/77"))
         var body = try XCTUnwrap(relay.bodies.first)
         XCTAssertEqual(body["summary"] as? String, "It crashes")
+        XCTAssertEqual(body["description"] as? String, "At frame 3")
         XCTAssertEqual(body["client"] as? String, "desktop")
         // free disk space may move between the two calls
         var expected = values

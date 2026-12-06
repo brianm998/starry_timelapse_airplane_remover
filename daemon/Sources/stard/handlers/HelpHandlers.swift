@@ -28,7 +28,7 @@ enum HelpHandlers {
             let req = try Star_V1_SubmitHelpRequest(serializedBytes: payload)
             let system = req.includeSystem
                 ? SystemReport.current(client: req.client, extra: req.extra).dictionary : nil
-            let help = HelpRequest(summary: req.summary, description: req.description,
+            let help = HelpRequest(summary: req.summary, description: req.description_p,
                                    system: system, client: req.client)
             var resp = Star_V1_SubmitHelpResponse()
             do {
