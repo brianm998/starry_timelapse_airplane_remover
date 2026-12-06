@@ -14,7 +14,7 @@
 #
 # The package installs
 #     /usr/local/bin/star
-#     /usr/local/share/star/StarCore_StarCore.resources/   (Localizations/, tile_classifier.mlmodelc)
+#     /usr/local/share/star/StarCore_StarCore.resources/   (Localizations/)
 # StarCore/Sources/StarCore/StarResources.swift finds the second from the first: <exe dir>/../share/star.
 #
 # Why this carries the resources at all: SwiftPM puts them in StarCore_StarCore.bundle beside the
@@ -43,7 +43,6 @@ if [ -d "$RESOURCES/Contents/Resources/Localizations" ]; then
 fi
 [ -f "$STAR_BIN" ] || { echo "ERROR: $STAR_BIN is not a file" >&2; exit 1; }
 [ -f "$RESOURCES/Localizations/en.json" ] || { echo "ERROR: $RESOURCES has no Localizations/en.json" >&2; exit 1; }
-[ -d "$RESOURCES/tile_classifier.mlmodelc" ] || { echo "ERROR: $RESOURCES has no tile_classifier.mlmodelc" >&2; exit 1; }
 
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/star-pkgroot.XXXXXX")"
 trap 'rm -rf "$ROOT"' EXIT

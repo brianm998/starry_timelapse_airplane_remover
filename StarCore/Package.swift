@@ -66,12 +66,6 @@ let package = Package(
             // PROBLEMS is the owner's plain-text notes; SwiftPM warns about it as unhandled.
             exclude: ["PROBLEMS"],
             resources: [
-              // Pre-compiled CoreML tile classifier.
-              // Re-generate with:
-              //   xcrun coremlc compile tile_classifier.mlpackage \
-              //       StarCore/Sources/StarCore/Resources/
-              .copy("Resources/tile_classifier.mlmodelc"),
-
               // Every user-visible string in every client, one JSON table per language,
               // plus languages.json listing what we ship. `.copy` rather than `.process`
               // so the directory keeps its shape and StarLocalization can find a table by
