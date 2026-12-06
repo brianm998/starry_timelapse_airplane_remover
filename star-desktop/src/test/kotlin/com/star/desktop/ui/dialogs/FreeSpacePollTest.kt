@@ -1,5 +1,7 @@
 package com.star.desktop.ui.dialogs
 
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -8,7 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalTestApi::class)
 class FreeSpacePollTest {
     @Test
     fun valueChangesAreShownAfterTheIntervalAndPollingStopsOnCancel() = runTest {
@@ -27,5 +29,14 @@ class FreeSpacePollTest {
         val readsAtClose = reads
         advanceTimeBy(FREE_SPACE_POLL_MS * 4)
         assertEquals(readsAtClose, reads)
+    }
+
+    @Test
+    fun theDialogsPollEveryFifteenSecondsUnlessAHostSaysOtherwise() = runComposeUiTest {
+        var seen = 0L
+        setContent { seen = LocalFreeSpacePollMs.current }
+        waitForIdle()
+        assertEquals(15_000L, FREE_SPACE_POLL_MS)
+        assertEquals(FREE_SPACE_POLL_MS, seen)
     }
 }
