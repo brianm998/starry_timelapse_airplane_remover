@@ -255,7 +255,11 @@ def pending_ids(root: str) -> list[str]:
     """Real incoming/<16 hex> folders with a submission.json, not yet in the corpus; oldest first."""
     base = os.path.join(root, "incoming")
     found: list[tuple[str, str]] = []
-    for name in os.listdir(base):
+    try:
+        names = os.listdir(base)
+    except OSError:  # the corpus went away (NAS unmounted) since the caller looked
+        return []
+    for name in names:
         folder = os.path.join(base, name)
         if not SUBMISSION_ID.match(name) or os.path.islink(folder) or not os.path.isdir(folder):
             continue
@@ -295,7 +299,9 @@ def notice_act(params: Obj) -> Obj:
     script = Path(project_dir) / REVIEW
     if not script.is_file():
         raise Refused(-32002, f"no {REVIEW} in {project_dir}")
-    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+    python = os.environ.get("STAR_HORIZON_REVIEW_PYTHON") or (
+        "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+    )
     log = os.environ.get("STAR_HORIZON_NOTICE_LOG") or os.path.join(
         tempfile.gettempdir(), "horizon-corpus-notice.log"
     )

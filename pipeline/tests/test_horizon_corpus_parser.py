@@ -410,7 +410,11 @@ def test_band_guided_missing_from_the_baseline_is_new(tmp_path: Path) -> None:
 
 
 def call(method: str, params: Doc, env: dict[str, str]) -> Doc:
-    full = {k: v for k, v in os.environ.items() if k != "MASON_WORKTREE"} | env | {"PYTHONDONTWRITEBYTECODE": "1"}
+    full = (
+        {k: v for k, v in os.environ.items() if k != "MASON_WORKTREE"}
+        | env
+        | {"PYTHONDONTWRITEBYTECODE": "1"}
+    )
     done = subprocess.run(
         [sys.executable, "parser.py"],
         cwd=EXTENSION,
@@ -459,7 +463,9 @@ def test_notice_check_singular(tmp_path: Path) -> None:
 
 def test_notice_check_hides_for_none_and_for_a_missing_root(tmp_path: Path) -> None:
     (tmp_path / "empty" / "incoming").mkdir(parents=True)
-    assert call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path / "empty")})["result"] == {"show": False}
+    assert call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path / "empty")})["result"] == {
+        "show": False
+    }
     gone = call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path / "gone")})
     assert gone["result"] == {"show": False}
     assert "gone" in gone["stderr"]
@@ -472,7 +478,11 @@ def test_notice_act_starts_review_open_and_refuses_without_it(tmp_path: Path) ->
     (project / "horizon_corpus" / "review.py").write_text(
         "import os, sys\nopen(os.environ['MARKER'], 'w').write(' '.join(sys.argv[1:]) + '|' + os.getcwd())\n"
     )
-    env = {"MARKER": str(marker), "STAR_HORIZON_NOTICE_LOG": str(tmp_path / "log")}
+    env = {
+        "MARKER": str(marker),
+        "STAR_HORIZON_NOTICE_LOG": str(tmp_path / "log"),
+        "STAR_HORIZON_REVIEW_PYTHON": sys.executable,
+    }
     reply = call("notice.act", {"project": "star", "project_dir": str(project)}, env)
     assert reply["result"] == {"ok": True, "message": "Opening the review page"}
     for _ in range(100):
