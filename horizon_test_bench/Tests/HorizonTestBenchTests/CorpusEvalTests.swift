@@ -283,12 +283,17 @@ final class CorpusEvalTests: XCTestCase {
     // A3
     func testFirstFitRunsNoDetector() async throws {
         let m = try manifest([try withFirstMask(sample("a", split: "dev"), firstHorizon: 140)])
+        for i in 0..<2 {
+            _ = try writeImage("pre/a/f\(i).png", width: 320, height: 200, horizon: 130, bits: 8,
+                               channels: 1, isMask: true)
+        }
         var evaluator = CorpusEvaluator()
         evaluator.detectors = throwing
-        evaluator.masksDir = tmp + "/none"
-        let sample = try XCTUnwrap(CorpusLoader.load(root: tmp, manifestPath: m).first)
-        let out = try await evaluator.evaluate(sample)
-        XCTAssertTrue(out.contains { $0.row.path == "first-fit" })
+        evaluator.masksDir = tmp + "/pre"
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let rows = try XCTUnwrap(results.splits["dev"]).samples ?? []
+        XCTAssertTrue(rows.contains { $0.path == "first-fit" })
     }
 
     // A5
