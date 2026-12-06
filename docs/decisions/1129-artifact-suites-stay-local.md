@@ -60,3 +60,27 @@ Still local: `test-StarCpp` (`testGPUPyramidAgreesWithTheReferencePyramid` match
 490 floor, on Apple silicon), `test-StarCpp-qos` and `-wgpu`, `build/test-decision_tree_generator` and
 `build/test-horizon_test_bench` (they seed SwiftPM from this Mac's cache), and everything in the Android Studio and
 signing groups above.
+
+## SwiftPM on a node (amendment, 2026-12-06, owner)
+
+`build/test-decision_tree_generator` and `build/test-horizon_test_bench` stayed local only because
+`seed-swiftpm.sh` copied their pinned SwiftPM repositories from this Mac's cache, and a node's user has none.
+The two bare repositories they pin (Semaphore, swift-argument-parser) are now also in
+`/Volumes/rp/git/star-artifacts/swiftpm/repositories` on marmot, and `seed-swiftpm.sh` looks there (or under
+`STAR_ARTIFACTS`) for a pin the user's own cache lacks; the user's cache still wins. When a pin changes, copy
+the new bare repository there from `~/Library/Caches/org.swift.swiftpm/repositories` (`chmod -R a+rX`).
+
+`t0-pipeline-static` and `test-pipeline` were local because a node had no `uv`. marmot has it in
+`/opt/homebrew/bin`, which is on a node job's PATH, so they now declare `needs = ["uv"]` instead of
+`remote = false`. A GitHub runner is not checked for needs, so `mason-run.yml` runs `brew install uv` when the
+run's command uses it.
+
+Each of the six suites was run on marmot on 2026-12-06 in a node-like slot (a fresh checkout, a `HOME` with no
+SwiftPM cache, the node job PATH) and passed: the bench build in 29 s and its 71 tests in 98 s, the generator in
+28 s and 7 s, `test-pipeline` in about 6 min, `t0-pipeline-static` in 5 s.
+
+Not verified: the six suites on a GitHub runner, where nothing is seeded and SwiftPM must fetch the pins with
+`--skip-update` (https is allowed there), and the `uv` install step. Undo: restore `remote = false` on the six
+suites and update `pipeline/tests/test_mason_toml_nodes.py`.
+
+Still local: `test-StarCpp`, `test-StarCpp-qos` and `-wgpu`, and the Android Studio and signing groups.
