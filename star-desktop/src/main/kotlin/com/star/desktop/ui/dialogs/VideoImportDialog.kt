@@ -62,7 +62,7 @@ fun VideoImportDialog(
     onImport: (VideoImportOptions) -> Unit,
     onCancel: () -> Unit,
     freeSpace: suspend (String) -> Long? = { null },
-    freeSpacePollMs: Long = FREE_SPACE_POLL_MS,
+    freeSpacePollMs: Long = LocalFreeSpacePollMs.current,
 ) {
     var format by remember { mutableStateOf(FrameFormatChoice.TIFF16) }
     var quality by remember { mutableFloatStateOf(VideoImport.DEFAULT_JPEG_QUALITY.toFloat()) }
