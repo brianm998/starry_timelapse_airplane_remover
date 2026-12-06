@@ -58,6 +58,7 @@ import kotlinx.coroutines.cancel
 import java.io.File
 import java.nio.file.Files
 import com.star.desktop.domain.FrameFormatChoice
+import com.star.desktop.domain.FrameStateCounts
 import com.star.desktop.domain.RenderState
 import com.star.desktop.ui.dialogs.FREE_SPACE_READ_ONCE
 import com.star.desktop.ui.dialogs.VideoImportDialog
@@ -1083,30 +1084,51 @@ class DesktopFeatureRunner {
         }
 
         // "<complete>/<total>/<running|idle>", set on the left panel's progress line. Finished: every frame complete and the run over.
+        waitForProcessing(t, model)
+    }
+
+    /**
+     * Waits for the run without drawing. The wait used to be waitUntil + fetchSemanticsNodes, which renders every poll, and on the Windows
+     * runner a render sat in Skia _nDrawPicture until the RENDER WEDGE watchdog halted the JVM. The test needs only frame counts, which are
+     * plain view-model state (the same numbers the left panel publishes), so the main clock is held off and nothing is composed until the end.
+     */
+    private fun waitForProcessing(t: ComposeUiTest, model: AppViewModel) {
         var last = "(none)"
         var lastDump = 0L
         val stall = ProgressStall(STALL_LIMIT_MS * 1_000_000)
-        waitFor(t, "processing to finish", PROCESS_TIMEOUT_MS, { "last progress: $last" }) {
-            model.error.value?.let { throw RunnerError("the app reported an error while processing: $it") }
-            // A dead engine (killed by the OS, say for memory) never finishes the run: without this the wait sits out its whole timeout.
-            model.engineDown.value?.let { throw RunnerError("the engine stopped while processing: $it") }
-            val nodes = t.onAllNodes(hasTestTag("processing.progress")).fetchSemanticsNodes()
-            val state = nodes.firstOrNull()?.config?.getOrNull(SemanticsProperties.StateDescription)
-            // A run that has stopped moving (the Windows runner sat at 0/19/running for the whole timeout) fails here, not 50 minutes on.
-            stall.observe(state)
-            if (state == null) {
-                if (System.nanoTime() - lastDump > 20_000_000_000L) { lastDump = System.nanoTime(); println("no progress node (${nodes.size}); tree:\n" + t.onRoot().printToString(40)) }
-                return@waitFor false
+        val deadline = System.nanoTime() + PROCESS_TIMEOUT_MS * 1_000_000
+        t.mainClock.autoAdvance = false
+        try {
+            while (true) {
+                watchdog?.polled()
+                model.error.value?.let { throw RunnerError("the app reported an error while processing: $it") }
+                // A dead engine (killed by the OS, say for memory) never finishes the run: without this the wait sits out its whole timeout.
+                model.engineDown.value?.let { throw RunnerError("the engine stopped while processing: $it") }
+                val svm = (model.screen.value as? AppScreen.Sequence)?.vm
+                val counts = svm?.let { FrameStateCounts(it.frameStates.value, it.frameCount) }
+                val state = if (svm != null && counts != null) processingState(counts.complete, svm.frameCount, svm.isProcessing.value) else null
+                // A run that has stopped moving (the Windows runner sat at 0/19/running for the whole timeout) fails here, not 50 minutes on.
+                stall.observe(state)
+                if (state == null) {
+                    if (System.nanoTime() - lastDump > 20_000_000_000L) { lastDump = System.nanoTime(); println("no sequence screen yet (screen ${model.screen.value})") }
+                } else {
+                    if (state != last) println("progress: $state")
+                    last = state
+                    val (complete, total, running) = state.split("/")
+                    // An auto selective frame is complete once its final is written (StarCore's finishAuto sets it, as finishSelective does), so the run
+                    // ends N/N here as it does for every other clean method. It used to stop at 0/N and this clicked Render All Frames to finish (L5).
+                    if (total.toInt() > 0 && complete == total && running == "idle") {
+                        completeFrames = complete.toInt()
+                        break
+                    }
+                }
+                if (System.nanoTime() > deadline) throw RunnerError("timed out after ${PROCESS_TIMEOUT_MS / 1000}s waiting for processing to finish last progress: $last")
+                Thread.sleep(250)
             }
-            if (state != last) println("progress: $state")
-            last = state
-            val (complete, total, running) = state.split("/")
-            val done = total.toInt() > 0 && complete == total && running == "idle"
-            if (done) completeFrames = complete.toInt()
-            // An auto selective frame is complete once its final is written (StarCore's finishAuto sets it, as finishSelective does), so the run
-            // ends N/N here as it does for every other clean method. It used to stop at 0/N and this clicked Render All Frames to finish (L5).
-            done
+        } finally {
+            t.mainClock.autoAdvance = true
         }
+        t.waitForIdle()
     }
 
     /** Processing answered Yes to the render prompt; the render starts by itself with the default settings. Waits for it to succeed. */
