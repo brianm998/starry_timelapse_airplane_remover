@@ -9,7 +9,7 @@ struct IngestCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "ingest",
         abstract: "Review incoming horizon corpus submissions and accept or reject them",
-        subcommands: [IngestDebugHashCommand.self, IngestReviewCommand.self, IngestAcceptCommand.self, IngestRejectCommand.self]
+        subcommands: [IngestReviewCommand.self, IngestAcceptCommand.self, IngestRejectCommand.self]
     )
 }
 
@@ -92,21 +92,5 @@ struct IngestRejectCommand: ParsableCommand {
     func run() throws {
         try Ingest.reject(id: id, root: corpus.path, reason: reason)
         print("rejected \(id)")
-    }
-}
-
-struct IngestDebugHashCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "debughash")
-    @Option var root: String
-    func run() throws {
-        let all = CorpusHashes.load(root: root)
-        let ids = all.keys.sorted()
-        for id in ids { print("DBG sample \(id) \(all[id]!.count) hashes") }
-        for (i, a) in ids.enumerated() {
-            for b in ids[(i + 1)...] {
-                let d = all[a]!.flatMap { x in all[b]!.map { x.distance(to: $0) } }.min() ?? -1
-                print("DBG pair \(a) \(b) min \(d)")
-            }
-        }
     }
 }

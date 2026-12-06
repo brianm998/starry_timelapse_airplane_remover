@@ -686,7 +686,7 @@ final class IngestTests: XCTestCase {
 
     func testAUserUploadOfTheSameFootageLeavesItsNeutralGroupForTheSamplesOne() throws {
         try submission("y", group: "second", sky: sky(2))
-        try submission("up", group: "Smith-Backyard", sky: sky(2), source: "user-upload")
+        try submission("up", group: "Smith-Backyard", source: "user-upload", sky: sky(2))
         try accept("y")
         XCTAssertEqual(try accept("up").sceneGroup, "second")
     }
