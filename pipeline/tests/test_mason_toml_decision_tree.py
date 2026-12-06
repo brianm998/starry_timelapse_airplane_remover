@@ -24,7 +24,8 @@ def test_suite_links_then_seeds_and_runs_offline(name: str) -> None:
     config = _config()
     assert name in config["step"]["test"]["suites"]
     suite = config["suite"][name]
-    assert suite["remote"] is False
+    # Placeable: a node (marmot) seeds SwiftPM from the artifacts cache, a GitHub runner fetches.
+    assert suite.get("remote", True) is not False
     command = suite["command"]
     # `;` after the link script: a missing artifact this package does not need must not fail it.
     assert command.startswith(PREFIX)
