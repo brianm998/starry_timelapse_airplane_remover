@@ -153,6 +153,14 @@ submission:
   -execute "/usr/bin/python3 $PWD/horizon_corpus/review.py --open"
 ```
 
+#### In MASON
+
+The `horizon-corpus` extension also provides `notice:horizon-review`: MASON's notification bar shows "N horizon
+submission(s) to review" (checked every 5 minutes and after each `horizon-drain`), and its **Review** button runs
+`review.py --open` from the project directory. The count is the `incoming/<id>/` folders with a `submission.json`
+that are not yet in the corpus. A missing corpus root (NAS unmounted) hides the row. The extension's hash changed, so
+after this lands run `mason extension approve horizon-corpus --project star`.
+
 | environment variable | effect |
 |---|---|
 | `STAR_HORIZON_NOTIFY=0` | no notification |
