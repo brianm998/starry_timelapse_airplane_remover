@@ -1,6 +1,7 @@
 // The few GitHub REST calls the relay makes. Every failure is a GitHubError carrying GitHub's status
 // (0 when no answer came), so a bad token or a rate limit is reported, never mistaken for "absent".
 export const LABEL = "horizon-submission";
+export const HELP_LABEL = "user-help";
 const MAX_PAGES = 10;
 
 export class GitHubError extends Error {
@@ -76,7 +77,7 @@ export function github(env, fetchImpl) {
     deleteAsset: (assetId) => remove(`/releases/assets/${assetId}`),
     findIssue: (id) =>
       find(`/issues?state=all&labels=${LABEL}`, (i) => !i.pull_request && i.title.startsWith(issueTitlePrefix(id))),
-    createIssue: (title, body) =>
-      json("/issues", { method: "POST", body: JSON.stringify({ title, body, labels: [LABEL] }) }),
+    createIssue: (title, body, labels = [LABEL]) =>
+      json("/issues", { method: "POST", body: JSON.stringify({ title, body, labels }) }),
   });
 }
