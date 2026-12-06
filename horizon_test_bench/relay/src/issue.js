@@ -8,7 +8,7 @@ export function fenced(value) {
   return `${fence}text\n${value}\n${fence}`;
 }
 
-const oneLine = (v) => String(v ?? "none").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
+export const oneLine = (v) => String(v ?? "none").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
 
 export function issueTitle(id, s) {
   return `${issueTitlePrefix(id)}(${s.sequence.kind}, ${s.frames.length} frames, ${s.precision})`;
