@@ -35,3 +35,28 @@ nodes still lack the artifacts and must not take star's runs.
 
 Not verified until a run has passed on a runner: that both suites are green there, and their time.
 Undo: restore `remote = false` on the two suites and drop `[remote_runs]` from the project file.
+
+## Suites on a node (amendment, 2026-12-05, owner)
+
+The artifacts a node lacks are now provided once, outside any slot, in `/Volumes/rp/git/star-artifacts` on
+marmot (arm64, read by every user): `opencv/{lib,include}` (the universal `opencv-prebuilt` release asset),
+`StarDecisionTrees/{lib,include}/release/macos` (built on marmot), `wgpu/macos-universal`, and
+`external_binaries/bin` (star's own arm64 ffmpeg and ffprobe, from `ffmpeg/build.sh macos-arm64`).
+`link-artifacts.sh` uses that directory when the checkout's parent has no artifacts (override with
+`STAR_ARTIFACTS`), and skips a link the directory lacks (`gui/videos`, `opencv2.framework`).
+
+Two things to know when it is rebuilt:
+- A `.swiftmodule` loads only in the compiler that wrote it. The copy built on the owner's Mac is unreadable to
+  marmot's Xcode, so StarDecisionTrees is built on marmot (`swift build -c release -Xswiftc -O --arch arm64` in
+  `StarDecisionTrees`, then copy the module and `libStarDecisionTrees.a` in) and again whenever Xcode or the
+  trees change there.
+- `VideoConvertTests` requires an ffmpeg whose version says `-star`; Homebrew's does not pass.
+
+Placeable again: `build-StarCpp`, `build-cli`, `build-daemon`, `build-trail_tools`, `test-cli`, `test-daemon`,
+`test-trail_tools` (with the two StarCore suites, which a node may take as well as GitHub). Each was run in a
+node-like slot on marmot (a fresh checkout with no artifacts) on 2026-12-05 and passed.
+
+Still local: `test-StarCpp` (`testGPUPyramidAgreesWithTheReferencePyramid` matched 487 of 501 keypoints, under its
+490 floor, on Apple silicon), `test-StarCpp-qos` and `-wgpu`, `build/test-decision_tree_generator` and
+`build/test-horizon_test_bench` (they seed SwiftPM from this Mac's cache), and everything in the Android Studio and
+signing groups above.

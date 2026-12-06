@@ -29,6 +29,7 @@ const reply = (body, status = 200) => new Response(status === 204 ? null : JSON.
 export class FakeGitHub {
   releases = [];
   issues = [];
+  helpIssues = [];
   calls = [];
   nextId = 1;
   /** Each rule `(method, url) => Response | "throw" | undefined` is used once, when it answers. */
@@ -57,6 +58,12 @@ export class FakeGitHub {
       return answer;
     }
     if (init.headers.authorization !== "Bearer test-token") return reply({}, 401);
+    if (url.pathname.startsWith("/repos/owner/help/issues") && method === "POST") {
+      const number = this.nextId++;
+      const issue = { number, ...JSON.parse(init.body), html_url: `https://github.com/owner/help/issues/${number}` };
+      this.helpIssues.push(issue);
+      return reply(issue, 201);
+    }
     const path = url.pathname.replace("/repos/owner/data", "");
     const page = (list) => {
       const n = Number(url.searchParams.get("page") ?? 1);
@@ -112,7 +119,7 @@ export class FakeGitHub {
 }
 
 export function makeRelay(vars = {}) {
-  const env = { GITHUB_OWNER: "owner", REPO: "data", GITHUB_TOKEN: "test-token", ...vars };
+  const env = { GITHUB_OWNER: "owner", REPO: "data", HELP_REPO: "help", GITHUB_TOKEN: "test-token", ...vars };
   const clock = { time: Date.parse("2026-11-28T00:00:00Z") };
   const now = () => clock.time;
   const storage = new FakeStorage();
