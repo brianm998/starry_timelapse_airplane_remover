@@ -506,17 +506,19 @@ final class CorpusEvalTests: XCTestCase {
     }
 
     // A6: the real detectors on 8 bit JPEG and 16 bit TIFF, narrower and wider than the
-    // working width, moving and stationary.
+    // working width, moving and stationary. Cost: the detectors run at -Onone, so the wide frames
+    // dominate (this test took ~250 s with four wide samples); one wide moving frame and one wide
+    // stationary sample (the temporal median plus DP path) remain, the rest are narrow (#1774).
     func testEightBitJPEGAndSixteenBitTIFFEvaluate() async throws {
         let m = try manifest([
             sample("jpeg", split: "dev", ext: "jpg", bits: 8, width: 1800, height: 1200,
                    horizon: 800, frames: 1),
-            sample("tiff", split: "dev", ext: "tiff", bits: 16, width: 1800, height: 1200,
-                   horizon: 800, frames: 1),
+            sample("tiff", split: "dev", ext: "tiff", bits: 16, width: 640, height: 420,
+                   horizon: 280, frames: 1),
             sample("jpegstill", split: "dev", kind: "stationary", ext: "jpg", bits: 8,
-                   width: 1800, height: 1200, horizon: 800, frames: 3),
+                   width: 640, height: 420, horizon: 280, frames: 2),
             sample("tiffstill", split: "dev", kind: "stationary", ext: "tiff", bits: 16,
-                   width: 640, height: 420, horizon: 280, frames: 3),
+                   width: 1800, height: 1200, horizon: 800, frames: 2),
         ])
         let results = try await CorpusEvaluator().run(
             root: tmp, manifestPath: m, outDir: tmp + "/out", starSHA: "abc")
