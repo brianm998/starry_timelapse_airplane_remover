@@ -530,7 +530,8 @@ class Nightly:
                     filed[k] = open_task
                 signed[cluster.signature] = open_task
                 if open_task not in [e["task"] for e in entries]:
-                    sigs.setdefault(cluster.signature, entries).append({"task": open_task, "error": None, "date": None})
+                    entry = {"task": open_task, "error": None, "date": None}
+                    sigs.setdefault(cluster.signature, entries).append(entry)
                     write_json(self.history_path, history)
                 write_json(self.filed_path, filed)
                 write_json(self.clusters_path, signed)
