@@ -1,4 +1,5 @@
-"""Every suite in .mason/mason.toml that runs uv must stay off MASON nodes, which may lack it (task #1159)."""
+"""Every suite in .mason/mason.toml that runs uv goes only where uv is: local, or a node that reports it (task #1159;
+docs/decisions/1129, "SwiftPM on a node")."""
 
 import re
 import tomllib
@@ -22,6 +23,10 @@ def test_mason_toml_has_uv_suites() -> None:
     assert {"t0-pipeline-static", "test-pipeline"} <= _uv_suites().keys()
 
 
-def test_every_uv_suite_stays_local() -> None:
-    remote = [name for name, suite in _uv_suites().items() if suite.get("remote") is not False]
-    assert not remote, f"uv suites without `remote = false`: {remote}"
+def test_every_uv_suite_stays_local_or_needs_uv() -> None:
+    loose = [
+        name
+        for name, suite in _uv_suites().items()
+        if suite.get("remote") is not False and "uv" not in suite.get("needs", [])
+    ]
+    assert not loose, f"uv suites with neither `remote = false` nor `needs = [\"uv\"]`: {loose}"
