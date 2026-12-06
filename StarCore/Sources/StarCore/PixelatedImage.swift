@@ -16,9 +16,6 @@ import logging
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
-#if canImport(CoreVideo)
-import CoreVideo
-#endif
 #if canImport(ImageIO)
 import ImageIO
 #endif
@@ -1242,93 +1239,6 @@ extension PixelatedImage {
         }
     }
 }
-    
-#if canImport(CoreVideo)
-// MARK: - CVPixelBuffer
-
-extension PixelatedImage {
-
-    /// Returns the image as an 8-bit BGRA `CVPixelBuffer` (format `kCVPixelFormatType_32BGRA`)
-    /// suitable for passing directly to a CoreML model.
-    ///
-    /// `kCVPixelFormatType_32BGRA` is the pixel format most widely accepted by CoreML's
-    /// `MLFeatureValue(pixelBuffer:)`.  CoreML automatically converts the BGRA buffer to
-    /// whatever channel order the model declares (e.g. `ct.colorlayout.RGB`), so no manual
-    /// channel reordering is required here.
-    ///
-    /// Conversions applied automatically:
-    ///  - **Bit depth** — 16-bit / 32-bit images are reduced to 8-bit using a fixed ÷256
-    ///    scale, matching the scaling `tile_extractor` applies when writing tiles.
-    ///  - **BGR → BGRA** (3-channel OpenCV) — B, G, R channels copied directly into the
-    ///    first three bytes; alpha set to 255.
-    ///  - **Grayscale → BGRA** (1 channel) — value replicated to B, G, R; alpha = 255.
-    ///  - **BGRA** (4 channels) — copied as-is.
-    ///
-    /// Row padding from OpenCV (`mat.step`) and from CoreVideo are both handled
-    /// correctly, so the method is safe for images of any width.
-    ///
-    /// - Returns: A `CVPixelBuffer`, or `nil` if the image is empty or allocation fails.
-    public func toPixelBuffer() -> CVPixelBuffer? {
-        // Ensure 8-bit.  No-op when already 8-bit; ÷256 fixed scale for 16-bit.
-        let src: PixelatedImage
-        if mat.is8Bits {
-            src = self
-        } else {
-            guard let converted = PixelatedImage(mat: mat.ensure8Bits()) else { return nil }
-            src = converted
-        }
-
-        let w  = src.width
-        let h  = src.height
-        let ch = src.componentsPerPixel
-
-        // Allocate a 32-bit BGRA pixel buffer — the format most reliably accepted by CoreML.
-        var pb: CVPixelBuffer?
-        guard CVPixelBufferCreate(kCFAllocatorDefault,
-                                  w, h,
-                                  kCVPixelFormatType_32BGRA,
-                                  nil,
-                                  &pb) == kCVReturnSuccess,
-              let pb
-        else { return nil }
-
-        CVPixelBufferLockBaseAddress(pb, [])
-        defer { CVPixelBufferUnlockBaseAddress(pb, []) }
-
-        guard let dstBase = CVPixelBufferGetBaseAddress(pb) else { return nil }
-
-        // Source: raw mat bytes. Use mat.step as row stride — it may include
-        // OpenCV alignment padding that mat.lengthInBytes does NOT account for.
-        let srcBytes  = src.mat.dataPtr!.assumingMemoryBound(to: UInt8.self)
-        let srcStride = Int(src.mat.step)
-
-        // Destination: CoreVideo may also add per-row padding for its own alignment.
-        let dstBytes  = dstBase.assumingMemoryBound(to: UInt8.self)
-        let dstStride = CVPixelBufferGetBytesPerRow(pb)
-
-        for row in 0 ..< h {
-            let srcRow = srcBytes + row * srcStride
-            let dstRow = dstBytes + row * dstStride
-            for col in 0 ..< w {
-                let s = srcRow + col * ch   // UnsafePointer<UInt8>
-                let d = dstRow + col * 4    // UnsafeMutablePointer<UInt8>  (4 bytes: B G R A)
-                switch ch {
-                case 1:          // grayscale → BGRA (replicate, alpha = 255)
-                    d[0] = s[0]; d[1] = s[0]; d[2] = s[0]; d[3] = 255
-                case 3:          // BGR (OpenCV) → BGRA (copy directly, alpha = 255)
-                    d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255
-                case 4:          // BGRA → BGRA (copy as-is)
-                    d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]
-                default:         // unexpected channel count — replicate first channel
-                    d[0] = s[0]; d[1] = s[0]; d[2] = s[0]; d[3] = 255
-                }
-            }
-        }
-
-        return pb
-    }
-}
-#endif
 
 // MARK: - MatWrapper
 
