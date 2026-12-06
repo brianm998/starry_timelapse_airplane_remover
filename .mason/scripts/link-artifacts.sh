@@ -4,6 +4,14 @@
 # (OpenCV, the decision trees, sample videos and the bundled ffmpeg) exist only in the main checkout,
 # so a worktree gets each by symlink. Run in the worktree. The main checkout is where the shared git
 # directory lives; override with STAR_MAIN_CHECKOUT.
+#
+# A MASON node's slot (a snapshot with no main checkout of star) has nothing to link from. There the
+# artifacts come from a directory set up once on the node: STAR_ARTIFACTS, else
+# /Volumes/rp/git/star-artifacts, laid out like the main checkout (opencv/lib, opencv/include,
+# StarDecisionTrees/{lib,include}/release/macos, wgpu/macos-universal, external_binaries/bin) and built
+# for the node's own architecture and Swift (a .swiftmodule only loads in the compiler that wrote it;
+# docs/decisions/1129). A link that directory lacks is skipped with a note, not an error, because a node
+# runs only suites that do not use it (gui/videos, opencv2.framework).
 # Fails (exit 1) when a link cannot be made, and says which. A path that is already right is left alone.
 set -euo pipefail
 links=(
@@ -30,12 +38,22 @@ if [ -z "$main" ]; then
   main=$(dirname "$common")
 fi
 main=$(cd "$main" && pwd -P)
+node_dir=${STAR_ARTIFACTS:-/Volumes/rp/git/star-artifacts}
+lenient=0
+if [ -z "${STAR_MAIN_CHECKOUT:-}" ] && [ ! -e "$main/opencv/lib" ] && [ -d "$node_dir/opencv/lib" ]; then
+  main=$(cd "$node_dir" && pwd -P)
+  lenient=1
+  echo "link-artifacts: no artifacts in the checkout's parent; using $main"
+fi
 if [ "$main" = "$here" ]; then echo "link-artifacts: this is the main checkout; nothing to link"; exit 0; fi
 bad=0
 for rel in "${links[@]}"; do
   src="$main/$rel"
   dst="$here/$rel"
-  if [ ! -e "$src" ]; then echo "link-artifacts: $src does not exist in the main checkout" >&2; bad=1; continue; fi
+  if [ ! -e "$src" ]; then
+    if [ "$lenient" = 1 ]; then echo "link-artifacts: skipping $rel ($src does not exist)"; continue; fi
+    echo "link-artifacts: $src does not exist in the main checkout" >&2; bad=1; continue
+  fi
   if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then continue; fi
   if [ -e "$dst" ] || [ -L "$dst" ]; then echo "link-artifacts: $dst is in the way" >&2; bad=1; continue; fi
   mkdir -p "$(dirname "$dst")"
