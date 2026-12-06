@@ -90,6 +90,15 @@ TASKS_PER_RUN = 2
 EVIDENCE_ROWS = 20
 CLOSED_STATES = ("landed", "canceled")
 LANDING_KEY = "landing"
+HISTORY_FILE = "filed_history.json"
+# Landed tasks for one sample set that still misses, after which the nightly files no more and asks the owner.
+LANDED_LIMIT = 2
+# Tasks filed before the history existed, per cluster key (precision/mode/tag). The sample ids behind them are not
+# known, so each is adopted once, by the first failing signature that carries the key after this landed.
+SEED_HISTORY: dict[str, list[int]] = {
+    "exact/line-too-high/untagged": [1588, 1592, 1595, 1616, 1628, 1662],
+    "exact/local-spikes/untagged": [1589, 1593, 1596, 1617, 1629, 1663],
+}
 
 Doc = dict[str, Any]
 Mason = Callable[[list[str]], str]
@@ -412,6 +421,7 @@ class Nightly:
         self.filed_path = self.reports / "filed.json"
         self.state_path = self.reports / "state.json"
         self.clusters_path = self.reports / "filed_clusters.json"
+        self.history_path = self.reports / HISTORY_FILE
 
     def run(self) -> None:
         if not self.root.is_dir():
@@ -512,14 +522,36 @@ class Nightly:
         return task
 
     def file_clusters(self, clusters: list[Cluster], filed: Doc, report: Path, sha: str) -> list[str]:
-        """Proposes tasks for the largest clusters without an open one; returns the report's task lines."""
+        """Proposes tasks for the largest clusters without an open one; returns the report's task lines.
+
+        A signature (precision, mode, sample ids) with a canceled task, or LANDED_LIMIT landed ones, that still
+        misses is not filed again: the report names it for the owner. Such clusters do not use the run's quota."""
         lines: list[str] = []
         new = 0
         # signature (precision, mode, sample ids) -> task: a tag added later finds the task filed without it
         signed = read_object(self.clusters_path)
+        history = read_object(self.history_path)
+        sigs: Doc = history.setdefault("signatures", {})
+        seeded: list[str] = history.setdefault("seeded", [])
+        states: dict[int, str] = {}
+
+        def state_of(task: int) -> str:
+            if task not in states:
+                states[task] = json.loads(self.mason(["task", "show", str(task), "--json"]))["state"]
+            return states[task]
+
         for cluster in clusters:
             if new == TASKS_PER_RUN:
                 break
+            entries: list[Doc] = sigs.get(cluster.signature, [])
+            if not entries:
+                for k in cluster.keys:
+                    if k in SEED_HISTORY and k not in seeded:
+                        entries = [{"task": t, "error": None, "date": None} for t in SEED_HISTORY[k]]
+                        sigs[cluster.signature] = entries
+                        seeded.append(k)
+                        write_json(self.history_path, history)
+                        break
             open_task = next(
                 (
                     source[k]
@@ -528,24 +560,54 @@ class Nightly:
                 ),
                 None,
             )
+            if open_task is None:
+                open_task = next((e["task"] for e in entries if state_of(e["task"]) not in CLOSED_STATES), None)
             if open_task is not None:
                 for k in cluster.keys:
                     filed[k] = open_task
                 signed[cluster.signature] = open_task
+                if open_task not in [e["task"] for e in entries]:
+                    entry = {"task": open_task, "error": None, "date": None}
+                    sigs.setdefault(cluster.signature, entries).append(entry)
+                    write_json(self.history_path, history)
                 write_json(self.filed_path, filed)
                 write_json(self.clusters_path, signed)
                 lines.append(f"- {one_line(cluster.key)}: task #{open_task} is still open")
+                continue
+            landed = [e for e in entries if state_of(e["task"]) == "landed"]
+            canceled = [e for e in entries if state_of(e["task"]) == "canceled"]
+            if canceled or len(landed) >= LANDED_LIMIT:
+                lines.append(self.blocked_line(cluster, entries, landed, canceled))
                 continue
             body = task_body(cluster, report, sha)
             task = self.add_task(cluster.key, task_title(cluster), body, filed, "--proposed")
             for k in cluster.keys:
                 filed[k] = task
             signed[cluster.signature] = task
+            sigs.setdefault(cluster.signature, entries).append({"task": task, "error": cluster.error, "date": self.date})
+            states[task] = "proposed"
             write_json(self.filed_path, filed)
             write_json(self.clusters_path, signed)
+            write_json(self.history_path, history)
             lines.append(f"- {one_line(cluster.key)}: proposed task #{task}")
             new += 1
         return lines or ["None."]
+
+    @staticmethod
+    def blocked_line(cluster: Cluster, entries: list[Doc], landed: list[Doc], canceled: list[Doc]) -> str:
+        def error(e: Doc) -> str:
+            return "error n/a" if e["error"] is None else f"error {e['error']:.3f}"
+
+        why = f"{len(canceled)} canceled" if canceled else f"{len(landed)} landed"
+        done = [f"#{e['task']} landed ({error(e)})" for e in landed] + [
+            f"#{e['task']} canceled ({error(e)})" for e in canceled
+        ]
+        over_time = " -> ".join(["n/a" if e["error"] is None else f"{e['error']:.3f}" for e in entries])
+        return (
+            f"- {one_line(cluster.key)}: not filed, earlier tasks did not cure it ({why}): {', '.join(done)}; "
+            f"all tasks for it: {', '.join('#' + str(e['task']) for e in entries)}; "
+            f"{MODE_METRIC[cluster.mode]} over time: {over_time} -> now {cluster.error:.3f}; owner to decide"
+        )
 
 
 # ---- the real mason and eval ----
