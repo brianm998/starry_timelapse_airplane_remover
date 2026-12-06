@@ -25,32 +25,34 @@ enum EvalCache {
         "StarCore/Package.swift", "horizon_test_bench/Package.swift",
     ]
 
+    /// Runs `git -C dir args`: Apple's git by absolute path (no PATH lookup), no stdin, no prompt, and a
+    /// deadline, so a git that never answers gives nil instead of hanging the process (#1959).
+    static func runGit(_ args: [String], in dir: String) -> Data? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: gitPath)
+        process.arguments = ["-C", dir] + args
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        process.environment = env
+        let pipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + gitTimeout, execute: timer)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        timer.cancel()
+        return process.terminationStatus == 0 ? data : nil
+    }
+
     /// What the code under test is: git tree hashes of `codePaths` plus any uncommitted change to
     /// them, or nil when that cannot be told.
     static func codeFingerprint(
         directory: String = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
     ) -> String? {
-        func git(_ args: [String], in dir: String = directory) -> Data? {
-            // Apple's git by absolute path (no PATH lookup), no stdin, no prompt, and a deadline: a
-            // git that never answers turns the cache off instead of hanging the process (#1959).
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: gitPath)
-            process.arguments = ["-C", dir] + args
-            var env = ProcessInfo.processInfo.environment
-            env["GIT_TERMINAL_PROMPT"] = "0"
-            process.environment = env
-            let pipe = Pipe()
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            guard (try? process.run()) != nil else { return nil }
-            let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + gitTimeout, execute: timer)
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            timer.cancel()
-            return process.terminationStatus == 0 ? data : nil
-        }
+        func git(_ args: [String], in dir: String = directory) -> Data? { runGit(args, in: dir) }
         guard let top = git(["rev-parse", "--show-toplevel"]),
               let root = String(data: top, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty

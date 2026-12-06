@@ -24,6 +24,15 @@ output and no CPU, which is the reported symptom.
 60 s deadline after which the process is terminated and the fingerprint is nil (cache off, as for any git
 failure). A hang there can no longer outlast the deadline.
 
+## Second round: the hardening missed a call
+
+The first fix still hung (stall, no output, 19 min). `testStarSHAIsTheCheckoutsHead` calls
+`CorpusEvaluator.starSHA()`, which ran its own unbounded `/usr/bin/env git ... status` on the real task
+worktree (a USB volume with symlinked artifacts), the same failure mode in a second copy of the helper.
+Both callers now share `EvalCache.runGit` (absolute git, stdin /dev/null, 60 s kill), and the test's own
+git helper uses `EvalCache.gitPath` with stdin on /dev/null. This is still inferred from the code, not a
+`sample` stack: the shell refuses `swift test`, so the stuck process could not be sampled here.
+
 ## If it hangs again
 
 Run `/usr/bin/sample <pid> 5` on the xctest child and on `swift test`. A stack in dyld or syspolicy means
