@@ -38,3 +38,15 @@ git helper uses `EvalCache.gitPath` with stdin on /dev/null. This is still infer
 Run `/usr/bin/sample <pid> 5` on the xctest child and on `swift test`. A stack in dyld or syspolicy means
 environmental (syspolicyd crash loop: wait it out); a stack in a test names the test.
 `scripts/exit/s1721.sh` runs the suite and requires `Executed N tests` with N >= 48 and 0 failures.
+
+## Result
+
+With both git calls bounded (commit 66646c429), test step run 10605 recorded `test-horizon_test_bench`
+green with proof (run 5:35 after the queue wait), where run 10600, with only `codeFingerprint` bounded, stalled
+for 19 min after `Build complete!`. That fits the cause named above: an unbounded `git status` in
+`CorpusEvaluator.starSHA()` on the task worktree's volume. The only red in run 10605 was `test-horizon-corpus`,
+which this diff does not touch (no extension on develop provides `parser:horizon-corpus`). The owner took that
+suite out of this task's required suites.
+
+Open advice from review: if a git grandchild kept the stdout pipe open after `terminate()`, the read could
+still block. Nothing has shown this, so it is left alone.
