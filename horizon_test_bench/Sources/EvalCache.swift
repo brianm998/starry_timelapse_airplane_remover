@@ -14,6 +14,11 @@ enum EvalCache {
     /// Bump when the cached layout or what a row means changes.
     static let version = 1
 
+    /// The git every fingerprint call runs, and how long one call may take before it is killed.
+    static let gitPath = FileManager.default.isExecutableFile(atPath: "/usr/bin/git")
+        ? "/usr/bin/git" : "/usr/local/bin/git"
+    static let gitTimeout: TimeInterval = 60
+
     /// Source trees whose contents decide a detector's output.
     static let codePaths = [
         "StarCore/Sources", "StarCpp", "StarDecisionTrees", "horizon_test_bench/Sources",
@@ -26,15 +31,24 @@ enum EvalCache {
         directory: String = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
     ) -> String? {
         func git(_ args: [String], in dir: String = directory) -> Data? {
+            // Apple's git by absolute path (no PATH lookup), no stdin, no prompt, and a deadline: a
+            // git that never answers turns the cache off instead of hanging the process (#1959).
             let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git", "-C", dir] + args
+            process.executableURL = URL(fileURLWithPath: gitPath)
+            process.arguments = ["-C", dir] + args
+            var env = ProcessInfo.processInfo.environment
+            env["GIT_TERMINAL_PROMPT"] = "0"
+            process.environment = env
             let pipe = Pipe()
+            process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
             guard (try? process.run()) != nil else { return nil }
+            let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + gitTimeout, execute: timer)
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
+            timer.cancel()
             return process.terminationStatus == 0 ? data : nil
         }
         guard let top = git(["rev-parse", "--show-toplevel"]),
