@@ -1319,3 +1319,26 @@ message GetBestHorizonResponse {
   bool           exists  = 1;
   HorizonColumns columns = 2;   // empty if !exists
 }
+
+// ---- Help (in-app "Get help with a problem") ----
+
+// The engine's machine, as the relay's `system` object: ordered key/value entries.  `client` is gui|desktop|cli;
+// `extra` entries (e.g. the desktop client's JVM details) are merged in and dropped if they break the relay's rules.
+message GetSystemReportRequest  { string client = 1; map<string, string> extra = 2; }
+message SystemReportEntry       { string key = 1; string value = 2; }
+message GetSystemReportResponse { repeated SystemReportEntry entries = 1; }
+
+// Send a help request to the relay.  With include_system the daemon sends exactly what GetSystemReport returns for the
+// same client/extra; without it, `system` is null.  Relay errors are answered in error_code, not as an RPC error.
+message SubmitHelpRequest {
+  string summary = 1;
+  string description = 2;
+  bool   include_system = 3;
+  string client = 4;
+  map<string, string> extra = 5;
+}
+message SubmitHelpResponse {
+  int32  issue_number = 1;
+  string issue_url = 2;
+  string error_code = 3;   // empty on success, else rate_limited|disabled|rejected:<code>|server|network
+}

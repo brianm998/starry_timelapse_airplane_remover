@@ -1,0 +1,218 @@
+import XCTest
+import Foundation
+import StarCore
+import StarDaemonMessages
+import SwiftProtobuf
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+#if canImport(Darwin) || canImport(Glibc)
+
+/// `Help.GetSystemReport` and `Help.Submit` through a spawned `stard` against a stub relay.
+final class HelpRPCTests: XCTestCase {
+
+    private var scratch: String!
+    private var relay: HelpStub!
+
+    override func setUpWithError() throws {
+        scratch = FileManager.default.temporaryDirectory
+          .appendingPathComponent("stard-help-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
+        relay = try HelpStub()
+    }
+
+    override func tearDownWithError() throws {
+        relay?.stop()
+        if let scratch { try? FileManager.default.removeItem(atPath: scratch) }
+    }
+
+    private func launch() throws -> DaemonProcess {
+        let binary = DaemonIntegrationTests.stardPath
+        XCTAssertTrue(FileManager.default.fileExists(atPath: binary), binary)
+        var environment = ProcessInfo.processInfo.environment
+        environment["STAR_HORIZON_RELAY_URL"] = relay.url
+        environment["STAR_RUN_MARKER_DIR"] = "\(scratch!)/runs"
+        environment["STAR_USE_GPU_FOR_MERGE"] = "0"
+        return try DaemonProcess(binaryPath: binary, scratchDir: scratch, environment: environment)
+    }
+
+    func testSystemReportAndSubmit() async throws {
+        let daemon = try launch()
+        defer { daemon.terminate() }
+
+        var reportRequest = Star_V1_GetSystemReportRequest()
+        reportRequest.client = "desktop"
+        reportRequest.extra = ["jvm.version": "21.0.1", "Bad Key": "x"]
+        let report: Star_V1_GetSystemReportResponse =
+          try await daemon.call(method: "Help.GetSystemReport", request: reportRequest)
+        let values = Dictionary(report.entries.map { ($0.key, $0.value) },
+                                uniquingKeysWith: { _, last in last })
+        XCTAssertEqual(values["star.client"], "desktop")
+        XCTAssertEqual(values["star.version"], Config.latestVersion)
+        XCTAssertEqual(values["jvm.version"], "21.0.1")
+        XCTAssertNil(values["Bad Key"])
+
+        // Submit sends exactly what GetSystemReport returned for the same inputs
+        var submit = Star_V1_SubmitHelpRequest()
+        submit.summary = "It crashes"
+        submit.description_p = "At frame 3"
+        submit.includeSystem = true
+        submit.client = "desktop"
+        submit.extra = reportRequest.extra
+        let sent: Star_V1_SubmitHelpResponse =
+          try await daemon.call(method: "Help.Submit", request: submit)
+        XCTAssertEqual(sent.errorCode, "")
+        XCTAssertEqual(sent.issueNumber, 77)
+        XCTAssertTrue(sent.issueURL.hasSuffix("/77"))
+        var body = try XCTUnwrap(relay.bodies.first)
+        XCTAssertEqual(body["summary"] as? String, "It crashes")
+        XCTAssertEqual(body["client"] as? String, "desktop")
+        // free disk space may move between the two calls
+        var expected = values
+        var system = try XCTUnwrap(body["system"] as? [String: String])
+        expected["disk.scratch_free"] = nil
+        system["disk.scratch_free"] = nil
+        XCTAssertEqual(system, expected)
+
+        // without system details: null
+        submit.includeSystem = false
+        let bare: Star_V1_SubmitHelpResponse =
+          try await daemon.call(method: "Help.Submit", request: submit)
+        XCTAssertEqual(bare.errorCode, "")
+        body = try XCTUnwrap(relay.bodies.last)
+        XCTAssertTrue(body["system"] is NSNull)
+    }
+
+    func testRelayErrorsComeBackInErrorCode() async throws {
+        let daemon = try launch()
+        defer { daemon.terminate() }
+        var submit = Star_V1_SubmitHelpRequest()
+        submit.summary = "s"
+        submit.description_p = "d"
+        submit.client = "gui"
+        let cases: [(Int, String, String)] = [
+            (429, "rate_limited", "rate_limited"), (503, "help_disabled", "disabled"),
+            (400, "bad_json", "rejected:bad_json"), (502, "github", "server"),
+        ]
+        for (status, code, expected) in cases {
+            relay.fail(status, code)
+            let answer: Star_V1_SubmitHelpResponse =
+              try await daemon.call(method: "Help.Submit", request: submit)
+            XCTAssertEqual(answer.errorCode, expected, "\(status)")
+            XCTAssertEqual(answer.issueNumber, 0)
+        }
+        // no network
+        relay.stop()
+        let gone: Star_V1_SubmitHelpResponse =
+          try await daemon.call(method: "Help.Submit", request: submit)
+        XCTAssertEqual(gone.errorCode, "network")
+    }
+}
+
+/// `POST /v1/help` only: answers 200 `{number: 77, url}` unless told to fail.
+private final class HelpStub: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _bodies: [[String: Any]] = []
+    private var failure: (Int, String)?
+    private let listener: Int32
+    let url: String
+
+    var bodies: [[String: Any]] { locked { _bodies } }
+    func fail(_ status: Int, _ code: String) { locked { failure = (status, code) } }
+
+    init() throws {
+        #if canImport(Darwin)
+        let kind = SOCK_STREAM
+        #else
+        let kind = Int32(SOCK_STREAM.rawValue)
+        #endif
+        let fd = socket(AF_INET, kind, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, length) == 0 && listen(fd, 16) == 0
+                  && getsockname(fd, $0, &length) == 0
+            }
+        }
+        guard fd >= 0, bound else { throw CocoaError(.featureUnsupported) }
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        listener = fd
+        url = "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))"
+        Thread.detachNewThread { [weak self] in
+            while true {
+                let connection = accept(fd, nil, nil)
+                if connection < 0 { return }
+                Thread.detachNewThread { [weak self] in
+                    self?.serve(connection)
+                    close(connection)
+                }
+            }
+        }
+    }
+
+    func stop() {
+        shutdown(listener, Int32(SHUT_RDWR))
+        close(listener)
+    }
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    private func serve(_ connection: Int32) {
+        #if canImport(Darwin)
+        var on: Int32 = 1
+        setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 65536)
+        func more() -> Bool {
+            let n = recv(connection, &chunk, chunk.count, 0)
+            if n <= 0 { return false }
+            buffer.append(contentsOf: chunk[0..<n])
+            return true
+        }
+        var end: Range<Data.Index>?
+        while end == nil {
+            guard more() else { return }
+            end = buffer.range(of: Data("\r\n\r\n".utf8))
+        }
+        guard let end else { return }
+        let head = String(decoding: buffer[buffer.startIndex..<end.lowerBound], as: UTF8.self)
+          .lowercased()
+        let length = head.components(separatedBy: "\r\n")
+          .first { $0.hasPrefix("content-length:") }
+          .flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0
+        buffer = Data(buffer[end.upperBound...])
+        while buffer.count < length {
+            guard more() else { return }
+        }
+        let (status, answer): (Int, [String: Any]) = locked {
+            if let (status, code) = failure { return (status, ["error": code]) }
+            if let json = try? JSONSerialization.jsonObject(with: buffer) as? [String: Any] {
+                _bodies.append(json)
+            }
+            return (200, ["number": 77, "url": "https://example.invalid/issues/77"])
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data()
+        let text = "HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\n"
+          + "Content-Length: \(json.count)\r\nConnection: close\r\n\r\n"
+          + String(decoding: json, as: UTF8.self)
+        let bytes = Array(text.utf8)
+        #if canImport(Darwin)
+        _ = bytes.withUnsafeBytes { Darwin.send(connection, $0.baseAddress, $0.count, 0) }
+        #else
+        _ = bytes.withUnsafeBytes { Glibc.send(connection, $0.baseAddress, $0.count, Int32(MSG_NOSIGNAL)) }
+        #endif
+    }
+}
+
+#endif

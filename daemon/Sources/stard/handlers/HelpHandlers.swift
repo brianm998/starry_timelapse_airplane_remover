@@ -1,0 +1,46 @@
+import Foundation
+import StarCore
+import StarDaemonMessages
+import SwiftProtobuf
+
+// In-app help: the engine's machine report, and sending a help request to the relay.
+enum HelpHandlers {
+
+    static func getSystemReport(id: UInt64, payload: Data, transport: StdioTransport) async {
+        do {
+            let req = try Star_V1_GetSystemReportRequest(serializedBytes: payload)
+            let report = SystemReport.current(client: req.client, extra: req.extra)
+            var resp = Star_V1_GetSystemReportResponse()
+            resp.entries = report.entries.map {
+                var entry = Star_V1_SystemReportEntry()
+                entry.key = $0.key
+                entry.value = $0.value
+                return entry
+            }
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    static func submit(id: UInt64, payload: Data, transport: StdioTransport) async {
+        do {
+            let req = try Star_V1_SubmitHelpRequest(serializedBytes: payload)
+            let system = req.includeSystem
+                ? SystemReport.current(client: req.client, extra: req.extra).dictionary : nil
+            let help = HelpRequest(summary: req.summary, description: req.description,
+                                   system: system, client: req.client)
+            var resp = Star_V1_SubmitHelpResponse()
+            do {
+                let result = try await HelpRequestClient().send(help)
+                resp.issueNumber = Int32(clamping: result.number)
+                resp.issueURL = result.url
+            } catch let error as HelpRequestError {
+                resp.errorCode = error.code
+            }
+            try await transport.respond(id: id, payload: resp.serializedData())
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+}
