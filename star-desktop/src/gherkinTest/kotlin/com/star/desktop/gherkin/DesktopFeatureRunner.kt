@@ -133,6 +133,8 @@ class DesktopFeatureRunner {
         StepAction.LARGE_WINDOW to { },   // the test host's window is large already (1400 by 1100 pixels)
         StepAction.ID_STILL_SAYS to { t -> expectStillSays(t, args[0], args[1]) },
         StepAction.ID_STOPS_SAYING to { t -> expectStopsSaying(t, args[0], args[1]) },
+        StepAction.NOTE_SAYS to { t -> noteSays(t, args[0]) },
+        StepAction.ID_SAYS_ONE_FEWER_THAN_NOTED to { t -> expectSaysOneFewer(t, args[0]) },
         StepAction.ID_SAYS_SOMETHING_WITH to { t -> expectSaysSomethingWith(t, args[0], args[1]) },
         StepAction.ID_SHOWN to { t -> expectShown(t, args[0], shown = true) },
         StepAction.ID_NOT_SHOWN to { t -> expectShown(t, args[0], shown = false) },
@@ -898,6 +900,23 @@ class DesktopFeatureRunner {
         waitFor(t, "\"$id\" to stop saying \"$unwanted\"", UI_TIMEOUT_MS, { "(it says ${texts()})" }) { unwanted !in texts() && texts().joinToString("") != unwanted }
     }
 
+    private var notedSays: String? = null
+
+    /** Remembers what the control says now, for [expectSaysOneFewer]. */
+    private fun noteSays(t: ComposeUiTest, id: String) {
+        expectShown(t, id, shown = true)
+        t.waitForIdle()
+        notedSays = semanticsOf(t, id)?.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: throw RunnerError("\"$id\" says nothing to note")
+    }
+
+    /** The control says what [noteSays] noted with its leading whole number one lower: a count that one click took one off. */
+    private fun expectSaysOneFewer(t: ComposeUiTest, id: String) {
+        val noted = notedSays ?: throw RunnerError("nothing noted: \"I note what \"$id\" says\" has to come first")
+        val m = Regex("^([0-9]+)(.*)$", RegexOption.DOT_MATCHES_ALL).find(noted) ?: throw RunnerError("the noted text \"$noted\" does not start with a number")
+        val expected = "${m.groupValues[1].toInt() - 1}${m.groupValues[2]}"
+        expectSays(t, id, expected)
+    }
+
     /** The control says something with [part] in it before long: for a line whose rest the feature does not pin (the steps a run is working on). */
     private fun expectSaysSomethingWith(t: ComposeUiTest, id: String, part: String) {
         expectShown(t, id, shown = true)
@@ -991,11 +1010,18 @@ class DesktopFeatureRunner {
      * (`Window(onKeyEvent = ...)`) on an ancestor, in the bubble phase, with the focus put on it to begin with.
      */
     private fun showApp(t: ComposeUiTest, model: AppViewModel) {
+        // The dialogs' free-space poll would keep this clock from ever idling (the AWT thread renders frame after frame, waitFor never returns,
+        // the watchdog reads it as a Skia wedge, #1741): read once, as importVideo does.
         if ("@ui" in feature.tags) t.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(com.star.desktop.ui.components.LocalReduceMotion provides true) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.star.desktop.ui.components.LocalReduceMotion provides true,
+                com.star.desktop.ui.dialogs.LocalFreeSpacePollMs provides FREE_SPACE_READ_ONCE,
+            ) {
                 KeyHost(model) { SecondaryWindowOverlay(model) { StarApp(model) } }
             }
-        } else t.setContent { StarApp(model) }
+        } else t.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.star.desktop.ui.dialogs.LocalFreeSpacePollMs provides FREE_SPACE_READ_ONCE) { StarApp(model) }
+        }
     }
 
     /** The secondary window the parity gallery is drawing now (null the rest of the time). */

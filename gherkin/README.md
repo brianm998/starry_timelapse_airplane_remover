@@ -356,6 +356,8 @@ The quiet-log watchdog never kills anything, and fires only while a stard is sil
 blocked UI thread or a `waitForIdle` that never returns bypasses them) until the 180 minute job timeout cancelled the job, and every
 feature after it never ran. Two bounds now stop that:
 
+- **Not every RENDER WEDGE is Skia.** An EDT at 100% CPU with the test worker in `waitForIdle` at a dialog step is the location dialogs' free-space
+  poll keeping the test clock from idling (#1741): the runner provides `LocalFreeSpacePollMs = FREE_SPACE_READ_ONCE`.
 - **Per step, in the runner.** A @ui feature's `DesktopFeatureRunner.StepWatchdog` notes when each step starts. A step that runs past 12
   minutes (52 for a processing wait; each is the longest wait inside the step plus 2 minutes) prints `STEP HUNG: <step> after Ns` and every
   thread's stack, interrupts the test thread and, if that does not end it within 20 s, halts the test JVM, which Gradle reports as a
