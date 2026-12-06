@@ -95,6 +95,27 @@ call it again (after `409 completing`, wait up to 5 minutes).
 Deletes the draft release and frees the sender's concurrent slot. `200` `{ "id": "...", "state": "aborted" }`,
 also when already cancelled. Refused (`409 complete`) once complete. After a `502`, call it again.
 
+### `POST /v1/help` (in-app help)
+
+Opens a GitHub issue in star's own repository (`HELP_REPO`, public) with label `user-help`, so a user
+can ask for help without a GitHub account. Body (JSON, at most 64 KiB):
+
+```json
+{ "protocol": 1, "summary": "...", "description": "...", "system": { "star_version": "1.0.0" }, "client": "gui" }
+```
+
+- `summary`: 1-120 characters after trimming; becomes the title `Help: <summary>`.
+- `description`: a string of 0-20,000 characters.
+- `system`: an object or `null`; at most 64 entries, keys `^[a-z0-9_.]{1,48}$`, string values of at most 500 characters.
+- `client`: `gui`, `desktop` or `cli`.
+
+The description and every system value go inside code fences, so they cannot format, link or mention
+anyone. `200` `{ "number": 12, "url": "https://github.com/..." }`. Errors: `400 invalid` (`message` says
+what), `400 unknown_schema`, `400 bad_json`, `413 body_too_large`, `429 rate_limited` (5 per IP, /64 for
+IPv6, in any 24 h; a GitHub failure still counts), `502 github`, `503 help_disabled` (`HELP_REPO` unset).
+Limits are Worker variables: `HELP_PER_IP_PER_DAY`, `MAX_HELP_BODY_BYTES`, `MAX_HELP_SUMMARY_CHARS`,
+`MAX_HELP_DESCRIPTION_CHARS`. The hourly cron prunes the per-IP counts.
+
 ## Errors
 
 `{ "error": "<code>", "message"?: "...", ... }`
