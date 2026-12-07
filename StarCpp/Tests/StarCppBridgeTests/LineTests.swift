@@ -112,47 +112,35 @@ final class LineTests: XCTestCase {
 
     // MARK: - known limitations
 
-    /// A line through [0, 0] gets rho == 0, which is the correct distance — but the polar
-    /// form is then not enough to get the line back, because `twoPoints` scales both of its
-    /// points by rho and so collapses them onto the origin.  `standardLine` sees two
-    /// identical points, takes its vertical branch, and answers "x = 0" for a line of any
-    /// slope.
-    ///
-    /// This is a limitation of the current implementation rather than a property worth
-    /// having, and it is pinned because it is silent: a walk along such a line reports every
-    /// pixel in column 0.  Real frames only reach it for a trail passing exactly through the
-    /// top-left pixel, but any use of these types on centred coordinates would hit it often.
-    func testALineThroughTheOriginLosesItsSlope() {
+    /// A line through [0, 0] has rho == 0.  `twoPoints` used to scale both points by rho and
+    /// collapse them onto the origin, so `standardLine` answered "x = 0" for any slope.  It
+    /// now runs along (-sin theta, cos theta), the direction at a right angle to theta.
+    func testALineThroughTheOriginKeepsItsSlope() {
+        for theta in [30.0, 45.0, 120.0] {
+            let line = Line(theta: theta, rho: 0)
+            let (p1, p2) = line.twoPoints
+            XCTAssertTrue(p1.x != p2.x || p1.y != p2.y, "points collapsed at theta \(theta)")
+
+            let s = line.standardLine
+            XCTAssertEqual(s.distanceTo(p1), 0, accuracy: 1e-9)
+            XCTAssertEqual(s.distanceTo(p2), 0, accuracy: 1e-9)
+            let slope = -cos(theta*DEGREES_TO_RADIANS)/sin(theta*DEGREES_TO_RADIANS)
+            XCTAssertEqual(s.y(forX: 10), slope*10, accuracy: 1e-6, "theta \(theta)")
+        }
+
         let throughOrigin = Line(point1: DoubleCoord(x: 0, y: 0), point2: DoubleCoord(x: 100, y: 40))
-
-        XCTAssertEqual(throughOrigin.rho, 0, "rho is the distance from the origin, so it is 0")
-        // theta falls back to the perpendicular's own direction, which is still meaningful —
-        // the line is at right angles to it — so it is finite and in range
-        XCTAssertFalse(throughOrigin.theta.isNaN)
-        XCTAssertGreaterThanOrEqual(throughOrigin.theta, 0)
-        XCTAssertLessThan(throughOrigin.theta, 360)
-
-        // but both of twoPoints collapse onto the origin
-        let (p1, p2) = throughOrigin.twoPoints
-        XCTAssertEqual(p1.x, 0); XCTAssertEqual(p1.y, 0)
-        XCTAssertEqual(p2.x, 0); XCTAssertEqual(p2.y, 0)
-
-        // so the rebuilt line is "x = 0" regardless of the slope it was built from
+        XCTAssertEqual(throughOrigin.rho, 0)
         let rebuilt = throughOrigin.standardLine
-        XCTAssertEqual(rebuilt.a, 1)
-        XCTAssertEqual(rebuilt.b, 0)
-        XCTAssertEqual(rebuilt.c, 0)
-        XCTAssertFalse(rebuilt.y(forX: 10).isFinite,
-                       "the degenerate line cannot be solved for y")
+        XCTAssertEqual(rebuilt.y(forX: 50), 20, accuracy: 1e-6)
 
-        // a line of a completely different slope through the origin rebuilds identically
+        // lines of different slope through the origin no longer compare equal
         let other = Line(point1: DoubleCoord(x: 0, y: 0), point2: DoubleCoord(x: 3, y: 90))
-        XCTAssertTrue(other.standardLine == rebuilt)
+        XCTAssertFalse(other.standardLine == rebuilt)
     }
 
     /// theta is still assigned by the axis-aligned special cases before any of the general
-    /// arithmetic runs, so those two report cleanly even at rho 0.  (Reconstruction is still
-    /// lost, for the reason above — this is only about theta and rho.)
+    /// arithmetic runs, so those two report cleanly even at rho 0.  (This is only about theta
+    /// and rho.)
     func testAxisAlignedLinesThroughTheOriginStillReportACleanThetaAndRho() {
         let (vTheta, vRho) = polarCoords(point1: DoubleCoord(x: 0, y: -5),
                                          point2: DoubleCoord(x: 0, y: 5))
@@ -220,9 +208,7 @@ final class LineTests: XCTestCase {
                     for y2 in coords where y2 != y1 {
                         let p1 = DoubleCoord(x: x1, y: y1), p2 = DoubleCoord(x: x2, y: y2)
                         let line = Line(point1: p1, point2: p2)
-                        // a line through the origin has no direction to recover — separately
-                        // covered by testALineThroughTheOriginLosesItsSlope
-                        guard line.rho > 0 else { continue }
+                        // rho 0 lines rebuild too, see testALineThroughTheOriginKeepsItsSlope
 
                         let rebuilt = line.standardLine
                         XCTAssertEqual(rebuilt.distanceTo(p1), 0, accuracy: 1e-6,
