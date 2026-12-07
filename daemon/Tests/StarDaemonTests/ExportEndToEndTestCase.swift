@@ -143,6 +143,8 @@ class ExportEndToEndTestCase: XCTestCase {
         return daemon
     }
 
+    enum OpenVideoError: Error { case neverReportedSession(String) }
+
     func openVideo(_ daemon: DaemonProcess, _ path: String) async throws -> Star_V1_SessionInfo {
         var request = Star_V1_OpenVideoRequest()
         request.videoPath = path
@@ -155,7 +157,9 @@ class ExportEndToEndTestCase: XCTestCase {
                 return info
             }
         }
-        throw XCTSkip("Session.OpenVideo never reported the opened session")
+        let message = "Session.OpenVideo never reported the opened session"
+        XCTFail(message)
+        throw OpenVideoError.neverReportedSession(message)
     }
 
     func openSequence(_ daemon: DaemonProcess, _ directory: String) async throws -> Star_V1_SessionInfo {
