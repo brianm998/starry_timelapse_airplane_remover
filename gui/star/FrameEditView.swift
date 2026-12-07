@@ -310,7 +310,7 @@ struct FrameEditView: View {
             }
         }
         //.highPriorityGesture(self.selectionDragGesture)
-          .gesture(viewModel.isShowingHorizonPainter ? nil : self.selectionDragGesture)
+          .simultaneousGesture(self.selectionDragGesture, including: viewModel.isShowingHorizonPainter ? .none : .all)
           .cursor(self.currentCrosshairCursor)
     }
 
@@ -373,6 +373,7 @@ struct FrameEditView: View {
     var selectionDragGesture: some Gesture {
         DragGesture()
           .onChanged { gesture in
+              if !isDragging { UITestTrace.note("drag changed outliers=\(viewModel.currentFrameUsesOutliers)") }
               guard viewModel.currentFrameUsesOutliers else { return }
               let location = gesture.location
               if !isDragging { UITestTrace.note("drag start \(UITestTrace.point(gesture.startLocation)) now \(UITestTrace.point(location)) mode=\(viewModel.selectionMode)") }
