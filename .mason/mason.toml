@@ -305,8 +305,9 @@ remote = false # needs this Mac's signing identity; see "Suites that stay on thi
 # Builds the app only. It runs no tests, so it never touches the display.
 # Signed with the owner's Apple Development certificate, not ad hoc (`-`): an ad-hoc build's identity is its
 # cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp)
-# never sticks. test-gui signs the same way. See LOCAL_SIGNING in pipeline/src/starpipe/adapter_star.py.
-command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug -derivedDataPath .build/gui-dd build 2>&1 && .mason/scripts/check-gui-signing.sh && echo BUILD-build-gui-OK"
+# never sticks. test-gui signs the same way. If the test step sends this suite to a node anyway (a MASON bug,
+# task #2018) the node has no certificate, and sign-identity.sh falls back to ad hoc there so it is not red. See LOCAL_SIGNING in pipeline/src/starpipe/adapter_star.py.
+command = "export STAR_TEST_SIGN_IDENTITY=\"$(.mason/scripts/sign-identity.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug -derivedDataPath .build/gui-dd build 2>&1 && .mason/scripts/check-gui-signing.sh && echo BUILD-build-gui-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-gui-OK$"
 fail_regex = "(^|: )error: |BUILD FAILED"
