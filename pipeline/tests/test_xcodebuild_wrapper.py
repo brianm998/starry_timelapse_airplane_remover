@@ -102,6 +102,8 @@ def identity(tmp_path: Path, has_cert: bool, **extra: str) -> str:
     line = '  1) ABC "Apple Development: Someone (G3L75S65V9)"' if has_cert else "     0 valid identities found"
     stub.write_text(f"#!/bin/bash\necho '{line}'\n")
     stub.chmod(0o755)
+    env.pop("MASON_NODE", None)
+    env.pop("STAR_TEST_SIGN_IDENTITY", None)
     env.update(extra)
     done = subprocess.run(
         ["/bin/bash", str(script.with_name("sign-identity.sh"))], check=True, env=env, capture_output=True, text=True
