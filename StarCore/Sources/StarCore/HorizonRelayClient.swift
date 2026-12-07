@@ -109,6 +109,19 @@ struct HorizonRelayClient: Sendable {
         return created
     }
 
+    struct Help: Decodable, Sendable {
+        let number: Int
+        let url: String
+    }
+
+    /// `POST /v1/help`; `body` is the request's JSON.
+    func postHelp(_ body: Data) async throws -> HelpRequestResult {
+        var request = request("POST", "v1/help", timeout: 30)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let help: Help = try await send(request, body: body)
+        return HelpRequestResult(number: help.number, url: help.url)
+    }
+
     func parts(_ id: String) async throws -> Parts {
         try await send(request("GET", "v1/submissions/\(id)/parts", timeout: 60))
     }

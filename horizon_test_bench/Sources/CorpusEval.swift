@@ -361,6 +361,16 @@ struct CorpusEvaluator: Sendable {
         return out
     }
 
+    /// Only the per-frame row of `s`: no temporal or band-guided path, no overlay.  `corpus-tune`
+    /// scores candidate parameters with it.
+    func evaluatePerFrame(_ s: CorpusSample) async throws -> EvalSampleRow {
+        let precision = try Precision(manifestValue: s.precision, sample: s.id)
+        guard !s.frames.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no frames") }
+        let work = try maskedFrames(s)
+        guard !work.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no masked frame") }
+        return try await perFrame(s, work, precision, false).row
+    }
+
     private func row(_ s: CorpusSample, path: String, _ precision: Precision, reduced: [Bool],
                      metrics: Metrics, frames: [EvalFrameRow]?, frameCount: Int) -> EvalSampleRow {
         let input = reduced.allSatisfy { $0 } ? "reduced" : (reduced.contains(true) ? "mixed" : "full")

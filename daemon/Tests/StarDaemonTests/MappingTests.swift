@@ -353,6 +353,23 @@ final class MappingTests: XCTestCase {
         XCTAssertFalse(proto.writeFramePreviewFiles)
     }
 
+    func testHugeConfigIntegersAreClamped() {
+        var config = Config()
+        config.mergeStreamingThresholdMB = Int.max
+        config.numberOfFramesToProcessConcurrently = Int.max
+        config.pixelReplacementOverrides = [Int.max: .selective, Int.max - 1: .selective]
+        config.staticNeighborFrameOverrides = [Int.max: Int.min, Int.max - 1: Int.max]
+        config.alignedNeighborFrameOverrides = [Int.max: 1, Int.max - 1: 2]
+
+        let proto = Mapping.protoConfig(config)
+        XCTAssertEqual(proto.mergeStreamingThresholdMb, Int32.max)
+        XCTAssertEqual(proto.numberOfFramesToProcessConcurrently, Int32.max)
+        XCTAssertEqual(proto.pixelReplacementOverrides.count, 1)
+        XCTAssertEqual(proto.staticNeighborFrameOverrides.count, 1)
+        XCTAssertEqual(proto.alignedNeighborFrameOverrides.count, 1)
+        XCTAssertNotNil(proto.pixelReplacementOverrides[Int32.max])
+    }
+
     func testTheCleanMethodAndDetectionTypeAreCarriedOnTheConfig() {
         var config = Config()
         config.cleanMethod = .selective
