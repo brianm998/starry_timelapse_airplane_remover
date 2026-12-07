@@ -156,6 +156,16 @@ jobs:
           if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
             cd StarDecisionTrees && ./release.sh
           fi
+      # The mac gui's Debug configuration links the debug build (build_debug_lib.sh). gui-tests.sh
+      # builds it when it is missing (ensure-decision-trees-debug.sh), so this only keeps it between runs.
+      - name: Cache StarDecisionTrees (debug)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v5
+        with:
+          path: |
+            StarDecisionTrees/lib/debug/macos
+            StarDecisionTrees/include/debug/macos
+          key: dt-debug-macos15-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: run
         shell: bash
         timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}
