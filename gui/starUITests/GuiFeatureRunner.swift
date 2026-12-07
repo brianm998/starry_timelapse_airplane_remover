@@ -128,6 +128,7 @@ final class GuiFeatureRunner {
         .noVideoLeft: { try $0.noVideoLeft() },
         .slowEncoder: { try $0.slowEncoder() },
         .slowFrames: { try $0.slowFrames() },
+        .plantGroups: { try $0.plantGroups(to: Int($0.args[0]) ?? -1, from: Int($0.args[1]) ?? -1) },
         .holdRun: { try $0.holdRun() },
         .releaseRun: { try $0.releaseRun() },
         .idFocused: { try $0.expectFocus($0.args[0], focused: true) },
@@ -834,6 +835,23 @@ final class GuiFeatureRunner {
         limits["cpuWidth"] = 1
         object["customResources"] = limits
         try JSONSerialization.data(withJSONObject: object).write(to: config)
+    }
+
+    /// Frame [to] of the processed copy gets frame [from]'s outlier groups: its folder `<config folder>/outliers/<n>` (the config's `tempOutputPath` is the
+    /// config's folder) is replaced by a copy of [from]'s, so the two frames hold groups at the same pixels, which is what the multi-choice sheet matches on.
+    /// The cli's static-sky frames share no group positions. Throws when [from] has no groups, so the feature cannot pass without any. Runs before the
+    /// copy is opened: frames read these files when they load.
+    private func plantGroups(to: Int, from: Int) throws {
+        guard let config = processedConfig else { throw RunnerError("\"a processed copy of the sequence\" has not run") }
+        guard to != from, to >= 0, from >= 0 else { throw RunnerError("plantGroups needs two different frames, got \(to) and \(from)") }
+        let outliers = config.deletingLastPathComponent().appendingPathComponent("outliers")
+        let source = outliers.appendingPathComponent("\(from)")
+        let target = outliers.appendingPathComponent("\(to)")
+        let bin = source.appendingPathComponent("outliers.bin")
+        guard let head = try? Data(contentsOf: bin), head.count >= 2 else { throw RunnerError("frame \(from) has no \(bin.path)") }
+        if UInt16(head[0]) | (UInt16(head[1]) << 8) == 0 { throw RunnerError("frame \(from) has no outlier groups to plant") }
+        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+        try FileManager.default.copyItem(at: source, to: target)
     }
 
     /// The file in the processed copy's working folder that holds the merge of every frame but the first (StarCore's `MergeOp.heldFromFrame`).

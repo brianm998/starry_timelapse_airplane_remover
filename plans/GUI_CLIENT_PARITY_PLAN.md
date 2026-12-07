@@ -541,6 +541,7 @@ Every snapshot step also saves a window PNG; see §6.6.
 | `uiDecisionsSavedOnClose` | L3 |
 | `uiMultiSelectSheet` | E5 (done, thirteenth batch) |
 | `uiMultiChoiceSheet` | E4 (done in part, seventeenth batch) |
+| `uiMultiChoiceOtherFrames` | E4 remainder: the apply reaches an overlapping group in another frame, and a range that leaves a frame out leaves it alone (groups planted by `plantGroups`) |
 | `uiMultiSheetChoices` | E4, E5 (the choices and the sheet's memory) |
 | `uiReprocessNonContiguous` | L6 |
 | `uiReprocessCurrentFrame` | L7 |
