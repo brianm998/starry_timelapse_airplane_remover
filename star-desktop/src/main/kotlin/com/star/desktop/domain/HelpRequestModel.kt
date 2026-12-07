@@ -40,8 +40,8 @@ class HelpRequestModel(
     var preview: List<HelpSystemEntry> by mutableStateOf(emptyList())
         private set
 
-    fun setSummary(text: String) { summary = text.take(maxSummary).replace("\n", " ") }
-    fun setDescription(text: String) { description = text.take(maxDescription) }
+    fun updateSummary(text: String) { summary = text.take(maxSummary).replace("\n", " ") }
+    fun updateDescription(text: String) { description = text.take(maxDescription) }
 
     val previewText: String get() = preview.joinToString("\n") { "${it.key}: ${it.value}" }
     val canSend: Boolean get() = summary.isNotBlank() && state == State.Editing

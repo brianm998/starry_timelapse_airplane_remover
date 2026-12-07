@@ -40,32 +40,32 @@ class HelpDialogTest {
     @Test fun sendIsDisabledUntilThereIsASummary() {
         val m = model(Fake())
         assertFalse(m.canSend)
-        m.setSummary("   ")
+        m.updateSummary("   ")
         assertFalse(m.canSend)
-        m.setSummary("It crashes")
+        m.updateSummary("It crashes")
         assertTrue(m.canSend)
     }
 
     @Test fun theLimitsAreEnforced() {
         val m = model(Fake())
-        m.setSummary("a".repeat(300))
+        m.updateSummary("a".repeat(300))
         assertEquals(120, m.summary.length)
-        m.setDescription("b".repeat(25_000))
+        m.updateDescription("b".repeat(25_000))
         assertEquals(20_000, m.description.length)
     }
 
     @Test fun theToggleDecidesWhetherSystemDetailsAreSent() {
         val off = Fake(); val a = model(off)
-        a.setSummary("s"); a.includeSystem = false; a.send()
+        a.updateSummary("s"); a.includeSystem = false; a.send()
         assertEquals(false, off.includeSystem)
         val on = Fake(); val b = model(on)
-        b.appear(); b.setSummary("s"); b.send()
+        b.appear(); b.updateSummary("s"); b.send()
         assertEquals(true, on.includeSystem)
         assertEquals("star.version: 1.2\njvm.version: 21", b.previewText, "the preview is the entries the engine sends")
     }
 
     @Test fun successShowsTheIssueNumberAndLink() {
-        val m = model(Fake()); m.setSummary("s"); m.send()
+        val m = model(Fake()); m.updateSummary("s"); m.send()
         assertEquals(HelpRequestModel.State.Sent(42, "https://github.com/x/y/issues/42"), m.state)
         assertEquals("Sent: issue #42", localized("help.sent", 42))
     }
@@ -75,14 +75,14 @@ class HelpDialogTest {
                           "server" to "help.error.server", "network" to "help.error.network")
         for ((code, key) in cases) {
             val m = model(Fake(HelpOutcome(0, "", code)))
-            m.setSummary("keep me"); m.setDescription("and me"); m.send()
+            m.updateSummary("keep me"); m.updateDescription("and me"); m.send()
             assertEquals(key, m.errorKey)
             assertEquals(HelpRequestModel.State.Editing, m.state)
             assertEquals("keep me", m.summary); assertEquals("and me", m.description)
             assertTrue(m.canSend, "the user can retry")
             assertTrue(localized(key).isNotBlank())
         }
-        val ok = model(Fake()); ok.setSummary("s"); ok.send()
+        val ok = model(Fake()); ok.updateSummary("s"); ok.send()
         assertNull(ok.errorKey)
     }
 }

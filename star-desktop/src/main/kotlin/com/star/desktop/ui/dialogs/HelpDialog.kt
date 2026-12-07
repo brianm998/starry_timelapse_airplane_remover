@@ -65,14 +65,14 @@ fun HelpDialog(model: HelpRequestModel, openUrl: (String) -> Unit = { OpenUrl.br
             val sending = model.state == HelpRequestModel.State.Sending
             Text(localized("help.summary"), color = StarColors.textPrimary, fontSize = 14.sp)
             OutlinedTextField(
-                value = model.summary, onValueChange = model::setSummary, singleLine = true, enabled = !sending,
+                value = model.summary, onValueChange = model::updateSummary, singleLine = true, enabled = !sending,
                 modifier = Modifier.fillMaxWidth().testTag("helpdialog.summary"),
             )
             Text("${model.summary.length}/${HelpRequestModel.maxSummary}", color = StarColors.textSecondary, fontSize = 12.sp,
                  modifier = Modifier.testTag("helpdialog.counter"))
             Text(localized("help.what_happened"), color = StarColors.textPrimary, fontSize = 14.sp)
             OutlinedTextField(
-                value = model.description, onValueChange = model::setDescription, enabled = !sending,
+                value = model.description, onValueChange = model::updateDescription, enabled = !sending,
                 placeholder = { Text(localized("help.what_happened.placeholder"), color = StarColors.textSecondary, fontSize = 13.sp) },
                 modifier = Modifier.fillMaxWidth().height(160.dp).testTag("helpdialog.description"),
             )
