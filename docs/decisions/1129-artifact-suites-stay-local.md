@@ -98,3 +98,24 @@ not have) and `test-gherkin` (the machine to itself and many GB).
 
 Not verified: a run of these as the node's own job user, and a run on a GitHub runner. Undo: restore the
 `remote = false` lines and take the names out of `PLAIN` in `pipeline/tests/test_mason_toml_nodes.py`.
+
+## Desktop suites on a node (amendment, 2026-12-06, owner)
+
+`build-desktop` and `test-desktop` stayed local because their commands named Android Studio's JDK on this Mac.
+marmot has Android Studio too, but its JetBrains runtime is a JDK 25 (this Mac's is 21.0.9), and star-desktop is
+written for 21 (`jvmTarget` 21, `setup-java` 21 in CI). A node job already gets `JAVA_HOME` = Homebrew's
+`openjdk@21` (21.0.12.1), and the node's user has its own `~/.gradle` with the 8.11 distribution.
+
+`.mason/scripts/desktop-java-home.sh` now prints a JDK 21 home (Android Studio's if it is 21, else the job's
+`JAVA_HOME`, Homebrew's `openjdk@21`, or `java_home -v 21`), and both suites' commands (and `test-desktop`'s narrow
+command) use it instead of the hard-coded path. They declare `needs = ["env:JAVA_HOME"]` so only a node whose jobs
+have a JDK is sent them, and have no `runs_on`, like the other node suites. They keep `uses = { gradle = 1 }`.
+
+`t0-proto-sync` (same gradle, `checkProtoSync`) still names the path and stays local, as do `build-gui` and
+`test-gui` (signing identity).
+
+Proven on marmot as the owner's user, in a node-like environment (cleared env, node job PATH, `JAVA_HOME` as the
+node sets it, a `HOME` with an empty gradle cache): `build-desktop` in 2 min 5 s (cold gradle home, wrapper download included), `test-desktop` 947 tests, 0 failures, 0 skipped, in 19 s on top of that build (the 700 floor holds). Not proven: a run as the
+node's own job user, and a run on a GitHub runner (the helper falls back to `java_home -v 21`, which macOS runners
+have, but `needs` is not checked there). Undo: restore `remote = false` and the Android Studio path, and take the
+names out of `DESKTOP` in `pipeline/tests/test_mason_toml_nodes.py`.
