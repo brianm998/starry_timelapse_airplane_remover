@@ -2472,20 +2472,6 @@ func removeFiles(withSuffix suffix: String, in directoryPath: String) throws {
     }
 }
 
-public actor CountActor {
-    private var value: Int = 0
-
-    public init() {
-        value = 0
-    }
-    
-    public func increase() { value += 1 }
-    public func decrease() { value -= 1 }
-    
-    public func isMore(than: Int) -> Bool { value > than }
-    public func isMoreThanZero() -> Bool { value > 0 }
-}
-
 
 // OCVFeatureSet is already @unchecked Sendable in StarCppBridge
 

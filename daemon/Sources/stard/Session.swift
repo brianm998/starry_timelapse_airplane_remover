@@ -1267,8 +1267,7 @@ extension Session {
 
         // A folder of a video that was not fully extracted carries on from the frames that are there.
         let imageSequence = ImageSequence(
-            source: try await FrameSourceFactory.open(directory: sequenceDir, supportedImageFileTypes: config.supportedImageFileTypes),
-            maxImages: 40
+            source: try await FrameSourceFactory.open(directory: sequenceDir, supportedImageFileTypes: config.supportedImageFileTypes)
         )
         let imageInfo = try await imageSequence.getImageInfo()
 
@@ -1380,7 +1379,7 @@ extension Session {
         } else {
             source = try await FrameSourceFactory.open(directory: sequenceDir, supportedImageFileTypes: config.supportedImageFileTypes)
         }
-        let imageSequence = ImageSequence(source: source, maxImages: 40)
+        let imageSequence = ImageSequence(source: source)
         let imageInfo = try await imageSequence.getImageInfo()
 
         // Propagate the dimensions into the config too. FrameGraphBuilder.build derives
@@ -1425,8 +1424,7 @@ extension Session {
         let sequenceDir = "\(config.imageSequencePath)/\(config.imageSequenceDirname)"
         // A folder of a video that was not fully extracted carries on from the frames that are there.
         let imageSequence = ImageSequence(
-            source: try await FrameSourceFactory.open(directory: sequenceDir, supportedImageFileTypes: config.supportedImageFileTypes),
-            maxImages: 40
+            source: try await FrameSourceFactory.open(directory: sequenceDir, supportedImageFileTypes: config.supportedImageFileTypes)
         )
         let imageInfo = try await imageSequence.getImageInfo()
 

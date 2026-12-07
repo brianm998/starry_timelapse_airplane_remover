@@ -23,7 +23,6 @@ public class Processor {
     
     public init(with configManager: ConfigManager,
                 callbacks: Callbacks,
-                maxResidentImages: Int? = nil,
                 frameSource: FrameSource? = nil
     ) async throws {
         self.configManager = configManager
@@ -43,7 +42,7 @@ public class Processor {
               directory: imageSequenceDirname,
               supportedImageFileTypes: config.supportedImageFileTypes)
         }
-        self.imageSequence = ImageSequence(source: source, maxImages: maxResidentImages)
+        self.imageSequence = ImageSequence(source: source)
 
         let imageInfo = try await imageSequence.getImageInfo()
 
