@@ -1352,5 +1352,7 @@
   "ui.working_files_deleted_after_rendering": "File kerja dihapus setelah render, sehingga pencilan, penyelarasan, dan cakrawala tidak dapat ditampilkan sampai sekuens diproses lagi.",
   "ui.reveal_video": "Tampilkan video",
   "ui.import_video_again": "Impor video lagi",
-  "ui.the_original_video_is_missing": "Video asli sudah tidak berada di tempat semula, sehingga tidak dapat diimpor lagi."
+  "ui.the_original_video_is_missing": "Video asli sudah tidak berada di tempat semula, sehingga tidak dapat diimpor lagi.",
+  "ui.horizon_submission.precision_needed.title": "Persis atau perkiraan?",
+  "ui.horizon_submission.precision_needed.message": "Sebelum mengirim, sebutkan apakah horizon ini persis atau hanya perkiraan (pohon, ranting, halangan rumit). star memakai horizon persis dan perkiraan secara berbeda saat menguji deteksi."
 }

@@ -1352,5 +1352,7 @@
   "ui.working_files_deleted_after_rendering": "Pracovní soubory byly po vykreslení smazány, proto nelze zobrazit odlehlé hodnoty, zarovnání ani horizonty, dokud se sekvence znovu nezpracuje.",
   "ui.reveal_video": "Zobrazit video",
   "ui.import_video_again": "Naimportovat video znovu",
-  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu."
+  "ui.the_original_video_is_missing": "Původní video už není na svém místě, proto jej nelze naimportovat znovu.",
+  "ui.horizon_submission.precision_needed.title": "Přesný, nebo přibližný?",
+  "ui.horizon_submission.precision_needed.message": "Před odesláním uveďte, zda je tento horizont přesný, nebo jen přibližný (stromy, větve, složité překážky). star při testování detekce používá přesné a přibližné horizonty různě."
 }

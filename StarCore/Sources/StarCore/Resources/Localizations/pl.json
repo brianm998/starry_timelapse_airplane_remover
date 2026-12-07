@@ -1352,5 +1352,7 @@
   "ui.working_files_deleted_after_rendering": "Pliki robocze zostały usunięte po renderowaniu, więc elementy odstające, wyrównanie i horyzonty nie mogą być pokazane, dopóki sekwencja nie zostanie przetworzona ponownie.",
   "ui.reveal_video": "Pokaż film",
   "ui.import_video_again": "Zaimportuj film ponownie",
-  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie."
+  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie.",
+  "ui.horizon_submission.precision_needed.title": "Dokładny czy przybliżony?",
+  "ui.horizon_submission.precision_needed.message": "Przed wysłaniem powiedz, czy ten horyzont jest dokładny, czy tylko przybliżony (drzewa, gałęzie, złożone przeszkody). star inaczej wykorzystuje horyzonty dokładne i przybliżone podczas testowania wykrywania."
 }

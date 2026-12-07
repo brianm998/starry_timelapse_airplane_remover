@@ -1352,5 +1352,7 @@
   "ui.working_files_deleted_after_rendering": "De werkbestanden zijn na het renderen verwijderd, dus uitschieters, uitlijning en horizonnen kunnen pas weer worden getoond nadat de reeks opnieuw is verwerkt.",
   "ui.reveal_video": "Toon video",
   "ui.import_video_again": "Video opnieuw importeren",
-  "ui.the_original_video_is_missing": "De originele video staat niet meer op de oorspronkelijke plek en kan dus niet opnieuw worden geïmporteerd."
+  "ui.the_original_video_is_missing": "De originele video staat niet meer op de oorspronkelijke plek en kan dus niet opnieuw worden geïmporteerd.",
+  "ui.horizon_submission.precision_needed.title": "Precies of bij benadering?",
+  "ui.horizon_submission.precision_needed.message": "Geef vóór het verzenden aan of deze horizon precies is, of slechts bij benadering (bomen, takken, ingewikkelde obstakels). star gebruikt precieze en benaderde horizons verschillend bij het testen van detectie."
 }

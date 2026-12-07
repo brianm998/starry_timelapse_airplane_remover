@@ -1352,5 +1352,7 @@
   "ui.working_files_deleted_after_rendering": "حُذفت ملفات العمل بعد الإخراج، لذلك لا يمكن عرض القيم الشاذة والمحاذاة والآفاق إلى أن تُعالَج السلسلة من جديد.",
   "ui.reveal_video": "إظهار الفيديو",
   "ui.import_video_again": "استيراد الفيديو مرة أخرى",
-  "ui.the_original_video_is_missing": "لم يعد الفيديو الأصلي في مكانه، لذلك لا يمكن استيراده مرة أخرى."
+  "ui.the_original_video_is_missing": "لم يعد الفيديو الأصلي في مكانه، لذلك لا يمكن استيراده مرة أخرى.",
+  "ui.horizon_submission.precision_needed.title": "دقيق أم تقريبي؟",
+  "ui.horizon_submission.precision_needed.message": "قبل الإرسال، حدّد ما إذا كان هذا الأفق دقيقًا أم تقريبيًا فقط (أشجار، أغصان، عوائق معقدة). يستخدم star الآفاق الدقيقة والتقريبية بشكل مختلف عند اختبار الكشف."
 }
