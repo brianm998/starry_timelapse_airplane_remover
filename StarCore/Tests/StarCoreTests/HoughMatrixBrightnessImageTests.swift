@@ -31,10 +31,18 @@ final class HoughMatrixBrightnessImageTests: XCTestCase {
     func testBrightnessImageMatchesBlobPixels() async throws {
         let blobs = scene()
         let analyzer = await BlobAnalyzer(blobMap: blobs, width: 200, height: 150, frameIndex: 0)
-        let bright = try XCTUnwrap(await analyzer.brightnessImage())
-        let ids = try XCTUnwrap(await analyzer.pixelatedImage)
+        // XCTest's autoclosures cannot hold an `await`: take each value into a local first
+        let brightOrNil = await analyzer.brightnessImage()
+        let idsOrNil = await analyzer.pixelatedImage
+        let bright = try XCTUnwrap(brightOrNil)
+        let ids = try XCTUnwrap(idsOrNil)
         let brightPixels = bright.sortablePixels(baseX: 0, baseY: 0)
-        XCTAssertEqual(brightPixels.count, blobs.values.reduce(0) { $0 + $1.getPixels().count })
+        var blobPixelCount = 0
+        for blob in blobs.values {
+            let pixels = await blob.getPixels()
+            blobPixelCount += pixels.count
+        }
+        XCTAssertEqual(brightPixels.count, blobPixelCount)
         let byPos = Dictionary(uniqueKeysWithValues: brightPixels.map { ("\($0.x),\($0.y)", $0.uInt16Value) })
         XCTAssertEqual(byPos["20,100"], 40000)
         XCTAssertEqual(byPos["60,20"], 3000)
@@ -47,8 +55,10 @@ final class HoughMatrixBrightnessImageTests: XCTestCase {
     func testTrailBlobsJoinAndUnrelatedBlobDoesNot() async throws {
         let blobs = scene()
         let analyzer = await BlobAnalyzer(blobMap: blobs, width: 200, height: 150, frameIndex: 0)
-        let bright = try XCTUnwrap(await analyzer.brightnessImage())
-        let ids = try XCTUnwrap(await analyzer.pixelatedImage)
+        let brightOrNil = await analyzer.brightnessImage()
+        let idsOrNil = await analyzer.pixelatedImage
+        let bright = try XCTUnwrap(brightOrNil)
+        let ids = try XCTUnwrap(idsOrNil)
         let b = try XCTUnwrap(bright.splitIntoMatrix(maxWidth: 200, maxHeight: 150, overlapPercent: 0).first)
         let i = try XCTUnwrap(ids.splitIntoMatrix(maxWidth: 200, maxHeight: 150, overlapPercent: 0).first)
         let mappings = processSync(element: b, blobElement: i, with: args, frameIndex: 0, blobMap: blobs)
