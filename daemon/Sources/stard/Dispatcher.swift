@@ -188,5 +188,9 @@ extension Dispatcher {
         register(method: "Horizon.StartSubmission")    { id, payload, transport in await HorizonHandlers.startSubmission(id: id, payload: payload, transport: transport, sessions: s); await t.taskCompleted(id: id) }
         register(method: "Horizon.SubmissionProgress") { id, payload, transport in await HorizonHandlers.submissionProgress(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
         register(method: "Horizon.CancelSubmission")   { id, payload, transport in await HorizonHandlers.cancelSubmission(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
+
+        // In-app help
+        register(method: "Help.GetSystemReport") { id, payload, transport in await HelpHandlers.getSystemReport(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
+        register(method: "Help.Submit")          { id, payload, transport in await HelpHandlers.submit(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
     }
 }
