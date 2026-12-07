@@ -18,11 +18,6 @@ object OutlierDecisions {
         else -> null // RR_UNDECIDED / unrecognized
     }
 
-    fun isDecided(reason: RemoveReason): Boolean = willRemove(reason) != null
-
-    fun isUserDecision(reason: RemoveReason): Boolean =
-        reason == RemoveReason.RR_USER_REMOVE || reason == RemoveReason.RR_USER_KEEP
-
     /**
      * Toggle a click: the macOS app sets `userSelected(!willPaint)` — clicking flips the current
      * decision. An undecided/kept group becomes user-remove; a removed group becomes user-keep.
