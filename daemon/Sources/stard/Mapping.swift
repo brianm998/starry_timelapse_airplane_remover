@@ -379,14 +379,14 @@ enum Mapping {
         out.cleanMethod = protoCleanMethod(c.cleanMethod)
         // The per-frame settings are read-only here: they change through Frame.SetCleanMethod and Frame.SetNeighborOverride (which do what
         // each change calls for), so a client that sends back a config it read earlier cannot undo one.
-        out.pixelReplacementOverrides = Dictionary(uniqueKeysWithValues: c.pixelReplacementOverrides.map { (Int32($0.key), protoCleanMethod($0.value)) })
-        out.staticNeighborFrameOverrides = Dictionary(uniqueKeysWithValues: c.staticNeighborFrameOverrides.map { (Int32($0.key), Int32($0.value)) })
-        out.alignedNeighborFrameOverrides = Dictionary(uniqueKeysWithValues: c.alignedNeighborFrameOverrides.map { (Int32($0.key), Int32($0.value)) })
+        out.pixelReplacementOverrides = Dictionary(c.pixelReplacementOverrides.map { (Int32(clamping: $0.key), protoCleanMethod($0.value)) }, uniquingKeysWith: { _, last in last })
+        out.staticNeighborFrameOverrides = Dictionary(c.staticNeighborFrameOverrides.map { (Int32(clamping: $0.key), Int32(clamping: $0.value)) }, uniquingKeysWith: { _, last in last })
+        out.alignedNeighborFrameOverrides = Dictionary(c.alignedNeighborFrameOverrides.map { (Int32(clamping: $0.key), Int32(clamping: $0.value)) }, uniquingKeysWith: { _, last in last })
         out.detectionType = protoDetectionType(c.detectionType)
         out.horizonDetectionEnabled = c.horizonDetectionEnabled
         out.tripodHeadWasMoving = c.tripodHeadWasMoving
-        out.numberOfFramesToProcessConcurrently = Int32(c.numberOfFramesToProcessConcurrently)
-        if c.ignoreLowerPixels != 0 { out.ignoreLowerPixels = Int32(c.ignoreLowerPixels) }
+        out.numberOfFramesToProcessConcurrently = Int32(clamping: c.numberOfFramesToProcessConcurrently)
+        if c.ignoreLowerPixels != 0 { out.ignoreLowerPixels = Int32(clamping: c.ignoreLowerPixels) }
         out.writeOutlierGroupFiles = c.writeOutlierGroupFiles
         out.writeFramePreviewFiles = c.writeFramePreviewFiles
         out.starVersion = c.starVersion
@@ -399,47 +399,47 @@ enum Mapping {
         ves.encoder     = c.encoder.rawValue
         ves.pixelFormat = c.pixelFormat.rawValue
         ves.muxer       = c.muxer.rawValue
-        ves.outputHeight = Int32(c.outputResolution.height)
+        ves.outputHeight = Int32(clamping: c.outputResolution.height)
         out.video = ves
         if let render = c.renderVideoAfterProcessing { out.renderVideoAfterProcessing = render }
         out.intermediateDataDeleted = c.intermediateDataDeleted
         // Expert settings (always present in the outgoing proto so the client dialog shows current values).
-        out.numberAlignedNeighborFrames = Int32(c.numberAlignedNeighborFrames)
-        out.numberStaticNeighborFrames = Int32(c.numberStaticNeighborFrames)
+        out.numberAlignedNeighborFrames = Int32(clamping: c.numberAlignedNeighborFrames)
+        out.numberStaticNeighborFrames = Int32(clamping: c.numberStaticNeighborFrames)
         out.homographySmoothingEpsilon = c.homographySmoothingEpsilon
-        out.keypointMemoryMultiplier = Int32(c.keypointMemoryMultiplier)
-        out.outlierMemoryMultiplier = Int32(c.outlierMemoryMultiplier)
-        out.mergeMemoryMultiplier = Int32(c.mergeMemoryMultiplier)
+        out.keypointMemoryMultiplier = Int32(clamping: c.keypointMemoryMultiplier)
+        out.outlierMemoryMultiplier = Int32(clamping: c.outlierMemoryMultiplier)
+        out.mergeMemoryMultiplier = Int32(clamping: c.mergeMemoryMultiplier)
         out.useReferenceHorizonSmoothing = c.useReferenceHorizonSmoothing
-        out.referenceHorizonSmoothingMaxDistance = Int32(c.referenceHorizonSmoothingMaxDistance)
+        out.referenceHorizonSmoothingMaxDistance = Int32(clamping: c.referenceHorizonSmoothingMaxDistance)
         out.useReferenceHorizonBrightnessRefinement = c.useReferenceHorizonBrightnessRefinement
-        out.referenceHorizonBrightnessRefinementSearchRadius = Int32(c.referenceHorizonBrightnessRefinementSearchRadius)
-        out.referenceHorizonBrightnessRefinementHistBuckets = Int32(c.referenceHorizonBrightnessRefinementHistogramBuckets)
-        out.referenceHorizonNeighborhoodSize = Int32(c.referenceHorizonNeighborhoodSize)
+        out.referenceHorizonBrightnessRefinementSearchRadius = Int32(clamping: c.referenceHorizonBrightnessRefinementSearchRadius)
+        out.referenceHorizonBrightnessRefinementHistBuckets = Int32(clamping: c.referenceHorizonBrightnessRefinementHistogramBuckets)
+        out.referenceHorizonNeighborhoodSize = Int32(clamping: c.referenceHorizonNeighborhoodSize)
         out.horizonSpikeRemovalEnabled = c.horizonSpikeRemovalEnabled
-        out.horizonSpikeMaxWidth = Int32(c.horizonSpikeMaxWidth)
+        out.horizonSpikeMaxWidth = Int32(clamping: c.horizonSpikeMaxWidth)
         out.horizonSpikeMaxDeviationFraction = c.horizonSpikeMaxDeviationFraction
-        out.horizonSpikeWindowHalf = Int32(c.horizonSpikeWindowHalf)
+        out.horizonSpikeWindowHalf = Int32(clamping: c.horizonSpikeWindowHalf)
         out.useCannyForHorizonDetection = c.useCannyForHorizonDetection
         out.cannyMinThreshold = c.cannyMinThreshold
         out.cannyMaxThreshold = c.cannyMaxThreshold
         out.cannyUseL2Gradient = c.cannyUseL2Gradient
         out.allowEarthAlignment = c.allowEarthAlignment
-        out.alignmentMaxKeypoints = Int32(c.alignmentMaxKeypoints)
+        out.alignmentMaxKeypoints = Int32(clamping: c.alignmentMaxKeypoints)
         out.alignmentWriteDebugImages = c.alignmentWriteDebugImages
-        out.alignmentGroundHorizonExtension = Int32(c.alignmentGroundHorizonExtension)
-        out.alignmentSkyHorizonExtension = Int32(c.alignmentSkyHorizonExtension)
-        out.alignmentBaseImageDilateSize = Int32(c.alignmentBaseImageDilateSize)
-        out.alignmentBaseImageThresholdValue = Int32(c.alignmentBaseImageThresholdValue)
-        out.horizonMemoryMultiplier = Int32(c.horizonMemoryMultiplier)
-        out.horizonReservationFloorMb = Int32(c.horizonReservationFloorMB)
+        out.alignmentGroundHorizonExtension = Int32(clamping: c.alignmentGroundHorizonExtension)
+        out.alignmentSkyHorizonExtension = Int32(clamping: c.alignmentSkyHorizonExtension)
+        out.alignmentBaseImageDilateSize = Int32(clamping: c.alignmentBaseImageDilateSize)
+        out.alignmentBaseImageThresholdValue = Int32(clamping: c.alignmentBaseImageThresholdValue)
+        out.horizonMemoryMultiplier = Int32(clamping: c.horizonMemoryMultiplier)
+        out.horizonReservationFloorMb = Int32(clamping: c.horizonReservationFloorMB)
         out.alignmentKeypointDetectionDivisor = c.alignmentKeypointDetectionDivisor
-        out.maxConcurrentKeypointOps = Int32(c.maxConcurrentKeypointOps)
-        out.mergeStreamingThresholdMb = Int32(c.mergeStreamingThresholdMB)
+        out.maxConcurrentKeypointOps = Int32(clamping: c.maxConcurrentKeypointOps)
+        out.mergeStreamingThresholdMb = Int32(clamping: c.mergeStreamingThresholdMB)
         out.useGpuAcceleration = c.useGPUForMerge
         out.cloudAwareMerge = c.cloudAwareMerge
         out.pixelThreshold = c.pixelThreshold
-        out.outputJpegQuality = Int32(c.outputJPEGQuality ?? 0)     // 0 = same as the input's
+        out.outputJpegQuality = Int32(clamping: c.outputJPEGQuality ?? 0)     // 0 = same as the input's
         // Read-only: not a Config field, so there is nothing for applyExpertConfig to
         // apply it back onto — computed fresh on every outgoing Config so a client
         // always shows the daemon's own machine's hardware, not a stale answer from
@@ -447,18 +447,18 @@ enum Mapping {
         out.gpuHardwareAvailable = Config.isGPUHardwareAvailable
         if let device = GPUCapability.deviceName() { out.gpuDeviceName = device }
         out.resourceProfile = c.resourceProfile.rawValue
-        out.customCpuWidth = Int32(c.customResources.cpuWidth)
+        out.customCpuWidth = Int32(clamping: c.customResources.cpuWidth)
         out.customQos = c.customResources.qos.rawValue
-        out.customGpuWidth = Int32(c.customResources.gpuWidth)
+        out.customGpuWidth = Int32(clamping: c.customResources.gpuWidth)
         out.customGpuDutyCycle = c.customResources.gpuDutyCycle
-        out.customDiskStreamsPerVolume = Int32(c.customResources.diskStreamsPerVolume)
+        out.customDiskStreamsPerVolume = Int32(clamping: c.customResources.diskStreamsPerVolume)
         out.customIoPolicy = c.customResources.ioPolicy.rawValue
         out.useGpuForSift = c.useGPUForSIFT
         out.useGpuForAkaze = c.useGPUForAKAZE
         // Not an expert setting — recorded state.  Always sent, so a client that re-opens a
         // session can see it left a hand-painted horizon selection unfinished.
-        out.startupHorizonFrameIndices = c.startupHorizonFrameIndices.map { Int32($0) }
-        out.startupHorizonFramePosition = Int32(c.startupHorizonFramePosition)
+        out.startupHorizonFrameIndices = c.startupHorizonFrameIndices.map { Int32(clamping: $0) }
+        out.startupHorizonFramePosition = Int32(clamping: c.startupHorizonFramePosition)
         return out
     }
 
