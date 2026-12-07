@@ -8,7 +8,6 @@ data class SavingCounts(val purgatory: Int, val waiting: Int, val saving: Int) {
     val any: Boolean get() = purgatory + waiting + saving > 0
 
     companion object {
-        const val NOT_SAVING = 0
         const val IN_PURGATORY = 1
         const val SAVE_PENDING = 2
         const val SAVING = 3
