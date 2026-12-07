@@ -32,9 +32,8 @@ PLAIN = {
     "build-logging", "test-logging", "build-monitor", "test-monitor",
 }  # fmt: skip
 # Gradle suites that pick their JDK 21 with .mason/scripts/desktop-java-home.sh (Android Studio's on this Mac, the
-# node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`). t0-proto-sync, which still names
-# Android Studio's path, stays local.
-DESKTOP = {"build-desktop", "test-desktop"}
+# node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`).
+DESKTOP = {"build-desktop", "test-desktop", "t0-proto-sync"}
 PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV | PLAIN | DESKTOP
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 

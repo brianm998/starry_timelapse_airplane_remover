@@ -157,8 +157,8 @@ when = ["test_step", "batch"]
 # the i18n check and the horizon corpus tools need neither and go to any node or to GitHub.
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
 # suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
-# test-gherkin (the machine to itself, many GB), the
-# desktop suites (Android Studio's JDK) and the gui suites (the owner's signing certificate). Drop a
+# test-gherkin (the machine to itself, many GB) and the
+# gui suites (the owner's signing certificate). Drop a
 # line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
 
@@ -188,8 +188,9 @@ pass_regex = "^T0-PIPELINE-OK$"
 level = "t0"
 
 [suite.t0-proto-sync]
-remote = false # needs Android Studio's JAVA_HOME; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" star-desktop/gradlew -p star-desktop checkProtoSync --no-daemon 2>&1 && echo T0-PROTO-OK"
+# JDK 21 from the helper (Android Studio's on this Mac, the node job's JAVA_HOME on a node); see docs/decisions/1129
+needs = ["env:JAVA_HOME"]
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop checkProtoSync --no-daemon 2>&1 && echo T0-PROTO-OK"
 parser = "regex"
 pass_regex = "^T0-PROTO-OK$"
 level = "t0"
