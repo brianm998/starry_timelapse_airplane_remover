@@ -31,7 +31,9 @@ public actor OutlierGroups {
     public var trash: [UInt16: OutlierGroup] // keyed by id
 
     public func add(_ member: OutlierGroup) {
+        // a group is in exactly one of members and trash, same as add([_])
         members[member.id] = member
+        trash.removeValue(forKey: member.id)
     }
 
     public func add(_ newMembers: [OutlierGroup]) {

@@ -721,7 +721,6 @@ struct StarCli: AsyncParsableCommand {
                 let processor = try await Processor(
                   with: configManager,
                   callbacks: callbacks,
-                  maxResidentImages: 40, // XXX
                   frameSource: extractingSource
                 )
 
