@@ -1,12 +1,16 @@
 # 1761 — GPU pyramid test on Apple silicon
 
-Task #1994. Status: diagnosis in progress.
+Task #1994. Status: not diagnosed; no code change.
 
-The development machine is Intel, where `GPUCapability.isAvailable()` is false and both
-`testGPUPyramidAgreesWithTheReferencePyramid` tests skip, and `run_check` in the develop step does not select
-`test-StarCpp` (level t1). So the first round adds `DIAG1994` output (every reference-only and GPU-only keypoint, with its
-nearest neighbour distance, and the counts) to the SIFT and AKAZE tests and drops `remote = false` from `test-StarCpp`,
-so the test step runs it on node marmot. The next round records here the machine, the failing class, the unmatched
-keypoints, whether the result repeats, and the decision (fix or measured bar).
+Known from docs/decisions/1129: on node marmot (Apple silicon, 2026-12-06) `test-StarCpp` ran 261 tests with one
+failure, `testGPUPyramidAgreesWithTheReferencePyramid`, 487 of 501 matched, bar 490. The class (SIFT 1.5 px or AKAZE
+0.5 px) was not recorded.
 
-`remote = false` stays dropped only if the node run is green; otherwise it is restored.
+The development machine is Intel, where both tests skip. A round that added `DIAG1994` prints to both tests and dropped
+`remote = false` did not produce a diagnosis: the node run ended with `.build/test-StarCpp.xml` not written, and the
+unmatched-keypoint output was not returned. Without a node run of the failing test there is no machine/class/unmatched
+list, no determinism check and no basis for a fix or a measured bar, so none is made here.
+
+Decision: the diagnostic prints are removed and `remote = false` stays on `test-StarCpp` (the fix is not proven on a
+node). `test-StarCpp-qos` stays local. Next step: run the two pyramid tests on marmot with the per-keypoint prints
+(reference-only, GPU-only, nearest distance, octave/size), five times, and read the output directly.
