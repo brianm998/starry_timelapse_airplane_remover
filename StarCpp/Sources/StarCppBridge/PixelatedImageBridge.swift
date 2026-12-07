@@ -29,11 +29,6 @@ public enum PixelatedImageBridge {
         return MatWrapper(ref: r)
     }
 
-    public static func detectHorizon(_ img: MatWrapper) -> MatWrapper? {
-        guard let r = pib_detect_horizon(img.ref) else { return nil }
-        return MatWrapper(ref: r)
-    }
-
     public static func subtractImage(_ img2: MatWrapper, fromImage img1: MatWrapper) -> MatWrapper? {
         guard let r = pib_subtract_image(img2.ref, img1.ref) else { return nil }
         return MatWrapper(ref: r)

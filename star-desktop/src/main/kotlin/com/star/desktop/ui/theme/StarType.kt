@@ -2,7 +2,6 @@ package com.star.desktop.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -20,7 +19,6 @@ object StarType {
     val body = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal)
     val caption = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal)
     val caption2 = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Normal)
-    val monoCaption = caption.copy(fontFamily = FontFamily.Monospace)
 }
 
 /**
