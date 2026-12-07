@@ -10,9 +10,10 @@ description: >
 #      Breaks every Swift compile, including third-party packages.
 #   2. The STL static_asserts on Clang version >= 19.
 # The 14.40 LTSC toolset predates both. The job's "Pin MSVC dev env" step then
-# switches vcvars to it. The cache holds the toolset tree and the
-# Microsoft.VCToolsVersion.14.40* registration files vcvars reads. Bump the
-# `v1` in the key if a restore ever turns out broken after a runner image update.
+# switches vcvars to it. The cache holds the toolset tree and, when the
+# installer writes them, the Microsoft.VCToolsVersion.14.40* registration files
+# (optional: newer images do not write them). Bump the
+# `v2` in the key if a restore ever turns out broken after a runner image update.
 # The caller must run actions/checkout first (a local action lives in the repo).
 runs:
   using: composite
@@ -24,7 +25,7 @@ runs:
         path: |
           C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.40.*
           C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\Microsoft.VCToolsVersion.14.40*
-        key: msvc-14.40-vs2022-${{ runner.os }}-v1
+        key: msvc-14.40-vs2022-${{ runner.os }}-v2
 
     - name: Install MSVC 14.40 toolset (cache miss)
       if: steps.msvc.outputs.cache-hit != 'true'
@@ -77,8 +78,18 @@ runs:
         $vsPath = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise'
         $dir = Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -like '14.40.*' } | Select-Object -First 1
-        $reg = Get-ChildItem "$vsPath\VC\Auxiliary\Build" -Filter 'Microsoft.VCToolsVersion.14.40*' -ErrorAction SilentlyContinue
-        if (-not $dir -or -not $reg) {
-            throw "MSVC 14.40 toolset incomplete (toolset dir: $dir, registration files: $($reg.Count)); bump the cache key"
+        if (-not $dir) {
+            throw "MSVC 14.40 toolset directory not found under $vsPath\VC\Tools\MSVC; bump the cache key"
         }
-        Write-Host "MSVC 14.40 ready: $($dir.Name), cache hit: ${{ steps.msvc.outputs.cache-hit }}"
+        $reg = Get-ChildItem "$vsPath\VC\Auxiliary\Build" -Filter 'Microsoft.VCToolsVersion.14.40*' -ErrorAction SilentlyContinue
+        if (-not $reg) {
+            Write-Host "::warning::No Microsoft.VCToolsVersion.14.40* registration files; relying on the vcvars check"
+            Get-ChildItem "$vsPath\VC\Auxiliary\Build" -Filter 'Microsoft.VCToolsVersion.*' -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host "  $($_.Name)" }
+        }
+        $env14 = cmd /c "`"$vsPath\VC\Auxiliary\Build\vcvars64.bat`" 10.0.22621.0 -vcvars_ver=14.40 && set"
+        $ver = ($env14 | Where-Object { $_ -like 'VCToolsVersion=*' } | Select-Object -First 1)
+        if (-not $ver -or $ver -notlike 'VCToolsVersion=14.40.*') {
+            throw "vcvars64.bat -vcvars_ver=14.40 did not select 14.40 (got: $ver)"
+        }
+        Write-Host "MSVC 14.40 ready: $($dir.Name), $ver, cache hit: ${{ steps.msvc.outputs.cache-hit }}"
