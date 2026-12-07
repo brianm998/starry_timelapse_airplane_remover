@@ -153,9 +153,11 @@ when = ["test_step", "batch"]
 # build and the suites on StarCore, cli, daemon, trail_tools, decision_tree_generator and horizon_test_bench
 # run on a node that has the artifacts in /Volumes/rp/git/star-artifacts (link-artifacts.sh falls back to it,
 # and seed-swiftpm.sh to its swiftpm/repositories; "Suites on a node" in the decision). The uv suites go to a
-# node whose job PATH has uv (`needs = ["uv"]`).
+# node whose job PATH has uv (`needs = ["uv"]`). The logging and monitor suites, the Gherkin generator check,
+# the i18n check and the horizon corpus tools need neither and go to any node or to GitHub.
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
-# suites, the corpus suite (the owner's NAS), the
+# suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
+# test-gherkin (the machine to itself, many GB), the
 # desktop suites (Android Studio's JDK) and the gui suites (the owner's signing certificate). Drop a
 # line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
@@ -171,7 +173,7 @@ pass_regex = "^T0-DIFF-OK$"
 level = "t0"
 
 [suite.t0-i18n]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
@@ -194,7 +196,7 @@ level = "t0"
 uses = { compile = 1, gradle = 1 }
 
 [suite.t0-gherkin-generated]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 gherkin/generate.sh 2>&1 && git diff --exit-code -- gherkin && echo T0-GHERKIN-OK"
 parser = "regex"
 pass_regex = "^T0-GHERKIN-OK$"
@@ -203,7 +205,7 @@ uses = { compile = 1 }
 
 # horizon_corpus/'s own unit tests (nightly.py): the mason CLI and the eval are stubbed, no corpus needed.
 [suite.t0-horizon-corpus-tools]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 -m unittest discover horizon_corpus/tests 2>&1 && echo T0-HORIZON-CORPUS-TOOLS-OK"
 parser = "regex"
 pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
@@ -213,7 +215,7 @@ level = "t0"
 # T1 builds (starpipe `build:*`). The dependents of a changed package are built too (impact map).
 # ---------------------------------------------------------------------------------------------
 [suite.build-logging]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path logging 2>&1 && echo BUILD-build-logging-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-logging-OK$"
@@ -290,7 +292,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-monitor]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path pipeline/monitor 2>&1 && echo BUILD-build-monitor-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-monitor-OK$"
@@ -328,7 +330,7 @@ uses = { compile = 1, gradle = 1 }
 # test functions. When a suite's definition changes, re-measure on develop; when a run is green but under its floor,
 # compare with the base's executed count before blaming the task.
 [suite.test-logging]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path logging 2>&1"
 parser = "xctest"
 min_tests = 60 # floor: ~90% of a static count of test functions (2026-11, #601)
@@ -336,7 +338,7 @@ level = "t1"
 uses = { test-suite = 1 }
 
 [suite.test-monitor]
-remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
+# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path pipeline/monitor 2>&1"
 parser = "xctest"
 min_tests = 80 # floor: ~90% of a static count of test functions (2026-11, #601)
