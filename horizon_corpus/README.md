@@ -74,6 +74,27 @@ fingerprint of the detector code (git trees plus uncommitted changes). A new sam
 any change under `StarCore/Sources`, `StarCpp`, `StarDecisionTrees` or `horizon_test_bench/Sources` reruns
 everything. Safe to delete at any time.
 
+## Tuning on the corpus
+
+```
+horizon_test_bench corpus-tune --out tune-out [--param rwBeta=45,90,180] [--param brushRadii=40;80;160,80;160] [--rounds 2] [-j 4]
+```
+
+tunes `CombinedHorizonDetector.Params` (the per-frame detector star ships) on the **dev** split only; `--split
+holdout|all` is refused. `--param name=v1,v2,...` is repeatable over a fixed allow-list of `Params` fields (array
+fields use `;` inside a value; the default value is always a candidate); with none given it searches `rwBeta`,
+`outlierThreshold` and `brushRadii`. An unknown name or unreadable value fails before anything runs. The search is
+coordinate descent from the defaults, at most `--rounds` rounds, minimizing the mean over samples of
+`mean_error_pct + 0.25 * p95_error_pct` (a sample with approximate masks only counts `sky_miss_pct +
+ground_leak_pct`). It never uses the result cache. Stationary samples' per-frame rows count; their temporal path is
+not tuned.
+
+Each dev scene group G is held out in turn: the values are tuned on the other groups, then G is scored with the tuned
+and with the default values. `tune.md` and `tune.json` list per fold the chosen values and G's default and tuned
+metrics, then the mean held-out improvement (positive = tuned is better) and how many folds got worse. A tuned value
+is only worth proposing as a new default when it improves the held-out mean and makes no fold more than 10% worse.
+The command changes no default.
+
 ## The band-guided path
 
 Samples whose `submission.json` carries a `combined-band` interaction record also get a `band-guided` row
