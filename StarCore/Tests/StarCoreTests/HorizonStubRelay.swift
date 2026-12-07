@@ -50,6 +50,7 @@ final class HorizonStubRelay: @unchecked Sendable {
     private var _stored: [String] = []
     private var _submissions: [String: Submission] = [:]
     private var _order: [String] = []
+    private var _helps: [[String: Any]] = []
     private var listener: Int32 = -1
 
     let partSize: Int
@@ -119,6 +120,8 @@ final class HorizonStubRelay: @unchecked Sendable {
     var stored: [String] { locked { _stored } }
     /// Ids in the order they were created.
     var ids: [String] { locked { _order } }
+    /// The JSON body of every `POST /v1/help` that was answered.
+    var helps: [[String: Any]] { locked { _helps } }
     func submission(_ id: String) -> Submission? { locked { _submissions[id] } }
 
     func count(_ method: String, _ path: String = ".*") -> Int {
@@ -237,6 +240,14 @@ final class HorizonStubRelay: @unchecked Sendable {
 
     private func route(_ method: String, _ path: String, _ body: Data) -> (Int, [String: Any]) {
         let parts = path.split(separator: "/").map(String.init)
+        if method == "POST", parts == ["v1", "help"] {
+            guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  json["protocol"] as? Int == 1, json["summary"] is String,
+                  json["description"] is String, json["client"] is String
+            else { return (400, ["error": "bad_json"]) }
+            _helps.append(json)
+            return (200, ["number": 100 + _helps.count, "url": "https://example.invalid/issues/\(100 + _helps.count)"])
+        }
         guard parts.count >= 2, parts[0] == "v1", parts[1] == "submissions" else {
             return (404, ["error": "not_found"])
         }
