@@ -43,9 +43,8 @@ runs:
         $findToolset = {
             $d = Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue `
                 | Where-Object { $_.Name -like '14.40.*' } | Select-Object -First 1
-            # Registration files are optional (newer images do not write them);
-            # the Verify step's vcvars check is the final gate.
-            if ($d) { $d }
+            $r = Get-ChildItem $buildDir -Filter 'Microsoft.VCToolsVersion.14.40*' -ErrorAction SilentlyContinue
+            if ($d -and $r) { $d }
         }
         $toolsetDir = & $findToolset
         if ($toolsetDir) {
