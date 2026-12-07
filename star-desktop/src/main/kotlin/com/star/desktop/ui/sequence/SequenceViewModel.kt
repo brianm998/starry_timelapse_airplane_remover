@@ -666,8 +666,6 @@ class SequenceViewModel(
 
     /** How many frames from this one the button works on (macOS `numberOfFramesToProcess`). */
     private val _framesToProcess = MutableStateFlow(1)
-    val framesToProcess: StateFlow<Int> = _framesToProcess.asStateFlow()
-    fun setFramesToProcess(n: Int) { _framesToProcess.value = n.coerceIn(1, frameCount.coerceAtLeast(1)) }
 
     /** Process the current frame and the ones after it, clearing first what [reprocessType] says (macOS "Re-Process the next N"). */
     fun reprocessNext() = startProcessingRun {
