@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "Die Arbeitsdateien wurden nach dem Rendern gelöscht, daher können Ausreißer, Ausrichtung und Horizonte erst nach einer erneuten Verarbeitung der Sequenz angezeigt werden.",
   "ui.reveal_video": "Video zeigen",
   "ui.import_video_again": "Video erneut importieren",
-  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden."
+  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden.",
+  "menu.help": "Hilfe",
+  "help.menu_item": "Hilfe bei einem Problem erhalten …",
+  "help.title": "Hilfe bei einem Problem erhalten",
+  "help.summary": "Zusammenfassung",
+  "help.what_happened": "Was ist passiert?",
+  "help.what_happened.placeholder": "Was haben Sie getan? Was hatten Sie erwartet? Was ist stattdessen passiert?",
+  "help.include_system": "Systemdetails einschließen",
+  "help.public_notice": "Daraus wird ein öffentliches GitHub-Issue, das jeder lesen kann. Geben Sie keine persönlichen Daten an. Nach dem Senden sehen Sie einen Link dazu.",
+  "help.send": "Senden",
+  "help.sent": "Gesendet: Issue #{0}",
+  "help.open_in_browser": "Im Browser öffnen",
+  "help.copy_link": "Link kopieren",
+  "help.error.rate_limited": "Von diesem Netzwerk wurden heute zu viele Hilfeanfragen gesendet. Bitte versuchen Sie es morgen noch einmal.",
+  "help.error.disabled": "Hilfeanfragen sind derzeit nicht verfügbar.",
+  "help.error.rejected": "Die Hilfeanfrage wurde nicht angenommen. Prüfen Sie Zusammenfassung und Beschreibung und versuchen Sie es erneut.",
+  "help.error.server": "Beim Hilfedienst ist ein Problem aufgetreten. Bitte versuchen Sie es später noch einmal.",
+  "help.error.network": "Der Hilfedienst ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 }

@@ -4,7 +4,8 @@
     "file": "ui.file",
     "actions": "menu.actions",
     "tools": "menu.tools",
-    "window": "ui.window"
+    "window": "ui.window",
+    "help": "menu.help"
   },
   "commands": [
     {
@@ -153,6 +154,11 @@
       "label": "ui.debug_window",
       "menu": "window",
       "shortcut": "option+d"
+    },
+    {
+      "id": "getHelp",
+      "label": "help.menu_item",
+      "menu": "help"
     },
     {
       "id": "paintHorizon",

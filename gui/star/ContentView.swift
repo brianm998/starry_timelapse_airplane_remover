@@ -37,6 +37,10 @@ struct ContentView: View {
         .sheet(isPresented: $bindableViewModel.showUserPreferencesSheet) {
             UserPreferencesEditingView(viewModel: viewModel)
         }
+        // Get help with a problem: from the Help menu, in any mode.
+        .sheet(item: $bindableViewModel.helpRequest) { model in
+            HelpRequestView(model: model)
+        }
         // A sheet, its own window, for the reason given at `.alert` below.  Only its own buttons dismiss it.
         .sheet(isPresented: Binding(get: { viewModel.horizonSubmissionQuestion.isShowing }, set: { _ in })) {
             HorizonSubmissionQuestionView { viewModel.horizonSubmissionQuestion.answer(ask: $0) }

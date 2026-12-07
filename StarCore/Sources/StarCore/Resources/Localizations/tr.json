@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "Çalışma dosyaları oluşturmadan sonra silindi; bu yüzden aykırı değerler, hizalama ve ufuk çizgileri, dizi yeniden işlenene kadar gösterilemez.",
   "ui.reveal_video": "Videoyu göster",
   "ui.import_video_again": "Videoyu tekrar içe aktar",
-  "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz."
+  "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz.",
+  "menu.help": "Yardım",
+  "help.menu_item": "Bir sorun için yardım al…",
+  "help.title": "Bir sorun için yardım al",
+  "help.summary": "Özet",
+  "help.what_happened": "Ne oldu?",
+  "help.what_happened.placeholder": "Ne yaptınız? Ne olmasını bekliyordunuz? Bunun yerine ne oldu?",
+  "help.include_system": "Sistem ayrıntılarını ekle",
+  "help.public_notice": "Bu, herkesin okuyabileceği herkese açık bir GitHub konusu (issue) olur. Kişisel bilgi eklemeyin. Gönderdikten sonra ona giden bir bağlantı göreceksiniz.",
+  "help.send": "Gönder",
+  "help.sent": "Gönderildi: #{0} numaralı konu",
+  "help.open_in_browser": "Tarayıcıda aç",
+  "help.copy_link": "Bağlantıyı kopyala",
+  "help.error.rate_limited": "Bu ağdan bugün çok fazla yardım isteği gönderildi. Lütfen yarın tekrar deneyin.",
+  "help.error.disabled": "Yardım istekleri şu anda kullanılamıyor.",
+  "help.error.rejected": "Yardım isteği kabul edilmedi. Özeti ve açıklamayı kontrol edip tekrar deneyin.",
+  "help.error.server": "Yardım hizmetinde bir sorun oluştu. Lütfen daha sonra tekrar deneyin.",
+  "help.error.network": "Yardım hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."
 }

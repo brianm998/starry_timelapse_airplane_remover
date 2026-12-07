@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "レンダリング後に作業ファイルが削除されたため、シーケンスを再処理するまで、外れ値、アライメント、水平線は表示できません。",
   "ui.reveal_video": "動画を表示",
   "ui.import_video_again": "動画を取り込み直す",
-  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。"
+  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。",
+  "menu.help": "ヘルプ",
+  "help.menu_item": "問題について助けを求める…",
+  "help.title": "問題について助けを求める",
+  "help.summary": "概要",
+  "help.what_happened": "何が起きましたか？",
+  "help.what_happened.placeholder": "何をしましたか？ どうなると思っていましたか？ 実際には何が起きましたか？",
+  "help.include_system": "システムの詳細を含める",
+  "help.public_notice": "この内容は誰でも読める GitHub の公開 issue になります。個人情報は書かないでください。送信後、その issue へのリンクが表示されます。",
+  "help.send": "送信",
+  "help.sent": "送信しました: issue #{0}",
+  "help.open_in_browser": "ブラウザで開く",
+  "help.copy_link": "リンクをコピー",
+  "help.error.rate_limited": "今日はこのネットワークからのヘルプ依頼が多すぎます。明日もう一度お試しください。",
+  "help.error.disabled": "現在、ヘルプ依頼は利用できません。",
+  "help.error.rejected": "ヘルプ依頼は受け付けられませんでした。概要と説明を確認して、もう一度お試しください。",
+  "help.error.server": "ヘルプのサービスで問題が発生しました。しばらくしてからもう一度お試しください。",
+  "help.error.network": "ヘルプのサービスに接続できませんでした。接続を確認して、もう一度お試しください。"
 }

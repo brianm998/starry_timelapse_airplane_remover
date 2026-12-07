@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "Los archivos de trabajo se eliminaron tras renderizar, por lo que no se pueden mostrar los valores atípicos, la alineación ni los horizontes hasta que la secuencia se procese de nuevo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar el vídeo de nuevo",
-  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo."
+  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo.",
+  "menu.help": "Ayuda",
+  "help.menu_item": "Obtener ayuda con un problema…",
+  "help.title": "Obtener ayuda con un problema",
+  "help.summary": "Resumen",
+  "help.what_happened": "¿Qué ocurrió?",
+  "help.what_happened.placeholder": "¿Qué hizo? ¿Qué esperaba que ocurriera? ¿Qué ocurrió en su lugar?",
+  "help.include_system": "Incluir detalles del sistema",
+  "help.public_notice": "Esto se convierte en una incidencia pública de GitHub que cualquiera puede leer. No incluya información personal. Tras enviarla, verá un enlace a ella.",
+  "help.send": "Enviar",
+  "help.sent": "Enviado: incidencia n.º {0}",
+  "help.open_in_browser": "Abrir en el navegador",
+  "help.copy_link": "Copiar enlace",
+  "help.error.rate_limited": "Hoy se han enviado demasiadas solicitudes de ayuda desde esta red. Inténtelo de nuevo mañana.",
+  "help.error.disabled": "Las solicitudes de ayuda no están disponibles en este momento.",
+  "help.error.rejected": "No se aceptó la solicitud de ayuda. Revise el resumen y la descripción e inténtelo de nuevo.",
+  "help.error.server": "El servicio de ayuda tuvo un problema. Inténtelo de nuevo más tarde.",
+  "help.error.network": "No se pudo conectar con el servicio de ayuda. Compruebe su conexión e inténtelo de nuevo."
 }

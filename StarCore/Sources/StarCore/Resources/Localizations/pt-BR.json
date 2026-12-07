@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "Os arquivos de trabalho foram excluídos após a renderização, então os valores atípicos, o alinhamento e os horizontes só poderão ser exibidos depois que a sequência for processada de novo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar o vídeo novamente",
-  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente."
+  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente.",
+  "menu.help": "Ajuda",
+  "help.menu_item": "Obter ajuda com um problema…",
+  "help.title": "Obter ajuda com um problema",
+  "help.summary": "Resumo",
+  "help.what_happened": "O que aconteceu?",
+  "help.what_happened.placeholder": "O que você fez? O que esperava que acontecesse? O que aconteceu em vez disso?",
+  "help.include_system": "Incluir detalhes do sistema",
+  "help.public_notice": "Isto se torna uma issue pública no GitHub que qualquer pessoa pode ler. Não inclua informações pessoais. Depois do envio, você verá um link para ela.",
+  "help.send": "Enviar",
+  "help.sent": "Enviado: issue nº {0}",
+  "help.open_in_browser": "Abrir no navegador",
+  "help.copy_link": "Copiar link",
+  "help.error.rate_limited": "Muitos pedidos de ajuda foram enviados desta rede hoje. Tente novamente amanhã.",
+  "help.error.disabled": "Os pedidos de ajuda não estão disponíveis no momento.",
+  "help.error.rejected": "O pedido de ajuda não foi aceito. Verifique o resumo e a descrição e tente novamente.",
+  "help.error.server": "O serviço de ajuda teve um problema. Tente novamente mais tarde.",
+  "help.error.network": "Não foi possível acessar o serviço de ajuda. Verifique sua conexão e tente novamente."
 }

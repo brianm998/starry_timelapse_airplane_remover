@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "The working files were deleted after rendering, so outliers, alignment and horizons cannot be shown until the sequence is processed again.",
   "ui.reveal_video": "Reveal Video",
   "ui.import_video_again": "Import Video Again",
-  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again."
+  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again.",
+  "menu.help": "Help",
+  "help.menu_item": "Get help with a problem…",
+  "help.title": "Get help with a problem",
+  "help.summary": "Summary",
+  "help.what_happened": "What happened?",
+  "help.what_happened.placeholder": "What did you do? What did you expect to happen? What happened instead?",
+  "help.include_system": "Include system details",
+  "help.public_notice": "This becomes a public GitHub issue that anyone can read. Do not include personal information. After sending, you will see a link to it.",
+  "help.send": "Send",
+  "help.sent": "Sent: issue #{0}",
+  "help.open_in_browser": "Open in browser",
+  "help.copy_link": "Copy link",
+  "help.error.rate_limited": "Too many help requests from this network today. Please try again tomorrow.",
+  "help.error.disabled": "Help requests are not available right now.",
+  "help.error.rejected": "The help request was not accepted. Check the summary and description and try again.",
+  "help.error.server": "The help service had a problem. Please try again later.",
+  "help.error.network": "Could not reach the help service. Check your connection and try again."
 }

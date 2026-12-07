@@ -1352,5 +1352,22 @@
   "ui.working_files_deleted_after_rendering": "Pliki robocze zostały usunięte po renderowaniu, więc elementy odstające, wyrównanie i horyzonty nie mogą być pokazane, dopóki sekwencja nie zostanie przetworzona ponownie.",
   "ui.reveal_video": "Pokaż film",
   "ui.import_video_again": "Zaimportuj film ponownie",
-  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie."
+  "ui.the_original_video_is_missing": "Oryginalny film nie znajduje się już w dawnym miejscu, więc nie można go zaimportować ponownie.",
+  "menu.help": "Pomoc",
+  "help.menu_item": "Uzyskaj pomoc w sprawie problemu…",
+  "help.title": "Uzyskaj pomoc w sprawie problemu",
+  "help.summary": "Podsumowanie",
+  "help.what_happened": "Co się stało?",
+  "help.what_happened.placeholder": "Co zrobiono? Czego oczekiwano? Co stało się zamiast tego?",
+  "help.include_system": "Dołącz informacje o systemie",
+  "help.public_notice": "Zgłoszenie stanie się publicznym zgłoszeniem (issue) na GitHubie, które każdy może przeczytać. Nie podawaj danych osobowych. Po wysłaniu zobaczysz link do niego.",
+  "help.send": "Wyślij",
+  "help.sent": "Wysłano: zgłoszenie nr {0}",
+  "help.open_in_browser": "Otwórz w przeglądarce",
+  "help.copy_link": "Kopiuj link",
+  "help.error.rate_limited": "Z tej sieci wysłano dziś zbyt wiele próśb o pomoc. Spróbuj ponownie jutro.",
+  "help.error.disabled": "Prośby o pomoc są teraz niedostępne.",
+  "help.error.rejected": "Prośba o pomoc nie została przyjęta. Sprawdź podsumowanie i opis, a potem spróbuj ponownie.",
+  "help.error.server": "Usługa pomocy napotkała problem. Spróbuj ponownie później.",
+  "help.error.network": "Nie można połączyć się z usługą pomocy. Sprawdź połączenie i spróbuj ponownie."
 }
