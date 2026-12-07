@@ -141,10 +141,8 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertTrue(trash.isEmpty)
     }
 
-    /// The single-group `add` does *not* — unlike the array form and unlike `promoteFromTrash`, it
-    /// leaves the trash entry in place, so the group ends up in both collections at once.  Pinned
-    /// because the asymmetry between the two overloads is invisible at the call site.
-    func testTheSingleAddLeavesATrashEntryBehind() async {
+    /// The single-group `add` matches the array form: the id leaves the trash.
+    func testTheSingleAddTakesAnIdBackOutOfTheTrash() async {
         let outliers = groups()
         let group = group(id: 5, x: 10, y: 10)
         await outliers.dumpInTrash([group])
@@ -153,8 +151,19 @@ final class OutlierGroupsTests: XCTestCase {
         let members = await outliers.getMembers()
         let trash = await outliers.getTrash()
         XCTAssertEqual(members[5]?.id, 5)
-        XCTAssertEqual(trash[5]?.id, 5,
-                       "if this is now empty, add(_:) was made to match add([_]) — update this test")
+        XCTAssertTrue(trash.isEmpty)
+    }
+
+    /// Adding an untrashed group singly leaves other trash entries alone.
+    func testTheSingleAddLeavesOtherTrashAlone() async {
+        let outliers = groups()
+        await outliers.dumpInTrash([group(id: 7, x: 30, y: 10)])
+        await outliers.add(group(id: 5, x: 10, y: 10))
+
+        let members = await outliers.getMembers()
+        let trash = await outliers.getTrash()
+        XCTAssertEqual(Set(members.keys), [5])
+        XCTAssertEqual(Set(trash.keys), [7])
     }
 
     // MARK: - maxID

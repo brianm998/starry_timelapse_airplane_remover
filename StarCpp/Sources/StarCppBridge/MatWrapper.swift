@@ -41,13 +41,11 @@ public final class MatWrapper: @unchecked Sendable {
     public var channels: Int { Int(mat_wrapper_channels(ref)) }
     public var type: Int32 { Int32(mat_wrapper_type(ref)) }
     public var step: Int { Int(mat_wrapper_step(ref)) }
-    public var dataLength: Int { Int(mat_wrapper_data_length(ref)) }
     public var lengthInBytes: Int { Int(mat_wrapper_length_in_bytes(ref)) }
     public var isEmpty: Bool { mat_wrapper_is_empty(ref) }
     public var dataPtr: UnsafeRawPointer? { mat_wrapper_data_ptr(ref) }
     public var bitsPerPixel: Int { Int(mat_wrapper_bits_per_pixel(ref)) }
     public var bitsPerComponent: Int { Int(mat_wrapper_bits_per_component(ref)) }
-    public var ownsData: Bool { mat_wrapper_owns_data(ref) }
 
     // MARK: - Memory tracking
 

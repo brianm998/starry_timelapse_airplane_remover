@@ -107,6 +107,55 @@ public actor StarAlignedHorizonMaskCache {
     private var computes = 0
     private var hits = 0
 
+    /// The last base mask object digested and its digest.  A static sequence passes the one
+    /// shared mask instance for every frame, so its scan runs once instead of per frame. Weak,
+    /// so the ~40MB mask is not pinned and a freed object's address cannot give a false hit.
+    /// A plain `let` guarded by its own lock because `mask(from:homographies:)` is nonisolated.
+    /// Masks are immutable once loaded, so identity implies the same content.
+    private final class DigestMemo: @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var mask: PixelatedImage?
+        private var digest: UInt64 = 0
+        private var computations = 0
+
+        func cached(for candidate: PixelatedImage) -> UInt64? {
+            lock.lock(); defer { lock.unlock() }
+            if let mask, mask === candidate { return digest }
+            return nil
+        }
+
+        func store(_ digest: UInt64, for candidate: PixelatedImage) {
+            lock.lock(); defer { lock.unlock() }
+            mask = candidate
+            self.digest = digest
+            computations += 1
+        }
+
+        func clear() {
+            lock.lock(); defer { lock.unlock() }
+            mask = nil
+        }
+
+        var count: Int {
+            lock.lock(); defer { lock.unlock() }
+            return computations
+        }
+    }
+
+    private let digestMemo = DigestMemo()
+
+    /// The digest of `baseMask`, scanned only when this object is not the one last digested.
+    /// The scan runs outside the lock; concurrent first asks may each scan once, same answer.
+    private nonisolated func digestOf(_ baseMask: PixelatedImage) async -> UInt64 {
+        if let known = digestMemo.cached(for: baseMask) { return known }
+        let computed = await NativeWork.run { Self.digest(of: baseMask) }
+        digestMemo.store(computed, for: baseMask)
+        return computed
+    }
+
+    /// How many times a base mask has actually been scanned, for tests.
+    nonisolated func digestComputationCount() -> Int { digestMemo.count }
+
     private enum Lookup {
         case ready(PixelatedImage)
         case computing(Task<PixelatedImage?, Never>)
@@ -122,7 +171,7 @@ public actor StarAlignedHorizonMaskCache {
     ) async -> PixelatedImage? {
         guard !homographies.isEmpty else { return baseMask }
 
-        let digest = await NativeWork.run { Self.digest(of: baseMask) }
+        let digest = await digestOf(baseMask)
         let key = Key(width: baseMask.width,
                       height: baseMask.height,
                       maskDigest: digest,
@@ -171,7 +220,10 @@ public actor StarAlignedHorizonMaskCache {
     }
 
     /// Drop whatever is held.
-    public func invalidateAll() { entry = nil }
+    public func invalidateAll() {
+        entry = nil
+        digestMemo.clear()
+    }
 
     /// Computations performed and hits served, for tests and for logging what the
     /// slot saved.
@@ -187,6 +239,8 @@ public actor StarAlignedHorizonMaskCache {
     /// steps right over it, so the stale intersection was served. The per-column horizon cannot
     /// miss a change to the boundary. It is read row by row and stops once every column has
     /// its answer, so it costs about one read of the sky part of the plane.
+    ///
+    /// Callers reach this through `digestOf`, which skips the scan for the object it last saw.
     ///
     /// Also keys the slot without holding the caller's instance identity, which is not stable
     /// here: the composite path re-wraps the shared reference mask's mat in a fresh

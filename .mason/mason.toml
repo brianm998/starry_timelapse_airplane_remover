@@ -449,6 +449,8 @@ min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
+# `swift test` buffers its output, so a long CPU-bound test (CorpusEvalTests, debug build) reads as silence
+# to the stall watchdog; a stall report here is a hold or a hang before the first test line (#1774).
 [suite.test-horizon_test_bench]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
 parser = "xctest"
@@ -559,14 +561,15 @@ uses = { exclusive = 1 }
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
-# -> cli, daemon, gui, horizon_test_bench). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
+# -> cli, daemon, gui, horizon_test_bench). The bench's tests are selected downstream too (#1774): it runs the real
+# detectors from StarCore. Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
 # Difference from starpipe: its i18n-only rule skipped the StarCore tests, but a union cannot take
 # a path out of `StarCore/**`, so a catalogue change here also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
-"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
-"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
-"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
 "gherkin/**" = ["t0-gherkin-generated"]
