@@ -168,12 +168,6 @@ struct OutlierGroupTable: View {
         }.width(min: 40, ideal: 40, max: 80)
     }
 
-    var xColumn: DTColumn {
-        TableColumn("X", value: \.centerX) { (row: OutlierGroupTableRow) in
-            Text(String(row.centerX))
-        }//}.width(min: 30, ideal: 40, max: 80)
-    }
-
     var yColumn: DTColumn {
         TableColumn("Y", value: \.centerY) { (row: OutlierGroupTableRow) in
             Text(String(row.centerY))

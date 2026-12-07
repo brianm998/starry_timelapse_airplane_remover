@@ -113,21 +113,6 @@ public struct OldZoomableModifier: ViewModifier {
         }
     }
 
-    // https://stackoverflow.com/questions/70175558/swiftui-scrollviewreader-scrollto-not-correct-working/70177677#70177677
-    private func setUnitPoint(_ index:Int) -> UnitPoint {
-        switch true {
-        case index % 10 < 2 && index / 10 < 2:
-             return .topLeading
-         case index % 10 >= 7 && index / 10 < 7:
-            return .topTrailing
-        case index % 10 < 2 && index / 10 >= 7:
-            return .bottomLeading
-        case index % 10 >= 2 && index / 10 >= 7:
-            return .bottomTrailing
-        default:
-            return .center
-        }
-    }
     
     public func body(content: Content) -> some View {
         ScrollView([.horizontal, .vertical], showsIndicators: showsIndicators) {

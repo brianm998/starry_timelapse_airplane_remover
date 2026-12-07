@@ -242,65 +242,8 @@ jobs:
           cmake --version
           perl --version | head -2
 
-      - name: Install MSVC 14.40 toolset
-        # The windows-2022 runner only ships the latest MSVC toolset, which is
-        # 14.44 as of image 20260518. Swift 6.0's bundled Clang 17 has two
-        # incompatibilities with the 14.44 headers:
-        #   1. <wchar.h> now #includes <intrin.h>, creating a Clang module
-        #      cycle (ucrt -> _visualc_intrinsics -> ucrt via <malloc.h> in
-        #      <xmmintrin.h>). Breaks every Swift compile, including
-        #      third-party packages like Semaphore.
-        #   2. The STL static_asserts on Clang version >= 19 (the
-        #      _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH workaround in
-        #      StarCpp/Package.swift covers this for the C++ compile, but not
-        #      for the Swift Clang importer).
-        # The 14.40 LTSC toolset predates both regressions. Installing it here
-        # so the "Pin MSVC dev env" step below can switch vcvars to it.
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
-          $vsPath    = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise'
-          Write-Host "Adding MSVC 14.40 toolset to $vsPath"
-          # The path contains spaces ("Program Files", "Visual Studio").
-          # PowerShell's Start-Process -ArgumentList does NOT auto-quote array
-          # elements that contain spaces — passing $vsPath bare results in the
-          # installer parsing --installPath as just "C:\Program" and silently
-          # ignoring the rest. Wrap in literal double quotes so the path stays
-          # intact across the process boundary.
-          $findToolset = {
-              Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue `
-                  | Where-Object { $_.Name -like '14.40.*' } | Select-Object -First 1
-          }
-          $toolsetDir = & $findToolset
-          if ($toolsetDir) {
-              Write-Host "MSVC 14.40 toolset already present: $($toolsetDir.Name)"
-              exit 0
-          }
-          # The VS Installer sometimes cannot fetch its channel feed from the runner
-          # ("Didn't find any channel feed", exit 1), so retry with a backoff and
-          # judge success by whether the toolset exists afterwards.
-          $lastExit = $null
-          foreach ($attempt in 1..3) {
-              Write-Host "VS Installer attempt $attempt of 3"
-              $proc = Start-Process -FilePath $installer -ArgumentList @(
-                  'modify',
-                  '--installPath', "`"$vsPath`"",
-                  '--add', 'Microsoft.VisualStudio.Component.VC.14.40.17.10.x86.x64',
-                  '--quiet', '--norestart', '--nocache'
-              ) -Wait -PassThru -NoNewWindow
-              $lastExit = $proc.ExitCode
-              if ($lastExit -notin 0,3010) {
-                  Write-Warning "VS Installer failed (exit code $lastExit)"
-              }
-              $toolsetDir = & $findToolset
-              if ($toolsetDir) { break }
-              if ($attempt -lt 3) { Start-Sleep -Seconds (30 * $attempt) }
-          }
-          if (-not $toolsetDir) {
-              throw "MSVC 14.40 toolset not found under $vsPath\VC\Tools\MSVC after install (last installer exit code $lastExit)"
-          }
-          Write-Host "Installed: $($toolsetDir.Name)"
+      - name: MSVC 14.40 toolset (cached)
+        uses: ./.github/actions/msvc-14-40
 
       - name: Pin MSVC dev env to 14.40 + Windows SDK 10.0.22621.0
         # gha-setup-swift activates the latest toolset + SDK via vcvars64. We
@@ -327,6 +270,11 @@ jobs:
           $vsPath = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise'
           $vcvars = "$vsPath\VC\Auxiliary\Build\vcvars64.bat"
           $output = & cmd /c "`"$vcvars`" 10.0.22621.0 -vcvars_ver=14.40 && set"
+          $tv = ($output | Where-Object { $_ -like 'VCToolsVersion=*' }) -replace '^VCToolsVersion=',''
+          $sv = ($output | Where-Object { $_ -like 'WindowsSDKVersion=*' }) -replace '^WindowsSDKVersion=','' -replace '\\$',''
+          Write-Host "VCToolsVersion=$tv WindowsSDKVersion=$sv"
+          if ($tv -notlike '14.40.*') { throw "Expected VCToolsVersion 14.40.*, got '$tv'" }
+          if ($sv -ne '10.0.22621.0') { throw "Expected WindowsSDKVersion 10.0.22621.0, got '$sv'" }
           $wanted = @(
               'INCLUDE','LIB','LIBPATH','PATH',
               'VCINSTALLDIR','VCToolsInstallDir','VCToolsVersion',

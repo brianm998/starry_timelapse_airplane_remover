@@ -358,23 +358,6 @@ MatWrapperRef pib_bitwise_not(MatWrapperRef img) {
     return nullptr;
 }
 
-MatWrapperRef pib_detect_horizon(MatWrapperRef img) {
-    if (!img) return nullptr;
-    try {
-        cv::Mat input = img->mat;
-        cv::Mat gray;
-        if (input.channels() == 3) cv::cvtColor(input, gray, cv::COLOR_BGR2GRAY);
-        else gray = input.clone();
-        gray = ensure8U(gray);
-        cv::Mat edges;
-        cv::Canny(gray, edges, 30, 150);
-        return wrap(edges);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
-    return nullptr;
-}
-
 MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
     if (!img1 || !img2) return nullptr;
     try {
