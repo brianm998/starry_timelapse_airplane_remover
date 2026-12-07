@@ -142,7 +142,7 @@ final class CleanupPromptTests: XCTestCase {
     /// An operation that writes a file into the temp folder after a delay, as a preview does.
     private final class SlowWriteOp: AsyncOperation, @unchecked Sendable {
         let path: String
-        init(path: String) { self.path = path; super.init(for: .keypoint) }
+        init(path: String) { self.path = path; super.init(for: .preview) }
         override func asyncExecute() async {
             try? await Task.sleep(nanoseconds: 700_000_000)
             try? Data("late".utf8).write(to: URL(fileURLWithPath: path))
@@ -154,7 +154,7 @@ final class CleanupPromptTests: XCTestCase {
         let (model, _) = model(for: tree)
         model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
         // not cancellable by the cancel the delete issues: it ignores it and finishes its write
-        frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
+        await frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
         try await Task.sleep(nanoseconds: 200_000_000)   // it is running now
 
         await model.deleteIntermediateData()
