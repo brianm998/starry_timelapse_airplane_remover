@@ -19,9 +19,7 @@ object StarColors {
     val playbackBackground = Color.Black
     val sidePanel = Color(0.22f, 0.22f, 0.22f)              // ≈ #383838
     val gridLeftPanel = Color(0.18f, 0.18f, 0.18f)          // ≈ #2E2E2E
-    val prefsHeader = Color(0.15f, 0.15f, 0.15f)            // #262626
     val prefsCard = Color(0.12f, 0.12f, 0.12f)              // #1F1F1F
-    val prefsInfoBox = Color(0.20f, 0.20f, 0.20f)           // #333333
     val pickerTrack = Color(134 / 255f, 134 / 255f, 138 / 255f) // #86868A
     val scrim = Color(0f, 0f, 0f, 0.5f)
 

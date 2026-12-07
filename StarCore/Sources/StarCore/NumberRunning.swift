@@ -41,8 +41,6 @@ public actor NumberRunning {
         Task { await taskMaster?.enableTask() }
     }
 
-    public func currentValue() -> UInt { count }
-
     public func startOnIncrement(to max: UInt) -> Bool {
         if count >= max { return false }
         count += 1

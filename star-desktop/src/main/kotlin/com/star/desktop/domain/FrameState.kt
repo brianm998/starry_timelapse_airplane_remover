@@ -7,7 +7,6 @@ import com.star.proto.FrameProcessingState
 object FrameState {
 
     fun isComplete(s: FrameProcessingState): Boolean = s == FrameProcessingState.FPS_COMPLETE
-    fun isUnprocessed(s: FrameProcessingState): Boolean = s == FrameProcessingState.FPS_UNPROCESSED
 
     /**
      * Whether [s] is a stage a frame is in while something is being done to it (finding keypoints, aligning, filtering...), as

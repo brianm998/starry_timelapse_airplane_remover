@@ -60,17 +60,14 @@ public actor ImageSequence {
     }
     
     public init(dirname: String,
-                supportedImageFileTypes: [String],
-                maxImages: Int? = nil) throws
+                supportedImageFileTypes: [String]) throws
     {
-        try self.init(source: DirectoryFrameSource(dirname: dirname, supportedImageFileTypes: supportedImageFileTypes),
-                      maxImages: maxImages)
+        try self.init(source: DirectoryFrameSource(dirname: dirname, supportedImageFileTypes: supportedImageFileTypes))
     }
 
     /// A sequence whose frames come from `source`: a folder (`DirectoryFrameSource`) or a video that is still being
     /// extracted (`VideoFrameSource`).  `filenames` is the source's names for frames 0..<frameCount, taken now.
-    public init(source: FrameSource, maxImages: Int? = nil) {
-        self.maxImages = maxImages
+    public init(source: FrameSource) {
         self.source = source
         self.filenames = (0..<source.frameCount).map { source.path(forFrame: $0) }
         // The C++ merge reads neighbours by filename through a loader that cannot be given a frame to wait for, so a video that
@@ -89,48 +86,9 @@ public actor ImageSequence {
         filenames.count
     }
     
-    private var images: [String: ImageLoader] = [:]
-
-    func removeValue(forKey key: String) {
-        self.images.removeValue(forKey: key)
-    }
-    
-    private var loadedFilenames: [String] = []
-
-    private var maxImages: Int? // XXX set this low for gui, eating more ram than necessary
-
     // use file access monitor
     public func getImage(withName filename: String) -> ImageLoader {
-        self.getImageInt(withName: filename)
-    }
-    
-    private func getImageInt(withName filename: String) -> ImageLoader {
-        if Thread.isMainThread { Log.w("ON MAIN THREAD") }
-        //Log.d("getImage(withName: \(filename))")
-        if let image = images[filename] {
-            //Log.d("image was cached")
-            return image
-        }
-        Log.d("loading \(filename)")
-        let pixelatedImage = ImageLoader(fromFile: filename) 
-        images[filename] = pixelatedImage
-
-        loadedFilenames.insert(filename, at: 0)
-
-        var _maxImages = 0
-
-        if let maxImages = maxImages {
-            _maxImages = maxImages
-        } else {
-            _maxImages = 10    // initial default
-        }
-        
-        while loadedFilenames.count > _maxImages { 
-            self.removeValue(forKey: loadedFilenames.removeLast())
-        }
-        
-        Log.d("loaded \(filename)")
-        return pixelatedImage
+        ImageLoader(fromFile: filename)
     }
 }
 
