@@ -256,7 +256,7 @@
 		D33FFC1D2A2D39BA00F38194 /* ProgressBars.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProgressBars.swift; sourceTree = "<group>"; };
 		D3A1C0DE000800080008AAA7 /* ProcessingModalView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProcessingModalView.swift; sourceTree = "<group>"; };
 		D3A1C0DE0A850A850A85AA02 /* MenuBarStatus.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MenuBarStatus.swift; sourceTree = "<group>"; };
-		D3A1C0DE0A850A850A85BB02 /* ImageSequenceViewModel+VideoRender.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ImageSequenceViewModel+VideoRender.swift; sourceTree = "<group>"; };
+		D3A1C0DE0A850A850A85BB02 /* ImageSequenceViewModel+VideoRender.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "ImageSequenceViewModel+VideoRender.swift"; sourceTree = "<group>"; };
 		D3A1C0DE000A000A000AAAA9 /* SequenceProgressView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SequenceProgressView.swift; sourceTree = "<group>"; };
 		D33FFC1F2A2D3BCD00F38194 /* FrameViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FrameViewModel.swift; sourceTree = "<group>"; };
 		D33FFC212A2D48F300F38194 /* FrameView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FrameView.swift; sourceTree = "<group>"; };
