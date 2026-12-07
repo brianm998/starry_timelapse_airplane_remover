@@ -328,7 +328,7 @@ def test_results_with_nothing_evaluated_are_an_error(tmp_path: Path) -> None:
 
 def test_protocol_matches_the_manifest() -> None:
     manifest = tomllib.loads((EXTENSION / "manifest.toml").read_text())
-    assert manifest["provides"] == ["parser:horizon-corpus", "notice:horizon-review"]
+    assert manifest["provides"] == ["parser:horizon-corpus"]
     assert manifest["name"] == EXTENSION.name
     replies = exchange(
         [

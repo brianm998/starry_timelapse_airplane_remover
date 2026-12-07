@@ -144,6 +144,9 @@ public class FrameViewModel {
         didSet {
             //        Log.d("frame \(frameIndex) set frame to \(String(describing: frame))")
 
+            // Opening a sequence sets each frame's `.frame` twice (once directly, once through
+            // the frame check closure); the second set has nothing new to do.
+            if let old = oldValue, let frame, old === frame { return }
             cancelBag.removeAll()
             if let frame {
                 for type in FrameViewMode.allCases {

@@ -2348,10 +2348,13 @@ public final class ImageSequenceViewModel {
         extractionWatch?.cancel()
         extractionWatch = nil
         frameSource?.stop()
+        matInstancesTask?.cancel()
+        matInstancesTask = nil
     }
     
     deinit {
-        Log.i("DEINIT")         // XXX not always called :(
+        // ViewModelReleaseTests holds this model weakly across the close path and asserts it deallocates.
+        Log.i("DEINIT")
     }
     
     private var matInstancesTask: Task<Void,Never>? = nil

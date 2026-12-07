@@ -98,4 +98,21 @@ final class AlignmentDeviationPointTests: XCTestCase {
                            "offset \(point.offset)")
         }
     }
+
+    /// Chart point ids are deterministic (not a fresh UUID per computation) and unique.
+    func testPointIdsAreStableAcrossRecomputationAndUnique() {
+        let uniform = Dictionary(uniqueKeysWithValues:
+                                   [-4, -3, -2, -1, 1, 2, 3, 4].map { ($0, 6.0) })
+        let frames = [warps(forFrame: 0, slopes: uniform),
+                      warps(forFrame: 1, slopes: uniform)]
+        let a = AlignmentDeviationChart.deviationPoints(frames: frames)
+        let b = AlignmentDeviationChart.deviationPoints(frames: frames)
+        XCTAssertEqual(a.map(\.id), b.map(\.id))
+        XCTAssertEqual(Set(a.map(\.id)).count, a.count)
+
+        let k1 = AlignmentKeypointsChart.makeKeyframePoints([5, 6, 7])
+        let k2 = AlignmentKeypointsChart.makeKeyframePoints([5, 6, 7])
+        XCTAssertEqual(k1.map(\.id), k2.map(\.id))
+        XCTAssertEqual(Set(k1.map(\.id)).count, 3)
+    }
 }

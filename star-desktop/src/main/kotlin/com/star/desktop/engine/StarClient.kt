@@ -50,6 +50,8 @@ import com.star.proto.GetLineCandidatesRequest
 import com.star.proto.GetOutlierFeaturesRequest
 import com.star.proto.GetReferenceHorizonRequest
 import com.star.proto.GetReferenceHorizonResponse
+import com.star.proto.GetSystemReportRequest
+import com.star.proto.GetSystemReportResponse
 import com.star.proto.GetVideoCapabilitiesRequest
 import com.star.proto.HelloRequest
 import com.star.proto.HelloResponse
@@ -116,6 +118,8 @@ import com.star.proto.StartHorizonSubmissionRequest
 import com.star.proto.StartHorizonSubmissionResponse
 import com.star.proto.StartProcessingRequest
 import com.star.proto.StartProcessingResponse
+import com.star.proto.SubmitHelpRequest
+import com.star.proto.SubmitHelpResponse
 import com.star.proto.TunedHorizonParametersResponse
 import com.star.proto.UpdateConfigRequest
 import com.star.proto.VideoCapabilities
@@ -696,6 +700,30 @@ class StarClient(private val conn: StdioConnection) {
             "Horizon.CancelSubmission",
             CancelHorizonSubmissionRequest.newBuilder().setUploadId(uploadId).build(),
             CancelHorizonSubmissionResponse.parser(),
+        )
+
+    /** The engine's machine as key/value entries, for the help dialog and a help request. */
+    suspend fun getSystemReport(client: String, extra: Map<String, String> = emptyMap()): GetSystemReportResponse =
+        call(
+            "Help.GetSystemReport",
+            GetSystemReportRequest.newBuilder().setClient(client).putAllExtra(extra).build(),
+            GetSystemReportResponse.parser(),
+        )
+
+    /** Sends a help request; a relay refusal comes back in `errorCode`, not as an exception. */
+    suspend fun submitHelp(
+        summary: String,
+        description: String,
+        includeSystem: Boolean,
+        client: String,
+        extra: Map<String, String> = emptyMap(),
+    ): SubmitHelpResponse =
+        call(
+            "Help.Submit",
+            SubmitHelpRequest.newBuilder()
+                .setSummary(summary).setDescription(description)
+                .setIncludeSystem(includeSystem).setClient(client).putAllExtra(extra).build(),
+            SubmitHelpResponse.parser(),
         )
 
     // ---- helpers ----
