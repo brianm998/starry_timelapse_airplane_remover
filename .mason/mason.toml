@@ -197,7 +197,7 @@ uses = { compile = 1, gradle = 1 }
 
 [suite.t0-gherkin-generated]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
-command = "export STAR_USE_GPU_FOR_MERGE=0 && { command -v gherkin >/dev/null || [ -n \"$GHERKIN_BIN\" ] || gem install cucumber-gherkin -v 42.0.1 --no-document --bindir \"$HOME/.local/bin\" 2>&1; } && gherkin/generate.sh 2>&1 && git diff --exit-code -- gherkin && echo T0-GHERKIN-OK"
+command = "env STAR_USE_GPU_FOR_MERGE=0 gherkin/generate.sh 2>&1 && git diff --exit-code -- gherkin && echo T0-GHERKIN-OK"
 parser = "regex"
 pass_regex = "^T0-GHERKIN-OK$"
 level = "t0"
