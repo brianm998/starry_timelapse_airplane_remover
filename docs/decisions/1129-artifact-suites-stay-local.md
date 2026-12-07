@@ -119,3 +119,25 @@ node sets it, a `HOME` with an empty gradle cache): `build-desktop` in 2 min 5 s
 node's own job user, and a run on a GitHub runner (the helper falls back to `java_home -v 21`, which macOS runners
 have, but `needs` is not checked there). Undo: restore `remote = false` and the Android Studio path, and take the
 names out of `DESKTOP` in `pipeline/tests/test_mason_toml_nodes.py`.
+
+## test-StarCpp, build-gui and test-gui tried on a node (2026-12-06, no change)
+
+The owner asked to move these off the owner's Mac. Each was run on marmot as the owner's user in a node-like
+environment (cleared env, node job PATH, `MASON_NODE=1`, a `HOME` with no keychain identity). None moves.
+
+- `test-StarCpp`: 261 tests in 96 s, one failure, `testGPUPyramidAgreesWithTheReferencePyramid` (487 of 501
+  keypoints, floor 490). On this Mac the test skips (no supported GPU); Apple silicon runs it, so a GitHub arm64
+  runner may fail it too. Moving it needs the test or the GPU pyramid changed, which is not a placement change.
+- `build-gui`: builds ad hoc on marmot in 35 s, once the artifacts directory also has the Debug StarDecisionTrees
+  (`lib` and `include` under `debug/macos`, from `StarDecisionTrees/build_debug_lib.sh`) and `gui/videos` (a
+  folder resource of about 700 MB of sample videos). `gui/videos` is gitignored and never on a GitHub runner, and
+  MASON has no per-suite way to say "a node, not GitHub", so a favor-remote placement could send it there and
+  fail. It stays local until the owner chooses to provision the videos and decides what GitHub should do.
+- `test-gui`: 524 tests, 521 pass, 3 fail in a session with no Aqua login (`PostProcessingRenderPromptLayoutTests`
+  two, `WarningAlertTests.testTheStoppedRunSheetStacksRestartNowAboveOK` one: no buttons found in an off-screen
+  SwiftUI dialog), which is what a node job's session is. Run in the owner's Aqua session the test host stopped
+  at 0% CPU before printing anything, as if waiting for the removable-volume approval that an ad-hoc build cannot
+  keep (`/Volumes/rp` is a USB volume); it was stopped.
+
+Ad-hoc signing on a node would be a small change (`xcodebuild-signed.sh` and `check-gui-signing.sh` choosing
+`-` when no Apple Development identity exists and `MASON_NODE=1`), and worked for the build.
