@@ -8,7 +8,9 @@ with #507's tiling live, lines joined unrelated blobs (a7sii_10 automatic 191/22
 `sortablePixels` keeps it). The connector splits it and the id image with identical arguments; brightness tiles feed the finder, id
 tiles feed the lookup; differing tile counts skip the frame with a warning. `pixelatedImage` is unchanged (LinearBlobExtender uses it).
 
-**Verification.** New `HoughMatrixBrightnessImageTests`. The exit script runs them.
+**Verification.** New `HoughMatrixBrightnessImageTests`. The exit script runs them. The test target was compiled locally with
+`swift build --build-tests` (the first two test rounds were red because the test put `await` inside XCTest autoclosures and never
+compiled); MASON bound no test suite at the develop step, so the tests themselves first run in the test step.
 
 **Not verified.** A2, the removal pins with the tiling fix applied, needs a release cli run of a7sii_10 and the removal features; it
 was not run here, so whether the pins hold is unknown. Do not read this change as proof that #507 is safe to land: run A2 first.
