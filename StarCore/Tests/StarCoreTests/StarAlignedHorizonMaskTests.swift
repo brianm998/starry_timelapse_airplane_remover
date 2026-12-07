@@ -211,6 +211,44 @@ final class StarAlignedHorizonMaskTests: XCTestCase {
         XCTAssertEqual(stats.computes, 6, "five more, one for each set")
     }
 
+    func testDigestIsComputedOncePerMaskObject() async throws {
+        let cache = StarAlignedHorizonMaskCache()
+        let mask = flatMask()
+        for ty in [-20.0, -20, -10, -5] {
+            _ = await cache.mask(from: mask, homographies: [translation(ty: ty)])
+        }
+        XCTAssertEqual(cache.digestComputationCount(), 1)
+    }
+
+    func testNewMaskObjectIsDigestedAgain() async throws {
+        let cache = StarAlignedHorizonMaskCache()
+        let homographies = [translation(ty: -20)]
+        let mask = flatMask()
+        _ = await cache.mask(from: mask, homographies: homographies)
+        _ = await cache.mask(from: flatMask(), homographies: homographies)
+        XCTAssertEqual(cache.digestComputationCount(), 2, "a repaint is a new object")
+        let rewrapped = try XCTUnwrap(PixelatedImage(mat: mask.mat))
+        _ = await cache.mask(from: rewrapped, homographies: homographies)
+        XCTAssertEqual(cache.digestComputationCount(), 3)
+        _ = await cache.mask(from: rewrapped, homographies: homographies)
+        XCTAssertEqual(cache.digestComputationCount(), 3)
+    }
+
+    /// Prints the cost of one digest, min of 10, at the test size and a full frame.
+    func testReportDigestCost() throws {
+        for (w, h) in [(200, 300), (8192, 5464)] {
+            let mask = try XCTUnwrap(PixelatedImage.fromHorizonColumnY(
+              width: w, height: h, columnY: [Int?](repeating: h / 3, count: w)))
+            var best = Double.infinity
+            for _ in 0..<10 {
+                let start = DispatchTime.now().uptimeNanoseconds
+                _ = StarAlignedHorizonMaskCache.digest(of: mask)
+                best = min(best, Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+            }
+            print("DIGEST_COST \(w)x\(h): \(best) ms (min of 10)")
+        }
+    }
+
     func testADifferentHomographySetRecomputes() async throws {
         let cache = StarAlignedHorizonMaskCache()
         let mask = flatMask()
