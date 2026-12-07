@@ -123,6 +123,22 @@ final class CleanupPromptTests: XCTestCase {
         XCTAssertEqual(saved.sourceVideoPath, tree.video, "the rest of the config is kept")
     }
 
+    #if !os(Windows)
+    func testAFailedDeletionStillMarksTheConfig() async throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let tree = try makeTree(fromVideo: true)
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: tree.outputDir)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tree.outputDir) }
+
+        let outcome = await IntermediateCleanup.delete(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertNotNil(outcome.error)
+        XCTAssertFalse(outcome.removedFrames)
+        XCTAssertFalse(fm.fileExists(atPath: "\(tree.tempDir)/keypoints"), "the rest is still deleted")
+        XCTAssertTrue(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
+    }
+    #endif
+
     func testTheViewModelsPromptIsAnsweredByDelete() async throws {
         let tree = try makeTree(fromVideo: false)
         let (model, manager) = model(for: tree)

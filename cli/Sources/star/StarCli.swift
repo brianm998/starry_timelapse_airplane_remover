@@ -1071,7 +1071,7 @@ func cleanUpAfterRun(
         await extracting.stopAndWaitForTheWriters()
     }
     do {
-        let outcome = try RunCleanup.run(config: config, configPath: configPath, rendered: rendered)
+        let outcome = try RunCleanup.runAndMark(config: config, configPath: configPath, rendered: rendered)
         if outcome.tempDirectoryWasMissing { print(localized("cli.directory_does_not_exist")) }
     } catch {
         Log.w("could not remove every file after the run: \(error)")
