@@ -208,6 +208,20 @@ final class AKAZEDetectorTests: XCTestCase {
 
         let (matched, onlyRef, onlyGPU, maxDelta) = matchPositions(
           reference.keypointPositions(), gpu.keypointPositions(), tolerance: 0.5)
+        // DIAG (task 1994): every keypoint with no partner within tolerance, with its nearest neighbour.
+        do {
+            let r = reference.keypointPositions(), g = gpu.keypointPositions()
+            func nearest(_ p: (x: Double, y: Double), _ o: [(x: Double, y: Double)]) -> Double {
+                o.map { (($0.x - p.x) * ($0.x - p.x) + ($0.y - p.y) * ($0.y - p.y)).squareRoot() }.min() ?? -1
+            }
+            for p in r where nearest(p, g) > 0.5 {
+                print("DIAG1994 AKAZEDetectorTests ref-only x=\(p.x) y=\(p.y) nearestGPU=\(nearest(p, g))")
+            }
+            for p in g where nearest(p, r) > 0.5 {
+                print("DIAG1994 AKAZEDetectorTests gpu-only x=\(p.x) y=\(p.y) nearestRef=\(nearest(p, r))")
+            }
+            print("DIAG1994 AKAZEDetectorTests ref=\(r.count) gpu=\(g.count) matched=\(matched)")
+        }
 
         XCTAssertGreaterThanOrEqual(matched, Int(Double(reference.keypointCount) * 0.98),
                                     "only \(matched) of \(reference.keypointCount) reference keypoints "
