@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import cast
 
 NAME = "horizon-corpus"
-VERSION = "1.2.0"
-PROVIDES = ["parser:horizon-corpus", "notice:horizon-review"]
+VERSION = "1.2.1"
+PROVIDES = ["parser:horizon-corpus"]
 SCHEMA = 1
 BASELINE = Path("horizon_corpus") / "baseline.json"
 RESULTS_LINE = re.compile(r"^HORIZON-CORPUS-RESULTS (.+)$")
