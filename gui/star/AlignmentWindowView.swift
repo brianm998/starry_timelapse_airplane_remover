@@ -224,7 +224,9 @@ private extension View {
 }
 
 struct DeviationPoint: Identifiable {
-    let id = UUID()
+    /// Stable across recomputation: a base frame has at most one neighbor per offset.
+    struct ID: Hashable { let baseFrame: Int; let offset: Int }
+    var id: ID { ID(baseFrame: baseFrame, offset: offset) }
     let baseFrame: Int
     let offset: Int          // neighbor.frameIndex - baseFrame
     let signedDeviation: Double
@@ -233,7 +235,8 @@ struct DeviationPoint: Identifiable {
 }
 
 struct GraphKeyPoint: Identifiable {
-    let id = UUID()
+    /// Stable across recomputation: one point per frame.
+    var id: Int { baseFrame }
     let baseFrame: Int
     let keyPointCount: Int
 }
@@ -252,14 +255,19 @@ struct AlignmentKeypointsChart: View {
       keyPoints: [Int]
     ) {
         self.keyPoints = keyPoints
+        let pts = AlignmentKeypointsChart.makeKeyframePoints(keyPoints)
+        self.points = pts
+        var byFrame: [Int: GraphKeyPoint] = [:]
+        for p in pts where byFrame[p.baseFrame] == nil { byFrame[p.baseFrame] = p }
+        self.pointsByFrame = byFrame
 
         let maxFrame = max(keyPoints.count - 1, 0)
         _xDomain = State(initialValue: 0 ... maxFrame)
      }
      
-    private var points: [GraphKeyPoint] {
-        makeKeyframePoints()
-    }
+    /// Computed once per input: the view is rebuilt when its parent passes new key points.
+    private let points: [GraphKeyPoint]
+    private let pointsByFrame: [Int: GraphKeyPoint]
 
     var body: some View {
         Chart {
@@ -406,7 +414,7 @@ struct AlignmentKeypointsChart: View {
         if lower < upper { xDomain = lower ... upper }
     }
     
-    func makeKeyframePoints() -> [GraphKeyPoint] {
+    static func makeKeyframePoints(_ keyPoints: [Int]) -> [GraphKeyPoint] {
 
         var points: [GraphKeyPoint] = []
 
@@ -461,42 +469,66 @@ struct AlignmentDeviationChart: View {
       frames: [[AlignmentWarpInfoCodable]],
       foregroundColor: Color
     ) {
-        self.frames = frames
-        self.foregroundColor = foregroundColor
-        self.examplePoints = nil
-
-        let maxFrame = max(frames.count - 1, 0)
-        _xDomain = State(initialValue: 0 ... maxFrame)
-     }
+        self.init(
+          index: PointIndex(AlignmentDeviationChart.deviationPoints(frames: frames)),
+          frames: frames,
+          examplePoints: nil,
+          foregroundColor: foregroundColor,
+          maxFrame: max(frames.count - 1, 0))
+    }
 
     init(
       example points: [DeviationPoint],
       foregroundColor: Color
     ) {
-        self.frames = []
-        self.foregroundColor = foregroundColor
-        self.examplePoints = points
-
-        let maxFrame = max((points.map(\.baseFrame).max() ?? 0), 0)
-        _xDomain = State(initialValue: 0 ... maxFrame)
-     }
-     
-    private var points: [DeviationPoint] {
-        if let examplePoints { return examplePoints }
-        return makeDeviationPoints(
-          frames: frames
-        )
+        self.init(
+          index: PointIndex(points),
+          frames: [],
+          examplePoints: points,
+          foregroundColor: foregroundColor,
+          maxFrame: max((points.map(\.baseFrame).max() ?? 0), 0))
     }
 
-    private var pointsByOffset: [(offset: Int, points: [DeviationPoint])] {
-        Dictionary(grouping: points, by: \.offset)
-          .map { offset, pts in
-              (
-                offset: offset,
-                points: pts.sorted { $0.baseFrame < $1.baseFrame }
-              )
-          }
-          .sorted { $0.offset < $1.offset }
+    // Computed once per input in init (the view is rebuilt when its parent passes new frames),
+    // not on every access: partitioning the warps is not cheap and a render reads these often.
+    private let points: [DeviationPoint]
+    private let badPoints: [DeviationPoint]
+    private let pointsByOffset: [(offset: Int, points: [DeviationPoint])]
+    private let pointsByFrame: [Int: [DeviationPoint]]
+    private let pointsByKey: [DeviationPoint.ID: DeviationPoint]
+
+    private struct PointIndex {
+        let points: [DeviationPoint]
+        let badPoints: [DeviationPoint]
+        let byOffset: [(offset: Int, points: [DeviationPoint])]
+        let byFrame: [Int: [DeviationPoint]]
+        let byKey: [DeviationPoint.ID: DeviationPoint]
+
+        init(_ pts: [DeviationPoint]) {
+            points = pts
+            badPoints = pts.filter { !$0.isGood }
+            byOffset = Dictionary(grouping: pts, by: \.offset)
+              .map { offset, group in
+                  (offset: offset, points: group.sorted { $0.baseFrame < $1.baseFrame })
+              }
+              .sorted { $0.offset < $1.offset }
+            byFrame = Dictionary(grouping: pts, by: \.baseFrame)
+            var k: [DeviationPoint.ID: DeviationPoint] = [:]
+            for p in pts where k[p.id] == nil { k[p.id] = p }
+            byKey = k
+        }
+    }
+
+    private init(index: PointIndex, frames: [[AlignmentWarpInfoCodable]], examplePoints: [DeviationPoint]?, foregroundColor: Color, maxFrame: Int) {
+        self.frames = frames
+        self.foregroundColor = foregroundColor
+        self.examplePoints = examplePoints
+        self.points = index.points
+        self.badPoints = index.badPoints
+        self.pointsByOffset = index.byOffset
+        self.pointsByFrame = index.byFrame
+        self.pointsByKey = index.byKey
+        _xDomain = State(initialValue: 0 ... maxFrame)
     }
 
     @State private var maxVisibleDeviation: Double = 50.0
@@ -548,7 +580,7 @@ struct AlignmentDeviationChart: View {
             // why it carried an "XXX doesn't work" — a LineMark's style applies to the
             // segment it draws, so varying it per point cannot fade one reading out of a
             // continuous line.  A mark of its own can be seen.
-            ForEach(points.filter { !$0.isGood }) { point in
+            ForEach(badPoints) { point in
                 PointMark(
                   x: .value(localized("ui.frame_capitalised"), point.baseFrame),
                   y: .value(localized("ui.deviation"), point.signedDeviation)
@@ -807,7 +839,7 @@ private extension AlignmentDeviationChart {
         else { return }
 
         // Find closest offset at this frame
-        let candidates = points.filter { $0.baseFrame == frame }
+        let candidates = pointsByFrame[frame] ?? []
 
         guard let closest = candidates.min(by: {
             abs($0.signedDeviation - deviation) <
@@ -819,20 +851,14 @@ private extension AlignmentDeviationChart {
     }
 
     func deviationAt(frame: Int, offset: Int) -> Double {
-        points.first {
-            $0.baseFrame == frame && $0.offset == offset
-        }?.signedDeviation ?? 0
+        pointsByKey[DeviationPoint.ID(baseFrame: frame, offset: offset)]?.signedDeviation ?? 0
     }
     func isGoodAt(frame: Int, offset: Int) -> Bool {
-        points.first {
-            $0.baseFrame == frame && $0.offset == offset
-        }?.isGood ?? false
+        pointsByKey[DeviationPoint.ID(baseFrame: frame, offset: offset)]?.isGood ?? false
     }
 
     func alignmentStateAt(frame: Int, offset: Int) -> AlignmentState {
-        points.first {
-            $0.baseFrame == frame && $0.offset == offset
-        }?.alignmentState ?? .unknown
+        pointsByKey[DeviationPoint.ID(baseFrame: frame, offset: offset)]?.alignmentState ?? .unknown
     }
 }
 
@@ -888,7 +914,7 @@ private extension AlignmentKeypointsChart {
         else { return }
 
         // Find closest offset at this frame
-        let candidates = points.filter { $0.baseFrame == frame }
+        let candidates = pointsByFrame[frame].map { [$0] } ?? []
 
         guard candidates.min(by: {
             abs($0.keyPointCount - Int(keypoints)) <
@@ -901,9 +927,7 @@ private extension AlignmentKeypointsChart {
 
 
     func keyPointsAt(frame: Int) -> Int {
-        points.first {
-            $0.baseFrame == frame
-        }?.keyPointCount ?? 0
+        pointsByFrame[frame]?.keyPointCount ?? 0
     }
 }
 

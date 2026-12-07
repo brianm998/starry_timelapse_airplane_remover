@@ -128,14 +128,15 @@ public enum CombinedHorizonDetector {
     /// detector's rows measured unbiased: moving them up a working row only added error.
     public static func detectAtWorkingSize(
         image original: PixelatedImage,
-        label: String = "image"
+        label: String = "image",
+        params: Params = Params()
     ) async throws -> HorizonMask {
         guard let working = await NativeWork.run({ TemporalHorizonDetector.workingImage(of: original) }),
               working.width < original.width
         else {
-            return try await detect(image: original)
+            return try await detect(image: original, params: params)
         }
-        let mask = try await detect(image: working)
+        let mask = try await detect(image: working, params: params)
         let rows = extractHorizonY(from: mask.image)
         let fullWidth = original.width, fullHeight = original.height
         let scaleY = Double(fullHeight) / Double(working.height)
