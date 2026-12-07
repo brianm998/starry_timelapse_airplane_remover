@@ -12,7 +12,9 @@ description: >
 # The 14.40 LTSC toolset predates both. The job's "Pin MSVC dev env" step then
 # switches vcvars to it. The cache holds the toolset tree and the
 # Microsoft.VCToolsVersion.14.40* registration files vcvars reads. Bump the
-# `v1` in the key if a restore ever turns out broken after a runner image update.
+# `v2` in the key if a restore ever turns out broken after a runner image update.
+# The installer can exit 0 with a partial install when its feed fetch fails, so
+# the install step requires both the toolset dir and the registration files.
 # The caller must run actions/checkout first (a local action lives in the repo).
 runs:
   using: composite
@@ -24,7 +26,7 @@ runs:
         path: |
           C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.40.*
           C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\Microsoft.VCToolsVersion.14.40*
-        key: msvc-14.40-vs2022-${{ runner.os }}-v1
+        key: msvc-14.40-vs2022-${{ runner.os }}-v2
 
     - name: Install MSVC 14.40 toolset (cache miss)
       if: steps.msvc.outputs.cache-hit != 'true'
@@ -40,17 +42,23 @@ runs:
             Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue `
                 | Where-Object { $_.Name -like '14.40.*' } | Select-Object -First 1
         }
-        $toolsetDir = & $findToolset
-        if ($toolsetDir) {
-            Write-Host "MSVC 14.40 toolset already present: $($toolsetDir.Name)"
+        $findRegistration = {
+            Get-ChildItem "$vsPath\VC\Auxiliary\Build" -Filter 'Microsoft.VCToolsVersion.14.40*' -ErrorAction SilentlyContinue
+        }
+        # The installer can exit 0 with a partial install (toolset dir but no
+        # registration files) when its feed fetch fails, so need both.
+        $isComplete = { [bool](& $findToolset) -and [bool](& $findRegistration) }
+        if (& $isComplete) {
+            Write-Host "MSVC 14.40 toolset already present: $((& $findToolset).Name)"
             exit 0
         }
         # The VS Installer sometimes cannot fetch its channel feed from the runner
-        # ("Didn't find any channel feed", exit 1), so retry with a backoff and
-        # judge success by whether the toolset exists afterwards.
+        # ("Didn't find any channel feed"), so retry with a backoff and judge
+        # success by whether the toolset and its registration files exist.
         $lastExit = $null
-        foreach ($attempt in 1..3) {
-            Write-Host "VS Installer attempt $attempt of 3"
+        $maxAttempts = 4
+        foreach ($attempt in 1..$maxAttempts) {
+            Write-Host "VS Installer attempt $attempt of $maxAttempts"
             $proc = Start-Process -FilePath $installer -ArgumentList @(
                 'modify',
                 '--installPath', "`"$vsPath`"",
@@ -61,14 +69,16 @@ runs:
             if ($lastExit -notin 0,3010) {
                 Write-Warning "VS Installer failed (exit code $lastExit)"
             }
+            if (& $isComplete) { break }
+            Write-Warning "MSVC 14.40 install incomplete after attempt $attempt (toolset dir: $([bool](& $findToolset)), registration files: $(@(& $findRegistration).Count))"
+            if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds (30 * $attempt) }
+        }
+        if (-not (& $isComplete)) {
             $toolsetDir = & $findToolset
-            if ($toolsetDir) { break }
-            if ($attempt -lt 3) { Start-Sleep -Seconds (30 * $attempt) }
+            $names = (Get-ChildItem "$vsPath\VC\Auxiliary\Build" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', '
+            throw "MSVC 14.40 install incomplete (toolset dir: $toolsetDir, registration files: $(@(& $findRegistration).Count), last installer exit code $lastExit); VC\Auxiliary\Build holds: $names"
         }
-        if (-not $toolsetDir) {
-            throw "MSVC 14.40 toolset not found under $vsPath\VC\Tools\MSVC after install (last installer exit code $lastExit)"
-        }
-        Write-Host "Installed: $($toolsetDir.Name)"
+        Write-Host "Installed: $((& $findToolset).Name)"
 
     - name: Verify MSVC 14.40 toolset
       shell: pwsh
