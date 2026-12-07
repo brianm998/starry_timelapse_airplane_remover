@@ -166,11 +166,13 @@ submission:
 
 #### In MASON
 
-The `horizon-corpus` extension also provides `notice:horizon-review`: MASON's notification bar shows "N horizon
-submission(s) to review" (checked every 5 minutes and after each `horizon-drain`), and its **Review** button runs
-`review.py --open` from the project directory. The count is the `incoming/<id>/` folders with a `submission.json`
-that are not yet in the corpus. A missing corpus root (NAS unmounted) hides the row. The extension's hash changed, so
-after this lands run `mason extension approve horizon-corpus --project star`.
+The `horizon-corpus` extension would also provide `notice:horizon-review` (MASON's notification bar showing "N horizon
+submission(s) to review", with a **Review** button that runs `review.py --open`), but that notice is off until MASON
+supports `notice:` extensions (MASON task #1763). The code (`notice_check`, `notice_act`) is still in `parser.py`.
+To turn it on, add `notice:horizon-review` back to both `provides` lists (`manifest.toml` and `PROVIDES` in
+`parser.py`) and bump the version. The count is the `incoming/<id>/` folders with a `submission.json` that are not yet
+in the corpus. A missing corpus root (NAS unmounted) hides the row. After any change, run
+`mason extension approve horizon-corpus --project star`.
 
 | environment variable | effect |
 |---|---|
