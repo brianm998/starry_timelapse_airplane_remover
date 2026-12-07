@@ -314,8 +314,10 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-desktop]
-remote = false # needs Android Studio's JAVA_HOME; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
+# JDK 21 from .mason/scripts/desktop-java-home.sh: Android Studio's on this Mac, the node job's JAVA_HOME (Homebrew
+# openjdk@21) on a node. Node-capable (docs/decisions/1129, "Desktop suites on a node").
+needs = ["env:JAVA_HOME"]
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-desktop-OK$"
 fail_regex = "FAILURE: Build failed|(^|: )error: "
@@ -447,6 +449,8 @@ min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
+# `swift test` buffers its output, so a long CPU-bound test (CorpusEvalTests, debug build) reads as silence
+# to the stall watchdog; a stall report here is a hold or a hang before the first test line (#1774).
 [suite.test-horizon_test_bench]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
 parser = "xctest"
@@ -501,8 +505,10 @@ narrow_smoke = ["NoHardCodedStringsTests", "IdRegistryTests"]
 whole_later = "batch"
 
 [suite.test-desktop]
-remote = false # needs Android Studio's JAVA_HOME; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" star-desktop/gradlew -p star-desktop test --rerun --no-daemon 2>&1"
+# JDK 21 from .mason/scripts/desktop-java-home.sh: Android Studio's on this Mac, the node job's JAVA_HOME (Homebrew
+# openjdk@21) on a node. Node-capable (docs/decisions/1129, "Desktop suites on a node").
+needs = ["env:JAVA_HOME"]
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop test --rerun --no-daemon 2>&1"
 parser = "junit"
 # results_file is a literal path, not a glob: MASON reads it with fs::read.
 results_file = "star-desktop/build/test-results/test-all.xml"
@@ -516,7 +522,7 @@ uses = { test-suite = 1, gradle = 1 }
 # tests that name a changed file. The landing batch also runs them all, whole, because of the
 # `batch` tier in landing.toml (task #441), and pr-gate.yml:204 runs `gradlew test` whole. Build files, resources, strings
 # and the proto run them all.
-narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" star-desktop/gradlew -p star-desktop test {tests} --rerun --no-daemon 2>&1"
+narrow_command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop test {tests} --rerun --no-daemon 2>&1"
 narrow_tests = "star-desktop/src/test/kotlin/**/*Test.kt"
 narrow_root = "star-desktop/src/test/kotlin/"
 narrow_each = "--tests {}"
@@ -555,14 +561,15 @@ uses = { exclusive = 1 }
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
-# -> cli, daemon, gui, horizon_test_bench). Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
+# -> cli, daemon, gui, horizon_test_bench). The bench's tests are selected downstream too (#1774): it runs the real
+# detectors from StarCore. Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
 # Difference from starpipe: its i18n-only rule skipped the StarCore tests, but a union cannot take
 # a path out of `StarCore/**`, so a catalogue change here also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
-"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
-"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
-"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench"]
+"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
 "gherkin/**" = ["t0-gherkin-generated"]

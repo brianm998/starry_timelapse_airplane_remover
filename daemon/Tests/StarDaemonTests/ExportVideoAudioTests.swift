@@ -53,6 +53,28 @@ final class ExportVideoAudioTests: ExportEndToEndTestCase {
         }
     }
 
+    private enum OpenVideoError: Error { case neverReportedSession(String) }
+
+    /// Opens a video in the daemon and returns the session it reports.  A stream that ends without
+    /// `.done` is a failure of the open, not a reason to skip: a skip kept the suite green while
+    /// none of these tests ran.
+    private func openVideo(_ daemon: DaemonProcess, _ path: String) async throws -> Star_V1_SessionInfo {
+        var request = Star_V1_OpenVideoRequest()
+        request.videoPath = path
+        let result = try await daemon.stream(method: "Session.OpenVideo", request: request)
+        if let failure = result.failure {
+            XCTFail("Session.OpenVideo failed: \(failure.message)")
+        }
+        for item in result.items.reversed() {
+            if case .done(let info)? = try Star_V1_OpenProgress(serializedBytes: item).kind {
+                return info
+            }
+        }
+        let message = "Session.OpenVideo never reported the opened session"
+        XCTFail(message)
+        throw OpenVideoError.neverReportedSession(message)
+    }
+
     // MARK: - the reported failure
 
     /// What the desktop client does: send the settings the dialog's pickers show.  The sound has

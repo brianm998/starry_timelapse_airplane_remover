@@ -230,7 +230,6 @@ public actor NighttimeAirplaneRemover {
     public init(with configManager: ConfigManager,
                 callbacks: Callbacks,
                 processExistingFiles: Bool,
-                maxResidentImages: Int? = nil,
                 writeOutputFiles: Bool = true,
                 lastFrameNumber: Int? = nil) async throws
     {
@@ -248,8 +247,7 @@ public actor NighttimeAirplaneRemover {
         self.outputDirname = "\(config.outputPath)/\(basename)"
         self.numberFinalProcessingNeighborsNeeded = config.numberFinalProcessingNeighborsNeeded
         self.imageSequence = try ImageSequence(dirname: imageSequenceDirname,
-                                               supportedImageFileTypes: config.supportedImageFileTypes,
-                                               maxImages: maxResidentImages)
+                                               supportedImageFileTypes: config.supportedImageFileTypes)
         self.shouldProcess = [Bool](repeating: processExistingFiles, count: await imageSequence.filenames.count)
         self.existingOutputFiles = [Bool](repeating: false, count: await imageSequence.filenames.count)
 

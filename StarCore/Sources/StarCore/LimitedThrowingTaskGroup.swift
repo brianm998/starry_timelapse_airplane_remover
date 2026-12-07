@@ -42,10 +42,6 @@ public actor LimitedThrowingTaskGroup<T> where T: Sendable {
     }
 
 
-    public func addDeferredTask(closure: @escaping @Sendable () async throws -> T) async throws {
-        tasks.append(try await runDeferredThrowingTask(at: taskPriority, with: taskMaster, closure))
-    }
-    
     public func addTask(closure: @escaping @Sendable () async throws -> T) async throws {
         tasks.append(try await runThrowingTask(at: taskPriority, with: taskMaster, closure))
     }

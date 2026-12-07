@@ -266,7 +266,7 @@ final class GuiFeatureRunner {
         pendingPostClick = nil
         if probe { lastCellClick = describeProbeClick(e, identifier) }
         let dragPoint = probe && e.exists ? CGPoint(x: e.frame.midX, y: e.frame.midY) : nil
-        centre.withOffset(CGVector(dx: -12, dy: -12)).press(forDuration: 0.2, thenDragTo: centre.withOffset(CGVector(dx: 12, dy: 12)))
+        centre.withOffset(CGVector(dx: -40, dy: -40)).press(forDuration: 0.2, thenDragTo: centre.withOffset(CGVector(dx: 40, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.2)
         if probe { pendingPostClick = (identifier, dragPoint) }
     }
 
