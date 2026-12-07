@@ -8,5 +8,5 @@ on the same size filter so the pinned counts match.
 
 **Verification.** `uiOutlierWindowRows` on both clients (CI ui shards), `IdRegistryTest`, `IdRegistryTests`,
 `StepCoverageTests`, `OutlierWindowTests`, desktop title unit test and `SecondaryWindowsWiringTest`,
-`python3 i18n/check.py`. Mutations: gui without the per-frame refill, and the desktop list ignoring the frame, each
-fail the feature in their own client. No UI tests were run on this Mac.
+`python3 i18n/check.py`. Mutations (gui without the per-frame refill; the desktop list ignoring the frame) are specified but
+not yet run: they need the UI features on CI. No UI tests were run on this Mac.
