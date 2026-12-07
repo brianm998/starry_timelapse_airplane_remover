@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -327,7 +328,7 @@ def test_results_with_nothing_evaluated_are_an_error(tmp_path: Path) -> None:
 
 def test_protocol_matches_the_manifest() -> None:
     manifest = tomllib.loads((EXTENSION / "manifest.toml").read_text())
-    assert manifest["provides"] == ["parser:horizon-corpus"]
+    assert manifest["provides"] == ["parser:horizon-corpus", "notice:horizon-review"]
     assert manifest["name"] == EXTENSION.name
     replies = exchange(
         [
@@ -406,3 +407,88 @@ def test_band_guided_missing_from_the_baseline_is_new(tmp_path: Path) -> None:
     got = cases(tmp_path, with_band(results_doc(), exact(mean_error_pct=9.0)))
     assert got[f"category/dev/{BAND}"]["status"] == "pass"
     assert got["sample/b"]["status"] == "pass"
+
+
+def call(method: str, params: Doc, env: dict[str, str]) -> Doc:
+    full = (
+        {k: v for k, v in os.environ.items() if k != "MASON_WORKTREE"}
+        | env
+        | {"PYTHONDONTWRITEBYTECODE": "1"}
+    )
+    done = subprocess.run(
+        [sys.executable, "parser.py"],
+        cwd=EXTENSION,
+        env=full,
+        input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    reply: Doc = json.loads(done.stdout.splitlines()[0])
+    reply["stderr"] = done.stderr
+    return reply
+
+
+def submit(root: Path, name: str, created: str = "", sub: bool = True) -> None:
+    folder = root / "incoming" / name
+    folder.mkdir(parents=True)
+    if sub:
+        (folder / "submission.json").write_text(json.dumps({"created": created}))
+
+
+def test_notice_check_counts_only_pending_submissions(tmp_path: Path) -> None:
+    root = tmp_path / "corpus"
+    submit(root, "b" * 16, "2026-02-01")
+    submit(root, "a" * 16, "2026-03-01")
+    submit(root, "c" * 16, "2026-01-01")
+    submit(root, "d" * 16, "2026-01-01", sub=False)  # no submission.json
+    submit(root, "not-hex", "2026-01-01")
+    (root / "corpus" / "moving" / f"upload-{'c' * 16}").mkdir(parents=True)  # already in the corpus
+    (root / "incoming" / ("e" * 16)).symlink_to(root / "incoming" / ("a" * 16))
+    result = call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(root)})["result"]
+    assert result == {
+        "show": True,
+        "text": "2 horizon submissions to review",
+        "detail": f"{'b' * 16}, {'a' * 16}",
+        "action_label": "Review",
+    }
+
+
+def test_notice_check_singular(tmp_path: Path) -> None:
+    submit(tmp_path, "a" * 16)
+    result = call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path)})["result"]
+    assert result["text"] == "1 horizon submission to review"
+
+
+def test_notice_check_hides_for_none_and_for_a_missing_root(tmp_path: Path) -> None:
+    (tmp_path / "empty" / "incoming").mkdir(parents=True)
+    assert call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path / "empty")})["result"] == {
+        "show": False
+    }
+    gone = call("notice.check", {}, {"STAR_HORIZON_CORPUS": str(tmp_path / "gone")})
+    assert gone["result"] == {"show": False}
+    assert "gone" in gone["stderr"]
+
+
+def test_notice_act_starts_review_open_and_refuses_without_it(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    (project / "horizon_corpus").mkdir(parents=True)
+    marker = tmp_path / "marker"
+    (project / "horizon_corpus" / "review.py").write_text(
+        "import os, sys\nopen(os.environ['MARKER'], 'w').write(' '.join(sys.argv[1:]) + '|' + os.getcwd())\n"
+    )
+    env = {
+        "MARKER": str(marker),
+        "STAR_HORIZON_NOTICE_LOG": str(tmp_path / "log"),
+        "STAR_HORIZON_REVIEW_PYTHON": sys.executable,
+    }
+    reply = call("notice.act", {"project": "star", "project_dir": str(project)}, env)
+    assert reply["result"] == {"ok": True, "message": "Opening the review page"}
+    for _ in range(100):
+        if marker.exists() and marker.read_text():
+            break
+        time.sleep(0.1)
+    assert marker.read_text() == f"--open|{project}"
+    refused = call("notice.act", {"project": "star", "project_dir": str(tmp_path)}, env)
+    assert refused["error"]["code"] == -32002

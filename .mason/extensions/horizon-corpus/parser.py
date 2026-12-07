@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import cast
 
 NAME = "horizon-corpus"
-VERSION = "1.1.0"
-PROVIDES = "parser:horizon-corpus"
+VERSION = "1.2.0"
+PROVIDES = ["parser:horizon-corpus", "notice:horizon-review"]
 SCHEMA = 1
 BASELINE = Path("horizon_corpus") / "baseline.json"
 RESULTS_LINE = re.compile(r"^HORIZON-CORPUS-RESULTS (.+)$")
@@ -38,6 +41,10 @@ DIRECTIONS = {
     "sky_iou": -1,
 }
 ABSOLUTE = {"signed_mean_pct"}
+
+SUBMISSION_ID = re.compile(r"^[0-9a-f]{16}$")
+DEFAULT_ROOT = "/mammoth/star_horizon_test_data"
+REVIEW = Path("horizon_corpus") / "review.py"
 
 Obj = dict[str, object]
 Metrics = dict[str, float]
@@ -231,13 +238,95 @@ def parse(output: str) -> list[Obj]:
     return judge(document, load(baseline_path(results)))
 
 
+def corpus_root() -> str:
+    return os.path.abspath(os.environ.get("STAR_HORIZON_CORPUS") or DEFAULT_ROOT)
+
+
+def in_corpus(root: str, sid: str) -> bool:
+    """review.py's in_corpus: the submission already has a corpus folder."""
+    return any(
+        os.path.isdir(os.path.join(root, "corpus", kind, name))
+        for kind in ("stationary", "moving")
+        for name in (sid, f"upload-{sid}")
+    )
+
+
+def pending_ids(root: str) -> list[str]:
+    """Real incoming/<16 hex> folders with a submission.json, not yet in the corpus; oldest first."""
+    base = os.path.join(root, "incoming")
+    found: list[tuple[str, str]] = []
+    try:
+        names = os.listdir(base)
+    except OSError:  # the corpus went away (NAS unmounted) since the caller looked
+        return []
+    for name in names:
+        folder = os.path.join(base, name)
+        if not SUBMISSION_ID.match(name) or os.path.islink(folder) or not os.path.isdir(folder):
+            continue
+        try:
+            with open(os.path.join(folder, "submission.json"), encoding="utf-8") as f:
+                sub = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(sub, dict) or in_corpus(root, name):
+            continue
+        created = cast(Obj, sub).get("created")
+        found.append((created if isinstance(created, str) else "", name))
+    return [name for _, name in sorted(found)]
+
+
+def notice_check() -> Obj:
+    root = corpus_root()
+    if not os.path.isdir(os.path.join(root, "incoming")):
+        print(f"horizon-corpus: no {root}/incoming (corpus not mounted?)", file=sys.stderr, flush=True)
+        return {"show": False}
+    ids = pending_ids(root)
+    if not ids:
+        return {"show": False}
+    count = len(ids)
+    return {
+        "show": True,
+        "text": f"{count} horizon submission{'' if count == 1 else 's'} to review",
+        "detail": ", ".join(ids),
+        "action_label": "Review",
+    }
+
+
+def notice_act(params: Obj) -> Obj:
+    project_dir = params.get("project_dir")
+    if not isinstance(project_dir, str) or not project_dir:
+        raise Refused(-32002, "notice.act needs a string `project_dir`")
+    script = Path(project_dir) / REVIEW
+    if not script.is_file():
+        raise Refused(-32002, f"no {REVIEW} in {project_dir}")
+    python = os.environ.get("STAR_HORIZON_REVIEW_PYTHON") or (
+        "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+    )
+    log = os.environ.get("STAR_HORIZON_NOTICE_LOG") or os.path.join(
+        tempfile.gettempdir(), "horizon-corpus-notice.log"
+    )
+    try:
+        with open(log, "ab") as out:
+            subprocess.Popen(
+                [python, str(script), "--open"],
+                cwd=project_dir,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=out,
+                start_new_session=True,
+            )
+    except OSError as e:
+        raise Refused(-32002, f"cannot start {script}: {e}") from e
+    return {"ok": True, "message": "Opening the review page"}
+
+
 def handle(method: str, params: Obj) -> Obj | None:
     if method == "initialize":
         return {
             "protocol": 3,
             "name": NAME,
             "version": VERSION,
-            "provides": [PROVIDES],
+            "provides": list(PROVIDES),
             "config_schema": {"type": "object"},
         }
     if method == "shutdown":
@@ -250,6 +339,10 @@ def handle(method: str, params: Obj) -> Obj | None:
             return {"tests": parse(output)}
         except Exception as e:  # whatever went wrong, the suite must go red with a reason
             raise Refused(-32002, f"horizon-corpus: {e}") from e
+    if method == "notice.check":
+        return notice_check()
+    if method == "notice.act":
+        return notice_act(params)
     raise Refused(-32601, f"unknown method {method}")
 
 

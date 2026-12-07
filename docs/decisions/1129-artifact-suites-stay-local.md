@@ -84,3 +84,17 @@ Not verified: the six suites on a GitHub runner, where nothing is seeded and Swi
 suites and update `pipeline/tests/test_mason_toml_nodes.py`.
 
 Still local: `test-StarCpp`, `test-StarCpp-qos` and `-wgpu`, and the Android Studio and signing groups.
+
+## Suites with no artifacts (amendment, 2026-12-06, owner)
+
+The owner's Mac was held for heat for hours while these waited on it. `t0-i18n`, `t0-gherkin-generated`,
+`t0-horizon-corpus-tools`, `build-logging`, `test-logging`, `build-monitor` and `test-monitor` drop `remote = false`:
+they link no artifact, their packages have no remote dependency (pinned by a test), and they need only `swift` or
+`python3`. Each passed on marmot from a copy of develop on 2026-12-06 (68 logging tests, 89 monitor tests, 110
+corpus-tool tests; marmot's `python3` is 3.9).
+
+Staying local: `t0-diff-check` (it compares with `origin/develop`, which a GitHub runner's one-commit checkout does
+not have) and `test-gherkin` (the machine to itself and many GB).
+
+Not verified: a run of these as the node's own job user, and a run on a GitHub runner. Undo: restore the
+`remote = false` lines and take the names out of `PLAIN` in `pipeline/tests/test_mason_toml_nodes.py`.

@@ -46,7 +46,7 @@ public enum StarResources {
     /// Lets an unusual install point at the resources explicitly.
     static let overrideEnvironmentVariable = "STAR_RESOURCES_DIR"
 
-    /// The directory holding StarCore's resources (`Localizations/`, `tile_classifier.mlmodelc`),
+    /// The directory holding StarCore's resources (`Localizations/`),
     /// or nil if no copy could be found.
     public static let resourceRoot: URL? = locate()
 

@@ -51,6 +51,9 @@ BAND_FILES = (
     "StarCore/Sources/StarCore/HorizonInteraction.swift",
 )
 BAND_PATH = "band-guided"
+# What star showed a submitter before they corrected it; fixed per sample, so it has no failure modes.
+FIRST_FIT_PATH = "first-fit"
+FIRST_FIT_METRICS = ("mean_error_pct", "p95_error_pct", "columns_off_pct")
 
 # A sample misses its target above these, in percent.
 EXACT_MEAN_PCT = 1.0
@@ -113,6 +116,8 @@ def failure_modes(precision: str, metrics: Mapping[str, float], path: str = "per
     """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed.
 
     The band-guided path has its own family (`band-` modes): its failures are the band fit's, not the detectors'."""
+    if path == FIRST_FIT_PATH:
+        return []
     if path == BAND_PATH:
         return ["band-" + mode for mode in failure_modes(precision, metrics)]
     if precision == "exact":
@@ -313,7 +318,38 @@ def landing_body(ids: list[str], main_manifest: Path | None, entries_dir: Path |
     ) + "\n"
 
 
-def report_text(sha: str, summary: str, clusters: list[Cluster], report: Path) -> str:
+def first_fit_lines(results: Doc) -> list[str]:
+    """The per-star-version table of the dev first-fit rows; empty when there are none."""
+    by_version: dict[str, list[Doc]] = {}
+    for row in results.get("splits", {}).get("dev", {}).get("samples") or []:
+        if row.get("path") == FIRST_FIT_PATH:
+            for version in row.get("star_versions") or ["unknown"]:
+                by_version.setdefault(version, []).append(row)
+    if not by_version:
+        return []
+
+    def mean(rows: list[Doc], metric: str) -> str:
+        values = [r["metrics"][metric] for r in rows if metric in r["metrics"]]
+        return f"{sum(values) / len(values):.3f}" if values else "-"
+
+    lines = [
+        "",
+        "## User correction (first fit)",
+        "",
+        "The automatic horizon each submitter was shown, against what they corrected it to, by star version.",
+        "",
+        "| star version | samples | frames | mean_error_pct | p95_error_pct | columns_off_pct |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for version in sorted(by_version):
+        rows = by_version[version]
+        frames = sum(r.get("frame_count", len(r.get("frames") or [None])) for r in rows)
+        cells = [mean(rows, m) for m in FIRST_FIT_METRICS]
+        lines.append(f"| {one_line(version)} | {len({r['id'] for r in rows})} | {frames} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def report_text(sha: str, summary: str, clusters: list[Cluster], report: Path, results: Doc | None = None) -> str:
     lines = [f"# Horizon nightly, {report.name}", "", f"- star: `{sha}`", "", summary.rstrip(), "", "## Clusters"]
     if not clusters:
         lines += ["", "No dev sample misses its target."]
@@ -326,6 +362,7 @@ def report_text(sha: str, summary: str, clusters: list[Cluster], report: Path) -
             "",
             *evidence_lines(c, report),
         ]
+    lines += first_fit_lines(results or {})
     return "\n".join(lines) + "\n"
 
 
@@ -401,7 +438,7 @@ class Nightly:
         results = baseline.load(report / "results.json")
         clusters = clusters_of(results)
         summary = (report / "summary.md").read_text(encoding="utf-8")
-        text = report_text(sha, summary, clusters, report)
+        text = report_text(sha, summary, clusters, report, results)
         write_atomic(report / "report.md", text)
         tasks = self.file_clusters(clusters, filed, report, sha)
         write_atomic(report / "report.md", text + "\n".join(["", "## Tasks", "", *tasks]) + "\n")
