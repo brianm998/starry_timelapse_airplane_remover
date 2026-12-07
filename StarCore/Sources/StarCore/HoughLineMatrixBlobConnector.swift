@@ -200,24 +200,29 @@ public actor HoughLineMatrixBlobConnector {
 
         //let startTime = Date().timeIntervalSince1970
         
-        // first, assemble matrix from the blobrefs in the analyzer
-        guard let fullFrameImage = await analyzer.pixelatedImage else {
+        // two images of the frame: blob ids (for lookup) and the blob pixels' own
+        // brightness (for scoring lines)
+        guard let blobIdImage = await analyzer.pixelatedImage,
+              let fullFrameImage = await analyzer.brightnessImage()
+        else {
             Log.w("unable to create full frame image")
             return
         }
 
-        //let t1 = Date().timeIntervalSince1970
-
-        // a matrix of images from the original image for this frame
+        // Both are split identically, so element i of each covers the same pixels.
+        // The line finder scores `matrix` (brightness); `blobMatrix` is only an id lookup.
         let matrix = fullFrameImage.splitIntoMatrix(
           maxWidth: args.elementWidth,
           maxHeight: args.elementHeight,
           overlapPercent: args.overlapPercent)
-
-        // The blob image and the full-frame image are the same image, so the one split serves
-        // both: each element's `sortablePixels` feed the line finder and the same element's
-        // intensities are the blob ids along a line. (It used to load and split it twice.)
-        let blobMatrix = matrix
+        let blobMatrix = blobIdImage.splitIntoMatrix(
+          maxWidth: args.elementWidth,
+          maxHeight: args.elementHeight,
+          overlapPercent: args.overlapPercent)
+        guard matrix.count == blobMatrix.count else {
+            Log.w("brightness and blob id tilings differ \(matrix.count) vs \(blobMatrix.count)")
+            return
+        }
 
         //let t2 = Date().timeIntervalSince1970
 
