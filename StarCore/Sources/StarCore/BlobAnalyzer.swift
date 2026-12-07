@@ -40,6 +40,22 @@ public actor BlobAnalyzer {
         blobRefs.refs.image
     }
 
+    /// A 16 bit image the size of the frame holding each blob pixel's own value (the
+    /// subtracted/outlier brightness it was found with, at least 1 so it is never mistaken for
+    /// background) and zero elsewhere. Same geometry as `pixelatedImage`, which holds blob ids.
+    /// Computed on demand; it is what a line finder should score, not the ids.
+    func brightnessImage() async -> PixelatedImage? {
+        var buffer = ImageBuffer<UInt16>(width: width, height: height, components: 1)
+        for index in 0..<buffer.count { buffer[index] = 0 }
+        for blob in blobMap.values {
+            for pixel in await blob.getPixels() {
+                guard pixel.x >= 0, pixel.x < width, pixel.y >= 0, pixel.y < height else { continue }
+                buffer[pixel.y*width+pixel.x] = max(1, pixel.uInt16Value)
+            }
+        }
+        return buffer.image
+    }
+
     func blobs(with blobIdSet: Set<Int32>) -> [Blob] {
         blobIdSet.compactMap { blobMap[$0] }
     }

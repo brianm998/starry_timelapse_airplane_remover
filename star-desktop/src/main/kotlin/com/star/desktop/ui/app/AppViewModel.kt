@@ -681,7 +681,6 @@ class AppViewModel(
         confirmStartProcessing(start.autoRender, start.dontAskAgain, start.settings)
     }
 
-    fun dismissPreRenderPrompt() { preRenderFlow.reset(); _showPreRenderPrompt.value = false }
     fun dismissPostRenderPrompt() { _showPostRenderPrompt.value = false }
 
     /** Post-prompt "Preview first": play the final frames from the start. */
