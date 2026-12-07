@@ -25,7 +25,13 @@ ON_A_NODE = {
 # Need no artifacts, only uv: on a node whose job PATH has it (`needs = ["uv"]`), or on GitHub, where
 # mason-run.yml installs it.
 WITH_UV = {"t0-pipeline-static", "test-pipeline"}
-PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV
+# Need no artifacts, no network and only swift or python3: on any node, or on GitHub. Each passed on marmot
+# from a copy of develop (2026-12-06; docs/decisions/1129, "Suites with no artifacts").
+PLAIN = {
+    "t0-i18n", "t0-gherkin-generated", "t0-horizon-corpus-tools",
+    "build-logging", "test-logging", "build-monitor", "test-monitor",
+}  # fmt: skip
+PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV | PLAIN
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
 
@@ -81,7 +87,17 @@ def test_the_github_suites_name_a_macos_runner() -> None:
     suites = _suites()
     assert {n for n, s in suites.items() if s.get("remote") is not False} == PLACEABLE
     assert all(suites[n]["runs_on"].startswith("macos-") for n in ON_GITHUB)
-    assert not any("runs_on" in suites[n] for n in ON_A_NODE)
+    assert not any("runs_on" in suites[n] for n in ON_A_NODE | PLAIN)
+
+
+def test_the_plain_suites_fetch_nothing() -> None:
+    """A node's job has no SwiftPM cache and https may be refused: a suite placed without seeding
+    builds a package with no remote dependency."""
+    suites = _suites()
+    for name in PLAIN:
+        for package in re.findall(r"--package-path (\S+)", suites[name]["command"]):
+            manifest = (ROOT / package / "Package.swift").read_text()
+            assert ".package(url:" not in manifest, f"{name}: {package} has a remote dependency"
 
 
 def test_suites_running_uv_need_it() -> None:
