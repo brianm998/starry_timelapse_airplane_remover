@@ -20,11 +20,6 @@ You should have received a copy of the GNU General Public License along with sta
 
 // the first pass is done upon init, finding and pruning outlier groups
 
-public enum LoopReturn: Sendable {
-    case `continue`
-    case `break`
-}
-
 public enum AlignmentStep: Equatable,
                            Hashable,
                            Codable,
@@ -294,89 +289,6 @@ public enum FrameProcessingState: Codable,
             localized("frame_state.writing_output_file")
         case .complete:
             localized("frame_state.complete")
-        }
-    }
-
-    public var isReadyForInterframeProcessing: Bool {
-        switch self {
-        case .unprocessed:
-            false
-        case .horizonDetection:
-            false
-        case .mergingHorizon:
-            false
-        case .horizonDetected:
-            false
-        case .starKeypoints:
-            false
-        case .earthKeypoints:
-            false
-        case .starKeypointsFound:
-            false
-        case .earthKeypointsFound:
-            false
-        case .starAlignment:
-            false
-        case .earthAlignment:
-            false
-        case .starAlignmentFailed:
-            false
-        case .creatingStarAlignedFrame:
-            false
-        case .creatingEarthAlignedFrame:
-            false
-        case .subtractingNeighbor:
-            false
-        case .assemblingPixels:
-            false
-        case .sortingPixels:
-            false
-        case .detectingBlobs:
-            false
-        case .filter1:
-            false
-        case .filter2:
-            false
-        case .filter3:
-            false
-        case .filter4:
-            false
-        case .filter5:
-            false
-        case .filter6:
-            false
-        case .filter7:
-            false
-        case .filter8:
-            false
-        case .firstClassification:
-            false
-        case .readyForInterFrameProcessing:
-            true
-        case .secondClassification:
-            true
-        case .outlierProcessingComplete:
-            true
-        case .finishing:
-            true
-        case .writingOutlierValues:
-            true
-        case .userModified:
-            true
-        case .waitingToLoadImages:
-            true
-        case .loadingImages:
-            true
-        case .loadingImages1:
-            true
-        case .creatingRemovalMask:
-            true
-        case .assemblingProcessedFrame:
-            true
-        case .writingOutputFile:
-            true
-        case .complete:
-            true
         }
     }
 
