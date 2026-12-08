@@ -42,6 +42,7 @@ final class PostProcessingRenderPromptLayoutTests: XCTestCase {
     }
 
     func testDialogFitsBothPictures() throws {
+        try OffDisplayWindow.skipUnlessSwiftUIButtonsAreHosted()
         let pair = PostProcessingRenderPromptLayout.Pictures(before: try png("before"), after: try png("after"))
         let r = host(pair)
         let L = PostProcessingRenderPromptLayout.self
@@ -54,7 +55,8 @@ final class PostProcessingRenderPromptLayoutTests: XCTestCase {
         }
     }
 
-    func testDialogWithoutPicturesShowsAllButtons() {
+    func testDialogWithoutPicturesShowsAllButtons() throws {
+        try OffDisplayWindow.skipUnlessSwiftUIButtonsAreHosted()
         let r = host(nil)
         XCTAssertGreaterThanOrEqual(r.fitting.width, 380)
         XCTAssertLessThan(r.fitting.width, 600)
