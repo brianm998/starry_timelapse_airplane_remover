@@ -26,6 +26,11 @@ public struct SystemReport: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
         public let key: String
         public let value: String
+
+        public init(key: String, value: String) {
+            self.key = key
+            self.value = value
+        }
     }
 
     /// The relay's limits on `system`.
