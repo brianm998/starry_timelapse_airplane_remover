@@ -423,6 +423,9 @@ narrow_tests = "daemon/Tests/StarDaemonTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarDaemonTests.{}"
 narrow_never = ["daemon/Package.swift", "daemon/Package.resolved", "daemon/Tests/StarDaemonTests/TestTimeout.swift", "daemon/Tests/StarDaemonTests/ExportEndToEndTestCase.swift", "daemon/proto/**"]
+# An edit to ExportEndToEndTestCase.swift (a base class with no test methods) would otherwise narrow to that class
+# alone and run 0 tests. The smoke class (an export-path subclass) keeps the narrowed filter set non-empty (#1973).
+narrow_smoke = ["ExportSequenceTests"]
 whole_later = "ci" # pr-gate.yml:258 (daemon package tests)
 
 [suite.test-cli]
