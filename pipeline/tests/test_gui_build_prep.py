@@ -18,6 +18,12 @@ def _checkout(tmp_path: Path) -> Path:
         stub = scripts / name
         stub.write_text(f'#!/bin/bash\necho {name} >> "{tmp_path}/ran"\n')
         stub.chmod(0o755)
+    # gui-prepare.sh calls this on a GitHub runner (the user there is `runner`), so the fake checkout needs it.
+    ci = tmp_path / "scripts" / "ci"
+    ci.mkdir(parents=True)
+    strip = ci / "strip-app-icon.sh"
+    strip.write_text(f'#!/bin/bash\necho strip-app-icon.sh >> "{tmp_path}/ran"\n')
+    strip.chmod(0o755)
     return tmp_path
 
 
