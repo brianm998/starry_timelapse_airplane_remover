@@ -149,8 +149,22 @@ final class TableForestClassifierTests: XCTestCase {
         XCTAssertEqual(rule(tree { $0["feature"] = [-1] }), "feature-index")
         XCTAssertEqual(rule(tree { $0["left"] = [1] }), "child")
         XCTAssertEqual(rule(tree { $0["right"] = [-3] }), "child")
-        XCTAssertEqual(rule(tree { $0["value"] = [0.0, 1e999] }), "json")
-        XCTAssertEqual(rule(tree { $0["threshold"] = [1e308 * 10] }), "json")
+        // Out-of-range numbers can't go through JSONSerialization (it raises on an
+        // infinite Double), so these models are written as JSON text.
+        func ruleText(threshold: String = "0.0", value: String = "0.0, 1.0") -> String? {
+            let text = """
+              {"version": 1, "name": "x", "treeType": "all", "features": ["size", "width"],
+               "decisionThreshold": 0.5, "trashThreshold": 0.1,
+               "trees": [{"feature": [0], "threshold": [\(threshold)], "left": [-1], "right": [-2],
+                          "value": [\(value)]}]}
+              """
+            do { _ = try TableForestModel(data: Data(text.utf8)); return nil }
+            catch let e as TableForestModelError { return e.rule }
+            catch { return "other:\(error)" }
+        }
+        XCTAssertNil(ruleText())
+        XCTAssertEqual(ruleText(value: "0.0, 1e999"), "json")
+        XCTAssertEqual(ruleText(threshold: "1e999"), "json")
         XCTAssertEqual(rule(tree { $0["feature"] = []; $0["threshold"] = []
                                    $0["left"] = []; $0["right"] = [] }), "leaf-count")
         // non-finite via direct construction
