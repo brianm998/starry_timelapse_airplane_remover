@@ -42,18 +42,13 @@ enum IntermediateCleanup {
         var outcome = Outcome(bytesFreed: RunCleanup.estimate(plan),
                               removedFrames: RunCleanup.removesFrames(config, rendered: rendered), error: nil)
         let failure: Error? = await Task.detached { () -> Error? in
-            do { try RunCleanup.perform(plan) } catch { return error }
+            do { try RunCleanup.runAndMark(config: config, configPath: configPath, rendered: rendered) } catch { return error }
             return nil
         }.value
         if let failure {
             Log.w("could not remove every file after the render: \(failure)")
             outcome.removedFrames = false
             outcome.error = "\(failure)"
-            return outcome
-        }
-        do { try RunCleanup.markDeleted(configPath: configPath) } catch {
-            Log.w("could not record the cleanup in \(configPath): \(error)")
-            outcome.error = "\(error)"
         }
         return outcome
     }
