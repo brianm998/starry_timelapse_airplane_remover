@@ -1308,5 +1308,7 @@
   "ui.working_files_deleted_after_rendering": "渲染后工作文件已被删除，因此在重新处理序列之前，无法显示离群点、对齐和地平线。",
   "ui.reveal_video": "显示视频",
   "ui.import_video_again": "重新导入视频",
-  "ui.the_original_video_is_missing": "原始视频已不在原位置，因此无法重新导入。"
+  "ui.the_original_video_is_missing": "原始视频已不在原位置，因此无法重新导入。",
+  "ui.horizon_submission.precision_needed.title": "精确还是大致？",
+  "ui.horizon_submission.precision_needed.message": "发送前，请说明这条地平线是精确的，还是仅为大致的（树木、树枝、复杂遮挡物）。star 在测试检测时会以不同方式使用精确和大致的地平线。"
 }
