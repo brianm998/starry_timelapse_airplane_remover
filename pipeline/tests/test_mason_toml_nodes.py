@@ -55,7 +55,8 @@ def _needs_artifacts(package: Path) -> bool:
 def _reason(command: str) -> str | None:
     if "JAVA_HOME=" in command:
         return "Android Studio's JAVA_HOME"
-    if "xcodebuild" in command or "gui-tests.sh" in command:  # gui-tests.sh runs xcodebuild
+    # gui-tests.sh and build-gui.sh run xcodebuild
+    if "xcodebuild" in command or "gui-tests.sh" in command or "build-gui.sh" in command:
         return "the signing identity"
     for package in re.findall(r"--package-path (\S+)", command):
         if _needs_artifacts(ROOT / package):
