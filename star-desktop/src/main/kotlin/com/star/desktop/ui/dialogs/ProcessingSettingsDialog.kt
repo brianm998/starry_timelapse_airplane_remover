@@ -957,8 +957,6 @@ internal const val GPU_FOR_MERGE_LABEL = "Use GPU for Align & Merge"
 internal const val GPU_FOR_SIFT_LABEL = "Use GPU for SIFT"
 internal const val GPU_FOR_AKAZE_LABEL = "Use GPU for AKAZE"
 
-internal val GPU_FIELD_LABELS = setOf(GPU_FOR_MERGE_LABEL, GPU_FOR_SIFT_LABEL, GPU_FOR_AKAZE_LABEL)
-
 /** Greyed and forced off on a machine with no GPU star can use: a toggle that could be turned on there would be a lie. */
 private val NEEDS_GPU: (SettingsEdit) -> Boolean = { !it.gpuUnavailable }
 
