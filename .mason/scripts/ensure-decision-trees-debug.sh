@@ -35,6 +35,12 @@ if [ -e "$lib" ] && [ -e "$mod" ]; then
     echo "ensure-decision-trees-debug: using the linked Debug StarDecisionTrees"
     exit 0
   fi
+  # In CI the library comes from actions/cache, restored after checkout wrote the sources, so every source
+  # looks newer than it. The cache key hashes exactly these sources, so a restored library is current.
+  if [ "${GITHUB_ACTIONS:-}" = true ] || [ "${STAR_DT_CACHE_TRUSTED:-}" = 1 ]; then
+    echo "ensure-decision-trees-debug: Debug StarDecisionTrees is up to date (restored from cache)"
+    exit 0
+  fi
   stale=$(find Package.swift makeList.pl build_debug_lib.sh Sources \( -type f -o -type l \) \
     \( -newer "$lib" -o -newer "$mod" \) -print -quit)
   if [ -z "$stale" ]; then
