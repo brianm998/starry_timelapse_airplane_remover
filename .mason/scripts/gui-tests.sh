@@ -35,30 +35,17 @@ if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
   # -skipPackageUpdates: coverage.sh seeds the new derived data's packages, and an update would need the network.
   coverage=(-enableCodeCoverage YES -skipPackageUpdates)
 fi
-# A checkout that never had the gitignored artifacts (a node's slot, a GitHub runner) still builds:
-# - the Debug StarDecisionTrees library is built from the in-repo package unless one is linked in
-#   (ensure-decision-trees-debug.sh), and
-# - the sample video and the bundled ffmpeg/ffprobe, which no starTests test reads, are left out of the
-#   app when their files are missing. Release builds name them in the project and still need them.
-optional=()
+# A checkout without the gitignored artifacts still builds: xcodebuild-signed.sh builds the Debug
+# StarDecisionTrees and leaves out missing media for a gui project build.
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
   bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-tests: link-artifacts failed; building anyway" >&2
-  .mason/scripts/ensure-decision-trees-debug.sh >&2
-  skip=""
-  [ -e gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4 ] || skip="$skip 11_30_2024-fx3-aurora-topaz-star.mp4"
-  [ -e external_binaries/bin/ffmpeg ] || skip="$skip ffmpeg"
-  [ -e external_binaries/bin/ffprobe ] || skip="$skip ffprobe"
-  if [ -n "$skip" ]; then
-    echo "gui-tests: not bundling:$skip (files missing)" >&2
-    optional=("EXCLUDED_SOURCE_FILE_NAMES=${skip# }")
-  fi
 fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
   .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
     -derivedDataPath "$dd" -destination 'platform=macOS' -only-testing:starTests \
-    ${coverage[@]+"${coverage[@]}"} ${optional[@]+"${optional[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
+    ${coverage[@]+"${coverage[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
 fi
 [ "${STAR_GUI_BUILD_ONLY:-0}" != 1 ] || exit 0
 

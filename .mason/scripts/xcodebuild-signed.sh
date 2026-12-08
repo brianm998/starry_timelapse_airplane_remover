@@ -9,6 +9,33 @@
 # Also links the gitignored build artifacts (link-artifacts.sh, idempotent) so the build works in
 # any worktree, including ledger worktrees that never ran the setup step. Failure is non-fatal.
 bash "$(dirname "$0")/link-artifacts.sh" >&2 || echo "xcodebuild-signed: link-artifacts failed; building anyway" >&2
+# A gui project build on a checkout without the gitignored artifacts (a node's slot, a GitHub runner):
+# - builds the Debug StarDecisionTrees library from the in-repo package unless one is linked in
+#   (ensure-decision-trees-debug.sh; without it `import StarDecisionTrees` fails), and
+# - leaves out the sample video and the bundled ffmpeg/ffprobe when their files are missing
+#   (EXCLUDED_SOURCE_FILE_NAMES). Release builds name them in the project and still need them.
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+optional=()
+prevarg=""
+isgui=0
+for a in "$@"; do
+  [ "$prevarg" = "-project" ] && [ "$a" = "gui/star.xcodeproj" ] && isgui=1
+  prevarg="$a"
+done
+if [ "$isgui" = 1 ]; then
+  if [ -f "$here/ensure-decision-trees-debug.sh" ]; then
+    bash "$here/ensure-decision-trees-debug.sh" >&2 || { echo "xcodebuild-signed: ensure-decision-trees-debug failed" >&2; exit 1; }
+  fi
+  skip=""
+  [ -e "$root/gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4" ] || skip="$skip 11_30_2024-fx3-aurora-topaz-star.mp4"
+  [ -e "$root/external_binaries/bin/ffmpeg" ] || skip="$skip ffmpeg"
+  [ -e "$root/external_binaries/bin/ffprobe" ] || skip="$skip ffprobe"
+  if [ -n "$skip" ]; then
+    echo "xcodebuild-signed: not bundling:$skip (files missing)" >&2
+    optional=("EXCLUDED_SOURCE_FILE_NAMES=${skip# }")
+  fi
+fi
 ident="${STAR_TEST_SIGN_IDENTITY-Apple Development}"
 [ -n "$ident" ] || ident="Apple Development"
 # A machine with no usable Apple Development identity (a GitHub runner, a fresh node user, or a keychain
@@ -71,7 +98,7 @@ if [ "$istest" = 1 ]; then
 fi
 # The shim in .mason/shims passes straight through when this is set (no loop back into it).
 export STAR_XCODEBUILD_SHIM_PASSED=1
-cmd=(xcodebuild "$@" ${extra[@]+"${extra[@]}"} CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$ident" "DEVELOPMENT_TEAM=$team")
+cmd=(xcodebuild "$@" ${extra[@]+"${extra[@]}"} ${optional[@]+"${optional[@]}"} CODE_SIGN_STYLE=Manual "CODE_SIGN_IDENTITY=$ident" "DEVELOPMENT_TEAM=$team")
 hang_after="${STAR_XCODEBUILD_HANG_AFTER_S-600}"
 hang_cpu="${STAR_XCODEBUILD_HANG_CPU_S-10}"
 poll="${STAR_XCODEBUILD_POLL_S-15}"
