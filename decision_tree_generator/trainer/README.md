@@ -1,0 +1,58 @@
+# Outlier classifier trainer
+
+Developer tooling (like `pipeline/`): turns the labelled outlier table into a held-out-sequence report
+and model files star loads as data. Python 3.12+, LightGBM; star gains no dependency.
+
+LightGBM's macOS wheel needs `libomp.dylib` (`brew install libomp`; already in `/usr/local/lib` on the
+owner's Mac). If `import lightgbm` fails, stop and fix that; do not swap the learner.
+
+## Run
+
+```
+cd decision_tree_generator/trainer
+uv sync
+uv run python train.py --table labelled.csv --out-dir out
+uv run python train.py --table labelled.csv --legacy-dir /path/to/legacy --negative-every 50 --out-dir out
+uv run python train.py --synthetic-fixture fixtures     # regenerates the checked-in fixture
+uv run pytest -v && uv run ruff check
+```
+
+`labelled.csv` is written by `outlier_feature_data_classifier --output`: header
+`sequence,frame,group,label,source` plus the 35 `OutlierGroupFeature` columns; `label` 1 = remove.
+Fewer than two sequences exits non-zero (a report needs a held-out sequence).
+
+* Report (`report.md`, `report.json`): for each sequence, train on the others and predict it; rows,
+  removals, precision, recall, F1 (at the chosen decision threshold) and average precision, and their means,
+  for `all` and `isolated`. A random row split is never used: the same airplane would land on both sides.
+* Thresholds come from the pooled out-of-fold predictions: `decisionThreshold` maximises F1;
+  `trashThreshold` is the largest probability at which at least 99.5% of removals score at or above it
+  (kept below `decisionThreshold`).
+* Final fit: every table row, or `--legacy-dir` rows instead (a directory with headerless
+  `positive_data.csv` and `negative_data.csv`, 35 values in declaration order; the names file is never read).
+  `--negative-every N` keeps every Nth keep row with weight N (also in the report's training folds).
+* Learner flags: `--trees 400 --leaves 63 --learning-rate 0.05 --min-child-samples 40
+  --row-subsample 0.8 --column-subsample 0.8 --seed 1996`, `use_missing` off.
+* Output: `outlier_all.json`, `outlier_isolated.json`, and `outlier_<type>_parity.json` per model (200 rows;
+  NaN and infinities appear as the strings `"nan"`, `"inf"`, `"-inf"`). The checked-in
+  `fixtures/synthetic_all*.json` has only finite numbers (some beyond 1e30).
+
+## Model file, version 1
+
+```
+{ "version": 1, "name": "<text>", "treeType": "all" | "isolated",
+  "features": ["size", ...],        names the trees index into; only features some split uses
+  "decisionThreshold": 0.41,        probability that maps to score 0
+  "trashThreshold": 0.02,           probability that maps to score -0.5
+  "trees": [ { "feature": [..], "threshold": [..], "left": [..], "right": [..], "value": [..] } ] }
+```
+
+* Inputs are sanitised first: NaN becomes 0, then clamp to +-1e30.
+* A tree starts at node 0. At node n go to `left[n]` when `x[feature[n]] <= threshold[n]`, else `right[n]`.
+  A child `c >= 0` is a node; `c < 0` is leaf `~c` (`-c - 1`) with output `value[~c]`. A tree with no split
+  has empty node arrays and one value.
+* raw = sum of the tree outputs; p = 1 / (1 + exp(-raw)).
+* score in -1...+1, t = trashThreshold, d = decisionThreshold (0 < t < d < 1): `p <= t` gives
+  `-1 + 0.5 p / t`; `t < p <= d` gives `-0.5 + 0.5 (p - t) / (d - t)`; `p > d` gives `(p - d) / (1 - d)`.
+  star removes a blob when score > 0 and treats score <= -0.5 as trash.
+
+Parity file: `{ "rows": [[35 values in declaration order]], "raw": [..], "probability": [..], "score": [..] }`.
