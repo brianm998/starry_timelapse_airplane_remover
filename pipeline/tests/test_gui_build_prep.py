@@ -18,6 +18,10 @@ def _checkout(tmp_path: Path) -> Path:
         stub = scripts / name
         stub.write_text(f'#!/bin/bash\necho {name} >> "{tmp_path}/ran"\n')
         stub.chmod(0o755)
+    # On a hosted runner gui-prepare also runs scripts/ci/strip-app-icon.sh; stub it so the test does not need a pbxproj.
+    ci = tmp_path / "scripts" / "ci"
+    ci.mkdir(parents=True)
+    (ci / "strip-app-icon.sh").write_text("#!/bin/bash\nexit 0\n")
     return tmp_path
 
 
