@@ -62,13 +62,16 @@ struct IngestAcceptCommand: ParsableCommand {
     @Flag(name: .long, help: "Accept despite hard check failures")
     var force = false
 
+    @Flag(name: .long, help: "Keep the submission's own scene group even when it is the same footage as a corpus sample")
+    var separateGroup = false
+
     func run() throws {
         let list = (tags ?? "").split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         try Ingest.accept(
             id: id, root: corpus.path,
             manifestPath: manifest ?? CorpusLoader.defaultManifestPath,
-            precision: precision, tags: list, force: force)
+            precision: precision, tags: list, force: force, separateGroup: separateGroup)
     }
 }
 

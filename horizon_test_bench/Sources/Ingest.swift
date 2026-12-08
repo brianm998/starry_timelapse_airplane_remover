@@ -71,7 +71,8 @@ enum Ingest {
     @discardableResult
     static func accept(
         id: String, root: String, manifestPath: String, precision requested: String? = nil,
-        tags: [String] = [], force: Bool = false, log: (String) -> Void = { print($0) }
+        tags: [String] = [], force: Bool = false, separateGroup: Bool = false,
+        log: (String) -> Void = { print($0) }
     ) throws -> CorpusManifestSample {
         let fm = FileManager.default
         if let requested, !Submission.precisions.contains(requested) {
@@ -111,6 +112,21 @@ enum Ingest {
             log("--force: accepting despite \(report.hardFailures.count) hard check failure(s)")
         }
 
+        // the same footage as a corpus sample is one scene: it takes that sample's group and split
+        var sceneGroup = submission.sceneGroup
+        if !separateGroup {
+            let known = report.duplicateOf.compactMap { entry in
+                manifest.samples.first { $0.id == entry.key }.map { (sample: $0, frames: entry.value) }
+            }
+            // most matching frames; a tie goes to the lowest id
+            if let original = known.min(by: {
+                $0.frames != $1.frames ? $0.frames > $1.frames : $0.sample.id < $1.sample.id
+            })?.sample {
+                sceneGroup = original.sceneGroup
+                log("same footage as \(original.id): scene group \(sceneGroup) (\(original.split))")
+            }
+        }
+
         let reduced = try writeReducedFrames(submission, decodable: Set(report.frameBits.keys))
 
         guard var json = try JSONSerialization.jsonObject(with: submission.json) as? [String: Any] else {
@@ -120,6 +136,7 @@ enum Ingest {
         let allTags = (submission.tags + tags).filter { !$0.isEmpty && seen.insert($0).inserted }
         json["precision"] = precision ?? NSNull()
         json["tags"] = allTags
+        json["scene_group"] = sceneGroup
         let rewritten = try JSONSerialization.data(
             withJSONObject: json, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
 
@@ -149,9 +166,9 @@ enum Ingest {
         let groups = Dictionary(
             manifest.samples.map { ($0.sceneGroup, $0.split) }, uniquingKeysWith: { first, _ in first })
         let split = SplitAssignment.assign(
-            newGroups: [submission.sceneGroup], existing: groups)[submission.sceneGroup]!
+            newGroups: [sceneGroup], existing: groups)[sceneGroup]!
         let sample = CorpusManifestSample(
-            id: id, kind: submission.kind, path: relative, sceneGroup: submission.sceneGroup,
+            id: id, kind: submission.kind, path: relative, sceneGroup: sceneGroup,
             split: split, precision: precision, tags: allTags,
             format: submission.format
                 ?? submission.frames.first.map { ($0.file as NSString).pathExtension.lowercased() },

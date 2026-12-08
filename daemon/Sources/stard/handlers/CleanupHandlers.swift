@@ -45,16 +45,11 @@ enum CleanupHandlers {
         out.bytesFreed = RunCleanup.estimate(plan)
         out.removedFrames = RunCleanup.removesFrames(config, rendered: rendered)
         do {
-            try RunCleanup.perform(plan)
+            try RunCleanup.runAndMark(config: config, configPath: configPath, rendered: rendered)
         } catch {
-            Log.w("could not remove every file after the render: \(error)")
+            Log.w("could not remove every file or record the cleanup after the render: \(error)")
             out.error = "\(error)"
             out.removedFrames = false
-            return out
-        }
-        do { try RunCleanup.markDeleted(configPath: configPath) } catch {
-            Log.w("could not record the cleanup in \(configPath): \(error)")
-            out.error = "\(error)"
         }
         return out
     }

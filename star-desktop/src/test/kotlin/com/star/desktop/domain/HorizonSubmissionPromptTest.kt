@@ -231,12 +231,53 @@ class HorizonSubmissionPromptTest {
         }
     }
 
-    @Test fun sendWaitsForAPrecisionAndPassesExactlyWhatWasChosen() {
-        val (flow, model) = dialog()
+    @Test fun sendWithNoPrecisionAsksInsteadOfSending() {
+        val (_, model) = dialog()
         assertNull(model.precision, "not chosen for the user")
-        assertFalse(model.canSend)
+        assertFalse(model.askingPrecision)
         model.send()
+        assertTrue(model.askingPrecision)
         assertEquals(emptyList(), sent)
+    }
+
+    @Test fun answeringExactSendsOnceWithWhatWasChosen() {
+        val (_, model) = dialog()
+        model.toggle("snow")
+        model.extraFrames = 8
+        model.send()
+        model.answerPrecisionExact()
+        assertFalse(model.askingPrecision)
+        val options = sent.single()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT, options.precision)
+        assertEquals(listOf("snow"), options.tagsList.toList())
+        assertEquals(8, options.extraFrames)
+    }
+
+    @Test fun answeringApproximateSelectsItWithoutSendingThenSendSends() {
+        val (_, model) = dialog()
+        model.send()
+        model.answerPrecisionApproximate()
+        assertFalse(model.askingPrecision)
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE, model.precision)
+        assertEquals(emptyList(), sent)
+        model.send()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE, sent.single().precision)
+    }
+
+    @Test fun cancellingTheQuestionLeavesEverythingAsItWas() {
+        val (_, model) = dialog()
+        var notNow = 0
+        model.onNotNow = { notNow++ }
+        model.send()
+        model.cancelPrecisionQuestion()
+        assertFalse(model.askingPrecision)
+        assertNull(model.precision)
+        assertEquals(emptyList(), sent)
+        assertEquals(0, notNow)
+    }
+
+    @Test fun sendPassesExactlyWhatWasChosen() {
+        val (flow, model) = dialog()
 
         model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
         listOf("city_lights", "trees_far", "snow", "snow").forEach(model::toggle)
@@ -393,7 +434,7 @@ class HorizonSubmissionPromptTest {
 
     @Test fun everyStringIsInEveryLanguage() {
         val names = listOf(
-            "title", "precision_question", "exact", "approximate", "ground_instruction", "back_to_painting", "tags", "extra_frames",
+            "title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags", "extra_frames",
             "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
         ) + HorizonSubmissionPrompt.tags.map { "tag.$it" } +
             listOf("preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy").map { "upload.$it" }

@@ -176,8 +176,10 @@ final class HorizonSubmissionDialogModel: Identifiable {
     private let backend: any HorizonSubmissionBackend
     private let loadPreview: @Sendable () async -> CGImage?
 
-    /// Not chosen for the user: Send waits for it.
+    /// Not chosen for the user: Send asks for it.
     var precision: HorizonSubmissionPrecision? = nil
+    /// Send was pressed with no precision: the follow-up question is showing.
+    var askingPrecision = false
     private(set) var tags: Set<String> = []
     var extraFrames = HorizonSubmissionPrompt.defaultExtraFrames {
         didSet { if extraFrames != oldValue { estimateSize() } }
@@ -221,8 +223,6 @@ final class HorizonSubmissionDialogModel: Identifiable {
                                  tags: HorizonSubmissionPrompt.tags.filter { tags.contains($0) })
     }
 
-    var canSend: Bool { precision != nil }
-
     /// Ask again how big it would be, dropping the question still in flight.
     func estimateSize() {
         estimating?.cancel()
@@ -244,10 +244,25 @@ final class HorizonSubmissionDialogModel: Identifiable {
     private func close() { estimating?.cancel() }
 
     func send() {
-        guard canSend else { return }
+        guard precision != nil else { askingPrecision = true; return }
         close()
         onSend(options)
     }
+
+    /// Exact in the follow-up sends at once.
+    func answerPrecisionExact() {
+        precision = .exact
+        askingPrecision = false
+        send()
+    }
+
+    /// Approximate in the follow-up only selects it: the user sees the ground instruction, then presses Send again.
+    func answerPrecisionApproximate() {
+        precision = .approximate
+        askingPrecision = false
+    }
+
+    func cancelPrecisionQuestion() { askingPrecision = false }
 
     func notNow() {
         close()

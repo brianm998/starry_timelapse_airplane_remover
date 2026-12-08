@@ -6,10 +6,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -68,7 +68,7 @@ class HorizonSubmissionPromptDialogTest {
     // Unmerged: the card's `clickable` merges its descendants, which hides the tags of plain nodes (preview, estimate, licence).
     private fun ComposeUiTest.node(tag: String) = onNodeWithTag("horizon_submission.$tag", useUnmergedTree = true)
 
-    @Test fun theDialogShowsItsPartsAndSendWaitsForAPrecision() = runComposeUiTest {
+    @Test fun theDialogShowsItsPartsAndSendIsEnabledFromTheStart() = runComposeUiTest {
         show(model())
         for (tag in listOf("preview", "estimate", "licence", "full_resolution", "extra.1", "extra.8", "extra.24", "extra.48", "tag.trees_near", "tag.city_lights")) {
             node(tag).assertExists()
@@ -78,7 +78,7 @@ class HorizonSubmissionPromptDialogTest {
         node("precision.exact").assertIsNotSelected()
         node("precision.approximate").assertIsNotSelected()
         node("extra.1").assertIsSelected()
-        node("send").assertIsNotEnabled()
+        node("send").assertIsEnabled()
         node("instruction").assertDoesNotExist()
 
         node("extra.8").performScrollTo().performClick()
@@ -89,6 +89,47 @@ class HorizonSubmissionPromptDialogTest {
         node("send").assertIsEnabled().performClick()
         assertEquals(listOf("snow"), sent.single().tagsList.toList())
         assertEquals(8, sent.single().extraFrames)
+    }
+
+    @Test fun sendWithNoPrecisionAsksAndExactSendsAtOnce() = runComposeUiTest {
+        show(model())
+        node("tag.snow").performScrollTo().performClick()
+        node("send").performClick()
+        assertEquals(emptyList(), sent)
+        node("precision_needed.exact").assertExists()
+        node("precision_needed.exact").performClick()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT, sent.single().precision)
+        assertEquals(listOf("snow"), sent.single().tagsList.toList())
+    }
+
+    @Test fun approximateInTheQuestionShowsTheInstructionAndSendsNothing() = runComposeUiTest {
+        show(model())
+        node("send").performClick()
+        node("precision_needed.approximate").performClick()
+        assertEquals(emptyList(), sent)
+        node("precision_needed.exact").assertDoesNotExist()
+        node("instruction").assertExists()
+        node("send").performClick()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE, sent.single().precision)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun escapeAndCancelCloseOnlyTheQuestionAndReturnSendsNothing() = runComposeUiTest {
+        show(model())
+        node("send").performClick()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        assertEquals(emptyList(), sent)
+        node("precision_needed.exact").assertExists()
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        node("precision_needed.exact").assertDoesNotExist()
+        assertEquals(0, notNow)
+        assertEquals(emptyList(), sent)
+
+        node("send").performClick()
+        node("precision_needed.cancel").performClick()
+        node("precision_needed.exact").assertDoesNotExist()
+        assertEquals(0, notNow)
+        assertEquals(emptyList(), sent)
     }
 
     @Test fun approximateShowsTheGroundInstructionAndBackToPaintingSendsNothing() = runComposeUiTest {

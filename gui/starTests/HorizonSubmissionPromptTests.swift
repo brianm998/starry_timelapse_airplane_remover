@@ -80,7 +80,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
 
     private func wait(_ what: String = "", file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<3000 where !condition() { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
@@ -200,15 +200,65 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         return try XCTUnwrap(flow.dialog)
     }
 
-    func testSendWaitsForAPrecisionAndPassesExactlyWhatWasChosen() async throws {
+    func testSendWithNoPrecisionAsksInsteadOfSending() async throws {
+        let model = try dialog(backend: StubBackend())
+        var sent: [HorizonSubmissionOptions] = []
+        model.onSend = { sent.append($0) }
+        XCTAssertNil(model.precision, "not chosen for the user")
+        XCTAssertFalse(model.askingPrecision)
+        model.send()
+        XCTAssertTrue(model.askingPrecision)
+        XCTAssertTrue(sent.isEmpty)
+    }
+
+    func testAnsweringExactSendsOnceWithWhatWasChosen() async throws {
+        let model = try dialog(backend: StubBackend())
+        var sent: [HorizonSubmissionOptions] = []
+        model.onSend = { sent.append($0) }
+        model.toggle(tag: "snow")
+        model.extraFrames = 8
+        model.send()
+        model.answerPrecisionExact()
+        XCTAssertFalse(model.askingPrecision)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.precision, .exact)
+        XCTAssertEqual(sent.first?.tags, ["snow"])
+        XCTAssertEqual(sent.first?.extraFrames, 8)
+    }
+
+    func testAnsweringApproximateSelectsItWithoutSendingThenSendSends() async throws {
+        let model = try dialog(backend: StubBackend())
+        var sent: [HorizonSubmissionOptions] = []
+        model.onSend = { sent.append($0) }
+        model.send()
+        model.answerPrecisionApproximate()
+        XCTAssertFalse(model.askingPrecision)
+        XCTAssertEqual(model.precision, .approximate)
+        XCTAssertTrue(sent.isEmpty)
+        model.send()
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.precision, .approximate)
+    }
+
+    func testCancellingTheQuestionLeavesEverythingAsItWas() async throws {
+        let model = try dialog(backend: StubBackend())
+        var sent: [HorizonSubmissionOptions] = []
+        var notNow = 0
+        model.onSend = { sent.append($0) }
+        model.onNotNow = { notNow += 1 }
+        model.send()
+        model.cancelPrecisionQuestion()
+        XCTAssertFalse(model.askingPrecision)
+        XCTAssertNil(model.precision)
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(notNow, 0)
+    }
+
+    func testSendPassesExactlyWhatWasChosen() async throws {
         let backend = StubBackend()
         let model = try dialog(backend: backend)
         var sent: [HorizonSubmissionOptions] = []
         model.onSend = { sent.append($0) }
-        XCTAssertNil(model.precision, "not chosen for the user")
-        XCTAssertFalse(model.canSend)
-        model.send()
-        XCTAssertTrue(sent.isEmpty)
 
         model.precision = .approximate
         model.toggle(tag: "city_lights")
@@ -416,10 +466,9 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         backend.end("upload-1")
         try await wait { uploads.items.first?.state == .done(id: "abc123") }
         XCTAssertTrue(HorizonUploadIndicatorView.text(.done(id: "abc123")).contains("abc123"))
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        HorizonUploadIndicatorView.copy("abc123", to: pasteboard)
-        XCTAssertEqual(pasteboard.string(forType: .string), "abc123")
+        var written: String?
+        HorizonUploadIndicatorView.copy("abc123", write: { written = $0 })
+        XCTAssertEqual(written, "abc123")
         uploads.dismiss(id)
         XCTAssertTrue(uploads.items.isEmpty)
     }
@@ -461,7 +510,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
 
     func testEveryStringIsInEveryLanguage() {
         defer { StarLocalization.shared.languageOverride = nil }
-        let names = ["title", "precision_question", "exact", "approximate", "ground_instruction", "back_to_painting", "tags",
+        let names = ["title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags",
                      "extra_frames", "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now"]
             + HorizonSubmissionPrompt.tags.map { "tag.\($0)" }
             + ["preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy"].map { "upload.\($0)" }

@@ -209,6 +209,39 @@ class Served(ReviewBase):
         self.assertIn("&lt;b&gt;hi&lt;/b&gt;", text)
         self.assertIn(TOKEN, text)
 
+    def test_the_card_lists_the_findings_escaped_with_a_near_duplicate_marked(self):
+        with open(os.path.join(self.root, "incoming", SID, "review", "findings.json"), "w") as f:
+            json.dump({"findings": ["soft nearDuplicate: 2 frame(s) look like corpus sample p0-a",
+                                    "soft darkSky: <i>x</i>"],
+                       "duplicate_of": {"p0-a": 2}}, f)
+        item = self.reviewer.pending()[0]
+        self.assertEqual(item["findings"]["duplicate_of"], {"p0-a": 2})
+        text = self.call("GET", "/")[1].decode()
+        self.assertIn('<li class="bad">soft nearDuplicate: 2 frame(s) look like corpus sample p0-a</li>', text)
+        self.assertIn("<li>soft darkSky: &lt;i&gt;x&lt;/i&gt;</li>", text)
+        self.assertNotIn("<i>x</i>", text)
+        self.assertIn("same footage as corpus sample p0-a (2 frame(s))", text)
+
+    def test_the_card_shows_the_first_fit_escaped_and_marks_a_bad_one(self):
+        fits = [
+            {"frame": "f0.png", "star_version": "1.0.0", "method": "combined-band",
+             "mean_error_pct": 2.44, "p95_error_pct": 11.2, "columns_off_pct": 28.0},
+            {"frame": "f1.png", "star_version": "<b>9</b>", "method": "automatic",
+             "mean_error_pct": 0.5, "p95_error_pct": 2.0, "columns_off_pct": 1.0},
+            {"frame": "f2.png", "star_version": "1.0.0", "method": "automatic",
+             "sky_miss_pct": 1.0, "ground_leak_pct": 2.5},
+        ]
+        with open(os.path.join(self.root, "incoming", SID, "review", "findings.json"), "w") as f:
+            json.dump({"findings": [], "duplicate_of": {}, "first_fit": fits}, f)
+        text = self.call("GET", "/")[1].decode()
+        self.assertIn('<div class="row bad">first fit (star 1.0.0, combined-band): mean 2.4%, p95 11.2%, '
+                      '28% of columns off</div>', text)
+        self.assertIn('<div class="row">first fit (star &lt;b&gt;9&lt;/b&gt;, automatic): mean 0.5%, p95 2.0%, '
+                      '1% of columns off</div>', text)
+        self.assertNotIn("<b>9</b>", text)
+        self.assertIn('<div class="row bad">first fit (star 1.0.0, automatic): sky miss 1.0%, ground leak 2.5%</div>',
+                      text)
+
     def test_pictures_are_served_and_nothing_outside_review_is(self):
         self.assertEqual(self.call("GET", f"/img/{SID}/f0.png"), (200, PNG))
         self.assertEqual(self.call("GET", f"/img/{SID}/..%2Fsubmission.json")[0], 404)
