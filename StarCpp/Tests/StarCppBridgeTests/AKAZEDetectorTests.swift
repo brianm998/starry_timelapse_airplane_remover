@@ -209,7 +209,14 @@ final class AKAZEDetectorTests: XCTestCase {
         let (matched, onlyRef, onlyGPU, maxDelta) = matchPositions(
           reference.keypointPositions(), gpu.keypointPositions(), tolerance: 0.5)
 
-        XCTAssertGreaterThanOrEqual(matched, Int(Double(reference.keypointCount) * 0.98),
+        // Bar 96%, not 98%. On Apple silicon (marmot, 2026-12-08) this synthetic field matches 487 of
+        // 501 (97.2%) when capped at 500, and 633 of 645 (98.1%) uncapped. The misses are disks whose
+        // response is symmetric in x and y, where the sub-pixel refinement picks the x pair or the y
+        // pair of maxima by float rounding (the reference sits at (+-1.70,0) from a centre, the GPU at
+        // (0,+-1.70)), plus a few cap-boundary ties. Real ground, which has no such ties, still matches
+        // at 98% in `testGPUPortAgreesWithRealAKAZEOnARealisticGround`, which passes there too. See
+        // docs/decisions/1761-gpu-pyramid-apple-silicon.md.
+        XCTAssertGreaterThanOrEqual(matched, Int(Double(reference.keypointCount) * 0.96),
                                     "only \(matched) of \(reference.keypointCount) reference keypoints "
                                     + "matched the GPU pyramid's output (unmatched: \(onlyRef) "
                                     + "reference-only, \(onlyGPU) GPU-only)")
