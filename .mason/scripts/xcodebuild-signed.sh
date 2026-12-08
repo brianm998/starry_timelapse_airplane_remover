@@ -12,6 +12,24 @@
 bash "$(dirname "$0")/link-artifacts.sh" >&2 || echo "xcodebuild-signed: link-artifacts failed; building anyway" >&2
 ident="${STAR_TEST_SIGN_IDENTITY-$(bash "$(dirname "$0")/sign-identity.sh")}"
 [ -n "$ident" ] || ident="Apple Development"
+# A machine with no usable Apple Development identity (a GitHub runner, a fresh node user, or a keychain
+# that is locked, as in a bare ssh session) signs ad hoc instead of failing the build. Usable means the
+# identity is listed and signs a throwaway script. Where one is usable it is used, as before.
+usable_identity() {
+  # By hash: a name that matches two certificates is ambiguous to codesign.
+  local hash probe rc=1
+  probe=$(mktemp "${TMPDIR:-/tmp}/xcodebuild-signed-probe.XXXXXX") || return 1
+  printf '#!/bin/sh\n' > "$probe"
+  for hash in $(/usr/bin/security find-identity -v -p codesigning 2>/dev/null | grep -F "$1" | awk '{print $2}'); do
+    if /usr/bin/codesign --force --sign "$hash" "$probe" >/dev/null 2>&1; then rc=0; break; fi
+  done
+  rm -f "$probe"
+  return $rc
+}
+if [ "$ident" != "-" ] && ! usable_identity "$ident"; then
+  echo "xcodebuild-signed: no usable '$ident' identity (none installed, or its keychain is locked); signing ad hoc (-)" >&2
+  ident="-"
+fi
 if [ "$ident" = "-" ]; then team=""; else team="G3L75S65V9"; fi
 dd=""; prev=""
 for a in "$@"; do

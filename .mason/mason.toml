@@ -157,9 +157,8 @@ when = ["test_step", "batch"]
 # the i18n check and the horizon corpus tools need neither and go to any node or to GitHub.
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
 # suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
-# test-gherkin (the machine to itself, many GB), the
-# desktop suites (Android Studio's JDK) and the gui suites (the owner's signing certificate). Drop a
-# line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
+# test-gherkin (the machine to itself, many GB), the desktop suites (Android Studio's JDK) and build-gui (the
+# owner's signing certificate; test-gui left, it signs ad hoc where it must). Drop a line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------------------------
@@ -486,8 +485,10 @@ uses = { exclusive = 1 }
 # starpipe classes every `xcodebuild test` that way. starTests is hosted in a background-only app
 # with no windows, drives no mouse or keyboard, and asserts no time budget, so it needs neither the
 # display nor the cores. The display stays untouched whatever the share.
+# It runs on a node or a GitHub runner too: gui-tests.sh builds the Debug StarDecisionTrees from the package when none
+# is linked in, leaves out the sample video and ffmpeg when their files are missing, and xcodebuild-signed.sh signs ad hoc
+# where no Apple Development identity exists. The owner's Mac and marmot sign with theirs.
 [suite.test-gui]
-remote = false # needs this Mac's signing identity; see "Suites that stay on this Mac"
 command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh 2>&1"
 parser = "xctest"
 min_tests = 340 # floor: ~90% of a static count of test functions (2026-11, #601)
