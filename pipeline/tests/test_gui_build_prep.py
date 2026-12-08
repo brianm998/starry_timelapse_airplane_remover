@@ -22,7 +22,7 @@ def _checkout(tmp_path: Path) -> Path:
     ci = tmp_path / "scripts" / "ci"
     ci.mkdir(parents=True)
     strip = ci / "strip-app-icon.sh"
-    strip.write_text(f'#!/bin/bash\necho strip-app-icon.sh >> "{tmp_path}/ran"\n')
+    strip.write_text('#!/bin/bash\nexit 0\n')
     strip.chmod(0o755)
     return tmp_path
 
