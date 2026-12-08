@@ -155,6 +155,7 @@ class DesktopFeatureRunner {
         StepAction.NO_VIDEO_LEFT to { t -> noVideoLeft(t) },
         StepAction.SLOW_ENCODER to { slowEncoder() },
         StepAction.SLOW_FRAMES to { slowFrames() },
+        StepAction.PLANT_GROUPS to { plantGroups(args[0].toInt(), args[1].toInt()) },
         StepAction.HOLD_RUN to { holdRun() },
         StepAction.RELEASE_RUN to { t -> releaseRun(t) },
         StepAction.ID_FOCUSED to { t -> expectFocus(t, args[0], focused = true) },
@@ -811,6 +812,26 @@ class DesktopFeatureRunner {
         limits.addProperty("cpuWidth", 1)
         json.add("customResources", limits)
         config.writeText(Gson().toJson(json))
+    }
+
+    /**
+     * Frame [to] of the processed copy gets frame [from]'s outlier groups: its folder `<config folder>/outliers/<n>` (the config's `tempOutputPath` is the
+     * config's folder) is replaced by a copy of [from]'s, so the two frames hold groups at the same pixels, which is what the multi-choice sheet matches
+     * on. The cli's static-sky frames share no group positions. Throws when [from] has no groups, so the feature cannot pass without any. Runs before the
+     * copy is opened: frames read these files when they load.
+     */
+    private fun plantGroups(to: Int, from: Int) {
+        val config = processedConfig ?: throw RunnerError("\"a processed copy of the sequence\" has not run")
+        if (to == from || to < 0 || from < 0) throw RunnerError("plantGroups needs two different frames, got $to and $from")
+        val outliers = File(config.parentFile, "outliers")
+        val source = File(outliers, "$from")
+        val target = File(outliers, "$to")
+        val bin = File(source, "outliers.bin")
+        if (!bin.isFile || bin.length() < 2) throw RunnerError("frame $from has no $bin")
+        val head = bin.inputStream().use { it.readNBytes(2) }
+        if ((head[0].toInt() and 0xff) or ((head[1].toInt() and 0xff) shl 8) == 0) throw RunnerError("frame $from has no outlier groups to plant")
+        if (target.exists() && !target.deleteRecursively()) throw RunnerError("could not remove $target")
+        source.copyRecursively(target)
     }
 
     /** The file in the processed copy's working folder that holds the merge of every frame but the first (StarCore's `MergeOp.heldFromFrame`). */
