@@ -153,6 +153,72 @@ final class CleanupPromptTests: XCTestCase {
         XCTAssertTrue(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
     }
 
+    // MARK: - nothing writes into the folders being emptied
+
+    /// An operation that writes a file into the temp folder after a delay, as a preview does.
+    private final class SlowWriteOp: AsyncOperation, @unchecked Sendable {
+        let path: String
+        init(path: String) { self.path = path; super.init(for: .preview) }
+        override func asyncExecute() async {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            try? Data("late".utf8).write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    func testDeleteWaitsForRunningOperationsBeforeDeleting() async throws {
+        let tree = try makeTree(fromVideo: false)
+        let (model, _) = model(for: tree)
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
+        // not cancellable by the cancel the delete issues: it ignores it and finishes its write
+        await frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
+        try await Task.sleep(nanoseconds: 200_000_000)   // it is running now
+
+        await model.deleteIntermediateData()
+
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
+    }
+
+    func testClosingAfterCleanupWritesNothingBack() async throws {
+        let tree = try makeTree(fromVideo: false)
+        let top = ViewModel()
+        let manager = ConfigManager(configFilename: tree.configPath, config: tree.config)
+        let model = ImageSequenceViewModel(viewModel: top, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        model.set(numberOfFrames: 1)
+        // a frame the user edited: it would be saved again on close
+        let frame = try await makeFrame(tree: tree, manager: manager)
+        model.frames[0].frame = frame
+        await frame.set(state: .userModified)
+        top.imageSequence = model
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
+
+        await model.deleteIntermediateData()
+        try await Task.sleep(nanoseconds: 1_500_000_000)   // the close's own tasks settle
+
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
+    }
+
+    private func makeFrame(tree: Tree, manager: ConfigManager) async throws -> FrameAirplaneRemover {
+        let seqDir = scratch + "/seq"
+        try fm.createDirectory(atPath: seqDir, withIntermediateDirectories: true)
+        let rep = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 24, bitsPerSample: 8,
+          samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
+          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try rep.representation(using: .tiff, properties: [:])!.write(to: URL(fileURLWithPath: seqDir + "/frame_000.tiff"))
+        let imageSequence = try ImageSequence(dirname: seqDir, supportedImageFileTypes: [".tiff"])
+        let imageInfo = try await imageSequence.getImageInfo()
+        var config = tree.config
+        config.set(imageInfo: imageInfo)
+        let accessor = ImageAccessor(config: config, imageSequence: imageSequence, frameIndexToBaseNameMap: [0: "frame_000"])
+        return try await FrameAirplaneRemover(
+          with: manager, initialConfig: config,
+          width: imageInfo.imageWidth, height: imageInfo.imageHeight,
+          componentsPerPixel: imageInfo.componentsPerPixel, callbacks: Callbacks(),
+          imageSequence: imageSequence, atIndex: 0,
+          outputFilename: "\(config.outputPath)/\(config.basename)",
+          baseName: "frame_000", writeOutputFiles: true, imageAccessor: accessor)
+    }
+
     func testKeepLeavesEverythingAndPutsTheQuestionAway() throws {
         let tree = try makeTree(fromVideo: true)
         let (model, _) = model(for: tree)
