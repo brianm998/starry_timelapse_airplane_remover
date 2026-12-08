@@ -101,3 +101,19 @@ struct DeleteIntermediateView: View {
         }
     }
 }
+
+/// What the render sheet's Reveal and Dismiss do once the video is written, and whether a Delete came first.  The desktop client's
+/// `AfterRender` (IntermediateCleanup.kt) says the same.
+struct AfterRender: Equatable {
+    let deleted: Bool
+    let videoPath: String?
+
+    /// The sequence's folders are gone, so closing the sheet closes the sequence.
+    var closesSequence: Bool { deleted }
+    /// The video itself is always what Reveal shows.
+    var revealPath: String? { videoPath }
+    /// Revealed only once the sequence has closed, or the window change takes Finder from the front.
+    var revealsAfterClose: Bool { deleted }
+    /// The cleaned-up panel is for opening a cleaned-up config later, never straight after Delete.
+    var showsCleanedUpPanel: Bool { false }
+}

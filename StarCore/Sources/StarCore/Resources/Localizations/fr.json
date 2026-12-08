@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Les demandes d’aide ne sont pas disponibles pour le moment.",
   "help.error.rejected": "La demande d’aide n’a pas été acceptée. Vérifiez le résumé et la description, puis réessayez.",
   "help.error.server": "Le service d’aide a rencontré un problème. Réessayez plus tard.",
-  "help.error.network": "Impossible de joindre le service d’aide. Vérifiez votre connexion et réessayez."
+  "help.error.network": "Impossible de joindre le service d’aide. Vérifiez votre connexion et réessayez.",
+  "ui.deleting_intermediate_files": "Suppression des fichiers intermédiaires…"
 }

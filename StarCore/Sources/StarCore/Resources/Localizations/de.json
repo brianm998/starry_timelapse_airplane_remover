@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Hilfeanfragen sind derzeit nicht verfügbar.",
   "help.error.rejected": "Die Hilfeanfrage wurde nicht angenommen. Prüfen Sie Zusammenfassung und Beschreibung und versuchen Sie es erneut.",
   "help.error.server": "Beim Hilfedienst ist ein Problem aufgetreten. Bitte versuchen Sie es später noch einmal.",
-  "help.error.network": "Der Hilfedienst ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+  "help.error.network": "Der Hilfedienst ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+  "ui.deleting_intermediate_files": "Zwischendateien werden gelöscht …"
 }

@@ -473,9 +473,19 @@ class AppViewModel(
         _renderVideoAutoStart.value = autoStart
         _showRenderVideo.value = true
     }
-    fun closeRenderVideo() {
+    fun closeRenderVideo(revealAfter: String? = null) {
         // The dialog is the only way to stop a render: closing it over one would leave ffmpeg writing a video nobody is looking at.
         if (isRendering) return
+        // After a Delete the session is closed under the dialog: closing the dialog closes the sequence too, and the start screen shows
+        // with no panel. The reveal comes after that, so the file manager is what ends up in front.
+        val deleted = _cleanedUpAfterRender.value
+        _cleanedUpAfterRender.value = false
+        if (deleted) {
+            scope.launch {
+                unloadSession()
+                if (revealAfter != null) revealVideo(revealAfter)
+            }
+        }
         _showRenderVideo.value = false
         _renderVideoAutoStart.value = false
         pendingRenderSettings = null
@@ -567,6 +577,17 @@ class AppViewModel(
         }
     }
 
+    /** True for the length of the delete: the render dialog says it is deleting, with no buttons. */
+    private val _cleanupInProgress = MutableStateFlow(false)
+    val cleanupInProgress: StateFlow<Boolean> = _cleanupInProgress.asStateFlow()
+
+    /** A Delete finished (even with an error): the session is closed on the daemon, and closing the render dialog closes the sequence here. */
+    private val _cleanedUpAfterRender = MutableStateFlow(false)
+    val cleanedUpAfterRender: StateFlow<Boolean> = _cleanedUpAfterRender.asStateFlow()
+
+    /** Shows [path] in the file manager; the failure is the caller's to say. */
+    suspend fun revealVideo(path: String): Boolean = withContext(Dispatchers.IO) { com.star.desktop.util.FileReveal.reveal(java.io.File(path)) }
+
     /** The prompt's Keep. */
     fun keepIntermediateData(dontAskAgain: Boolean = false) {
         if (dontAskAgain) prefs.setSkipCleanupPrompt(true)
@@ -575,21 +596,20 @@ class AppViewModel(
 
     /**
      * The prompt's Delete: the daemon closes the session and deletes what the cli's plan names (`RunCleanup`), keeping config.json, the source
-     * video and the rendered video, and marks the config. The sequence is then closed here too, and a video's cleaned-up panel is put up in its place.
+     * video and the rendered video, and marks the config. The render dialog says it is deleting, then shows "Successfully Rendered" again;
+     * closing it ([closeRenderVideo]) closes the sequence, with no cleaned-up panel.
      */
     fun deleteIntermediateData(dontAskAgain: Boolean = false) {
         val prompt = _cleanupPrompt.value ?: return
         if (dontAskAgain) prefs.setSkipCleanupPrompt(true)
         _cleanupPrompt.value = null
-        val configPath = lastResumePath
+        _cleanupInProgress.value = true
         scope.launch {
-            val outcome = runCatching { sessions.cleanupRun(prompt.videoPath) }
-            _renderState.value = RenderState.Choosing
-            unloadSession()
+            val outcome = try { runCatching { sessions.cleanupRun(prompt.videoPath) } } finally { _cleanupInProgress.value = false }
+            _cleanedUpAfterRender.value = true
             outcome
                 .onSuccess { if (it.error.isNotEmpty()) _error.value = localized("ui.intermediate_files_delete_failed", it.error) }
                 .onFailure { _error.value = localized("ui.intermediate_files_delete_failed", it.message ?: it.toString()) }
-            if (configPath != null) showCleanedUpPanel(configPath)
         }
     }
 
@@ -1490,6 +1510,8 @@ class AppViewModel(
         _showCustomLimits.value = false
         _sequenceProgress.value = null
         _cleanupPrompt.value = null
+        _cleanupInProgress.value = false
+        _cleanedUpAfterRender.value = false
         renderJob?.cancel()
         _renderState.value = RenderState.Choosing
         _showRenderVideo.value = false

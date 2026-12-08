@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Os pedidos de ajuda não estão disponíveis no momento.",
   "help.error.rejected": "O pedido de ajuda não foi aceito. Verifique o resumo e a descrição e tente novamente.",
   "help.error.server": "O serviço de ajuda teve um problema. Tente novamente mais tarde.",
-  "help.error.network": "Não foi possível acessar o serviço de ajuda. Verifique sua conexão e tente novamente."
+  "help.error.network": "Não foi possível acessar o serviço de ajuda. Verifique sua conexão e tente novamente.",
+  "ui.deleting_intermediate_files": "Excluindo os arquivos intermediários…"
 }

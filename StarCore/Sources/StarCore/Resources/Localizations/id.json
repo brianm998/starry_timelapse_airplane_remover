@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Permintaan bantuan sedang tidak tersedia.",
   "help.error.rejected": "Permintaan bantuan tidak diterima. Periksa ringkasan dan deskripsi, lalu coba lagi.",
   "help.error.server": "Layanan bantuan mengalami masalah. Silakan coba lagi nanti.",
-  "help.error.network": "Tidak dapat menjangkau layanan bantuan. Periksa koneksi Anda lalu coba lagi."
+  "help.error.network": "Tidak dapat menjangkau layanan bantuan. Periksa koneksi Anda lalu coba lagi.",
+  "ui.deleting_intermediate_files": "Menghapus file perantara…"
 }

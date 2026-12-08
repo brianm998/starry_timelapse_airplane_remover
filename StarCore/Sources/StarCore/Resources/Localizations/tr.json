@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Yardım istekleri şu anda kullanılamıyor.",
   "help.error.rejected": "Yardım isteği kabul edilmedi. Özeti ve açıklamayı kontrol edip tekrar deneyin.",
   "help.error.server": "Yardım hizmetinde bir sorun oluştu. Lütfen daha sonra tekrar deneyin.",
-  "help.error.network": "Yardım hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."
+  "help.error.network": "Yardım hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+  "ui.deleting_intermediate_files": "Ara dosyalar siliniyor…"
 }

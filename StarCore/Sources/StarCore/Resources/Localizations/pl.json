@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Prośby o pomoc są teraz niedostępne.",
   "help.error.rejected": "Prośba o pomoc nie została przyjęta. Sprawdź podsumowanie i opis, a potem spróbuj ponownie.",
   "help.error.server": "Usługa pomocy napotkała problem. Spróbuj ponownie później.",
-  "help.error.network": "Nie można połączyć się z usługą pomocy. Sprawdź połączenie i spróbuj ponownie."
+  "help.error.network": "Nie można połączyć się z usługą pomocy. Sprawdź połączenie i spróbuj ponownie.",
+  "ui.deleting_intermediate_files": "Usuwanie plików pośrednich…"
 }

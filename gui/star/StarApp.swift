@@ -184,12 +184,9 @@ struct StarApp: App {
     init() {
         // maybe move this elsewhere
         Task {
-            await StarCore.currentClassifier.set(for: .all) {
-                OutlierGroupForestClassifier_2436760d()
-            }
-            await StarCore.currentClassifier.set(for: .isolated) {
-                OutlierGroupForestClassifier_f9f52500()
-            }
+            await registerOutlierClassifiers(
+              legacyAll: { OutlierGroupForestClassifier_2436760d() },
+              legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
         }
 
         // sets the prefix for log filenames

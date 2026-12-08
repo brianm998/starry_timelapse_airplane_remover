@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Help requests are not available right now.",
   "help.error.rejected": "The help request was not accepted. Check the summary and description and try again.",
   "help.error.server": "The help service had a problem. Please try again later.",
-  "help.error.network": "Could not reach the help service. Check your connection and try again."
+  "help.error.network": "Could not reach the help service. Check your connection and try again.",
+  "ui.deleting_intermediate_files": "Deleting the intermediate files…"
 }

@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Le richieste di aiuto non sono disponibili al momento.",
   "help.error.rejected": "La richiesta di aiuto non è stata accettata. Controlla il riepilogo e la descrizione e riprova.",
   "help.error.server": "Il servizio di aiuto ha avuto un problema. Riprova più tardi.",
-  "help.error.network": "Impossibile raggiungere il servizio di aiuto. Controlla la connessione e riprova."
+  "help.error.network": "Impossibile raggiungere il servizio di aiuto. Controlla la connessione e riprova.",
+  "ui.deleting_intermediate_files": "Eliminazione dei file intermedi in corso…"
 }

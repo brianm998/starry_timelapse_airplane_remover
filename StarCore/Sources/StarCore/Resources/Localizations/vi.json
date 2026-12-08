@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Hiện chưa thể gửi yêu cầu trợ giúp.",
   "help.error.rejected": "Yêu cầu trợ giúp không được chấp nhận. Hãy kiểm tra phần tóm tắt và mô tả rồi thử lại.",
   "help.error.server": "Dịch vụ trợ giúp gặp sự cố. Vui lòng thử lại sau.",
-  "help.error.network": "Không thể kết nối tới dịch vụ trợ giúp. Hãy kiểm tra kết nối rồi thử lại."
+  "help.error.network": "Không thể kết nối tới dịch vụ trợ giúp. Hãy kiểm tra kết nối rồi thử lại.",
+  "ui.deleting_intermediate_files": "Đang xóa các tệp trung gian…"
 }

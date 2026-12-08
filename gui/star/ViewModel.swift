@@ -610,13 +610,10 @@ public final class ViewModel {
     /// A sequence whose frames were deleted after a render, shown over the start screen in place of opening it (`CleanedUpSequenceView`).
     var cleanedUpSequence: CleanedUpSequence? = nil
 
-    /// A render's "Delete" finished: the sequence is closed, and a video's cleaned-up panel takes its place.
-    func sequenceWasCleanedUp(configPath: String) {
+    /// The render sheet was closed after a Delete: the sequence is closed and the plain start screen shows.  No panel: the user just finished.
+    func sequenceWasCleanedUp() {
         // the frames were saved before the delete: saving again would write back into the emptied folders
         unloadSequence(flushingSaves: false)
-        if let config = try? Config.read(fromJsonFilename: configPath) {
-            cleanedUpSequence = CleanedUpSequence.of(config: config, configPath: configPath)
-        }
     }
 
     /// The cleaned-up panel's Close.

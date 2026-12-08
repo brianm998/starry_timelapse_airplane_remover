@@ -1312,5 +1312,6 @@
   "help.error.disabled": "帮助请求目前不可用。",
   "help.error.rejected": "帮助请求未被接受。请检查摘要和说明后重试。",
   "help.error.server": "帮助服务出现问题。请稍后重试。",
-  "help.error.network": "无法连接到帮助服务。请检查网络连接后重试。"
+  "help.error.network": "无法连接到帮助服务。请检查网络连接后重试。",
+  "ui.deleting_intermediate_files": "正在删除中间文件…"
 }

@@ -1312,5 +1312,6 @@
   "help.error.disabled": "Žádosti o pomoc teď nejsou dostupné.",
   "help.error.rejected": "Žádost o pomoc nebyla přijata. Zkontrolujte shrnutí a popis a zkuste to znovu.",
   "help.error.server": "Služba nápovědy měla problém. Zkuste to znovu později.",
-  "help.error.network": "Službu nápovědy se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu."
+  "help.error.network": "Službu nápovědy se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu.",
+  "ui.deleting_intermediate_files": "Mažou se mezisoubory…"
 }
