@@ -101,7 +101,7 @@ public class MildBlobProcessor: AbstractBlobProcessor {
           // use hough line detection to identify lines and connect blobs along them
           .houghLineMatrixBlobConnector(.init(elementWidth: 600,
                                               elementHeight: 400,
-                                              overlapPercent: 20,
+                                              overlapPercent: 0.2,
                                               maxHoughLines: 2000,
                                               sideIterationPixels: 5,
                                               maxBlobDistance: 30)),
