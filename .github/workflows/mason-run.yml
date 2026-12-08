@@ -147,9 +147,12 @@ jobs:
         if: runner.os == 'macOS'
         id: toolchain
         run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
+      # Restore and save are separate (#2107): actions/cache saves only in its post step and only for a job that
+      # succeeds, so a run that timed out never kept the 25-minute library it had built.
       - name: Cache StarDecisionTrees
         if: runner.os == 'macOS'
-        uses: actions/cache@v5
+        id: dt-release-cache
+        uses: actions/cache/restore@v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
@@ -162,11 +165,20 @@ jobs:
           if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
             cd StarDecisionTrees && ./release.sh
           fi
+      - name: Save StarDecisionTrees cache
+        if: runner.os == 'macOS' && steps.dt-release-cache.outputs.cache-hit != 'true' && hashFiles('StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/macos
+            StarDecisionTrees/include/release/macos
+          key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       # The mac gui's Debug configuration links the debug build (build_debug_lib.sh). gui-tests.sh
       # builds it when it is missing (ensure-decision-trees-debug.sh), so this only keeps it between runs.
       - name: Cache StarDecisionTrees (debug)
         if: runner.os == 'macOS'
-        uses: actions/cache@v5
+        id: dt-debug-cache
+        uses: actions/cache/restore@v5
         with:
           path: |
             StarDecisionTrees/lib/debug/macos
@@ -220,6 +232,15 @@ jobs:
           jq -n --argjson code "$code" --argjson signal "$signal" \
              --argjson build_s "$build_s" --argjson run_s "$run_s" --arg phase "$phase" \
              '{code: $code, signal: $signal, build_s: $build_s, run_s: $run_s, phase: $phase}' > "$out/result.json"
+
+      - name: Save StarDecisionTrees cache (debug)
+        if: always() && runner.os == 'macOS' && steps.dt-debug-cache.outputs.cache-hit != 'true' && hashFiles('StarDecisionTrees/lib/debug/macos/**') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            StarDecisionTrees/lib/debug/macos
+            StarDecisionTrees/include/debug/macos
+          key: dt-debug-macos-${{ steps.toolchain.outputs.id }}-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: upload
         if: always()
