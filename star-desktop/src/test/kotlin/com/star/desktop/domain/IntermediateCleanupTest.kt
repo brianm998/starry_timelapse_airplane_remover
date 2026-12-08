@@ -68,4 +68,22 @@ class IntermediateCleanupTest {
             com.star.desktop.i18n.Strings.setOverride(null)
         }
     }
+
+    @Test
+    fun afterADeleteClosingClosesTheSequenceAndRevealsTheVideoAfterwardsWithNoPanel() {
+        val deleted = AfterRender(deleted = true, videoPath = "/out/v.mov")
+        assertTrue(deleted.closesSequence)
+        assertTrue(deleted.revealsAfterClose)
+        assertEquals("/out/v.mov", deleted.revealPath)
+        assertFalse(deleted.showsCleanedUpPanel)
+    }
+
+    @Test
+    fun withoutADeleteNothingCloses() {
+        val kept = AfterRender(deleted = false, videoPath = "/out/v.mov")
+        assertFalse(kept.closesSequence)
+        assertFalse(kept.revealsAfterClose)
+        assertEquals("/out/v.mov", kept.revealPath)
+        assertFalse(kept.showsCleanedUpPanel)
+    }
 }

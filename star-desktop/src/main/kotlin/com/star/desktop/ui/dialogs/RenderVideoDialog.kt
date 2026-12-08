@@ -57,6 +57,7 @@ import com.star.desktop.ui.app.AppViewModel
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.ui.theme.StarShapes
 import com.star.desktop.util.FileReveal
+import com.star.desktop.domain.AfterRender
 import com.star.proto.VideoCapabilities
 import com.star.proto.VideoEncodeSettings
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,8 @@ fun RenderVideoDialog(app: AppViewModel) {
     val caps by produceState<VideoCapabilities?>(null) { value = runCatching { app.export.capabilities() }.getOrNull() }
     val state by app.renderState.collectAsState()
     val rendering = state is RenderState.Rendering
+    val deleting by app.cleanupInProgress.collectAsState()
+    val cleanedUp by app.cleanedUpAfterRender.collectAsState()
 
     Box(
         // Esc closes it, except while a render is going (its own Cancel is what stops that); a click outside the card does not.
@@ -96,7 +99,7 @@ fun RenderVideoDialog(app: AppViewModel) {
         ) {
             when (val s = state) {
                 is RenderState.Rendering -> RenderingView(s, onCancel = app::cancelRender)
-                is RenderState.Succeeded -> SucceededView(s, onDismiss = app::closeRenderVideo)
+                is RenderState.Succeeded -> AfterRenderView(s, deleting, cleanedUp, onDismiss = { app.closeRenderVideo() }, onRevealAfterClose = { app.closeRenderVideo(revealAfter = it) })
                 is RenderState.Failed -> FailedView(s, onDismiss = app::closeRenderVideo)
                 RenderState.Choosing -> {
                     val c = caps
@@ -307,7 +310,7 @@ internal fun renderStateArt(state: RenderState): StarArt? = when (state) {
 
 /** Where the video went, and the button that shows it. */
 @Composable
-private fun SucceededView(state: RenderState.Succeeded, onDismiss: () -> Unit) {
+internal fun SucceededView(state: RenderState.Succeeded, cleanedUp: Boolean = false, onDismiss: () -> Unit, onRevealAfterClose: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
     renderStateArt(state)?.let { ArtImage(it, fitting = 96) }
@@ -317,6 +320,8 @@ private fun SucceededView(state: RenderState.Succeeded, onDismiss: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
         state.path?.let { path ->
             OutlinedButton(onClick = {
+                val after = AfterRender(deleted = cleanedUp, videoPath = path)
+                if (after.revealsAfterClose) { onRevealAfterClose(after.revealPath ?: path); return@OutlinedButton }
                 scope.launch {
                     val shown = withContext(Dispatchers.IO) { FileReveal.reveal(File(path)) }
                     if (!shown) problem = localized("ui.could_not_open_the_file_manager_the_video_is_at", path)
@@ -325,6 +330,20 @@ private fun SucceededView(state: RenderState.Succeeded, onDismiss: () -> Unit) {
         }
         Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent)) { Text(localized("ui.dismiss")) }
     }
+}
+
+/** What follows a written video: the deleting view while a Delete runs, the success view otherwise. */
+@Composable
+internal fun AfterRenderView(state: RenderState.Succeeded, deleting: Boolean, cleanedUp: Boolean, onDismiss: () -> Unit, onRevealAfterClose: (String) -> Unit) {
+    if (deleting) DeletingView(state) else SucceededView(state, cleanedUp = cleanedUp, onDismiss = onDismiss, onRevealAfterClose = onRevealAfterClose)
+}
+
+/** Shown while Delete removes the intermediate files: no buttons. */
+@Composable
+internal fun DeletingView(state: RenderState.Succeeded) {
+    renderStateArt(state)?.let { ArtImage(it, fitting = 96) }
+    Text(localized("ui.deleting_intermediate_files"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.semantics(mergeDescendants = true) { testTag = "render.deleting" })
+    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = StarColors.green, trackColor = StarColors.cellDefault)
 }
 
 /** Why it failed: its own view, as on the Mac, with the message to read and copy. */

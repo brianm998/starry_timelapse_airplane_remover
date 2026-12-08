@@ -29,12 +29,13 @@ WITH_UV = {"t0-pipeline-static", "test-pipeline"}
 # Need no artifacts, no network and only swift or python3: on any node, or on GitHub. Each passed on marmot
 # from a copy of develop (2026-12-06; docs/decisions/1129, "Suites with no artifacts").
 PLAIN = {
-    "t0-i18n", "t0-gherkin-generated", "t0-horizon-corpus-tools",
+    "t0-i18n", "t0-xcodeproj", "t0-gherkin-generated", "t0-horizon-corpus-tools",
     "build-logging", "test-logging", "build-monitor", "test-monitor",
 }  # fmt: skip
 # Gradle suites that pick their JDK 21 with .mason/scripts/desktop-java-home.sh (Android Studio's on this Mac, the
 # node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`).
 DESKTOP = {"build-desktop", "test-desktop", "t0-proto-sync"}
+GUI_ON_MACOS_26 = {"build-gui", "test-gui"}
 PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV | PLAIN | DESKTOP
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
@@ -92,7 +93,9 @@ def test_the_github_suites_name_a_macos_runner() -> None:
     suites = _suites()
     assert {n for n, s in suites.items() if s.get("remote") is not False} == PLACEABLE
     assert all(suites[n]["runs_on"].startswith("macos-") for n in ON_GITHUB)
-    assert not any("runs_on" in suites[n] for n in ON_A_NODE | PLAIN | DESKTOP)
+    # The gui suites run on a node, but on GitHub they need macos-26: Xcode 26.3's actool crashes on macos-15.
+    assert all(suites[n]["runs_on"] == "macos-26" for n in GUI_ON_MACOS_26)
+    assert not any("runs_on" in suites[n] for n in (ON_A_NODE - GUI_ON_MACOS_26) | PLAIN | DESKTOP)
 
 
 def test_the_plain_suites_fetch_nothing() -> None:

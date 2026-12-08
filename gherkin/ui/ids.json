@@ -97,6 +97,7 @@
     "render.cancel",
     "render.custom_frame_rate",
     "render.custom_frame_rate.message",
+    "render.deleting",
     "render.done",
     "render.error",
     "render.frame_rate",

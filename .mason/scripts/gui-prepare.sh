@@ -10,12 +10,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-prepare: link-artifacts failed; building anyway" >&2
 .mason/scripts/ensure-decision-trees-debug.sh >&2
-# Hosted GitHub runners crash actool/ibtoold on the Icon Composer bundle (CompileAssetCatalogVariant fails before any
-# test runs: docs/decisions/0651, 0652). The Gherkin jobs strip it from the runner's throwaway pbxproj; do the same here.
-# Only on GitHub Actions (or its hosted runner's `runner` user, should the environment be cleared): on this Mac or a node
-# the checkout is real and keeps the icon. No starTests test reads it.
-if [ "${GITHUB_ACTIONS:-}" = true ] || [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || [ "$(id -un)" = runner ]; then
-  scripts/ci/strip-app-icon.sh >&2
+# GitHub's hosted runners older than macOS 26 (Xcode 26.3) kill actool's asset agent on gui/star/StarIcon.icon
+# (IBPlatformToolFailureException, CompileAssetCatalogVariant), so build-gui and test-gui fail there with no
+# change of ours to blame (decisions 0651, 0652, 1876; task #2079). Drop the icon from that checkout only: never on a
+# Mac or node, nor on macOS 26+, and never in release or signed builds. stdout is the argument list, so the strip talks on stderr.
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then
+  bash scripts/ci/strip-app-icon.sh >&2
 fi
 skip=""
 [ -e gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4 ] || skip="$skip 11_30_2024-fx3-aurora-topaz-star.mp4"

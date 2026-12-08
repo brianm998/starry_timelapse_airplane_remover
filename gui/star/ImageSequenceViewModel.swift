@@ -180,6 +180,14 @@ public final class ImageSequenceViewModel {
 
     /// The question put up after a video render that wrote its video: delete the intermediate files?  nil when none is up.
     var cleanupPrompt: CleanupPrompt?
+    /// True for the length of `deleteIntermediateData`: the render sheet says it is deleting, with no buttons.
+    var cleanupInProgress = false
+    /// A Delete finished (even with an error): the sequence is no longer usable, and closing the render sheet closes it too.
+    var cleanedUpAfterRender = false
+    /// The video the last render wrote, for the sheet's Reveal.
+    var renderedVideoPath: String?
+    /// How the sheet shows a file in Finder; a test swaps it.
+    var revealer: (String) -> Void = { revealInFinder(path: $0) }
 
     /// Whether `feature` can run on this sequence: not when it reads working files that were deleted after a render and not yet made again.
     func isAvailable(_ feature: WorkingFilesFeature) -> Bool { feature.isAvailable(workingFilesGone: workingFilesGone) }

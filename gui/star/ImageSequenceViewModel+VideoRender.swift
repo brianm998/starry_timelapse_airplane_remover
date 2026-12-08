@@ -51,6 +51,7 @@ extension ImageSequenceViewModel {
 
         videoRenderTask?.cancel()
         cleanupPrompt = nil
+        cleanedUpAfterRender = false
         isRenderingVideo = true
         topViewModel?.menuBarOutcome.runStarted()
         videoRenderFraction = 0
@@ -118,6 +119,7 @@ extension ImageSequenceViewModel {
 
     /// Asks what deleting would free and puts the question up, unless "Don't ask me again" was chosen or there is nothing to free.
     func offerCleanup(videoPath: String) async {
+        renderedVideoPath = videoPath
         let skipped = userPreferences.skipCleanupPromptAfterRender == true
         guard !skipped else { return }
         let cleanup = cleanupInputs(videoPath: videoPath)
@@ -140,12 +142,19 @@ extension ImageSequenceViewModel {
         cleanupPrompt = nil
     }
 
-    /// The prompt's Delete: stops everything that writes into the folders, deletes what the cli's plan names (`RunCleanup`), marks the saved
-    /// config, and closes the sequence.  A video's cleaned-up panel (`CleanedUpSequenceView`) is put up in its place.
+    /// The prompt's Delete: stops everything that writes into the folders, deletes what the cli's plan names (`RunCleanup`) and marks the saved
+    /// config.  The sequence stays loaded under the render sheet, which says it is deleting and then shows its success view again; closing the
+    /// sheet (`finishRenderSheet`) closes the sequence, with no cleaned-up panel.
     @discardableResult
     func deleteIntermediateData() async -> IntermediateCleanup.Outcome? {
         guard let prompt = cleanupPrompt else { return nil }
         cleanupPrompt = nil
+        renderedVideoPath = prompt.videoPath
+        cleanupInProgress = true
+        defer {
+            cleanupInProgress = false
+            cleanedUpAfterRender = true
+        }
         var inputs = cleanupInputs(videoPath: prompt.videoPath)
 
         // nothing may write into the folders being emptied: the run, the video player, and the extraction of a video's frames
@@ -180,8 +189,27 @@ extension ImageSequenceViewModel {
         if let error = outcome.error {
             topViewModel?.report(error: localized("ui.intermediate_files_delete_failed", error))
         }
-        topViewModel?.sequenceWasCleanedUp(configPath: inputs.configPath)
         return outcome
+    }
+
+    /// Every way the render sheet closes after a render: Dismiss, or Reveal (`reveal`).  After a Delete the sequence cannot be used, so it is
+    /// closed too and the start screen shows, with no panel.  The reveal then runs on the next main-actor turn, once the window has changed,
+    /// so Finder is the app in front with the video selected.
+    func finishRenderSheet(reveal: Bool) {
+        let action = AfterRender(deleted: cleanedUpAfterRender, videoPath: renderedVideoPath)
+        // a plain Reveal leaves the sheet up; after a Delete there is nothing to go back to
+        if !reveal || action.closesSequence { renderVideoSheetShowing = false }
+        if action.closesSequence {
+            cleanedUpAfterRender = false
+            topViewModel?.sequenceWasCleanedUp()
+        }
+        guard reveal, let path = action.revealPath else { return }
+        if action.revealsAfterClose {
+            let reveal = revealer
+            Task { @MainActor in reveal(path) }
+        } else {
+            revealer(path)
+        }
     }
 
     /// Latches how a render ended on the menu-bar wand; a cancelled one sets nothing.

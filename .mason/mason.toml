@@ -55,6 +55,7 @@ suites = [
   "t0-diff-check",
   "t0-i18n",
   "t0-pipeline-static",
+  "t0-xcodeproj",
   "t0-proto-sync",
   "t0-gherkin-generated",
   "t0-horizon-corpus-tools",
@@ -186,6 +187,13 @@ parser = "regex"
 pass_regex = "^T0-PIPELINE-OK$"
 level = "t0"
 
+[suite.t0-xcodeproj]
+# Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
+parser = "regex"
+pass_regex = "^T0-XCODEPROJ-OK$"
+level = "t0"
+
 [suite.t0-proto-sync]
 # JDK 21 from the helper (Android Studio's on this Mac, the node job's JAVA_HOME on a node); see docs/decisions/1129
 needs = ["env:JAVA_HOME"]
@@ -301,6 +309,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-gui]
+runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 # Builds the app only. It runs no tests, so it never touches the display.
 # Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
 # its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
@@ -493,6 +502,7 @@ uses = { exclusive = 1 }
 # is linked in, leaves out the sample video and ffmpeg when their files are missing, and xcodebuild-signed.sh signs ad hoc
 # where no Apple Development identity exists. The owner's Mac and marmot sign with theirs.
 [suite.test-gui]
+runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh 2>&1"
 parser = "xctest"
 min_tests = 340 # floor: ~90% of a static count of test functions (2026-11, #601)
@@ -578,6 +588,7 @@ uses = { exclusive = 1 }
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
+"cli/star.xcodeproj/**" = ["t0-xcodeproj"]
 "gherkin/**" = ["t0-gherkin-generated"]
 "gherkin/StarGherkin/**" = ["test-gherkin"]
 "gherkin/steps.json" = ["test-gherkin"]
@@ -590,7 +601,7 @@ uses = { exclusive = 1 }
 "gui/star/**" = ["test-gui", "build-gui"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
 "gui/starUITests/**" = ["test-gui", "build-gui"]
-"gui/star.xcodeproj/**" = ["test-gui", "build-gui"]
+"gui/star.xcodeproj/**" = ["test-gui", "build-gui", "t0-xcodeproj"]
 "gui/Assets.xcassets/**" = ["test-gui", "build-gui"]
 "gui/images/**" = ["test-gui", "build-gui"]
 "gui/mri" = ["test-gui", "build-gui"]
@@ -613,7 +624,7 @@ uses = { exclusive = 1 }
 # MASON configuration and exit scripts: pipeline tooling, no star code to build or run on a GPU.
 ".mason/**" = ["test-pipeline", "t0-pipeline-static"]
 # Not scripts/**: entries are unioned, so that glob also matched every task's scripts/exit/*.sh (#1170).
-"scripts/ci/**" = ["test-pipeline", "t0-pipeline-static"]
+"scripts/ci/**" = ["test-pipeline", "t0-pipeline-static", "t0-xcodeproj"]
 "CLAUDE.md" = []
 ".github/**" = []
 "docs/**" = []

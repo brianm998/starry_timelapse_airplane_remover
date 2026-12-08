@@ -1295,5 +1295,6 @@
   "ui.import_video_again": "Nhập lại video",
   "ui.the_original_video_is_missing": "Video gốc không còn ở vị trí cũ nên không thể nhập lại.",
   "ui.horizon_submission.precision_needed.title": "Chính xác hay gần đúng?",
-  "ui.horizon_submission.precision_needed.message": "Trước khi gửi, hãy cho biết đường chân trời này là chính xác hay chỉ gần đúng (cây, cành, vật cản phức tạp). star dùng đường chân trời chính xác và gần đúng theo cách khác nhau khi kiểm thử việc phát hiện."
+  "ui.horizon_submission.precision_needed.message": "Trước khi gửi, hãy cho biết đường chân trời này là chính xác hay chỉ gần đúng (cây, cành, vật cản phức tạp). star dùng đường chân trời chính xác và gần đúng theo cách khác nhau khi kiểm thử việc phát hiện.",
+  "ui.deleting_intermediate_files": "Đang xóa các tệp trung gian…"
 }
