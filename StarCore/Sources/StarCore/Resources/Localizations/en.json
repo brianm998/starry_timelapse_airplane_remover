@@ -1309,5 +1309,7 @@
   "ui.reveal_video": "Reveal Video",
   "ui.import_video_again": "Import Video Again",
   "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again.",
+  "ui.horizon_submission.precision_needed.title": "Exact or approximate?",
+  "ui.horizon_submission.precision_needed.message": "Before sending, say whether this horizon is exact, or only approximate (trees, branches, complex obstructions). star uses exact and approximate horizons differently when testing detection.",
   "ui.deleting_intermediate_files": "Deleting the intermediate files…"
 }

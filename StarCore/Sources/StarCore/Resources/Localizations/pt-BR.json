@@ -1309,5 +1309,7 @@
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar o vídeo novamente",
   "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente.",
+  "ui.horizon_submission.precision_needed.title": "Exato ou aproximado?",
+  "ui.horizon_submission.precision_needed.message": "Antes de enviar, diga se este horizonte é exato ou apenas aproximado (árvores, galhos, obstruções complexas). O star usa horizontes exatos e aproximados de maneiras diferentes ao testar a detecção.",
   "ui.deleting_intermediate_files": "Excluindo os arquivos intermediários…"
 }

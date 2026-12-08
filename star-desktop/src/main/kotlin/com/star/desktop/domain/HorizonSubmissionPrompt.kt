@@ -100,8 +100,12 @@ class HorizonSubmissionDialogModel(
         data class Failed(val reason: String) : Estimate
     }
 
-    /** Not chosen for the user: Send waits for it. */
+    /** Not chosen for the user: Send asks for it. */
     var precision by mutableStateOf<HorizonSubmissionPrecision?>(null)
+
+    /** Send was pressed with no precision: the follow-up question is showing. */
+    var askingPrecision by mutableStateOf(false)
+        private set
     var tags by mutableStateOf(emptySet<String>())
         private set
 
@@ -149,8 +153,6 @@ class HorizonSubmissionDialogModel(
             .addAllTags(HorizonSubmissionPrompt.tags.filter { it in tags })
             .build()
 
-    val canSend: Boolean get() = precision != null
-
     /** Ask again how big it would be, dropping the question still in flight. */
     fun estimateSize() {
         estimating?.cancel()
@@ -170,10 +172,25 @@ class HorizonSubmissionDialogModel(
     private fun close() { estimating?.cancel() }
 
     fun send() {
-        if (!canSend) return
+        if (precision == null) { askingPrecision = true; return }
         close()
         onSend(options)
     }
+
+    /** Exact in the follow-up sends at once. */
+    fun answerPrecisionExact() {
+        precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+        askingPrecision = false
+        send()
+    }
+
+    /** Approximate in the follow-up only selects it: the user sees the ground instruction, then presses Send again. */
+    fun answerPrecisionApproximate() {
+        precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
+        askingPrecision = false
+    }
+
+    fun cancelPrecisionQuestion() { askingPrecision = false }
 
     fun notNow() { close(); onNotNow() }
 

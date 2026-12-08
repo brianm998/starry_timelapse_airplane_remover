@@ -1309,5 +1309,7 @@
   "ui.reveal_video": "Videoyu göster",
   "ui.import_video_again": "Videoyu tekrar içe aktar",
   "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz.",
+  "ui.horizon_submission.precision_needed.title": "Kesin mi, yaklaşık mı?",
+  "ui.horizon_submission.precision_needed.message": "Göndermeden önce bu ufkun kesin mi yoksa yalnızca yaklaşık mı olduğunu belirtin (ağaçlar, dallar, karmaşık engeller). star, algılamayı test ederken kesin ve yaklaşık ufukları farklı şekilde kullanır.",
   "ui.deleting_intermediate_files": "Ara dosyalar siliniyor…"
 }

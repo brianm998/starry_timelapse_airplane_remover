@@ -31,8 +31,15 @@ MANIFEST = baseline.MANIFEST.relative_to(REPO)
 
 # The [impact] globs of .mason/mason.toml that select test-horizon-corpus (pipeline's tests keep them equal).
 CODE_GLOBS = (
-    "horizon_test_bench/**/*",
-    "horizon_corpus/**",
+    "horizon_corpus/gate.sh",
+    "horizon_corpus/run_eval.sh",
+    "horizon_corpus/baseline.py",
+    "horizon_corpus/baseline.json",
+    "horizon_test_bench/Package.swift",
+    "horizon_test_bench/Package.resolved",
+    "horizon_test_bench/Sources/**",
+    "horizon_test_bench/corpus/**",
+    ".mason/extensions/horizon-corpus/**",
     "StarCore/Sources/StarCore/*Horizon*",
     "StarCpp/Sources/StarCpp/*Horizon*",
     "StarCpp/Sources/StarCpp/RandomWalker*",

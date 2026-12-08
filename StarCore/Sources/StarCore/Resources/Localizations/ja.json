@@ -1309,5 +1309,7 @@
   "ui.reveal_video": "動画を表示",
   "ui.import_video_again": "動画を取り込み直す",
   "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。",
+  "ui.horizon_submission.precision_needed.title": "正確ですか、おおよそですか？",
+  "ui.horizon_submission.precision_needed.message": "送信する前に、この地平線が正確か、おおよそ（木、枝、複雑な障害物）のものかを教えてください。star は検出をテストする際、正確な地平線とおおよその地平線を使い分けます。",
   "ui.deleting_intermediate_files": "中間ファイルを削除しています…"
 }
