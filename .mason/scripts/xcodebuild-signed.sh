@@ -38,6 +38,9 @@ done
 extra=()
 if [ -n "$dd" ]; then
   case "$dd" in /*) ;; *) dd="$PWD/$dd" ;; esac
+  # check-gui-signing.sh reads this: an ad hoc build has no team to check.
+  mkdir -p "$dd"
+  if [ "$ident" = "-" ]; then : > "$dd/ad-hoc-signed"; else rm -f "$dd/ad-hoc-signed"; fi
   extra=("SYMROOT=$dd/Build/Products" "OBJROOT=$dd/Build/Intermediates.noindex")
 fi
 # A test build that fails to compile leaves an empty, unsigned PlugIns/starTests.xctest in Star.app;
