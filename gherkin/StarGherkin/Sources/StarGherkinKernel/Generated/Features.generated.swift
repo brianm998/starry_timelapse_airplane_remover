@@ -772,7 +772,8 @@ public enum Features {
             Step(.and, .clickId, args: ["multichoice.paint.keep"]),
             Step(.then, .idSays, args: ["multichoice.summary", "Clear overlapping outliers in all 19 frames"]),
             Step(.when, .clickId, args: ["multichoice.apply"]),
-            Step(.and, .pressKey, args: ["right"]),
+            Step(.then, .idNotShown, args: ["multichoice.summary"]),
+            Step(.when, .pressKey, args: ["right"]),
             Step(.and, .pressKey, args: ["right"]),
             Step(.then, .idSays, args: ["frame.number", "frame 4"]),
             Step(.and, .idStopsSaying, args: ["status.keep", "0 will keep"]),
@@ -790,7 +791,8 @@ public enum Features {
             Step(.and, .clickId, args: ["multichoice.range.allAfter"]),
             Step(.then, .idSays, args: ["multichoice.summary", "Clear overlapping outliers in 11 frames from frame 8 to the end"]),
             Step(.when, .clickId, args: ["multichoice.apply"]),
-            Step(.then, .idStopsSaying, args: ["status.keep", "0 will keep"]),
+            Step(.then, .idNotShown, args: ["multichoice.summary"]),
+            Step(.and, .idStopsSaying, args: ["status.keep", "0 will keep"]),
             Step(.when, .pressKey, args: ["left"]),
             Step(.and, .pressKey, args: ["left"]),
             Step(.then, .idSays, args: ["frame.number", "frame 6"]),
@@ -1046,7 +1048,7 @@ public enum Features {
             Step(.when, .clickId, args: ["mode.edit"]),
             Step(.and, .pressKey, args: ["right"]),
             Step(.then, .windowTitled, args: ["outlier", "Outliers for frame 1"]),
-            Step(.and, .idHolds, args: ["outlier.window.count", "16"])
+            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 18 outlier groups"])
         ])
 
     public static let uiPainterOpens = Feature(
