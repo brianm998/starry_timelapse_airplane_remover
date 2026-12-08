@@ -2,8 +2,6 @@ package com.star.desktop.ui.dialogs
 
 import com.star.desktop.i18n.localized
 import com.star.proto.ProgressEvent
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
