@@ -1,8 +1,7 @@
 #!/bin/bash
 # xcodebuild with the signing the GUI suites use. Default: the team's Apple Development
 # identity, so macOS privacy approvals (removable volumes) survive rebuilds. Set
-# STAR_TEST_SIGN_IDENTITY=- on a machine without the certificate to sign ad hoc; a MASON node
-# (MASON_NODE=1) with no such identity does so by itself (sign-identity.sh).
+# STAR_TEST_SIGN_IDENTITY=- to sign ad hoc; a machine with no such identity does so by itself.
 # Manual signing with no -allowProvisioningUpdates: headless, no Xcode account dialog.
 # With -derivedDataPath, SYMROOT/OBJROOT are pinned under it: an Xcode custom build location
 # (IDECustomDerivedDataLocation) would otherwise send products to gui/DerivedData.
@@ -10,7 +9,7 @@
 # Also links the gitignored build artifacts (link-artifacts.sh, idempotent) so the build works in
 # any worktree, including ledger worktrees that never ran the setup step. Failure is non-fatal.
 bash "$(dirname "$0")/link-artifacts.sh" >&2 || echo "xcodebuild-signed: link-artifacts failed; building anyway" >&2
-ident="${STAR_TEST_SIGN_IDENTITY-$(bash "$(dirname "$0")/sign-identity.sh")}"
+ident="${STAR_TEST_SIGN_IDENTITY-Apple Development}"
 [ -n "$ident" ] || ident="Apple Development"
 # A machine with no usable Apple Development identity (a GitHub runner, a fresh node user, or a keychain
 # that is locked, as in a bare ssh session) signs ad hoc instead of failing the build. Usable means the
@@ -39,6 +38,9 @@ done
 extra=()
 if [ -n "$dd" ]; then
   case "$dd" in /*) ;; *) dd="$PWD/$dd" ;; esac
+  # check-gui-signing.sh reads this: an ad hoc build has no team to check.
+  mkdir -p "$dd"
+  if [ "$ident" = "-" ]; then : > "$dd/ad-hoc-signed"; else rm -f "$dd/ad-hoc-signed"; fi
   extra=("SYMROOT=$dd/Build/Products" "OBJROOT=$dd/Build/Intermediates.noindex")
 fi
 # A test build that fails to compile leaves an empty, unsigned PlugIns/starTests.xctest in Star.app;

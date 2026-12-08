@@ -16,7 +16,6 @@ def make(tmp_path: Path, body: str) -> tuple[Path, dict[str, str]]:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copy(SCRIPT, scripts / "xcodebuild-signed.sh")
-    shutil.copy(SCRIPT.with_name("sign-identity.sh"), scripts / "sign-identity.sh")
     (scripts / "link-artifacts.sh").write_text("#!/bin/bash\nexit 0\n")
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -94,34 +93,3 @@ def test_busy_run_is_not_killed(tmp_path: Path) -> None:
     done = run(script, env, "test")
     assert done.returncode == 0, done.stderr
     assert "HUNG" not in done.stderr
-
-
-def identity(tmp_path: Path, has_cert: bool, **extra: str) -> str:
-    script, env = make(tmp_path, "exit 0")
-    stub = tmp_path / "bin" / "security"
-    line = '  1) ABC "Apple Development: Someone (G3L75S65V9)"' if has_cert else "     0 valid identities found"
-    stub.write_text(f"#!/bin/bash\necho '{line}'\n")
-    stub.chmod(0o755)
-    env.pop("MASON_NODE", None)
-    env.pop("STAR_TEST_SIGN_IDENTITY", None)
-    env.update(extra)
-    done = subprocess.run(
-        ["/bin/bash", str(script.with_name("sign-identity.sh"))], check=True, env=env, capture_output=True, text=True
-    )
-    return done.stdout.strip()
-
-
-def test_identity_ad_hoc_on_node_without_cert(tmp_path: Path) -> None:
-    assert identity(tmp_path, False, MASON_NODE="1") == "-"
-
-
-def test_identity_team_on_node_with_cert(tmp_path: Path) -> None:
-    assert identity(tmp_path, True, MASON_NODE="1") == "Apple Development"
-
-
-def test_identity_team_off_node(tmp_path: Path) -> None:
-    assert identity(tmp_path, False) == "Apple Development"
-
-
-def test_identity_explicit_wins(tmp_path: Path) -> None:
-    assert identity(tmp_path, False, MASON_NODE="1", STAR_TEST_SIGN_IDENTITY="X") == "X"

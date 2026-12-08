@@ -702,15 +702,7 @@ struct CorpusEvaluator: Sendable {
         directory: String = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
     ) throws -> String {
         func git(_ args: [String]) throws -> String {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git", "-C", directory] + args
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else {
+            guard let data = EvalCache.runGit(args, in: directory) else {
                 throw CorpusError("git \(args.joined(separator: " ")) failed in \(directory)")
             }
             return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
