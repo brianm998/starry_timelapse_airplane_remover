@@ -20,7 +20,7 @@ final class VideoRenderWiringTests: XCTestCase {
 
     /// The text of `renderVideo(` up to the end of its error type, where the render is built.
     private func renderBody() throws -> String {
-        let text = try source("ImageSequenceViewModel.swift")
+        let text = try source("ImageSequenceViewModel+VideoRender.swift")
         let start = try XCTUnwrap(text.range(of: "func renderVideo(named"))
         let end = try XCTUnwrap(text.range(of: "enum RenderVideoError", range: start.upperBound..<text.endIndex))
         return String(text[start.lowerBound..<end.lowerBound])
@@ -39,7 +39,7 @@ final class VideoRenderWiringTests: XCTestCase {
         let body = try renderBody()
         XCTAssertTrue(body.contains("isRenderingVideo = true"))
         XCTAssertTrue(body.contains("videoRenderEnded(token)"), "however the render ends, the flag comes down")
-        XCTAssertTrue(try source("ImageSequenceViewModel.swift").contains("isRenderingVideo = false"))
+        XCTAssertTrue(try source("ImageSequenceViewModel+VideoRender.swift").contains("isRenderingVideo = false"))
         // The button that opened the sheet used to put the flag down again as it was opened.
         XCTAssertFalse(try source("BottomRightView.swift").contains("isRenderingVideo = false"))
     }
