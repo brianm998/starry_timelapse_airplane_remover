@@ -10,6 +10,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-prepare: link-artifacts failed; building anyway" >&2
 .mason/scripts/ensure-decision-trees-debug.sh >&2
+# Hosted GitHub runners crash actool/ibtoold on the Icon Composer bundle (CompileAssetCatalogVariant fails before any
+# test runs: docs/decisions/0651, 0652). The Gherkin jobs strip it from the runner's throwaway pbxproj; do the same here.
+# Only on GitHub Actions (or its hosted runner's `runner` user, should the environment be cleared): on this Mac or a node
+# the checkout is real and keeps the icon. No starTests test reads it.
+if [ "${GITHUB_ACTIONS:-}" = true ] || [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || [ "$(id -un)" = runner ]; then
+  scripts/ci/strip-app-icon.sh >&2
+fi
 skip=""
 [ -e gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4 ] || skip="$skip 11_30_2024-fx3-aurora-topaz-star.mp4"
 [ -e external_binaries/bin/ffmpeg ] || skip="$skip ffmpeg"
