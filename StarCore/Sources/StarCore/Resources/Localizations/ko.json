@@ -1295,5 +1295,6 @@
   "ui.import_video_again": "영상 다시 가져오기",
   "ui.the_original_video_is_missing": "원본 영상이 원래 위치에 없어 다시 가져올 수 없습니다.",
   "ui.horizon_submission.precision_needed.title": "정확한가요, 대략적인가요?",
-  "ui.horizon_submission.precision_needed.message": "보내기 전에 이 지평선이 정확한지, 아니면 대략적인지(나무, 가지, 복잡한 장애물) 알려 주세요. star는 감지를 테스트할 때 정확한 지평선과 대략적인 지평선을 다르게 사용합니다."
+  "ui.horizon_submission.precision_needed.message": "보내기 전에 이 지평선이 정확한지, 아니면 대략적인지(나무, 가지, 복잡한 장애물) 알려 주세요. star는 감지를 테스트할 때 정확한 지평선과 대략적인 지평선을 다르게 사용합니다.",
+  "ui.deleting_intermediate_files": "중간 파일을 삭제하는 중…"
 }

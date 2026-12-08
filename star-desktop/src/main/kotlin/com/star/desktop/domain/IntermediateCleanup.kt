@@ -20,6 +20,21 @@ data class CleanupPrompt(val videoPath: String, val bytes: Long, val removesFram
     }
 }
 
+/**
+ * What the render dialog's Reveal and Dismiss do once the video is written, and whether a Delete came first (macOS `AfterRender`).
+ * [deleted]: a Delete finished, so the sequence's session is gone and closing the dialog closes the sequence.
+ */
+data class AfterRender(val deleted: Boolean, val videoPath: String?) {
+    /** The folders are gone, so closing the dialog closes the sequence. */
+    val closesSequence: Boolean get() = deleted
+    /** The video itself is always what Reveal shows. */
+    val revealPath: String? get() = videoPath
+    /** Revealed only once the sequence has closed, or the screen change takes the file manager from the front. */
+    val revealsAfterClose: Boolean get() = deleted
+    /** The cleaned-up panel is for opening a cleaned-up config later, never straight after Delete. */
+    val showsCleanedUpPanel: Boolean get() = false
+}
+
 /** A sequence whose config says its frames were deleted after rendering, shown in place of opening it (macOS `CleanedUpSequenceView`). */
 data class CleanedUpSequence(val configPath: String, val inspect: InspectConfigResponse) {
     /** The reopen panel's input: only the name and the two flags mean anything for a sequence that cannot be opened. */

@@ -1295,5 +1295,6 @@
   "ui.import_video_again": "Importa di nuovo il video",
   "ui.the_original_video_is_missing": "Il video originale non si trova più dove era, quindi non può essere importato di nuovo.",
   "ui.horizon_submission.precision_needed.title": "Esatto o approssimativo?",
-  "ui.horizon_submission.precision_needed.message": "Prima di inviare, indica se questo orizzonte è esatto o solo approssimativo (alberi, rami, ostacoli complessi). star usa in modo diverso gli orizzonti esatti e approssimativi quando verifica il rilevamento."
+  "ui.horizon_submission.precision_needed.message": "Prima di inviare, indica se questo orizzonte è esatto o solo approssimativo (alberi, rami, ostacoli complessi). star usa in modo diverso gli orizzonti esatti e approssimativi quando verifica il rilevamento.",
+  "ui.deleting_intermediate_files": "Eliminazione dei file intermedi in corso…"
 }

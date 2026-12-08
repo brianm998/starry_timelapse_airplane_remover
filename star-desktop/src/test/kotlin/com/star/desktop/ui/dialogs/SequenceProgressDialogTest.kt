@@ -52,12 +52,15 @@ class SequenceProgressDialogTest {
         assertTrue("CleanupPrompt.of(videoPath, estimate)" in offer, "the prompt does not carry the estimate")
     }
 
-    @Test fun deleteRunsTheDaemonsCleanupAndClosesTheSequence() {
+    @Test fun deleteRunsTheDaemonsCleanupAndClosingTheRenderDialogClosesTheSequence() {
         val app = source("ui/app/AppViewModel.kt")
         val delete = app.substringAfter("fun deleteIntermediateData(").substringBefore("// ---- a sequence whose frames were deleted")
         assertTrue("sessions.cleanupRun(prompt.videoPath)" in delete, "Delete does not run Cleanup.Run")
-        assertTrue("unloadSession()" in delete, "the sequence is left open over files that are gone")
-        assertTrue("showCleanedUpPanel(configPath)" in delete, "a video's cleaned-up panel does not follow")
+        assertTrue("unloadSession()" !in delete && "showCleanedUpPanel" !in delete, "Delete must leave the render dialog up, and put no panel up")
+        assertTrue("_cleanupInProgress.value = true" in delete && "_cleanedUpAfterRender.value = true" in delete)
+        val close = app.substringAfter("fun closeRenderVideo(").substringBefore("// ---- the render itself")
+        assertTrue("unloadSession()" in close, "closing the dialog after a Delete leaves the sequence open over files that are gone")
+        assertTrue(close.indexOf("unloadSession()") < close.indexOf("revealVideo(revealAfter)"), "the reveal must follow the close")
         val keep = app.substringAfter("fun keepIntermediateData(").substringBefore("fun deleteIntermediateData(")
         assertTrue("prefs.setSkipCleanupPrompt(true)" in keep && "_cleanupPrompt.value = null" in keep)
         assertTrue("cleanupRun" !in keep, "Keep must not delete")
