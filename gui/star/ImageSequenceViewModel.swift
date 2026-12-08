@@ -4148,7 +4148,7 @@ public final class ImageSequenceViewModel {
         guard let frame = frameView.frame, let views = frameView.outlierViews else { return }
         if outlierGroupWindowFrame?.frameIndex == frame.frameIndex, !outlierGroupTableRows.isEmpty { return }
         var rows: [OutlierGroupTableRow] = []
-        for view in views {
+        for view in views where view.group.size > 40 { // the size the frame draws, and the desktop window's OutlierOverlay.isLarge
             rows.append(await OutlierGroupTableRow(view.group))
         }
         rows.sort { $0.size > $1.size }

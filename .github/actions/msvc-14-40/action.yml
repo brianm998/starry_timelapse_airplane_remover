@@ -67,7 +67,12 @@ runs:
             if ($lastExit -notin 0,3010) {
                 Write-Warning "VS Installer failed (exit code $lastExit)"
             }
-            $toolsetDir = & $findToolset
+            # setup.exe's children may still be writing after it exits: poll up to ~2 min.
+            foreach ($poll in 1..12) {
+                $toolsetDir = & $findToolset
+                if ($toolsetDir) { break }
+                Start-Sleep -Seconds 10
+            }
             if ($toolsetDir) { break }
             $haveDir = [bool](Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '14.40.*' })
             Write-Warning "MSVC 14.40 incomplete after attempt $attempt (toolset dir: $haveDir, registration files missing)"

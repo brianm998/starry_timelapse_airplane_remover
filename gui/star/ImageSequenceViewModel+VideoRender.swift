@@ -151,11 +151,25 @@ extension ImageSequenceViewModel {
         // nothing may write into the folders being emptied: the run, the video player, and the extraction of a video's frames
         stopProcessing()
         stopVideo()
+        // `stopProcessing` only starts the cancel: wait for it, and for every operation already running (the previews and
+        // thumbnails write into the temp folder too), or a file created mid-removal leaves the cleanup partial
+        await pendingStop?.value
+        await frameGraphBuilder.cancelAllOperationsAndWait(includingPreviews: true)
         if RunCleanup.removesFrames(inputs.config, rendered: inputs.rendered),
            let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {
             await extracting.stopAndWaitForTheWriters()
         }
         await flushSaves()
+        // flush gives up after its timeout: do not delete under a save that is still going
+        var waited = 0
+        while waited < 600 {
+            var saving = false
+            for frame in frames.compactMap({ $0.frame }) where await frame.savingState() == .saving { saving = true; break }
+            if !saving { break }
+            if waited == 0 { Log.e("deleteIntermediateData: a frame is still saving after the flush; waiting before deleting") }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
+        }
         // the manager's own copy says it too, so a write that lands after this one does not take the mark back
         inputs.config.intermediateDataDeleted = true
         config.update(inputs.config, save: false)

@@ -434,6 +434,7 @@ final class WarningAlertTests: XCTestCase {
     /// Restart Now above OK, OK the default, and the window left alone: a system alert would
     /// put the two side by side, so this report has a sheet of its own.
     func testTheStoppedRunSheetStacksRestartNowAboveOK() throws {
+        try OffDisplayWindow.skipUnlessSwiftUIButtonsAreHosted()
         let viewModel = ViewModel()
         let host = NSHostingView(rootView: ContentView().environment(viewModel))
         host.sizingOptions = [.minSize, .intrinsicContentSize, .maxSize]

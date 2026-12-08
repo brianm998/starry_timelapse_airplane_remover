@@ -1706,19 +1706,22 @@ public final actor FrameGraphBuilder {
     /// this is an actor, and blocking it would stall every other call into it — including
     /// the ones the operations themselves make on their way out.
     ///
-    /// The preview queue is cancelled but not waited on: it draws thumbnails, and nothing
-    /// there writes an artifact the next graph would delete.
+    /// The preview queue is cancelled but, by default, not waited on: it draws thumbnails, and nothing
+    /// there writes an artifact the next graph would delete.  A caller about to delete the folders those
+    /// previews are written into passes `includingPreviews`.
     ///
     /// Returns whether the queue actually drained.  The timeout is a backstop against a
     /// wedged operation holding the caller forever; a run started anyway is worse than
     /// waiting, but hanging is worse than both.
     @discardableResult
     public func cancelAllOperationsAndWait(
-      timeout: Duration = .seconds(120)
+      timeout: Duration = .seconds(120),
+      includingPreviews: Bool = false
     ) async -> Bool {
         cancelAllOperations()
         let deadline = ContinuousClock.now.advanced(by: timeout)
-        while queue.operationCount > 0 || buildsInProgress > 0 {
+        while queue.operationCount > 0 || buildsInProgress > 0
+                || (includingPreviews && previewQueue.operationCount > 0) {
             guard ContinuousClock.now < deadline else {
                 Log.w("FrameGraphBuilder: \(queue.operationCount) operation(s) still " +
                       "running \(timeout) after being cancelled; going ahead anyway")

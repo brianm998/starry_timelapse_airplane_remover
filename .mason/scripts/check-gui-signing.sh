@@ -14,6 +14,9 @@ else
 fi
 [ -d "$app" ] || { echo "SIGNING-CHECK: no app at $tried"; exit 1; }
 if [ "${STAR_TEST_SIGN_IDENTITY-}" = "-" ]; then echo "SIGNING-CHECK: ad hoc requested; skipped"; exit 0; fi
+# xcodebuild-signed.sh marks the derived data when it signed ad hoc, which it does by itself where no Apple Development
+# identity can sign (a GitHub runner, a node user with a locked keychain). Where it used the identity, the checks below run.
+if [ -e "$app/../../../../ad-hoc-signed" ]; then echo "SIGNING-CHECK: signed ad hoc (no usable identity); skipped"; exit 0; fi
 codesign -dv "$app" 2>&1 | grep -q "TeamIdentifier=G3L75S65V9" || { echo "SIGNING-CHECK: not signed by team G3L75S65V9"; exit 1; }
 req=$(codesign -d -r- "$app" 2>&1 | grep designated)
 # Apple Development certs yield a leaf-CN requirement (stable across rebuilds); team-ID form is also fine.

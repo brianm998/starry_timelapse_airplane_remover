@@ -357,6 +357,38 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertFalse(exists(tree.tempDir))
     }
 
+    #if !os(Windows)
+    func testOneUndeletableEntryDoesNotStopTheRest() throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let tree = try makeTree()
+        let locked = "\(tree.tempDir)/locked"
+        for name in ["a", "b", "c"] { try write("\(locked)/\(name)") }
+        try write("\(tree.tempDir)/zzz/file")
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+
+        XCTAssertThrowsError(try RunCleanup.removeTempFiles(at: tree.tempDir, sparing: [tree.configPath]))
+
+        XCTAssertFalse(exists("\(tree.tempDir)/keypoints"))
+        XCTAssertFalse(exists("\(tree.tempDir)/aligned"))
+        XCTAssertFalse(exists("\(tree.tempDir)/zzz"))
+        XCTAssertTrue(exists(tree.configPath))
+    }
+
+    func testRunAndMarkMarksEvenWhenADeletionFails() throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let tree = try makeTree()
+        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: tree.outputDir)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tree.outputDir) }
+
+        XCTAssertThrowsError(try RunCleanup.runAndMark(config: tree.config, configPath: tree.configPath, rendered: tree.rendered))
+
+        XCTAssertTrue(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
+        XCTAssertFalse(exists("\(tree.tempDir)/keypoints"))
+    }
+    #endif
+
     func testAMissingTempDirIsNotAnError() throws {
         XCTAssertFalse(try RunCleanup.removeTempFiles(at: "\(scratch!)/never-created", sparing: []))
     }

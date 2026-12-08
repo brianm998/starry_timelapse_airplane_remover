@@ -59,6 +59,8 @@ Ruby's gem bin directory, then `PATH`. It runs `--help` on each and uses the fir
 (system Ruby's gherkin 9.0.0 is present on an Apple-silicon Mac but its protobuf is x86_64-only and never
 loads). It passes `--format=ndjson` only when `--help` mentions `--format`; cucumber-gherkin ≥ ~20 dropped
 the flag. gherkin 9.0.0 and cucumber-gherkin 42.0.1 were checked to produce byte-identical output.
+When none of them works, `generate.sh` installs cucumber-gherkin 42.0.1 into `~/.cache/star-gherkin-ruby` with
+the first Ruby 3 `gem` it finds and sets `$GHERKIN_BIN` (MASON's GitHub legs have Ruby but no parser).
 
 ## Adding a feature
 
