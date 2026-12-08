@@ -37,7 +37,9 @@ def _matches(glob: list[str], path: list[str]) -> bool:
 
 def _selected(path: str) -> set[str]:
     impact: dict[str, list[str]] = _mason()["impact"]
-    return {s for glob, suites in impact.items() if _matches(glob.split("/"), path.split("/")) for s in suites}
+    return {
+        s for glob, suites in impact.items() if _matches(glob.split("/"), path.split("/")) for s in suites
+    }
 
 
 def test_the_suite_is_local_exclusive_and_in_the_test_step() -> None:
@@ -54,7 +56,9 @@ def test_the_suite_is_local_exclusive_and_in_the_test_step() -> None:
 
 def test_the_eval_builds_release_without_manifest_caching() -> None:
     script = (ROOT / "horizon_corpus/run_eval.sh").read_text()
-    assert "swift build -c release --disable-build-manifest-caching --package-path horizon_test_bench" in script
+    assert (
+        "swift build -c release --disable-build-manifest-caching --package-path horizon_test_bench" in script
+    )
     assert 'split="${2:-all}"' in script and 'corpus-eval --split "$split"' in script
 
 
@@ -86,6 +90,7 @@ def test_the_nightly_watches_the_paths_that_select_the_gate() -> None:
     "path",
     [
         "horizon_corpus/baseline.json",
+        "horizon_corpus/run_eval.sh",
         "horizon_corpus/gate.sh",
         "horizon_test_bench/Package.swift",
         "horizon_test_bench/corpus/manifest.json",
@@ -98,6 +103,24 @@ def test_the_nightly_watches_the_paths_that_select_the_gate() -> None:
 )
 def test_a_horizon_file_selects_the_suite(path: str) -> None:
     assert SUITE in _selected(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "horizon_corpus/README.md",
+        "horizon_corpus/tests/test_drain.py",
+        "horizon_corpus/nightly.py",
+        "horizon_corpus/drain.py",
+        "horizon_test_bench/Tests/HorizonTestBenchTests/IngestTests.swift",
+        "horizon_test_bench/Makefile",
+        "horizon_test_bench/relay/server.js",
+    ],
+)
+def test_a_file_the_gate_does_not_read_runs_only_its_own_suites(path: str) -> None:
+    selected = _selected(path)
+    assert SUITE not in selected
+    assert selected & {TOOLS, "test-horizon_test_bench"}
 
 
 def test_the_entries_are_added_to_the_existing_ones() -> None:
@@ -180,7 +203,11 @@ def test_a_made_baseline_passes_the_check_and_keeps_holdout_to_aggregates(tmp_pa
     assert baseline["tolerances"]["p95_error_pct"] == 0.2
     assert baseline["tolerances"]["sky_miss_pct"] == baseline["tolerances"]["ground_leak_pct"] == 0.2
     assert baseline["sample_tolerances"]["mean_error_pct"] == 0.5
-    assert baseline["sample_tolerances"]["sky_miss_pct"] == baseline["sample_tolerances"]["ground_leak_pct"] == 1.0
+    assert (
+        baseline["sample_tolerances"]["sky_miss_pct"]
+        == baseline["sample_tolerances"]["ground_leak_pct"]
+        == 1.0
+    )
     assert "secret" not in text and "frames" not in baseline["splits"]["dev"]["samples"][0]
 
 
@@ -239,3 +266,33 @@ def test_the_gate_script_fails_on_a_missing_corpus_before_building() -> None:
     assert done.returncode != 0
     assert "root does not exist: /nonexistent" in done.stdout
     assert "HORIZON-CORPUS-RESULTS" not in done.stdout
+
+
+def test_inline_prints_compact_records_without_frames_or_holdout_samples(tmp_path: Path) -> None:
+    tree = _tree(tmp_path)
+    assert _run(tree, "make", str(_results(tree))).returncode == 0
+    results = _results(tree)
+    document = json.loads(results.read_text())
+    document["splits"]["dev"]["samples"][0]["frames"] = [{"big": 1}]
+    results.write_text(json.dumps(document))
+    done = _run(tree, "inline", str(results))
+    assert done.returncode == 0
+    lines = done.stdout.splitlines()
+    assert len(lines) == 2
+    assert lines[0].startswith("HORIZON-CORPUS-RESULTS-JSON ")
+    assert lines[1].startswith("HORIZON-CORPUS-BASELINE-JSON ")
+    got = json.loads(lines[0].split(" ", 1)[1])
+    assert "frames" not in got["splits"]["dev"]["samples"][0]
+    assert "samples" not in got["splits"]["holdout"] and "secret" not in lines[0]
+    assert json.loads(lines[1].split(" ", 1)[1]) == json.loads(
+        (tree / "horizon_corpus/baseline.json").read_text()
+    )
+
+
+def test_inline_fails_on_a_missing_results_file(tmp_path: Path) -> None:
+    _failed(_run(_tree(tmp_path), "inline", str(tmp_path / "nope.json")))
+
+
+def test_the_gate_script_prints_the_inline_records() -> None:
+    text = (ROOT / "horizon_corpus/gate.sh").read_text()
+    assert 'baseline.py inline "$out/results.json"' in text

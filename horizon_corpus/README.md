@@ -5,7 +5,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 
 | File | What it does |
 |---|---|
-| `gate.sh` | MASON suite `test-horizon-corpus`: evaluates every split, judged against `baseline.json` (docs/stages/s1425.md) |
+| `gate.sh` | MASON suite `test-horizon-corpus`: evaluates every split, judged against `baseline.json` (docs/stages/s1425.md); prints the path and two inline records, `HORIZON-CORPUS-RESULTS-JSON` and `HORIZON-CORPUS-BASELINE-JSON`, so the parser reads no node-local file (docs/stages/s2058.md) |
 | `update_baseline.sh` | rewrites `baseline.json` |
 | `run_eval.sh <out> [split]` | builds `horizon_test_bench` and runs `corpus-eval` (default split `all`) |
 | `nightly.py` | the nightly run below (docs/stages/s1458.md) |
@@ -146,6 +146,23 @@ replaces every user-chosen name (`Ingest.neutralize`): the scene group becomes `
 follow their frame, interaction files become `interaction/frame-NNNN-band|first.<ext>`. The files are renamed on
 disk and submission.json is rewritten to match; bytes and sha256s do not change. A failed accept restores the names.
 Other sources keep theirs.
+
+**The same footage twice.** `ingest review` and `accept` compare every frame with the frames of each corpus
+sample by a perceptual hash (`IngestImage.perceptualHash`): the mean luminance of a 17x16 grid of cells, taken at the
+frame's own precision, one bit per pair of neighbouring cells (256 bits), set when the left cell is brighter. Only the order of the
+cells counts, so it is the same for a 16-bit TIFF and an 8-bit JPEG export of the same frame, whatever the tone
+curve. Frames whose hashes differ in at most 6% of the bits (15 of 256) match. Measured on the corpus: the same
+frame from another export (ProRes TIFF against the original JPEG) differs in 13 bits, the closest unrelated frames
+of two samples in 18. Each corpus
+sample keeps its hashes in `hashes.json` as `{"version": N, "hashes": {...}}`; a file in the old flat format or of
+another version is ignored and the frames are decoded instead (nothing is written under `corpus/`).
+
+A match is the soft `nearDuplicate` finding, and the review page lists every finding of a submission (from
+`incoming/<id>/review/findings.json`, which also carries `duplicate_of`: sample id to matching frame count).
+`accept` then files the submission under the **scene group and split of the sample with the most matching frames**
+(a tie goes to the lowest id) instead of a new group, so one scene is never counted twice or split between dev
+and holdout; it logs `same footage as <id>: scene group <g> (<split>)`. `ingest accept --separate-group` keeps the
+submission's own group.
 
 ### Reviewing in a browser
 

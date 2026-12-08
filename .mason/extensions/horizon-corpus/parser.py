@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """MASON `parser:horizon-corpus`: corpus-eval's results.json judged against horizon_corpus/baseline.json.
 
-The suite prints `HORIZON-CORPUS-RESULTS <absolute path of results.json>`. MASON starts this program in the
+The suite prints `HORIZON-CORPUS-RESULTS <absolute path of results.json>` followed by the one-line records
+`HORIZON-CORPUS-RESULTS-JSON <json>` and `HORIZON-CORPUS-BASELINE-JSON <json>`; when they are present they are
+judged and no file is read (the suite may have run on a node). Without them the path is read, as before. MASON starts this program in the
 approved copy of this folder with no `MASON_*` variables, so the baseline is the one in the first ancestor of
 the results file that holds `horizon_corpus/baseline.json`. A suite that cannot run prints
 `HORIZON-CORPUS-ERROR <why>` instead. Contract: docs/stages/s1424.md and docs/stages/s1425.md.
@@ -20,11 +22,13 @@ from pathlib import Path
 from typing import cast
 
 NAME = "horizon-corpus"
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 PROVIDES = ["parser:horizon-corpus"]
 SCHEMA = 1
 BASELINE = Path("horizon_corpus") / "baseline.json"
 RESULTS_LINE = re.compile(r"^HORIZON-CORPUS-RESULTS (.+)$")
+RESULTS_JSON_LINE = re.compile(r"^HORIZON-CORPUS-RESULTS-JSON (.+)$")
+BASELINE_JSON_LINE = re.compile(r"^HORIZON-CORPUS-BASELINE-JSON (.+)$")
 ERROR_LINE = re.compile(r"^HORIZON-CORPUS-ERROR (.+)$")
 # Float noise: a change of exactly the tolerance passes.
 EPSILON = 1e-9
@@ -92,14 +96,40 @@ def metrics_of(entry: object, where: str) -> Metrics:
     return {name: number(value, f"{where}.metrics.{name}") for name, value in found.items()}
 
 
+def load_text(text: str, where: str) -> Obj:
+    try:
+        document = obj(json.loads(text), where)
+    except ValueError as e:
+        raise Invalid(f"cannot read {where}: {e}") from e
+    if document.get("schema") != SCHEMA:
+        raise Invalid(f"{where}: schema is {document.get('schema')!r}, not {SCHEMA}")
+    return document
+
+
 def load(path: Path) -> Obj:
     try:
-        document = obj(json.loads(path.read_text(encoding="utf-8")), str(path))
-    except (OSError, ValueError) as e:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
         raise Invalid(f"cannot read {path}: {e}") from e
-    if document.get("schema") != SCHEMA:
-        raise Invalid(f"{path}: schema is {document.get('schema')!r}, not {SCHEMA}")
-    return document
+    return load_text(text, str(path))
+
+
+def inline_records(output: str) -> tuple[str | None, str | None]:
+    """The one-line results and baseline records, if the suite printed them; an ERROR line wins."""
+    results: str | None = None
+    baseline: str | None = None
+    for line in output.splitlines():
+        line = line.rstrip()
+        error = ERROR_LINE.match(line)
+        if error:
+            raise Invalid(error.group(1))
+        found = RESULTS_JSON_LINE.match(line)
+        if found:
+            results = found.group(1)
+        found = BASELINE_JSON_LINE.match(line)
+        if found:
+            baseline = found.group(1)
+    return results, baseline
 
 
 def results_path(output: str) -> Path:
@@ -233,6 +263,13 @@ def judge(results: Obj, baseline: Obj) -> list[Obj]:
 
 
 def parse(output: str) -> list[Obj]:
+    inline_results, inline_baseline = inline_records(output)
+    if inline_results is not None or inline_baseline is not None:
+        if inline_results is None or inline_baseline is None:
+            raise Invalid("only one of the inline results and baseline records is in the suite's output")
+        return judge(
+            load_text(inline_results, "inline results"), load_text(inline_baseline, "inline baseline")
+        )
     results = results_path(output)
     document = load(results)
     return judge(document, load(baseline_path(results)))
