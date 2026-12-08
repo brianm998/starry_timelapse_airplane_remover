@@ -492,3 +492,47 @@ def test_notice_act_starts_review_open_and_refuses_without_it(tmp_path: Path) ->
     assert marker.read_text() == f"--open|{project}"
     refused = call("notice.act", {"project": "star", "project_dir": str(tmp_path)}, env)
     assert refused["error"]["code"] == -32002
+
+
+def inline_text(results: Doc, baseline: Doc, path: str = "/nonexistent/node/work/results.json") -> str:
+    return (
+        f"HORIZON-CORPUS-RESULTS {path}\n"
+        f"HORIZON-CORPUS-RESULTS-JSON {json.dumps(results)}\n"
+        f"HORIZON-CORPUS-BASELINE-JSON {json.dumps(baseline)}\n"
+    )
+
+
+def inline_cases(text: str) -> dict[str, Doc]:
+    reply = parse_text(text)
+    return {t["name"]: t for t in reply["result"]["tests"]}
+
+
+def test_inline_records_judge_like_the_file_route_without_the_named_file(tmp_path: Path) -> None:
+    results = results_doc()
+    dev(results)["mean_error_pct"] = 9.0
+    results["splits"]["dev"]["aggregates"][EXACT]["metrics"]["mean_error_pct"] = 9.0
+    via_inline = inline_cases(inline_text(results, baseline_doc()))
+    assert via_inline == cases(tmp_path, results)
+    assert via_inline["sample/a"]["status"] == "fail"
+    assert inline_cases(inline_text(results_doc(), baseline_doc()))["sample/a"]["status"] == "pass"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "HORIZON-CORPUS-RESULTS-JSON {}\n",
+        "HORIZON-CORPUS-BASELINE-JSON {}\n",
+        'HORIZON-CORPUS-RESULTS-JSON {"schema": 2}\nHORIZON-CORPUS-BASELINE-JSON {"schema": 1}\n',
+        'HORIZON-CORPUS-RESULTS-JSON {"schema": 1}\nHORIZON-CORPUS-BASELINE-JSON {"schema": 3}\n',
+        'HORIZON-CORPUS-RESULTS-JSON not json\nHORIZON-CORPUS-BASELINE-JSON {"schema": 1}\n',
+    ],
+)
+def test_one_inline_record_or_a_bad_schema_is_red_with_a_reason(text: str) -> None:
+    reply = parse_text(text)
+    assert reply["error"]["code"] == -32002
+    assert reply["error"]["message"].startswith("horizon-corpus: ")
+
+
+def test_an_error_line_wins_over_inline_records() -> None:
+    reply = parse_text(inline_text(results_doc(), baseline_doc()) + "HORIZON-CORPUS-ERROR no corpus\n")
+    assert "no corpus" in reply["error"]["message"]

@@ -4,6 +4,7 @@
     baseline.py preflight           the corpus root exists and the manifest lists samples
     baseline.py check               preflight, and baseline.json was made from this manifest
     baseline.py make <results.json> rewrite baseline.json from a whole corpus-eval run, keeping its tolerances
+    baseline.py inline <results.json> print the results and the baseline as two one-line JSON records
 
 A failure prints `HORIZON-CORPUS-ERROR <why>`, which parser:horizon-corpus reports as the suite's red.
 """
@@ -125,6 +126,37 @@ def baseline_of(results: Doc, previous: Doc) -> Doc:
     }
 
 
+RESULTS_JSON = "HORIZON-CORPUS-RESULTS-JSON"
+BASELINE_JSON = "HORIZON-CORPUS-BASELINE-JSON"
+
+
+def compact(document: Doc) -> str:
+    return json.dumps(document, separators=(",", ":"), sort_keys=True)
+
+
+def reduced_results(results: Doc) -> Doc:
+    """results.json as the parser judges it: aggregates, and dev sample metrics. No frames, no holdout rows."""
+    if results.get("schema") != 1:
+        raise Failure(f"results schema is {results.get('schema')!r}, not 1")
+    splits: Doc = {}
+    for name, split in results["splits"].items():
+        out: Doc = {
+            "aggregates": {
+                category: entry(a, ("samples", "frames", "metrics")) for category, a in split["aggregates"].items()
+            }
+        }
+        if name == "dev":
+            out["samples"] = [entry(r, ("id", "path", "category", "metrics")) for r in split["samples"]]
+        splits[name] = out
+    return {"schema": 1, "star_sha": results.get("star_sha"), "splits": splits}
+
+
+def inline(results: Path, baseline: Path) -> None:
+    """The records parser:horizon-corpus reads from the suite's output, so it needs no file from a node."""
+    print(f"{RESULTS_JSON} {compact(reduced_results(load(results)))}")
+    print(f"{BASELINE_JSON} {compact(load(baseline))}", flush=True)
+
+
 def make(results: Path, manifest: Path, baseline: Path) -> None:
     previous = load(baseline) if baseline.is_file() else {}
     document = baseline_of(load(results), previous)
@@ -143,8 +175,10 @@ def main(argv: list[str]) -> int:
             check(MANIFEST, BASELINE)
         elif command == "make" and len(rest) == 1:
             make(Path(rest[0]), MANIFEST, BASELINE)
+        elif command == "inline" and len(rest) == 1:
+            inline(Path(rest[0]), BASELINE)
         else:
-            raise Failure("usage: baseline.py preflight | check | make <results.json>")
+            raise Failure("usage: baseline.py preflight | check | make <results.json> | inline <results.json>")
     except (Failure, OSError, KeyError) as e:
         print(f"HORIZON-CORPUS-ERROR {e}", flush=True)
         return 1
