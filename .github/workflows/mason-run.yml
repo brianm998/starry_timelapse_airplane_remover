@@ -141,6 +141,12 @@ jobs:
             (cd opencv && ./release.sh)
           fi
           test -f opencv/lib/macos/libopencv2.a
+      # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and macos-26's Xcode is newer
+      # than macos-15's (build-gui and test-gui run on macos-26, #2070), so key its caches on the toolchain.
+      - name: Toolchain id for the cache key
+        if: runner.os == 'macOS'
+        id: toolchain
+        run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
       - name: Cache StarDecisionTrees
         if: runner.os == 'macOS'
         uses: actions/cache@v5
@@ -148,7 +154,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/macos
             StarDecisionTrees/include/release/macos
-          key: dt-macos15-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: Build StarDecisionTrees (if not cached)
         if: runner.os == 'macOS'
         shell: bash
@@ -165,7 +171,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/debug/macos
             StarDecisionTrees/include/debug/macos
-          key: dt-debug-macos15-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-debug-macos-${{ steps.toolchain.outputs.id }}-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: run
         shell: bash
         timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}

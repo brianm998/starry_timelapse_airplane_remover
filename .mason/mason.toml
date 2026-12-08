@@ -301,6 +301,7 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-gui]
+runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 # Builds the app only. It runs no tests, so it never touches the display.
 # Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
 # its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
@@ -493,6 +494,7 @@ uses = { exclusive = 1 }
 # is linked in, leaves out the sample video and ffmpeg when their files are missing, and xcodebuild-signed.sh signs ad hoc
 # where no Apple Development identity exists. The owner's Mac and marmot sign with theirs.
 [suite.test-gui]
+runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh 2>&1"
 parser = "xctest"
 min_tests = 340 # floor: ~90% of a static count of test functions (2026-11, #601)

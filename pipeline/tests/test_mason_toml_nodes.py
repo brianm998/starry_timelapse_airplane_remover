@@ -35,6 +35,7 @@ PLAIN = {
 # Gradle suites that pick their JDK 21 with .mason/scripts/desktop-java-home.sh (Android Studio's on this Mac, the
 # node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`).
 DESKTOP = {"build-desktop", "test-desktop", "t0-proto-sync"}
+GUI_ON_MACOS_26 = {"build-gui", "test-gui"}
 PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV | PLAIN | DESKTOP
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
@@ -92,7 +93,9 @@ def test_the_github_suites_name_a_macos_runner() -> None:
     suites = _suites()
     assert {n for n, s in suites.items() if s.get("remote") is not False} == PLACEABLE
     assert all(suites[n]["runs_on"].startswith("macos-") for n in ON_GITHUB)
-    assert not any("runs_on" in suites[n] for n in ON_A_NODE | PLAIN | DESKTOP)
+    # The gui suites run on a node, but on GitHub they need macos-26: Xcode 26.3's actool crashes on macos-15.
+    assert all(suites[n]["runs_on"] == "macos-26" for n in GUI_ON_MACOS_26)
+    assert not any("runs_on" in suites[n] for n in (ON_A_NODE - GUI_ON_MACOS_26) | PLAIN | DESKTOP)
 
 
 def test_the_plain_suites_fetch_nothing() -> None:
