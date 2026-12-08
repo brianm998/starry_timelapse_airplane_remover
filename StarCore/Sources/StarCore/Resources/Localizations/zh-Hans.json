@@ -18,7 +18,6 @@
   "cli.errors.frame_format_needs_video": "--frame-format 仅在输入为视频文件时适用。",
   "cli.errors.resume_header": "star：临时目录已保留 — 可用以下命令继续：",
   "cli.errors.video_path_needs_render_video": "--video-path 需要同时使用 --render-video。",
-  "cli.frame_state_change": "帧 {0} 状态变更为 {1}",
   "cli.help.clean_method": "用于此图像序列的清理模式。\n新序列默认为 automatic；从已保存的配置恢复时，采用该配置中的值。\ndirty 与清理相反：只保留天空和地面上移动过的内容，\n把保持静止的部分写为黑色。dirtySky 和 dirtyEarth 仍然接受，并视为 dirty。",
   "cli.help.cloud_aware_merge": "让快速移动的云在与星点对齐的合并中保持完整。\n云相对于星点会移动，因此对已与星点对齐的相邻帧做合并时，\n每个云像素都取自不同的时刻，并留下带状、重复的\n云边缘副本。开启后，会再做一次与云的运动对齐的合并，并在它能更好地解释该帧的地方\n混入结果，同时把星点放回去，这样云能保持\n形状，而飞机和卫星的条纹仍会被移除。晴朗的天空\n保持不变。\n对含有云的帧会额外占用 CPU 和内存。默认关闭。\n更改它会对已处理过的帧重新进行合并，但保留其对齐结果。\n--no-cloud-aware-merge 可将其关闭。与此处的其他标志一样保存在配置中，\n因此未重复该标志的恢复操作会保留相同的选择。",
   "cli.help.detection_type": "检测类型",

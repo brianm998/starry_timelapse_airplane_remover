@@ -397,11 +397,8 @@ struct StarCli: AsyncParsableCommand {
 
         var configManager: ConfigManager = await ConfigManager()
 
-        // process globals rather than config fields, so they are set the same way on
+        // process global rather than a config field, so it is set the same way on
         // both input paths, before either of them runs
-        if let numConcurrentRenders {
-            TaskRunner.maxConcurrentTasks = numConcurrentRenders
-        }
         logOperationMemory = logOpMemory
 
         var callbacks = Callbacks()
@@ -751,25 +748,6 @@ struct StarCli: AsyncParsableCommand {
                     Task {
                         for await operations in streamFrameChanges() {
                             await updatableProgressMonitor.operationsChange(operations)
-                        }
-                    }
-                    
-                    // Chain rather than replace.  This assignment currently has no effect —
-                    // Processor already copied `callbacks` at init — but if that is ever
-                    // fixed, overwriting the field here would silently take the run marker's
-                    // progress tracking with it.
-                    let previousStateChange = callbacks.frameStateChangeCallback
-                    callbacks.frameStateChangeCallback = { frame, state in
-                        previousStateChange?(frame, state)
-                        // XXX make sure to wait for this
-                        print(localized("cli.frame_state_change", frame, state))
-                        Task(priority: .userInitiated) {
-                            await updatableProgressMonitor.stateChange(for: frame, to: state)
-                        }
-                    }
-                    callbacks.exisingFrameStateChangeCallback = { frameIndex in
-                        Task(priority: .userInitiated) {
-                            await updatableProgressMonitor.notProcesssingFrame(at: frameIndex)
                         }
                     }
                 }

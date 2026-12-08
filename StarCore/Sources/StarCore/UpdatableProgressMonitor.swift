@@ -89,30 +89,6 @@ public actor UpdatableProgressMonitor {
         await redraw()
     }
     
-    public func stateChange(for frame: FrameAirplaneRemover,
-                            to newState: FrameProcessingState) async 
-    {
-        for state in FrameProcessingState.allCases {
-            if state == newState { continue }
-            if var stateItems = frames[state] {
-                stateItems.remove(frame)
-                frames[state] = stateItems
-            }
-        }
-        if var set = frames[newState] {
-            set.insert(frame)
-            frames[newState] = set
-        } else {
-            frames[newState] = [frame]
-        }
-
-        await redraw()
-    }
-
-    public func notProcesssingFrame(at frameIndex: Int) {
-        framesAlreadyProcessed += 1
-    }
-
     func progressLine(for processingState: FrameProcessingState) -> (() async -> Void)?
     {
         if let group = frames[processingState],
