@@ -37,14 +37,15 @@ runs:
         Write-Host "Adding MSVC 14.40 toolset to $vsPath"
         # PowerShell's Start-Process does not auto-quote array elements with
         # spaces; wrap the path in literal double quotes.
-        # Complete means the toolset dir AND the registration files vcvars reads.
-        # A half install (installer cannot reach its feed, exits 0) leaves only the dir.
+        # Complete means the toolset dir holds cl.exe. The registration files are
+        # optional (newer images do not write them); the Verify step's vcvars check
+        # is the final gate. A half install (installer cannot reach its feed, exits 0)
+        # leaves an empty dir, which this rejects.
         $buildDir = "$vsPath\VC\Auxiliary\Build"
         $findToolset = {
             $d = Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue `
                 | Where-Object { $_.Name -like '14.40.*' } | Select-Object -First 1
-            $r = Get-ChildItem $buildDir -Filter 'Microsoft.VCToolsVersion.14.40*' -ErrorAction SilentlyContinue
-            if ($d -and $r) { $d }
+            if ($d -and (Test-Path "$($d.FullName)\bin\Hostx64\x64\cl.exe")) { $d }
         }
         $toolsetDir = & $findToolset
         if ($toolsetDir) {
@@ -70,12 +71,12 @@ runs:
             $toolsetDir = & $findToolset
             if ($toolsetDir) { break }
             $haveDir = [bool](Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '14.40.*' })
-            Write-Warning "MSVC 14.40 incomplete after attempt $attempt (toolset dir: $haveDir, registration files missing)"
+            Write-Warning "MSVC 14.40 incomplete after attempt $attempt (toolset dir: $haveDir, no cl.exe)"
             if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds (30 * $attempt) }
         }
         if (-not $toolsetDir) {
             $listing = (Get-ChildItem $buildDir -Filter 'Microsoft.VCToolsVersion*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', '
-            throw "MSVC 14.40 toolset incomplete under $vsPath after install (last installer exit code $lastExit); registration files in $buildDir : [$listing]"
+            throw "MSVC 14.40 toolset incomplete (no cl.exe) under $vsPath after install (last installer exit code $lastExit); registration files in $buildDir : [$listing]"
         }
         Write-Host "Installed: $($toolsetDir.Name)"
 
