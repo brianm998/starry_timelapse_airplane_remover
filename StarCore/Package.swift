@@ -73,6 +73,8 @@ let package = Package(
               // compile string catalogs — it copies them in and every lookup then returns
               // the key. star and stard ship on Linux and Windows, so that matters.
               .copy("Resources/Localizations"),
+              // Outlier-classifier models as data (TableForestClassifier); see its README.
+              .copy("Resources/Classifiers"),
             ]
         ),
         // Installs the fatal-signal handler and dies of SIGSEGV. CrashHandlerBacktraceTests

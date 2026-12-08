@@ -64,6 +64,7 @@ done
 echo "resources: $RESOURCES"
 ls "$RESOURCES"
 [ -f "$RESOURCES/Localizations/es.json" ] || fail "$RESOURCES/Localizations/es.json is missing"
+[ -d "$RESOURCES/Classifiers" ] || fail "$RESOURCES/Classifiers is missing — classifier models would not be found"
 
 if [ "$OS" = windows ]; then
   # The Swift runtime is not on a user's machine. A missing DLL ends the process before it prints.
