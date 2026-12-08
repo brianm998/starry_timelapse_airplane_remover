@@ -31,7 +31,16 @@ public struct Line: Codable, Sendable, Hashable {
     }
     
     // returns to points that are on this line
+    // A line through the origin (rho 0) cannot be built by scaling with rho, which would
+    // collapse both points onto the origin; it runs along (-sin theta, cos theta), the
+    // direction at a right angle to theta, so the origin and a point along that are used.
     public var twoPoints: (DoubleCoord, DoubleCoord) {
+        if rho == 0 {
+            let scale = 100.0   // arbitrary, any non-zero distance along the line works
+            return (DoubleCoord(x: 0, y: 0),
+                    DoubleCoord(x: -sin(theta*DEGREES_TO_RADIANS)*scale,
+                                y:  cos(theta*DEGREES_TO_RADIANS)*scale))
+        }
         // this point is always on the line
         let rhoCoord = DoubleCoord(x: rho*cos(theta*DEGREES_TO_RADIANS),
                                    y: rho*sin(theta*DEGREES_TO_RADIANS))
@@ -140,9 +149,8 @@ public func polarCoords(point1: DoubleCoord,
 
         // theta is the direction of that same point, which is what keeps it in step with
         // rho.  A line through the origin has rho 0 and so no direction to read off; fall
-        // back to the perpendicular's own direction, which is still well defined.  (Such a
-        // line cannot be rebuilt from its polar form regardless, since twoPoints scales
-        // both of its points by rho — see LineTests.)
+        // back to the perpendicular's own direction, which is still well defined, and
+        // twoPoints uses it to rebuild the line (see LineTests).
         var theta: Double
         if rho > 0 {
             theta = atan2(meetPoint.y, meetPoint.x)*RADIANS_TO_DEGREES
