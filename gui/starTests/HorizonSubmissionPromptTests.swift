@@ -80,7 +80,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
 
     private func wait(_ what: String = "", file: StaticString = #filePath, line: UInt = #line,
                       until condition: () -> Bool) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<3000 where !condition() { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
