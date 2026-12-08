@@ -416,12 +416,9 @@ struct StarCli: AsyncParsableCommand {
         StarShutdown.install(clientName: "star")
 
         // gui has to do this too
-        await StarCore.currentClassifier.set(for: .all) {
-            OutlierGroupForestClassifier_2436760d()
-        }
-        await StarCore.currentClassifier.set(for: .isolated) {
-            OutlierGroupForestClassifier_f9f52500()
-        }
+        await registerOutlierClassifiers(
+          legacyAll: { OutlierGroupForestClassifier_2436760d() },
+          legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
 
         if listLanguages {
             print(StarLocalization.shared.languageListing())

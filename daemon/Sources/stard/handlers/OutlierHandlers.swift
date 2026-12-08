@@ -328,7 +328,7 @@ enum OutlierHandlers {
 
     /// One row per group, in group id order: its value for every `OutlierGroupFeature` (keyed by the feature's name) and the
     /// classifier's score for it (0 without a classifier).  The groups are worked out side by side; each caches what it computes.
-    static func featureRows(for groups: [OutlierGroup], classifier: (any NamedOutlierGroupClassifier)?) async -> [Star_V1_OutlierFeatureRow] {
+    static func featureRows(for groups: [OutlierGroup], classifier: (any OutlierGroupClassifier)?) async -> [Star_V1_OutlierFeatureRow] {
         var rows = await withTaskGroup(of: Star_V1_OutlierFeatureRow.self) { tasks in
             for group in groups {
                 tasks.addTask {
