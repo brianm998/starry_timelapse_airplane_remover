@@ -35,15 +35,11 @@ if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
   # -skipPackageUpdates: coverage.sh seeds the new derived data's packages, and an update would need the network.
   coverage=(-enableCodeCoverage YES -skipPackageUpdates)
 fi
-# A checkout that never had the gitignored artifacts (a node's slot, a GitHub runner) still builds:
-# - the Debug StarDecisionTrees library is built from the in-repo package unless one is linked in
-#   (ensure-decision-trees-debug.sh), and
-# - the sample video and the bundled ffmpeg/ffprobe, which no starTests test reads, are left out of the
-#   app when their files are missing. Release builds name them in the project and still need them.
+# A checkout that never had the gitignored artifacts (a node's slot, a GitHub runner) still builds: gui-prepare.sh builds the
+# Debug StarDecisionTrees and leaves out the sample video and ffmpeg/ffprobe when their files are missing.
 optional=()
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
-  out=$(bash .mason/scripts/gui-prepare.sh)
-  [ -z "$out" ] || optional=("$out")
+  while IFS= read -r a; do optional+=("$a"); done < <(.mason/scripts/gui-prepare.sh)
 fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.

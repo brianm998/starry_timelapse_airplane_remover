@@ -9,7 +9,7 @@ Keep these suites local for now: `remote = false` in `.mason/mason.toml`, pinned
 
 - Linked artifacts (build and test): StarCpp, StarCore, cli, daemon, trail_tools, decision_tree_generator
   (including `test-StarCpp-qos` and `test-StarCpp-wgpu`).
-- Android Studio `JAVA_HOME`: `t0-proto-sync`, `build-desktop`, `test-desktop`.
+- Android Studio `JAVA_HOME`: `build-desktop`, `test-desktop` (`t0-proto-sync` joined them on a node, see "Desktop suites on a node").
 - Signing identity: `build-gui`, `test-gui`.
 
 Still placeable: `t0-diff-check`, `t0-i18n`, `t0-gherkin-generated`, `test-gherkin`, `build/test-logging`,
@@ -111,8 +111,9 @@ written for 21 (`jvmTarget` 21, `setup-java` 21 in CI). A node job already gets 
 command) use it instead of the hard-coded path. They declare `needs = ["env:JAVA_HOME"]` so only a node whose jobs
 have a JDK is sent them, and have no `runs_on`, like the other node suites. They keep `uses = { gradle = 1 }`.
 
-`t0-proto-sync` (same gradle, `checkProtoSync`) still names the path and stays local, as do `build-gui` and
-`test-gui` (signing identity).
+`t0-proto-sync` (same gradle, `checkProtoSync`) first kept the path and stayed local, but MASON dispatched it to marmot
+anyway, where the JBR is JDK 25 and Gradle 8.11/Kotlin 2.1 reject it (task #2015). It now uses the helper and
+`needs = ["env:JAVA_HOME"]` like the others and is node-capable. `build-gui` and `test-gui` (signing identity) stay local.
 
 Proven on marmot as the owner's user, in a node-like environment (cleared env, node job PATH, `JAVA_HOME` as the
 node sets it, a `HOME` with an empty gradle cache): `build-desktop` in 2 min 5 s (cold gradle home, wrapper download included), `test-desktop` 947 tests, 0 failures, 0 skipped, in 19 s on top of that build (the 700 floor holds). Not proven: a run as the

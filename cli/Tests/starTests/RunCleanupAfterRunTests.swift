@@ -29,6 +29,7 @@ final class RunCleanupAfterRunTests: XCTestCase {
             try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: URL(fileURLWithPath: path))
         }
+        config.writeJson(named: configPath, overwrite: true)
         FrameExtractionSidecar(videoPath: "\(scratch!)/clip.mov", videoSize: 1, videoModified: 0, frameCount: 1,
                                countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,
                                complete: true).write(inFolder: framesDir)
@@ -63,6 +64,11 @@ final class RunCleanupAfterRunTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: configPath))
         XCTAssertTrue(fm.fileExists(atPath: "\(scratch!)/clip.mov"))
         XCTAssertTrue(fm.fileExists(atPath: rendered.videoPath))
+        XCTAssertTrue(marked, "the kept config says the intermediate data is gone")
+    }
+
+    private var marked: Bool {
+        (try? Config.read(fromJsonFilename: configPath))?.intermediateDataDeleted ?? false
     }
 
     /// No `--render-video`, or a render that failed: the temp working files go, as they always have, and nothing else.
@@ -96,6 +102,7 @@ final class RunCleanupAfterRunTests: XCTestCase {
         XCTAssertFalse(removed)
         XCTAssertTrue(fm.fileExists(atPath: "\(outputDir)/image_0001.tiff"))
         XCTAssertFalse(tempWorkingFilesExist, "the rest is still deleted")
+        XCTAssertTrue(marked, "a partial cleanup is still recorded")
     }
     #endif
 

@@ -134,9 +134,12 @@ struct HorizonUploadIndicatorView: View {
         }
     }
 
-    static func copy(_ id: String, to pasteboard: NSPasteboard = .general) {
-        pasteboard.clearContents()
-        pasteboard.setString(id, forType: .string)
+    /// Writes the id through `write`; by default to the general pasteboard.
+    static func copy(_ id: String, write: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }) {
+        write(id)
     }
 
     private func card(_ item: HorizonSubmissionUploads.Item) -> some View {

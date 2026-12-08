@@ -9,10 +9,8 @@ import XCTest
 /// line covers more of, so that a nearly-vertical line does not step x by one and jump y by
 /// a hundred.  Everything else follows from that choice.
 ///
-/// Every line here is deliberately kept off the origin.  `polarCoords` cannot describe a
-/// line through [0, 0] — see `LineTests.testALineThroughTheOriginCannotBeDescribed` — and a
-/// walk along such a line silently visits nothing, which would make these tests vacuous
-/// rather than failing.
+/// Most lines here are kept off the origin; a line through [0, 0] (rho 0) is covered by
+/// `testAWalkAlongALineThroughTheOriginLeavesColumnZero` and in `LineTests`.
 final class LineIterationTests: XCTestCase {
 
     /// y = 0.4x + 10 — shallow, so the walk is driven by x.
@@ -22,6 +20,14 @@ final class LineIterationTests: XCTestCase {
     private let steep = Line(point1: DoubleCoord(x: 10, y: 0), point2: DoubleCoord(x: 50, y: 100))
 
     // MARK: - orientation
+
+    /// A rho 0 line used to collapse to "x = 0", so a walk along it stayed in column 0.
+    func testAWalkAlongALineThroughTheOriginLeavesColumnZero() {
+        let line = Line(point1: DoubleCoord(x: 0, y: 0), point2: DoubleCoord(x: 100, y: 40))
+        XCTAssertEqual(line.iterationOrientation, .horizontal)
+        let standard = line.standardLine
+        XCTAssertEqual(standard.y(forX: 50), 20, accuracy: 1e-6)
+    }
 
     /// The rule that falls out of the implementation: a line flatter than 45 degrees is
     /// walked along x, a steeper one along y.  `twoPoints` puts x_diff at rho*|sin(theta)|

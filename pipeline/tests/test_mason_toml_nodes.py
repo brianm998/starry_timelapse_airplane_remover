@@ -15,13 +15,13 @@ ON_GITHUB = {"build-StarCore", "test-StarCore"}
 # ffmpeg built there; docs/decisions/1129, "Suites on a node"), or on GitHub. Each was run in a node-like
 # slot on marmot (2026-12-05; decision_tree_generator and horizon_test_bench, which seed SwiftPM from the
 # artifacts directory there, on 2026-12-06). test-StarCpp stays local (a GPU-pyramid test differs on Apple
-# silicon). test-gui builds its own Debug StarDecisionTrees and signs ad hoc where it has no identity.
+# silicon). test-gui and build-gui build their own Debug StarDecisionTrees and signs ad hoc where it has no identity.
 ON_A_NODE = {
     "build-StarCpp", "build-cli", "build-daemon", "build-trail_tools",
     "test-cli", "test-daemon", "test-trail_tools",
     "build-decision_tree_generator", "test-decision_tree_generator",
     "build-horizon_test_bench", "test-horizon_test_bench",
-    "test-gui",
+    "test-gui", "build-gui",
 }  # fmt: skip
 # Need no artifacts, only uv: on a node whose job PATH has it (`needs = ["uv"]`), or on GitHub, where
 # mason-run.yml installs it.
@@ -33,9 +33,8 @@ PLAIN = {
     "build-logging", "test-logging", "build-monitor", "test-monitor",
 }  # fmt: skip
 # Gradle suites that pick their JDK 21 with .mason/scripts/desktop-java-home.sh (Android Studio's on this Mac, the
-# node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`). t0-proto-sync, which still names
-# Android Studio's path, stays local.
-DESKTOP = {"build-desktop", "test-desktop"}
+# node job's JAVA_HOME on a node): on a node whose job has JAVA_HOME (`needs`).
+DESKTOP = {"build-desktop", "test-desktop", "t0-proto-sync"}
 PLACEABLE = ON_GITHUB | ON_A_NODE | WITH_UV | PLAIN | DESKTOP
 LOCAL_DEP = re.compile(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?path:\s*"([^"]+)"')
 
@@ -55,7 +54,8 @@ def _needs_artifacts(package: Path) -> bool:
 def _reason(command: str) -> str | None:
     if "JAVA_HOME=" in command:
         return "Android Studio's JAVA_HOME"
-    if any(x in command for x in ("xcodebuild", "gui-tests.sh", "gui-build.sh")):  # the scripts run xcodebuild
+    # gui-tests.sh and build-gui.sh run xcodebuild
+    if "xcodebuild" in command or "gui-tests.sh" in command or "build-gui.sh" in command:
         return "the signing identity"
     for package in re.findall(r"--package-path (\S+)", command):
         if _needs_artifacts(ROOT / package):

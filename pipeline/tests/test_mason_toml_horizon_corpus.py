@@ -86,6 +86,7 @@ def test_the_nightly_watches_the_paths_that_select_the_gate() -> None:
     "path",
     [
         "horizon_corpus/baseline.json",
+        "horizon_corpus/run_eval.sh",
         "horizon_corpus/gate.sh",
         "horizon_test_bench/Package.swift",
         "horizon_test_bench/corpus/manifest.json",
@@ -98,6 +99,24 @@ def test_the_nightly_watches_the_paths_that_select_the_gate() -> None:
 )
 def test_a_horizon_file_selects_the_suite(path: str) -> None:
     assert SUITE in _selected(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "horizon_corpus/README.md",
+        "horizon_corpus/tests/test_drain.py",
+        "horizon_corpus/nightly.py",
+        "horizon_corpus/drain.py",
+        "horizon_test_bench/Tests/HorizonTestBenchTests/IngestTests.swift",
+        "horizon_test_bench/Makefile",
+        "horizon_test_bench/relay/server.js",
+    ],
+)
+def test_a_file_the_gate_does_not_read_runs_only_its_own_suites(path: str) -> None:
+    selected = _selected(path)
+    assert SUITE not in selected
+    assert selected & {TOOLS, "test-horizon_test_bench"}
 
 
 def test_the_entries_are_added_to_the_existing_ones() -> None:

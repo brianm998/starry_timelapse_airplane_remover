@@ -157,8 +157,8 @@ when = ["test_step", "batch"]
 # the i18n check and the horizon corpus tools need neither and go to any node or to GitHub.
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
 # suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
-# test-gherkin (the machine to itself, many GB), the desktop suites (Android Studio's JDK) and build-gui (the
-# owner's signing certificate; test-gui left, it signs ad hoc where it must). Drop a line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
+# test-gherkin (the machine to itself, many GB), the desktop suites (Android Studio's JDK). The gui suites left: they
+# sign ad hoc where no identity can. Drop a line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
 # ---------------------------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------------------------
@@ -187,8 +187,9 @@ pass_regex = "^T0-PIPELINE-OK$"
 level = "t0"
 
 [suite.t0-proto-sync]
-remote = false # needs Android Studio's JAVA_HOME; see "Suites that stay on this Mac"
-command = "env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\" star-desktop/gradlew -p star-desktop checkProtoSync --no-daemon 2>&1 && echo T0-PROTO-OK"
+# JDK 21 from the helper (Android Studio's on this Mac, the node job's JAVA_HOME on a node); see docs/decisions/1129
+needs = ["env:JAVA_HOME"]
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop checkProtoSync --no-daemon 2>&1 && echo T0-PROTO-OK"
 parser = "regex"
 pass_regex = "^T0-PROTO-OK$"
 level = "t0"
@@ -300,14 +301,13 @@ level = "t1"
 uses = { compile = 1 }
 
 [suite.build-gui]
-remote = false # needs this Mac's signing identity; see "Suites that stay on this Mac"
 # Builds the app only. It runs no tests, so it never touches the display.
-# Signed with the owner's Apple Development certificate, not ad hoc (`-`): an ad-hoc build's identity is its
-# cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp)
-# never sticks. test-gui signs the same way. See LOCAL_SIGNING in pipeline/src/starpipe/adapter_star.py.
-# gui-build.sh also works in a slot with no gitignored artifacts (gui-prepare.sh, as test-gui does), so it is
-# green wherever MASON places it.
-command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-build.sh 2>&1 && .mason/scripts/check-gui-signing.sh && echo BUILD-build-gui-OK"
+# Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
+# its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
+# test-gui signs the same way. See LOCAL_SIGNING in pipeline/src/starpipe/adapter_star.py. Where no identity can sign (a node
+# user, a GitHub runner) xcodebuild-signed.sh signs ad hoc and check-gui-signing.sh skips its team checks. build-gui.sh
+# prepares the checkout like gui-tests.sh (gui-prepare.sh): Debug StarDecisionTrees, and no sample video or ffmpeg if missing.
+command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/build-gui.sh 2>&1 && .mason/scripts/check-gui-signing.sh && echo BUILD-build-gui-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-gui-OK$"
 fail_regex = "(^|: )error: |BUILD FAILED"
@@ -424,6 +424,9 @@ narrow_tests = "daemon/Tests/StarDaemonTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarDaemonTests.{}"
 narrow_never = ["daemon/Package.swift", "daemon/Package.resolved", "daemon/Tests/StarDaemonTests/TestTimeout.swift", "daemon/Tests/StarDaemonTests/ExportEndToEndTestCase.swift", "daemon/proto/**"]
+# An edit to ExportEndToEndTestCase.swift (a base class with no test methods) would otherwise narrow to that class
+# alone and run 0 tests. The smoke class (an export-path subclass) keeps the narrowed filter set non-empty (#1973).
+narrow_smoke = ["ExportSequenceTests"]
 whole_later = "ci" # pr-gate.yml:258 (daemon package tests)
 
 [suite.test-cli]
@@ -623,10 +626,21 @@ uses = { exclusive = 1 }
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-# The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
-# "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
-"horizon_test_bench/**/*" = ["test-horizon-corpus"]
-"horizon_corpus/**" = ["test-horizon-corpus", "t0-horizon-corpus-tools"]
+# The horizon corpus gate (exclusive: a release build of the bench and a run over the corpus) is selected only by
+# its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
+# run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's
+# README, drain/review/nightly/update_baseline or tests; those run their own suites (entries are unioned).
+# The extension's parser judges the gate's results. (.mason/** also selects the pipeline suites above.)
+"horizon_corpus/gate.sh" = ["test-horizon-corpus"]
+"horizon_corpus/run_eval.sh" = ["test-horizon-corpus"]
+"horizon_corpus/baseline.py" = ["test-horizon-corpus"]
+"horizon_corpus/baseline.json" = ["test-horizon-corpus"]
+"horizon_test_bench/Package.swift" = ["test-horizon-corpus"]
+"horizon_test_bench/Package.resolved" = ["test-horizon-corpus"]
+"horizon_test_bench/Sources/**" = ["test-horizon-corpus"]
+"horizon_test_bench/corpus/**" = ["test-horizon-corpus"]
+".mason/extensions/horizon-corpus/**" = ["test-horizon-corpus"]
+"horizon_corpus/**" = ["t0-horizon-corpus-tools"]
 "StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/RandomWalker*" = ["test-horizon-corpus"]

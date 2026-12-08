@@ -1,10 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Prepares a checkout for a gui build when it may lack the gitignored artifacts (a node's slot, a GitHub
-# runner): links what exists (link-artifacts.sh), builds the Debug StarDecisionTrees library unless one is
-# linked in, and prints on stdout `EXCLUDED_SOURCE_FILE_NAMES=<names>` for the bundled files that are
-# missing (the sample video, ffmpeg, ffprobe). Prints nothing on stdout when all exist. Everything else
-# goes to stderr. Release builds name those files in the project and still need them.
+# What a Debug build of the mac gui needs that git does not hold, for gui-tests.sh and build-gui.sh.
+# Run in a checkout (any directory). Links the gitignored artifacts (link-artifacts.sh), makes sure the Debug
+# StarDecisionTrees exists (ensure-decision-trees-debug.sh), and prints on stdout, one per line, the extra xcodebuild
+# arguments to pass: EXCLUDED_SOURCE_FILE_NAMES=<files> for the sample video, ffmpeg and ffprobe that are missing, so a
+# Debug build leaves them out and still bundles them when present (no starTests test reads them). Notes go to stderr.
+# Release builds do not use this and still need the files.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-prepare: link-artifacts failed; building anyway" >&2

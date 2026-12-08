@@ -209,6 +209,19 @@ class Served(ReviewBase):
         self.assertIn("&lt;b&gt;hi&lt;/b&gt;", text)
         self.assertIn(TOKEN, text)
 
+    def test_the_card_lists_the_findings_escaped_with_a_near_duplicate_marked(self):
+        with open(os.path.join(self.root, "incoming", SID, "review", "findings.json"), "w") as f:
+            json.dump({"findings": ["soft nearDuplicate: 2 frame(s) look like corpus sample p0-a",
+                                    "soft darkSky: <i>x</i>"],
+                       "duplicate_of": {"p0-a": 2}}, f)
+        item = self.reviewer.pending()[0]
+        self.assertEqual(item["findings"]["duplicate_of"], {"p0-a": 2})
+        text = self.call("GET", "/")[1].decode()
+        self.assertIn('<li class="bad">soft nearDuplicate: 2 frame(s) look like corpus sample p0-a</li>', text)
+        self.assertIn("<li>soft darkSky: &lt;i&gt;x&lt;/i&gt;</li>", text)
+        self.assertNotIn("<i>x</i>", text)
+        self.assertIn("same footage as corpus sample p0-a (2 frame(s))", text)
+
     def test_pictures_are_served_and_nothing_outside_review_is(self):
         self.assertEqual(self.call("GET", f"/img/{SID}/f0.png"), (200, PNG))
         self.assertEqual(self.call("GET", f"/img/{SID}/..%2Fsubmission.json")[0], 404)

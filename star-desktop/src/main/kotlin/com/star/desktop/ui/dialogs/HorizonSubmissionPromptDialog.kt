@@ -54,7 +54,12 @@ import kotlin.math.roundToInt
 @Composable
 fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
     LaunchedEffect(model) { model.appear() }
-    PromptCard(onScrimClick = null, onDefaultAction = {}, onEscape = model::notNow, maxWidth = 620.dp) {
+    PromptCard(
+        onScrimClick = null, onDefaultAction = {},
+        // while the follow-up shows, Esc belongs to it
+        onEscape = { if (!model.askingPrecision) model.notNow() },
+        maxWidth = 620.dp,
+    ) {
         Column(
             Modifier.width(572.dp).heightIn(max = 640.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -127,9 +132,31 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
                 Text(localized("ui.horizon_submission.not_now"))
             }
             Button(
-                onClick = model::send, enabled = model.canSend, modifier = Modifier.testTag("horizon_submission.send"),
+                onClick = model::send, modifier = Modifier.testTag("horizon_submission.send"),
                 colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent),
             ) { Text(localized("ui.horizon_submission.send")) }
+        }
+    }
+    if (model.askingPrecision) PrecisionQuestion(model)
+}
+
+/** Send with no precision chosen: asks it directly. Return does nothing, Esc cancels only this question. */
+@Composable
+private fun PrecisionQuestion(model: HorizonSubmissionDialogModel) {
+    PromptCard(onScrimClick = null, onDefaultAction = {}, onEscape = model::cancelPrecisionQuestion) {
+        Text(localized("ui.horizon_submission.precision_needed.title"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text(localized("ui.horizon_submission.precision_needed.message"), color = StarColors.textSecondary, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            OutlinedButton(onClick = model::cancelPrecisionQuestion, modifier = Modifier.testTag("horizon_submission.precision_needed.cancel")) {
+                Text(localized("ui.cancel"))
+            }
+            OutlinedButton(onClick = model::answerPrecisionApproximate, modifier = Modifier.testTag("horizon_submission.precision_needed.approximate")) {
+                Text(localized("ui.horizon_submission.approximate"))
+            }
+            Button(
+                onClick = model::answerPrecisionExact, modifier = Modifier.testTag("horizon_submission.precision_needed.exact"),
+                colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent),
+            ) { Text(localized("ui.horizon_submission.exact")) }
         }
     }
 }

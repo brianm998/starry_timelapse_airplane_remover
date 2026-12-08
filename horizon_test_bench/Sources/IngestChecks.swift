@@ -457,18 +457,106 @@ enum IngestImage {
 
     static func darkSkyThreshold(width: Int) -> Int { max(4, width / 500) }
 
-    /// Difference hash of the frame shrunk to 9x8 grey.
-    static func perceptualHash(_ image: PixelatedImage) -> UInt64? {
-        guard let small = image.mat.ensureGray8U().downScale(to: 9, height: 8),
-              let pixels = PixelatedImage(mat: small) else { return nil }
-        var hash: UInt64 = 0
-        for y in 0..<8 {
-            for x in 0..<8 {
-                hash <<= 1
-                if level(pixels, x: x, y: y) > level(pixels, x: x + 1, y: y) { hash |= 1 }
+    /// Mean luminance of each cell of a `columns` x `rows` grid over the frame, on a 0...1 scale
+    /// at the frame's own precision (an 8-bit value is the 16-bit one over 257), so the bit depth
+    /// does not matter and a flat sky is not quantised before the cells are compared.
+    static func luminanceGrid(_ image: PixelatedImage, columns: Int, rows: Int) -> [Double] {
+        switch image.imageData {
+        case .eightBit(let buffer):
+            return cellMeans(buffer, image, columns, rows, scale: 255)
+        case .sixteenBit(let buffer):
+            return cellMeans(buffer, image, columns, rows, scale: 65535)
+        case .thirtyTwoBit:
+            return [Double](repeating: 0, count: columns * rows)
+        }
+    }
+
+    private static func cellMeans<T: FixedWidthInteger>(
+        _ buffer: UnsafeBufferPointer<T>, _ image: PixelatedImage, _ columns: Int, _ rows: Int,
+        scale: Double
+    ) -> [Double] {
+        let channels = image.componentsPerPixel
+        let colours = min(channels, 3)
+        let width = image.width, height = image.height
+        guard let pixels = buffer.baseAddress else { return [Double](repeating: 0, count: columns * rows) }
+        var out = [Double](repeating: 0, count: columns * rows)
+        for row in 0..<rows {
+            let y0 = row * height / rows, y1 = min(height, max(y0 + 1, (row + 1) * height / rows))
+            for column in 0..<columns {
+                let x0 = column * width / columns, x1 = min(width, max(x0 + 1, (column + 1) * width / columns))
+                var sum = 0
+                for y in y0..<y1 {
+                    var p = pixels + (y * width + x0) * channels
+                    for _ in x0..<x1 {
+                        for c in 0..<colours { sum += Int(truncatingIfNeeded: p[c]) }
+                        p += channels
+                    }
+                }
+                out[row * columns + column] =
+                    Double(sum) / scale / Double(colours * (y1 - y0) * (x1 - x0))
             }
         }
-        return hash
+        return out
+    }
+
+    /// Difference hash of the frame: the mean luminance of a 17x16 grid of cells (see
+    /// `luminanceGrid`), one bit per pair of horizontal neighbours, set when the left cell is
+    /// brighter than the right. The cells are averaged from the frame's own samples (an 8-bit
+    /// value is the 16-bit one over 257), so the bit depth is irrelevant, and only the order of
+    /// the cells counts, so a tone curve or an 8-bit export of a 16-bit frame leaves the bits
+    /// alone. (A tie margin was tried: it turns flat skies into all-zero hashes that match each other.)
+    static func perceptualHash(_ image: PixelatedImage) -> PerceptualHash? {
+        let columns = PerceptualHash.columns + 1, rows = PerceptualHash.rows
+        guard image.width >= columns, image.height >= rows else { return nil }
+        let grid = luminanceGrid(image, columns: columns, rows: rows)
+        var words = [UInt64](repeating: 0, count: PerceptualHash.bits / 64)
+        var bit = 0
+        for y in 0..<rows {
+            for x in 0..<PerceptualHash.columns {
+                if grid[y * columns + x] > grid[y * columns + x + 1] {
+                    words[bit / 64] |= 1 << UInt64(bit % 64)
+                }
+                bit += 1
+            }
+        }
+        return PerceptualHash(words: words)
+    }
+}
+
+/// 256 bits (16x16 neighbour comparisons). Two frames are the same footage when the fraction of
+/// differing bits is at most `maxDifferingFraction`.
+struct PerceptualHash: Hashable {
+    static let columns = 16, rows = 16
+    static let bits = columns * rows
+    /// Measured on the real corpus (all stored frames): the same footage exported again (TIFF
+    /// against the original JPEG) differs in 13 of 256 bits; the closest frames of two unrelated
+    /// samples differ in 18.
+    static let maxDifferingFraction = 0.06
+
+    let words: [UInt64]
+
+    var hex: String { words.map { String(format: "%016llx", $0) }.joined() }
+
+    init(words: [UInt64]) { self.words = words }
+
+    init?(hex: String) {
+        guard hex.count == PerceptualHash.bits / 4 else { return nil }
+        var words: [UInt64] = []
+        var rest = Substring(hex)
+        while !rest.isEmpty {
+            guard let word = UInt64(rest.prefix(16), radix: 16) else { return nil }
+            words.append(word)
+            rest = rest.dropFirst(16)
+        }
+        self.words = words
+    }
+
+    func distance(to other: PerceptualHash) -> Int {
+        zip(words, other.words).reduce(0) { $0 + ($1.0 ^ $1.1).nonzeroBitCount }
+    }
+
+    func matches(_ other: PerceptualHash) -> Bool {
+        Double(distance(to: other)) <= PerceptualHash.maxDifferingFraction * Double(PerceptualHash.bits)
     }
 }
 
@@ -476,31 +564,44 @@ enum IngestImage {
 
 enum CorpusHashes {
     static let fileName = "hashes.json"
-    static let maxDistance = 4
+    /// Bump when `perceptualHash` changes what it computes: stored files of another version (and
+    /// the old flat format) are not trusted, so the frames are decoded instead.
+    static let version = 2
 
-    static func write(_ hashes: [String: UInt64], to directory: String) throws {
-        let text = hashes.mapValues { String(format: "%016llx", $0) }
+    static func write(_ hashes: [String: PerceptualHash], to directory: String) throws {
+        let object: [String: Any] = [
+            "version": version, "hashes": hashes.mapValues { $0.hex },
+        ]
         let data = try JSONSerialization.data(
-            withJSONObject: text, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try data.write(
             to: URL(fileURLWithPath: (directory as NSString).appendingPathComponent(fileName)),
             options: .atomic)
     }
 
+    /// The hashes in a stored file, or nil when it is absent, in the old flat format or of
+    /// another version.
+    static func stored(at path: String) -> [PerceptualHash]? {
+        guard let data = FileManager.default.contents(atPath: path),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              object["version"] as? Int == version,
+              let text = object["hashes"] as? [String: String] else { return nil }
+        let hashes = text.values.compactMap(PerceptualHash.init(hex:))
+        return hashes.count == text.count ? hashes : nil
+    }
+
     /// Hashes per accepted sample id. Uses each sample's `hashes.json`, else decodes its frames;
     /// never writes under `corpus/`.
-    static func load(root: String) -> [String: [UInt64]] {
+    static func load(root: String) -> [String: [PerceptualHash]] {
         let fm = FileManager.default
-        var out: [String: [UInt64]] = [:]
+        var out: [String: [PerceptualHash]] = [:]
         for kind in CorpusLoader.kinds.sorted() {
             let kindDir = (root as NSString).appendingPathComponent("corpus/\(kind)")
             for id in (try? fm.contentsOfDirectory(atPath: kindDir))?.sorted() ?? [] {
                 if id.hasPrefix(".") { continue }
                 let dir = (kindDir as NSString).appendingPathComponent(id)
-                let stored = (dir as NSString).appendingPathComponent(fileName)
-                if let data = fm.contents(atPath: stored),
-                   let text = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] {
-                    out[id] = text.values.compactMap { UInt64($0, radix: 16) }
+                if let hashes = stored(at: (dir as NSString).appendingPathComponent(fileName)) {
+                    out[id] = hashes
                     continue
                 }
                 do {
@@ -530,7 +631,9 @@ struct CheckReport {
     var findings: [Finding] = []
     /// Keyed by frame `file`; only decodable frames are present.
     var frameBits: [String: Int] = [:]
-    var hashes: [String: UInt64] = [:]
+    var hashes: [String: PerceptualHash] = [:]
+    /// Corpus sample id to the number of this submission's frames that look like it.
+    var duplicateOf: [String: Int] = [:]
     /// Listed files (frames and masks) that exist.
     var present: Set<String> = []
 
@@ -546,7 +649,7 @@ enum IngestChecks {
     /// at review, where a missing one is expected.
     static func run(
         _ submission: Submission, precision: String?, requirePrecision: Bool,
-        corpusHashes: [String: [UInt64]],
+        corpusHashes: [String: [PerceptualHash]],
         onFrame: (SubmissionFrame, PixelatedImage, [FrameMaskView]) throws -> Void = { _, _, _ in }
     ) throws -> CheckReport {
         var report = CheckReport()
@@ -624,7 +727,7 @@ enum IngestChecks {
             if let hash = IngestImage.perceptualHash(image) {
                 report.hashes[frame.file] = hash
                 for (id, others) in corpusHashes where id != submission.id {
-                    if others.contains(where: { ($0 ^ hash).nonzeroBitCount <= CorpusHashes.maxDistance }) {
+                    if others.contains(where: { $0.matches(hash) }) {
                         duplicates[id, default: 0] += 1
                     }
                 }
@@ -659,6 +762,7 @@ enum IngestChecks {
             try onFrame(frame, image, views)
         }
 
+        report.duplicateOf = duplicates
         for id in duplicates.keys.sorted() {
             report.add(.nearDuplicate, "\(duplicates[id]!) frame(s) look like corpus sample \(id)")
         }
