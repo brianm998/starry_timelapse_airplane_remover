@@ -58,7 +58,7 @@ public class StrongBlobProcessor: AbstractBlobProcessor {
 
           .houghLineMatrixBlobConnector(.init(elementWidth: 600,
                                               elementHeight: 400,
-                                              overlapPercent: 20,
+                                              overlapPercent: 0.2,
                                               maxHoughLines: 2000,
                                               sideIterationPixels: 5,
                                               maxBlobDistance: 30)),
