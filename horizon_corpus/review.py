@@ -168,6 +168,7 @@ class Reviewer:
             pictures = sorted(p for p in os.listdir(review) if PICTURE.match(p)) if os.path.isdir(review) else []
             tags = [t for t in (sub.get("tags") or []) if isinstance(t, str) and TAG.match(t)]
             out.append({
+                "findings": read_findings(review),
                 "id": name,
                 "created": str(sub.get("created") or ""),
                 "kind": str(sequence.get("kind") or ""),
@@ -279,6 +280,33 @@ async function decide(button, id, decision) {
 </script></body></html>"""
 
 
+def read_findings(review_dir):
+    """The check findings `ingest review` wrote beside the pictures: finding lines and the corpus samples
+    the footage duplicates. Anything unreadable is no findings; the drain's comment still has them."""
+    try:
+        with open(os.path.join(review_dir, "findings.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {"lines": [], "duplicate_of": {}}
+    if not isinstance(data, dict):
+        return {"lines": [], "duplicate_of": {}}
+    lines = [x for x in data.get("findings") or [] if isinstance(x, str)]
+    dup = data.get("duplicate_of")
+    dup = {k: v for k, v in dup.items() if isinstance(k, str) and isinstance(v, int)} if isinstance(dup, dict) else {}
+    return {"lines": lines, "duplicate_of": dup}
+
+
+def findings_html(findings):
+    e = html.escape
+    items = []
+    for line in findings["lines"]:
+        bad = ' class="bad"' if "nearDuplicate" in line else ""
+        items.append(f"<li{bad}>{e(line)}</li>")
+    for sid, count in sorted(findings["duplicate_of"].items()):
+        items.append(f'<li class="bad">same footage as corpus sample {e(sid)} ({count} frame(s))</li>')
+    return f'<div class="row">checks: <ul>{"".join(items)}</ul></div>' if items else ""
+
+
 def card(item, repo):
     e = html.escape
     sid = item["id"]
@@ -299,7 +327,7 @@ def card(item, repo):
     return (f'<div class="card" id="c{sid}"><h2>{sid}</h2><div class="meta">{e(item["kind"])}, {e(item["size"])}, '
             f'{item["frames"]} frame(s), {e(item["sequence"])} · {e(item["created"])} · {link}{state} · '
             f'labels: {e(", ".join(item["labels"]) or "none")}</div>'
-            f'<div class="pics">{pics}</div>{notes}'
+            f'<div class="pics">{pics}</div>{findings_html(item["findings"])}{notes}'
             f'<div class="row">precision: {radios}</div><div class="row">tags: {tags}</div>'
             f'<div class="row">{buttons}</div><div class="msg"></div></div>')
 

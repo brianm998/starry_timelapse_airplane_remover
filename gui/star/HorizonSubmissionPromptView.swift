@@ -56,7 +56,6 @@ struct HorizonSubmissionPromptView: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("horizon_submission.not_now")
                 Button(localized("ui.horizon_submission.send")) { model.send() }
-                    .disabled(!model.canSend)
                     .accessibilityIdentifier("horizon_submission.send")
             }
         }
@@ -66,6 +65,18 @@ struct HorizonSubmissionPromptView: View {
         .interactiveDismissDisabled()
         .onAppear { model.appear() }
         .starDialogStyle()
+        // On the prompt view itself, not on edit mode. No button is the default, so Return sends nothing.
+        .alert(localized("ui.horizon_submission.precision_needed.title"), isPresented: $model.askingPrecision) {
+            Button(localized("ui.horizon_submission.exact")) { model.answerPrecisionExact() }
+                .accessibilityIdentifier("horizon_submission.precision_needed.exact")
+            Button(localized("ui.horizon_submission.approximate")) { model.answerPrecisionApproximate() }
+                .accessibilityIdentifier("horizon_submission.precision_needed.approximate")
+            Button(localized("ui.cancel"), role: .cancel) { model.cancelPrecisionQuestion() }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("horizon_submission.precision_needed.cancel")
+        } message: {
+            Text(localized("ui.horizon_submission.precision_needed.message"))
+        }
     }
 
     @ViewBuilder

@@ -67,7 +67,7 @@ enum IngestReview {
 
     /// Never throws: a broken submission becomes a row saying why.
     private static func review(
-        id: String, root: String, base: String, corpusHashes: [String: [UInt64]]
+        id: String, root: String, base: String, corpusHashes: [String: [PerceptualHash]]
     ) -> ReviewRow {
         var row = ReviewRow(id: id)
         do {
@@ -106,6 +106,13 @@ enum IngestReview {
                 }
             }
             row.findings = report.findings.map(\.line)
+            // the review page reads this; the corpus never does
+            let findings = try JSONSerialization.data(
+                withJSONObject: ["findings": row.findings, "duplicate_of": report.duplicateOf],
+                options: [.prettyPrinted, .sortedKeys])
+            try findings.write(
+                to: URL(fileURLWithPath: (folder as NSString).appendingPathComponent("findings.json")),
+                options: .atomic)
             let formats = Set(submission.frames.compactMap { frame in
                 report.frameBits[frame.file].map {
                     "\((frame.file as NSString).pathExtension.lowercased()) \($0)-bit"

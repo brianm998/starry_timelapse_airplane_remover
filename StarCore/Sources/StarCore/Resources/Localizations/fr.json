@@ -1308,5 +1308,7 @@
   "ui.working_files_deleted_after_rendering": "Les fichiers de travail ont été supprimés après le rendu : les valeurs aberrantes, l'alignement et les horizons ne peuvent plus être affichés tant que la séquence n'est pas traitée de nouveau.",
   "ui.reveal_video": "Afficher la vidéo",
   "ui.import_video_again": "Importer de nouveau la vidéo",
-  "ui.the_original_video_is_missing": "La vidéo d'origine ne se trouve plus à son emplacement : elle ne peut pas être importée de nouveau."
+  "ui.the_original_video_is_missing": "La vidéo d'origine ne se trouve plus à son emplacement : elle ne peut pas être importée de nouveau.",
+  "ui.horizon_submission.precision_needed.title": "Précis ou approximatif ?",
+  "ui.horizon_submission.precision_needed.message": "Avant l’envoi, indiquez si cet horizon est précis ou seulement approximatif (arbres, branches, obstacles complexes). star utilise différemment les horizons précis et approximatifs pour tester la détection."
 }
