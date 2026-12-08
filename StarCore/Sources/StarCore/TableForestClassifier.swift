@@ -1,4 +1,5 @@
 import Foundation
+import logging
 
 /// A failed validation of a model file; `rule` names what was broken.
 public struct TableForestModelError: Error, CustomStringConvertible, Equatable {
