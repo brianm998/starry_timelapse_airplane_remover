@@ -37,10 +37,10 @@ runs:
         Write-Host "Adding MSVC 14.40 toolset to $vsPath"
         # PowerShell's Start-Process does not auto-quote array elements with
         # spaces; wrap the path in literal double quotes.
-        # Complete means the toolset dir holds bin\Hostx64\x64\cl.exe. The
-        # Microsoft.VCToolsVersion.14.40* registration files are optional (newer
-        # images do not write them); the Verify step's vcvars check is the real gate.
-        # A half install (installer cannot reach its feed, exits 0) lacks cl.exe.
+        # Complete means the toolset dir holds cl.exe. The registration files are
+        # optional (newer images do not write them); the Verify step's vcvars check
+        # is the final gate. A half install (installer cannot reach its feed, exits 0)
+        # leaves an empty dir, which this rejects.
         $buildDir = "$vsPath\VC\Auxiliary\Build"
         $findToolset = {
             $d = Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue `
@@ -68,16 +68,20 @@ runs:
             if ($lastExit -notin 0,3010) {
                 Write-Warning "VS Installer failed (exit code $lastExit)"
             }
-            $toolsetDir = & $findToolset
+            # setup.exe's children may still be writing after it exits: poll up to ~2 min.
+            foreach ($poll in 1..12) {
+                $toolsetDir = & $findToolset
+                if ($toolsetDir) { break }
+                Start-Sleep -Seconds 10
+            }
             if ($toolsetDir) { break }
             $haveDir = [bool](Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '14.40.*' })
-            Write-Warning "MSVC 14.40 incomplete after attempt $attempt (toolset dir: $haveDir, cl.exe missing)"
+            Write-Warning "MSVC 14.40 incomplete after attempt $attempt (toolset dir: $haveDir, no cl.exe)"
             if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds (30 * $attempt) }
         }
         if (-not $toolsetDir) {
             $listing = (Get-ChildItem $buildDir -Filter 'Microsoft.VCToolsVersion*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', '
-            $dirs = (Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', '
-            throw "MSVC 14.40 toolset incomplete under $vsPath after install (last installer exit code $lastExit); toolset dirs: [$dirs]; registration files in $buildDir : [$listing]"
+            throw "MSVC 14.40 toolset incomplete (no cl.exe) under $vsPath after install (last installer exit code $lastExit); registration files in $buildDir : [$listing]"
         }
         Write-Host "Installed: $($toolsetDir.Name)"
 

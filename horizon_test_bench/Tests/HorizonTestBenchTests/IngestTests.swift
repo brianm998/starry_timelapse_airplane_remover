@@ -52,7 +52,8 @@ final class IngestTests: XCTestCase {
         height: Int = 100, ext: String = "png", bits: Int = 8, frames: Int = 2,
         precision: String? = nil, tags: [String] = [], notes: String = "",
         maskSize: (Int, Int)? = nil, maskValue: ((Int, Int) -> Int)? = nil,
-        stem: String = "f", source: String = "maintainer"
+        stem: String = "f", source: String = "maintainer",
+        sky: ((Int, Int) -> Int)? = nil
     ) throws -> String {
         let dir = "\(root)/incoming/\(id)"
         let horizon = height * 6 / 10
@@ -62,7 +63,7 @@ final class IngestTests: XCTestCase {
         for i in 0..<frames {
             let name = "\(stem)\(i).\(ext)"
             try writeImage("\(dir)/frames/\(name)", width: width, height: height, bits: bits) { x, y in
-                y < horizon ? 100 + (x * 7 / max(1, width / 20) + i) % 40 : 10
+                y < horizon ? (sky?(x, width) ?? 100 + (x * 7 / max(1, width / 20) + i) % 40) : 10
             }
             frameList.append([
                 "name": name, "index": i * 10, "role": "extra", "file": "frames/\(name)",
@@ -101,13 +102,49 @@ final class IngestTests: XCTestCase {
 
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 
+    /// Skies that differ clearly in which neighbouring cells are brighter: 0 brightens to the
+    /// right, 1 darkens to the right, 2 brightens then darkens.
+    func sky(_ kind: Int) -> (Int, Int) -> Int {
+        switch kind {
+        case 0: return { x, width in 40 + 160 * x / width }
+        case 1: return { x, width in 200 - 160 * x / width }
+        default: return { x, width in 40 + 160 * min(x, width - 1 - x) / width * 2 }
+        }
+    }
+
+    /// A gray image from raw sample values (0...65535 for 16 bit, 0...255 for 8 bit).
+    func writeRaw(
+        _ path: String, width: Int, height: Int, bits: Int, value: (Int, Int) -> Int
+    ) throws {
+        try FileManager.default.createDirectory(
+            atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        func wrap(_ data: UnsafeMutableRawPointer) -> MatWrapper {
+            MatWrapper(
+                width: width, height: height,
+                cvType: MatWrapper.cvType(forBitsPerComponent: Int32(bits), componentsPerPixel: 1),
+                bytesPerRow: width * bits / 8, data: data, takeOwnership: true)
+        }
+        let mat: MatWrapper
+        if bits == 8 {
+            var pixels = [UInt8](repeating: 0, count: width * height)
+            for y in 0..<height { for x in 0..<width { pixels[y * width + x] = UInt8(value(x, y)) } }
+            mat = pixels.withUnsafeMutableBytes { wrap($0.baseAddress!) }
+        } else {
+            var pixels = [UInt16](repeating: 0, count: width * height)
+            for y in 0..<height { for x in 0..<width { pixels[y * width + x] = UInt16(value(x, y)) } }
+            mat = pixels.withUnsafeMutableBytes { wrap($0.baseAddress!) }
+        }
+        XCTAssertTrue(mat.write(to: path), path)
+    }
+
     @discardableResult
     func accept(
-        _ id: String, precision: String? = "exact", tags: [String] = [], force: Bool = false
+        _ id: String, precision: String? = "exact", tags: [String] = [], force: Bool = false,
+        separateGroup: Bool = false
     ) throws -> CorpusManifestSample {
         try Ingest.accept(
             id: id, root: root, manifestPath: manifestPath, precision: precision, tags: tags,
-            force: force, log: { _ in })
+            force: force, separateGroup: separateGroup, log: { _ in })
     }
 
     func codes(_ id: String, precision: String? = "exact") throws -> [CheckCode] {
@@ -414,7 +451,7 @@ final class IngestTests: XCTestCase {
     func testOneSequenceKeepsOneNeutralGroupAndSplit() throws {
         try submission("a", group: "Smith-Backyard-Oslo", source: "user-upload")
         try submission("b", group: "Smith-Backyard-Oslo", stem: "other", source: "user-upload")
-        try submission("c", group: "Jones-Garden", stem: "pic", source: "user-upload")
+        try submission("c", group: "Jones-Garden", stem: "pic", source: "user-upload", sky: sky(1))
         let a = try accept("a"), b = try accept("b"), c = try accept("c")
         XCTAssertEqual(a.sceneGroup, b.sceneGroup)
         XCTAssertEqual(a.split, b.split)
@@ -573,6 +610,121 @@ final class IngestTests: XCTestCase {
         XCTAssertFalse(exists(root + "/corpus/stationary/a/hashes.json"))
     }
 
+
+    // MARK: - Same footage again
+
+    /// A night sky: smooth structure at a low level, plus a little deterministic noise.
+    func nightSky(_ x: Int, _ y: Int, mirrored: Bool = false) -> Double {
+        let u = Double(mirrored ? 799 - x : x), v = Double(y)
+        let noise = Double((x * 31 + y * 17) % 23) - 11
+        return 2000 + 700 * sin(u / 60 + v / 90) + 400 * sin(u / 23) * cos(v / 41) + 3 * noise
+    }
+
+    /// The 8-bit export of `nightSky`: another range and a tone curve.
+    func eightBitExport(_ x: Int, _ y: Int, mirrored: Bool = false) -> Int {
+        let t = max(0, min(1, (nightSky(x, y, mirrored: mirrored) - 700) / 3400))
+        return Int((255 * pow(t, 0.55)).rounded())
+    }
+
+    func hash(_ path: String) throws -> PerceptualHash {
+        let image = try XCTUnwrap(IngestImage.load(path))
+        return try XCTUnwrap(IngestImage.perceptualHash(image))
+    }
+
+    func testASixteenBitFrameAndAnEightBitCopyWithAnotherToneCurveMatch() throws {
+        let dir = root + "/hash"
+        try writeRaw(dir + "/a16.tiff", width: 800, height: 400, bits: 16) { x, y in
+            Int(self.nightSky(x, y))
+        }
+        try writeRaw(dir + "/a8.png", width: 800, height: 400, bits: 8) { x, y in
+            self.eightBitExport(x, y)
+        }
+        let sixteen = try hash(dir + "/a16.tiff"), eight = try hash(dir + "/a8.png")
+        XCTAssertTrue(sixteen.matches(eight), "distance \(sixteen.distance(to: eight))")
+        XCTAssertEqual(PerceptualHash(hex: sixteen.hex), sixteen)
+    }
+
+    func testDifferentNightFramesDoNotMatch() throws {
+        let dir = root + "/hash"
+        try writeRaw(dir + "/a16.tiff", width: 800, height: 400, bits: 16) { x, y in
+            Int(self.nightSky(x, y))
+        }
+        try writeRaw(dir + "/other8.png", width: 800, height: 400, bits: 8) { x, y in
+            self.eightBitExport(x, y, mirrored: true)
+        }
+        let a = try hash(dir + "/a16.tiff"), other = try hash(dir + "/other8.png")
+        XCTAssertFalse(a.matches(other), "distance \(a.distance(to: other))")
+    }
+
+    func testAcceptingTheSameFootageAgainTakesTheCorpusSamplesGroupAndSplit() throws {
+        try submission("x", group: "first", sky: sky(0))
+        try submission("y", group: "second", sky: sky(1))
+        try submission("again", group: "elsewhere", sky: sky(1))
+        XCTAssertEqual(try accept("x").split, "dev")
+        let y = try accept("y")
+        XCTAssertEqual(y.split, "holdout")
+
+        let again = try accept("again")
+        XCTAssertEqual(again.sceneGroup, "second")
+        XCTAssertEqual(again.split, "holdout")
+        let entry = try XCTUnwrap(Ingest.loadManifest(manifestPath).samples.first { $0.id == "again" })
+        XCTAssertEqual(entry.sceneGroup, "second")
+        let json = try readJSON(root + "/corpus/stationary/again/submission.json")
+        XCTAssertEqual(json["scene_group"] as? String, "second")
+        _ = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+    }
+
+    func testSeparateGroupKeepsTheSubmissionsOwnGroup() throws {
+        try submission("y", group: "second", sky: sky(1))
+        try submission("again", group: "elsewhere", sky: sky(1))
+        try accept("y")
+        let again = try accept("again", separateGroup: true)
+        XCTAssertEqual(again.sceneGroup, "elsewhere")
+        let json = try readJSON(root + "/corpus/stationary/again/submission.json")
+        XCTAssertEqual(json["scene_group"] as? String, "elsewhere")
+    }
+
+    func testAUserUploadOfTheSameFootageLeavesItsNeutralGroupForTheSamplesOne() throws {
+        try submission("y", group: "second", sky: sky(2))
+        try submission("up", group: "Smith-Backyard", source: "user-upload", sky: sky(2))
+        try accept("y")
+        XCTAssertEqual(try accept("up").sceneGroup, "second")
+    }
+
+    func testReviewRecordsWhichSampleAFrameDuplicates() throws {
+        try submission("y", group: "second", sky: sky(1))
+        try submission("again", group: "elsewhere", sky: sky(1))
+        try accept("y")
+        _ = try IngestReview.run(root: root, log: { _ in })
+        let found = try readJSON(root + "/incoming/again/review/findings.json")
+        XCTAssertEqual(found["duplicate_of"] as? [String: Int], ["y": 2])
+        XCTAssertTrue((found["findings"] as? [String])?.contains {
+            $0.contains("nearDuplicate") && $0.contains("corpus sample y")
+        } == true)
+    }
+
+    func testStoredHashesOfAnotherFormatAreIgnoredAndTheFramesDecoded() throws {
+        try submission("y", group: "second", sky: sky(1))
+        try accept("y")
+        let stored = root + "/corpus/stationary/y/hashes.json"
+        let current = try readJSON(stored)
+        XCTAssertEqual(current["version"] as? Int, CorpusHashes.version)
+        XCTAssertEqual(CorpusHashes.load(root: root)["y"]?.count, 2)
+
+        // the old flat format, made to look like no frame at all
+        let flat = (current["hashes"] as! [String: String]).mapValues { _ in "0000000000000000" }
+        try writeJSON(flat, stored)
+        XCTAssertNil(CorpusHashes.stored(at: stored))
+        let reloaded = CorpusHashes.load(root: root)["y"] ?? []
+        XCTAssertEqual(reloaded.count, 2)
+        XCTAssertTrue(reloaded.allSatisfy { $0.words.contains { $0 != 0 } })
+
+        // another version
+        try writeJSON(["version": CorpusHashes.version + 1, "hashes": current["hashes"]!], stored)
+        XCTAssertNil(CorpusHashes.stored(at: stored))
+        XCTAssertEqual(CorpusHashes.load(root: root)["y"]?.count, 2)
+    }
+
     // MARK: - A4 reduced copies
 
     func testReducedCopiesKeepTheBitDepth() throws {
@@ -679,8 +831,8 @@ final class IngestTests: XCTestCase {
         XCTAssertEqual(sample.frames.map(\.index), [0, 10])
         XCTAssertEqual(sample.masks.map(\.appliesTo), ["f0.png", "f1.png"])
 
-        try submission("b", group: "shoot2")
-        try submission("c", group: "shoot1")
+        try submission("b", group: "shoot2", sky: sky(1))
+        try submission("c", group: "shoot1", sky: sky(2))
         XCTAssertEqual(try accept("b").split, "holdout")
         XCTAssertEqual(try accept("c").split, "dev")
         let loaded = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)

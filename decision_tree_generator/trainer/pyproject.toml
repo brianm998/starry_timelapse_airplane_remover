@@ -1,0 +1,27 @@
+[project]
+name = "star-outlier-trainer"
+version = "0.1.0"
+description = "Boosted-tree trainer for star's outlier classifier (developer tooling)"
+requires-python = ">=3.12"
+dependencies = [
+    "lightgbm>=4.5",
+    "numpy>=1.26",
+    "polars>=1.0",
+    "scikit-learn>=1.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
