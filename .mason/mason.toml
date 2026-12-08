@@ -625,10 +625,21 @@ uses = { exclusive = 1 }
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-# The horizon corpus gate: its own files, the bench and star's horizon code (unioned with the entries above).
-# "**/*" matches every path "**" does here; the gate has its own key so the entry above stays the bench's suites alone.
-"horizon_test_bench/**/*" = ["test-horizon-corpus"]
-"horizon_corpus/**" = ["test-horizon-corpus", "t0-horizon-corpus-tools"]
+# The horizon corpus gate (exclusive: a release build of the bench and a run over the corpus) is selected only by
+# its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
+# run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's
+# README, drain/review/nightly/update_baseline or tests; those run their own suites (entries are unioned).
+# The extension's parser judges the gate's results. (.mason/** also selects the pipeline suites above.)
+"horizon_corpus/gate.sh" = ["test-horizon-corpus"]
+"horizon_corpus/run_eval.sh" = ["test-horizon-corpus"]
+"horizon_corpus/baseline.py" = ["test-horizon-corpus"]
+"horizon_corpus/baseline.json" = ["test-horizon-corpus"]
+"horizon_test_bench/Package.swift" = ["test-horizon-corpus"]
+"horizon_test_bench/Package.resolved" = ["test-horizon-corpus"]
+"horizon_test_bench/Sources/**" = ["test-horizon-corpus"]
+"horizon_test_bench/corpus/**" = ["test-horizon-corpus"]
+".mason/extensions/horizon-corpus/**" = ["test-horizon-corpus"]
+"horizon_corpus/**" = ["t0-horizon-corpus-tools"]
 "StarCore/Sources/StarCore/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/*Horizon*" = ["test-horizon-corpus"]
 "StarCpp/Sources/StarCpp/RandomWalker*" = ["test-horizon-corpus"]
