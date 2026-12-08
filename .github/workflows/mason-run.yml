@@ -166,7 +166,8 @@ jobs:
       # builds it when it is missing (ensure-decision-trees-debug.sh), so this only keeps it between runs.
       - name: Cache StarDecisionTrees (debug)
         if: runner.os == 'macOS'
-        uses: actions/cache@v5
+        id: dt-debug
+        uses: actions/cache/restore@v5
         with:
           path: |
             StarDecisionTrees/lib/debug/macos
@@ -220,6 +221,16 @@ jobs:
           jq -n --argjson code "$code" --argjson signal "$signal" \
              --argjson build_s "$build_s" --argjson run_s "$run_s" --arg phase "$phase" \
              '{code: $code, signal: $signal, build_s: $build_s, run_s: $run_s, phase: $phase}' > "$out/result.json"
+
+      # Saved even when the run step fails or is cut off, so a build that got past the prebuild still warms the cache.
+      - name: Save StarDecisionTrees (debug)
+        if: always() && runner.os == 'macOS' && steps.dt-debug.outputs.cache-hit != 'true' && hashFiles('StarDecisionTrees/lib/debug/macos/libStarDecisionTrees.a') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            StarDecisionTrees/lib/debug/macos
+            StarDecisionTrees/include/debug/macos
+          key: dt-debug-macos-${{ steps.toolchain.outputs.id }}-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: upload
         if: always()
