@@ -142,3 +142,25 @@ environment (cleared env, node job PATH, `MASON_NODE=1`, a `HOME` with no keycha
 
 Ad-hoc signing on a node would be a small change (`xcodebuild-signed.sh` and `check-gui-signing.sh` choosing
 `-` when no Apple Development identity exists and `MASON_NODE=1`), and worked for the build.
+
+## test-gui leaves the owner's Mac (amendment, 2026-12-07, owner)
+
+`test-gui` no longer has `remote = false`. What it needed that git does not hold is now made by the suite or left out:
+
+- The Debug `StarDecisionTrees` (`lib` and `include` under `debug/macos`): `.mason/scripts/ensure-decision-trees-debug.sh`
+  builds it from the in-repo package with `build_debug_lib.sh` (host architecture) when it is missing or older than the
+  package sources. A copy that came in through a `link-artifacts.sh` symlink is used as it is. When a build is needed
+  the symlinked `lib` and `include` directories become real ones (their entries still linked), so nothing is written
+  into the main checkout or a node's artifacts directory; `link-artifacts.sh` leaves such a directory alone.
+  `mason-run.yml` caches `debug/macos` between runs, keyed on the package sources.
+- `gui/videos/...-star.mp4`, `external_binaries/bin/ffmpeg` and `ffprobe` are bundled by the app, but no starTests
+  test reads them. `gui-tests.sh` passes `EXCLUDED_SOURCE_FILE_NAMES` for whichever of the three files is missing, so
+  the Debug test build leaves it out and still bundles it when present. Release builds are untouched and still fail
+  without them.
+- Signing: `xcodebuild-signed.sh` signs ad hoc when no Apple Development identity is usable (none installed, or its
+  keychain locked, as in a bare ssh session). Where one is usable it is used, as before.
+- Three tests (`PostProcessingRenderPromptLayoutTests` x2, `WarningAlertTests.testTheStoppedRunSheetStacksRestartNowAboveOK`)
+  find no buttons in a SwiftUI dialog hosted in a process with no usable Aqua login. They now skip there
+  (`OffDisplayWindow.skipUnlessSwiftUIButtonsAreHosted`) instead of failing.
+
+OpenCV and the wgpu library still come from outside git (the runner's OpenCV cache, a node's artifacts directory).

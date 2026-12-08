@@ -15,12 +15,13 @@ ON_GITHUB = {"build-StarCore", "test-StarCore"}
 # ffmpeg built there; docs/decisions/1129, "Suites on a node"), or on GitHub. Each was run in a node-like
 # slot on marmot (2026-12-05; decision_tree_generator and horizon_test_bench, which seed SwiftPM from the
 # artifacts directory there, on 2026-12-06). test-StarCpp stays local (a GPU-pyramid test differs on Apple
-# silicon).
+# silicon). test-gui builds its own Debug StarDecisionTrees and signs ad hoc where it has no identity.
 ON_A_NODE = {
     "build-StarCpp", "build-cli", "build-daemon", "build-trail_tools",
     "test-cli", "test-daemon", "test-trail_tools",
     "build-decision_tree_generator", "test-decision_tree_generator",
     "build-horizon_test_bench", "test-horizon_test_bench",
+    "test-gui",
 }  # fmt: skip
 # Need no artifacts, only uv: on a node whose job PATH has it (`needs = ["uv"]`), or on GitHub, where
 # mason-run.yml installs it.
