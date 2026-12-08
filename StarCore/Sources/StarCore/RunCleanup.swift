@@ -160,6 +160,22 @@ public enum RunCleanup {
         return Outcome(plan: plan, tempDirectoryWasMissing: !tempExisted)
     }
 
+    /// `run`, then records the cleanup in the kept config whether or not a deletion failed: the files that did go are gone, and
+    /// a reopened sequence must not be taken for one whose work was never done.  The first error is thrown (a deletion's before
+    /// a failure to mark).
+    @discardableResult
+    public static func runAndMark(config: Config, configPath: String, rendered: Rendered?) throws -> Outcome {
+        let plan = plan(config: config, configPath: configPath, rendered: rendered)
+        var failure: Error?
+        var tempExisted = true
+        do { tempExisted = try perform(plan) } catch { failure = error }
+        if FileManager.default.fileExists(atPath: configPath) {
+            do { try markDeleted(configPath: configPath) } catch { if failure == nil { failure = error } }
+        }
+        if let failure { throw failure }
+        return Outcome(plan: plan, tempDirectoryWasMissing: !tempExisted)
+    }
+
     /// - Returns: false when there was no temp directory.
     @discardableResult
     public static func perform(_ plan: Plan) throws -> Bool {
@@ -220,17 +236,25 @@ public enum RunCleanup {
     /// Removes what is in `directory` apart from `kept` and the folders leading to them; true if anything stayed.
     private static func empty(_ directory: URL, keeping kept: [String]) throws -> Bool {
         var keptAnything = false
+        var failure: Error?
         for child in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             let path = resolved(child.path)
-            if kept.contains(path) {
+            do {
+                if kept.contains(path) {
+                    keptAnything = true
+                } else if kept.contains(where: { $0.hasPrefix(path + "/") }) {
+                    if try empty(child, keeping: kept) { keptAnything = true }
+                    else { try FileManager.default.removeItem(at: child) }
+                } else {
+                    try FileManager.default.removeItem(at: child)
+                }
+            } catch {
+                // the rest is still removed; this entry may still be there
                 keptAnything = true
-            } else if kept.contains(where: { $0.hasPrefix(path + "/") }) {
-                if try empty(child, keeping: kept) { keptAnything = true }
-                else { try FileManager.default.removeItem(at: child) }
-            } else {
-                try FileManager.default.removeItem(at: child)
+                if failure == nil { failure = error }
             }
         }
+        if let failure { throw failure }
         return keptAnything
     }
 

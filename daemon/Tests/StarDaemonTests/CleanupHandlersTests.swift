@@ -85,6 +85,22 @@ final class CleanupHandlersTests: XCTestCase {
         XCTAssertTrue(answer.sourceVideoExists)
     }
 
+    #if !os(Windows)
+    func testAFailedDeletionStillMarksTheConfig() throws {
+        try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
+        let tree = try makeTree()
+        let outputDir = tree.config.outputSequenceDirname
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: outputDir)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outputDir) }
+
+        let run = CleanupHandlers.perform(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertFalse(run.error.isEmpty)
+        XCTAssertFalse(run.removedFrames)
+        XCTAssertTrue(try CleanupHandlers.inspect(configPath: tree.configPath).intermediateDataDeleted)
+    }
+    #endif
+
     func testAnImageSequenceKeepsItsFramesAndIsNotMissingThem() throws {
         let tree = try makeTree(fromVideo: false)
         let run = CleanupHandlers.perform(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)

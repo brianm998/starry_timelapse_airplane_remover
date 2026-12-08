@@ -150,6 +150,8 @@ public enum OutlierGroupFeature: String,
         }
     }
     
+    // always the case's index in allCases: the feature files and the names file are both
+    // written in this order
     public var sortOrder: Int {
         switch self {
         case .size:
@@ -202,25 +204,25 @@ public enum OutlierGroupFeature: String,
             return 23
         case .lineIntensityScore:
             return 24
-        case .borderBrightness:
-            return 25
-        case .bunchCount:
-            return 26
-        case .medianBunchSize:
-            return 27
-        case .maxBunchSize:
-            return 28
-        case .neighborLineThetaScore:
-            return 29
-        case .neighborLineRhoScore:
-            return 30
-        case .neighborLineSizeScore:
-            return 31
-        case .neighborLineBrightnessScore:
-            return 32
-        case .neighborLineDistanceScore:
-            return 33
         case .linePixelScore:
+            return 25
+        case .borderBrightness:
+            return 26
+        case .bunchCount:
+            return 27
+        case .medianBunchSize:
+            return 28
+        case .maxBunchSize:
+            return 29
+        case .neighborLineThetaScore:
+            return 30
+        case .neighborLineRhoScore:
+            return 31
+        case .neighborLineSizeScore:
+            return 32
+        case .neighborLineBrightnessScore:
+            return 33
+        case .neighborLineDistanceScore:
             return 34
         }
     }

@@ -44,6 +44,7 @@ import com.star.desktop.ui.app.SecondaryWindowContent
 import com.star.desktop.ui.app.StarApp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toAwtImage
@@ -154,6 +155,7 @@ class DesktopFeatureRunner {
         StepAction.NO_VIDEO_LEFT to { t -> noVideoLeft(t) },
         StepAction.SLOW_ENCODER to { slowEncoder() },
         StepAction.SLOW_FRAMES to { slowFrames() },
+        StepAction.PLANT_GROUPS to { plantGroups(args[0].toInt(), args[1].toInt()) },
         StepAction.HOLD_RUN to { holdRun() },
         StepAction.RELEASE_RUN to { t -> releaseRun(t) },
         StepAction.ID_FOCUSED to { t -> expectFocus(t, args[0], focused = true) },
@@ -180,6 +182,7 @@ class DesktopFeatureRunner {
         StepAction.CONFIRM_CLOSE_IF_ASKED to { t -> confirmClosingIfAsked(t) },
         StepAction.WINDOW_OPEN to { t -> expectWindow(t, args[0], open = true) },
         StepAction.WINDOW_NOT_OPEN to { t -> expectWindow(t, args[0], open = false) },
+        StepAction.WINDOW_TITLED to { t -> expectWindowTitled(t, args[0], args[1]) },
         StepAction.OPEN_PREFERENCES to { t -> openPreferences(t) },
         StepAction.OPEN_LOCATION_QUESTION to { t -> openCopiedSequenceAtItsLocationQuestion(t) },
         StepAction.OPEN_VIDEO_IMPORT to { t -> openVideoAtItsImportDialog(t) },
@@ -312,6 +315,7 @@ class DesktopFeatureRunner {
         this.feature = feature
         // The pre-processing prompt asks whether to render afterwards, which is where this client chooses it.
         rendersVideo = feature.steps.any { it.action == StepAction.RENDER_OUTPUT_VIDEO }
+        readsWindowTitles = feature.steps.any { it.action == StepAction.WINDOW_TITLED }
         if (feature.steps.isEmpty()) throw RunnerError("feature \"${feature.name}\" has no steps: refusing to pass vacuously")
         // The client keeps its preferences in ~/.star.userprefs.json; a test must neither read nor write the real one.
         // a @ui feature may compare what the app says with the English catalogue
@@ -810,6 +814,26 @@ class DesktopFeatureRunner {
         config.writeText(Gson().toJson(json))
     }
 
+    /**
+     * Frame [to] of the processed copy gets frame [from]'s outlier groups: its folder `<config folder>/outliers/<n>` (the config's `tempOutputPath` is the
+     * config's folder) is replaced by a copy of [from]'s, so the two frames hold groups at the same pixels, which is what the multi-choice sheet matches
+     * on. The cli's static-sky frames share no group positions. Throws when [from] has no groups, so the feature cannot pass without any. Runs before the
+     * copy is opened: frames read these files when they load.
+     */
+    private fun plantGroups(to: Int, from: Int) {
+        val config = processedConfig ?: throw RunnerError("\"a processed copy of the sequence\" has not run")
+        if (to == from || to < 0 || from < 0) throw RunnerError("plantGroups needs two different frames, got $to and $from")
+        val outliers = File(config.parentFile, "outliers")
+        val source = File(outliers, "$from")
+        val target = File(outliers, "$to")
+        val bin = File(source, "outliers.bin")
+        if (!bin.isFile || bin.length() < 2) throw RunnerError("frame $from has no $bin")
+        val head = bin.inputStream().use { it.readNBytes(2) }
+        if ((head[0].toInt() and 0xff) or ((head[1].toInt() and 0xff) shl 8) == 0) throw RunnerError("frame $from has no outlier groups to plant")
+        if (target.exists() && !target.deleteRecursively()) throw RunnerError("could not remove $target")
+        source.copyRecursively(target)
+    }
+
     /** The file in the processed copy's working folder that holds the merge of every frame but the first (StarCore's `MergeOp.heldFromFrame`). */
     private var runHold: File? = null
 
@@ -1025,6 +1049,9 @@ class DesktopFeatureRunner {
         }
     }
 
+    /** True for a feature with a step that reads the outlier window's title: its content is then composed while the window is open. */
+    private var readsWindowTitles = false
+
     /** The secondary window the parity gallery is drawing now (null the rest of the time). */
     private val shownWindow = androidx.compose.runtime.mutableStateOf<SecondaryWindow?>(null)
 
@@ -1037,6 +1064,23 @@ class DesktopFeatureRunner {
         androidx.compose.foundation.layout.Box {
             app()
             val kind = shownWindow.value
+            // A feature that reads the outlier window's rows or title (`the "outlier" window is titled`) has its content composed while the
+            // window is open, as `Main.kt`'s AWT window would show it; the test host cannot see that window. Laid out at the window's size but
+            // reported 0 by 0, so it takes no room from the app and no pointer input goes to it. Other features are left as they were.
+            if (kind == null && readsWindowTitles) {
+                val open by model.showOutlierWindow.collectAsState()
+                val screen by model.screen.collectAsState()
+                val svm = (screen as? AppScreen.Sequence)?.vm
+                if (open && svm != null) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.layout { measurable, _ ->
+                            val win = SecondaryWindow.OUTLIER.size
+                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(win.width.roundToPx(), win.height.roundToPx()))
+                            layout(0, 0) { placeable.place(0, 0) }
+                        },
+                    ) { SecondaryWindowContent(SecondaryWindow.OUTLIER, model, svm) }
+                }
+            }
             if (kind != null) {
                 val screen by model.screen.collectAsState()
                 androidx.compose.foundation.layout.Box(
@@ -1548,6 +1592,18 @@ class DesktopFeatureRunner {
             "blob" -> model.showBlobWindow.value
             else -> throw RunnerError("no window called \"$name\" (debug, outlier, alignment or blob)")
         }
+    }
+
+    /** The window's title is [title] (waited for): `Main.kt`'s title for the outlier window, by the function it calls, from the same state. */
+    private fun expectWindowTitled(t: ComposeUiTest, name: String, title: String) {
+        if (name != "outlier") throw RunnerError("no window called \"$name\" with a title to read (outlier)")
+        val model = vm ?: throw RunnerError("no app is running")
+        fun now(): String? {
+            if (!model.showOutlierWindow.value) return null
+            val svm = (model.screen.value as? AppScreen.Sequence)?.vm ?: return null
+            return com.star.desktop.ui.windows.outlierWindowTitle(svm.infoRows.value?.frameIndex, svm.currentIndex.value)
+        }
+        waitFor(t, "the $name window to be titled \"$title\"", 15_000, detail = { "(it is titled ${now()})" }) { now() == title }
     }
 
     private fun expectWindow(t: ComposeUiTest, name: String, open: Boolean) {

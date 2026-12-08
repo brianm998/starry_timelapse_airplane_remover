@@ -38,7 +38,7 @@ fi
 # or if there are changes from regenerating the outlier values above
 
 cd ../outlier_feature_data_classifier
-swift run -Xswiftc -O  outlier_feature_data_classifier -v ../decision_tree_generator/validated_sequences.json
+swift run -Xswiftc -O  outlier_feature_data_classifier -v ../decision_tree_generator/validated_sequences.json --output /qp/star_validated/$1
 cd ../decision_tree_generator
 
 # condense the csv files into a single spot

@@ -612,7 +612,8 @@ public final class ViewModel {
 
     /// A render's "Delete" finished: the sequence is closed, and a video's cleaned-up panel takes its place.
     func sequenceWasCleanedUp(configPath: String) {
-        unloadSequence()
+        // the frames were saved before the delete: saving again would write back into the emptied folders
+        unloadSequence(flushingSaves: false)
         if let config = try? Config.read(fromJsonFilename: configPath) {
             cleanedUpSequence = CleanedUpSequence.of(config: config, configPath: configPath)
         }
@@ -687,7 +688,7 @@ public final class ViewModel {
     }
 
     // prepare for another sequence
-    func unloadSequence() {
+    func unloadSequence(flushingSaves: Bool = true) {
         // the closed sequence's cached reference statistics are not the next one's
         Task { await ReferenceHorizonStatsRegistry.shared.removeAll() }
         // Dropping the view model is not stopping it: a run in flight kept going against the
@@ -703,7 +704,7 @@ public final class ViewModel {
             // background, so the window is gone at once and the edits are not (they were lost here before).
             // Then let go of its homography.db connection (3 descriptors); a straggler reopens it.
             Task {
-                await closing.flushSaves()
+                if flushingSaves { await closing.flushSaves() }
                 await closing.config.homographyDatabase.close()
             }
         }

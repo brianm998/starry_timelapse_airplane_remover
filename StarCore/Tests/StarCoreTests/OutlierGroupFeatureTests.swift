@@ -23,6 +23,13 @@ final class OutlierGroupFeatureTests: XCTestCase {
 
     // MARK: - sortOrder is the identity
 
+    /// The values and the names files are written in different orders unless these agree.
+    func testSortOrderIsDeclarationOrder() {
+        for (index, feature) in OutlierGroupFeature.allCases.enumerated() {
+            XCTAssertEqual(feature.sortOrder, index, "\(feature.rawValue)")
+        }
+    }
+
     /// The one that matters most.  `==` is `lhs.sortOrder == rhs.sortOrder`, so a duplicated
     /// number silently makes two different features the same feature.
     func testEveryFeatureHasItsOwnSortOrder() {

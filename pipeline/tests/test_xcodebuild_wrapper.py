@@ -13,10 +13,11 @@ SCRIPT = Path(__file__).resolve().parents[2] / ".mason" / "scripts" / "xcodebuil
 
 
 def make(tmp_path: Path, body: str) -> tuple[Path, dict[str, str]]:
-    scripts = tmp_path / "scripts"
-    scripts.mkdir()
+    scripts = tmp_path / ".mason" / "scripts"
+    scripts.mkdir(parents=True)
     shutil.copy(SCRIPT, scripts / "xcodebuild-signed.sh")
     (scripts / "link-artifacts.sh").write_text("#!/bin/bash\nexit 0\n")
+    (scripts / "ensure-decision-trees-debug.sh").write_text(f'#!/bin/bash\necho ensured >> "{tmp_path}/ensure.log"\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (bindir / "xcodebuild").write_text("#!/bin/bash\n" + body + "\n")
@@ -93,3 +94,38 @@ def test_busy_run_is_not_killed(tmp_path: Path) -> None:
     done = run(script, env, "test")
     assert done.returncode == 0, done.stderr
     assert "HUNG" not in done.stderr
+
+
+GUI = ("-project", "gui/star.xcodeproj", "-scheme", "star", "build")
+
+
+def make_echo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    return make(tmp_path, 'echo "ARGS: $*"')
+
+
+def test_gui_build_ensures_trees_and_excludes_missing_media(tmp_path: Path) -> None:
+    script, env = make_echo(tmp_path)
+    done = run(script, env, *GUI)
+    assert done.returncode == 0
+    assert (tmp_path / "ensure.log").exists()
+    assert "EXCLUDED_SOURCE_FILE_NAMES=11_30_2024-fx3-aurora-topaz-star.mp4 ffmpeg ffprobe" in done.stdout
+
+
+def test_gui_build_keeps_present_media(tmp_path: Path) -> None:
+    script, env = make_echo(tmp_path)
+    for rel in ("gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4", "external_binaries/bin/ffmpeg", "external_binaries/bin/ffprobe"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x")
+    done = run(script, env, *GUI)
+    assert done.returncode == 0
+    assert (tmp_path / "ensure.log").exists()
+    assert "EXCLUDED_SOURCE_FILE_NAMES" not in done.stdout
+
+
+def test_non_gui_build_is_unchanged(tmp_path: Path) -> None:
+    script, env = make_echo(tmp_path)
+    done = run(script, env, "-scheme", "star", "build")
+    assert done.returncode == 0
+    assert not (tmp_path / "ensure.log").exists()
+    assert "EXCLUDED_SOURCE_FILE_NAMES" not in done.stdout

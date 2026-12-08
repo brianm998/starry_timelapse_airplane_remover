@@ -3,36 +3,34 @@
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The generator needs the Ruby `gherkin` CLI (cucumber-gherkin). A machine or CI runner without one
-# (GitHub's macos-15 image has Ruby but not the gem) gets the pinned version installed once into a
-# private cache dir, the same version the workflows install, and $GHERKIN_BIN pointed at it.
-gherkin_version="42.0.1"
-# A candidate counts only if its `--help` runs (system Ruby's gherkin 9.0.0 can be present and broken),
-# the same test star-gherkin-gen applies.
-works() { [ -x "$1" ] && "$1" --help >/dev/null 2>&1; }
-have_gherkin() {
-  [ -n "${GHERKIN_BIN:-}" ] && return 0
-  local g
-  for g in /usr/local/bin/gherkin /opt/homebrew/bin/gherkin /opt/homebrew/lib/ruby/gems/*/bin/gherkin \
-           "$(command -v gherkin 2>/dev/null || true)"; do
-    [ -n "$g" ] && works "$g" && return 0
-  done
-  return 1
+# The generator needs the Ruby `gherkin` CLI. A bare runner (MASON's GitHub legs have no setup-ruby step)
+# has a Ruby but no parser: install the pinned one into a cache directory and point $GHERKIN_BIN at it.
+working_gherkin() {
+    local c
+    for c in ${GHERKIN_BIN:+"$GHERKIN_BIN"} /usr/local/bin/gherkin /opt/homebrew/bin/gherkin \
+             /opt/homebrew/lib/ruby/gems/*/bin/gherkin $(command -v gherkin 2>/dev/null || true); do
+        [ -x "$c" ] && "$c" --help >/dev/null 2>&1 && return 0
+    done
+    return 1
 }
-if ! have_gherkin; then
-  if ! command -v gem >/dev/null 2>&1; then
-    echo "generate.sh: no Ruby \`gherkin\` and no \`gem\` to install cucumber-gherkin with" >&2
-    exit 1
-  fi
-  gem_dir="${XDG_CACHE_HOME:-$HOME/.cache}/star-gherkin/$gherkin_version"
-  if [ ! -x "$gem_dir/bin/gherkin" ]; then
-    echo "generate.sh: installing cucumber-gherkin $gherkin_version into $gem_dir" >&2
-    gem install cucumber-gherkin -v "$gherkin_version" --no-document \
-      --install-dir "$gem_dir" --bindir "$gem_dir/bin" >&2
-  fi
-  GEM_PATH="$gem_dir:$(gem env gempath)"
-  export GEM_PATH
-  export GHERKIN_BIN="$gem_dir/bin/gherkin"
+if ! working_gherkin; then
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/star-gherkin-ruby"
+    gem_bin=""
+    for g in /opt/homebrew/opt/ruby*/bin/gem /usr/local/opt/ruby*/bin/gem $(command -v gem 2>/dev/null || true); do
+        [ -x "$g" ] || continue
+        # cucumber-gherkin 42 needs Ruby 3; macOS's system Ruby 2.6 cannot install it.
+        "$(dirname "$g")/ruby" -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.0") ? 0 : 1)' 2>/dev/null || continue
+        gem_bin="$g"; break
+    done
+    if [ -n "$gem_bin" ]; then
+        if [ ! -x "$cache/bin/gherkin" ]; then
+            echo "generate.sh: no working gherkin; installing cucumber-gherkin 42.0.1 into $cache with $gem_bin" >&2
+            "$gem_bin" install cucumber-gherkin -v 42.0.1 --no-document --install-dir "$cache" --bindir "$cache/bin" >&2
+        fi
+        GEM_PATH="$cache:$("$gem_bin" env gempath)"
+        export GEM_PATH
+        export GHERKIN_BIN="$cache/bin/gherkin"
+    fi
 fi
 
 exec swift run --package-path "$here/StarGherkin" star-gherkin-gen --root "$(cd "$here/.." && pwd)" "$@"

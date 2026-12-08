@@ -39,6 +39,7 @@ import urllib.request
 from pathlib import Path
 
 import drain
+import nightly
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SID = re.compile(r"^[0-9a-f]{16}$")
@@ -168,6 +169,7 @@ class Reviewer:
             pictures = sorted(p for p in os.listdir(review) if PICTURE.match(p)) if os.path.isdir(review) else []
             tags = [t for t in (sub.get("tags") or []) if isinstance(t, str) and TAG.match(t)]
             out.append({
+                "findings": read_findings(review),
                 "id": name,
                 "created": str(sub.get("created") or ""),
                 "kind": str(sequence.get("kind") or ""),
@@ -279,6 +281,67 @@ async function decide(button, id, decision) {
 </script></body></html>"""
 
 
+def read_findings(review_dir):
+    """The check findings `ingest review` wrote beside the pictures: finding lines and the corpus samples
+    the footage duplicates. Anything unreadable is no findings; the drain's comment still has them."""
+    try:
+        with open(os.path.join(review_dir, "findings.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {"lines": [], "duplicate_of": {}, "first_fit": []}
+    if not isinstance(data, dict):
+        return {"lines": [], "duplicate_of": {}, "first_fit": []}
+    lines = [x for x in data.get("findings") or [] if isinstance(x, str)]
+    dup = data.get("duplicate_of")
+    dup = {k: v for k, v in dup.items() if isinstance(k, str) and isinstance(v, int)} if isinstance(dup, dict) else {}
+    fit = [x for x in data.get("first_fit") or [] if isinstance(x, dict)] if isinstance(data.get("first_fit"), list) else []
+    return {"lines": lines, "duplicate_of": dup, "first_fit": fit}
+
+
+def _number(value):
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def first_fit_line(record):
+    """(text, bad) for one first-fit record, or None when it carries no figures. `bad` is over the nightly's miss
+    thresholds (horizon_corpus/nightly.py)."""
+    head = f"first fit (star {record.get('star_version')}, {record.get('method')}): "
+    mean, p95, off = (_number(record.get(k)) for k in ("mean_error_pct", "p95_error_pct", "columns_off_pct"))
+    if mean is not None and p95 is not None:
+        text = f"mean {mean:.1f}%, p95 {p95:.1f}%" + (f", {off:.0f}% of columns off" if off is not None else "")
+        return head + text, mean > nightly.EXACT_MEAN_PCT or p95 > nightly.EXACT_P95_PCT
+    miss, leak = _number(record.get("sky_miss_pct")), _number(record.get("ground_leak_pct"))
+    if miss is None and leak is None:
+        return None
+    parts = []
+    if miss is not None:
+        parts.append(f"sky miss {miss:.1f}%")
+    if leak is not None:
+        parts.append(f"ground leak {leak:.1f}%")
+    over = any(v is not None and v > nightly.APPROXIMATE_PCT for v in (miss, leak))
+    return head + ", ".join(parts), over
+
+
+def first_fit_html(findings):
+    items = []
+    for record in findings.get("first_fit") or []:
+        line = first_fit_line(record)
+        if line:
+            items.append(f'<div class="row{" bad" if line[1] else ""}">{html.escape(line[0])}</div>')
+    return "".join(items)
+
+
+def findings_html(findings):
+    e = html.escape
+    items = []
+    for line in findings["lines"]:
+        bad = ' class="bad"' if "nearDuplicate" in line else ""
+        items.append(f"<li{bad}>{e(line)}</li>")
+    for sid, count in sorted(findings["duplicate_of"].items()):
+        items.append(f'<li class="bad">same footage as corpus sample {e(sid)} ({count} frame(s))</li>')
+    return f'<div class="row">checks: <ul>{"".join(items)}</ul></div>' if items else ""
+
+
 def card(item, repo):
     e = html.escape
     sid = item["id"]
@@ -299,7 +362,7 @@ def card(item, repo):
     return (f'<div class="card" id="c{sid}"><h2>{sid}</h2><div class="meta">{e(item["kind"])}, {e(item["size"])}, '
             f'{item["frames"]} frame(s), {e(item["sequence"])} · {e(item["created"])} · {link}{state} · '
             f'labels: {e(", ".join(item["labels"]) or "none")}</div>'
-            f'<div class="pics">{pics}</div>{notes}'
+            f'<div class="pics">{pics}</div>{findings_html(item["findings"])}{first_fit_html(item["findings"])}{notes}'
             f'<div class="row">precision: {radios}</div><div class="row">tags: {tags}</div>'
             f'<div class="row">{buttons}</div><div class="msg"></div></div>')
 

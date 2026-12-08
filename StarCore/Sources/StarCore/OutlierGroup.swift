@@ -400,7 +400,7 @@ public actor OutlierGroup: CustomStringConvertible,
     func decisionTreeValues(for treeType: TreeType = .all) async -> [Double] {
         var ret: [Double] = []
         ret.append(Double(self.id))
-        for type in OutlierGroupFeature.allCases { // XXX sort order?
+        for type in OutlierGroup.decisionTreeValueTypes {
             //let t0 = Date().timeIntervalSince1970
             if type.isUsed(for: treeType) {
                 ret.append(await self.decisionTreeValueAsync(for: type))
