@@ -2,6 +2,13 @@ package com.star.desktop.ui.dialogs
 
 import com.star.desktop.i18n.localized
 import com.star.proto.ProgressEvent
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,5 +84,37 @@ class RenderVideoDialogTest {
 
         assertEquals(ProgressEvent.KindCase.VIDEO_EXPORTED, event.kindCase)
         assertEquals("/x.mov", event.videoExported.outputVideoPath)
+    }
+
+    /** While a Delete runs the dialog says so, with no Dismiss; afterwards the success view is back. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theDeletingViewShowsWhileItDeletesAndTheSuccessViewAfter() = androidx.compose.ui.test.runDesktopComposeUiTest {
+        val state = com.star.desktop.domain.RenderState.Succeeded("v.mov", "/out/v.mov")
+        var deleting by androidx.compose.runtime.mutableStateOf(true)
+        setContent { androidx.compose.foundation.layout.Column { AfterRenderView(state, deleting, true, {}, {}) } }
+
+        onNodeWithTag("render.deleting").assertExists()
+        onNodeWithTag("render.done").assertDoesNotExist()
+        onNodeWithText(localized("ui.dismiss")).assertDoesNotExist()
+
+        deleting = false
+        waitForIdle()
+
+        onNodeWithTag("render.deleting").assertDoesNotExist()
+        onNodeWithTag("render.done").assertExists()
+        onNodeWithText(localized("ui.dismiss")).assertExists()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun revealAfterADeleteClosesFirstAndPassesTheVideo() = androidx.compose.ui.test.runDesktopComposeUiTest {
+        val state = com.star.desktop.domain.RenderState.Succeeded("v.mov", "/out/v.mov")
+        var revealed: String? = null
+        setContent { androidx.compose.foundation.layout.Column { AfterRenderView(state, false, true, {}, { revealed = it }) } }
+
+        onNodeWithText(revealLabel()).performClick()
+
+        assertEquals("/out/v.mov", revealed)
     }
 }

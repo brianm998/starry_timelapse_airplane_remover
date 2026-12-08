@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "Các tệp làm việc đã bị xóa sau khi kết xuất, nên không thể hiển thị điểm ngoại lai, căn chỉnh và đường chân trời cho đến khi chuỗi được xử lý lại.",
   "ui.reveal_video": "Hiện video",
   "ui.import_video_again": "Nhập lại video",
-  "ui.the_original_video_is_missing": "Video gốc không còn ở vị trí cũ nên không thể nhập lại."
+  "ui.the_original_video_is_missing": "Video gốc không còn ở vị trí cũ nên không thể nhập lại.",
+  "ui.deleting_intermediate_files": "Đang xóa các tệp trung gian…"
 }

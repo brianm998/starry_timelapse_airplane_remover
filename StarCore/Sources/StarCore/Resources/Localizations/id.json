@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "File kerja dihapus setelah render, sehingga pencilan, penyelarasan, dan cakrawala tidak dapat ditampilkan sampai sekuens diproses lagi.",
   "ui.reveal_video": "Tampilkan video",
   "ui.import_video_again": "Impor video lagi",
-  "ui.the_original_video_is_missing": "Video asli sudah tidak berada di tempat semula, sehingga tidak dapat diimpor lagi."
+  "ui.the_original_video_is_missing": "Video asli sudah tidak berada di tempat semula, sehingga tidak dapat diimpor lagi.",
+  "ui.deleting_intermediate_files": "Menghapus file perantara…"
 }

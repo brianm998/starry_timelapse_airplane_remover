@@ -153,6 +153,80 @@ final class CleanupPromptTests: XCTestCase {
         XCTAssertTrue(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
     }
 
+    // MARK: - the render sheet around a Delete
+
+    private func loadedModel(tree: Tree) -> (ImageSequenceViewModel, ViewModel) {
+        let top = ViewModel()
+        let manager = ConfigManager(configFilename: tree.configPath, config: tree.config)
+        let model = ImageSequenceViewModel(viewModel: top, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        top.imageSequence = model
+        model.renderVideoSheetShowing = true
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
+        return (model, top)
+    }
+
+    func testTheSheetSaysItIsDeletingWhileItDeletes() async throws {
+        let tree = try makeTree(fromVideo: false)
+        let (model, _) = loadedModel(tree: tree)
+        XCTAssertFalse(model.cleanupInProgress)
+        await frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        let deleting = Task { await model.deleteIntermediateData() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertTrue(model.cleanupInProgress, "the sheet shows the deleting view, not the success view")
+        XCTAssertNil(model.cleanupPrompt)
+        await deleting.value
+        XCTAssertFalse(model.cleanupInProgress)
+        XCTAssertTrue(model.cleanedUpAfterRender)
+    }
+
+    func testDismissAfterDeleteReturnsToTheStartScreenWithoutThePanel() async throws {
+        let tree = try makeTree(fromVideo: true)
+        let (model, top) = loadedModel(tree: tree)
+
+        await model.deleteIntermediateData()
+
+        XCTAssertNotNil(top.imageSequence, "still loaded until the sheet is closed")
+        XCTAssertNil(top.cleanedUpSequence)
+        model.finishRenderSheet(reveal: false)
+        XCTAssertNil(top.imageSequence)
+        XCTAssertNil(top.cleanedUpSequence)
+        XCTAssertFalse(model.renderVideoSheetShowing)
+    }
+
+    func testRevealAfterDeleteRevealsTheVideoAndCloses() async throws {
+        let tree = try makeTree(fromVideo: true)
+        let (model, top) = loadedModel(tree: tree)
+        var revealed: [String] = []
+        var sequenceWasClosedAtReveal: Bool?
+        model.revealer = { path in
+            revealed.append(path)
+            sequenceWasClosedAtReveal = top.imageSequence == nil
+        }
+        await model.deleteIntermediateData()
+
+        model.finishRenderSheet(reveal: true)
+        XCTAssertNil(top.imageSequence)
+        XCTAssertNil(top.cleanedUpSequence)
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(revealed, [tree.rendered.videoPath])
+        XCTAssertEqual(sequenceWasClosedAtReveal, true, "Finder is revealed after the window has changed")
+    }
+
+    func testAfterRenderDecision() {
+        let deleted = AfterRender(deleted: true, videoPath: "/v.mov")
+        XCTAssertTrue(deleted.closesSequence)
+        XCTAssertTrue(deleted.revealsAfterClose)
+        XCTAssertEqual(deleted.revealPath, "/v.mov")
+        XCTAssertFalse(deleted.showsCleanedUpPanel)
+        let kept = AfterRender(deleted: false, videoPath: "/v.mov")
+        XCTAssertFalse(kept.closesSequence)
+        XCTAssertFalse(kept.revealsAfterClose)
+    }
+
     // MARK: - nothing writes into the folders being emptied
 
     /// An operation that writes a file into the temp folder after a delay, as a preview does.
@@ -192,6 +266,7 @@ final class CleanupPromptTests: XCTestCase {
         model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
 
         await model.deleteIntermediateData()
+        model.finishRenderSheet(reveal: false)
         try await Task.sleep(nanoseconds: 1_500_000_000)   // the close's own tasks settle
 
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])

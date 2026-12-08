@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "The working files were deleted after rendering, so outliers, alignment and horizons cannot be shown until the sequence is processed again.",
   "ui.reveal_video": "Reveal Video",
   "ui.import_video_again": "Import Video Again",
-  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again."
+  "ui.the_original_video_is_missing": "The original video is no longer where it was, so it cannot be imported again.",
+  "ui.deleting_intermediate_files": "Deleting the intermediate files…"
 }

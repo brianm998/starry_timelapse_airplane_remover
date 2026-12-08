@@ -61,6 +61,8 @@ struct RenderVideoSheetView: View {
                 self.renderingView
             } else if renderingError != nil {
                 self.renderingErrorView
+            } else if renderSuccess, viewModel.cleanupInProgress {
+                self.deletingView
             } else if renderSuccess, let prompt = viewModel.cleanupPrompt {
                 // asked in the same sheet, once the video is written: nothing else is up to be stacked under a second sheet
                 DeleteIntermediateView(
@@ -182,12 +184,31 @@ struct RenderVideoSheetView: View {
                   .font(.title)
                   .accessibilityIdentifier("render.done")
                 Button(localized("ui.reveal_in_finder")) {
-                    let configManager = viewModel.config 
-                    revealInFinder(path: "\(configManager.config().outputPath)/\(videoFilename)")
+                    if viewModel.renderedVideoPath == nil {
+                        viewModel.renderedVideoPath = "\(viewModel.config.config().outputPath)/\(videoFilename)"
+                    }
+                    viewModel.finishRenderSheet(reveal: true)
                 }
                 Button(localized("ui.dismiss")) {
-                    self.isVisible = false
+                    viewModel.finishRenderSheet(reveal: false)
                 }
+                Space(height: 20)
+            }
+            Space(width: 20)
+        }
+    }
+
+    // shown while Delete removes the intermediate files: no buttons, the sequence is being emptied under it
+    private var deletingView: some View {
+        HStack {
+            Space(width: 20)
+            VStack {
+                Space(height: 20)
+                ArtImage(Self.renderArt(for: .success), fitting: 96)
+                Text(localized("ui.deleting_intermediate_files"))
+                  .font(.title)
+                  .accessibilityIdentifier("render.deleting")
+                ProgressView()
                 Space(height: 20)
             }
             Space(width: 20)

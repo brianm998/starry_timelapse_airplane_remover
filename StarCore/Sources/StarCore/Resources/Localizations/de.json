@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "Die Arbeitsdateien wurden nach dem Rendern gelöscht, daher können Ausreißer, Ausrichtung und Horizonte erst nach einer erneuten Verarbeitung der Sequenz angezeigt werden.",
   "ui.reveal_video": "Video zeigen",
   "ui.import_video_again": "Video erneut importieren",
-  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden."
+  "ui.the_original_video_is_missing": "Das ursprüngliche Video befindet sich nicht mehr am alten Ort und kann daher nicht erneut importiert werden.",
+  "ui.deleting_intermediate_files": "Zwischendateien werden gelöscht …"
 }

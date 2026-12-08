@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "Çalışma dosyaları oluşturmadan sonra silindi; bu yüzden aykırı değerler, hizalama ve ufuk çizgileri, dizi yeniden işlenene kadar gösterilemez.",
   "ui.reveal_video": "Videoyu göster",
   "ui.import_video_again": "Videoyu tekrar içe aktar",
-  "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz."
+  "ui.the_original_video_is_missing": "Özgün video artık eski yerinde değil, bu yüzden tekrar içe aktarılamaz.",
+  "ui.deleting_intermediate_files": "Ara dosyalar siliniyor…"
 }

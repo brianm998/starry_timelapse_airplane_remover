@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "Os arquivos de trabalho foram excluídos após a renderização, então os valores atípicos, o alinhamento e os horizontes só poderão ser exibidos depois que a sequência for processada de novo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar o vídeo novamente",
-  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente."
+  "ui.the_original_video_is_missing": "O vídeo original não está mais onde estava, então não pode ser importado novamente.",
+  "ui.deleting_intermediate_files": "Excluindo os arquivos intermediários…"
 }

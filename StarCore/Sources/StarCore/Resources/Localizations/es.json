@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "Los archivos de trabajo se eliminaron tras renderizar, por lo que no se pueden mostrar los valores atípicos, la alineación ni los horizontes hasta que la secuencia se procese de nuevo.",
   "ui.reveal_video": "Mostrar vídeo",
   "ui.import_video_again": "Importar el vídeo de nuevo",
-  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo."
+  "ui.the_original_video_is_missing": "El vídeo original ya no está donde estaba, por lo que no se puede importar de nuevo.",
+  "ui.deleting_intermediate_files": "Eliminando los archivos intermedios…"
 }

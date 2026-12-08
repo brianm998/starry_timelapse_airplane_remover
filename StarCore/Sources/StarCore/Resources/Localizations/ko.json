@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "렌더링 후 작업 파일이 삭제되어, 시퀀스를 다시 처리하기 전에는 이상치, 정렬, 수평선을 표시할 수 없습니다.",
   "ui.reveal_video": "영상 보기",
   "ui.import_video_again": "영상 다시 가져오기",
-  "ui.the_original_video_is_missing": "원본 영상이 원래 위치에 없어 다시 가져올 수 없습니다."
+  "ui.the_original_video_is_missing": "원본 영상이 원래 위치에 없어 다시 가져올 수 없습니다.",
+  "ui.deleting_intermediate_files": "중간 파일을 삭제하는 중…"
 }

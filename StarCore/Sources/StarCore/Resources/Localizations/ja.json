@@ -1308,5 +1308,6 @@
   "ui.working_files_deleted_after_rendering": "レンダリング後に作業ファイルが削除されたため、シーケンスを再処理するまで、外れ値、アライメント、水平線は表示できません。",
   "ui.reveal_video": "動画を表示",
   "ui.import_video_again": "動画を取り込み直す",
-  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。"
+  "ui.the_original_video_is_missing": "元の動画は元の場所にないため、取り込み直せません。",
+  "ui.deleting_intermediate_files": "中間ファイルを削除しています…"
 }
