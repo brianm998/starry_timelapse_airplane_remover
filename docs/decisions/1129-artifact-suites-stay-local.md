@@ -36,6 +36,14 @@ nodes still lack the artifacts and must not take star's runs.
 Not verified until a run has passed on a runner: that both suites are green there, and their time.
 Undo: restore `remote = false` on the two suites and drop `[remote_runs]` from the project file.
 
+## build-gui and test-gui on macos-26 (amendment, 2026-12-08, #2070)
+
+Xcode 26.3's actool crashes in the "thinned" asset-catalog pass on a macOS 15 host (`CompileAssetCatalogVariant`
+failed; the same crash `cli.yml` avoids for `macos-signed-release`), so `build-gui` and `test-gui` set
+`runs_on = "macos-26"` on the suite; the other GitHub suites stay on `macos-15`. macos-26's Xcode is newer, and a
+StarDecisionTrees `.swiftmodule` imports only under the compiler that built it, so `mason-run.yml` keys both
+StarDecisionTrees caches on the Xcode version, not on `macos15`. Node runs are unchanged.
+
 ## Suites on a node (amendment, 2026-12-05, owner)
 
 The artifacts a node lacks are now provided once, outside any slot, in `/Volumes/rp/git/star-artifacts` on
