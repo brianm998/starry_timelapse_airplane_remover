@@ -86,7 +86,9 @@ public enum LabelledOutlierTable {
     /// A trailing newline yields a one-value row, which `rows` drops.
     public static func parseFeatureRows(_ text: String) -> [[Double]] {
         text.components(separatedBy: "\n").map { line in
-            line.components(separatedBy: ",").map { NSString(string: $0).doubleValue }
+            line.components(separatedBy: ",").map {
+                Double($0.trimmingCharacters(in: .whitespaces)) ?? NSString(string: $0).doubleValue
+            }
         }
     }
 

@@ -93,7 +93,7 @@ final class LabelledOutlierTableTests: XCTestCase {
 
         XCTAssertEqual(counts.framesRead, 2)
         XCTAssertEqual(counts.rowsWritten, 2)
-        XCTAssertEqual(counts.rowsDropped, 0)
+        XCTAssertEqual(counts.rowsDropped, 2) // each file's trailing newline is a one-value row
         XCTAssertEqual(counts.framesSkipped, 2)
         let lines = try String(contentsOfFile: out, encoding: .utf8)
           .components(separatedBy: "\n").filter { !$0.isEmpty }
@@ -112,7 +112,12 @@ final class LabelledOutlierTableTests: XCTestCase {
         XCTAssertTrue(line.contains("nan"))
         XCTAssertTrue(line.contains("inf"))
         let cells = line.components(separatedBy: ",")
-        let parsed = [3.0] + cells.dropFirst(5).map { NSString(string: $0).doubleValue }
+        let parsed = [3.0] + cells.dropFirst(5).map { Double($0)! }
+        let reparsed = LabelledOutlierTable.parseFeatureRows(cells.dropFirst(5).joined(separator: ","))[0]
+        XCTAssertEqual(reparsed.count, parsed.count - 1)
+        XCTAssertTrue(reparsed[0].isNaN)
+        XCTAssertEqual(reparsed[1], .infinity)
+        XCTAssertEqual(reparsed[2], -.infinity)
         XCTAssertTrue(parsed[1].isNaN)
         XCTAssertEqual(parsed[2], .infinity)
         XCTAssertEqual(parsed[3], -.infinity)
