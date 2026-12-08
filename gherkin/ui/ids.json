@@ -64,6 +64,7 @@
     "painter.save",
     "painter.sky",
     "painter.start_over",
+    "painter.testpaint",
     "painter.undo",
     "preferences.close",
     "preferences.horizon_submission.ask",

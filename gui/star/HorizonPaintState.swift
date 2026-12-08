@@ -454,6 +454,20 @@ final class HorizonPaintState {
         apply(pending)
     }
 
+    /// UI tests only: the strokes of a drag across the full width at `y` (0...1 of the height), then the end of the gesture.
+    /// The same `addStroke`/`endSegment` path a drag uses. Does nothing while computing.
+    func paintTestBand(atNormalizedY y: CGFloat) {
+        guard phase != .computing else { return }
+        let step = max(brushRadius, 1)
+        var x: CGFloat = 0
+        while x < viewWidth {
+            addStroke(at: CGPoint(x: x, y: y * viewHeight))
+            x += step
+        }
+        addStroke(at: CGPoint(x: viewWidth, y: y * viewHeight))
+        endSegment()
+    }
+
     /// Signal that the current drag gesture has ended.
     ///
     /// Call this from `DragGesture.onEnded` so that the next `addStroke`

@@ -1120,3 +1120,24 @@ final class HorizonPaintStateTests: XCTestCase {
         XCTAssertNil(paint.interaction, "it belongs to the frame left behind")
     }
 }
+
+// MARK: - UI test band
+
+@MainActor
+extension HorizonPaintStateTests {
+    func testTestBandSpansTheWidthAndRegistersAStroke() {
+        let paint = HorizonPaintState(viewWidth: 500, viewHeight: 300)
+        paint.paintTestBand(atNormalizedY: 0.4)
+        XCTAssertTrue(paint.hasStrokes)
+        XCTAssertEqual(paint.bandCoverage, 1.0, accuracy: 0.001)
+        XCTAssertTrue(paint.isBandComplete)
+        XCTAssertEqual(paint.phase, .bandSelection)
+    }
+
+    func testTestBandDoesNothingWhileComputing() {
+        let paint = HorizonPaintState(viewWidth: 500, viewHeight: 300)
+        paint.setPhase(.computing)
+        paint.paintTestBand(atNormalizedY: 0.4)
+        XCTAssertFalse(paint.hasStrokes)
+    }
+}
