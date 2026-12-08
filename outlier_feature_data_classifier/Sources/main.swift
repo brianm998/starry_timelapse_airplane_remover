@@ -14,6 +14,12 @@ struct Main: AsyncParsableCommand {
         """)
     var validatedSequenceJsonFilename: String
 
+    @Option(help: """
+        A directory to write labelled.csv into: every feature row of every sequence, with its
+        sequence, frame, blob id, label and source.
+        """)
+    var output: String?
+
     mutating func run() async throws {
 
         /*
@@ -36,14 +42,52 @@ struct Main: AsyncParsableCommand {
         if FileManager.default.fileExists(atPath: validatedSequenceJsonFilename) {
             let sequences = try await readRawJson(fromJsonFilename: validatedSequenceJsonFilename)
             if let sequences = sequences as? [String: Any] {
+                let ranges = sequences["ranges"] as? [String: Any] ?? [:]
+                var all: [(path: String, name: String)] = []
                 for (dirname, dirlist) in sequences {
                     if dirname.starts(with: "/") {
                         if let dirlist = dirlist as? [String] {
                             for sequence in dirlist {
-                                try await process(sequence: "\(dirname)/\(sequence)")
+                                all.append((path: "\(dirname)/\(sequence)", name: sequence))
                             }
                         }
                     }
+                }
+                all.sort { $0.name < $1.name }
+
+                var handle: FileHandle? = nil
+                if let output {
+                    try FileManager.default.createDirectory(atPath: output,
+                                                            withIntermediateDirectories: true)
+                    let path = "\(output)/labelled.csv"
+                    FileManager.default.createFile(
+                      atPath: path, contents: Data((LabelledOutlierTable.header + "\n").utf8))
+                    let h = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+                    try h.seekToEnd()
+                    handle = h
+                }
+                var total = LabelledOutlierTable.Counts()
+                for (path, name) in all {
+                    if !FileManager.default.fileExists(atPath: "\(path)-outliers") {
+                        print("no outliers directory for \(path), skipping")
+                        continue
+                    }
+                    try await process(sequence: path)
+                    if let handle {
+                        var lastFrame: Int? = nil
+                        if let range = ranges[name] as? [String: Any],
+                           let last = range["lastFrame"] as? Int { lastFrame = last }
+                        let counts = try LabelledOutlierTable.append(
+                          sequenceDirectory: path, lastFrame: lastFrame, to: handle)
+                        print("\(name): \(counts.framesRead) frames read, \(counts.rowsWritten) rows written, "
+                              + "\(counts.rowsDropped) rows dropped, \(counts.framesSkipped) frames skipped")
+                        total.add(counts)
+                    }
+                }
+                if let handle {
+                    try handle.close()
+                    print("total: \(total.framesRead) frames read, \(total.rowsWritten) rows written, "
+                          + "\(total.rowsDropped) rows dropped, \(total.framesSkipped) frames skipped")
                 }
             } else {
                 print("Unable to parse validated sequences json")
@@ -60,7 +104,7 @@ struct Main: AsyncParsableCommand {
         let contents = try FileManager.default.contentsOfDirectory(atPath: outliersDirname)
 
         try await withLimitedThrowingTaskGroup(of: Void.self) { group in
-            for frameIndex in contents {
+            for frameIndex in contents where Int(frameIndex) != nil {
                 try await group.addTask() {
                     let frameOutliersDirname = "\(outliersDirname)/\(frameIndex)"
                     try await process(frame: frameOutliersDirname)
@@ -89,7 +133,8 @@ struct Main: AsyncParsableCommand {
                 
                 for csvRow in allCSVData {
                     // here we need to get the outlier id from the first double in the row
-                    if let outlierIdDouble = csvRow.first {
+                    if csvRow.count == LabelledOutlierTable.rowWidth,
+                       let outlierIdDouble = csvRow.first {
                         let outlierFeatureData = Array(csvRow.dropFirst())
                         let outlierId = UInt16(outlierIdDouble)
                         if let paintReason = paintReasonMap[outlierId] {

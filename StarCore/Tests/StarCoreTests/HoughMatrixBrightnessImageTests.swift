@@ -67,16 +67,17 @@ final class HoughMatrixBrightnessImageTests: XCTestCase {
         XCTAssertFalse(mappings.contains { $0.contains(id: 40000) }, "the unrelated blob must not join")
     }
 
-    /// With develop's overlapPercent of 20 the split yields no tiles, so nothing changes.
-    func testWithTwentyPercentOverlapNothingChanges() async throws {
+    /// The presets' overlapPercent of 20 now yields tiles, so the pair is joined by the connector.
+    func testWithTwentyPercentOverlapTrailJoins() async throws {
         let blobs = scene()
         let connector = await HoughLineMatrixBlobConnector(blobMap: blobs, width: 200, height: 150,
                                                            frameIndex: 0)
-        let old = HoughLineMatrixBlobConnector.Args(
+        let preset = HoughLineMatrixBlobConnector.Args(
           elementWidth: 200, elementHeight: 150, overlapPercent: 20, maxHoughLines: 20,
           sideIterationPixels: 3, maxBlobDistance: 30)
-        await connector.process(old)
+        await connector.process(preset)
         let after = await connector.blobMap()
-        XCTAssertEqual(Set(after.keys), Set(blobs.keys))
+        XCTAssertEqual(after.count, blobs.count - 1)
+        XCTAssertNotNil(after[40000], "the unrelated blob stays")
     }
 }

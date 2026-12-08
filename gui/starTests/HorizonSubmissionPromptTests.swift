@@ -416,10 +416,9 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         backend.end("upload-1")
         try await wait { uploads.items.first?.state == .done(id: "abc123") }
         XCTAssertTrue(HorizonUploadIndicatorView.text(.done(id: "abc123")).contains("abc123"))
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        HorizonUploadIndicatorView.copy("abc123", to: pasteboard)
-        XCTAssertEqual(pasteboard.string(forType: .string), "abc123")
+        var written: String?
+        HorizonUploadIndicatorView.copy("abc123", write: { written = $0 })
+        XCTAssertEqual(written, "abc123")
         uploads.dismiss(id)
         XCTAssertTrue(uploads.items.isEmpty)
     }

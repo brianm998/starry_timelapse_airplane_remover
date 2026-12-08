@@ -44,6 +44,7 @@ import com.star.desktop.ui.app.SecondaryWindowContent
 import com.star.desktop.ui.app.StarApp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toAwtImage
@@ -181,6 +182,7 @@ class DesktopFeatureRunner {
         StepAction.CONFIRM_CLOSE_IF_ASKED to { t -> confirmClosingIfAsked(t) },
         StepAction.WINDOW_OPEN to { t -> expectWindow(t, args[0], open = true) },
         StepAction.WINDOW_NOT_OPEN to { t -> expectWindow(t, args[0], open = false) },
+        StepAction.WINDOW_TITLED to { t -> expectWindowTitled(t, args[0], args[1]) },
         StepAction.OPEN_PREFERENCES to { t -> openPreferences(t) },
         StepAction.OPEN_LOCATION_QUESTION to { t -> openCopiedSequenceAtItsLocationQuestion(t) },
         StepAction.OPEN_VIDEO_IMPORT to { t -> openVideoAtItsImportDialog(t) },
@@ -313,6 +315,7 @@ class DesktopFeatureRunner {
         this.feature = feature
         // The pre-processing prompt asks whether to render afterwards, which is where this client chooses it.
         rendersVideo = feature.steps.any { it.action == StepAction.RENDER_OUTPUT_VIDEO }
+        readsWindowTitles = feature.steps.any { it.action == StepAction.WINDOW_TITLED }
         if (feature.steps.isEmpty()) throw RunnerError("feature \"${feature.name}\" has no steps: refusing to pass vacuously")
         // The client keeps its preferences in ~/.star.userprefs.json; a test must neither read nor write the real one.
         // a @ui feature may compare what the app says with the English catalogue
@@ -1046,6 +1049,9 @@ class DesktopFeatureRunner {
         }
     }
 
+    /** True for a feature with a step that reads the outlier window's title: its content is then composed while the window is open. */
+    private var readsWindowTitles = false
+
     /** The secondary window the parity gallery is drawing now (null the rest of the time). */
     private val shownWindow = androidx.compose.runtime.mutableStateOf<SecondaryWindow?>(null)
 
@@ -1058,6 +1064,23 @@ class DesktopFeatureRunner {
         androidx.compose.foundation.layout.Box {
             app()
             val kind = shownWindow.value
+            // A feature that reads the outlier window's rows or title (`the "outlier" window is titled`) has its content composed while the
+            // window is open, as `Main.kt`'s AWT window would show it; the test host cannot see that window. Laid out at the window's size but
+            // reported 0 by 0, so it takes no room from the app and no pointer input goes to it. Other features are left as they were.
+            if (kind == null && readsWindowTitles) {
+                val open by model.showOutlierWindow.collectAsState()
+                val screen by model.screen.collectAsState()
+                val svm = (screen as? AppScreen.Sequence)?.vm
+                if (open && svm != null) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.layout { measurable, _ ->
+                            val win = SecondaryWindow.OUTLIER.size
+                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(win.width.roundToPx(), win.height.roundToPx()))
+                            layout(0, 0) { placeable.place(0, 0) }
+                        },
+                    ) { SecondaryWindowContent(SecondaryWindow.OUTLIER, model, svm) }
+                }
+            }
             if (kind != null) {
                 val screen by model.screen.collectAsState()
                 androidx.compose.foundation.layout.Box(
@@ -1569,6 +1592,18 @@ class DesktopFeatureRunner {
             "blob" -> model.showBlobWindow.value
             else -> throw RunnerError("no window called \"$name\" (debug, outlier, alignment or blob)")
         }
+    }
+
+    /** The window's title is [title] (waited for): `Main.kt`'s title for the outlier window, by the function it calls, from the same state. */
+    private fun expectWindowTitled(t: ComposeUiTest, name: String, title: String) {
+        if (name != "outlier") throw RunnerError("no window called \"$name\" with a title to read (outlier)")
+        val model = vm ?: throw RunnerError("no app is running")
+        fun now(): String? {
+            if (!model.showOutlierWindow.value) return null
+            val svm = (model.screen.value as? AppScreen.Sequence)?.vm ?: return null
+            return com.star.desktop.ui.windows.outlierWindowTitle(svm.infoRows.value?.frameIndex, svm.currentIndex.value)
+        }
+        waitFor(t, "the $name window to be titled \"$title\"", 15_000, detail = { "(it is titled ${now()})" }) { now() == title }
     }
 
     private fun expectWindow(t: ComposeUiTest, name: String, open: Boolean) {

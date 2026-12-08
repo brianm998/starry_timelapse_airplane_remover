@@ -36,6 +36,26 @@ final class OffDisplayWindow: NSWindow {
         super.setFrame(NSRect(origin: Self.farAway.origin, size: frameRect.size), display: displayFlag, animate: animateFlag)
     }
 
+    /// Skips a test that needs AppKit to lay a SwiftUI dialog out on a window when this process cannot: in a job with no usable Aqua login
+    /// (an ssh or node job) a hosted SwiftUI `Button` never becomes an `NSButton`, whatever the code under test does. It asks the question
+    /// directly, by hosting one off screen, rather than guessing from the session.
+    @MainActor static func skipUnlessSwiftUIButtonsAreHosted() throws {
+        func buttons(in view: NSView) -> Int {
+            view.subviews.reduce(view is NSButton ? 1 : 0) { $0 + buttons(in: $1) }
+        }
+        let host = NSHostingView(rootView: Button("probe") {})
+        let window = OffDisplayWindow(contentRect: farAway, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        try XCTSkipIf(buttons(in: host) == 0, "this process cannot host SwiftUI buttons (no usable Aqua login)")
+    }
+
     @MainActor static func assertNothingShowsOnADisplay(file: StaticString = #filePath, line: UInt = #line) {
         let shown = NSApp.windows.filter { window in
             window.isVisible && NSScreen.screens.contains { $0.frame.intersects(window.frame) }
