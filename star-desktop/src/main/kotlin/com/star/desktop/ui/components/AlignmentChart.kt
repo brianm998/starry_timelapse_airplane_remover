@@ -75,8 +75,6 @@ import kotlin.math.roundToInt
  * a frame goes to it.
  */
 
-private const val NO_FRAME = -1
-
 /** Room around the plot for the axes' numbers and titles; the small version, for a chart in a narrow panel, has no titles and less of everything. */
 private class Margins(val left: androidx.compose.ui.unit.Dp, val bottom: androidx.compose.ui.unit.Dp, val top: androidx.compose.ui.unit.Dp, val right: androidx.compose.ui.unit.Dp)
 
