@@ -108,7 +108,10 @@ enum IngestReview {
             row.findings = report.findings.map(\.line)
             // the review page reads this; the corpus never does
             let findings = try JSONSerialization.data(
-                withJSONObject: ["findings": row.findings, "duplicate_of": report.duplicateOf],
+                withJSONObject: [
+                    "findings": row.findings, "duplicate_of": report.duplicateOf,
+                    "first_fit": firstFit(submission),
+                ] as [String: Any],
                 options: [.prettyPrinted, .sortedKeys])
             try findings.write(
                 to: URL(fileURLWithPath: (folder as NSString).appendingPathComponent("findings.json")),
@@ -123,6 +126,35 @@ enum IngestReview {
             row.findings.append("ERROR: \(error)")
         }
         return row
+    }
+
+    /// How far the first mask star showed was from the painted one, per interaction record whose
+    /// frame has a painted mask. Scored by `CorpusScoring.score`, as corpus-eval's `first-fit` row is,
+    /// with the first mask resized to the painted mask's size. A record with an unreadable mask is
+    /// left out; the checks report those.
+    static func firstFit(_ submission: Submission) -> [[String: Any]] {
+        let precision = submission.precision.flatMap(Precision.init(rawValue:)) ?? .unreviewed
+        func mask(_ rel: String) -> SkyMask? {
+            PixelatedImage(filename: submission.path(rel)).flatMap { try? SkyMask(image: $0) }
+        }
+        var out: [[String: Any]] = []
+        for record in submission.interaction.sorted(by: { $0.frame < $1.frame }) {
+            guard let frame = submission.frames.first(where: { $0.name == record.frame }),
+                  let painted = submission.masks.first(where: { $0.applies(to: frame) })
+                    .flatMap({ mask($0.file) }),
+                  let first = mask(record.firstMask.file) else { continue }
+            let metrics = CorpusScoring.score(
+                detected: first.resized(width: painted.width, height: painted.height),
+                painted: painted, precision: precision)
+            var entry: [String: Any] = [
+                "frame": record.frame, "star_version": record.starVersion, "method": record.method,
+            ]
+            for (key, value) in metrics where key != "signed_mean_pct" && key != "sky_iou" {
+                entry[key] = value
+            }
+            out.append(entry)
+        }
+        return out
     }
 
     /// Frame names to draw, per mask index. Moving: each mask's frame. Stationary: the frame

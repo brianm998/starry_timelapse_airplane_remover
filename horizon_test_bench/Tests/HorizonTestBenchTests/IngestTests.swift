@@ -224,6 +224,47 @@ final class IngestTests: XCTestCase {
         }
     }
 
+    func readFirstFit(_ id: String) throws -> [[String: Any]] {
+        let json = try readJSON("\(root)/incoming/\(id)/review/findings.json")
+        return try XCTUnwrap(json["first_fit"] as? [[String: Any]])
+    }
+
+    func testReviewFirstFitIsZeroForAMatchAndTheOffsetOtherwise() throws {
+        // painted horizon is at row 60 of 100
+        try interactionSubmission("a", firstOfF0: { _, y in y < 60 ? 255 : 0 })
+        try IngestReview.run(root: root, only: "a", log: { _ in })
+        let fit = try readFirstFit("a")
+        XCTAssertEqual(fit.map { $0["frame"] as? String }, ["f0.png", "f1.png"])
+        XCTAssertEqual(fit[0]["star_version"] as? String, "0.12.7")
+        XCTAssertEqual(fit[0]["method"] as? String, "combined-band")
+        XCTAssertEqual(fit[0]["mean_error_pct"] as? Double, 0)
+        XCTAssertEqual(fit[0]["p95_error_pct"] as? Double, 0)
+        XCTAssertEqual(fit[0]["columns_off_pct"] as? Double, 0)
+        // all sky: horizon at 100, 40 rows below the painted one
+        XCTAssertEqual(try XCTUnwrap(fit[1]["mean_error_pct"] as? Double), 40, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(fit[1]["p95_error_pct"] as? Double), 40, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(fit[1]["columns_off_pct"] as? Double), 100, accuracy: 1e-9)
+    }
+
+    func testReviewFirstFitUsesTheApproximateMetricsAndResizes() throws {
+        let dir = try interactionSubmission("b", maskSize: (100, 50))
+        var json = try readJSON(dir + "/submission.json")
+        json["precision"] = "approximate"
+        try writeJSON(json, dir + "/submission.json")
+        try IngestReview.run(root: root, only: "b", log: { _ in })
+        let fit = try readFirstFit("b")
+        // all ground against painted sky: every sky pixel missed
+        XCTAssertEqual(try XCTUnwrap(fit[0]["sky_miss_pct"] as? Double), 100, accuracy: 1e-9)
+        XCTAssertNotNil(fit[0]["ground_leak_pct"])
+        XCTAssertNil(fit[0]["mean_error_pct"])
+    }
+
+    func testReviewFirstFitIsEmptyWithoutRecords() throws {
+        try submission("plain")
+        try IngestReview.run(root: root, only: "plain", log: { _ in })
+        XCTAssertEqual(try readFirstFit("plain").count, 0)
+    }
+
     func testReviewNeedsTheRoot() {
         XCTAssertThrowsError(try IngestReview.run(root: root + "/nope", log: { _ in }))
     }
@@ -357,13 +398,16 @@ final class IngestTests: XCTestCase {
     /// are both masked frames of a moving sequence.
     @discardableResult
     func interactionSubmission(
-        _ id: String, maskSize: (Int, Int) = (200, 100), source: String = "maintainer"
+        _ id: String, maskSize: (Int, Int) = (200, 100), source: String = "maintainer",
+        firstOfF0: ((Int, Int) -> Int)? = nil
     ) throws -> String {
         let dir = try submission(id, group: id, kind: "moving", source: source)
         func entry(_ name: String, _ value: Int) throws -> [String: Any] {
             let rel = "interaction/\(name).png"
             // all one value is allowed: it is what happened, not truth
-            try writeImage("\(dir)/\(rel)", width: maskSize.0, height: maskSize.1) { _, _ in value }
+            try writeImage("\(dir)/\(rel)", width: maskSize.0, height: maskSize.1) { x, y in
+                name == "f0-first" ? (firstOfF0?(x, y) ?? value) : value
+            }
             return ["file": rel, "sha256": try CorpusLoader.sha256Hex(path: "\(dir)/\(rel)")]
         }
         var json = try readJSON(dir + "/submission.json")
