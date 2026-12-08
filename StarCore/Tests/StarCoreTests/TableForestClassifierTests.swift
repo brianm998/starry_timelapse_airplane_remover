@@ -50,8 +50,12 @@ final class TableForestClassifierTests: XCTestCase {
         init(_ values: [OutlierGroupFeature: Double]) { self.values = values }
         var counts: [OutlierGroupFeature: Int] { lock.lock(); defer { lock.unlock() }; return asked }
         func decisionTreeValue(for type: OutlierGroupFeature) -> Double { values[type] ?? 0 }
+        private func record(_ type: OutlierGroupFeature) {
+            lock.lock(); defer { lock.unlock() }
+            asked[type, default: 0] += 1
+        }
         func decisionTreeValueAsync(for type: OutlierGroupFeature) async -> Double {
-            lock.lock(); asked[type, default: 0] += 1; lock.unlock()
+            record(type)
             return values[type] ?? 0
         }
     }
