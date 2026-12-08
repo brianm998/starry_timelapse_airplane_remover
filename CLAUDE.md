@@ -139,6 +139,7 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 - **async XCTest**: `XCTAssertEqual(await x, y)` doesn't compile (the arguments are non-async
   autoclosures). Put each `await` in a local first.
 - Before `submit_change` on a horizon-detection change (CombinedHorizonDetector, TemporalHorizonDetector, HorizonSpikeGuard), run `run_check` on `test-StarCore` with tests `["Horizon"]`, then `test-horizon-corpus`, and fix every red: four tasks (#1595, #1596, #1617, #1629) came back from the test step on exactly these.
+- **A suite killed with "stalled: no output or CPU for N min"** at different points of a build or test launch, with no compiler or test error, is this Mac (heat-shed hold, a `/Volumes/sp` disk stall, a SIGSTOPped process), not your change: recommend a retry from `test` with no code change and file no new ticket (MASON #1961 owns it).
 
 ## Adding or removing a `Config` property
 
