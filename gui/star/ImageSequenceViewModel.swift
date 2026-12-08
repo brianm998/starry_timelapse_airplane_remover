@@ -3114,7 +3114,7 @@ public final class ImageSequenceViewModel {
     }
 
     /// The cancel `stopProcessing` issued, until a Start has waited for it.
-    private var pendingStop: Task<Void, Never>?
+    var pendingStop: Task<Void, Never>?
 
     /// Put the processing modal up for a run that is starting, unless the user has turned
     /// that off in Preferences.
