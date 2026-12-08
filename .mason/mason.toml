@@ -55,6 +55,7 @@ suites = [
   "t0-diff-check",
   "t0-i18n",
   "t0-pipeline-static",
+  "t0-xcodeproj",
   "t0-proto-sync",
   "t0-gherkin-generated",
   "t0-horizon-corpus-tools",
@@ -184,6 +185,13 @@ needs = ["uv"]
 command = "export STAR_USE_GPU_FOR_MERGE=0 && uv run --project pipeline ruff check pipeline && uv run --project pipeline pyright --project pipeline/pyproject.toml && uv run --project pipeline ruff check --config pipeline/pyproject.toml .mason/extensions && echo T0-PIPELINE-OK"
 parser = "regex"
 pass_regex = "^T0-PIPELINE-OK$"
+level = "t0"
+
+[suite.t0-xcodeproj]
+# Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
+parser = "regex"
+pass_regex = "^T0-XCODEPROJ-OK$"
 level = "t0"
 
 [suite.t0-proto-sync]
@@ -580,6 +588,7 @@ uses = { exclusive = 1 }
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
+"cli/star.xcodeproj/**" = ["t0-xcodeproj"]
 "gherkin/**" = ["t0-gherkin-generated"]
 "gherkin/StarGherkin/**" = ["test-gherkin"]
 "gherkin/steps.json" = ["test-gherkin"]
@@ -592,7 +601,7 @@ uses = { exclusive = 1 }
 "gui/star/**" = ["test-gui", "build-gui"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
 "gui/starUITests/**" = ["test-gui", "build-gui"]
-"gui/star.xcodeproj/**" = ["test-gui", "build-gui"]
+"gui/star.xcodeproj/**" = ["test-gui", "build-gui", "t0-xcodeproj"]
 "gui/Assets.xcassets/**" = ["test-gui", "build-gui"]
 "gui/images/**" = ["test-gui", "build-gui"]
 "gui/mri" = ["test-gui", "build-gui"]
@@ -615,7 +624,7 @@ uses = { exclusive = 1 }
 # MASON configuration and exit scripts: pipeline tooling, no star code to build or run on a GPU.
 ".mason/**" = ["test-pipeline", "t0-pipeline-static"]
 # Not scripts/**: entries are unioned, so that glob also matched every task's scripts/exit/*.sh (#1170).
-"scripts/ci/**" = ["test-pipeline", "t0-pipeline-static"]
+"scripts/ci/**" = ["test-pipeline", "t0-pipeline-static", "t0-xcodeproj"]
 "CLAUDE.md" = []
 ".github/**" = []
 "docs/**" = []

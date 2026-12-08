@@ -29,7 +29,7 @@ WITH_UV = {"t0-pipeline-static", "test-pipeline"}
 # Need no artifacts, no network and only swift or python3: on any node, or on GitHub. Each passed on marmot
 # from a copy of develop (2026-12-06; docs/decisions/1129, "Suites with no artifacts").
 PLAIN = {
-    "t0-i18n", "t0-gherkin-generated", "t0-horizon-corpus-tools",
+    "t0-i18n", "t0-xcodeproj", "t0-gherkin-generated", "t0-horizon-corpus-tools",
     "build-logging", "test-logging", "build-monitor", "test-monitor",
 }  # fmt: skip
 # Gradle suites that pick their JDK 21 with .mason/scripts/desktop-java-home.sh (Android Studio's on this Mac, the
