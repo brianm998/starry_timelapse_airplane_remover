@@ -35,17 +35,18 @@ if [ "${STAR_GUI_COVERAGE:-0}" = 1 ]; then
   # -skipPackageUpdates: coverage.sh seeds the new derived data's packages, and an update would need the network.
   coverage=(-enableCodeCoverage YES -skipPackageUpdates)
 fi
-# A checkout without the gitignored artifacts still builds: xcodebuild-signed.sh builds the Debug
-# StarDecisionTrees and leaves out missing media for a gui project build.
+# A checkout that never had the gitignored artifacts (a node's slot, a GitHub runner) still builds: gui-prepare.sh builds the
+# Debug StarDecisionTrees and leaves out the sample video and ffmpeg/ffprobe when their files are missing.
+optional=()
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
-  bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-tests: link-artifacts failed; building anyway" >&2
+  while IFS= read -r a; do optional+=("$a"); done < <(.mason/scripts/gui-prepare.sh)
 fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
   .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
     -derivedDataPath "$dd" -destination 'platform=macOS' -only-testing:starTests \
-    ${coverage[@]+"${coverage[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
+    ${coverage[@]+"${coverage[@]}"} ${optional[@]+"${optional[@]}"} ENABLE_HARDENED_RUNTIME=NO build-for-testing 2>&1
 fi
 [ "${STAR_GUI_BUILD_ONLY:-0}" != 1 ] || exit 0
 
