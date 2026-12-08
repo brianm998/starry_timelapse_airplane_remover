@@ -206,6 +206,22 @@ final class AKAZEDetectorTests: XCTestCase {
 
         XCTAssertGreaterThan(gpu.keypointCount, 0, "the GPU pyramid path found no keypoints at all")
 
+        // DIAG2046: list the unmatched keypoints with the distance to the nearest partner, capped and uncapped.
+        func diag(_ label: String, _ r: OCVFeatureSet, _ g: OCVFeatureSet) {
+            let rp = r.keypointPositions(), gp = g.keypointPositions()
+            func nearest(_ p: (x: Double, y: Double), _ o: [(x: Double, y: Double)]) -> Double {
+                o.map { (($0.x - p.x) * ($0.x - p.x) + ($0.y - p.y) * ($0.y - p.y)).squareRoot() }.min() ?? -1
+            }
+            print("DIAG2046 \(label): ref \(rp.count) gpu \(gp.count)")
+            for p in rp { let d = nearest(p, gp); if d > 0.5 { print("DIAG2046 \(label) refOnly (\(p.x),\(p.y)) nearestGPU \(d)") } }
+            for p in gp { let d = nearest(p, rp); if d > 0.5 { print("DIAG2046 \(label) gpuOnly (\(p.x),\(p.y)) nearestRef \(d)") } }
+        }
+        diag("cap500", reference, gpu)
+        if let r0 = ImageAligner.debugAkazeReference(img, mask: nil, maxKeypoints: 0, threshold: productionThreshold),
+           let g0 = ImageAligner.debugAkazeGPU(img, mask: nil, maxKeypoints: 0, threshold: productionThreshold) {
+            diag("uncapped", r0, g0)
+        }
+
         let (matched, onlyRef, onlyGPU, maxDelta) = matchPositions(
           reference.keypointPositions(), gpu.keypointPositions(), tolerance: 0.5)
 
