@@ -42,16 +42,8 @@ fi
 #   app when their files are missing. Release builds name them in the project and still need them.
 optional=()
 if [ "${STAR_GUI_SKIP_BUILD:-0}" != 1 ]; then
-  bash .mason/scripts/link-artifacts.sh >&2 || echo "gui-tests: link-artifacts failed; building anyway" >&2
-  .mason/scripts/ensure-decision-trees-debug.sh >&2
-  skip=""
-  [ -e gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4 ] || skip="$skip 11_30_2024-fx3-aurora-topaz-star.mp4"
-  [ -e external_binaries/bin/ffmpeg ] || skip="$skip ffmpeg"
-  [ -e external_binaries/bin/ffprobe ] || skip="$skip ffprobe"
-  if [ -n "$skip" ]; then
-    echo "gui-tests: not bundling:$skip (files missing)" >&2
-    optional=("EXCLUDED_SOURCE_FILE_NAMES=${skip# }")
-  fi
+  out=$(bash .mason/scripts/gui-prepare.sh)
+  [ -z "$out" ] || optional=("$out")
 fi
 # No hardened runtime, so the injection library can load. Test builds only; the signing identity
 # (and so the privacy approvals tied to it) is xcodebuild-signed.sh's, unchanged.
