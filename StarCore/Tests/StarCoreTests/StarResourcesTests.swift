@@ -38,6 +38,15 @@ final class StarResourcesTests: XCTestCase {
                         "no en.json under \(root.path)")
     }
 
+    /// The Classifiers directory ships beside the localization tables, so every layout that
+    /// finds one finds the other.
+    func testTheClassifiersDirectoryShips() throws {
+        let root = try XCTUnwrap(StarResources.resourceRoot, "StarCore resources not found")
+        XCTAssertNotNil(StarResources.url(forResource: "README", withExtension: "md",
+                                          subdirectory: "Classifiers"),
+                        "no Classifiers/README.md under \(root.path)")
+    }
+
     /// Every layout a shipped binary uses is searched: `.resources` (Linux, Windows, and the
     /// desktop installers everywhere) and `.bundle` (Darwin `swift build`), each both flat and
     /// in the Contents/Resources shape an Xcode-built bundle has — and `<prefix>/share/star`
