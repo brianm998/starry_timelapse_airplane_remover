@@ -20,17 +20,17 @@ public enum DecisionSplitType: String, Sendable {
 public let currentClassifier = Classifier()
 
 public actor Classifier {
-    private var classifiers: [TreeType: @Sendable () -> NamedOutlierGroupClassifier] = [:]
+    private var classifiers: [TreeType: @Sendable () -> any OutlierGroupClassifier] = [:]
     
     public init() { }
 
     public func set(for treeType: TreeType,
-                    classifier: @Sendable @escaping () -> NamedOutlierGroupClassifier)
+                    classifier: @Sendable @escaping () -> any OutlierGroupClassifier)
     {
         classifiers[treeType] = classifier
     }
 
-    public func get(for treeType: TreeType) -> NamedOutlierGroupClassifier? { classifiers[treeType]?() }
+    public func get(for treeType: TreeType) -> (any OutlierGroupClassifier)? { classifiers[treeType]?() }
 }
 
 

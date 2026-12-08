@@ -56,8 +56,9 @@ struct Stard: AsyncParsableCommand {
         let diagnosticLogPath = DiagnosticLog.enable(level: logLevel)
 
         // Register decision-tree classifiers (same as CLI).
-        await StarCore.currentClassifier.set(for: .all)      { OutlierGroupForestClassifier_2436760d() }
-        await StarCore.currentClassifier.set(for: .isolated) { OutlierGroupForestClassifier_f9f52500() }
+        await registerOutlierClassifiers(
+          legacyAll: { OutlierGroupForestClassifier_2436760d() },
+          legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
 
         // Fatal signals. Worth more in the daemon than anywhere: its stderr may go nowhere a
         // user will ever look, so without this a crashed daemon is a client that says
