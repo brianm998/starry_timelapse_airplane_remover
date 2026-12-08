@@ -19,3 +19,5 @@ Feature: The outlier window lists the current frame's groups and follows the fra
       And I press "right"
     Then  the "outlier" window is titled "Outliers for frame 1"
       And "outlier.window.count" stops saying "Information about 18 outlier groups"
+      And "outlier.window.count" says something with "Information about"
+      And "outlier.window.count" says something with "outlier groups"

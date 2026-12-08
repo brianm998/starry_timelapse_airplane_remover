@@ -1054,7 +1054,9 @@ object Features {
             Step(StepKeyword.WHEN, StepAction.CLICK_ID, listOf("mode.edit")),
             Step(StepKeyword.AND, StepAction.PRESS_KEY, listOf("right")),
             Step(StepKeyword.THEN, StepAction.WINDOW_TITLED, listOf("outlier", "Outliers for frame 1")),
-            Step(StepKeyword.AND, StepAction.ID_STOPS_SAYING, listOf("outlier.window.count", "Information about 18 outlier groups"))
+            Step(StepKeyword.AND, StepAction.ID_STOPS_SAYING, listOf("outlier.window.count", "Information about 18 outlier groups")),
+            Step(StepKeyword.AND, StepAction.ID_SAYS_SOMETHING_WITH, listOf("outlier.window.count", "Information about")),
+            Step(StepKeyword.AND, StepAction.ID_SAYS_SOMETHING_WITH, listOf("outlier.window.count", "outlier groups"))
         ))
 
     val uiPainterOpens = Feature(

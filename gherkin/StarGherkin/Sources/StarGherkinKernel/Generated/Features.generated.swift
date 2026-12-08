@@ -1048,7 +1048,9 @@ public enum Features {
             Step(.when, .clickId, args: ["mode.edit"]),
             Step(.and, .pressKey, args: ["right"]),
             Step(.then, .windowTitled, args: ["outlier", "Outliers for frame 1"]),
-            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 18 outlier groups"])
+            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 18 outlier groups"]),
+            Step(.and, .idSaysSomethingWith, args: ["outlier.window.count", "Information about"]),
+            Step(.and, .idSaysSomethingWith, args: ["outlier.window.count", "outlier groups"])
         ])
 
     public static let uiPainterOpens = Feature(
