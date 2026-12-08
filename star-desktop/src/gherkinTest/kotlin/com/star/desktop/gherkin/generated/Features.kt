@@ -778,7 +778,8 @@ object Features {
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("multichoice.paint.keep")),
             Step(StepKeyword.THEN, StepAction.ID_SAYS, listOf("multichoice.summary", "Clear overlapping outliers in all 19 frames")),
             Step(StepKeyword.WHEN, StepAction.CLICK_ID, listOf("multichoice.apply")),
-            Step(StepKeyword.AND, StepAction.PRESS_KEY, listOf("right")),
+            Step(StepKeyword.THEN, StepAction.ID_NOT_SHOWN, listOf("multichoice.apply")),
+            Step(StepKeyword.WHEN, StepAction.PRESS_KEY, listOf("right")),
             Step(StepKeyword.AND, StepAction.PRESS_KEY, listOf("right")),
             Step(StepKeyword.THEN, StepAction.ID_SAYS, listOf("frame.number", "frame 4")),
             Step(StepKeyword.AND, StepAction.ID_STOPS_SAYING, listOf("status.keep", "0 will keep")),
@@ -796,7 +797,8 @@ object Features {
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("multichoice.range.allAfter")),
             Step(StepKeyword.THEN, StepAction.ID_SAYS, listOf("multichoice.summary", "Clear overlapping outliers in 11 frames from frame 8 to the end")),
             Step(StepKeyword.WHEN, StepAction.CLICK_ID, listOf("multichoice.apply")),
-            Step(StepKeyword.THEN, StepAction.ID_STOPS_SAYING, listOf("status.keep", "0 will keep")),
+            Step(StepKeyword.THEN, StepAction.ID_NOT_SHOWN, listOf("multichoice.apply")),
+            Step(StepKeyword.AND, StepAction.ID_STOPS_SAYING, listOf("status.keep", "0 will keep")),
             Step(StepKeyword.WHEN, StepAction.PRESS_KEY, listOf("left")),
             Step(StepKeyword.AND, StepAction.PRESS_KEY, listOf("left")),
             Step(StepKeyword.THEN, StepAction.ID_SAYS, listOf("frame.number", "frame 6")),
@@ -1052,7 +1054,7 @@ object Features {
             Step(StepKeyword.WHEN, StepAction.CLICK_ID, listOf("mode.edit")),
             Step(StepKeyword.AND, StepAction.PRESS_KEY, listOf("right")),
             Step(StepKeyword.THEN, StepAction.WINDOW_TITLED, listOf("outlier", "Outliers for frame 1")),
-            Step(StepKeyword.AND, StepAction.ID_HOLDS, listOf("outlier.window.count", "16"))
+            Step(StepKeyword.AND, StepAction.ID_STOPS_SAYING, listOf("outlier.window.count", "Information about 18 outlier groups"))
         ))
 
     val uiPainterOpens = Feature(
