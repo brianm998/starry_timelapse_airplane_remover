@@ -55,6 +55,11 @@ for rel in "${links[@]}"; do
     echo "link-artifacts: $src does not exist in the main checkout" >&2; bad=1; continue
   fi
   if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then continue; fi
+  # ensure-decision-trees-debug.sh turns these two into real directories (the Debug build is written
+  # there, never through a link into the shared copy). That is the checkout's own, not in the way.
+  case "$rel" in StarDecisionTrees/lib|StarDecisionTrees/include)
+    if [ -d "$dst" ] && [ ! -L "$dst" ]; then continue; fi ;;
+  esac
   if [ -e "$dst" ] || [ -L "$dst" ]; then echo "link-artifacts: $dst is in the way" >&2; bad=1; continue; fi
   mkdir -p "$(dirname "$dst")"
   ln -s "$src" "$dst"

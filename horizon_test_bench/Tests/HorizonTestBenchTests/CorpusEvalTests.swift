@@ -440,8 +440,9 @@ final class CorpusEvalTests: XCTestCase {
                                                 withIntermediateDirectories: true)
         func git(_ args: String...) throws {
             let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            p.arguments = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"] + args
+            p.executableURL = URL(fileURLWithPath: EvalCache.gitPath)
+            p.standardInput = FileHandle.nullDevice
+            p.arguments = ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"] + args
             p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
             try p.run(); p.waitUntilExit()
             XCTAssertEqual(p.terminationStatus, 0, "\(args)")
