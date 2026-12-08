@@ -140,6 +140,7 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
   autoclosures). Put each `await` in a local first.
 - Before `submit_change` on a horizon-detection change (CombinedHorizonDetector, TemporalHorizonDetector, HorizonSpikeGuard), run `run_check` on `test-StarCore` with tests `["Horizon"]`, then `test-horizon-corpus`, and fix every red: four tasks (#1595, #1596, #1617, #1629) came back from the test step on exactly these.
 - **A suite killed with "stalled: no output or CPU for N min"** at different points of a build or test launch, with no compiler or test error, is this Mac (heat-shed hold, a `/Volumes/sp` disk stall, a SIGSTOPped process), not your change: recommend a retry from `test` with no code change and file no new ticket (MASON #1961 owns it).
+- **A suite red caused by where it ran, not by your diff** (a node missing an environment resource such as the `/mammoth` corpus, a pasteboard server or a signing identity; or a test that is also red on develop on Apple silicon, e.g. the AKAZE GPU pyramid test, MASON #2046): do not change code for it. In your note, name the suite, the node and the missing thing (or "red on develop"), and ask for a retry from `test` on a node or GitHub runner that has it, or for a quarantine of the base-red test. Do not recommend running it on the coordinator Mac.
 
 ## Adding or removing a `Config` property
 
