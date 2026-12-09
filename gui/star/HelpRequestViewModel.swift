@@ -114,7 +114,8 @@ final class HelpRequestViewModel: Identifiable {
         do {
             // Trimmed, scrubbed and gzipped on this machine, off the main actor.
             let prepare = prepareLogs
-            let logs = chosen.isEmpty ? [] : await Task.detached { prepare(chosen) }.value
+            var logs: [PreparedHelpLog] = []
+            if !chosen.isEmpty { logs = await Task.detached { prepare(chosen) }.value }
             if !chosen.isEmpty { logProgress = (0, logs.count) }
             let result = try await sender.send(request, logs: logs) { [weak self] done, total in
                 Task { @MainActor in self?.logProgress = (done, total) }
