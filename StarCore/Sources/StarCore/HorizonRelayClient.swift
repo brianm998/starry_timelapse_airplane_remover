@@ -112,14 +112,31 @@ struct HorizonRelayClient: Sendable {
     struct Help: Decodable, Sendable {
         let number: Int
         let url: String
+        /// Present when the request declared logs and the relay made room for them.
+        let upload: Upload?
+
+        struct Upload: Decodable, Sendable {
+            let id: String
+            let token: String
+        }
     }
 
     /// `POST /v1/help`; `body` is the request's JSON.
-    func postHelp(_ body: Data) async throws -> HelpRequestResult {
+    func postHelp(_ body: Data) async throws -> Help {
         var request = request("POST", "v1/help", timeout: 30)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let help: Help = try await send(request, body: body)
-        return HelpRequestResult(number: help.number, url: help.url)
+        return try await send(request, body: body)
+    }
+
+    /// `PUT /v1/help/<id>/logs/<index>`: one gzipped log, once.
+    func putHelpLog(id: String, token: String, index: Int, data: Data) async throws {
+        guard id.count == 16, id.allSatisfy(\.isHexDigit) else {
+            throw HorizonRelayError(status: 502, code: "bad_response")
+        }
+        var request = request("PUT", "v1/help/\(id)/logs/\(index)", timeout: 60)
+        request.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
+        request.setValue(token, forHTTPHeaderField: "x-help-token")
+        let _: Ignored = try await send(request, body: data)
     }
 
     func parts(_ id: String) async throws -> Parts {

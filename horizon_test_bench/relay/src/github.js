@@ -12,6 +12,8 @@ export class GitHubError extends Error {
 }
 
 export const releaseTag = (id) => `incoming-${id}`;
+/** Help-request log releases. Not `incoming-`: the horizon drain and the cron treat that prefix as submissions. */
+export const helpReleaseTag = (number) => `help-${number}`;
 export const issueTitlePrefix = (id) => `Horizon submission ${id} `;
 
 export function github(env, fetchImpl) {
@@ -63,6 +65,13 @@ export function github(env, fetchImpl) {
         method: "POST",
         body: JSON.stringify({ tag_name: releaseTag(id), name: releaseTag(id), draft: true }),
       }),
+    createHelpRelease: (number) =>
+      json("/releases", {
+        method: "POST",
+        body: JSON.stringify({ tag_name: helpReleaseTag(number), name: helpReleaseTag(number), draft: true }),
+      }),
+    commentIssue: (number, body) =>
+      json(`/issues/${number}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
     // Draft releases are not reachable by tag; walk the list.
     findRelease: (id) => find("/releases", (r) => r.tag_name === releaseTag(id)),
     deleteRelease: (releaseId) => remove(`/releases/${releaseId}`),

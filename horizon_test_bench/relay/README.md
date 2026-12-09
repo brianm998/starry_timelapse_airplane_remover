@@ -22,6 +22,9 @@ Run in this directory. `GITHUB_OWNER` and `REPO` are in `wrangler.toml`.
    For `POST /v1/help` the token also needs **Issues: read and write** on star's own repository
    (`HELP_REPO`, `starry_timelapse_airplane_remover`); add it to the token's repositories. GitHub creates
    the `user-help` label on first use. Remove `HELP_REPO` to switch the endpoint off (`503`).
+   Help requests that attach logs also use the token's **Contents: read and write** on the private `REPO`: the
+   logs are assets of draft releases `help-<issue number>`, visible only to people with access to that
+   repository, and deleted by the cron after `HELP_LOG_RETENTION_DAYS` (default 90).
 4. `npx wrangler login` (once).
 5. `npx wrangler deploy`
 6. `npx wrangler secret put GITHUB_TOKEN` and paste the token. It lives only in the Worker secret:
