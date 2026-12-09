@@ -70,6 +70,37 @@ struct HorizonPainterView: View {
         // The paint surface, for the UI tests (gherkin/ui/ids.json).
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("painter.canvas")
+        .overlay(alignment: .topLeading) { testPaintButton }
+    }
+
+    /// UI tests only (`-StarUITestProbes YES`): paints the band through the same stroke path as a drag, for a CI runner whose synthesized
+    /// mouse events do not reach the gesture. It has no text, so a user never sees or reads it.
+    @ViewBuilder
+    private var testPaintButton: some View {
+        if ViewModel.uiTestProbes, paintState.phase == .bandSelection {
+            Button {
+                paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
+                paintState.paintTestBand(atNormalizedY: 0.4)
+                UITestTrace.note("painter test band painted, strokes=\(paintState.strokes.count)")
+                completeBandIfSpanning()
+            } label: {
+                Color.clear.frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("painter.testpaint")
+        }
+    }
+
+    /// Once a stroke ends in band selection: a band that spans the frame width starts the horizon search in it.
+    private func completeBandIfSpanning() {
+        guard paintState.phase == .bandSelection, paintState.isBandComplete else { return }
+        let frameView = viewModel.currentFrameView
+        let ps = paintState
+        paintState.setPhase(.computing)
+        expansionTask?.cancel()
+        expansionTask = Task {
+            await triggerBandComputation(paintState: ps, frameView: frameView)
+        }
     }
 
     // MARK: - Paint canvas
@@ -210,12 +241,16 @@ struct HorizonPainterView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { gesture in
                 guard paintState.phase != .computing else { return }
+                if !isDragging {
+                    UITestTrace.note("painter drag start \(UITestTrace.point(gesture.location)) phase=\(paintState.phase), strokes=\(paintState.strokes.count)")
+                }
                 isDragging = true
                 paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
                 paintState.addStroke(at: gesture.location)
                 mousePosition = gesture.location
             }
             .onEnded { gesture in
+                UITestTrace.note("painter drag end \(UITestTrace.point(gesture.location)) phase=\(paintState.phase)")
                 isDragging = false
                 guard paintState.phase != .computing else {
                     paintState.endSegment()
@@ -231,14 +266,7 @@ struct HorizonPainterView: View {
                 switch paintState.phase {
                 case .bandSelection:
                     // Check if the band now spans the full frame width.
-                    if paintState.isBandComplete {
-                        paintState.setPhase(.computing)
-                        expansionTask?.cancel()
-                        expansionTask = Task {
-                            await triggerBandComputation(paintState: ps,
-                                                         frameView: frameView)
-                        }
-                    }
+                    completeBandIfSpanning()
                     // No SIOX triggered per-gesture during band selection.
 
                 case .computing:
