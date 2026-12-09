@@ -1,0 +1,38 @@
+a7sii2 groups 110166 with features 110166 removes 7697
+fx32 groups 244271 with features 244271 removes 3188
+a7riiia2 groups 669154 with features 667331 removes 20447
+a92 groups 1593703 with features 1590804 removes 11202
+ held out a7sii2: test removes 7697 of 110166
+   isolated (26)      AP 0.722  prec 0.966 rec 0.444  pixel-weighted rec 0.713
+   all (35)           AP 0.763  prec 0.967 rec 0.511  pixel-weighted rec 0.795
+   isolated + track   AP 0.742  prec 0.972 rec 0.489  pixel-weighted rec 0.782
+   all + track        AP 0.772  prec 0.975 rec 0.525  pixel-weighted rec 0.838
+      top gain: [('bunchCount', np.float64(17.1)), ('lineIntensityScore', np.float64(15.0)), ('boundingBoxOverlapScore', np.float64(12.9)), ('constVel', np.float64(9.4)), ('borderBrightness', np.float64(4.7)), ('medianLineVariance', np.float64(3.6)), ('surfaceAreaRatio', np.float64(3.6)), ('medianBrightness', np.float64(3.0))]
+   track only         AP 0.561  prec 0.957 rec 0.407  pixel-weighted rec 0.704
+ held out fx32: test removes 3188 of 244271
+   isolated (26)      AP 0.789  prec 0.512 rec 0.829  pixel-weighted rec 0.843
+   all (35)           AP 0.769  prec 0.441 rec 0.811  pixel-weighted rec 0.831
+   isolated + track   AP 0.827  prec 0.626 rec 0.845  pixel-weighted rec 0.853
+   all + track        AP 0.770  prec 0.431 rec 0.844  pixel-weighted rec 0.850
+      top gain: [('lineIntensityScore', np.float64(16.5)), ('bunchCount', np.float64(14.3)), ('boundingBoxOverlapScore', np.float64(13.3)), ('constVel', np.float64(8.9)), ('borderBrightness', np.float64(3.9)), ('medianLineVariance', np.float64(3.8)), ('surfaceAreaRatio', np.float64(3.1)), ('nearbyDirectOverlapScore', np.float64(2.8))]
+   track only         AP 0.639  prec 0.725 rec 0.587  pixel-weighted rec 0.621
+ held out a7riiia2: test removes 20447 of 667331
+   isolated (26)      AP 0.623  prec 0.641 rec 0.575  pixel-weighted rec 0.726
+   all (35)           AP 0.719  prec 0.799 rec 0.651  pixel-weighted rec 0.844
+   isolated + track   AP 0.688  prec 0.816 rec 0.571  pixel-weighted rec 0.762
+   all + track        AP 0.729  prec 0.815 rec 0.629  pixel-weighted rec 0.826
+      top gain: [('boundingBoxOverlapScore', np.float64(16.9)), ('constVel', np.float64(11.5)), ('medianLineVariance', np.float64(9.7)), ('lineIntensityScore', np.float64(7.5)), ('trackGroups', np.float64(7.0)), ('bunchCount', np.float64(5.3)), ('hypotenuse', np.float64(4.3)), ('borderBrightness', np.float64(3.6))]
+   track only         AP 0.431  prec 0.855 rec 0.265  pixel-weighted rec 0.345
+ held out a92: test removes 11202 of 1590804
+   isolated (26)      AP 0.404  prec 0.118 rec 0.572  pixel-weighted rec 0.798
+   all (35)           AP 0.431  prec 0.140 rec 0.568  pixel-weighted rec 0.688
+   isolated + track   AP 0.405  prec 0.097 rec 0.592  pixel-weighted rec 0.805
+   all + track        AP 0.450  prec 0.133 rec 0.583  pixel-weighted rec 0.691
+      top gain: [('neighborLineThetaScore', np.float64(30.2)), ('lineIntensityScore', np.float64(22.2)), ('maxY', np.float64(6.2)), ('borderBrightness', np.float64(6.1)), ('trackGroups', np.float64(4.2)), ('medianBrightness', np.float64(3.4)), ('nearbyDirectOverlapScore', np.float64(2.7)), ('size', np.float64(2.6))]
+   track only         AP 0.232  prec 0.173 rec 0.415  pixel-weighted rec 0.423
+== mean over held-out sequences
+  isolated (26)      AP 0.635  F1 0.511
+  all (35)           AP 0.671  F1 0.546
+  isolated + track   AP 0.665  F1 0.552
+  all + track        AP 0.680  F1 0.545
+  track only         AP 0.466  F1 0.467

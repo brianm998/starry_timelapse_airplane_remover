@@ -1,0 +1,52 @@
+ held out: 02_18_2023-a7sii-2
+  GBDT 400x63 leaves [isolated]                prec 0.954  rec 0.360  F1 0.523  AP 0.659
+  generator algorithm 8 trees [isolated] 27s   prec 0.895  rec 0.332  F1 0.485  AP 0.555
+ held out: 03_16_2024-fx3-2
+  GBDT 400x63 leaves [isolated]                prec 0.757  rec 0.696  F1 0.725  AP 0.751
+  generator algorithm 8 trees [isolated] 15s   prec 0.261  rec 0.626  F1 0.368  AP 0.337
+ held out: 07_15_2023-a7riiia-2
+  GBDT 400x63 leaves [isolated]                prec 0.926  rec 0.439  F1 0.595  AP 0.685
+  generator algorithm 8 trees [isolated] 12s   prec 0.832  rec 0.454  F1 0.587  AP 0.579
+ held out: 12_22_2022-a9-2
+  GBDT 400x63 leaves [isolated]                prec 0.060  rec 0.657  F1 0.110  AP 0.323
+  generator algorithm 8 trees [isolated] 8s    prec 0.033  rec 0.658  F1 0.062  AP 0.040
+== summary (mean over held-out sequences): F1 at default threshold, AP
+  gbdt/isolated        F1 0.488  AP 0.605
+  generator/isolated   F1 0.376  AP 0.378
+== feature importance (gain) of a GBDT trained on everything, corrected names
+  boundingBoxOverlapScore               19.7%
+  lineIntensityScore                    18.9%
+  borderBrightness                       8.4%
+  surfaceAreaRatio                       3.6%
+  linePixelScore                         3.1%
+  medianLineVariance                     3.1%
+  nearbyDirectOverlapScore               3.0%
+  medianBrightness                       3.0%
+  fillAmount                             2.7%
+  size                                   2.7%
+  numberOfNearbyOutliersInSameFrame      2.6%
+  centerY                                2.4%
+  hypotenuse                             2.2%
+  maxY                                   2.1%
+  averageLineVariance                    2.0%
+  maxBunchSize                           2.0%
+  maxBrightness                          1.9%
+  centerX                                1.8%
+  minY                                   1.7%
+  aspectRatio                            1.5%
+  minX                                   1.4%
+  pixelBorderAmount                      1.4%
+  maxX                                   1.3%
+  width                                  1.2%
+  lineLength                             1.2%
+  maxHoughTransformCount                 1.1%
+  height                                 0.8%
+  medianBunchSize                        0.8%
+  bunchCount                             0.5%
+  neighborLineThetaScore                 0.5%
+  neighborLineSizeScore                  0.5%
+  neighborLineBrightnessScore            0.4%
+  neighborLineDistanceScore              0.3%
+  neighborLineRhoScore                   0.2%
+  averagebrightness                      0.0%
+EXP5-DONE

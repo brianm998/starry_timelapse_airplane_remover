@@ -1,0 +1,35 @@
+columns whose name and content differ:
+  column 25: named borderBrightness             holds linePixelScore
+  column 26: named bunchCount                   holds borderBrightness
+  column 27: named medianBunchSize              holds bunchCount
+  column 28: named maxBunchSize                 holds medianBunchSize
+  column 29: named neighborLineThetaScore       holds maxBunchSize
+  column 30: named neighborLineRhoScore         holds neighborLineThetaScore
+  column 31: named neighborLineSizeScore        holds neighborLineRhoScore
+  column 32: named neighborLineBrightnessScore  holds neighborLineSizeScore
+  column 33: named neighborLineDistanceScore    holds neighborLineBrightnessScore
+  column 34: named linePixelScore               holds neighborLineDistanceScore
+== shipped .all forest, columns as trained
+  all sequences                            prec 0.208  rec 0.699  AP 0.467  TP 3694 FP 14076 FN 1594
+    02_18_2023-a7sii-2                     prec 0.840  rec 0.670  AP 0.748  TP 655 FP 125 FN 323
+    03_16_2024-fx3-2                       prec 0.375  rec 0.867  AP 0.720  TP 345 FP 575 FN 53
+    07_15_2023-a7riiia-2                   prec 0.601  rec 0.720  AP 0.639  TP 1891 FP 1256 FN 736
+    12_22_2022-a9-2                        prec 0.062  rec 0.625  AP 0.216  TP 803 FP 12120 FN 482
+== shipped .all forest, columns as runtime
+  all sequences                            prec 0.321  rec 0.208  AP 0.150  TP 1101 FP 2331 FN 4187
+    02_18_2023-a7sii-2                     prec 0.959  rec 0.236  AP 0.452  TP 231 FP 10 FN 747
+    03_16_2024-fx3-2                       prec 0.575  rec 0.241  AP 0.285  TP 96 FP 71 FN 302
+    07_15_2023-a7riiia-2                   prec 0.456  rec 0.209  AP 0.221  TP 550 FP 657 FN 2077
+    12_22_2022-a9-2                        prec 0.123  rec 0.174  AP 0.071  TP 224 FP 1593 FN 1061
+== shipped .isolated forest, columns as trained
+  all sequences                            prec 0.183  rec 0.673  AP 0.353  TP 3558 FP 15860 FN 1730
+    02_18_2023-a7sii-2                     prec 0.766  rec 0.645  AP 0.723  TP 631 FP 193 FN 347
+    03_16_2024-fx3-2                       prec 0.217  rec 0.834  AP 0.464  TP 332 FP 1198 FN 66
+    07_15_2023-a7riiia-2                   prec 0.648  rec 0.691  AP 0.618  TP 1815 FP 986 FN 812
+    12_22_2022-a9-2                        prec 0.055  rec 0.607  AP 0.128  TP 780 FP 13483 FN 505
+== shipped .isolated forest, columns as runtime
+  all sequences                            prec 0.214  rec 0.383  AP 0.163  TP 2025 FP 7435 FN 3263
+    02_18_2023-a7sii-2                     prec 0.696  rec 0.367  AP 0.491  TP 359 FP 157 FN 619
+    03_16_2024-fx3-2                       prec 0.433  rec 0.384  AP 0.380  TP 153 FP 200 FN 245
+    07_15_2023-a7riiia-2                   prec 0.552  rec 0.413  AP 0.430  TP 1085 FP 881 FN 1542
+    12_22_2022-a9-2                        prec 0.065  rec 0.333  AP 0.049  TP 428 FP 6197 FN 857

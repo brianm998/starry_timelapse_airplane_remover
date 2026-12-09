@@ -1,0 +1,13 @@
+read /qp/star_validated/07_06_2025-big-test/positive_data.csv every 1: (33066, 35) in 0s
+read /qp/star_validated/07_06_2025-big-test/negative_data.csv every 1: (4991333, 35) in 9s
+test rows 5024399 pos 33066 always-keep accuracy 0.9934189143816007
+  shipped .all forest                acc 0.96841 prec 0.067 rec 0.294 TP 9734 FP 135368 FN 23332  AP 0.135
+  shipped .isolated forest           acc 0.96528 prec 0.057 rec 0.274 TP 9075 FP 150450 FN 23991  AP 0.119
+read /qp/star_validated/07_06_2025-big-train/negative_data.csv every 5: (8984399, 35) in 78s
+read /qp/star_validated/07_06_2025-big-train/positive_data.csv every 1: (297598, 35) in 1s
+GBDT trained on 9281997 rows in 477s
+  GBDT all features @0.5             acc 0.99713 prec 0.834 rec 0.705 TP 23300 FP 4645 FN 9766  AP 0.806
+   GBDT at precision 0.9: recall 0.592 (threshold 0.741)
+   GBDT at recall 0.9: precision 0.554
+   GBDT at recall 0.95: precision 0.379
+   GBDT at recall 0.99: precision 0.162

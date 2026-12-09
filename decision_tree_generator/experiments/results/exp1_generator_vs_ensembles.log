@@ -1,0 +1,98 @@
+== E1 rows / labels / provenance per sequence (every 8th frame)
+  02_18_2023-a7sii-2           rows    14258  pos    978 (6.86%)  frames  242  userSelected 14258  fromClassifier 0  noEntry 0
+  03_16_2024-fx3-2             rows    32037  pos    398 (1.24%)  frames  217  userSelected 32037  fromClassifier 0  noEntry 0
+  07_15_2023-a7riiia-2         rows    92723  pos   2627 (2.83%)  frames  153  userSelected 92723  fromClassifier 0  noEntry 0
+  12_22_2022-a9-2              rows   189760  pos   1285 (0.68%)  frames  252  userSelected 189760  fromClassifier 0  noEntry 0
+  always-'keep' accuracy overall: 0.9839
+== E2 shipped forests on this data (they were trained on a random 90% sample that overlaps it)
+  shipped .all forest (all seqs)               acc 0.9523  prec 0.208  rec 0.699  F1 0.320  AP 0.467
+      02_18_2023-a7sii-2                       acc 0.9686  prec 0.840  rec 0.670  F1 0.745  AP 0.748
+      03_16_2024-fx3-2                         acc 0.9804  prec 0.375  rec 0.867  F1 0.524  AP 0.720
+      07_15_2023-a7riiia-2                     acc 0.9785  prec 0.601  rec 0.720  F1 0.655  AP 0.639
+      12_22_2022-a9-2                          acc 0.9336  prec 0.062  rec 0.625  F1 0.113  AP 0.216
+  shipped .isolated forest (all seqs)          acc 0.9465  prec 0.183  rec 0.673  F1 0.288  AP 0.353
+      02_18_2023-a7sii-2                       acc 0.9621  prec 0.766  rec 0.645  F1 0.700  AP 0.723
+      03_16_2024-fx3-2                         acc 0.9605  prec 0.217  rec 0.834  F1 0.344  AP 0.464
+      07_15_2023-a7riiia-2                     acc 0.9806  prec 0.648  rec 0.691  F1 0.669  AP 0.618
+      12_22_2022-a9-2                          acc 0.9263  prec 0.055  rec 0.607  F1 0.100  AP 0.128
+== E3 leakage: the same model scored on a random 10% of rows vs on a sequence it never saw
+  GBDT, random 90/10 row split                 acc 0.9938  prec 0.878  rec 0.694  F1 0.775  AP 0.826
+  generator algorithm, random 90/10 row split  acc 0.9920  prec 0.784  rec 0.664  F1 0.719  AP 0.717
+    (generator algorithm, 8 trees: 111s, leaves/depth of tree 0: (3433, 20))
+== E4 held-out sequence (train on the other sequences, test on the one named)
+ held out: 02_18_2023-a7sii-2  (train 314520 rows / 4310 pos, test 14258 rows / 978 pos)
+  generator algorithm 8 trees [all] 135s       acc 0.9591  prec 0.940  rec 0.431  F1 0.591  AP 0.607
+  GBDT 400x63 leaves [all] 31s                 acc 0.9632  prec 0.965  rec 0.481  F1 0.642  AP 0.757
+  generator algorithm 8 trees [isolated] 79s   acc 0.9567  prec 0.937  rec 0.396  F1 0.556  AP 0.579
+  GBDT 400x63 leaves [isolated] 119s           acc 0.9577  prec 0.968  rec 0.397  F1 0.563  AP 0.709
+  CART gini, min leaf 20 (1148 leaves) 71s     acc 0.9574  prec 0.928  rec 0.411  F1 0.570  AP 0.604
+  random forest 100 trees 89s                  acc 0.9579  prec 0.975  rec 0.397  F1 0.564  AP 0.762
+  GBDT [all minus x/y position]                acc 0.9622  prec 0.964  rec 0.466  F1 0.629  AP 0.755
+ held out: 03_16_2024-fx3-2  (train 296741 rows / 4890 pos, test 32037 rows / 398 pos)
+  generator algorithm 8 trees [all] 73s        acc 0.9608  prec 0.204  rec 0.741  F1 0.320  AP 0.443
+  GBDT 400x63 leaves [all] 13s                 acc 0.9940  prec 0.737  rec 0.809  F1 0.771  AP 0.824
+  generator algorithm 8 trees [isolated] 35s   acc 0.9644  prec 0.225  rec 0.761  F1 0.347  AP 0.400
+  GBDT 400x63 leaves [isolated] 22s            acc 0.9927  prec 0.671  rec 0.804  F1 0.731  AP 0.807
+  CART gini, min leaf 20 (1266 leaves) 37s     acc 0.9348  prec 0.117  rec 0.651  F1 0.199  AP 0.586
+  random forest 100 trees 51s                  acc 0.9955  prec 0.938  rec 0.686  F1 0.792  AP 0.830
+  GBDT [all minus x/y position]                acc 0.9882  prec 0.517  rec 0.802  F1 0.629  AP 0.780
+ held out: 07_15_2023-a7riiia-2  (train 236055 rows / 2661 pos, test 92723 rows / 2627 pos)
+  generator algorithm 8 trees [all] 47s        acc 0.9785  prec 0.631  rec 0.585  F1 0.607  AP 0.567
+  GBDT 400x63 leaves [all] 21s                 acc 0.9846  prec 0.855  rec 0.551  F1 0.670  AP 0.701
+  generator algorithm 8 trees [isolated] 28s   acc 0.9833  prec 0.803  rec 0.545  F1 0.649  AP 0.586
+  GBDT 400x63 leaves [isolated] 7s             acc 0.9841  prec 0.883  rec 0.506  F1 0.643  AP 0.685
+  CART gini, min leaf 20 (738 leaves) 25s      acc 0.9821  prec 0.725  rec 0.593  F1 0.652  AP 0.574
+  random forest 100 trees 38s                  acc 0.9851  prec 0.830  rec 0.598  F1 0.695  AP 0.698
+  GBDT [all minus x/y position]                acc 0.9846  prec 0.842  rec 0.564  F1 0.675  AP 0.692
+ held out: 12_22_2022-a9-2  (train 139018 rows / 4003 pos, test 189760 rows / 1285 pos)
+  generator algorithm 8 trees [all] 39s        acc 0.9013  prec 0.042  rec 0.630  F1 0.080  AP 0.081
+  GBDT 400x63 leaves [all] 10s                 acc 0.9752  prec 0.152  rec 0.583  F1 0.241  AP 0.468
+  generator algorithm 8 trees [isolated] 23s   acc 0.8996  prec 0.041  rec 0.617  F1 0.077  AP 0.077
+  GBDT 400x63 leaves [isolated] 5s             acc 0.9660  prec 0.111  rec 0.576  F1 0.187  AP 0.426
+  CART gini, min leaf 20 (767 leaves) 12s      acc 0.9262  prec 0.052  rec 0.578  F1 0.096  AP 0.078
+  random forest 100 trees 14s                  acc 0.9769  prec 0.168  rec 0.610  F1 0.263  AP 0.527
+  GBDT [all minus x/y position]                acc 0.9891  prec 0.319  rec 0.531  F1 0.398  AP 0.493
+== E4 summary (mean over held-out sequences): F1 at default threshold, AP
+  generator/all        F1 0.399  AP 0.425
+  gbdt/all             F1 0.581  AP 0.688
+  generator/isolated   F1 0.407  AP 0.411
+  gbdt/isolated        F1 0.531  AP 0.657
+  cart                 F1 0.379  AP 0.460
+  rf                   F1 0.579  AP 0.704
+  gbdt/nopos           F1 0.583  AP 0.680
+== feature importance (gain) of a GBDT trained on everything
+  boundingBoxOverlapScore               19.7%
+  lineIntensityScore                    18.9%
+  bunchCount                             8.4%
+  surfaceAreaRatio                       3.6%
+  borderBrightness                       3.1%
+  medianLineVariance                     3.1%
+  nearbyDirectOverlapScore               3.0%
+  medianBrightness                       3.0%
+  fillAmount                             2.7%
+  size                                   2.7%
+  numberOfNearbyOutliersInSameFrame      2.6%
+  centerY                                2.4%
+  hypotenuse                             2.2%
+  maxY                                   2.1%
+  averageLineVariance                    2.0%
+  neighborLineThetaScore                 2.0%
+  maxBrightness                          1.9%
+  centerX                                1.8%
+  minY                                   1.7%
+  aspectRatio                            1.5%
+  minX                                   1.4%
+  pixelBorderAmount                      1.4%
+  maxX                                   1.3%
+  width                                  1.2%
+  lineLength                             1.2%
+  maxHoughTransformCount                 1.1%
+  height                                 0.8%
+  maxBunchSize                           0.8%
+  medianBunchSize                        0.5%
+  neighborLineRhoScore                   0.5%
+  neighborLineBrightnessScore            0.5%
+  neighborLineDistanceScore              0.4%
+  linePixelScore                         0.3%
+  neighborLineSizeScore                  0.2%
+  averagebrightness                      0.0%

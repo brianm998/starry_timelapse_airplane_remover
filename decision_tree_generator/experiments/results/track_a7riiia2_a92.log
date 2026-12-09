@@ -1,0 +1,22 @@
+   sky drift px/frame per cell (dx,dy): [(-1, 3), (-21, -22), (-15, -32), (20, 11), (-8, 9), (17, -19), (-1, -1), (15, -9)] peak share 0.05
+== seq_a7riiia2.npz: 669154 groups, 20455 labelled remove (3.06%), frames 1219
+   streak-shaped: of removes 0.747, of keeps 0.2347
+   sky-static (a partner one sky-drift away): of removes 0.001, of keeps 0.003
+   linked to >=1 neighbour frame   :   19287 groups  precision 0.515  recall of removes 0.485  pixel-weighted recall 0.611
+   linked on both sides            :    6208 groups  precision 0.814  recall of removes 0.247  pixel-weighted recall 0.312
+   both sides + constant velocity  :    3393 groups  precision 0.876  recall of removes 0.145  pixel-weighted recall 0.193
+   track spans >=3 frames          :   16037 groups  precision 0.545  recall of removes 0.427  pixel-weighted recall 0.540
+   tracks (>=2 groups): 5199 covering 19287 groups; all-remove 761 (2962 groups), all-keep 2763 (6145 groups), mixed 1675 (6966 remove / 3214 keep)
+   removes inside tracks: 0.485 of all removes, in 2436 tracks => 4.1 labelled groups per track
+   removes with no link: 10527 (0.515); streak-shaped among them 5360; sky-static among them 30; median npix 78 (linked removes median npix 314)
+   sky drift px/frame per cell (dx,dy): [(24, -20), (14, 2), (5, -33), (-1, 1), (8, -18), (33, -8), (0, -1), (31, -5)] peak share 0.01
+== seq_a92.npz: 1593703 groups, 11211 labelled remove (0.70%), frames 2026
+   streak-shaped: of removes 0.889, of keeps 0.5102
+   sky-static (a partner one sky-drift away): of removes 0.006, of keeps 0.028
+   linked to >=1 neighbour frame   :  161801 groups  precision 0.037  recall of removes 0.528  pixel-weighted recall 0.560
+   linked on both sides            :   43798 groups  precision 0.069  recall of removes 0.271  pixel-weighted recall 0.317
+   both sides + constant velocity  :    5341 groups  precision 0.322  recall of removes 0.153  pixel-weighted recall 0.175
+   track spans >=3 frames          :  138657 groups  precision 0.039  recall of removes 0.484  pixel-weighted recall 0.523
+   tracks (>=2 groups): 40610 covering 161801 groups; all-remove 312 (1689 groups), all-keep 39589 (106679 groups), mixed 709 (4229 remove / 49204 keep)
+   removes inside tracks: 0.528 of all removes, in 1021 tracks => 5.8 labelled groups per track
+   removes with no link: 5293 (0.472); streak-shaped among them 4051; sky-static among them 67; median npix 69 (linked removes median npix 246)
