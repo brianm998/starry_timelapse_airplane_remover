@@ -60,12 +60,12 @@ Not measured: Metal on the paravirtualised runner GPU, the keypoint divisor the 
 
 `removal_tools/thresholds.json`, with the measurements beside each value. Measured on the cli only: automatic changes
 95.4–99.5% of pixels (mean brightness ratio 0.982–0.996, no black or saturated output); selective changes 0–0.33% of pixels and
-17 of 19 frames. They separate the two modes by two orders of magnitude, but they have not been measured on the other legs.
+17 of 19 frames. They separate the two modes by two orders of magnitude. Selective has since been measured on ubuntu desktop (run 48141926189): 8 of 19 frames changed, so `minFramesChanged` is 4, not 10. The earlier #1666/#1729 reds in this test were a different cause (windows render wedge); this one was a threshold measured on one platform only.
 
 ## Not done
 
 * Three consecutive green CI runs, and per-job times from them.
-* Thresholds re-measured on ubuntu, windows and the GUIs (run with `STAR_GHERKIN_REPORT_ONLY=1`).
+* Thresholds re-measured on windows and the GUIs (ubuntu selective done) (run with `STAR_GHERKIN_REPORT_ONLY=1`).
 * Build once, share the products: the workflow builds per job. Worth doing for the mac gui and the Windows `stard`.
 * The moving-camera dataset (frames to be chosen) and the three dataset uploads.
 * The macOS GUI encoder is still separate from `VideoExport` (two encoders): a follow-up.
