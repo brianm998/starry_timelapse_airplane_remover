@@ -8,22 +8,34 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 | `gate.sh` | MASON suite `test-horizon-corpus`: evaluates every split, judged against `baseline.json` (docs/stages/s1425.md); prints the path and two inline records, `HORIZON-CORPUS-RESULTS-JSON` and `HORIZON-CORPUS-BASELINE-JSON`, so the parser reads no node-local file (docs/stages/s2058.md) |
 | `update_baseline.sh` | rewrites `baseline.json` |
 | `run_eval.sh <out> [split]` | builds `horizon_test_bench` and runs `corpus-eval` (default split `all`) |
-| `nightly.py` | the nightly run below (docs/stages/s1458.md) |
+| `nightly.py eval\|file` | the nightly run below (docs/stages/s1458.md, docs/stages/s2167.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
 | `review.py` | a local page to accept or reject the drained submissions, below |
 | `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
 ## The nightly run
 
-`python3 horizon_corpus/nightly.py`:
+Two modes of `horizon_corpus/nightly.py`, two schedules (docs/stages/s2167.md): the coordinator only coordinates, so
+the eval runs on a node and the task filing on the coordinator, which never builds.
+
+`python3 horizon_corpus/nightly.py eval` (on a node; no `mason` call, no main checkout):
+
+1. Checks that it can write `<corpus>/reports/` (a probe file) and stops at once with `HORIZON-NIGHTLY-ERROR` if not.
+2. Skips when there is no new corpus folder and nothing that selects the gate (the manifest, the bench,
+   `horizon_corpus/`, star's horizon code) changed since the last filed eval.
+3. Otherwise runs `.mason/scripts/link-artifacts.sh`, seeds SwiftPM, builds and runs `corpus-eval --split dev` at the
+   tip, and writes `results.json`, `summary.md` and `overlays/` into `<corpus>/reports/<YYYY-MM-DD>/`. A second run
+   on one day replaces them.
+4. Writes `eval.complete.json` there last (star commit, corpus ids, date, `completed_at`). A report folder without a
+   valid marker is half written and is ignored.
+
+`python3 horizon_corpus/nightly.py file` (on the coordinator; never builds):
 
 1. Files one task, "Land horizon corpus additions: <ids>", for folders under `corpus/{stationary,moving}/` that
    the checkout's `horizon_test_bench/corpus/manifest.json` does not list. It is queued, not proposed.
-2. Skips the eval when there is no new corpus folder and nothing that selects the gate (the manifest, the bench,
-   `horizon_corpus/`, star's horizon code) changed since the last successful run.
-3. Otherwise runs `corpus-eval --split dev` at the tip and writes `report.md`, `results.json`, `summary.md` and
-   `overlays/` into `<corpus>/reports/<YYYY-MM-DD>/`. A second run on one day replaces them.
-4. Clusters the dev samples that miss their target by precision, failure mode and tag:
+2. Takes the newest report folder with a valid marker, `results.json` and `summary.md`. If `state.json` already
+   records that eval (date and `completed_at`) it does nothing more; each completed eval is processed once.
+3. Writes `report.md` and clusters the dev samples that miss their target by precision, failure mode and tag:
 
    | Precision | Misses when | Failure mode |
    |---|---|---|
@@ -32,7 +44,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
    | approximate | `ground_leak` > 2% | `ground-leak` |
 
    Unreviewed samples are in the summary but form no cluster. Holdout samples are never evaluated.
-5. Proposes (`--proposed`) tasks for the two largest clusters that have no open task: most samples first, then
+4. Proposes (`--proposed`) tasks for the two largest clusters that have no open task: most samples first, then
    the larger error. Nothing runs until `mason task approve <id>`.
 
 State, in `<corpus>/reports/`:
@@ -42,29 +54,39 @@ State, in `<corpus>/reports/`:
   at each filing. A signature with a canceled task, or two landed tasks, that still misses is not proposed again:
   `report.md` names the cluster, its tasks and the error over time for the owner to decide. A changed sample set is a
   new signature. To keep a cluster quiet otherwise, leave its task proposed or deferred.
-- `state.json`: the commit and corpus folders of the last successful eval. Delete it to force an eval.
+- `state.json`: the commit and corpus folders of the last filed eval, and which eval that was. Delete it to force
+  an eval and a new filing.
 
-A failure (no corpus root, an unreadable state file, a failing `mason` call, build or eval) prints
-`HORIZON-NIGHTLY-ERROR <why>` and exits non-zero, leaving `state.json` as it was.
+A failure prints `HORIZON-NIGHTLY-ERROR <why>` and exits non-zero. In `eval`: no corpus root, an unwritable
+`reports/`, a failing build or eval. In `file`: no corpus root, an unreadable state file or a failing `mason` call,
+leaving `state.json` as it was.
 
-`MASON_BIN` (default `~/.config/mason/bin/mason`) and `MASON_PROJECT` (default `star`) choose where tasks go.
-MASON sets `MASON_BASE_SHA` and `MASON_LAST_SUCCESS_SHA`. Running it by hand files real tasks.
+`MASON_BIN` (default `~/.config/mason/bin/mason`) and `MASON_PROJECT` (default `star`) choose where tasks go
+(`file` only). MASON sets `MASON_BASE_SHA` and `MASON_LAST_SUCCESS_SHA`. Running `file` by hand files real tasks.
 
 ## Scheduling it
 
-The owner adds this to `~/.config/mason/projects/star.toml`:
+The owner adds these to `~/.config/mason/projects/star.toml`:
 
 ```toml
-[schedule.horizon-nightly]
+[schedule.horizon-nightly-eval]
 kind = "command"
-command = "python3 horizon_corpus/nightly.py"
+command = "python3 horizon_corpus/nightly.py eval"
 at = "02:00"
 when_quiet = "30m"
 needs = ["exclusive"]
 timeout = "4h" # a fresh release build, then the eval; the default is 1h
+# runs on a node, not the coordinator (the coordinator does not build)
+
+[schedule.horizon-nightly-file]
+kind = "command"
+command = "python3 horizon_corpus/nightly.py file"
+at = "06:00" # after the eval is done
+runs_here = true # on the coordinator: it holds the mason daemon and the main checkout; light, no needs
 ```
 
-then runs `mason project reload --project star`.
+The node's user must be able to write `/mammoth/star_horizon_test_data/reports` (the eval checks this first and
+says so). Then run `mason project reload --project star`.
 
 ## The result cache
 
