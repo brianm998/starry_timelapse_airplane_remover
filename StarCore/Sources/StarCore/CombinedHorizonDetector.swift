@@ -521,6 +521,8 @@ public enum CombinedHorizonDetector {
             k = j
         }
         guard !runs.isEmpty else { return line }
+        // Columns excluded from the reference: every candidate run at first, then (staircases
+        // only) every candidate except the honest ones (see the settling pass below).
         var inRun = [Bool](repeating: false, count: n)
         for r in runs { for i in r.a...r.b { inRun[i] = true } }
         func reference(_ a: Int, _ b: Int, reach: Int, window: Int, minCount: Int = 3) -> Int? {
@@ -541,7 +543,13 @@ public enum CombinedHorizonDetector {
         }
         var flagged = [Bool](repeating: false, count: n)
         var flaggedRuns: [(a: Int, b: Int)] = []
-        for r in runs {
+        var isFlagged = [Bool](repeating: false, count: runs.count)
+        // A candidate that pass one measured against trusted columns and found level with them
+        // (within the margin either way) is an honest stretch of the line, such as a9-1's flat 963
+        // ledge just left of the high staircase.
+        var honest = [Bool](repeating: false, count: runs.count)
+        func test(_ idx: Int) -> Bool {
+            let r = runs[idx]
             // A run covering most of the width has no trusted columns within reach: fall back to
             // the median of every column outside the runs, at any distance (one is enough; a line
             // that is flat from edge to edge has none and is never touched).
@@ -549,13 +557,42 @@ public enum CombinedHorizonDetector {
             if found == nil, r.b - r.a + 1 > n / 2 {
                 found = reference(r.a, r.b, reach: n, window: n, minCount: 1)
             }
-            guard let ref = found else { continue }
+            guard let ref = found else { return false }
             var vals: [Int] = []
             for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
             vals.sort()
-            guard ref - vals[vals.count / 2] > margin else { continue }
-            flaggedRuns.append(r)
-            for i in r.a...r.b { flagged[i] = true }
+            let diff = ref - vals[vals.count / 2]
+            if abs(diff) <= margin { honest[idx] = true }
+            return diff > margin
+        }
+        func flag(_ idx: Int) {
+            isFlagged[idx] = true
+            flaggedRuns.append(runs[idx])
+            for i in runs[idx].a...runs[idx].b { flagged[i] = true }
+        }
+        for idx in runs.indices where test(idx) { flag(idx) }
+        // Settling (staircases only): while the honest ledge is itself a candidate it hides the true
+        // neighbours of the staircase, which then sees only distant, higher terrain and misses the
+        // margin.  Honest candidates from pass one become references and the rest are tried again.
+        // Candidates pass one could not judge (no trusted columns: a cliff whose every column is in
+        // some run) or found far below their neighbours stay excluded.  Honesty is fixed after
+        // pass one and flagging only grows, so this ends.
+        if chainSteps, honest.contains(true) {
+            let judged = honest
+            for (idx, r) in runs.enumerated() where judged[idx] && !isFlagged[idx] {
+                for i in r.a...r.b { inRun[i] = false }
+            }
+            var changed = true
+            while changed {
+                changed = false
+                for idx in runs.indices where !isFlagged[idx] {
+                    if test(idx) {
+                        flag(idx)
+                        for i in runs[idx].a...runs[idx].b { inRun[i] = true }
+                        changed = true
+                    }
+                }
+            }
         }
         var out = line
         for (a, b) in flaggedRuns {
