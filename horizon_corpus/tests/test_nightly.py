@@ -238,10 +238,29 @@ class RunTests(unittest.TestCase):
         (out / "summary.md").write_text("# Horizon corpus evaluation\n")
         (out / "overlays" / "stationary_per-frame_exact" / "01-a.png").write_bytes(b"png")
 
-    def run_nightly(self, base: str | None = None, last: str = "", date: str = DATE) -> None:
+    def nightly(self, env: dict[str, str], date: str, mason: Any, evaluate: Any) -> nightly.Nightly:
+        return nightly.Nightly(self.repo, self.root, env, date, mason, evaluate)
+
+    def run_eval_mode(self, base: str | None = None, last: str = "", date: str = DATE, mason: Any = None) -> None:
         env = {"MASON_BASE_SHA": base or self.first, "MASON_LAST_SUCCESS_SHA": last}
         with contextlib.redirect_stdout(io.StringIO()):
-            nightly.Nightly(self.repo, self.root, env, date, self.mason, self.evaluate).run()
+            self.nightly(env, date, mason or self.no_mason, self.evaluate).run_eval()
+
+    def run_file_mode(self) -> None:
+        def no_build(out: Path) -> None:
+            raise AssertionError("file mode must not build")
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.nightly({}, "2099-01-01", self.mason, no_build).run_file()
+
+    @staticmethod
+    def no_mason(args: list[str]) -> str:
+        raise AssertionError(f"eval mode called mason {args}")
+
+    def run_nightly(self, base: str | None = None, last: str = "", date: str = DATE) -> None:
+        """Both schedules in turn: the eval on a node, then the filing on the coordinator."""
+        self.run_eval_mode(base, last, date)
+        self.run_file_mode()
 
     def filed(self) -> dict[str, int]:
         return json.loads((self.root / "reports/filed.json").read_text())
@@ -544,28 +563,29 @@ class RunTests(unittest.TestCase):
 
     # A7
 
-    def assert_main_fails(self, expected: str) -> None:
+    def assert_main_fails(self, expected: str, mode: str = "file") -> None:
         out = io.StringIO()
         env = {"STAR_HORIZON_CORPUS": str(self.root), "MASON_BIN": "/nonexistent/mason"}
         patches = (mock.patch.dict(os.environ, env), mock.patch.object(nightly, "REPO", self.repo))
         with patches[0], patches[1], contextlib.redirect_stdout(out):
-            self.assertEqual(nightly.main(), 1)
+            self.assertEqual(nightly.main([mode]), 1)
         self.assertIn("HORIZON-NIGHTLY-ERROR", out.getvalue())
         self.assertIn(expected, out.getvalue())
         self.assertFalse((self.root / "reports/state.json").exists())
 
     def test_a_missing_corpus_root_fails(self) -> None:
         self.root = self.root / "missing"
-        self.assert_main_fails("root does not exist")
+        self.assert_main_fails("root does not exist", "eval")
+        self.assert_main_fails("root does not exist", "file")
         self.assertFalse(self.root.exists())
 
     def test_a_failing_mason_call_fails(self) -> None:
         self.accept("a")
-        self.assert_main_fails("/nonexistent/mason")
+        self.assert_main_fails("/nonexistent/mason", "file")
 
     def test_an_eval_that_cannot_run_fails(self) -> None:
         # The manifest lists no samples, so the real eval stops at its preflight.
-        self.assert_main_fails("lists no samples")
+        self.assert_main_fails("lists no samples", "eval")
 
     def test_a_failing_eval_writes_no_state(self) -> None:
         def broken(out: Path) -> None:
@@ -575,6 +595,7 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_nightly()
         self.assertFalse((self.root / "reports/state.json").exists())
+        self.assertFalse((self.root / "reports" / DATE / nightly.MARKER).exists())
 
     def test_a_failed_filing_keeps_the_filed_ones_and_writes_no_state(self) -> None:
         self.rows = [high("a", 4.0, ["one"]), high("b", 3.0, ["two"])]
@@ -587,9 +608,119 @@ class RunTests(unittest.TestCase):
     def test_a_corrupt_filed_json_is_an_error(self) -> None:
         (self.root / "reports").mkdir()
         (self.root / "reports/filed.json").write_text("{")
+        self.run_eval_mode()  # the eval never reads filed.json
         with self.assertRaises(baseline.Failure):
-            self.run_nightly()
-        self.assertEqual((self.evaluations, self.mason.added), (0, []))
+            self.run_file_mode()
+        self.assertEqual(self.mason.added, [])
+
+
+class ModeTests(RunTests):
+    """The split: eval on a node (no mason, marker last), file on the coordinator (no build, once per eval)."""
+
+    def marker(self, date: str = DATE) -> Path:
+        return self.root / "reports" / date / nightly.MARKER
+
+    def test_eval_makes_no_mason_call_and_writes_the_marker_last(self) -> None:
+        self.accept("a")
+        self.rows = [high("a")]
+        self.run_eval_mode()  # no_mason raises on any call; the landing task is not its job
+        marker = json.loads(self.marker().read_text())
+        self.assertEqual((marker["sha"], marker["corpus_ids"], marker["date"]), (self.first, ["a"], DATE))
+        self.assertIn("completed_at", marker)
+        self.assertFalse((self.root / "reports/filed.json").exists())
+        self.assertFalse((self.root / "reports/state.json").exists())
+        self.assertFalse((self.root / "reports" / DATE / "report.md").exists())
+
+    def test_eval_removes_a_stale_marker_first(self) -> None:
+        self.run_eval_mode()
+        seen: list[bool] = []
+        original = self.evaluate
+
+        def watch(out: Path) -> None:
+            seen.append(self.marker().exists())
+            original(out)
+
+        self.evaluate = watch  # type: ignore[method-assign]
+        self.run_eval_mode()
+        self.assertEqual(seen, [False])
+        self.assertTrue(self.marker().exists())
+
+    def test_eval_fails_fast_when_reports_is_unwritable(self) -> None:
+        (self.root / "reports").write_text("a file, not a folder")
+        with self.assertRaises(nightly.Failure) as caught:
+            self.run_eval_mode()
+        self.assertIn("cannot write", str(caught.exception))
+        self.assertEqual(self.evaluations, 0)
+        self.assert_main_fails("cannot write", "eval")
+
+    def test_file_mode_without_an_eval_files_nothing(self) -> None:
+        self.run_file_mode()
+        self.assertEqual(self.mason.added, [])
+        self.assertFalse((self.root / "reports/state.json").exists())
+
+    def test_a_half_written_report_is_ignored(self) -> None:
+        self.rows = [high("a")]
+        report = self.root / "reports" / DATE
+        self.evaluate(report)
+        report.mkdir(exist_ok=True)
+        # results and summary are there, the marker is not
+        self.run_file_mode()
+        self.assertEqual(self.mason.added, [])
+        self.marker().write_text('{"schema": 1, "sha": "x"')  # truncated
+        self.run_file_mode()
+        self.marker().write_text('{"schema": 1, "sha": "x"}')  # missing keys
+        self.run_file_mode()
+        self.assertEqual(self.mason.added, [])
+        self.assertFalse((self.root / "reports/state.json").exists())
+
+    def test_a_marker_without_its_files_is_ignored(self) -> None:
+        self.rows = [high("a")]
+        self.run_eval_mode()
+        (self.root / "reports" / DATE / "summary.md").unlink()
+        self.run_file_mode()
+        self.assertEqual(self.mason.added, [])
+
+    def test_each_completed_eval_is_processed_once(self) -> None:
+        self.rows = [high("a", 4.0, ["one"])]
+        self.run_eval_mode()
+        self.run_file_mode()
+        self.assertEqual(len(self.mason.added), 1)
+        state = json.loads((self.root / "reports/state.json").read_text())
+        self.assertEqual(state["eval"]["date"], DATE)
+        self.assertEqual(state["sha"], self.first)
+        self.mason.states[100] = "landed"  # a second filing pass would refile it
+        self.run_file_mode()
+        self.assertEqual(len(self.mason.added), 1)
+        self.run_eval_mode()  # a rerun has a new completed_at
+        self.run_file_mode()
+        self.assertEqual(len(self.mason.added), 2)
+
+    def test_the_newest_complete_eval_wins(self) -> None:
+        self.rows = [high("old", 4.0, ["x"])]
+        self.run_eval_mode(date="2026-11-30")
+        self.rows = [high("new", 4.0, ["y"])]
+        self.run_eval_mode(date="2026-12-02")
+        broken = self.root / "reports" / "2026-12-03"
+        broken.mkdir()
+        (broken / "results.json").write_text("{}")
+        self.run_file_mode()
+        self.assertEqual(len(self.mason.added), 1)
+        self.assertIn("samples: new.", self.mason.added[0]["body"])
+        history = self.history()["signatures"]['exact/line-too-high/["new"]']
+        self.assertEqual(history[0]["date"], "2026-12-02")
+
+    def test_file_mode_never_runs_a_build(self) -> None:
+        self.rows = [high("a")]
+        self.run_eval_mode()
+        with mock.patch.object(nightly.subprocess, "run", wraps=subprocess.run) as run:
+            self.run_file_mode()
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0][0], "git", call.args[0])
+        self.assertEqual(self.evaluations, 1)
+
+    def test_main_requires_a_mode(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            nightly.main([])
 
 
 class RealCommandTests(unittest.TestCase):
@@ -602,10 +733,11 @@ class RealCommandTests(unittest.TestCase):
             with corpus, mock.patch.object(nightly.subprocess, "run") as run:
                 nightly.corpus_eval(repo, repo, {})(repo / "out")
         commands = [c.args[0] for c in run.call_args_list]
-        self.assertEqual(commands[0][1:], [".mason/scripts/seed-swiftpm.sh", "horizon_test_bench"])
-        self.assertEqual(commands[1][1:], ["horizon_corpus/run_eval.sh", str(repo / "out"), "dev"])
-        self.assertEqual(run.call_args_list[1].kwargs["env"]["STAR_USE_GPU_FOR_MERGE"], "0")
-        self.assertEqual(run.call_args_list[1].kwargs["env"]["STAR_HORIZON_CORPUS"], directory)
+        self.assertEqual(commands[0][1:], [".mason/scripts/link-artifacts.sh"])
+        self.assertEqual(commands[1][1:], [".mason/scripts/seed-swiftpm.sh", "horizon_test_bench"])
+        self.assertEqual(commands[2][1:], ["horizon_corpus/run_eval.sh", str(repo / "out"), "dev"])
+        self.assertEqual(run.call_args_list[2].kwargs["env"]["STAR_USE_GPU_FOR_MERGE"], "0")
+        self.assertEqual(run.call_args_list[2].kwargs["env"]["STAR_HORIZON_CORPUS"], directory)
 
 
 if __name__ == "__main__":
