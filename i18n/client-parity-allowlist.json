@@ -4,5 +4,7 @@
   "run_marker.*": {"side": "gui", "why": "engine: RunMarker.asWarning builds the abandoned-run report in StarCore; stard sends it to the desktop (AbandonedRunReports.swift)"},
   "operation.*": {"side": "gui", "why": "gap: the progress line names the running operation via UpdatableProgressMonitor (gui only); the desktop's progress dialog never shows the operation name"},
   "progress.frames_in_*": {"side": "gui", "why": "gap: 'N frames in <state/operation>' progress suffix comes from UpdatableProgressMonitor (gui only); the desktop progress dialog lacks it"},
-  "menu.help": {"side": "desktop", "why": "platform: the gui puts the help item in the system Help menu (CommandGroup(replacing: .help)), which macOS titles itself; the desktop needs its own menu title"}
+  "menu.help": {"side": "desktop", "why": "platform: the gui puts the help item in the system Help menu (CommandGroup(replacing: .help)), which macOS titles itself; the desktop needs its own menu title"},
+  "help.logs.show_in_finder": {"side": "gui", "why": "platform: the gui's help dialog reveals the log files in Finder (NSWorkspace.activateFileViewerSelecting); the desktop runs on Windows and Linux too and labels the same button help.logs.open_folder"},
+  "help.logs.open_folder": {"side": "desktop", "why": "platform: the desktop's help dialog opens the logs folder through FileReveal on every OS; the gui labels the same button with the macOS wording help.logs.show_in_finder"}
 }
