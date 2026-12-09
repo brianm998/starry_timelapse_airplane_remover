@@ -1325,6 +1325,12 @@ final class GuiFeatureRunner {
                 let steps = 24 // 19 points apart on a 460 point canvas, where the brush is 27 points in radius
                 for i in 0...steps { at(0.002 + 0.996 * CGFloat(i) / CGFloat(steps), 0.4).click() }
             }),
+            // the test hook button, present under -StarUITestProbes: the same strokes added through the painter's state, for a runner whose
+            // synthesized mouse events do not reach the canvas's gesture
+            ("the test hook button", {
+                let button = self.element("painter.testpaint")
+                if button.waitForExistence(timeout: 5) { button.click() }
+            }),
         ]
         var tried: [String] = []
         // the way that took the band last time goes first: a scenario that paints a band twice should not spend the failed ways again
@@ -1341,7 +1347,7 @@ final class GuiFeatureRunner {
                 return
             }
         }
-        throw RunnerError("the band painted across \(identifier) did not take. Tried:\n" + tried.joined(separator: "\n") + "\n\(app.debugDescription)")
+        throw RunnerError("the band painted across \(identifier) did not take. Tried:\n" + tried.joined(separator: "\n") + "\napp trace (newest first):\n" + uiState() + "\n\(app.debugDescription)")
     }
 
     /// A feature from the processed sequence starts runs, and this Mac must never run the GPU merge (CLAUDE.md).
