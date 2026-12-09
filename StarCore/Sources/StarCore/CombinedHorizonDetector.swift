@@ -521,6 +521,8 @@ public enum CombinedHorizonDetector {
             k = j
         }
         guard !runs.isEmpty else { return line }
+        // Columns excluded from the reference: every candidate run at first, then only the runs
+        // flagged so far (see the settling loop below).
         var inRun = [Bool](repeating: false, count: n)
         for r in runs { for i in r.a...r.b { inRun[i] = true } }
         func reference(_ a: Int, _ b: Int, reach: Int, window: Int, minCount: Int = 3) -> Int? {
@@ -541,21 +543,40 @@ public enum CombinedHorizonDetector {
         }
         var flagged = [Bool](repeating: false, count: n)
         var flaggedRuns: [(a: Int, b: Int)] = []
-        for r in runs {
-            // A run covering most of the width has no trusted columns within reach: fall back to
-            // the median of every column outside the runs, at any distance (one is enough; a line
-            // that is flat from edge to edge has none and is never touched).
-            var found = reference(r.a, r.b, reach: reach, window: window)
-            if found == nil, r.b - r.a + 1 > n / 2 {
-                found = reference(r.a, r.b, reach: n, window: n, minCount: 1)
+        var isFlagged = [Bool](repeating: false, count: runs.count)
+        // Settling: a candidate that is a lower, honest stretch of the line (a9-1: a flat 963 ledge
+        // just left of the high staircase) hides the true neighbours of the staircase while it is
+        // itself a candidate, so the first pass can see only distant, higher terrain and miss the
+        // margin.  After a pass, candidates that were not flagged stop being excluded and the
+        // unflagged ones are tried again.  Flagging only ever grows, so this ends.
+        var changed = true
+        var firstPass = true
+        while changed || (firstPass && chainSteps) {
+            changed = false
+            for (idx, r) in runs.enumerated() where !isFlagged[idx] {
+                // A run covering most of the width has no trusted columns within reach: fall back to
+                // the median of every column outside the runs, at any distance (one is enough; a line
+                // that is flat from edge to edge has none and is never touched).
+                var found = reference(r.a, r.b, reach: reach, window: window)
+                if found == nil, r.b - r.a + 1 > n / 2 {
+                    found = reference(r.a, r.b, reach: n, window: n, minCount: 1)
+                }
+                guard let ref = found else { continue }
+                var vals: [Int] = []
+                for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
+                vals.sort()
+                guard ref - vals[vals.count / 2] > margin else { continue }
+                isFlagged[idx] = true
+                flaggedRuns.append(r)
+                for i in r.a...r.b { flagged[i] = true }
+                changed = true
             }
-            guard let ref = found else { continue }
-            var vals: [Int] = []
-            for i in r.a...r.b { if let v = line[i] { vals.append(v) } }
-            vals.sort()
-            guard ref - vals[vals.count / 2] > margin else { continue }
-            flaggedRuns.append(r)
-            for i in r.a...r.b { flagged[i] = true }
+            if chainSteps {
+                // Only flagged runs stay out of the references from here on.
+                for i in 0..<n { inRun[i] = flagged[i] }
+            }
+            if firstPass && !chainSteps { changed = false }
+            firstPass = false
         }
         var out = line
         for (a, b) in flaggedRuns {

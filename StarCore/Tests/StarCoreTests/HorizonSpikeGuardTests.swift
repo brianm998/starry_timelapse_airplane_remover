@@ -177,6 +177,22 @@ final class HorizonSpikeGuardTests: XCTestCase {
         XCTAssertEqual(out[900], line[900])
     }
 
+    func testA91StaircaseBesideFlatLedgeRepaired() {
+        // a9-1 frames 0329/0493: a 1px-flat ledge at 963 (itself a candidate run) sits just left of
+        // the high staircase.  While the ledge is excluded, the reference sees only the ~948 ridge
+        // further left and the staircase (~910) misses the 4% margin; with the ledge counted as the
+        // honest neighbour it is ~53px below and the staircase is repaired.
+        var line: [Int?] = (0..<1600).map { 945 + ($0 % 3) * 3 }
+        for x in 880..<1020 { line[x] = 963 }
+        for x in 1020..<1030 { line[x] = 968 + (x % 3) * 2 }
+        for x in 1030..<1100 { line[x] = 932 }
+        for x in 1100..<1600 { line[x] = 910 - (x - 1100) / 250 }
+        let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 1066)
+        for x in 1100..<1600 { XCTAssertGreaterThan(out[x]!, line[x]! + 15, "x=\(x)") }
+        XCTAssertEqual(out[900], line[900])  // the honest ledge is untouched
+        XCTAssertEqual(out[300], line[300])
+    }
+
     func testRidgePlateausUntouched() {
         // A real ridge with 1px plateaus only a few columns long (under width/160 each) never chains.
         var line = ridge()
