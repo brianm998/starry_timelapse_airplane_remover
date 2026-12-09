@@ -123,7 +123,12 @@ final class HelpLogAttachmentTests: XCTestCase {
         var random = SystemRandomNumberGenerator()
         let noise = Data((0..<5000).map { _ in UInt8.random(in: 0...255, using: &random) })
         let runs = Data(repeating: 0x41, count: 70_000)
-        let mixed = Data((0..<40_000).map { UInt8(($0 / 7 + $0 % 13) & 0xFF) })
+        var mixedBytes = [UInt8]()
+        for i in 0..<40_000 {
+            let value: Int = (i / 7 + i % 13) & 0xFF
+            mixedBytes.append(UInt8(value))
+        }
+        let mixed = Data(mixedBytes)
         for input in [Data(), Data("a".utf8), noise, runs, mixed] {
             let out = Gzip.compress(input)
             XCTAssertEqual(try gunzipData(out), input, "\(input.count) bytes")

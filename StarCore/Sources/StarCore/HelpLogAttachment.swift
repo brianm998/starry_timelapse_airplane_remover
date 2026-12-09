@@ -173,7 +173,10 @@ public enum HelpLogAttachment {
             text = text.replacingOccurrences(of: host, with: "<host>", options: .caseInsensitive)
         }
         if !identity.user.isEmpty {
-            text = text.replacingOccurrences(of: identity.user, with: "<user>", options: .caseInsensitive)
+            let escaped = NSRegularExpression.escapedPattern(for: identity.user)
+            text = text.replacingOccurrences(
+                of: "(?<![A-Za-z0-9])" + escaped + "(?![A-Za-z0-9])", with: "<user>",
+                options: [.regularExpression, .caseInsensitive])
         }
         return text
     }
