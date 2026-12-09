@@ -207,3 +207,4 @@ window's own button, not Cmd-W (that is the menu's Close, `requestCloseSession`)
 **Running it somewhere else** needs a macOS runner with a logged-in desktop session (a display, and the user on the console: not ssh, not a headless VM), Automation and Accessibility granted to the shell or runner that runs it,
 and the packaged app built first (`createDistributable`, with a built `stard`). System Events answers slowly under load (20 s a call seen here) and the app's
 window can take a minute to appear in the accessibility tree, so the script waits up to 120 s for it and a run takes two to four minutes.
+- Counts that come from the cli's own output are not pinned across platforms (each makes its own fixture); use `stops saying` for them.
