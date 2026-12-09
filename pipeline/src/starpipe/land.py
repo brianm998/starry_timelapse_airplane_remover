@@ -13,7 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import gitutil
+from . import adapter_star as star
+from . import gitutil, worktrees
 from .checks import impact, runner
 from .config import Config
 
@@ -52,6 +53,11 @@ def _publish(root: Path, cfg: Config, sha: str, base: str) -> None:
     gitutil.git(root, "update-ref", f"refs/remotes/origin/{base}", sha)
 
 
+def _main_checkout(root: Path) -> Path:
+    """The checkout that holds the build artifacts: `root` may itself be a worktree, whose copies are links."""
+    return Path(gitutil.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
+
+
 def land(root: Path, cfg: Config, branch: str, *, base: str = "develop", run_checks: bool = True, dry_run: bool = False,
          say: Callable[[str], None] = lambda _m: None,
          before_publish: Callable[[], None] | None = None) -> Landed:
@@ -76,6 +82,8 @@ def land(root: Path, cfg: Config, branch: str, *, base: str = "develop", run_che
             gitutil.run(wt, "merge", "--abort")
             raise LandError(f"{branch} conflicts with {base}: rebase the branch onto origin/{base}.\n{out.strip()[-400:]}")
         merged = gitutil.head_sha(wt)
+        # The T1 builds need the gitignored build inputs (OpenCV, StarDecisionTrees, ...), as a ticket worktree does.
+        worktrees.link_artifacts(_main_checkout(root), wt)
 
         base_ref = tip
         changed = gitutil.changed_paths(wt, base_ref)
@@ -101,6 +109,9 @@ def land(root: Path, cfg: Config, branch: str, *, base: str = "develop", run_che
             raise LandError(f"{base} moved during the checks ({tip[:10]} -> {now[:10]}); rerun `starpipe land {branch}`")
         _publish(root, cfg, merged, base)
     finally:
+        for rel in star.ARTIFACT_LINKS:  # links first, so nothing below can follow one into the main checkout
+            if (wt / rel).is_symlink():
+                (wt / rel).unlink()
         gitutil.run(root, "worktree", "remove", "--force", str(wt))
         shutil.rmtree(tmp, ignore_errors=True)
         gitutil.run(root, "worktree", "prune")

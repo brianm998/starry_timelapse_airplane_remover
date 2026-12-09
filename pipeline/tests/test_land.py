@@ -125,3 +125,24 @@ def test_missing_branch_refuses(rig: SimpleNamespace) -> None:
     with pytest.raises(land_mod.LandError, match="not found"):
         land_mod.land(rig.repo, rig.cfg, "nope")
     assert worktrees(rig) == 1
+
+
+def test_checks_see_the_build_artifacts_and_the_originals_survive(rig: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The throwaway worktree gets the gitignored build inputs (without them every T1 build fails on a missing OpenCV
+    header), and removing the worktree afterwards leaves the main checkout's copies alone."""
+    header = rig.repo / "opencv" / "include" / "opencv2" / "core.hpp"
+    header.parent.mkdir(parents=True)
+    header.write_text("// opencv\n")
+    (rig.repo / ".git" / "info" / "exclude").write_text("opencv/\n")
+    seen: list[tuple[bool, bool]] = []
+
+    def run(_plan: Any, wt: Path, *_a: Any, **_k: Any) -> list[Any]:
+        link = wt / "opencv" / "include"
+        seen.append((link.is_symlink(), (link / "opencv2" / "core.hpp").is_file()))
+        return []
+
+    monkeypatch.setattr(runner, "run_plan", run)
+    land_mod.land(rig.repo, rig.cfg, "feature")
+    assert seen == [(True, True)]
+    assert header.read_text() == "// opencv\n"
+    assert worktrees(rig) == 1
