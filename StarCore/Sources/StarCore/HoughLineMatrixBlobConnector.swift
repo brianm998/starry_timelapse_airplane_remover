@@ -57,22 +57,13 @@ public actor HoughLineMatrixBlobConnector {
     public struct Args: Sendable, Hashable, Equatable, Argable, Codable, Identifiable {
         let elementWidth: Int  // size in pixels of the width of each matrix element
         let elementHeight: Int // size in pixels of the height of each matrix element
-        /// How much each element overlaps its neighbors. The presets (and saved steps) hold a
-        /// percentage such as 20; a fraction such as 0.2 means the same. See `overlapFraction`.
-        let overlapPercent: Double
+        let overlapPercent: Double // percent that each element overlaps its neighbors
         let maxHoughLines: Int     // max number of hough lines to iterate over
         let sideIterationPixels: Int // pixel radius on line iteration
         let maxBlobDistance: Double // max blob distance on line before being connected
         
         public typealias Types = ArgType
         public var id: Self { self }
-
-        /// `overlapPercent` as the fraction `mat_wrapper_split` wants. It computes
-        /// `step = tile * (1 - overlap)`, so a percentage such as 20 gave a negative step and no
-        /// tiles at all. Values above 1 are percentages; 0...1 are already fractions.
-        public var overlapFraction: Double {
-            overlapPercent > 1 ? overlapPercent / 100 : overlapPercent
-        }
 
         public func description(for type: ArgType) -> String {
             switch type {
@@ -81,7 +72,7 @@ public actor HoughLineMatrixBlobConnector {
             case .elementHeight:
                 return "size in pixels of the height of each matrix element"
             case .overlapPercent:
-                return "how much each element overlaps its neighbors, as a percentage (20) or a fraction (0.2)"
+                return "percent that each element overlaps its neighbors"
             case .maxHoughLines:
                 return "max number of hough lines to iterate over"
             case .sideIterationPixels:
@@ -205,14 +196,6 @@ public actor HoughLineMatrixBlobConnector {
         }
     }
 
-    /// The tiles `image` is cut into for `args`: elements of at most elementWidth x elementHeight
-    /// whose neighbors overlap by `args.overlapFraction`.
-    static func tiles(of image: PixelatedImage, args: Args) -> [ImageMatrixElement] {
-        image.splitIntoMatrix(maxWidth: args.elementWidth,
-                              maxHeight: args.elementHeight,
-                              overlapPercent: args.overlapFraction)
-    }
-
     public func process(_ args: Args) async {
 
         //let startTime = Date().timeIntervalSince1970
@@ -228,8 +211,14 @@ public actor HoughLineMatrixBlobConnector {
 
         // Both are split identically, so element i of each covers the same pixels.
         // The line finder scores `matrix` (brightness); `blobMatrix` is only an id lookup.
-        let matrix = Self.tiles(of: fullFrameImage, args: args)
-        let blobMatrix = Self.tiles(of: blobIdImage, args: args)
+        let matrix = fullFrameImage.splitIntoMatrix(
+          maxWidth: args.elementWidth,
+          maxHeight: args.elementHeight,
+          overlapPercent: args.overlapPercent)
+        let blobMatrix = blobIdImage.splitIntoMatrix(
+          maxWidth: args.elementWidth,
+          maxHeight: args.elementHeight,
+          overlapPercent: args.overlapPercent)
         guard matrix.count == blobMatrix.count else {
             Log.w("brightness and blob id tilings differ \(matrix.count) vs \(blobMatrix.count)")
             return

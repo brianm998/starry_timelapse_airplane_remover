@@ -17,3 +17,5 @@ NOT MEASURED in this change. The task's session could not run `swift test` or `m
 (run_check selected no suite for the change, and builds are not allowed in the shell), so there are no
 before/after removed-object or collateral numbers and the 42 pins are unconfirmed. Nothing was retuned.
 The removal Gherkin features on CI are the check; if they go red, stop and report (A4).
+
+Reverted by #2122, see 1921-gherkin-removal-red-tiling-reverted.md.
