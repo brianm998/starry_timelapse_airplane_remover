@@ -65,6 +65,8 @@ import com.star.proto.ImageRef
 import com.star.proto.KeypointDivisorAdvice
 import com.star.proto.LineCandidate
 import com.star.proto.LineCandidatesResponse
+import com.star.proto.ListHelpLogsRequest
+import com.star.proto.ListHelpLogsResponse
 import com.star.proto.ListSessionsRequest
 import com.star.proto.ListSessionsResponse
 import com.star.proto.MultiFrameDecisionsResponse
@@ -717,14 +719,20 @@ class StarClient(private val conn: StdioConnection) {
         includeSystem: Boolean,
         client: String,
         extra: Map<String, String> = emptyMap(),
+        attachLogs: Boolean = false,
     ): SubmitHelpResponse =
         call(
             "Help.Submit",
             SubmitHelpRequest.newBuilder()
                 .setSummary(summary).setDescription(description)
-                .setIncludeSystem(includeSystem).setClient(client).putAllExtra(extra).build(),
+                .setIncludeSystem(includeSystem).setClient(client).putAllExtra(extra)
+                .setAttachLogs(attachLogs).build(),
             SubmitHelpResponse.parser(),
         )
+
+    /** The log files a help request with [submitHelp]'s `attachLogs` would attach: name and size, newest first. */
+    suspend fun listHelpLogs(): ListHelpLogsResponse =
+        call("Help.ListLogs", ListHelpLogsRequest.getDefaultInstance(), ListHelpLogsResponse.parser())
 
     // ---- helpers ----
 

@@ -10,6 +10,18 @@ const INCOMPLETE = new Set(["creating", "open", "completing"]);
 /** Records of finished submissions are kept this long. */
 export const KEEP_FINISHED_MS = 30 * DAY_MS;
 
+/** A help log upload that died leaves its file marked busy this long. */
+const HELP_LOG_BUSY_MS = 10 * 60 * 1000;
+/** Files still missing this long after the request are reported on the issue. */
+export const HELP_LOG_WAIT_MS = HOUR_MS;
+
+function sameToken(a, b) {
+  if (typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 const err = (status, error, extra = {}) => ({ status, error, ...extra });
 
 export class Registry {
@@ -76,6 +88,74 @@ export class Registry {
       const times = ((await this.storage.get(`help:${ipHash}`)) ?? []).filter((t) => now - t < DAY_MS);
       if (times.length >= this.limits.HELP_PER_IP_PER_DAY) return err(429, "rate_limited");
       await this.storage.put(`help:${ipHash}`, [...times, now]);
+      return {};
+    });
+  }
+
+  /** The private log upload of a help request: `hl:<id>`. */
+  createHelpLogs(rec) {
+    return this.#atomic(async () => {
+      await this.storage.put(`hl:${rec.id}`, { ...rec, created: this.now(), commented: false });
+      return {};
+    });
+  }
+
+  /** Called before a log is streamed. The token is checked first; a refused attempt uses nothing up. */
+  beginHelpLog(id, index, token, length) {
+    return this.#atomic(async () => {
+      const rec = await this.storage.get(`hl:${id}`);
+      if (!rec) return err(404, "not_found");
+      if (!sameToken(rec.token, token)) return err(403, "bad_token");
+      const log = rec.logs[index];
+      if (!log) return err(404, "no_such_log");
+      const busy = log.busyAt !== undefined && this.now() - log.busyAt < HELP_LOG_BUSY_MS;
+      if (log.done || busy) return err(409, "already_uploaded");
+      if (length > log.size) return err(413, "log_too_large", { expected: log.size });
+      if (length !== log.size) return err(400, "wrong_length", { expected: log.size });
+      log.busyAt = this.now();
+      await this.storage.put(`hl:${id}`, rec);
+      return { release: rec.release, name: log.name, size: log.size };
+    });
+  }
+
+  /** The upload ended. `ok` false frees the file for another try. `last` is set when the issue needs its comment. */
+  endHelpLog(id, index, ok) {
+    return this.#atomic(async () => {
+      const rec = await this.storage.get(`hl:${id}`);
+      if (!rec) return {};
+      const log = rec.logs[index];
+      delete log.busyAt;
+      if (ok) log.done = true;
+      await this.storage.put(`hl:${id}`, rec);
+      return { last: ok && !rec.commented && rec.logs.every((l) => l.done), rec };
+    });
+  }
+
+  helpCommented(id) {
+    return this.#atomic(async () => {
+      const rec = await this.storage.get(`hl:${id}`);
+      if (rec) await this.storage.put(`hl:${id}`, { ...rec, commented: true });
+      return {};
+    });
+  }
+
+  /** `stale`: uncommented after the wait (or complete); `expired`: past retention, release to delete. */
+  dueHelpLogs() {
+    return this.#atomic(async () => {
+      const stale = [];
+      const expired = [];
+      for (const rec of (await this.storage.list({ prefix: "hl:" })).values()) {
+        const age = this.now() - rec.created;
+        if (age >= this.limits.HELP_LOG_RETENTION_DAYS * DAY_MS) expired.push(rec);
+        else if (!rec.commented && age >= HELP_LOG_WAIT_MS) stale.push(rec);
+      }
+      return { stale, expired };
+    });
+  }
+
+  forgetHelpLogs(id) {
+    return this.#atomic(async () => {
+      await this.storage.delete(`hl:${id}`);
       return {};
     });
   }

@@ -1334,9 +1334,20 @@ message SubmitHelpRequest {
   bool   include_system = 3;
   string client = 4;
   map<string, string> extra = 5;
+  // Attach the newest diagnostic logs (the ones ListHelpLogs names), trimmed, scrubbed and gzipped on this machine.
+  // They go to the relay's private repository; the public issue only says how many were attached.
+  bool   attach_logs = 6;
 }
 message SubmitHelpResponse {
   int32  issue_number = 1;
   string issue_url = 2;
   string error_code = 3;   // empty on success, else rate_limited|disabled|rejected:<code>|server|network
+  // Logs that were asked for but did not arrive (the issue was still opened).  Names as in ListHelpLogs, so a
+  // failure the relay refused for the whole set lists every file.
+  repeated string failed_logs = 4;
 }
+
+// The log files a help request would attach, newest first (at most 4): the file name and its size on disk.
+message ListHelpLogsRequest  {}
+message HelpLogInfo          { string name = 1; int64 size = 2; }
+message ListHelpLogsResponse { repeated HelpLogInfo logs = 1; }
