@@ -64,11 +64,23 @@ Star's Help menu has "Get help with a problem…". It opens a dialog where you d
 
 - **What you typed**: the summary (at most 120 characters) and the description (at most 20,000 characters). Do not put personal information in them.
 - **System details**, only while "Include system details" is on (it is on by default): the dialog shows the exact `key: value` lines that will be sent. They are the Star version and which client sent the request (the Mac app or the desktop client), whether it is a debug or release build, the operating system name, version and architecture, whether Star runs translated, the processor model, its physical and logical core counts, the Mac's hardware model (macOS), the total memory, the free disk space of the volume Star is run from, the graphics device name and whether it is available and fully accelerated, whether the GPU merge is forced off, the language Star shows, the system locale, and (desktop client) the Java version and vendor. No entry is a file path, and your home folder and user name are replaced before anything is shown or sent. With the toggle off, no system details are sent.
-- Star sends no images, logs, crash reports, file names or folder names with a help request.
+- **Recent logs**, only while "Attach recent logs" is on (it is off by default; see below).
+- Star sends no images, crash reports, file names or folder names with a help request. The only files it can send are the logs you chose to attach.
+
+### Attaching logs (opt-in)
+
+Under the system details, "Attach recent logs" is off by default. When you turn it on, the dialog lists each log file that would be sent, with its size, and has a "Show in Finder" (Mac app) or "Open folder" (desktop client) button so you can read them first. With it off, no log is read or sent. If Star finds no logs, the option is disabled and says "No logs found".
+
+- **Which files**: Star's own diagnostic logs from its log folder (`~/Library/Logs/star` on a Mac): the newest of each kind (the app and the engine) and the one before it, at most four files.
+- **What is done to them on your computer, before anything is sent**: only the last 4 MB of each file is kept; your user name, your home folder, this computer's name and any email addresses are replaced with placeholders; and each file is compressed (gzip). Logs can still name sequences or settings you used. Read them first if that matters.
+- **Where they go**: not into the public issue. They are stored as a draft release in a private GitHub repository (`star-horizon-test-data`), and the public issue only says how many logs were attached and links to that private place.
+- **Who can see them**: only Star's maintainers, who have access to that repository. They are never posted publicly.
+- **Deletion**: the relay deletes them after 90 days. To have them removed earlier, send the help request's issue number or link to the contact below and ask for the logs to be deleted.
+- If some logs do not arrive, the issue is still opened and Star shows its link and which logs did not arrive.
 
 ### Where it goes
 
-Star sends the request to the same relay as horizon submissions (a Cloudflare Worker). The relay opens a **public GitHub issue** in Star's public repository, labelled `user-help`, containing what is listed above. **Anyone can read it**, and it stays public until the developer removes it. After sending, Star shows the issue's number and link. The relay sees your IP address; it keeps only a salted hash of it, to limit help requests to 5 a day from one address.
+Star sends the request to the same relay as horizon submissions (a Cloudflare Worker). The relay opens a **public GitHub issue** in Star's public repository, labelled `user-help`, containing what is listed above except the logs, which are kept privately as described under "Attaching logs". **Anyone can read it**, and it stays public until the developer removes it. After sending, Star shows the issue's number and link. The relay sees your IP address; it keeps only a salted hash of it, to limit help requests to 5 a day from one address.
 
 ### Deleting a help request
 
@@ -101,6 +113,7 @@ Horizon submissions:
 
 Help requests:
 
+- **Help request logs**: attached logs are deleted after 90 days, or earlier on request.
 - **Help requests**: the public issue stays until the developer removes it. The relay keeps the hashed IP address counted against the sending limit for about a day.
 
 The developer retains no other data of yours, apart from what you send when you contact them.

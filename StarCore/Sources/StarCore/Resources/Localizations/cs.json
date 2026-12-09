@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Žádost o pomoc nebyla přijata. Zkontrolujte shrnutí a popis a zkuste to znovu.",
   "help.error.server": "Služba nápovědy měla problém. Zkuste to znovu později.",
   "help.error.network": "Službu nápovědy se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu.",
-  "ui.deleting_intermediate_files": "Mažou se mezisoubory…"
+  "ui.deleting_intermediate_files": "Mažou se mezisoubory…",
+  "help.logs.attach": "Přiložit nedávné protokoly",
+  "help.logs.none": "Nebyly nalezeny žádné protokoly",
+  "help.logs.privacy": "Z protokolů se odstraní vaše uživatelské jméno, domovská složka a e-mailové adresy; sdílejí se pouze se správci star (nezveřejňují se) a po 90 dnech se smažou.",
+  "help.logs.open_folder": "Otevřít složku",
+  "help.logs.sent": "Odesláno: issue č. {0}, protokoly přiloženy soukromě",
+  "help.logs.partial": "Odesláno: issue č. {0}. Tyto protokoly nedorazily: {1}",
+  "help.logs.uploading": "Odesílání protokolů: {0}…",
+  "help.logs.show_in_finder": "Zobrazit ve Finderu"
 }

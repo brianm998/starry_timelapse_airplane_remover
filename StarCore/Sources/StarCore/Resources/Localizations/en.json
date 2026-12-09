@@ -1313,5 +1313,13 @@
   "help.error.rejected": "The help request was not accepted. Check the summary and description and try again.",
   "help.error.server": "The help service had a problem. Please try again later.",
   "help.error.network": "Could not reach the help service. Check your connection and try again.",
-  "ui.deleting_intermediate_files": "Deleting the intermediate files…"
+  "ui.deleting_intermediate_files": "Deleting the intermediate files…",
+  "help.logs.attach": "Attach recent logs",
+  "help.logs.none": "No logs found",
+  "help.logs.privacy": "The logs are cleaned of your user name, home folder and email addresses, shared only with star's maintainers (not posted publicly), and deleted after 90 days.",
+  "help.logs.open_folder": "Open folder",
+  "help.logs.sent": "Sent: issue #{0}, logs attached privately",
+  "help.logs.partial": "Sent: issue #{0}. These logs did not arrive: {1}",
+  "help.logs.uploading": "Sending {0} logs…",
+  "help.logs.show_in_finder": "Show in Finder"
 }

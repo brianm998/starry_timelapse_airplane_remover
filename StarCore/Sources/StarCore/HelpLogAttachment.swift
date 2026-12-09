@@ -127,7 +127,7 @@ public enum HelpLogAttachment {
     }
 
     /// `<file name>.gz`, with anything the relay would refuse in a name replaced.
-    static func uploadName(_ fileName: String) -> String {
+    public static func uploadName(_ fileName: String) -> String {
         let safe = String(fileName.dropLast(".txt".count).map { c -> Character in
             (c.isASCII && (c.isLetter || c.isNumber)) || c == "." || c == "_" || c == "-" ? c : "_"
         })

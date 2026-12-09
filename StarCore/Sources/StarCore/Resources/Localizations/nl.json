@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Het hulpverzoek is niet geaccepteerd. Controleer de samenvatting en beschrijving en probeer het opnieuw.",
   "help.error.server": "De hulpdienst had een probleem. Probeer het later opnieuw.",
   "help.error.network": "De hulpdienst is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
-  "ui.deleting_intermediate_files": "De tussenbestanden worden verwijderd…"
+  "ui.deleting_intermediate_files": "De tussenbestanden worden verwijderd…",
+  "help.logs.attach": "Recente logs bijvoegen",
+  "help.logs.none": "Geen logs gevonden",
+  "help.logs.privacy": "Uit de logs worden je gebruikersnaam, thuismap en e-mailadressen verwijderd; ze worden alleen gedeeld met de beheerders van star (niet openbaar geplaatst) en na 90 dagen verwijderd.",
+  "help.logs.open_folder": "Map openen",
+  "help.logs.sent": "Verstuurd: issue #{0}, logs privé bijgevoegd",
+  "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
+  "help.logs.uploading": "{0} logs versturen…",
+  "help.logs.show_in_finder": "Toon in Finder"
 }

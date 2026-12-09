@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Permintaan bantuan tidak diterima. Periksa ringkasan dan deskripsi, lalu coba lagi.",
   "help.error.server": "Layanan bantuan mengalami masalah. Silakan coba lagi nanti.",
   "help.error.network": "Tidak dapat menjangkau layanan bantuan. Periksa koneksi Anda lalu coba lagi.",
-  "ui.deleting_intermediate_files": "Menghapus file perantara…"
+  "ui.deleting_intermediate_files": "Menghapus file perantara…",
+  "help.logs.attach": "Lampirkan log terbaru",
+  "help.logs.none": "Log tidak ditemukan",
+  "help.logs.privacy": "Nama pengguna, folder home, dan alamat email Anda dihapus dari log; log hanya dibagikan kepada pengelola star (tidak diposting secara publik) dan dihapus setelah 90 hari.",
+  "help.logs.open_folder": "Buka folder",
+  "help.logs.sent": "Terkirim: isu #{0}, log dilampirkan secara privat",
+  "help.logs.partial": "Terkirim: isu #{0}. Log ini tidak sampai: {1}",
+  "help.logs.uploading": "Mengirim {0} log…",
+  "help.logs.show_in_finder": "Tampilkan di Finder"
 }

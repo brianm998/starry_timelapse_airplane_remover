@@ -1313,5 +1313,13 @@
   "help.error.rejected": "도움 요청이 접수되지 않았습니다. 요약과 설명을 확인한 뒤 다시 시도해 주세요.",
   "help.error.server": "도움말 서비스에 문제가 생겼습니다. 나중에 다시 시도해 주세요.",
   "help.error.network": "도움말 서비스에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.",
-  "ui.deleting_intermediate_files": "중간 파일을 삭제하는 중…"
+  "ui.deleting_intermediate_files": "중간 파일을 삭제하는 중…",
+  "help.logs.attach": "최근 로그 첨부",
+  "help.logs.none": "로그를 찾을 수 없습니다",
+  "help.logs.privacy": "로그에서 사용자 이름, 홈 폴더, 이메일 주소가 제거되며, star 관리자에게만 공유되고(공개로 게시되지 않음) 90일 후 삭제됩니다.",
+  "help.logs.open_folder": "폴더 열기",
+  "help.logs.sent": "보냄: 이슈 #{0}, 로그가 비공개로 첨부됨",
+  "help.logs.partial": "보냄: 이슈 #{0}. 다음 로그는 전달되지 않았습니다: {1}",
+  "help.logs.uploading": "로그 {0}개 보내는 중…",
+  "help.logs.show_in_finder": "Finder에서 보기"
 }

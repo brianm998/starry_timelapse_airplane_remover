@@ -801,6 +801,7 @@ class AppViewModel(
         if (_helpDialog.value != null) return
         _helpDialog.value = com.star.desktop.domain.HelpRequestModel(
             scope, helpRepo, com.star.desktop.domain.HelpRequestModel.extraFor(runningVersion), onClose = { _helpDialog.value = null },
+            logsFolder = { java.io.File(engine.engineLogPath).parentFile },
         )
     }
 
