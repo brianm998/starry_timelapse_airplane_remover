@@ -126,5 +126,8 @@ fun HelpDialog(model: HelpRequestModel, openUrl: (String) -> Unit = { OpenUrl.br
 internal fun formatSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> "%.1f MB".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0))
+    else -> {
+        val megabytes = "%.1f".format(java.util.Locale.ROOT, bytes / (1024.0 * 1024.0))
+        "$megabytes MB"
+    }
 }
