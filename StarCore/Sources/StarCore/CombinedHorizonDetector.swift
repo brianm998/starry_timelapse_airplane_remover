@@ -550,8 +550,9 @@ public enum CombinedHorizonDetector {
         // margin.  After a pass, candidates that were not flagged stop being excluded and the
         // unflagged ones are tried again.  Flagging only ever grows, so this ends.
         var changed = true
-        var firstPass = true
-        while changed || (firstPass && chainSteps) {
+        var passes = 0
+        // After pass one a chained line always gets a second pass, with only flagged runs excluded.
+        while changed || (passes == 1 && chainSteps) {
             changed = false
             for (idx, r) in runs.enumerated() where !isFlagged[idx] {
                 // A run covering most of the width has no trusted columns within reach: fall back to
@@ -575,8 +576,8 @@ public enum CombinedHorizonDetector {
                 // Only flagged runs stay out of the references from here on.
                 for i in 0..<n { inRun[i] = flagged[i] }
             }
-            if firstPass && !chainSteps { changed = false }
-            firstPass = false
+            if passes == 0 && !chainSteps { changed = false }
+            passes += 1
         }
         var out = line
         for (a, b) in flaggedRuns {
