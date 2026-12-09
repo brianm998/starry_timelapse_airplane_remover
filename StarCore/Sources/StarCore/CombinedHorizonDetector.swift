@@ -1784,14 +1784,15 @@ public enum CombinedHorizonDetector {
         let meanDiff = diffs.isEmpty ? 0 : Double(diffs.reduce(0, +)) / Double(diffs.count)
         let smoothness = 1.0 / (1.0 + meanDiff)
 
-        // Plausibility: horizon should be in the middle range (not all-sky or all-ground)
+        // Plausibility: edge-only, like `horizonConfidence`.  No preference between mid-frame and
+        // low lines: a centre bias made a flat mid-frame line beat the real, rougher skyline.
         let avgY = Double(defined.reduce(0, +)) / Double(defined.count)
         let heightFrac = avgY / Double(imageHeight)
-        let plausibility = 1.0 - abs(heightFrac - 0.5) * 1.5
-        let clampedPlausibility = max(0.1, min(1.0, plausibility))
+        let edgeDistance = min(heightFrac, 1.0 - heightFrac)
+        let plausibility = (edgeDistance - edgeRejectFloor) / (edgeRejectCeiling - edgeRejectFloor)
+        let clampedPlausibility = max(0.05, min(1.0, plausibility))
 
         // A line pressed against a frame edge is the boundary, not a skyline: it must not win.
-        let edgeDistance = min(heightFrac, 1.0 - heightFrac)
         let edgeFactor = edgeDistance < edgeRejectFloor ? 0.25 : 1.0
 
         return edgeFactor * (0.3 * coverage + 0.4 * smoothness + 0.3 * clampedPlausibility)
