@@ -1313,5 +1313,13 @@
   "help.error.rejected": "La richiesta di aiuto non è stata accettata. Controlla il riepilogo e la descrizione e riprova.",
   "help.error.server": "Il servizio di aiuto ha avuto un problema. Riprova più tardi.",
   "help.error.network": "Impossibile raggiungere il servizio di aiuto. Controlla la connessione e riprova.",
-  "ui.deleting_intermediate_files": "Eliminazione dei file intermedi in corso…"
+  "ui.deleting_intermediate_files": "Eliminazione dei file intermedi in corso…",
+  "help.logs.attach": "Allega i log recenti",
+  "help.logs.none": "Nessun log trovato",
+  "help.logs.privacy": "Dai log vengono rimossi il tuo nome utente, la cartella home e gli indirizzi e-mail; sono condivisi solo con i manutentori di star (non pubblicati) e cancellati dopo 90 giorni.",
+  "help.logs.open_folder": "Apri cartella",
+  "help.logs.sent": "Inviato: issue n. {0}, log allegati in privato",
+  "help.logs.partial": "Inviato: issue n. {0}. Questi log non sono arrivati: {1}",
+  "help.logs.uploading": "Invio di {0} log…",
+  "help.logs.show_in_finder": "Mostra nel Finder"
 }

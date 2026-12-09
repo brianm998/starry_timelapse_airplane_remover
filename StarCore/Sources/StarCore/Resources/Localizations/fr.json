@@ -1313,5 +1313,13 @@
   "help.error.rejected": "La demande d’aide n’a pas été acceptée. Vérifiez le résumé et la description, puis réessayez.",
   "help.error.server": "Le service d’aide a rencontré un problème. Réessayez plus tard.",
   "help.error.network": "Impossible de joindre le service d’aide. Vérifiez votre connexion et réessayez.",
-  "ui.deleting_intermediate_files": "Suppression des fichiers intermédiaires…"
+  "ui.deleting_intermediate_files": "Suppression des fichiers intermédiaires…",
+  "help.logs.attach": "Joindre les journaux récents",
+  "help.logs.none": "Aucun journal trouvé",
+  "help.logs.privacy": "Les journaux sont débarrassés de votre nom d'utilisateur, de votre dossier personnel et de vos adresses e-mail ; ils ne sont partagés qu'avec les mainteneurs de star (pas publiés) et supprimés après 90 jours.",
+  "help.logs.open_folder": "Ouvrir le dossier",
+  "help.logs.sent": "Envoyé : ticket n° {0}, journaux joints en privé",
+  "help.logs.partial": "Envoyé : ticket n° {0}. Ces journaux ne sont pas arrivés : {1}",
+  "help.logs.uploading": "Envoi de {0} journaux…",
+  "help.logs.show_in_finder": "Afficher dans le Finder"
 }

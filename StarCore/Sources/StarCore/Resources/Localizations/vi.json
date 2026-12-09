@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Yêu cầu trợ giúp không được chấp nhận. Hãy kiểm tra phần tóm tắt và mô tả rồi thử lại.",
   "help.error.server": "Dịch vụ trợ giúp gặp sự cố. Vui lòng thử lại sau.",
   "help.error.network": "Không thể kết nối tới dịch vụ trợ giúp. Hãy kiểm tra kết nối rồi thử lại.",
-  "ui.deleting_intermediate_files": "Đang xóa các tệp trung gian…"
+  "ui.deleting_intermediate_files": "Đang xóa các tệp trung gian…",
+  "help.logs.attach": "Đính kèm nhật ký gần đây",
+  "help.logs.none": "Không tìm thấy nhật ký",
+  "help.logs.privacy": "Tên người dùng, thư mục home và địa chỉ email của bạn được xóa khỏi nhật ký; nhật ký chỉ được chia sẻ với những người bảo trì star (không đăng công khai) và bị xóa sau 90 ngày.",
+  "help.logs.open_folder": "Mở thư mục",
+  "help.logs.sent": "Đã gửi: issue #{0}, nhật ký được đính kèm riêng tư",
+  "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
+  "help.logs.uploading": "Đang gửi {0} nhật ký…",
+  "help.logs.show_in_finder": "Hiện trong Finder"
 }

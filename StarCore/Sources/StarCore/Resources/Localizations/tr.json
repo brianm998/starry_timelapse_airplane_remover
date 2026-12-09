@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Yardım isteği kabul edilmedi. Özeti ve açıklamayı kontrol edip tekrar deneyin.",
   "help.error.server": "Yardım hizmetinde bir sorun oluştu. Lütfen daha sonra tekrar deneyin.",
   "help.error.network": "Yardım hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
-  "ui.deleting_intermediate_files": "Ara dosyalar siliniyor…"
+  "ui.deleting_intermediate_files": "Ara dosyalar siliniyor…",
+  "help.logs.attach": "Son günlükleri ekle",
+  "help.logs.none": "Günlük bulunamadı",
+  "help.logs.privacy": "Günlüklerden kullanıcı adınız, ana klasörünüz ve e-posta adresleriniz temizlenir; yalnızca star'ın bakımcılarıyla paylaşılır (herkese açık yayımlanmaz) ve 90 gün sonra silinir.",
+  "help.logs.open_folder": "Klasörü aç",
+  "help.logs.sent": "Gönderildi: #{0} numaralı konu, günlükler özel olarak eklendi",
+  "help.logs.partial": "Gönderildi: #{0} numaralı konu. Bu günlükler ulaşmadı: {1}",
+  "help.logs.uploading": "{0} günlük gönderiliyor…",
+  "help.logs.show_in_finder": "Finder'da göster"
 }

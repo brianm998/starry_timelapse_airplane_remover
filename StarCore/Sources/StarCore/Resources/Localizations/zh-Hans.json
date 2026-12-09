@@ -1313,5 +1313,13 @@
   "help.error.rejected": "帮助请求未被接受。请检查摘要和说明后重试。",
   "help.error.server": "帮助服务出现问题。请稍后重试。",
   "help.error.network": "无法连接到帮助服务。请检查网络连接后重试。",
-  "ui.deleting_intermediate_files": "正在删除中间文件…"
+  "ui.deleting_intermediate_files": "正在删除中间文件…",
+  "help.logs.attach": "附加最近的日志",
+  "help.logs.none": "未找到日志",
+  "help.logs.privacy": "日志中会清除你的用户名、主文件夹和电子邮件地址，仅与 star 的维护者共享（不会公开发布），并在 90 天后删除。",
+  "help.logs.open_folder": "打开文件夹",
+  "help.logs.sent": "已发送：issue #{0}，日志已私下附加",
+  "help.logs.partial": "已发送：issue #{0}。这些日志未送达：{1}",
+  "help.logs.uploading": "正在发送 {0} 个日志…",
+  "help.logs.show_in_finder": "在“访达”中显示"
 }

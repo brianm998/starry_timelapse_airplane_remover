@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Prośba o pomoc nie została przyjęta. Sprawdź podsumowanie i opis, a potem spróbuj ponownie.",
   "help.error.server": "Usługa pomocy napotkała problem. Spróbuj ponownie później.",
   "help.error.network": "Nie można połączyć się z usługą pomocy. Sprawdź połączenie i spróbuj ponownie.",
-  "ui.deleting_intermediate_files": "Usuwanie plików pośrednich…"
+  "ui.deleting_intermediate_files": "Usuwanie plików pośrednich…",
+  "help.logs.attach": "Dołącz ostatnie dzienniki",
+  "help.logs.none": "Nie znaleziono dzienników",
+  "help.logs.privacy": "Z dzienników usuwana jest Twoja nazwa użytkownika, folder domowy i adresy e-mail; są udostępniane tylko opiekunom star (nie są publikowane) i usuwane po 90 dniach.",
+  "help.logs.open_folder": "Otwórz folder",
+  "help.logs.sent": "Wysłano: zgłoszenie nr {0}, dzienniki dołączono prywatnie",
+  "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
+  "help.logs.uploading": "Wysyłanie dzienników: {0}…",
+  "help.logs.show_in_finder": "Pokaż w Finderze"
 }

@@ -1,5 +1,6 @@
 package com.star.desktop.ui.dialogs
 
+import com.star.desktop.data.HelpLogFile
 import com.star.desktop.data.HelpOutcome
 import com.star.desktop.data.HelpRepository
 import com.star.desktop.data.HelpSystemEntry
@@ -23,13 +24,20 @@ class HelpDialogTest {
     @BeforeTest fun english() = Strings.setOverride("en")
     @AfterTest fun systemLanguage() = Strings.setOverride(null)
 
-    private class Fake(var outcome: HelpOutcome = HelpOutcome(42, "https://github.com/x/y/issues/42", "")) : HelpRepository {
+    private class Fake(
+        var outcome: HelpOutcome = HelpOutcome(42, "https://github.com/x/y/issues/42", ""),
+        val logs: List<HelpLogFile> = emptyList(),
+    ) : HelpRepository {
+        var attachLogs: Boolean? = null
+        var listed = 0
+        override suspend fun listLogs(): List<HelpLogFile> { listed++; return logs }
         val entries = listOf(HelpSystemEntry("star.version", "1.2"), HelpSystemEntry("jvm.version", "21"))
         var includeSystem: Boolean? = null
         var sentSummary: String? = null
         var sentDescription: String? = null
         override suspend fun systemReport(extra: Map<String, String>) = entries
-        override suspend fun submit(summary: String, description: String, includeSystem: Boolean, extra: Map<String, String>): HelpOutcome {
+        override suspend fun submit(summary: String, description: String, includeSystem: Boolean, extra: Map<String, String>, attachLogs: Boolean): HelpOutcome {
+            this.attachLogs = attachLogs
             this.includeSystem = includeSystem; sentSummary = summary; sentDescription = description
             return outcome
         }
@@ -84,5 +92,62 @@ class HelpDialogTest {
         }
         val ok = model(Fake()); ok.updateSummary("s"); ok.send()
         assertNull(ok.errorKey)
+    }
+
+    private val files = listOf(HelpLogFile("star-2026-12-08-10-00-00.txt", 9_000_000), HelpLogFile("stard-2026-12-08-10-00-00.txt", 1_200))
+
+    // A1: off by default; with it off no logs are asked for, even with candidates.
+    @Test fun logsAreOffByDefaultAndNotSentWithoutTheToggle() {
+        val fake = Fake(logs = files); val m = model(fake)
+        m.appear()
+        assertFalse(m.attachLogs)
+        assertTrue(m.logsToSend.isEmpty())
+        m.updateSummary("s"); m.send()
+        assertEquals(false, fake.attachLogs)
+        assertEquals(HelpRequestModel.State.Sent(42, "https://github.com/x/y/issues/42"), m.state)
+        assertEquals("Sent: issue #42", m.sentMessage)
+    }
+
+    // A2: with it on, the listed files are the engine's candidates and logs are sent.
+    @Test fun logsOnListsTheCandidatesAndSendsThem() {
+        val fake = Fake(logs = files); val m = model(fake)
+        m.appear(); m.attachLogs = true
+        assertEquals(files, m.logsToSend)
+        m.updateSummary("s"); m.send()
+        assertEquals(true, fake.attachLogs)
+        assertEquals("Sent: issue #42, logs attached privately", m.sentMessage)
+    }
+
+    // A3: no candidates disables the toggle and nothing is sent.
+    @Test fun noCandidatesDisablesTheToggle() {
+        val fake = Fake(); val m = model(fake)
+        m.appear(); m.attachLogs = true
+        assertFalse(m.canAttachLogs)
+        assertTrue(m.logsToSend.isEmpty())
+        m.updateSummary("s"); m.send()
+        assertEquals(false, fake.attachLogs)
+        assertEquals("No logs found", localized("help.logs.none"))
+    }
+
+    // A3: a partial upload shows the issue and the files that did not arrive.
+    @Test fun partialUploadNamesTheMissingLogs() {
+        val missing = "stard-2026-12-08-10-00-00.txt.gz"
+        val fake = Fake(HelpOutcome(7, "https://github.com/x/y/issues/7", "", listOf(missing)), files); val m = model(fake)
+        m.appear(); m.attachLogs = true; m.updateSummary("s"); m.send()
+        assertEquals(HelpRequestModel.State.Sent(7, "https://github.com/x/y/issues/7", true, listOf(missing)), m.state)
+        val message = m.sentMessage.orEmpty()
+        assertTrue(message.contains("#7") && message.contains(missing), message)
+    }
+
+    @Test fun openFolderRevealsTheNewestLog() {
+        val dir = kotlin.io.path.createTempDirectory("helplogs").toFile()
+        try {
+            val log = java.io.File(dir, files[0].name).also { it.writeText("x") }
+            val shown = mutableListOf<java.io.File>()
+            val m = HelpRequestModel(TestScope(UnconfinedTestDispatcher()), Fake(logs = files), emptyMap(), logsFolder = { dir }, reveal = { shown += it; true })
+            m.appear(); m.showLogs()
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(200) }
+            assertEquals(listOf(log), shown)
+        } finally { dir.deleteRecursively() }
     }
 }

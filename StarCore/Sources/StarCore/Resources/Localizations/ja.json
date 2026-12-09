@@ -1313,5 +1313,13 @@
   "help.error.rejected": "ヘルプ依頼は受け付けられませんでした。概要と説明を確認して、もう一度お試しください。",
   "help.error.server": "ヘルプのサービスで問題が発生しました。しばらくしてからもう一度お試しください。",
   "help.error.network": "ヘルプのサービスに接続できませんでした。接続を確認して、もう一度お試しください。",
-  "ui.deleting_intermediate_files": "中間ファイルを削除しています…"
+  "ui.deleting_intermediate_files": "中間ファイルを削除しています…",
+  "help.logs.attach": "最近のログを添付",
+  "help.logs.none": "ログが見つかりません",
+  "help.logs.privacy": "ログからはユーザー名、ホームフォルダ、メールアドレスが取り除かれ、star のメンテナーだけに共有されます (公開されません)。90 日後に削除されます。",
+  "help.logs.open_folder": "フォルダを開く",
+  "help.logs.sent": "送信しました: issue #{0}、ログは非公開で添付されました",
+  "help.logs.partial": "送信しました: issue #{0}。次のログは届きませんでした: {1}",
+  "help.logs.uploading": "{0} 件のログを送信中…",
+  "help.logs.show_in_finder": "Finder に表示"
 }

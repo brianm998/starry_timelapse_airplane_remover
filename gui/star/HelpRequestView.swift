@@ -21,7 +21,7 @@ struct HelpRequestView: View {
 
     private func sent(number: Int, url: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(localized("help.sent", number))
+            Text(model.sentMessage ?? localized("help.sent", number))
                 .accessibilityIdentifier("helpdialog.sent")
             HStack {
                 Button(localized("help.open_in_browser")) {
@@ -82,6 +82,36 @@ struct HelpRequestView: View {
                 .border(.gray.opacity(0.5))
                 .accessibilityIdentifier("helpdialog.preview")
             }
+            Toggle(localized("help.logs.attach"), isOn: $model.attachLogs)
+                .toggleStyle(.checkbox)
+                .disabled(model.isSending || !model.canAttachLogs)
+                .accessibilityIdentifier("helpdialog.attach_logs")
+            if !model.canAttachLogs {
+                Text(localized("help.logs.none"))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("helpdialog.logs_none")
+            } else if model.attachLogs {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(model.logCandidates, id: \.url) { log in
+                        Text("\(log.name) (\(ByteCountFormatter.string(fromByteCount: Int64(log.size), countStyle: .file)))")
+                            .font(.system(size: 11, design: .monospaced))
+                    }
+                    Text(localized("help.logs.privacy"))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let folder = model.logFolder {
+                        Button(localized("help.logs.show_in_finder")) {
+                            if let first = model.logCandidates.first {
+                                NSWorkspace.shared.activateFileViewerSelecting([first.url])
+                            } else {
+                                NSWorkspace.shared.open(folder)
+                            }
+                        }
+                        .accessibilityIdentifier("helpdialog.show_logs")
+                    }
+                }
+                .accessibilityIdentifier("helpdialog.logs")
+            }
             Text(localized("help.public_notice"))
                 .font(.callout).foregroundStyle(.orange)
             if let key = model.errorKey {
@@ -92,8 +122,17 @@ struct HelpRequestView: View {
             HStack {
                 Spacer()
                 if model.isSending {
-                    ProgressView().controlSize(.small)
-                        .accessibilityIdentifier("helpdialog.progress")
+                    if let progress = model.logProgress {
+                        Text(localized("help.logs.uploading", progress.total))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("helpdialog.log_progress")
+                        ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                            .frame(width: 80)
+                            .accessibilityIdentifier("helpdialog.progress")
+                    } else {
+                        ProgressView().controlSize(.small)
+                            .accessibilityIdentifier("helpdialog.progress")
+                    }
                 }
                 Button(localized("ui.cancel")) { model.close() }
                     .keyboardShortcut(.cancelAction)

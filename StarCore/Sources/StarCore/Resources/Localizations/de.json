@@ -1313,5 +1313,13 @@
   "help.error.rejected": "Die Hilfeanfrage wurde nicht angenommen. Prüfen Sie Zusammenfassung und Beschreibung und versuchen Sie es erneut.",
   "help.error.server": "Beim Hilfedienst ist ein Problem aufgetreten. Bitte versuchen Sie es später noch einmal.",
   "help.error.network": "Der Hilfedienst ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-  "ui.deleting_intermediate_files": "Zwischendateien werden gelöscht …"
+  "ui.deleting_intermediate_files": "Zwischendateien werden gelöscht …",
+  "help.logs.attach": "Aktuelle Protokolle anhängen",
+  "help.logs.none": "Keine Protokolle gefunden",
+  "help.logs.privacy": "Aus den Protokollen werden Ihr Benutzername, Ihr Home-Ordner und Ihre E-Mail-Adressen entfernt; sie werden nur mit den Betreuern von star geteilt (nicht öffentlich gepostet) und nach 90 Tagen gelöscht.",
+  "help.logs.open_folder": "Ordner öffnen",
+  "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
+  "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
+  "help.logs.uploading": "{0} Protokolle werden gesendet …",
+  "help.logs.show_in_finder": "Im Finder zeigen"
 }
