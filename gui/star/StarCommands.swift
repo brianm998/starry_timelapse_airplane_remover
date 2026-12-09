@@ -274,5 +274,12 @@ struct StarCommands: Commands {
                 }
             }
         }
+
+        // Help ▸ Get help with a problem…, in the system's Help menu, so it is there in every mode.
+        CommandGroup(replacing: .help) {
+            Button(localized("help.menu_item")) {
+                viewModel.openHelpRequest()
+            }
+        }
     }
 }

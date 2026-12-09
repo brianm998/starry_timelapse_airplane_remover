@@ -108,6 +108,7 @@ final class CommandTableTests: XCTestCase {
             "actions": try menuKeys(try block(after: #"CommandMenu(localized("menu.actions"))"#, in: commandsText)),
             "tools": try menuKeys(try block(after: #"CommandMenu(localized("menu.tools"))"#, in: commandsText)),
             "window": try menuKeys(try block(after: "CommandGroup(after: .windowList)", in: windowsText)),
+            "help": try menuKeys(try block(after: "CommandGroup(replacing: .help)", in: commandsText)),
         ]
         let url = Self.repoRoot.appendingPathComponent("gherkin/ui/commands.json")
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

@@ -7,9 +7,9 @@ Star ("the app") is a tool that removes airplane and satellite trails from night
 ## Summary
 
 - **No telemetry or third-party tracking** — No analytics, crash reporters, advertising, or external SDKs.
-- **Your data stays local** — Your images and results are read from and written to your own device. Star uploads none of them unless you choose to send a horizon submission (below).
-- **Horizon submissions are opt-in** — Each one is sent only when you press Send.
-- **No accounts** — Star has no sign-in, and the developer receives nothing about you from the app beyond a horizon submission you choose to send and what sending it involves.
+- **Your data stays local** — Your images and results are read from and written to your own device. Star uploads none of them unless you choose to send a horizon submission or a help request (below).
+- **Horizon submissions and help requests are opt-in** — Each one is sent only when you press Send. A help request becomes a public GitHub issue.
+- **No accounts** — Star has no sign-in, and the developer receives nothing about you from the app beyond a horizon submission or help request you choose to send and what sending it involves.
 - **Processing is local** — All image processing happens on your device.
 
 ## Personal Data We Process
@@ -56,9 +56,27 @@ Your images and masks are not published. For an accepted submission, however, St
 
 After sending, Star shows the submission's id (with a "Copy ID" button). To have a submission deleted, send that id to the contact below. Email is recommended, because GitHub issues are public. The developer then removes the submitted files, test copies of them and test results made from them, the review item, and its entry in the public list. Earlier versions of that list remain in the public source history.
 
+## Help Requests (opt-in)
+
+Star's Help menu has "Get help with a problem…". It opens a dialog where you describe a problem. Nothing is sent until you press Send.
+
+### What is sent
+
+- **What you typed**: the summary (at most 120 characters) and the description (at most 20,000 characters). Do not put personal information in them.
+- **System details**, only while "Include system details" is on (it is on by default): the dialog shows the exact `key: value` lines that will be sent. They are the Star version and which client sent the request (the Mac app or the desktop client), whether it is a debug or release build, the operating system name, version and architecture, whether Star runs translated, the processor model, its physical and logical core counts, the Mac's hardware model (macOS), the total memory, the free disk space of the volume Star is run from, the graphics device name and whether it is available and fully accelerated, whether the GPU merge is forced off, the language Star shows, the system locale, and (desktop client) the Java version and vendor. No entry is a file path, and your home folder and user name are replaced before anything is shown or sent. With the toggle off, no system details are sent.
+- Star sends no images, logs, crash reports, file names or folder names with a help request.
+
+### Where it goes
+
+Star sends the request to the same relay as horizon submissions (a Cloudflare Worker). The relay opens a **public GitHub issue** in Star's public repository, labelled `user-help`, containing what is listed above. **Anyone can read it**, and it stays public until the developer removes it. After sending, Star shows the issue's number and link. The relay sees your IP address; it keeps only a salted hash of it, to limit help requests to 5 a day from one address.
+
+### Deleting a help request
+
+To have a help request removed, send the issue's number or link to the contact below. Email is recommended. The developer then deletes the issue; GitHub may keep copies for a while, and anyone may already have copied it.
+
 ## Network Access
 
-Apart from a horizon submission you choose to send (to the relay described above, including the rest of an upload that did not finish, the next time Star starts), Star does not upload your images, metadata, or any other personal data. The only other network request the app makes is an anonymous check of GitHub's public releases page (`api.github.com`) to see whether a newer version of Star is available. This request carries no information about you, your images, or your settings, and is subject to GitHub's own privacy practices.
+Apart from a horizon submission or a help request you choose to send (to the relay described above, including the rest of an upload that did not finish, the next time Star starts), Star does not upload your images, metadata, or any other personal data. The only other network request the app makes is an anonymous check of GitHub's public releases page (`api.github.com`) to see whether a newer version of Star is available. This request carries no information about you, your images, or your settings, and is subject to GitHub's own privacy practices.
 
 ## How We Use Data
 
@@ -80,6 +98,10 @@ Horizon submissions:
 - **Review item**: closed once the submission is accepted or rejected, but kept privately with the descriptions.
 - **Rejected submissions**: the files are deleted; the id and the reason are logged.
 - **Accepted submissions**: kept until you ask for deletion.
+
+Help requests:
+
+- **Help requests**: the public issue stays until the developer removes it. The relay keeps the hashed IP address counted against the sending limit for about a day.
 
 The developer retains no other data of yours, apart from what you send when you contact them.
 

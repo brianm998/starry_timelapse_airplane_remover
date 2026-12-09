@@ -69,7 +69,7 @@ class CommandTableTest {
 
     @Test fun theMenusAreTheGuisAndTheLanguageMenu() {
         val titles = menuBlocks().keys.toList()
-        assertTrue(titles == listOf("ui.file", "menu.actions", "menu.tools", "ui.window", "language.menu"), "menus: $titles")
+        assertTrue(titles == listOf("ui.file", "menu.actions", "menu.tools", "ui.window", "language.menu", "menu.help"), "menus: $titles")
     }
 
     /** How this client's menu code spells the table's `shortcut` (`r`, `cmd+shift+,`, `option+p`, `space`). */

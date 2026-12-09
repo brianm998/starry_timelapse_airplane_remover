@@ -265,6 +265,10 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
                 ) { app.setLanguage(language.code) }
             }
         }
+
+        Menu(localized("menu.help"), mnemonic = 'H') {
+            Item(localized("help.menu_item")) { app.openHelpDialog() }
+        }
     }.menus
 }
 

@@ -103,6 +103,8 @@ fun StarApp(vm: AppViewModel) {
                 val infoType by vm.currentInfoType.collectAsState()
                 com.star.desktop.ui.dialogs.InfoDialog(selected = infoType, onSelect = vm::setInfoType, onClose = vm::closeInfoDialog)
             }
+            val helpDialog by vm.helpDialog.collectAsState()
+            helpDialog?.let { com.star.desktop.ui.dialogs.HelpDialog(it) }
             // Told once, at launch, on the start screen (macOS shows its sheet from the same place).
             val newRelease by vm.newRelease.collectAsState()
             newRelease?.let { release ->

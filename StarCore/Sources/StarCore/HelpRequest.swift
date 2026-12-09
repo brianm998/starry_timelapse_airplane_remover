@@ -55,6 +55,11 @@ public struct HelpRequest: Codable, Sendable, Equatable {
 public struct HelpRequestResult: Codable, Sendable, Equatable {
     public let number: Int
     public let url: String
+
+    public init(number: Int, url: String) {
+        self.number = number
+        self.url = url
+    }
 }
 
 /// Why a help request did not go through.  Each case names the catalogue key the client shows
