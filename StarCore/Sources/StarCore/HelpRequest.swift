@@ -24,15 +24,29 @@ public struct HelpRequest: Codable, Sendable, Equatable {
     public var description: String
     public var system: [String: String]?
     public var client: String
+    /// The logs the request will upload afterwards, declared as `{ name, size }`.  Empty: none, and
+    /// the key is left out.
+    public var logs: [LogDeclaration]
 
-    public init(summary: String, description: String, system: [String: String]?, client: String) {
+    public struct LogDeclaration: Codable, Sendable, Equatable {
+        public var name: String
+        public var size: Int
+        public init(name: String, size: Int) {
+            self.name = name
+            self.size = size
+        }
+    }
+
+    public init(summary: String, description: String, system: [String: String]?, client: String,
+                logs: [LogDeclaration] = []) {
         self.summary = summary
         self.description = description
         self.system = system
         self.client = client
+        self.logs = logs
     }
 
-    enum CodingKeys: String, CodingKey { case `protocol`, summary, description, system, client }
+    enum CodingKeys: String, CodingKey { case `protocol`, summary, description, system, client, logs }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -40,6 +54,7 @@ public struct HelpRequest: Codable, Sendable, Equatable {
         description = try c.decode(String.self, forKey: .description)
         system = try c.decodeIfPresent([String: String].self, forKey: .system)
         client = try c.decode(String.self, forKey: .client)
+        logs = try c.decodeIfPresent([LogDeclaration].self, forKey: .logs) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -49,16 +64,30 @@ public struct HelpRequest: Codable, Sendable, Equatable {
         try c.encode(description, forKey: .description)
         try c.encode(system, forKey: .system)   // nil encodes as null
         try c.encode(client, forKey: .client)
+        if !logs.isEmpty { try c.encode(logs, forKey: .logs) }
     }
 }
 
 public struct HelpRequestResult: Codable, Sendable, Equatable {
     public let number: Int
     public let url: String
+    /// Logs that were asked for but did not arrive.  The issue is open all the same.  Names are the
+    /// uploaded files' (`<name>.txt.gz`).
+    public var failedLogs: [String]
 
-    public init(number: Int, url: String) {
+    public init(number: Int, url: String, failedLogs: [String] = []) {
         self.number = number
         self.url = url
+        self.failedLogs = failedLogs
+    }
+
+    enum CodingKeys: String, CodingKey { case number, url, failedLogs }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        number = try c.decode(Int.self, forKey: .number)
+        url = try c.decode(String.self, forKey: .url)
+        failedLogs = try c.decodeIfPresent([String].self, forKey: .failedLogs) ?? []
     }
 }
 
@@ -106,20 +135,51 @@ public struct HelpRequestClient: Sendable {
     }
 
     public func send(_ help: HelpRequest) async throws -> HelpRequestResult {
+        try await send(help, logs: [])
+    }
+
+    /// Opens the issue, then uploads each log.  A log that fails does not undo the issue: its name
+    /// comes back in `failedLogs`.  `onProgress(done, total)` counts logs uploaded (also tried).
+    /// `help.logs` is replaced by the declaration of `logs`.
+    public func send(_ help: HelpRequest, logs: [PreparedHelpLog],
+                     onProgress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> HelpRequestResult {
         guard let baseURL else { throw HelpRequestError.network("no relay") }
+        var help = help
+        help.logs = logs.map { HelpRequest.LogDeclaration(name: $0.name, size: $0.data.count) }
         let body: Data
         do { body = try JSONEncoder().encode(help) } catch { throw HelpRequestError.server }
         let client = HorizonRelayClient(baseURL: baseURL, session: session)
+        let posted: HorizonRelayClient.Help
         do {
-            return try await client.postHelp(body)
+            posted = try await client.postHelp(body)
         } catch let error as HorizonRelayError {
-            switch (error.status, error.code) {
-            case (0, _): throw HelpRequestError.network(error.message ?? "network")
-            case (429, _): throw HelpRequestError.rateLimited
-            case (503, _): throw HelpRequestError.disabled
-            case (400, let code), (413, let code): throw HelpRequestError.rejected(code)
-            default: throw HelpRequestError.server
+            throw Self.map(error)
+        }
+        var result = HelpRequestResult(number: posted.number, url: posted.url)
+        guard !logs.isEmpty else { return result }
+        guard let upload = posted.upload else {
+            result.failedLogs = logs.map(\.name)
+            return result
+        }
+        onProgress?(0, logs.count)
+        for (index, log) in logs.enumerated() {
+            do {
+                try await client.putHelpLog(id: upload.id, token: upload.token, index: index, data: log.data)
+            } catch {
+                result.failedLogs.append(log.name)
             }
+            onProgress?(index + 1, logs.count)
+        }
+        return result
+    }
+
+    static func map(_ error: HorizonRelayError) -> HelpRequestError {
+        switch (error.status, error.code) {
+        case (0, _): return .network(error.message ?? "network")
+        case (429, _): return .rateLimited
+        case (503, _): return .disabled
+        case (400, let code), (413, let code): return .rejected(code)
+        default: return .server
         }
     }
 }

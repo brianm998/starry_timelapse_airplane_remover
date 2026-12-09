@@ -87,6 +87,50 @@ final class HelpRPCTests: XCTestCase {
         XCTAssertTrue(body["system"] is NSNull)
     }
 
+    /// A7: `Help.ListLogs` names what `Help.Submit` with `attach_logs` uploads.
+    func testListLogsAndSubmitWithLogs() async throws {
+        let daemon = try launch()
+        defer { daemon.terminate() }
+
+        let listed: Star_V1_ListHelpLogsResponse =
+          try await daemon.call(method: "Help.ListLogs", request: Star_V1_ListHelpLogsRequest())
+        XCTAssertLessThanOrEqual(listed.logs.count, 4)
+        for log in listed.logs {
+            XCTAssertTrue(log.name.hasSuffix(".txt"), log.name)
+            XCTAssertGreaterThan(log.size, 0)
+        }
+
+        var submit = Star_V1_SubmitHelpRequest()
+        submit.summary = "With logs"
+        submit.description_p = "d"
+        submit.client = "desktop"
+        submit.attachLogs = true
+        let sent: Star_V1_SubmitHelpResponse =
+          try await daemon.call(method: "Help.Submit", request: submit)
+        XCTAssertEqual(sent.errorCode, "")
+        XCTAssertEqual(sent.issueNumber, 77)
+        XCTAssertEqual(sent.failedLogs, [])
+        let body = try XCTUnwrap(relay.bodies.last)
+        let declared = (body["logs"] as? [[String: Any]]) ?? []
+        // the daemon's own log is written in the same directory, so a list taken first is a subset
+        XCTAssertGreaterThanOrEqual(declared.count, min(listed.logs.count, 1))
+        XCTAssertLessThanOrEqual(declared.count, 4)
+        for entry in declared {
+            let name = try XCTUnwrap(entry["name"] as? String)
+            XCTAssertNotNil(name.range(of: #"^[A-Za-z0-9._-]{1,80}\.txt\.gz$"#, options: .regularExpression), name)
+        }
+        XCTAssertEqual(relay.puts.count, declared.count)
+        for (put, entry) in zip(relay.puts, declared) {
+            XCTAssertEqual(Array(put.prefix(2)), [0x1f, 0x8b])
+            XCTAssertEqual(put.count, entry["size"] as? Int)
+        }
+
+        // without attach_logs nothing is declared
+        submit.attachLogs = false
+        _ = try await daemon.call(method: "Help.Submit", request: submit) as Star_V1_SubmitHelpResponse
+        XCTAssertNil(relay.bodies.last?["logs"])
+    }
+
     func testRelayErrorsComeBackInErrorCode() async throws {
         let daemon = try launch()
         defer { daemon.terminate() }
@@ -118,10 +162,13 @@ private final class HelpStub: @unchecked Sendable {
     private let lock = NSLock()
     private var _bodies: [[String: Any]] = []
     private var failure: (Int, String)?
+    private var _puts: [Data] = []
     private let listener: Int32
     let url: String
 
     var bodies: [[String: Any]] { locked { _bodies } }
+    /// The body of every log upload.
+    var puts: [Data] { locked { _puts } }
     func fail(_ status: Int, _ code: String) { locked { failure = (status, code) } }
 
     init() throws {
@@ -196,12 +243,21 @@ private final class HelpStub: @unchecked Sendable {
         while buffer.count < length {
             guard more() else { return }
         }
+        let requestLine = head.components(separatedBy: "\r\n").first ?? ""
         let (status, answer): (Int, [String: Any]) = locked {
+            if requestLine.hasPrefix("put /v1/help/") {
+                _puts.append(buffer)
+                return (200, ["index": 0])
+            }
             if let (status, code) = failure { return (status, ["error": code]) }
+            var answer: [String: Any] = ["number": 77, "url": "https://example.invalid/issues/77"]
             if let json = try? JSONSerialization.jsonObject(with: buffer) as? [String: Any] {
                 _bodies.append(json)
+                if let logs = json["logs"] as? [[String: Any]], !logs.isEmpty {
+                    answer["upload"] = ["id": "0123456789abcdef", "token": "tok"] // mason:allow-secret
+                }
             }
-            return (200, ["number": 77, "url": "https://example.invalid/issues/77"])
+            return (200, answer)
         }
         let json = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data()
         let text = "HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\n"

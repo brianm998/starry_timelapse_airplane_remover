@@ -192,5 +192,6 @@ extension Dispatcher {
         // In-app help
         register(method: "Help.GetSystemReport") { id, payload, transport in await HelpHandlers.getSystemReport(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
         register(method: "Help.Submit")          { id, payload, transport in await HelpHandlers.submit(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
+        register(method: "Help.ListLogs")        { id, payload, transport in await HelpHandlers.listLogs(id: id, payload: payload, transport: transport); await t.taskCompleted(id: id) }
     }
 }

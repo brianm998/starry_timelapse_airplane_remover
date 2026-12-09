@@ -1,5 +1,6 @@
 // The cron: deletes submissions not completed in time, and settles `complete` calls that died.
 import { github } from "./github.js";
+import { commentOnHelp } from "./router.js";
 
 export const MAX_RECORDS_PER_RUN = 15;
 /**
@@ -32,6 +33,34 @@ export async function cleanup({ env, registry, fetch }) {
       console.error(`cleanup of ${r.id} failed: ${e?.message ?? e}`);
     }
   }
+  await cleanupHelpLogs({ env, registry, fetch }, gh);
   await registry.purge();
   return result;
+}
+
+/**
+ * Help-request logs: comment on issues whose files did not all arrive within the hour, and delete the
+ * `help-<n>` releases (and records) past retention. Only releases the registry made are touched, so an
+ * `incoming-` release is never reached. Shares the call budget.
+ */
+async function cleanupHelpLogs({ env, registry, fetch }, gh) {
+  const { stale, expired } = await registry.dueHelpLogs();
+  for (const rec of stale) {
+    if (gh.calls >= CALL_BUDGET) return;
+    try {
+      await commentOnHelp(env, fetch, registry, rec);
+      gh.calls++;
+    } catch (e) {
+      console.error(`help comment of ${rec.id} failed: ${e?.message ?? e}`);
+    }
+  }
+  for (const rec of expired) {
+    if (gh.calls >= CALL_BUDGET) return;
+    try {
+      await gh.deleteRelease(rec.release);
+      await registry.forgetHelpLogs(rec.id);
+    } catch (e) {
+      console.error(`help release of ${rec.id} failed: ${e?.message ?? e}`);
+    }
+  }
 }
