@@ -80,6 +80,7 @@
 		A8CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */; };
 		B1494A03C3D4E5F60718293A /* UITestTraceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */; };
 		A8566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */; };
+		A8F1753A2B1C000100000003 /* HelpRequestViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1753A2B1C000100000003 /* HelpRequestViewModelTests.swift */; };
 		A8FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */; };
 		A87C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */; };
 		A8E7FD2C7C2E14F367FCEF25 /* DroppedImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E7FD2C7C2E14F367FCEF25 /* DroppedImageTests.swift */; };
@@ -157,7 +158,9 @@
 		A8F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */; };
 		A8F1415A2B1C000100000005 /* HorizonSubmissionUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000005 /* HorizonSubmissionUploads.swift */; };
 		A8F1415A2B1C000100000004 /* HorizonSubmissionPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000004 /* HorizonSubmissionPromptView.swift */; };
+		A8F1753A2B1C000100000001 /* HelpRequestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1753A2B1C000100000001 /* HelpRequestView.swift */; };
 		A8F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift */; };
+		A8F1753A2B1C000100000002 /* HelpRequestViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1753A2B1C000100000002 /* HelpRequestViewModel.swift */; };
 		D3B29C9E2B2FE23F00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29C9D2B2FE23F00754C10 /* StarCore */; };
 		D3B29CA42B2FE31800754C10 /* StarCppBridge in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CA32B2FE31800754C10 /* StarCppBridge */; };
 		D3B29CB12B2FE5BE00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CB02B2FE5BE00754C10 /* StarCore */; };
@@ -299,6 +302,7 @@
 		A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickRuleTests.swift; sourceTree = "<group>"; };
 		B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestTraceTests.swift; sourceTree = "<group>"; };
 		A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandTableTests.swift; sourceTree = "<group>"; };
+		A7F1753A2B1C000100000003 /* HelpRequestViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpRequestViewModelTests.swift; sourceTree = "<group>"; };
 		A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DarkAppearanceTests.swift; sourceTree = "<group>"; };
 		A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropZoneArtTests.swift; sourceTree = "<group>"; };
 		A7E7FD2C7C2E14F367FCEF25 /* DroppedImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DroppedImageTests.swift; sourceTree = "<group>"; };
@@ -377,7 +381,9 @@
 		A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPreference.swift; sourceTree = "<group>"; };
 		A7F1415A2B1C000100000005 /* HorizonSubmissionUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionUploads.swift; sourceTree = "<group>"; };
 		A7F1415A2B1C000100000004 /* HorizonSubmissionPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPromptView.swift; sourceTree = "<group>"; };
+		A7F1753A2B1C000100000001 /* HelpRequestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpRequestView.swift; sourceTree = "<group>"; };
 		A7F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonSubmissionPrompt.swift; sourceTree = "<group>"; };
+		A7F1753A2B1C000100000002 /* HelpRequestViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpRequestViewModel.swift; sourceTree = "<group>"; };
 		D3B373092D50857400B56342 /* ProcessRemainingFramesButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessRemainingFramesButton.swift; sourceTree = "<group>"; };
 		D3B886AC29B830BE003590A1 /* OutlierGroupTable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OutlierGroupTable.swift; sourceTree = "<group>"; };
 		D3CC7C662F5E1B2400CCCB59 /* HorizonPainterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPainterView.swift; sourceTree = "<group>"; };
@@ -576,7 +582,9 @@
 				A7F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift */,
 				A7F1415A2B1C000100000005 /* HorizonSubmissionUploads.swift */,
 				A7F1415A2B1C000100000004 /* HorizonSubmissionPromptView.swift */,
+				A7F1753A2B1C000100000001 /* HelpRequestView.swift */,
 				A7F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift */,
+				A7F1753A2B1C000100000002 /* HelpRequestViewModel.swift */,
 				D386FA12298B617300878B56 /* ContentView.swift */,
 				D31F9FBE299736730001CD0C /* OutlierGroupView.swift */,
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
@@ -617,6 +625,7 @@
 				A7CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift */,
 				B1494A04C3D4E5F60718293A /* UITestTraceTests.swift */,
 				A7566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift */,
+				A7F1753A2B1C000100000003 /* HelpRequestViewModelTests.swift */,
 				A7FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift */,
 				A77C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift */,
 				A7E7FD2C7C2E14F367FCEF25 /* DroppedImageTests.swift */,
@@ -888,7 +897,9 @@
 				A8F1415A2B1C000100000001 /* HorizonSubmissionPreference.swift in Sources */,
 				A8F1415A2B1C000100000005 /* HorizonSubmissionUploads.swift in Sources */,
 				A8F1415A2B1C000100000004 /* HorizonSubmissionPromptView.swift in Sources */,
+				A8F1753A2B1C000100000001 /* HelpRequestView.swift in Sources */,
 				A8F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift in Sources */,
+				A8F1753A2B1C000100000002 /* HelpRequestViewModel.swift in Sources */,
 				D33FFC122A2CF92900F38194 /* VideoPlaybackButtons.swift in Sources */,
 				D32F6DAA2A4D17CF00704870 /* ScrubSliderView.swift in Sources */,
 				D386FA13298B617300878B56 /* ContentView.swift in Sources */,
@@ -976,6 +987,7 @@
 				A8CD8F2D9E742A510C76BCCB /* ClickRuleTests.swift in Sources */,
 				B1494A03C3D4E5F60718293A /* UITestTraceTests.swift in Sources */,
 				A8566D6AB54F59CB2BC25FF4 /* CommandTableTests.swift in Sources */,
+				A8F1753A2B1C000100000003 /* HelpRequestViewModelTests.swift in Sources */,
 				A8FEEF89A8667724EC77AEFB /* DarkAppearanceTests.swift in Sources */,
 				A87C5B3243A0EEB5E6834589 /* DropZoneArtTests.swift in Sources */,
 				A8E7FD2C7C2E14F367FCEF25 /* DroppedImageTests.swift in Sources */,

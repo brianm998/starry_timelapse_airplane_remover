@@ -44,6 +44,11 @@ failed; the same crash `cli.yml` avoids for `macos-signed-release`), so `build-g
 StarDecisionTrees `.swiftmodule` imports only under the compiler that built it, so `mason-run.yml` keys both
 StarDecisionTrees caches on the Xcode version, not on `macos15`. Node runs are unchanged.
 
+Amendment (2026-12-08, #2107): both caches are saved even when the run fails. Each is now an
+`actions/cache/restore` step plus an `actions/cache/save` step with the same key: the release one right after its
+build, the debug one after `run` under `always()`; each is skipped on a `cache-hit`. Without this a cold
+macos-26 run timed out before the post step saved anything, and every later run started cold again.
+
 ## Suites on a node (amendment, 2026-12-05, owner)
 
 The artifacts a node lacks are now provided once, outside any slot, in `/Volumes/rp/git/star-artifacts` on

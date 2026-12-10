@@ -12,6 +12,10 @@ export const DEFAULT_LIMITS = Object.freeze({
   MAX_HELP_BODY_BYTES: 64 * 1024,
   MAX_HELP_SUMMARY_CHARS: 120,
   MAX_HELP_DESCRIPTION_CHARS: 20000,
+  MAX_HELP_LOGS: 4,
+  MAX_HELP_LOG_BYTES: 8 * 1024 * 1024,
+  MAX_HELP_LOG_TOTAL_BYTES: 16 * 1024 * 1024,
+  HELP_LOG_RETENTION_DAYS: 90,
   MAX_PARTS: 998, // 1000 assets per release, less submission.json and files.json
 });
 

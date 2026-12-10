@@ -15,6 +15,24 @@
     "grid.panel.outliers",
     "grid.panel.positive",
     "grid.show.*",
+    "helpdialog.attach_logs",
+    "helpdialog.cancel",
+    "helpdialog.copy",
+    "helpdialog.counter",
+    "helpdialog.description",
+    "helpdialog.done",
+    "helpdialog.error",
+    "helpdialog.include_system",
+    "helpdialog.log_progress",
+    "helpdialog.logs",
+    "helpdialog.logs_none",
+    "helpdialog.open",
+    "helpdialog.preview",
+    "helpdialog.progress",
+    "helpdialog.send",
+    "helpdialog.sent",
+    "helpdialog.show_logs",
+    "helpdialog.summary",
     "horizon_question.ask",
     "horizon_question.never",
     "horizon_question.privacy",
@@ -159,7 +177,8 @@
   "knownGaps": {
     "gui": {},
     "desktop": {
-      "render.all.frames": "Render All Frames is a menu item on the desktop (an AWT menu, which a test cannot tag); the gui's menu item carries the identifier. The button in the left panel that carried it is gone (D8)."
+      "render.all.frames": "Render All Frames is a menu item on the desktop (an AWT menu, which a test cannot tag); the gui's menu item carries the identifier. The button in the left panel that carried it is gone (D8).",
+      "painter.testpaint": "A test-only hook button on the gui's horizon painter, shown only under -StarUITestProbes: the gui's GuiFeatureRunner clicks it as paintBand's last fallback when the runner drops the synthesized canvas drags. It is test tooling, not a control, so the desktop client has no twin of it."
     }
   }
 }

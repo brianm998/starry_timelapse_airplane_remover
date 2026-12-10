@@ -806,6 +806,18 @@ final class CombinedHorizonDetectorTests: XCTestCase {
                              CombinedHorizonDetector.selfScore(mask: nearTop, imageHeight: 100))
     }
 
+    /// No centre bias: the same shape scores the same at 47% and at 85% height, and an
+    /// edge-jammed line still loses.
+    func testSelfScoreHasNoMidFramePreference() {
+        func shape(_ base: Int) -> [Int?] { (0..<100).map { base + ($0 % 2 == 0 ? 1 : -1) } }
+        let mid = CombinedHorizonDetector.selfScore(horizonY: shape(47), imageHeight: 100)
+        let low = CombinedHorizonDetector.selfScore(horizonY: shape(85), imageHeight: 100)
+        XCTAssertEqual(mid, low, accuracy: 1e-9)
+        let jammed = CombinedHorizonDetector.selfScore(horizonY: [Int?](repeating: 1, count: 100),
+                                                       imageHeight: 100)
+        XCTAssertLessThan(jammed, low)
+    }
+
     /// A jagged mask scores below a smooth one, which is the smoothness term.
     func testAJaggedMaskSelfScoresBelowASmoothOne() {
         let smooth = FrameHarness.flatMask(width: 100, height: 100, at: 50)

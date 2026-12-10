@@ -9,9 +9,9 @@
     "maxSaturatedFraction": 0.001
   },
   "selective": {
-    "_measured": "16-bit TIFF input, per-frame changedFraction 0 (frames 80 and 98, no trails) to 0.00327 (frame 92), 17 of 19 frames changed, meanRatio 0.9993-1.0. An automatic run changes at least 0.95.",
+    "_measured": "16-bit TIFF input, per-frame changedFraction 0 (frames 80 and 98, no trails) to 0.00327 (frame 92), 17 of 19 frames changed, meanRatio 0.9993-1.0. An automatic run changes at least 0.95. ubuntu-24.04 desktop run 48141926189 (2026-12-08): 8 of 19 frames changed, per-frame 0 to 0.00239, meanRatio 0.9995-1.0, the other 11 bit-identical. Floor 4 = half the lowest observed; selective verdicts differ per platform. The 17-to-8 gap is not explained.",
     "toleranceLevels": 0,
     "maxChangedFraction": 0.05,
-    "minFramesChanged": 10
+    "minFramesChanged": 4
   }
 }

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+task = 1744
+project = "star"
+head = "02971601b4a885a9e2c5e0cd6376e182ab1eebc5"
+step = "explore"
+title = 'In-app help: "Get help with a problem" menu item and dialog in both clients'
+body = """
+## Goal
+Both clients have a "Get help with a problem…" menu item. It opens a dialog where the user describes the problem,
+sees exactly which system details will be sent, and sends it; star files a public GitHub issue and shows the user its link.
+
+## Context
+Part 3 of 3. Task 1 added `POST /v1/help` to the relay (issues land in the public star repo with label `user-help`, 5 a day per IP).
+Task 2 added `SystemReport` and `HelpRequestClient` in StarCore and the daemon RPCs `Help.GetSystemReport` / `Help.Submit`
+(wrapped as `getSystemReport` / `submitHelp` in `star-desktop/src/main/kotlin/com/star/desktop/engine/StarClient.kt`).
+Read `StarCore/Sources/StarCore/SystemReport.swift` and `StarCore/Sources/StarCore/HelpRequest.swift` first (both from task 2).
+
+Where things go:
+- gui menus: `gui/star/StarCommands.swift` (`CommandMenu`s; `CommandGroup(replacing: .appSettings)` near line 240). On macOS this
+  belongs in the system Help menu: `CommandGroup(replacing: .help)` (or `after:`). Sheets trap: every `.sheet` today hangs off edit
+  mode, so from scrub mode nothing shows. Present the help sheet from the window root (see how `NewReleaseSheetView.swift` and
+  `InfoDialogView.swift` are presented). The gui calls StarCore directly, not the daemon, as `gui/star/HorizonSubmissionPrompt.swift` does.
+- desktop menus: `star-desktop/src/main/kotlin/com/star/desktop/ui/app/StarMenuBar.kt`, `Menu(localized("ui.window"))` near line 240,
+  then the language menu. Add a Help menu at the end with the item. Dialogs live in `star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/`
+  (patterns: `NewReleaseDialog.kt`, `HorizonSubmissionPromptDialog.kt`); app state in `star-desktop/src/main/kotlin/com/star/desktop/ui/app/AppViewModel.kt`.
+- `gherkin/ui/commands.json` lists every menu command both clients must offer, by catalogue key, with `menu`/`menus`; each client's
+  unit test checks it. Add the new command and the Help menu title there.
+- Catalogue: `StarCore/Sources/StarCore/Resources/"""
+expect = ["The result takes the owner's correction into account: do a retry from develop that merges origin/develop and changes nothing else."]

@@ -30,6 +30,10 @@ export class FakeGitHub {
   releases = [];
   issues = [];
   helpIssues = [];
+  /** Comments on help issues: `{ issue, body }`. */
+  comments = [];
+  /** Set by makeRelay: a `{ time }` giving the release `created_at`. */
+  clock = null;
   calls = [];
   nextId = 1;
   /** Each rule `(method, url) => Response | "throw" | undefined` is used once, when it answers. */
@@ -58,6 +62,12 @@ export class FakeGitHub {
       return answer;
     }
     if (init.headers.authorization !== "Bearer test-token") return reply({}, 401);
+    let c;
+    if ((c = url.pathname.match(/^\/repos\/owner\/help\/issues\/(\d+)\/comments$/)) && method === "POST") {
+      const comment = { issue: Number(c[1]), body: JSON.parse(init.body).body };
+      this.comments.push(comment);
+      return reply(comment, 201);
+    }
     if (url.pathname.startsWith("/repos/owner/help/issues") && method === "POST") {
       const number = this.nextId++;
       const issue = { number, ...JSON.parse(init.body), html_url: `https://github.com/owner/help/issues/${number}` };
@@ -72,7 +82,14 @@ export class FakeGitHub {
     let m;
     if (path === "/releases" && method === "POST") {
       const body = JSON.parse(init.body);
-      const release = { id: this.nextId++, ...body, assets: [] };
+      const id = this.nextId++;
+      const release = {
+        id,
+        ...body,
+        assets: [],
+        html_url: `https://github.com/owner/data/releases/tag/untagged-${id}`,
+        created_at: new Date(this.clock?.time ?? Date.now()).toISOString(),
+      };
       this.releases.push(release);
       return reply(release, 201);
     }
@@ -125,6 +142,7 @@ export function makeRelay(vars = {}) {
   const storage = new FakeStorage();
   const registry = new Registry(storage, limitsFrom(env), now);
   const gh = new FakeGitHub();
+  gh.clock = clock;
   const deps = { env, registry, fetch: gh.fetch, now };
 
   async function call(method, path, { body, headers = {}, ip = "203.0.113.7" } = {}) {

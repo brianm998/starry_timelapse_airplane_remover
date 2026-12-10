@@ -33,7 +33,8 @@ Feature: Applying the multi-choice sheet reaches the groups that overlap in the 
       And I click "multichoice.paint.keep"
     Then  "multichoice.summary" says "Clear overlapping outliers in all 19 frames"
     When  I click "multichoice.apply"
-      And I press "right"
+    Then  "multichoice.apply" is not shown
+    When  I press "right"
       And I press "right"
     Then  "frame.number" says "frame 4"
       And "status.keep" stops saying "0 will keep"
@@ -51,7 +52,8 @@ Feature: Applying the multi-choice sheet reaches the groups that overlap in the 
       And I click "multichoice.range.allAfter"
     Then  "multichoice.summary" says "Clear overlapping outliers in 11 frames from frame 8 to the end"
     When  I click "multichoice.apply"
-    Then  "status.keep" stops saying "0 will keep"
+    Then  "multichoice.apply" is not shown
+      And "status.keep" stops saying "0 will keep"
     When  I press "left"
       And I press "left"
     Then  "frame.number" says "frame 6"

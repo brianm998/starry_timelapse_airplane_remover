@@ -5369,6 +5369,10 @@ public struct Star_V1_SubmitHelpRequest: Sendable {
 
   public var extra: Dictionary<String,String> = [:]
 
+  /// Attach the newest diagnostic logs (the ones ListHelpLogs names), trimmed, scrubbed and gzipped on this machine.
+  /// They go to the relay's private repository; the public issue only says how many were attached.
+  public var attachLogs: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5385,6 +5389,47 @@ public struct Star_V1_SubmitHelpResponse: Sendable {
 
   /// empty on success, else rate_limited|disabled|rejected:<code>|server|network
   public var errorCode: String = String()
+
+  /// Logs that were asked for but did not arrive (the issue was still opened).  Names as in ListHelpLogs, so a
+  /// failure the relay refused for the whole set lists every file.
+  public var failedLogs: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The log files a help request would attach, newest first (at most 4): the file name and its size on disk.
+public struct Star_V1_ListHelpLogsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_HelpLogInfo: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  public var size: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_ListHelpLogsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var logs: [Star_V1_HelpLogInfo] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -13026,7 +13071,7 @@ extension Star_V1_GetSystemReportResponse: SwiftProtobuf.Message, SwiftProtobuf.
 
 extension Star_V1_SubmitHelpRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SubmitHelpRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}summary\0\u{1}description\0\u{3}include_system\0\u{1}client\0\u{1}extra\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}summary\0\u{1}description\0\u{3}include_system\0\u{1}client\0\u{1}extra\0\u{3}attach_logs\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13039,6 +13084,7 @@ extension Star_V1_SubmitHelpRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 3: try { try decoder.decodeSingularBoolField(value: &self.includeSystem) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.client) }()
       case 5: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.extra) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.attachLogs) }()
       default: break
       }
     }
@@ -13060,6 +13106,9 @@ extension Star_V1_SubmitHelpRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.extra.isEmpty {
       try visitor.visitMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: self.extra, fieldNumber: 5)
     }
+    if self.attachLogs != false {
+      try visitor.visitSingularBoolField(value: self.attachLogs, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13069,6 +13118,7 @@ extension Star_V1_SubmitHelpRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.includeSystem != rhs.includeSystem {return false}
     if lhs.client != rhs.client {return false}
     if lhs.extra != rhs.extra {return false}
+    if lhs.attachLogs != rhs.attachLogs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -13076,7 +13126,7 @@ extension Star_V1_SubmitHelpRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 extension Star_V1_SubmitHelpResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SubmitHelpResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}issue_number\0\u{3}issue_url\0\u{3}error_code\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}issue_number\0\u{3}issue_url\0\u{3}error_code\0\u{3}failed_logs\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13087,6 +13137,7 @@ extension Star_V1_SubmitHelpResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 1: try { try decoder.decodeSingularInt32Field(value: &self.issueNumber) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.issueURL) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.failedLogs) }()
       default: break
       }
     }
@@ -13102,6 +13153,9 @@ extension Star_V1_SubmitHelpResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.errorCode.isEmpty {
       try visitor.visitSingularStringField(value: self.errorCode, fieldNumber: 3)
     }
+    if !self.failedLogs.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.failedLogs, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13109,6 +13163,91 @@ extension Star_V1_SubmitHelpResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.issueNumber != rhs.issueNumber {return false}
     if lhs.issueURL != rhs.issueURL {return false}
     if lhs.errorCode != rhs.errorCode {return false}
+    if lhs.failedLogs != rhs.failedLogs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_ListHelpLogsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListHelpLogsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_ListHelpLogsRequest, rhs: Star_V1_ListHelpLogsRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_HelpLogInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HelpLogInfo"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}size\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if self.size != 0 {
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HelpLogInfo, rhs: Star_V1_HelpLogInfo) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.size != rhs.size {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_ListHelpLogsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListHelpLogsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}logs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.logs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.logs.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.logs, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_ListHelpLogsResponse, rhs: Star_V1_ListHelpLogsResponse) -> Bool {
+    if lhs.logs != rhs.logs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

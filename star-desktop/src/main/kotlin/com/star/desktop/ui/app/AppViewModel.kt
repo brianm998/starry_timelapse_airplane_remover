@@ -214,6 +214,8 @@ class AppViewModel(
     private val resumeHorizonUploads: Boolean = false,
     /** Whether there is a release newer than the version running (macOS checks GitHub at launch); replaced by tests. */
     private val releaseCheck: suspend (running: String) -> com.star.desktop.util.GitHubRelease? = { com.star.desktop.util.ReleaseCheck.check(it) },
+    /** Stands in for the engine's help RPCs, for tests. */
+    helpRepository: com.star.desktop.data.HelpRepository? = null,
 ) {
 
     val engine = EngineState(scope)
@@ -791,6 +793,18 @@ class AppViewModel(
     fun closeInfoDialog() { _showInfoDialog.value = false }
 
     // Which tab of the Info dialog was last open, kept for the app's life (macOS `ViewModel.currentInfoType`), not for each time it opens.
+    // ---- "Get help with a problem" (macOS HelpRequestView), from any screen ----
+    private val helpRepo: com.star.desktop.data.HelpRepository = helpRepository ?: com.star.desktop.data.EngineHelpRepository { engine.client }
+    private val _helpDialog = MutableStateFlow<com.star.desktop.domain.HelpRequestModel?>(null)
+    val helpDialog: StateFlow<com.star.desktop.domain.HelpRequestModel?> = _helpDialog.asStateFlow()
+    fun openHelpDialog() {
+        if (_helpDialog.value != null) return
+        _helpDialog.value = com.star.desktop.domain.HelpRequestModel(
+            scope, helpRepo, com.star.desktop.domain.HelpRequestModel.extraFor(runningVersion), onClose = { _helpDialog.value = null },
+            logsFolder = { java.io.File(engine.engineLogPath).parentFile },
+        )
+    }
+
     private val _currentInfoType = MutableStateFlow(com.star.desktop.ui.dialogs.InfoType.ABOUT)
     val currentInfoType: StateFlow<com.star.desktop.ui.dialogs.InfoType> = _currentInfoType.asStateFlow()
     fun setInfoType(type: com.star.desktop.ui.dialogs.InfoType) { _currentInfoType.value = type }

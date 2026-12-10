@@ -116,6 +116,29 @@ IPv6, in any 24 h; a GitHub failure still counts), `502 github`, `503 help_disab
 Limits are Worker variables: `HELP_PER_IP_PER_DAY`, `MAX_HELP_BODY_BYTES`, `MAX_HELP_SUMMARY_CHARS`,
 `MAX_HELP_DESCRIPTION_CHARS`. The hourly cron prunes the per-IP counts.
 
+#### Log attachments (opt-in, private)
+
+The body may also hold `"logs": [{ "name": "stard-2026-12-08-10-00-00.txt.gz", "size": 123456 }]`: at most 4 entries
+(`MAX_HELP_LOGS`), `name` matching `^[A-Za-z0-9._-]{1,80}\.txt\.gz$` and distinct, `size` a positive integer of at
+most 8 MiB (`MAX_HELP_LOG_BYTES`), 16 MiB in all (`MAX_HELP_LOG_TOTAL_BYTES`). A refused list (`400 invalid`,
+`413 log_too_large`) opens nothing. The client has trimmed, scrubbed and gzipped the logs before this.
+
+After opening the issue the relay creates the **draft release `help-<issue number>`** in `REPO`, the private
+repository (never the `incoming-` prefix, which belongs to horizon submissions), and answers
+`{ "number", "url", "upload": { "id": "<16 hex>", "token": "<32 hex>" } }`. If the release cannot be made the issue
+stays and the answer carries `"logs_error": "release_failed"` instead of `upload`.
+
+`PUT /v1/help/<id>/logs/<index>` with header `x-help-token: <token>` and the file as the body (`Content-Length`
+must equal the declared size) is streamed to the release as asset `<name>`. `200 { "index", "name" }`. Errors:
+`403 bad_token`, `404 not_found|no_such_log`, `409 already_uploaded` (each file is accepted once; an upload that
+failed frees it), `400 wrong_length` / `413 log_too_large`, `502 github`. Nothing is uploaded for a refused request.
+When the last file has arrived the relay comments on the public issue: "N log file(s) attached privately for the
+maintainers" with the release's URL, no log content. A file still missing after 1 hour is named in a comment by the
+cron. Only people with access to the private repository can open the release.
+
+Retention: the cron deletes each `help-*` release (and its record) after `HELP_LOG_RETENTION_DAYS` (default 90),
+within its call budget. It deletes only releases the relay recorded, so `incoming-*` releases are never touched.
+
 ## Errors
 
 `{ "error": "<code>", "message"?: "...", ... }`

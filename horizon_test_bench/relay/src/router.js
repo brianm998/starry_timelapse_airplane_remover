@@ -1,6 +1,6 @@
 // Protocol v1 (PROTOCOL.md). Takes its environment as an argument, so the tests run it under Node.
 import { github, GitHubError, HELP_LABEL } from "./github.js";
-import { helpIssueBody, helpIssueTitle, validateHelp } from "./help.js";
+import { helpIssueBody, helpLogComment, helpIssueTitle, validateHelp } from "./help.js";
 import { issueBody, issueTitle } from "./issue.js";
 import { limitsFrom } from "./limits.js";
 import { partCount, THUMBNAIL, validateCreate } from "./validate.js";
@@ -135,7 +135,52 @@ async function help(request, { env, registry, limits, fetch }) {
   if (reserved.error) return problem(reserved);
   const gh = github({ ...env, REPO: env.HELP_REPO }, fetch);
   const made = await gh.createIssue(helpIssueTitle(valid.help), helpIssueBody(valid.help), [HELP_LABEL]);
-  return json({ number: made.number, url: made.html_url });
+  const answer = { number: made.number, url: made.html_url };
+  if (valid.help.logs.length === 0) return json(answer);
+  // The issue exists now: a failure below is reported without undoing it.
+  try {
+    const release = await github(env, fetch).createHelpRelease(made.number);
+    const id = hex(crypto.getRandomValues(new Uint8Array(8)));
+    const token = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const logs = valid.help.logs.map(({ name, size }) => ({ name, size }));
+    await registry.createHelpLogs({ id, issue: made.number, release: release.id, releaseUrl: release.html_url, logs, token });
+    answer.upload = { id, token };
+  } catch (e) {
+    console.error(e?.stack ?? String(e));
+    answer.logs_error = "release_failed";
+  }
+  return json(answer);
+}
+
+async function putHelpLog(request, { env, registry, fetch }, id, index) {
+  const token = request.headers.get("x-help-token") ?? "";
+  const length = Number(request.headers.get("content-length") ?? NaN);
+  if (!Number.isSafeInteger(length)) return json({ error: "length_required" }, 400);
+  const begun = await registry.beginHelpLog(id, index, token, length);
+  if (begun.error) return problem(begun);
+  let ok = false;
+  let ended;
+  try {
+    // Streamed straight through, as putPart does.
+    const r = await github(env, fetch).uploadAsset(begun.release, begun.name, request.body, begun.size, "application/gzip");
+    if (!r.ok) throw new GitHubError(r.status);
+    const asset = await r.json();
+    if (!good(asset, begun.size)) {
+      await github(env, fetch).deleteAsset(asset.id);
+      throw new GitHubError(r.status);
+    }
+    ok = true;
+  } finally {
+    ended = await registry.endHelpLog(id, index, ok);
+  }
+  if (ended.last) await commentOnHelp(env, fetch, registry, ended.rec);
+  return json({ index, name: begun.name });
+}
+
+/** The public comment: the count and the private release link, no log content. Failures are left to the cron. */
+export async function commentOnHelp(env, fetch, registry, rec) {
+  await github({ ...env, REPO: env.HELP_REPO }, fetch).commentIssue(rec.issue, helpLogComment(rec));
+  await registry.helpCommented(rec.id);
 }
 
 const good = (asset, size) => asset?.state === "uploaded" && asset.size === size;
@@ -224,6 +269,17 @@ export async function handle(request, { env, registry, fetch, now = Date.now }) 
     if (request.method !== "POST") return json({ error: "not_found" }, 404);
     try {
       return await help(request, context);
+    } catch (e) {
+      if (e instanceof GitHubError) return json({ error: "github", status: e.status }, 502);
+      console.error(e?.stack ?? String(e));
+      return json({ error: "internal" }, 500);
+    }
+  }
+  const logUpload = pathname.match(/^\/v1\/help\/([0-9a-f]{16})\/logs\/(\d{1,2})$/);
+  if (logUpload) {
+    if (request.method !== "PUT") return json({ error: "not_found" }, 404);
+    try {
+      return await putHelpLog(request, context, logUpload[1], Number(logUpload[2]));
     } catch (e) {
       if (e instanceof GitHubError) return json({ error: "github", status: e.status }, 502);
       console.error(e?.stack ?? String(e));

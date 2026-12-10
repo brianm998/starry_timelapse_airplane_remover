@@ -154,6 +154,7 @@ final class GuiFeatureRunner {
         .idStopsSaying: { try $0.expectStopsSaying($0.args[0], text: $0.args[1]) },
         .noteSays: { try $0.noteSays($0.args[0]) },
         .idSaysOneFewerThanNoted: { try $0.expectSaysOneFewer($0.args[0]) },
+        .idStopsSayingNoted: { try $0.expectStopsSayingNoted($0.args[0]) },
         .idSaysSomethingWith: { try $0.expectSaysSomethingWith($0.args[0], text: $0.args[1]) },
         .processedCopy: { try $0.makeProcessedCopy() },
         .plantRunMarker: { try $0.plantRunMarker() },
@@ -965,6 +966,12 @@ final class GuiFeatureRunner {
         notedSays = text
     }
 
+    /// The element says something other than what `noteSays` noted before long: a count that moves off whatever the platform started on.
+    private func expectStopsSayingNoted(_ identifier: String) throws {
+        guard let noted = notedSays else { throw RunnerError("nothing noted: \"I note what \"\(identifier)\" says\" has to come first") }
+        try expectStopsSaying(identifier, text: noted)
+    }
+
     /// The element says what `noteSays` noted with its leading whole number one lower: a count that one click took one off.
     private func expectSaysOneFewer(_ identifier: String) throws {
         guard let noted = notedSays else { throw RunnerError("nothing noted: \"I note what \"\(identifier)\" says\" has to come first") }
@@ -1325,6 +1332,12 @@ final class GuiFeatureRunner {
                 let steps = 24 // 19 points apart on a 460 point canvas, where the brush is 27 points in radius
                 for i in 0...steps { at(0.002 + 0.996 * CGFloat(i) / CGFloat(steps), 0.4).click() }
             }),
+            // the test hook button, present under -StarUITestProbes: the same strokes added through the painter's state, for a runner whose
+            // synthesized mouse events do not reach the canvas's gesture
+            ("the test hook button", {
+                let button = self.element("painter.testpaint")
+                if button.waitForExistence(timeout: 5) { button.click() }
+            }),
         ]
         var tried: [String] = []
         // the way that took the band last time goes first: a scenario that paints a band twice should not spend the failed ways again
@@ -1341,7 +1354,7 @@ final class GuiFeatureRunner {
                 return
             }
         }
-        throw RunnerError("the band painted across \(identifier) did not take. Tried:\n" + tried.joined(separator: "\n") + "\n\(app.debugDescription)")
+        throw RunnerError("the band painted across \(identifier) did not take. Tried:\n" + tried.joined(separator: "\n") + "\napp trace (newest first):\n" + uiState() + "\n\(app.debugDescription)")
     }
 
     /// A feature from the processed sequence starts runs, and this Mac must never run the GPU merge (CLAUDE.md).

@@ -51,6 +51,8 @@ final class HorizonStubRelay: @unchecked Sendable {
     private var _submissions: [String: Submission] = [:]
     private var _order: [String] = []
     private var _helps: [[String: Any]] = []
+    private var _helpUploads: [String: (token: String, sizes: [Int])] = [:]
+    private var _helpLogs: [String: Data] = [:]
     private var listener: Int32 = -1
 
     let partSize: Int
@@ -122,6 +124,8 @@ final class HorizonStubRelay: @unchecked Sendable {
     var ids: [String] { locked { _order } }
     /// The JSON body of every `POST /v1/help` that was answered.
     var helps: [[String: Any]] { locked { _helps } }
+    /// The bytes of each help log the relay kept, in the order `<upload id>/<index>` sorts.
+    var helpLogs: [Data] { locked { _helpLogs.sorted { $0.key < $1.key }.map(\.value) } }
     func submission(_ id: String) -> Submission? { locked { _submissions[id] } }
 
     func count(_ method: String, _ path: String = ".*") -> Int {
@@ -210,7 +214,7 @@ final class HorizonStubRelay: @unchecked Sendable {
         case .dropAfter, nil:
             break
         }
-        let (status, body) = locked { route(method, path, buffer) }
+        let (status, body) = locked { route(method, path, buffer, headers) }
         if case .dropAfter = fault { return }
         answer(connection, status, body)
     }
@@ -238,7 +242,8 @@ final class HorizonStubRelay: @unchecked Sendable {
 
     // MARK: - Protocol, called with the lock held
 
-    private func route(_ method: String, _ path: String, _ body: Data) -> (Int, [String: Any]) {
+    private func route(_ method: String, _ path: String, _ body: Data,
+                       _ headers: [String: String] = [:]) -> (Int, [String: Any]) {
         let parts = path.split(separator: "/").map(String.init)
         if method == "POST", parts == ["v1", "help"] {
             guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -246,7 +251,23 @@ final class HorizonStubRelay: @unchecked Sendable {
                   json["description"] is String, json["client"] is String
             else { return (400, ["error": "bad_json"]) }
             _helps.append(json)
-            return (200, ["number": 100 + _helps.count, "url": "https://example.invalid/issues/\(100 + _helps.count)"])
+            let number = 100 + _helps.count
+            var answer: [String: Any] = ["number": number, "url": "https://example.invalid/issues/\(number)"]
+            if let logs = json["logs"] as? [[String: Any]], !logs.isEmpty {
+                let id = String(format: "%016x", _helps.count)
+                _helpUploads[id] = (token: "fixture-\(_helps.count)", sizes: logs.map { $0["size"] as? Int ?? -1 }) // mason:allow-secret
+                answer["upload"] = ["id": id, "token": _helpUploads[id]!.token]
+            }
+            return (200, answer)
+        }
+        if method == "PUT", parts.count == 5, parts[0] == "v1", parts[1] == "help", parts[3] == "logs" {
+            guard let upload = _helpUploads[parts[2]], let index = Int(parts[4]),
+                  upload.sizes.indices.contains(index) else { return (404, ["error": "not_found"]) }
+            guard headers["x-help-token"] == upload.token else { return (403, ["error": "bad_token"]) }
+            guard _helpLogs["\(parts[2])/\(index)"] == nil else { return (409, ["error": "already_uploaded"]) }
+            guard body.count == upload.sizes[index] else { return (400, ["error": "wrong_length"]) }
+            _helpLogs["\(parts[2])/\(index)"] = body
+            return (200, ["index": index])
         }
         guard parts.count >= 2, parts[0] == "v1", parts[1] == "submissions" else {
             return (404, ["error": "not_found"])

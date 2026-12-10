@@ -165,3 +165,37 @@ test("the cron prunes old help keys and keeps recent ones", async () => {
   await relay.cron();
   assert.equal((await relay.storage.list({ prefix: "help:" })).size, 0);
 });
+
+test("A3: help-* releases past retention are deleted with their records, incoming-* never", async () => {
+  const relay = makeRelay();
+  const DAY = 24 * HOUR;
+  const post = () =>
+    relay.call("POST", "/v1/help", {
+      body: { protocol: 1, summary: "s", description: "", system: null, client: "cli", logs: [{ name: "a.txt.gz", size: 3 }] },
+    });
+  const { number } = (await post()).body;
+  relay.gh.releases.push({ id: 901, tag_name: "incoming-old", created_at: "2020-01-01T00:00:00Z", assets: [] });
+  relay.clock.time += 89 * DAY;
+  await relay.cron();
+  assert.ok(tags(relay).includes(`help-${number}`));
+  assert.equal((await relay.storage.list({ prefix: "hl:" })).size, 1);
+  const young = (await post()).body.number;
+  relay.clock.time += DAY;
+  await relay.cron();
+  assert.ok(!tags(relay).includes(`help-${number}`));
+  assert.ok(tags(relay).includes(`help-${young}`));
+  assert.equal((await relay.storage.list({ prefix: "hl:" })).size, 1);
+  assert.ok(tags(relay).includes("incoming-old"));
+});
+
+test("A3: a retention of 30 days is honoured, and incoming-* releases are left alone by the help sweep", async () => {
+  const relay = makeRelay({ HELP_LOG_RETENTION_DAYS: "30" });
+  const r = await relay.call("POST", "/v1/help", {
+    body: { protocol: 1, summary: "s", description: "", system: null, client: "cli", logs: [{ name: "a.txt.gz", size: 3 }] },
+  });
+  relay.gh.releases.push({ id: 900, tag_name: "incoming-old", created_at: "2020-01-01T00:00:00Z", assets: [] });
+  relay.clock.time += 30 * 24 * HOUR;
+  await relay.cron();
+  assert.deepEqual(tags(relay), ["incoming-old"]);
+  assert.ok(r.body.number);
+});

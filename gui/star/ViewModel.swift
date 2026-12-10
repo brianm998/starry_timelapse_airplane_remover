@@ -599,6 +599,14 @@ public final class ViewModel {
     var newRelease: GitHubRelease? = nil
     var newReleaseSheetShowing = false
 
+    /// "Get help with a problem": its dialog while it is open, a sheet on the window itself so it shows in every mode.
+    var helpRequest: HelpRequestViewModel? = nil
+
+    func openHelpRequest() {
+        guard helpRequest == nil else { return }
+        helpRequest = HelpRequestViewModel(onClose: { [weak self] in self?.helpRequest = nil })
+    }
+
     /// A sequence whose frames were deleted after a render, shown over the start screen in place of opening it (`CleanedUpSequenceView`).
     var cleanedUpSequence: CleanedUpSequence? = nil
 

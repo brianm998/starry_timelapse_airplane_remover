@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The nightly horizon corpus run (horizon_corpus/README.md, docs/stages/s1458.md), a MASON `command` schedule.
+"""The nightly horizon corpus run (horizon_corpus/README.md, docs/stages/s1458.md, docs/stages/s2167.md), two MASON
+`command` schedules:
 
-    python3 horizon_corpus/nightly.py
+    python3 horizon_corpus/nightly.py eval     # on a node: link, build, score the dev split, write the report
+    python3 horizon_corpus/nightly.py file     # on the coordinator: file tasks; never builds
 
-It files one task to land accepted submissions missing from the manifest, skips the eval when nothing relevant
-changed, otherwise scores the dev split at the tip, writes <corpus>/reports/<date>/, groups the samples that miss
-their target into clusters and proposes at most two MASON tasks, one open task per cluster.
+`eval` skips when nothing relevant changed, otherwise scores the dev split at the tip and writes
+<corpus>/reports/<date>/ with a completion marker (`eval.complete.json`) last. It makes no `mason` call and looks up no
+main checkout. `file` files one task to land accepted submissions missing from the manifest, then, for the newest
+complete eval it has not processed, writes `report.md`, groups the samples that miss their target into clusters and
+proposes at most two MASON tasks, one open task per cluster. A report without a valid marker is half written: ignored.
 
 A failure prints `HORIZON-NIGHTLY-ERROR <why>` and exits 1. Standard library only, Python 3.9 or newer.
 """
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import json
 import os
@@ -98,6 +103,7 @@ EVIDENCE_ROWS = 20
 CLOSED_STATES = ("landed", "canceled")
 LANDING_KEY = "landing"
 HISTORY_FILE = "filed_history.json"
+MARKER = "eval.complete.json"
 # Landed tasks for one sample set that still misses, after which the nightly files no more and asks the owner.
 LANDED_LIMIT = 2
 # Tasks filed before the history existed, per cluster key (precision/mode/tag). The sample ids behind them are not
@@ -430,27 +436,98 @@ class Nightly:
         self.clusters_path = self.reports / "filed_clusters.json"
         self.history_path = self.reports / HISTORY_FILE
 
-    def run(self) -> None:
-        if not self.root.is_dir():
-            raise Failure(f"horizon corpus root does not exist: {self.root} (set {baseline.ROOT_VARIABLE})")
-        filed = read_object(self.filed_path)
+    def run_eval(self) -> None:
+        """Node mode: no mason call, no main checkout."""
+        self.require_root()
+        self.check_reports_writable()
         state = read_object(self.state_path)
         ids = corpus_ids(self.root)
-        self.file_landing(ids, filed)
         sha = self.env.get("MASON_BASE_SHA") or git(self.repo, "rev-parse", "HEAD").strip()
         if self.unchanged(sha, ids, state):
             print("horizon-nightly: no new corpus folder, manifest or horizon code change; eval skipped")
             return
+        report = self.reports / self.date
+        # A rerun on one day must never leave the old marker beside half-copied new files.
+        (report / MARKER).unlink(missing_ok=True)
         report = self.evaluate_into_report()
+        write_json(
+            report / MARKER,
+            {
+                "schema": 1,
+                "sha": sha,
+                "corpus_ids": ids,
+                "date": self.date,
+                "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            },
+        )
+        print(f"horizon-nightly: eval complete; report in {report}")
+
+    def run_file(self) -> None:
+        """Coordinator mode: files tasks from a finished eval; never builds."""
+        self.require_root()
+        filed = read_object(self.filed_path)
+        state = read_object(self.state_path)
+        ids = corpus_ids(self.root)
+        self.file_landing(ids, filed)
+        found = self.find_complete_eval()
+        if found is None:
+            print("horizon-nightly: no complete eval to file")
+            return
+        report, marker = found
+        if state.get("eval") == {"date": marker["date"], "completed_at": marker["completed_at"]}:
+            print(f"horizon-nightly: eval of {report.name} already filed; nothing new")
+            return
+        sha = marker["sha"]
         results = baseline.load(report / "results.json")
         clusters = clusters_of(results)
         summary = (report / "summary.md").read_text(encoding="utf-8")
         text = report_text(sha, summary, clusters, report, results)
         write_atomic(report / "report.md", text)
-        tasks = self.file_clusters(clusters, filed, report, sha)
+        tasks = self.file_clusters(clusters, filed, report, sha, report.name)
         write_atomic(report / "report.md", text + "\n".join(["", "## Tasks", "", *tasks]) + "\n")
-        write_json(self.state_path, {"sha": sha, "corpus_ids": ids})
+        write_json(
+            self.state_path,
+            {
+                "sha": sha,
+                "corpus_ids": marker["corpus_ids"],
+                "eval": {"date": marker["date"], "completed_at": marker["completed_at"]},
+            },
+        )
         print(f"horizon-nightly: {len(clusters)} cluster(s); report in {report}")
+
+    def require_root(self) -> None:
+        if not self.root.is_dir():
+            raise Failure(f"horizon corpus root does not exist: {self.root} (set {baseline.ROOT_VARIABLE})")
+
+    def check_reports_writable(self) -> None:
+        """Fails in seconds, before the build, when this user cannot write the share's reports folder."""
+        probe = self.reports / f".write-probe-{os.getpid()}"
+        try:
+            self.reports.mkdir(parents=True, exist_ok=True)
+            probe.write_text("probe", encoding="utf-8")
+            probe.unlink()
+        except OSError as e:
+            raise Failure(f"cannot write {self.reports}: {e}") from e
+
+    def find_complete_eval(self) -> tuple[Path, Doc] | None:
+        """The newest report folder whose marker parses and whose files are all there; others are half written."""
+        if not self.reports.is_dir():
+            return None
+        for report in sorted((p for p in self.reports.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True):
+            try:
+                marker = json.loads((report / MARKER).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            ok = (
+                isinstance(marker, dict)
+                and marker.get("schema") == 1
+                and all(k in marker for k in ("sha", "corpus_ids", "date", "completed_at"))
+                and (report / "results.json").is_file()
+                and (report / "summary.md").is_file()
+            )
+            if ok:
+                return report, marker
+        return None
 
     def unchanged(self, sha: str, ids: list[str], state: Doc) -> bool:
         last = self.env.get("MASON_LAST_SUCCESS_SHA")
@@ -528,7 +605,9 @@ class Nightly:
         write_json(self.filed_path, filed)
         return task
 
-    def file_clusters(self, clusters: list[Cluster], filed: Doc, report: Path, sha: str) -> list[str]:
+    def file_clusters(
+        self, clusters: list[Cluster], filed: Doc, report: Path, sha: str, date: str
+    ) -> list[str]:
         """Proposes tasks for the largest clusters without an open one; returns the report's task lines.
 
         A signature (precision, mode, sample ids) with a canceled task, or LANDED_LIMIT landed ones, that still
@@ -591,7 +670,7 @@ class Nightly:
             for k in cluster.keys:
                 filed[k] = task
             signed[cluster.signature] = task
-            sigs.setdefault(cluster.signature, entries).append({"task": task, "error": cluster.error, "date": self.date})
+            sigs.setdefault(cluster.signature, entries).append({"task": task, "error": cluster.error, "date": date})
             states[task] = "proposed"
             write_json(self.filed_path, filed)
             write_json(self.clusters_path, signed)
@@ -641,6 +720,7 @@ def corpus_eval(repo: Path, root: Path, env: Mapping[str, str]) -> Evaluate:
         child = dict(env, STAR_USE_GPU_FOR_MERGE="0")
         child[baseline.ROOT_VARIABLE] = str(root)
         for command in (
+            ["bash", ".mason/scripts/link-artifacts.sh"],
             ["bash", ".mason/scripts/seed-swiftpm.sh", "horizon_test_bench"],
             ["bash", "horizon_corpus/run_eval.sh", str(out), "dev"],
         ):
@@ -650,7 +730,18 @@ def corpus_eval(repo: Path, root: Path, env: Mapping[str, str]) -> Evaluate:
     return evaluate
 
 
-def main() -> int:
+def refuse_mason(args: list[str]) -> str:
+    raise Failure(f"eval mode makes no mason call: mason {' '.join(args[:2])}")
+
+
+def refuse_build(out: Path) -> None:
+    raise Failure("file mode never builds")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("mode", choices=("eval", "file"), help="eval: on a node; file: on the coordinator")
+    mode = parser.parse_args(argv if argv is not None else sys.argv[1:]).mode
     env = dict(os.environ)
     root = Path(env.get(baseline.ROOT_VARIABLE) or baseline.DEFAULT_ROOT)
     nightly = Nightly(
@@ -658,11 +749,11 @@ def main() -> int:
         root=root,
         env=env,
         date=datetime.date.today().isoformat(),
-        mason=mason_cli(env),
-        evaluate=corpus_eval(REPO, root, env),
+        mason=refuse_mason if mode == "eval" else mason_cli(env),
+        evaluate=corpus_eval(REPO, root, env) if mode == "eval" else refuse_build,
     )
     try:
-        nightly.run()
+        nightly.run_eval() if mode == "eval" else nightly.run_file()
     except (Failure, baseline.Failure, OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as e:
         print(f"HORIZON-NIGHTLY-ERROR {e}", flush=True)
         return 1
