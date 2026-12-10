@@ -71,11 +71,9 @@ suites = [
   "build-trail_tools",
   "build-decision_tree_generator",
   "build-horizon_test_bench",
-  "build-monitor",
   "build-gui",
   "build-desktop",
   "test-logging",
-  "test-monitor",
   "test-StarCpp",
   "test-StarCpp-qos",
   "test-StarCpp-wgpu",
@@ -156,7 +154,7 @@ when = ["test_step", "batch"]
 # build and the suites on StarCore, cli, daemon, trail_tools, decision_tree_generator and horizon_test_bench
 # run on a node that has the artifacts in /Volumes/rp/git/star-artifacts (link-artifacts.sh falls back to it,
 # and seed-swiftpm.sh to its swiftpm/repositories; "Suites on a node" in the decision). The uv suites go to a
-# node whose job PATH has uv (`needs = ["uv"]`). The logging and monitor suites, the Gherkin generator check,
+# node whose job PATH has uv (`needs = ["uv"]`). The logging suites, the Gherkin generator check,
 # the i18n check and the horizon corpus tools need neither and go to any node or to GitHub.
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
 # suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
@@ -293,15 +291,6 @@ fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
 
-[suite.build-monitor]
-# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path pipeline/monitor 2>&1 && echo BUILD-build-monitor-OK"
-parser = "regex"
-pass_regex = "^BUILD-build-monitor-OK$"
-fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
-level = "t1"
-uses = { compile = 1 }
-
 [suite.build-gui]
 runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 timeout = "45m" # a cold Xcode-image build of the Debug StarDecisionTrees prebuild takes ~35 min (#2110)
@@ -341,14 +330,6 @@ uses = { compile = 1, gradle = 1 }
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path logging 2>&1"
 parser = "xctest"
 min_tests = 60 # floor: ~90% of a static count of test functions (2026-11, #601)
-level = "t1"
-uses = { test-suite = 1 }
-
-[suite.test-monitor]
-# needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
-command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path pipeline/monitor 2>&1"
-parser = "xctest"
-min_tests = 80 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -596,8 +577,6 @@ uses = { exclusive = 1 }
 "star-desktop/**" = ["test-desktop", "build-desktop", "t0-proto-sync"]
 "trail_tools/**" = ["test-trail_tools", "build-trail_tools"]
 "decision_tree_generator/**" = ["test-decision_tree_generator", "build-decision_tree_generator"]
-"pipeline/**" = []   # developer tooling, deleted by the next task
-"pipeline/monitor/**" = ["test-monitor", "build-monitor"]
 "i18n/**" = ["t0-i18n"]
 ".claude/**" = []
 # MASON configuration and exit scripts: pipeline tooling, no star code to build or run on a GPU.
