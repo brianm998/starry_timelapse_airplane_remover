@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# star's live MASON configuration for the shadow period, running beside starpipe: MASON claims only
-# issues labelled `mason`. Inventory and decisions: brianm998/mason docs/stages/s27.md.
+# star's MASON configuration. Inventory and decisions: brianm998/mason docs/stages/s27.md.
 #
-# Every suite runs through MASON's own queue (masond): no suite is wrapped in `starpipe heavy` any
-# more. starpipe is a client of masond too (`mason run --pipeline starpipe`, ticket #169), so the two
-# pipelines share one queue there, and a suite asks for the machine's own classes below.
+# Every suite runs through MASON's own queue (masond), asking for the machine's classes below.
 #
 # Two things in this file are temporary or undecided, and each can be found by searching:
 #   `STAR_USE_GPU_FOR_MERGE=0`  the CPU-merge key every suite sets. star honours it for every caller
 #                       (GPUCapability.mergeForcedOff; docs/decisions/0119, decision 4).
-#   `UNMEASURED`        a minimum test count of 1 until the first shadow runs give a real one.
+#   `UNMEASURED`        a minimum test count of 1 until the first runs give a real one.
+#
+# Session hook: `.claude/settings.json` registers `mason hook bash`. star's own part of it, the signed-`xcodebuild`
+# rewrite, is `.mason/scripts/sign-gui-builds.py`. It belongs in this file as
+#
+#   [hook.bash]
+#   rewrite = ".mason/scripts/sign-gui-builds.py"
+#
+# but the definition parser does not know a `hook` table yet (`unknown key `hook``), so it is not enabled until MASON's does.
 schema = 1
 start = "explore"
-# A ticket that carries a `## Plan` skips exploring (starpipe's plan.py).
+# A ticket that carries a `## Plan` skips exploring.
 explored_entry = "setup"
 
 # Agent profiles. Sonnet by default; the deep tier is left out until the owner allows it
@@ -54,7 +59,6 @@ category = "testing"
 suites = [
   "t0-diff-check",
   "t0-i18n",
-  "t0-pipeline-static",
   "t0-xcodeproj",
   "t0-proto-sync",
   "t0-gherkin-generated",
@@ -84,7 +88,6 @@ suites = [
   "test-gherkin",
   "test-gui",
   "test-desktop",
-  "test-pipeline",
   "test-horizon-corpus",
 ]
 max_rounds = 3
@@ -108,7 +111,6 @@ on_red = "develop"
 
 # The base branch's own CI (docs/decisions/0149 in brianm998/mason): MASON files the
 # ticket when a workflow goes red on develop, and a red `pr-gate` freezes landing until it is green again.
-# starpipe's watch_develop no longer files tickets (it keeps its baseline and stop_line for its own train).
 # Gherkin is watched like the rest: its nightly now comes from .github/workflows/gherkin-nightly.yml (a GitHub schedule),
 # and MASON files its reds through the long-red rule (about 3h after a red run ends). The agreement rule (2 runs),
 # the long-red threshold (3h) and the cap (2 open, then proposed) are MASON's defaults, left unset.
@@ -119,7 +121,7 @@ exclude = []
 
 # Build fail_regex anchors "error: " to a diagnostic (line start or after ": "): a bare "error:" matched
 # benign output (warning text, test names) and failed a build whose exit status was 0 (#598).
-# Machine classes (masond's own, the ones starpipe's heavy jobs queue in too). `compile`: builds run side
+# Machine classes (masond's own). `compile`: builds run side
 # by side. `test-suite`: two test suites at a time beside builds. `exclusive`: the whole machine (star runs, the display-owning gui
 # tests, Gherkin, and any suite that measures time, QoS or memory). The owner's resources.toml holds
 # the real counts; these are the counts the definition asks for.
@@ -141,7 +143,7 @@ count = 1
 count = 1
 
 # ---------------------------------------------------------------------------------------------
-# Levels: t0 is the cheap static tier, t1 the builds and unit suites (starpipe's `check` tiers).
+# Levels: t0 is the cheap static tier, t1 the builds and unit suites (`mason check` runs them).
 # ---------------------------------------------------------------------------------------------
 [binding.t0]
 when = ["development", "test_step", "batch"]
@@ -159,7 +161,7 @@ when = ["test_step", "batch"]
 # What stays: the StarCpp tests (one GPU-pyramid test differs on Apple silicon), the wgpu and QoS
 # suites, the corpus suite (the owner's NAS), t0-diff-check (it needs the base branch's history),
 # test-gherkin (the machine to itself, many GB), the desktop suites (Android Studio's JDK). The gui suites left: they
-# sign ad hoc where no identity can. Drop a line only once a node is provisioned for it. pipeline/tests/test_mason_toml_nodes.py pins this.
+# sign ad hoc where no identity can. Drop a line only once a node is provisioned for it.
 # ---------------------------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------------------------
@@ -177,14 +179,6 @@ level = "t0"
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
-level = "t0"
-
-[suite.t0-pipeline-static]
-# On a node only where `uv` is on a job's PATH (marmot: /opt/homebrew/bin); a GitHub runner installs it (mason-run.yml).
-needs = ["uv"]
-command = "export STAR_USE_GPU_FOR_MERGE=0 && uv run --project pipeline ruff check pipeline && uv run --project pipeline pyright --project pipeline/pyproject.toml && uv run --project pipeline ruff check --config pipeline/pyproject.toml .mason/extensions && echo T0-PIPELINE-OK"
-parser = "regex"
-pass_regex = "^T0-PIPELINE-OK$"
 level = "t0"
 
 [suite.t0-xcodeproj]
@@ -220,7 +214,7 @@ pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
 level = "t0"
 
 # ---------------------------------------------------------------------------------------------
-# T1 builds (starpipe `build:*`). The dependents of a changed package are built too (impact map).
+# T1 builds. The dependents of a changed package are built too (impact map).
 # ---------------------------------------------------------------------------------------------
 [suite.build-logging]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
@@ -314,7 +308,7 @@ timeout = "45m" # a cold Xcode-image build of the Debug StarDecisionTrees prebui
 # Builds the app only. It runs no tests, so it never touches the display.
 # Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
 # its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
-# test-gui signs the same way. See LOCAL_SIGNING in pipeline/src/starpipe/adapter_star.py. Where no identity can sign (a node
+# test-gui signs the same way. See .mason/scripts/xcodebuild-signed.sh. Where no identity can sign (a node
 # user, a GitHub runner) xcodebuild-signed.sh signs ad hoc and check-gui-signing.sh skips its team checks. build-gui.sh
 # prepares the checkout like gui-tests.sh (gui-prepare.sh): Debug StarDecisionTrees, and no sample video or ffmpeg if missing.
 command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/build-gui.sh 2>&1 && .mason/scripts/check-gui-signing.sh && echo BUILD-build-gui-OK"
@@ -336,7 +330,7 @@ level = "t1"
 uses = { compile = 1, gradle = 1 }
 
 # ---------------------------------------------------------------------------------------------
-# T1 tests (starpipe `test:*`). Minimum counts are starpipe's own, from adapter_star.py's comments
+# T1 tests. Minimum counts come from a static count of test functions
 # (StarCore 1,625, daemon 314, StarCpp 254). The others are floors from a static count of test functions.
 # ---------------------------------------------------------------------------------------------
 # min_tests policy (#1171): a floor is checked against what a base run EXECUTED (skips excluded), never a static count of
@@ -496,7 +490,7 @@ uses = { exclusive = 1 }
 # mouse and wake the display; those stay on CI), and never wrap this in `caffeinate -d -u`, whose
 # `-u` turns a sleeping display on. It needs no display: StarMain hosts it in a background-only app.
 # One test-suite slot, not the whole machine (#467): the only reason it was exclusive was that
-# starpipe classes every `xcodebuild test` that way. starTests is hosted in a background-only app
+# Every `xcodebuild test` is classed exclusive. starTests is hosted in a background-only app
 # with no windows, drives no mouse or keyboard, and asserts no time budget, so it needs neither the
 # display nor the cores. The display stays untouched whatever the share.
 # It runs on a node or a GitHub runner too: gui-tests.sh builds the Debug StarDecisionTrees from the package when none
@@ -548,22 +542,6 @@ narrow_never = ["star-desktop/*.kts", "star-desktop/gradle/**", "star-desktop/gr
 narrow_smoke = ["com.star.desktop.ui.NoHardCodedStringsTest", "com.star.desktop.ui.app.IdRegistryTest", "com.star.desktop.ui.components.StarArtTest"]
 whole_later = "ci" # pr-gate.yml:204 (desktop job, gradlew test on both OSes)
 
-[suite.test-pipeline]
-# On a node only where `uv` is on a job's PATH (marmot: /opt/homebrew/bin); a GitHub runner installs it (mason-run.yml).
-needs = ["uv"]
-command = "cd pipeline && STAR_USE_GPU_FOR_MERGE=0 uv run pytest -v 2>&1"
-parser = "pytest"
-min_tests = 480 # floor: ~90% of a static count of test functions (2026-11, #601)
-level = "t1"
-# In a task's test step, only the test files the change reaches: files edited, or naming the changed module's stem
-# (`adapter_star` for pipeline/src/starpipe/adapter_star.py). pr-gate.yml:163 runs `uv run pytest -q` whole.
-narrow_command = "cd pipeline && STAR_USE_GPU_FOR_MERGE=0 uv run pytest -v {tests} 2>&1"
-narrow_tests = "pipeline/tests/**/test_*.py"
-narrow_root = "pipeline/"
-narrow_each = "{}"
-narrow_never = ["pipeline/pyproject.toml", "pipeline/uv.lock", "pipeline/tests/conftest.py"]
-whole_later = "ci" # pr-gate.yml:163 (static job, uv run pytest)
-
 # Star's shipped horizon detection scored on the owner's corpus (STAR_HORIZON_CORPUS, an NFS share only this Mac
 # reads) and judged against horizon_corpus/baseline.json by the horizon-corpus extension, which the owner approves
 # (`mason extension approve horizon-corpus --project star`) again whenever its files change. A missing corpus, an
@@ -580,9 +558,8 @@ uses = { exclusive = 1 }
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
 # names its own tests and the builds of everything downstream of it (logging -> StarCpp -> StarCore
 # -> cli, daemon, gui, horizon_test_bench). The bench's tests are selected downstream too (#1774): it runs the real
-# detectors from StarCore. Paths that need no check map to nothing, as starpipe's NO_CHECK_* did.
-# Difference from starpipe: its i18n-only rule skipped the StarCore tests, but a union cannot take
-# a path out of `StarCore/**`, so a catalogue change here also runs test-StarCore (stricter, slower).
+# detectors from StarCore. Paths that need no check map to nothing.
+# A union cannot take a path out of `StarCore/**`, so a catalogue change also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
 "logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
@@ -619,14 +596,14 @@ uses = { exclusive = 1 }
 "star-desktop/**" = ["test-desktop", "build-desktop", "t0-proto-sync"]
 "trail_tools/**" = ["test-trail_tools", "build-trail_tools"]
 "decision_tree_generator/**" = ["test-decision_tree_generator", "build-decision_tree_generator"]
-"pipeline/**" = ["test-pipeline", "t0-pipeline-static"]
+"pipeline/**" = []   # developer tooling, deleted by the next task
 "pipeline/monitor/**" = ["test-monitor", "build-monitor"]
 "i18n/**" = ["t0-i18n"]
 ".claude/**" = []
 # MASON configuration and exit scripts: pipeline tooling, no star code to build or run on a GPU.
-".mason/**" = ["test-pipeline", "t0-pipeline-static"]
+".mason/**" = []
 # Not scripts/**: entries are unioned, so that glob also matched every task's scripts/exit/*.sh (#1170).
-"scripts/ci/**" = ["test-pipeline", "t0-pipeline-static", "t0-xcodeproj"]
+"scripts/ci/**" = ["t0-xcodeproj"]
 "CLAUDE.md" = []
 ".github/**" = []
 "docs/**" = []
@@ -643,7 +620,7 @@ uses = { exclusive = 1 }
 # its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
 # run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's
 # README, drain/review/nightly/update_baseline or tests; those run their own suites (entries are unioned).
-# The extension's parser judges the gate's results. (.mason/** also selects the pipeline suites above.)
+# The extension's parser judges the gate's results.
 "horizon_corpus/gate.sh" = ["test-horizon-corpus"]
 "horizon_corpus/run_eval.sh" = ["test-horizon-corpus"]
 "horizon_corpus/baseline.py" = ["test-horizon-corpus"]

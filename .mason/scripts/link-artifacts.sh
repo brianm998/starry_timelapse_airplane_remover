@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Worktree setup (an extension step; starpipe's ARTIFACT_LINKS). star's gitignored build artifacts
+# Worktree setup (an extension step). star's gitignored build artifacts
 # (OpenCV, the decision trees, sample videos and the bundled ffmpeg) exist only in the main checkout,
 # so a worktree gets each by symlink. Run in the worktree. The main checkout is where the shared git
 # directory lives; override with STAR_MAIN_CHECKOUT.

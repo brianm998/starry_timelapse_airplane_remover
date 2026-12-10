@@ -10,7 +10,7 @@ Result: no. Sky tracking is far better on the one clean dusk frame and on two ni
 ## How it was run
 
 - Tool: `horizon_test_bench band-fit horizon_test_bench/band-fit-manifest.tsv --csv plans/horizon-band-fit-benchmark.csv`
-  (release build, `STAR_USE_GPU_FOR_MERGE=0`, through `pipeline/bin/starpipe heavy --`, one process, pairs in sequence so
+  (release build, `STAR_USE_GPU_FOR_MERGE=0`, through `mason run --exclusive --`, one process, pairs in sequence so
   at most one large TIFF is decoded at a time on any volume). Raw numbers for every (pair, band, method):
   `plans/horizon-band-fit-benchmark.csv`. Tables below are made from it by `horizon_test_bench/band_fit_report.py`.
 - Current band fit: **reproduced**, not called (calling it needs a whole `FrameHorizonProcessor` and image accessor).

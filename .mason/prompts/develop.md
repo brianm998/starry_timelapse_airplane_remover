@@ -49,10 +49,8 @@ another machine.
 Those UI tests drive the real mouse and keyboard and wake the display; they run on CI only. The
 macOS app's unit tests (`-only-testing:starTests`) are fine here.
 
-**Heavy commands.** While the old pipeline still runs, every `swift build|test`, `xcodebuild`,
-`gradlew` and star run goes through `pipeline/bin/starpipe heavy -- <cmd>`, so the two pipelines share
-one queue. Prefer `mason run --needs compile -- <cmd>` (or `--exclusive` for star, Gherkin and any
-unrecognised command) for your own runs.
+**Heavy commands.** Every `swift build|test`, `xcodebuild`, `gradlew` and star run goes through
+`mason run --needs compile -- <cmd>` (or `--exclusive` for star, Gherkin and any unrecognised command).
 
 Put the work in the worktree you are in, commit it there, and say in the commit what changed and why.
 **When a landing or test red is sent back to you.** Compare every file named in the red's errors

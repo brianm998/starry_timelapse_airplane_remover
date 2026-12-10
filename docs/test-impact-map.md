@@ -6,8 +6,8 @@ run its changed lines. MASON does not read the maps yet.
 ## Generating
 
 ```
-pipeline/bin/starpipe heavy -- python3 scripts/ci/test_impact_map.py generate                 # all five
-pipeline/bin/starpipe heavy -- python3 scripts/ci/test_impact_map.py generate daemon desktop  # some of them
+mason run --exclusive -- python3 scripts/ci/test_impact_map.py generate                 # all five
+mason run --exclusive -- python3 scripts/ci/test_impact_map.py generate daemon desktop  # some of them
 ```
 
 Maps are written to `.build/test-impact/` (`--out DIR` moves them). Each suite is built once with coverage, then every
@@ -114,7 +114,7 @@ then runs `mason project reload --project star`.
 ## Cost
 
 Measured on 2026-12-01 on this Mac (iMacPro1,1, Intel, 18 cores): one `generate` of all five suites at commit
-`3ebc878a6`, with the default 4 workers, queued through `starpipe heavy`. StarCore, the daemon and the gui started
+`3ebc878a6`, with the default 4 workers, queued through `mason run`. StarCore, the daemon and the gui started
 with no build directory; the cli and the desktop client had one from earlier checks, so their build times are
 incremental.
 

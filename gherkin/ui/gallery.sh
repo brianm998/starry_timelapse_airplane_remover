@@ -4,5 +4,4 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 dir="${1:-${STAR_GALLERY_DIR:-$root/.test-data/gallery/latest}}"
-cd "$root/pipeline"
-exec uv run python -m starpipe.gallery "$dir"
+exec python3 "$root/gherkin/ui/gallery.py" "$dir"

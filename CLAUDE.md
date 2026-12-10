@@ -41,61 +41,48 @@ nothing broke: don't open a PR to get a change reviewed or checked first, and do
 
 ## The development pipeline
 
-`pipeline/` is developer tooling (`starpipe`, plans/PIPELINE.md), not part of star. The localization
-rule and "Swift and Kotlin clients change together" above are about star's product code and do not
-apply to it: don't translate it and don't build a Kotlin twin.
+MASON runs star's pipeline (`.mason/`: the definition, prompts, scripts and landing). `pipeline/` is the old
+old tooling, kept only until the next task deletes it: don't use it. `.mason/` and `pipeline/` are developer tooling,
+not part of star. The localization rule and "Swift and Kotlin clients change together" above are about star's product
+code and do not apply to them: don't translate them and don't build a Kotlin twin.
 
 - **Heavy jobs queue in masond**, MASON's daemon, the one arbiter of this Mac: every `swift build|test`, `xcodebuild`, `gradlew`
-  and star run goes through `pipeline/bin/starpipe heavy -- <cmd>` (a client of masond: it runs `mason run`) or `mason run` itself.
-  Classes: build → `compile`, test → `test-suite`, star runs, UI, Gherkin and unrecognised commands → `--exclusive`. From a
-  ticket stage the job ranks as starpipe's (`--pipeline starpipe`, furthest-along ticket first), from a person's session as a
-  person's, under a MASON task as that task. If masond cannot be reached the job waits and alerts after 10 minutes; it never runs
-  unqueued. starpipe has no queue of its own any more: no `~/.star-pipeline/locks`. MASON's own suites (`.mason/mason.toml`) ask
-  for the machine's classes directly and are not wrapped in `starpipe heavy`. `.claude/settings.json` wraps commands for
-  interactive sessions automatically (`STARPIPE_NO_WRAP=1` turns that off).
+  and star run goes through `mason run --needs <class> -- <cmd>`. Classes: build → `compile`, test → `test-suite`; star runs,
+  UI, Gherkin and unrecognised commands → `--exclusive`. From a person's session the job ranks as a person's, under a MASON
+  task as that task. If masond cannot be reached the job waits and alerts after 10 minutes; it never runs unqueued.
+  MASON's own suites (`.mason/mason.toml`) ask for the machine's classes directly and are not wrapped in `mason run`.
+  `.claude/settings.json` registers `mason hook bash`, which wraps commands for interactive sessions automatically
+  (class by command, a refusal for UI tests). star's own part, the signed-`xcodebuild` rewrite, is
+  `.mason/scripts/sign-gui-builds.py` (the `[hook.bash] rewrite` setting of `.mason/mason.toml`, commented out there until
+  MASON's definition parser knows the table).
 - **Tests never wake this Mac's display or appear on it.** The mac gui's XCUITest runs (`starUITests`) drive the real mouse and
-  keyboard and wake the display, so under the default `ui_local = "ci"` (`~/.star-pipeline/config.toml`) they do not run here:
-  `heavy.run_job` and the PATH shim `pipeline/shims/xcodebuild` refuse them (exit 69), and a ticket's UI checks are recorded `ci-only`
-  (counts as green) and left to GitHub. `"idle"` runs them here once the keyboard and mouse have been idle `ui_idle_s` (which will
-  wake a sleeping display), `"always"` runs them unconditionally. `STARPIPE_UI_NOW=1` lets the owner run one; it is ignored for a
-  ticket. `test:gui` (`-only-testing:starTests`) still runs here, unseen: `StarMain` hosts it in a background-only app with no windows.
-  Never give it `ui=True`: that wraps it in `caffeinate -d -u`, and `-u` turns a sleeping display on.
-- **A hung heavy job is MASON's to stop, not starpipe's.** masond watches every `mason run` child tree (SIGCONT after 10 silent
-  minutes, kill after 15: `cont_after_s`/`kill_after_s` in the project file). starpipe has no idle kill for heavy jobs and its
-  process watch covers only its own model sessions. To see what is stuck, use `mason task show` and `mason resources`.
-- **To stop all automated testing at once: `pipeline/bin/starpipe freeze`** (`thaw` lets go). It is MASON-backed: it runs
-  `mason pause --mode all` and holds `mason hold --exclusive --pipeline starpipe --label freeze`, so MASON's tasks, the daemon,
-  the agents in ticket worktrees and wrapped session commands all wait in masond's queue. It does not stop a run already
-  going: kill that first.
-- **To land a finished branch on `develop`: `pipeline/bin/starpipe land <branch>`.** Sessions use it unasked, e.g. for a
-  workflow fix MASON cannot change from a task branch (MASON runs the base branch's copy of `.github/workflows/`). It merges
-  in a throwaway worktree cut from `origin/develop`, runs the checks `starpipe check --explain` names, and pushes only a
-  fast-forward of `develop`; the main checkout's tree and index are never touched, and a local `develop` checked out there is
-  reported, not moved. It refuses (non-zero, nothing published) on a conflict, a red check, or `develop` moving meanwhile.
-  `--dry-run` publishes nothing; `--no-checks` skips T1. Still no PRs.
-- **Model sessions are limited by MASON**: each starpipe session holds `llm:claude` (`mason hold`) for its life, and the count is
-  MASON's (`mason resources limit llm:claude N`). starpipe has no `max_llm_sessions` or CPU gate; `starpipe limits` says so.
-- **MASON files develop-red tickets, starpipe does not.** `[watch.ci]` in `.mason/mason.toml` watches the CI of `develop`
-  (gate `pr-gate`, `Gherkin` excluded: its nightly owns those). starpipe's `watch_develop` still keeps the baseline and
-  sets and clears `stop_line` for its own landing train, but files nothing.
-- `pipeline/bin/starpipe check --explain` says which builds and tests a change needs;
-  `starpipe check` runs them and proves each from its own output.
-- **File every new star ticket in MASON, never with starpipe.** Don't run `starpipe ticket new`; the file-tickets
-  skill files through MASON. The owner approves the task list in conversation first, as before. Then file each
-  task with
+  keyboard and wake the display, so they do not run here: the hook and `mason run` refuse them, and a task's UI checks
+  are left to GitHub. `test:gui` (`-only-testing:starTests`) still runs here, unseen: `StarMain` hosts it in a
+  background-only app with no windows. Never wrap anything in `caffeinate -d -u`: `-u` turns a sleeping display on.
+- **A hung heavy job is MASON's to stop.** masond watches every `mason run` child tree (SIGCONT after 10 silent
+  minutes, kill after 15: `cont_after_s`/`kill_after_s` in the project file). To see what is stuck, use `mason task show`
+  and `mason resources`.
+- **To stop all automated testing at once: `mason pause --mode all`** (`mason resume` lets go). MASON's tasks, the daemon
+  and wrapped session commands wait. It does not stop a run already going: kill that first.
+- **Nothing is pushed to `develop` outside the pipeline.** To land a finished branch, `mason task submit <branch>`: MASON
+  merges it with the other ready work, runs the suites, has CI check the union and fast-forwards `develop`. Don't push
+  to `develop` yourself, don't land with `--no-checks`, and no PRs. A workflow fix MASON cannot change from a task branch
+  (MASON runs the base branch's copy of `.github/workflows/`) is filed as a task for the owner.
+- **Model sessions are limited by MASON**: the count is `mason resources limit llm:claude N`.
+- **MASON files develop-red tickets.** `[watch.ci]` in `.mason/mason.toml` watches the CI of `develop`
+  (gate `pr-gate`, `Gherkin` excluded: its nightly owns those).
+- `mason check --explain` says which builds and tests a change needs; `mason check` runs them.
+- **File every new star ticket in MASON.** The file-tickets skill files through MASON. The owner approves the task list in
+  conversation first. Then file each task with
   `~/.config/mason/bin/mason task add "<title>" --project star --body-file <file>`, adding `--after <task ids>` for
   tasks that must land first. `mason help filing` is the reference. MASON's configuration is `.mason/` (pipeline
-  tooling, like `pipeline/`: no translation, no Kotlin twin).
+  tooling: no translation, no Kotlin twin).
 - **Every ticket you file is already a plan**, so MASON skips exploring: the agent filing the ticket *is* the
   exploration agent. Open the files you name, settle the approach, and write into the body the files to change, how,
   and an `## Acceptance criteria` section (the body template in `.claude/skills/file-tickets/SKILL.md`). Pass
   `--explored` once the plan is settled. Without it, MASON's clarity check explores any body that
   names a file not yet on the base branch, unless that file is marked `(new)`. A guessed plan is worse than none:
   leave the flag off when you haven't explored the code.
-- starpipe still runs until the switch. It claims only issues labelled `pipeline`, MASON claims only `mason`, and an
-  issue never carries both. To move a starpipe ticket to MASON: `starpipe cancel <n>`, swap `pipeline` and any
-  `pipe:*` labels for `mason`, then approve the imported task with `mason task approve <id>`. GitHub's "blocked by"
-  links carry over.
 
 ## This machine cannot run the GPU median merge
 
@@ -110,7 +97,7 @@ setup says (`GPUCapability.mergeForcedOff`); the default is otherwise on wheneve
 (`~/.star.userprefs.json` is the gui's own preferences and does not do this; the cli ignores it.) Don't run GPU merge
 tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 
-- A coverage or measurement run that a task's plan names (scripts/ci/coverage.sh, the per-test coverage generator) may run once on this Mac, queued through `pipeline/bin/starpipe heavy` with `MASON_REMOTE_SHIM=off` set for that command only, CPU merge only; do not ask. Ordinary test runs still go through run_check.
+- A coverage or measurement run that a task's plan names (scripts/ci/coverage.sh, the per-test coverage generator) may run once on this Mac, queued through `mason run --exclusive` with `MASON_REMOTE_SHIM=off` set for that command only, CPU merge only; do not ask. Ordinary test runs still go through run_check.
 
 ## Building and testing in a worktree
 
@@ -188,10 +175,5 @@ Read `modules/imgproc/src/imgwarp.cpp` and friends before you guess at a roundin
 
 ## Pipeline code
 
-- Run `uv run ruff check` in `pipeline/` before committing straight to `develop`; the pr-gate's
+- `pipeline/` is going away (next task). Until then, run `uv run ruff check` in `pipeline/` before changing it; the pr-gate's
   `static` job runs ruff, pyright and pytest there.
-- Pipeline worktrees can't `git fetch` (no SSH key for `origin`), but the daemon keeps
-  `origin/develop` current over https. When you answer a stage agent, tell it
-  "`git merge origin/develop` (no fetch)".
-- Before `starpipe self-update`, compare `develop` with `origin/develop`. If local is ahead, pass
-  `--ref develop`, or the runtime is built from the older origin.

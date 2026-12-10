@@ -6,7 +6,7 @@
 #   scripts/ci/coverage.sh [starcore] [cli] [daemon] [gui] [desktop]     (default: all five)
 #
 # Heavy: on this Mac queue it in masond, as
-#   pipeline/bin/starpipe heavy -- scripts/ci/coverage.sh
+#   mason run --exclusive -- scripts/ci/coverage.sh
 # Writes <target>.lcov, <target>.json and summary.md under .build/coverage/. A target whose tests or export
 # fail leaves no result; the others still run, and the exit status is 1.
 # The gui runs starTests only, through .mason/scripts/gui-tests.sh: nothing appears on screen.
