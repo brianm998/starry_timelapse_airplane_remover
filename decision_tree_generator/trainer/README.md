@@ -1,6 +1,6 @@
 # Outlier classifier trainer
 
-Developer tooling (like `pipeline/`): turns the labelled outlier table into a held-out-sequence report
+Developer tooling: turns the labelled outlier table into a held-out-sequence report
 and model files star loads as data. Python 3.12+, LightGBM; star gains no dependency.
 
 LightGBM's macOS wheel needs `libomp.dylib` (`brew install libomp`; already in `/usr/local/lib` on the

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exit check for s161 (task #169): starpipe is a client of masond and the s27-shadow wrappers are gone.
+# Exit check for s161 (task #169): the old pipeline is a client of masond and the s27-shadow wrappers are gone.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ "$(grep -c s27-shadow .mason/mason.toml || true)" = 0 ]

@@ -14,7 +14,7 @@ for link in StarDecisionTrees/include StarDecisionTrees/lib; do
 done
 
 # The suite's own command from mason.toml, so this checks what MASON runs.
-command=$(sed -n '/^\[suite\.build-decision_tree_generator\]$/,/^\[suite\.build-monitor\]$/s/^command = "\(.*\)"$/\1/p' .mason/mason.toml)
+command=$(sed -n '/^\[suite\.build-decision_tree_generator\]$/,/^\[suite\.build-gui\]$/s/^command = "\(.*\)"$/\1/p' .mason/mason.toml)
 [ -n "$command" ] || { echo "FAIL: no build-decision_tree_generator command in .mason/mason.toml"; exit 1; }
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

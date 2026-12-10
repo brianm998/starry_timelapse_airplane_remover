@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # s1510 (task #1521), against the real tools: one class of each suite, then a query per target. Builds all
 # five suites with coverage, so queue it:
-#   pipeline/bin/starpipe heavy -- scripts/exit/s1510-real.sh
+#   mason run --exclusive -- scripts/exit/s1510-real.sh
 # The gui runs one starTests class, off screen. The CPU median merge is forced by the generator.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

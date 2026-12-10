@@ -22,14 +22,14 @@ that really is the same in that language may match English: the name `star`, acr
 names (GPU, CPU, JPEG, TIFF, fps), and strings that are only placeholders or punctuation. The
 `ui.<camelcase>` debug feature names are identifiers and stay. Run `python3 i18n/check.py` before
 you finish; its "same as English" count per language is about 40, so if it rises, look at what you
-added. This rule is about star's product code. It does not apply to `pipeline/`: do not translate it.
+added. This rule is about star's product code. It does not apply to `.mason/`: do not translate it.
 
 **Swift and Kotlin clients change together.** The macOS app (`gui/`, SwiftUI) and the desktop client
 (`star-desktop/`, Kotlin and Compose) are two front ends to one program. A user-facing change to one
 (wording, layout, colour, buttons, estimates, dialogs) is made to the other in the same change, with
 the same behaviour and the same catalogue keys, and each side's tests are updated. Do not ship one and
 leave the other for later. If a platform truly cannot do it, say so in the change. This does not apply
-to `pipeline/`: do not build a Kotlin twin of it.
+to `.mason/`: do not build a Kotlin twin of it.
 
 **No pull requests for internal work.** Our own changes are never reviewed or checked through a pull
 request. Work lands on `develop` through MASON's landing step, and its tests and CI are what make sure
