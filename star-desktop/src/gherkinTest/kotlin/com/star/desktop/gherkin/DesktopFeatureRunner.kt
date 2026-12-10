@@ -1019,7 +1019,7 @@ class DesktopFeatureRunner {
         // holds focus (the node that had it went away, as a closed sheet's scrim does), the host takes it back so the key is not dropped. A
         // focused text field or an open dialog's scrim keeps the keyboard.
         if (t.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) {
-            t.runOnUiThread { hostFocus.requestFocus() }
+            t.runOnUiThread { runCatching { hostFocus.requestFocus() } }   // throws only if no KeyHost is composed yet
             t.waitForIdle()
         }
         t.onAllNodes(isRoot())[0].performKeyInput {
