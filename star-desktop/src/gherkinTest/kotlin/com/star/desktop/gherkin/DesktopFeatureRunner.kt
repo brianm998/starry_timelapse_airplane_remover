@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -137,6 +138,7 @@ class DesktopFeatureRunner {
         StepAction.ID_STOPS_SAYING to { t -> expectStopsSaying(t, args[0], args[1]) },
         StepAction.NOTE_SAYS to { t -> noteSays(t, args[0]) },
         StepAction.ID_SAYS_ONE_FEWER_THAN_NOTED to { t -> expectSaysOneFewer(t, args[0]) },
+        StepAction.ID_STOPS_SAYING_NOTED to { t -> expectStopsSaying(t, args[0], notedSays ?: throw RunnerError("nothing noted: \"I note what \"${args[0]}\" says\" has to come first")) },
         StepAction.ID_SAYS_SOMETHING_WITH to { t -> expectSaysSomethingWith(t, args[0], args[1]) },
         StepAction.ID_SHOWN to { t -> expectShown(t, args[0], shown = true) },
         StepAction.ID_NOT_SHOWN to { t -> expectShown(t, args[0], shown = false) },
@@ -528,9 +530,13 @@ class DesktopFeatureRunner {
         return gaps.getAsJsonObject(feature)?.get(CLIENT)?.asString
     }
 
+    /** KeyHost's focus target, for [pressKey] to give the keyboard back to when nothing in the tree is focused. */
+    private var keyHostFocus: androidx.compose.ui.focus.FocusRequester? = null
+
     @androidx.compose.runtime.Composable
     private fun KeyHost(model: AppViewModel, content: @androidx.compose.runtime.Composable () -> Unit) {
         val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+        keyHostFocus = focus
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.focusRequester(focus).focusable().onKeyEvent { com.star.desktop.ui.app.handleGlobalKey(it, model) },
         ) { content() }
@@ -991,6 +997,14 @@ class DesktopFeatureRunner {
         if (t.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) {
             t.onAllNodes(isRoot())[0].performMouseInput { moveTo(Offset(1f, 1f)) }
             runCatching { waitFor(t, "a hover tip to close", 5_000) { t.onAllNodes(isRoot()).fetchSemanticsNodes().size == 1 } }
+        }
+        // The real window's onKeyEvent (Main.kt) gets every key nothing focused consumed, even when nothing is focused at all; this host's
+        // KeyHost gets keys only while focus is inside it. A sheet's default-action button takes focus, and when the sheet is disposed the
+        // focused node goes with it and Compose clears focus, so the keys after it went nowhere (uiMultiChoiceOtherFrames, decision 1999).
+        // Focus goes back to KeyHost only when nothing is focused, so a focused field keeps its keys.
+        if (t.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+            t.runOnUiThread { keyHostFocus?.requestFocus() }
+            t.waitForIdle()
         }
         // A real window hands a key that is a menu item's accelerator to the menu bar; this host has none, so the command is run here instead and
         // the key does not also go to Compose (a press acts once).

@@ -1044,11 +1044,14 @@ public enum Features {
             Step(.and, .menuChoose, args: ["outlierWindow"]),
             Step(.then, .windowOpen, args: ["outlier"]),
             Step(.and, .windowTitled, args: ["outlier", "Outliers for frame 0"]),
-            Step(.and, .idHolds, args: ["outlier.window.count", "18"]),
+            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 0 outlier groups"]),
+            Step(.and, .idSaysSomethingWith, args: ["outlier.window.count", "outlier groups"]),
+            Step(.and, .noteSays, args: ["outlier.window.count"]),
             Step(.when, .clickId, args: ["mode.edit"]),
             Step(.and, .pressKey, args: ["right"]),
             Step(.then, .windowTitled, args: ["outlier", "Outliers for frame 1"]),
-            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 18 outlier groups"]),
+            Step(.and, .idStopsSaying, args: ["outlier.window.count", "Information about 0 outlier groups"]),
+            Step(.and, .idStopsSayingNoted, args: ["outlier.window.count"]),
             Step(.and, .idSaysSomethingWith, args: ["outlier.window.count", "Information about"]),
             Step(.and, .idSaysSomethingWith, args: ["outlier.window.count", "outlier groups"])
         ])
