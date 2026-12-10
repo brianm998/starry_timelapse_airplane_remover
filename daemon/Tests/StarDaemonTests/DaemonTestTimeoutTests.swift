@@ -15,7 +15,7 @@ final class DaemonTestTimeoutTests: XCTestCase {
         XCTAssertTrue(message.contains("timed out"), "the failure says why: \(message)")
         XCTAssertTrue(message.contains("Daemon.Hello"), "and what it was waiting for: \(message)")
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
-        XCTAssertTrue(silent.hasTerminated, "the stuck daemon is killed, not left behind")
+        XCTAssertTrue(silent.waitUntilTerminated(), "the stuck daemon is killed, not left behind")
 
         // 2. A daemon that exits at once: the read sees end of file, it does not wait for ever.
         let gone = try DaemonProcess(binaryPath: "/usr/bin/true", scratchDir: "", arguments: [], idleTimeout: 20)
