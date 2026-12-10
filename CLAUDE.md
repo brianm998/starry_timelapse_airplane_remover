@@ -44,7 +44,7 @@ nothing broke: don't open a PR to get a change reviewed or checked first, and do
 MASON runs star's pipeline (`.mason/`: the definition, prompts, scripts and landing). `.mason/` is developer tooling, not part
 of star. The localization rule and "Swift and Kotlin clients change together" above are about star's product code and do
 not apply to it: don't translate it and don't build a Kotlin twin. The old pipeline (`pipeline/`) is retired
-(docs/decisions/2031-starpipe-retired.md).
+(docs/decisions/2031-*.md).
 
 - **Heavy jobs queue in masond**, MASON's daemon, the one arbiter of this Mac: every `swift build|test`, `xcodebuild`, `gradlew`
   and star run goes through `mason run --needs <class> -- <cmd>`. Classes: build → `compile`, test → `test-suite`; star runs,
