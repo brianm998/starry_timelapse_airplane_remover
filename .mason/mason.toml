@@ -333,7 +333,7 @@ min_tests = 60 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
-
+# StarCpp: parallel, with the one class that measures QoS skipped here and run alone below.
 [suite.test-StarCpp]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter StarCppBridgeTests --parallel --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests 2>&1"
