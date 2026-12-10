@@ -71,7 +71,7 @@ final class DaemonIntegrationTests: XCTestCase {
         let _: Star_V1_ShutdownResponse = try await daemon.call(method: "Daemon.Shutdown", request: req)
         // After Shutdown the process should exit within 1 second.
         try await Task.sleep(nanoseconds: 1_500_000_000)
-        XCTAssertTrue(daemon.hasTerminated)
+        XCTAssertTrue(daemon.waitUntilTerminated())
     }
 
     func testEmptySessionList() async throws {
@@ -128,6 +128,16 @@ final class DaemonProcess: @unchecked Sendable {
     }
 
     var hasTerminated: Bool { !process.isRunning }
+
+    /// Polls (bounded) for the process to be marked exited: on Linux Foundation's
+    /// `isRunning` can lag the pipe EOF the caller already saw.
+    func waitUntilTerminated(within seconds: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return hasTerminated
+    }
 
     func terminate() { process.terminate() }
 
