@@ -12,7 +12,7 @@ grep -q '"idStopsSayingNoted"' gherkin/steps.json || fail "steps.json lacks idSt
 grep -q '\.idStopsSayingNoted:' gui/starUITests/GuiFeatureRunner.swift || fail "GuiFeatureRunner lacks idStopsSayingNoted"
 d=star-desktop/src/gherkinTest/kotlin/com/star/desktop/gherkin/DesktopFeatureRunner.kt
 grep -q 'StepAction.ID_STOPS_SAYING_NOTED to' "$d" || fail "DesktopFeatureRunner lacks ID_STOPS_SAYING_NOTED"
-grep -q 'keyHostFocus?.requestFocus()' "$d" || fail "DesktopFeatureRunner does not refocus KeyHost"
+grep -q 'hostFocus.requestFocus()' "$d" || fail "DesktopFeatureRunner does not refocus KeyHost"
 gherkin/generate.sh
 git diff --exit-code -- gherkin || fail "generated Gherkin sources differ from the features"
 echo S2224-OK

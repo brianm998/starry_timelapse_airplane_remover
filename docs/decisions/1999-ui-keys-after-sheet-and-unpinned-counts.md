@@ -1,6 +1,6 @@
 # 1999 — The desktop test host refocuses KeyHost when nothing is focused; UI features pin no fixture count
 
-Follows 1923. The desktop ui shard stayed red on both ubuntu-24.04 and windows-2022 (run 48418034478) after #1607, #1741 and #2124, on
+Follows 1923; the same fix landed first as 1998 (#2184), whose code is the one kept. The desktop ui shard stayed red on both ubuntu-24.04 and windows-2022 (run 48418034478) after #1607, #1741 and #2124, on
 the same two features, so neither red was Windows-only and neither fix reached its cause.
 
 **uiMultiChoiceOtherFrames: keys after a sheet closes.** #2124's wait for `"multichoice.apply" is not shown` passes, yet the two

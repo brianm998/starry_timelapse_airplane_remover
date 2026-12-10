@@ -966,7 +966,7 @@ final class GuiFeatureRunner {
         notedSays = text
     }
 
-    /// The element says something other than what `noteSays` noted before long: a count that is to move from the value it was seen on.
+    /// The element says something other than what `noteSays` noted before long: a count that moves off whatever the platform started on.
     private func expectStopsSayingNoted(_ identifier: String) throws {
         guard let noted = notedSays else { throw RunnerError("nothing noted: \"I note what \"\(identifier)\" says\" has to come first") }
         try expectStopsSaying(identifier, text: noted)

@@ -138,7 +138,9 @@ class DesktopFeatureRunner {
         StepAction.ID_STOPS_SAYING to { t -> expectStopsSaying(t, args[0], args[1]) },
         StepAction.NOTE_SAYS to { t -> noteSays(t, args[0]) },
         StepAction.ID_SAYS_ONE_FEWER_THAN_NOTED to { t -> expectSaysOneFewer(t, args[0]) },
-        StepAction.ID_STOPS_SAYING_NOTED to { t -> expectStopsSaying(t, args[0], notedSays ?: throw RunnerError("nothing noted: \"I note what \"${args[0]}\" says\" has to come first")) },
+        StepAction.ID_STOPS_SAYING_NOTED to { t ->
+            expectStopsSaying(t, args[0], notedSays ?: throw RunnerError("nothing noted: \"I note what \"${args[0]}\" says\" has to come first"))
+        },
         StepAction.ID_SAYS_SOMETHING_WITH to { t -> expectSaysSomethingWith(t, args[0], args[1]) },
         StepAction.ID_SHOWN to { t -> expectShown(t, args[0], shown = true) },
         StepAction.ID_NOT_SHOWN to { t -> expectShown(t, args[0], shown = false) },
@@ -530,13 +532,16 @@ class DesktopFeatureRunner {
         return gaps.getAsJsonObject(feature)?.get(CLIENT)?.asString
     }
 
-    /** KeyHost's focus target, for [pressKey] to give the keyboard back to when nothing in the tree is focused. */
-    private var keyHostFocus: androidx.compose.ui.focus.FocusRequester? = null
+    /**
+     * The focus target that stands in for the real window's key handler. The app hears keys through `Window(onKeyEvent)` (Main.kt), which gets
+     * them whatever holds focus, or nothing; this focusable Box gets them only while focus is inside it. So when a focused node goes away (a
+     * sheet's `defaultAction` scrim, when the sheet closes) and leaves nothing focused, [pressKey] gives the focus back to it first.
+     */
+    private val hostFocus = androidx.compose.ui.focus.FocusRequester()
 
     @androidx.compose.runtime.Composable
     private fun KeyHost(model: AppViewModel, content: @androidx.compose.runtime.Composable () -> Unit) {
-        val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
-        keyHostFocus = focus
+        val focus = hostFocus
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.focusRequester(focus).focusable().onKeyEvent { com.star.desktop.ui.app.handleGlobalKey(it, model) },
         ) { content() }
@@ -998,14 +1003,6 @@ class DesktopFeatureRunner {
             t.onAllNodes(isRoot())[0].performMouseInput { moveTo(Offset(1f, 1f)) }
             runCatching { waitFor(t, "a hover tip to close", 5_000) { t.onAllNodes(isRoot()).fetchSemanticsNodes().size == 1 } }
         }
-        // The real window's onKeyEvent (Main.kt) gets every key nothing focused consumed, even when nothing is focused at all; this host's
-        // KeyHost gets keys only while focus is inside it. A sheet's default-action button takes focus, and when the sheet is disposed the
-        // focused node goes with it and Compose clears focus, so the keys after it went nowhere (uiMultiChoiceOtherFrames, decision 1999).
-        // Focus goes back to KeyHost only when nothing is focused, so a focused field keeps its keys.
-        if (t.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
-            t.runOnUiThread { keyHostFocus?.requestFocus() }
-            t.waitForIdle()
-        }
         // A real window hands a key that is a menu item's accelerator to the menu bar; this host has none, so the command is run here instead and
         // the key does not also go to Compose (a press acts once).
         val pressed = vm?.let { model ->
@@ -1017,6 +1014,13 @@ class DesktopFeatureRunner {
             t.runOnUiThread { pressed.onClick() }
             t.waitForIdle()
             return
+        }
+        // The real window hears a key with nothing focused (Window(onKeyEvent)); this host hears it only through its focusable Box. When nothing
+        // holds focus (the node that had it went away, as a closed sheet's scrim does), the host takes it back so the key is not dropped. A
+        // focused text field or an open dialog's scrim keeps the keyboard.
+        if (t.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) {
+            t.runOnUiThread { runCatching { hostFocus.requestFocus() } }   // throws only if no KeyHost is composed yet
+            t.waitForIdle()
         }
         t.onAllNodes(isRoot())[0].performKeyInput {
             modifiers.forEach { keyDown(it) }
