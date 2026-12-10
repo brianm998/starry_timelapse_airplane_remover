@@ -9,7 +9,6 @@ on:
   push:
     branches: [main, develop]
     paths-ignore:
-      - 'pipeline/**'
       - 'plans/**'
       - 'docs/**'
       - '.claude/**'
@@ -22,7 +21,6 @@ on:
   pull_request:
     branches: [main, develop]
     paths-ignore:
-      - 'pipeline/**'
       - 'plans/**'
       - 'docs/**'
       - '.claude/**'

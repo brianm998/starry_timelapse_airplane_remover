@@ -97,7 +97,7 @@ def render(directory: Path, out: Path | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="starpipe.gallery", description="Put the gui and desktop gallery screenshots side by side in one HTML page.")
+    parser = argparse.ArgumentParser(prog="gallery", description="Put the gui and desktop gallery screenshots side by side in one HTML page.")
     parser.add_argument("directory", type=Path, help="a gallery folder holding mac-gui/ and desktop/")
     parser.add_argument("--out", type=Path, default=None, help="the page to write (default <directory>/index.html)")
     ns = parser.parse_args(argv)

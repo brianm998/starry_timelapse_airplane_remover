@@ -41,10 +41,10 @@ nothing broke: don't open a PR to get a change reviewed or checked first, and do
 
 ## The development pipeline
 
-MASON runs star's pipeline (`.mason/`: the definition, prompts, scripts and landing). `pipeline/` is the old
-old tooling, kept only until the next task deletes it: don't use it. `.mason/` and `pipeline/` are developer tooling,
-not part of star. The localization rule and "Swift and Kotlin clients change together" above are about star's product
-code and do not apply to them: don't translate them and don't build a Kotlin twin.
+MASON runs star's pipeline (`.mason/`: the definition, prompts, scripts and landing). `.mason/` is developer tooling, not part
+of star. The localization rule and "Swift and Kotlin clients change together" above are about star's product code and do
+not apply to it: don't translate it and don't build a Kotlin twin. The old pipeline (`pipeline/`) is retired
+(docs/decisions/2031-starpipe-retired.md).
 
 - **Heavy jobs queue in masond**, MASON's daemon, the one arbiter of this Mac: every `swift build|test`, `xcodebuild`, `gradlew`
   and star run goes through `mason run --needs <class> -- <cmd>`. Classes: build → `compile`, test → `test-suite`; star runs,
@@ -172,8 +172,3 @@ passes.
 
 The OpenCV 4.12.0 source is in the main checkout at `opencv/opencv/` (worktrees don't have it).
 Read `modules/imgproc/src/imgwarp.cpp` and friends before you guess at a rounding rule.
-
-## Pipeline code
-
-- `pipeline/` is going away (next task). Until then, run `uv run ruff check` in `pipeline/` before changing it; the pr-gate's
-  `static` job runs ruff, pyright and pytest there.

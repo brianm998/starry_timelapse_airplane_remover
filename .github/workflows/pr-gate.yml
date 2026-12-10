@@ -87,7 +87,7 @@ jobs:
               program=false
               while IFS= read -r f; do
                 case "$f" in
-                  pipeline/*|plans/*|docs/*|.claude/*|*.md|.github/ISSUE_TEMPLATE/*) ;;
+                  plans/*|docs/*|.claude/*|*.md|.github/ISSUE_TEMPLATE/*) ;;
                   *) program=true; echo "Touches the program: $f"; break ;;
                 esac
               done <<< "$files"
@@ -100,7 +100,7 @@ jobs:
           echo "program=$program" >> "$GITHUB_OUTPUT"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
-  # ─── static checks and the pipeline's own tests: seconds, no OpenCV ─────────────
+  # ─── static checks: seconds, no OpenCV ─────────────
   static:
     name: static checks
     runs-on: ubuntu-24.04
@@ -167,15 +167,8 @@ jobs:
           shell: bash
           command: cd star-desktop && ./gradlew checkProtoSync --no-daemon
 
-      - uses: astral-sh/setup-uv@v7
-
-      - name: Pipeline lint, types and tests
-        working-directory: pipeline
-        run: |
-          uv run ruff check .
-          uv run ruff check --config pyproject.toml ../.mason/extensions
-          uv run pyright
-          uv run pytest -q
+      - name: MASON extensions lint
+        run: pipx run ruff check --line-length 110 .mason/extensions
 
   # ─── desktop client unit tests: the whole suite on both OSes (no OpenCV, no ffmpeg) ─────────
   desktop:
