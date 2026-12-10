@@ -91,7 +91,7 @@ on:
         type: string
         default: run
       linux:
-        description: "Which Linux legs run: 'run' (all, the default; also when empty, as under workflow_dispatch), 'skip' (none: macos-gate.yml, the landing train's macOS-only check)"
+        description: "Which Linux legs run: 'run' (all, the default; also when empty, as under workflow_dispatch), 'skip' (none: only the macOS legs run)"
         type: string
         default: run
       macos:

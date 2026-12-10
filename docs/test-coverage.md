@@ -5,8 +5,8 @@ Line coverage of star's five targets, and an audit of tests that repeat each oth
 ## Running it
 
 ```
-pipeline/bin/starpipe heavy -- scripts/ci/coverage.sh                  # all five
-pipeline/bin/starpipe heavy -- scripts/ci/coverage.sh daemon desktop   # some of them
+mason run --exclusive -- scripts/ci/coverage.sh                  # all five
+mason run --exclusive -- scripts/ci/coverage.sh daemon desktop   # some of them
 ```
 
 Output is in `.build/coverage/`: `summary.md` (totals, the files with the most uncovered lines, and source files with no

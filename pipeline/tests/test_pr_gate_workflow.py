@@ -17,7 +17,6 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 # every step that pipes `swift test` into tee, as (job, step name)
 EXPECTED = {
     "pr-gate.yml": [("linux", "StarCore tests"), ("linux", "Daemon tests"), ("macos", "StarCore tests")],
-    "macos-gate.yml": [("macos", "StarCore tests")],
 }
 
 

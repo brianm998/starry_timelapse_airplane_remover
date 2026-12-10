@@ -159,7 +159,7 @@ The full matrix takes 3-4 hours, mostly waiting for GitHub's few macOS runners, 
 branch (a newer push used to cancel the older run, and on a busy day none finished). It runs:
 
 * **Nightly, 07:00 UTC (about 23:00 Pacific)**, dispatched by the `gherkin-nightly.yml` schedule
-  (`.github/scripts/gherkin_nightly_decide.py`, which ports the rules the starpipe daemon used), at most once a day. It dispatches a
+  (`.github/scripts/gherkin_nightly_decide.py`), at most once a day. It dispatches a
   full run only when a file matching `.github/workflows/gherkin-smoke.yml`'s `on.pull_request.paths` list (the PR workflow;
   `gherkin.yml` has no PR trigger) changed since the last green full run, or when there has never been a green full run. It skips,
   and records why in the job summary, when nothing relevant changed, when a full run is already queued or running, or when the last
@@ -220,8 +220,8 @@ Fetch the data first: `test_data/fetch.sh $(cat gherkin/generated/datasets-<clie
   Artifacts (`saveArtifacts`) and the gallery fallback stay in the runner's container tmp: only the runner and CI touch them, so CI's upload paths
   are unchanged. To check a run for the prompt: `log stream --predicate 'subsystem == "com.apple.TCC"'` must show no `kTCCServiceSystemPolicyAppData`
   request for `com.star`. Don't `ls` the runner's container in an interactive session: that read raises the same prompt. If the app (not the
-  runner) ever still prompts, give pipeline builds a stable signing identity instead of `-`. Since 2026-11-13 the local pipeline's gui
-  builds do (`LOCAL_SIGNING` in `pipeline/src/starpipe/adapter_star.py`, the `build-gui`/`test-gui` suites in `.mason/mason.toml`), because
+  runner) ever still prompts, give the local builds a stable signing identity instead of `-`. Since 2026-11-13 the local
+  gui builds do (`.mason/scripts/xcodebuild-signed.sh`, the `build-gui`/`test-gui` suites in `.mason/mason.toml`), because
   the worktrees on the external `/Volumes/sp` raised "“Star” would like to access files on a removable volume" on every build. CI stays ad hoc.
   Result on this Mac (2026-11-06, ad-hoc signed, GPU merge off): `log show --predicate 'subsystem == "com.apple.TCC"'` over the runs (all 61 @ui
   features once, then reruns of the processed-fixture ones, and `starTests` via `run_checks`) holds no `kTCCServiceSystemPolicyAppData` request and
@@ -257,7 +257,7 @@ The full matrix takes about 3 hours, so it is not what a PR runs. What runs when
 | Workflow (name) | File | Runs on | The pipeline |
 |---|---|---|---|
 | **Gherkin smoke** | `gherkin-smoke.yml`, which calls `gherkin.yml` with `smoke: true` | every PR touching program code (without the Windows legs, and with only the mac gui leg of `smoke-macos` for macOS, when the PR touches a macOS-specific path), pushes to `develop` (with them), by hand (with them) | waits for it and blocks on it |
-| **Gherkin** (the full matrix) | `gherkin.yml` | pushes to `main`, the nightly dispatch, by hand (`workflow_dispatch`, optionally `features`) | does not wait for it on a PR (`ci_post_merge_workflows` in `pipeline/src/starpipe/config.py` lists this name only); the nightly reruns its failed jobs once and files the tickets (`Gherkin nightly red: …`, `Gherkin flaky: …`); the post-merge watch only updates its baseline |
+| **Gherkin** (the full matrix) | `gherkin.yml` | pushes to `main`, the nightly dispatch, by hand (`workflow_dispatch`, optionally `features`) | does not wait for it on a PR (it is post-merge only); the nightly reruns its failed jobs once and files the tickets (`Gherkin nightly red: …`, `Gherkin flaky: …`); the post-merge watch only updates its baseline |
 
 `gherkin/smoke.json` is the subset, a client name to a list of feature names:
 

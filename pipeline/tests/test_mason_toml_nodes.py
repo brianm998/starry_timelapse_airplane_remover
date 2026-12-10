@@ -25,7 +25,7 @@ ON_A_NODE = {
 }  # fmt: skip
 # Need no artifacts, only uv: on a node whose job PATH has it (`needs = ["uv"]`), or on GitHub, where
 # mason-run.yml installs it.
-WITH_UV = {"t0-pipeline-static", "test-pipeline"}
+WITH_UV: set[str] = set()
 # Need no artifacts, no network and only swift or python3: on any node, or on GitHub. Each passed on marmot
 # from a copy of develop (2026-12-06; docs/decisions/1129, "Suites with no artifacts").
 PLAIN = {

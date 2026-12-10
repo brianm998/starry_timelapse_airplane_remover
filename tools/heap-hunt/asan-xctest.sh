@@ -1,12 +1,12 @@
 #!/bin/bash
 # Run one StarCore test (default: the #108/#130 concurrent-mask stress test) in a release build under AddressSanitizer.
 # Usage: tools/heap-hunt/asan-xctest.sh [Class/testName]
-# See README.md. All builds and runs go through `starpipe heavy`, one at a time.
+# See README.md. All builds and runs go through `mason run`, one at a time.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 cd "$REPO/StarCore"
-"$STARPIPE" heavy -- swift build -c release --build-tests --sanitize=address -Xswiftc -enable-testing
+"$MASON" run --needs compile -- swift build -c release --build-tests --sanitize=address -Xswiftc -enable-testing
 
 # The toolchain's ASan runtime, ad-hoc re-signed into the scratch dir (the copy inside the Xcode bundle is rejected
 # with 'Sanitizer load violates platform policy').
@@ -23,4 +23,4 @@ write_wrapper "$SCRATCH/asan-wrapper.sh" \
 
 BUNDLE="$(find "$REPO/StarCore/.build" -path '*release*' -name '*.xctest' -maxdepth 4 | head -1)"
 [ -n "$BUNDLE" ] || { echo "no release .xctest bundle under StarCore/.build" >&2; exit 1; }
-"$STARPIPE" heavy -- "$SCRATCH/asan-wrapper.sh" "$XCTEST" -XCTest "$TEST" "$BUNDLE"
+"$MASON" run --exclusive -- "$SCRATCH/asan-wrapper.sh" "$XCTEST" -XCTest "$TEST" "$BUNDLE"

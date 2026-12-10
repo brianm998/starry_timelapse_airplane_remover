@@ -9,7 +9,7 @@ transforms and 16-bit warps on `NativeWork`. It asserts every concurrent mask by
 
 ## Scripts
 
-Every build and test run goes through `starpipe heavy`. The scratch dir is `.heap-hunt-scratch/` (git-ignored,
+Every build and test run goes through `mason run`. The scratch dir is `.heap-hunt-scratch/` (git-ignored,
 override with `HEAP_HUNT_SCRATCH`). Both take an optional `Class/testName`.
 
 - `asan-xctest.sh`: `swift build -c release --build-tests --sanitize=address -Xswiftc -enable-testing`, then runs
@@ -35,7 +35,7 @@ override with `HEAP_HUNT_SCRATCH`). Both take an optional `Class/testName`.
 Normal debug run used for the third result below:
 
     cd StarCore && MallocNanoZone=0 MallocScribble=1 MallocGuardEdges=1 \
-      ../pipeline/bin/starpipe heavy -- swift test --filter StarAlignedHorizonMaskTests/testConcurrentFullFrameMasksAlongsideOtherNativeWorkKeepTheHeapIntact
+      mason run --needs test-suite -- swift test --filter StarAlignedHorizonMaskTests/testConcurrentFullFrameMasksAlongsideOtherNativeWorkKeepTheHeapIntact
 
 ## Results (2026-11-04, x86_64 iMac Pro, `useGPUForMerge` not involved)
 

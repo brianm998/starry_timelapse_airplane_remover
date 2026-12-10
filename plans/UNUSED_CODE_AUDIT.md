@@ -61,7 +61,7 @@ Not covered, and why:
 
 ## 3. Commands
 
-All builds and scans run under `pipeline/bin/starpipe heavy -- <cmd>`. A fresh worktree first needs the four
+All builds and scans run under `mason run --needs compile -- <cmd>` (`--exclusive` for a scan or script). A fresh worktree first needs the four
 gitignored artifact symlinks from the memory note `gui-worktree-build` (opencv, StarDecisionTrees, gui/videos,
 external_binaries/bin).
 
@@ -70,10 +70,10 @@ external_binaries/bin).
 ```bash
 W=$(git rev-parse --show-toplevel)
 # 1. build with the index store and with each package's test bundle
-(cd $W/cli    && $W/pipeline/bin/starpipe heavy -- swift build --build-tests)     # several minutes cold
-(cd $W/daemon && $W/pipeline/bin/starpipe heavy -- swift build --build-tests)     # several minutes cold
+(cd $W/cli    && mason run --needs compile -- swift build --build-tests)     # several minutes cold
+(cd $W/daemon && mason run --needs compile -- swift build --build-tests)     # several minutes cold
 # 2. scan both index stores together, from a directory that holds a Package.swift (the cli)
-cd $W/cli && $W/pipeline/bin/starpipe heavy -- periphery scan --skip-build \
+cd $W/cli && mason run --exclusive -- periphery scan --skip-build \
     --index-store-path $W/cli/.build/debug/index/store \
     --index-store-path $W/daemon/.build/debug/index/store \
     --format csv --disable-update-check --quiet > combined.csv
@@ -119,7 +119,7 @@ python3 -I cfuncs.py   # Appendix B: regex over the headers, then identifier cou
 # the Swift wrappers that are the *only* callers of a C function: Appendix C (cdead.py), joined with the
 # periphery rows of StarCppBridge/*.swift
 # unused-* warnings on every translation unit, with the flags SwiftPM itself uses (read from cli/.build/debug.yaml)
-pipeline/bin/starpipe heavy -- bash clangwarn.sh        # Appendix D
+mason run --exclusive -- bash clangwarn.sh        # Appendix D
 ```
 
 `clangwarn.sh` runs `clang -fsyntax-only -Wunused-function -Wunused-member-function -Wunused-variable
@@ -145,7 +145,7 @@ last change: `git log -1 -- <tool>`; builds: `swiftc -typecheck` of the tool's s
 cli build produced (Appendix E), which avoids ten more cold StarCore builds:
 
 ```bash
-pipeline/bin/starpipe heavy -- bash tc.sh      # Appendix E
+mason run --exclusive -- bash tc.sh      # Appendix E
 ```
 
 `decision_tree_generator` and `trail_tools` cannot be type-checked this way (they need `StarDecisionTrees` and the
@@ -296,8 +296,8 @@ Live (kept): `trail_tools` and `removal_tools` (CI: `.github/workflows/gherkin.y
 `horizon_test_bench` (T compiles; the benchmark named in `StarCore/.../CombinedHorizonDetector.swift`'s header,
 `HorizonTests.swift:449` and `.gitignore:30`).
 
-If F-60 to F-63 land, `pipeline/src/starpipe/adapter_star.py` `IGNORED_TOP_LEVEL` should drop the four names. That
-file is pipeline tooling and untouched by this audit; the T01-T03 follow-up bodies include the one-word edit.
+If F-60 to F-63 land, the old pipeline tooling's `IGNORED_TOP_LEVEL` list should have dropped the four names. That
+tooling is being removed, so nothing is left to edit.
 
 ## 5. Dependency traps checked and kept
 
@@ -350,7 +350,7 @@ search for the other pattern needs flow analysis that periphery does not do.
 Counting rule: changed lines = deletions (these batches add almost nothing). Where one batch is a single whole-file
 deletion that cannot be split, it is marked **oversize** and the reason is given. Each batch lands alone on
 `develop`; "needs" marks a real ordering constraint. Batches that touch `StarCore` public API are proved by
-`starpipe check`, which builds and tests what the diff touches.
+`mason check`, which builds and tests what the diff touches.
 
 | Batch | Follow-up title | Findings | ~Lines | Needs |
 |---|---|---|---|---|
@@ -379,7 +379,7 @@ deletion that cannot be split, it is marked **oversize** and the reason is given
 C09 and C10 and C11 are sized from the per-symbol line counts in §4.3 and §6; the follow-up bodies say to re-count
 with `git diff --stat` and to split at a file boundary if the diff exceeds ~400 once the doc comments are included.
 The rule for every follow-up is the same: re-run the evidence check for each symbol first (`grep -rwn <name>` over
-the repo must still return only the declaration), delete, then run `starpipe check`.
+the repo must still return only the declaration), delete, then run `mason check`.
 
 Not batched on purpose: the detector-mirroring fields of `HorizonTunedParameters` after C04 (a persisted-format
 decision), `FileSystemMonitor` after G05, the `Blob.persistentDataSizeBytes`/`IntensityHistogram`/`ProcessingHeadline`

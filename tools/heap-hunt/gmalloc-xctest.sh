@@ -8,7 +8,7 @@ set -euo pipefail
 SCALE="${STAR_HEAP_HUNT_SCALE:-8}"
 
 cd "$REPO/StarCore"
-"$STARPIPE" heavy -- swift build --build-tests
+"$MASON" run --needs compile -- swift build --build-tests
 
 write_wrapper "$SCRATCH/gmalloc-wrapper.sh" \
   "DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib" \
@@ -19,4 +19,4 @@ write_wrapper "$SCRATCH/gmalloc-wrapper.sh" \
 
 BUNDLE="$(find "$REPO/StarCore/.build" -path '*debug*' -name '*.xctest' -maxdepth 4 | head -1)"
 [ -n "$BUNDLE" ] || { echo "no debug .xctest bundle under StarCore/.build" >&2; exit 1; }
-"$STARPIPE" heavy -- "$SCRATCH/gmalloc-wrapper.sh" "$XCTEST" -XCTest "$TEST" "$BUNDLE"
+"$MASON" run --exclusive -- "$SCRATCH/gmalloc-wrapper.sh" "$XCTEST" -XCTest "$TEST" "$BUNDLE"

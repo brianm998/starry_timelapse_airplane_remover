@@ -23,7 +23,7 @@
 # System Settings > Privacy & Security > Accessibility). Without any of that it prints `SKIP: <reason>` and exits 0, never a failure.
 # Exit: 0 all PASS (or SKIP), 1 a FAIL, 2 usage.
 #
-# This is a heavy job (gradle, swift build, the app): from this repo run it as `pipeline/bin/starpipe heavy -- gherkin/ui/check-mac-menu-bar.sh`
+# This is a heavy job (gradle, swift build, the app): from this repo run it as `mason run --exclusive -- gherkin/ui/check-mac-menu-bar.sh`
 # (the interactive hook wraps only commands that call gradlew directly, not a script that does).
 #
 # Tunables: STAR_MENUBAR_TIMEOUT seconds to wait for the app to come up per launch (default 900: the first launch builds stard).

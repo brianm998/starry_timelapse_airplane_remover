@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/pipeline/hooks/heavy_wrap.py"
+            "command": "\"$HOME/.config/mason/bin/mason\" hook bash"
           }
         ]
       }

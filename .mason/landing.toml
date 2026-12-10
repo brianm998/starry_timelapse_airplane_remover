@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# star's live MASON configuration for the shadow period, running beside starpipe: MASON claims only
-# issues labelled `mason`. Inventory and decisions: brianm998/mason docs/stages/s27.md.
+# star's MASON landing. Inventory and decisions: brianm998/mason docs/stages/s27.md.
 #
 # direct-ci: ready tasks are merged into one disposable branch, the suites run over the union,
 # the branch is pushed as `mason/ci/<batch>`, CI is dispatched on it, and a green result
@@ -8,11 +7,9 @@
 # internal work" rule. Which workflow is dispatched is in the project registration, not here:
 # `[ci] workflow = "pr-gate.yml"` in docs/examples/star.project.toml.
 #
-# direct-ci dispatches ONE workflow with no inputs. starpipe also dispatched macos-gate.yml and, per
-# ticket, gherkin.yml with a `features` input. How those two are covered is an owner decision
-# (docs/decisions/0119, decisions 1 and 2); nothing in this file covers them. The full Gherkin matrix is covered
+# direct-ci dispatches ONE workflow with no inputs. The full Gherkin matrix is covered
 # nightly, after landing, by .github/workflows/gherkin-nightly.yml (a GitHub schedule); per-task feature runs before
-# landing are still not wired.
+# landing are not wired (docs/decisions/0119, decisions 1 and 2).
 mode = "direct-ci"
 base = "develop"
 window = "5m"

@@ -12,7 +12,7 @@ build fails, or whose classes give no coverage, writes no map; the others still 
 is 1. `--publish` then copies the maps that were made to $STAR_TEST_IMPACT_DIR
 (default ~/.config/mason/test-impact/star).
 
-Heavy: on this Mac queue it once, as `pipeline/bin/starpipe heavy -- python3 scripts/ci/test_impact_map.py
+Heavy: on this Mac queue it once, as `mason run --exclusive -- python3 scripts/ci/test_impact_map.py
 generate`. It must not queue anything itself: a queue wrapper inside another waits for ever. The gui runs
 starTests only, through .mason/scripts/gui-tests.sh: nothing appears on screen. Python 3.9, standard
 library only.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide whether tonight's full Gherkin run is worth dispatching (a port of starpipe's gherkin_nightly.decide()).
+"""Decide whether tonight's full Gherkin run is worth dispatching (the nightly's rules).
 
 Rules, in order:
 * a full run already queued or running: skip;

@@ -162,7 +162,7 @@ Not written yet, from §6.3: the snapshots and the other probes, and the rest of
 The string- and id-level parity tests cannot see a drop zone that is a fraction of the other client's size. The `uiGallery*` features (`uiGalleryStart`,
 `uiGalleryStartup`, `uiGalleryProcessing`, `uiGallerySequence`, `uiGalleryProcessed`, `uiGalleryMultiSelect`, `uiGalleryMultiChoice`, `uiGalleryPostRender`,
 `uiGalleryWindows`, `uiGalleryPreferences`, `uiGalleryVideoImport`, `uiGalleryLocation`) visit each screen of both clients and save it with `I save a screenshot named
-"<name>"`; `starpipe.gallery` then lays the two folders side by side in one page. It is advisory: nothing compares pictures and no run fails on a difference.
+"<name>"`; `gherkin/ui/gallery.py` then lays the two folders side by side in one page. It is advisory: nothing compares pictures and no run fails on a difference.
 
 * **Where.** `<dir>/<client>/<name>.png`, client `mac-gui` or `desktop`, `<dir>` being `STAR_GALLERY_DIR` (to xcodebuild as `TEST_RUNNER_STAR_GALLERY_DIR`), else `<repo>/.test-data/gallery/latest`.
   The gui's runner is sandboxed and on CI cannot write there (`Code=513`); when it cannot make that folder it saves into its container's tmp
@@ -174,7 +174,7 @@ The string- and id-level parity tests cannot see a drop zone that is a fraction 
 * **GPU merge is off.** A gallery feature can start a run (`uiGalleryProcessing`), and the GPU merge must not run on this Mac (CLAUDE.md), so both runners put `useGPUForMerge: false` in the scratch preferences.
 * **Running.** One feature per Gradle run, as above, and one `xcodebuild` per gui feature (`-only-testing:starUITests/GeneratedFeatureUITests/testUiGalleryStartFeature`, with the display awake: `caffeinate -d -u`).
   The `uiGalleryProcessed`, `uiGalleryMultiSelect`, `uiGalleryMultiChoice` and `uiGalleryPostRender` features start from the processed sequence (below).
-* **The page.** `gherkin/ui/gallery.sh [dir]` (that is `python -m starpipe.gallery <dir>`, tested in `pipeline/tests/test_gallery.py`) writes `<dir>/index.html`: a row per screen, gui left, desktop right.
+* **The page.** `gherkin/ui/gallery.sh [dir]` (that is `python3 gherkin/ui/gallery.py <dir>`) writes `<dir>/index.html`: a row per screen, gui left, desktop right.
 * **Steps coverage.** `StepCoverageTests` (`gherkin/StarGherkin`) reads the three runners' dispatch tables and fails when a step a client's features use is not in its table, and when a client lacks the screenshot steps.
 * A screen one client cannot reach in a feature is not faked: leave the step out on that side (or list the feature in `known-gaps.json` with the reason) and the page shows the gap.
 

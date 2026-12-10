@@ -6,7 +6,7 @@
 #   output siblings land in .heap-hunt-scratch/ and the original run's state is never touched.
 # Env: STAR_REPLAY_ARGS  cli flags before the input dir (default: --moving-camera --no-use-gpu; this Mac must run the
 #      CPU median merge, see CLAUDE.md).
-# See README.md. All builds and runs go through `starpipe heavy`, one at a time.
+# See README.md. All builds and runs go through `mason run`, one at a time.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 IN="${1:?usage: replay-cli-asan.sh <input-dir> <first> <last>}"; FIRST="${2:?first}"; LAST="${3:?last}"
@@ -21,7 +21,7 @@ fi
 echo "staged $(ls "$STAGE" | wc -l | tr -d ' ') frames in $STAGE"
 
 cd "$REPO/cli"
-"$STARPIPE" heavy -- swift build -c release --sanitize=address
+"$MASON" run --needs compile -- swift build -c release --sanitize=address
 STAR="$(swift build -c release --sanitize=address --show-bin-path)/star"
 
 RT="$(dirname "$(xcrun -f clang)")/../lib/clang"
@@ -41,7 +41,7 @@ write_wrapper "$SCRATCH/asan-cli-wrapper.sh" \
 LOG="$SCRATCH/replay-$FIRST-$LAST.log"
 set +e
 # shellcheck disable=SC2086
-"$STARPIPE" heavy -- "$SCRATCH/asan-cli-wrapper.sh" "$STAR" $ARGS -l info "$STAGE" > "$LOG" 2>&1
+"$MASON" run --exclusive -- "$SCRATCH/asan-cli-wrapper.sh" "$STAR" $ARGS -l info "$STAGE" > "$LOG" 2>&1
 STATUS=$?
 set -e
 echo "exit $STATUS; log $LOG"

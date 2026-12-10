@@ -6,9 +6,7 @@ description: Turn an approved task list into MASON tasks for star. Use when the 
 # Filing star work in MASON
 
 The owner approves a task list in conversation and you file each task in MASON, the pipeline that explores, develops,
-tests, reviews and lands work on `develop`. Approval is the only gate, so do not file before it. starpipe no longer takes
-new work: never run `starpipe ticket new` (CLAUDE.md, "File every new star ticket in MASON"). `mason help filing` is
-MASON's own reference.
+tests, reviews and lands work on `develop`. Approval is the only gate, so do not file before it. `mason help filing` is MASON's own reference (CLAUDE.md, "File every new star ticket in MASON").
 
 ## Flow
 
@@ -66,7 +64,7 @@ for a cold agent that has never seen this conversation:
   catalogues, or why one side cannot do it. The developing and reviewing agents are given CLAUDE.md's rules, so a body
   that leaves out the twin or the translations gets a red review.
 - **Size:** one reviewable change, about 400 changed lines or fewer. Bigger work is several tasks joined with `--after`.
-- `## Pipeline` lines (`effort_*`, `model_*`, `gherkin:`) were starpipe's, and MASON ignores them. star's MASON runs
+- `## Pipeline` lines (`effort_*`, `model_*`, `gherkin:`) are ignored by MASON. star's MASON runs
   every agent step on Sonnet. A bigger model is the owner's decision in `.mason/mason.toml`, never a line in a task.
 - The suites that run are chosen from the diff by the impact map in `.mason/mason.toml`, not by the body.
 
@@ -100,9 +98,3 @@ Traps in that check:
 
 `mason task show <id>` says whether exploring was skipped, and whether by the flag or the clarity check.
 `mason task explore-anyway <id>` sends a task back to exploring.
-
-## Moving a starpipe ticket
-
-A ticket already filed in starpipe moves by label, not by refiling: `starpipe cancel <n>`, swap `pipeline` and any
-`pipe:*` labels for `mason`, wait about a minute for the import, then `mason task approve <id>`. GitHub's "blocked by"
-links come across as blockers.

@@ -2,7 +2,7 @@ name: Gherkin smoke
 
 # What a PR runs of Gherkin: gherkin.yml in smoke mode, the features of gherkin/smoke.json (one per client, on every OS the client
 # has), about 30 minutes instead of the full matrix's ~3 h. The pipeline's CI judge waits for and blocks on this workflow like any
-# other; the full "Gherkin" workflow is post-merge only (ci_post_merge_workflows in pipeline/src/starpipe/config.py).
+# other; the full "Gherkin" workflow is post-merge only.
 #
 # It also runs on pushes to develop: the judge blocks a red job only when develop has it green, so a smoke job that never ran on
 # develop could never block anything. This is a separate workflow file because a workflow's `name:` cannot be an expression, and the
