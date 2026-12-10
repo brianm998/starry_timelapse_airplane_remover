@@ -45,6 +45,7 @@ public enum StepAction: String, CaseIterable, Sendable {
     case idStopsSaying = "\"<id>\" stops saying \"<text>\""
     case noteSays = "I note what \"<id>\" says"
     case idSaysOneFewerThanNoted = "\"<id>\" says one fewer than I noted"
+    case idStopsSayingNoted = "\"<id>\" stops saying what I noted"
     case idSaysSomethingWith = "\"<id>\" says something with \"<text>\""
     case idShown = "\"<id>\" is shown"
     case idShownAtEnd = "\"<id>\" is shown at the end of processing"

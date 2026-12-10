@@ -154,6 +154,7 @@ final class GuiFeatureRunner {
         .idStopsSaying: { try $0.expectStopsSaying($0.args[0], text: $0.args[1]) },
         .noteSays: { try $0.noteSays($0.args[0]) },
         .idSaysOneFewerThanNoted: { try $0.expectSaysOneFewer($0.args[0]) },
+        .idStopsSayingNoted: { try $0.expectStopsSayingNoted($0.args[0]) },
         .idSaysSomethingWith: { try $0.expectSaysSomethingWith($0.args[0], text: $0.args[1]) },
         .processedCopy: { try $0.makeProcessedCopy() },
         .plantRunMarker: { try $0.plantRunMarker() },
@@ -963,6 +964,12 @@ final class GuiFeatureRunner {
         let e = element(identifier)
         guard let text = [e.label, e.title, (e.value as? String) ?? ""].first(where: { !$0.isEmpty }) else { throw RunnerError("\(identifier) says nothing to note") }
         notedSays = text
+    }
+
+    /// The element says something other than what `noteSays` noted before long: a count that moves off whatever the platform started on.
+    private func expectStopsSayingNoted(_ identifier: String) throws {
+        guard let noted = notedSays else { throw RunnerError("nothing noted: \"I note what \"\(identifier)\" says\" has to come first") }
+        try expectStopsSaying(identifier, text: noted)
     }
 
     /// The element says what `noteSays` noted with its leading whole number one lower: a count that one click took one off.

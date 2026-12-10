@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -137,6 +138,9 @@ class DesktopFeatureRunner {
         StepAction.ID_STOPS_SAYING to { t -> expectStopsSaying(t, args[0], args[1]) },
         StepAction.NOTE_SAYS to { t -> noteSays(t, args[0]) },
         StepAction.ID_SAYS_ONE_FEWER_THAN_NOTED to { t -> expectSaysOneFewer(t, args[0]) },
+        StepAction.ID_STOPS_SAYING_NOTED to { t ->
+            expectStopsSaying(t, args[0], notedSays ?: throw RunnerError("nothing noted: \"I note what \"${args[0]}\" says\" has to come first"))
+        },
         StepAction.ID_SAYS_SOMETHING_WITH to { t -> expectSaysSomethingWith(t, args[0], args[1]) },
         StepAction.ID_SHOWN to { t -> expectShown(t, args[0], shown = true) },
         StepAction.ID_NOT_SHOWN to { t -> expectShown(t, args[0], shown = false) },
@@ -528,9 +532,16 @@ class DesktopFeatureRunner {
         return gaps.getAsJsonObject(feature)?.get(CLIENT)?.asString
     }
 
+    /**
+     * The focus target that stands in for the real window's key handler. The app hears keys through `Window(onKeyEvent)` (Main.kt), which gets
+     * them whatever holds focus, or nothing; this focusable Box gets them only while focus is inside it. So when a focused node goes away (a
+     * sheet's `defaultAction` scrim, when the sheet closes) and leaves nothing focused, [pressKey] gives the focus back to it first.
+     */
+    private val hostFocus = androidx.compose.ui.focus.FocusRequester()
+
     @androidx.compose.runtime.Composable
     private fun KeyHost(model: AppViewModel, content: @androidx.compose.runtime.Composable () -> Unit) {
-        val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+        val focus = hostFocus
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.focusRequester(focus).focusable().onKeyEvent { com.star.desktop.ui.app.handleGlobalKey(it, model) },
         ) { content() }
@@ -1003,6 +1014,13 @@ class DesktopFeatureRunner {
             t.runOnUiThread { pressed.onClick() }
             t.waitForIdle()
             return
+        }
+        // The real window hears a key with nothing focused (Window(onKeyEvent)); this host hears it only through its focusable Box. When nothing
+        // holds focus (the node that had it went away, as a closed sheet's scrim does), the host takes it back so the key is not dropped. A
+        // focused text field or an open dialog's scrim keeps the keyboard.
+        if (t.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) {
+            t.runOnUiThread { hostFocus.requestFocus() }
+            t.waitForIdle()
         }
         t.onAllNodes(isRoot())[0].performKeyInput {
             modifiers.forEach { keyDown(it) }

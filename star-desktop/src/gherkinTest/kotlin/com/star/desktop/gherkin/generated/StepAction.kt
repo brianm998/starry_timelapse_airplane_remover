@@ -47,6 +47,7 @@ enum class StepAction(val text: String) {
     ID_STOPS_SAYING("\"<id>\" stops saying \"<text>\""),
     NOTE_SAYS("I note what \"<id>\" says"),
     ID_SAYS_ONE_FEWER_THAN_NOTED("\"<id>\" says one fewer than I noted"),
+    ID_STOPS_SAYING_NOTED("\"<id>\" stops saying what I noted"),
     ID_SAYS_SOMETHING_WITH("\"<id>\" says something with \"<text>\""),
     ID_SHOWN("\"<id>\" is shown"),
     ID_SHOWN_AT_END("\"<id>\" is shown at the end of processing"),
