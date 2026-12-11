@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../.."
 
 feature=gherkin/features/uiReprocessNonContiguous.feature
 awk '
+  !/^ +(Given|And|When|Then) / { next }
   /processes one frame at a time/           { slow = 1 }
   /run is held after its first frame/       { hold = 1 }
   /I open the processed copy/               { if (!slow || !hold) bad = 1 }
