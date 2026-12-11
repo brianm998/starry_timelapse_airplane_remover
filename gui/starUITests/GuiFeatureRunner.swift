@@ -1332,6 +1332,10 @@ final class GuiFeatureRunner {
                 let steps = 24 // 19 points apart on a 460 point canvas, where the brush is 27 points in radius
                 for i in 0...steps { at(0.002 + 0.996 * CGFloat(i) / CGFloat(steps), 0.4).click() }
             }),
+            // the hook's keyboard shortcut: keys go through the key window, as menu commands do, with no hit-testing
+            ("the test hook key", {
+                self.app.typeKey("b", modifierFlags: [.command, .option, .control])
+            }),
             // the test hook button, present under -StarUITestProbes: the same strokes added through the painter's state, for a runner whose
             // synthesized mouse events do not reach the canvas's gesture
             ("the test hook button", {
