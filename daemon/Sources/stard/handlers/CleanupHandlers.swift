@@ -29,11 +29,13 @@ enum CleanupHandlers {
     /// Anything else plans just the working files, as an empty path does.
     static func rendered(videoPath: String, filenames: [String], lastExport: String?) -> RunCleanup.Rendered? {
         guard !videoPath.isEmpty else { return nil }
-        guard let lastExport, URL(fileURLWithPath: videoPath).standardizedFileURL.path == lastExport else {
+        let standardized = URL(fileURLWithPath: videoPath).standardizedFileURL.path
+        guard let lastExport, standardized == lastExport else {
             Log.w("cleanup: \(videoPath) is not the video this session exported; keeping the frames")
             return nil
         }
-        return RunCleanup.Rendered(videoPath: videoPath, sourceFilenames: filenames)
+        // the checked spelling, not the client's: `a/missing/../b.mov` fails the file system's own existence check
+        return RunCleanup.Rendered(videoPath: standardized, sourceFilenames: filenames)
     }
 
     /// The error to answer a cleanup with while a video export is running, else nil.
