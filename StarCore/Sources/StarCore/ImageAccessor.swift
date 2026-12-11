@@ -696,10 +696,6 @@ public struct ImageAccessor: Sendable {
            let legacy = legacyNameForImage(frameIndex: frameIndex, ofType: type, atSize: size),
            FileManager.default.fileExists(atPath: legacy)
         {
-            if isInputFrame(legacy) {
-                Log.e("refusing to delete input frame \(legacy)")
-                return false
-            }
             return legacy
         }
         return canonical
@@ -730,6 +726,10 @@ public struct ImageAccessor: Sendable {
         if let legacy = legacyNameForImage(frameIndex: frameIndex, ofType: type, atSize: size),
            FileManager.default.fileExists(atPath: legacy)
         {
+            if isInputFrame(legacy) {
+                Log.e("refusing to delete input frame \(legacy)")
+                return false
+            }
             return (try? FileManager.default.removeItem(atPath: legacy)) != nil
         }
         return false
