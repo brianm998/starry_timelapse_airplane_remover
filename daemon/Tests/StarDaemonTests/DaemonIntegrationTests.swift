@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
 
