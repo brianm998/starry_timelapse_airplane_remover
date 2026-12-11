@@ -9,7 +9,7 @@ import StarDaemonMessages
 final class SessionApplyingBasicsTests: XCTestCase {
 
     private func baseConfig() -> Config {
-        Config(outputPath: "/tmp/out", imageSequenceName: "seq", imageSequencePath: "/tmp")
+        Config(outputPath: "/tmp/out", imageSequenceName: "seq", imageSequencePath: "/tmp", writeOutlierGroupFiles: false, writeFramePreviewFiles: false, writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
     }
 
     func testAnAbsentDetectionTypeIsStrongAtOpen() async throws {
@@ -36,7 +36,7 @@ final class SessionApplyingBasicsTests: XCTestCase {
         let _: Star_V1_HelloResponse = try await daemon.call(method: "Daemon.Hello", request: hello)
         var req = Star_V1_OpenSequenceRequest()
         req.sequenceDir = "\(scratch)/seq"
-        req.config.outputPath = "\(scratch)/out"
+        req.initialConfig.outputPath = "\(scratch)/out"
         let info: Star_V1_SessionInfo = try await daemon.call(method: "Session.OpenSequence", request: req)
         XCTAssertEqual(info.config.detectionType, .detectionStrong)
         XCTAssertEqual(info.config.cleanMethod, .cleanAutomatic)
