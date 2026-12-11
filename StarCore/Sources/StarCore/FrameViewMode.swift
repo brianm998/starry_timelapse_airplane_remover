@@ -61,6 +61,14 @@ public enum FrameViewMode: String,
         }
     }
 
+    /// True for the processed images that exist only to become the final frame.
+    public var isProcessedOutput: Bool {
+        switch self {
+        case .autoProcessed, .autoSelectiveProcessed, .selectiveProcessed, .dirtyProcessed: true
+        default: false
+        }
+    }
+
     /// True for full-size intermediates that must never be lossy: masks, aligned merges, the
     /// subtraction and the validation/remove masks. At original size they are written as TIFF
     /// whatever the source format (`ImageAccessor.dirAndNameForImage`), so a JPEG sequence is

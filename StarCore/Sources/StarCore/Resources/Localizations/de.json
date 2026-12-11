@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
-  "help.logs.show_in_finder": "Im Finder zeigen"
+  "help.logs.show_in_finder": "Im Finder zeigen",
+  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})"
 }

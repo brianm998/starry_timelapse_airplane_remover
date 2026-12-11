@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Verstuurd: issue #{0}, logs privé bijgevoegd",
   "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
   "help.logs.uploading": "{0} logs versturen…",
-  "help.logs.show_in_finder": "Toon in Finder"
+  "help.logs.show_in_finder": "Toon in Finder",
+  "run.error.output_missing": "frame {0}: er is geen uitvoerafbeelding geschreven ({1})"
 }

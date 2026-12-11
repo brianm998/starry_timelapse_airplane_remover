@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Inviato: issue n. {0}, log allegati in privato",
   "help.logs.partial": "Inviato: issue n. {0}. Questi log non sono arrivati: {1}",
   "help.logs.uploading": "Invio di {0} log…",
-  "help.logs.show_in_finder": "Mostra nel Finder"
+  "help.logs.show_in_finder": "Mostra nel Finder",
+  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})"
 }

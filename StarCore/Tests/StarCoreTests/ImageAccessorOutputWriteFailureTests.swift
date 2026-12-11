@@ -4,8 +4,7 @@ import StarCppBridge
 
 /// `ImageAccessor.save` used to raise the critical "could not write output" alert for a
 /// write failure on *any* `FrameViewMode` saved at `.original` size — but `.original` size
-/// is also how intermediate cache frames (`earthAligned`, `starAligned`, `autoProcessed`,
-/// ...) are written, and those live under `tempOutputPath`, not the delivered output. A
+/// is also how intermediate cache frames (`earthAligned`, `starAligned`, ...) are written, and those live under `tempOutputPath`, not the delivered output. A
 /// transient failure writing one of those got reported as "star could not write its
 /// output... the disk is most likely full", even though the actual output directory was
 /// never touched and the run's real output was fine.
@@ -113,5 +112,31 @@ final class ImageAccessorOutputWriteFailureTests: XCTestCase {
 
         let isEmpty = await OutputWriteFailures.shared.isEmpty()
         XCTAssertFalse(isEmpty, "a failed write of the actual output must be recorded")
+    }
+
+    /// The four processed types exist only to become the final, so a failed write of one is
+    /// an output failure and must throw.
+    func testAFailedProcessedWriteIsRecordedAndThrows() async throws {
+        let accessor = try accessor()
+        try breakOutputDir(accessor, for: .selectiveProcessed)
+        do {
+            try await accessor.save(try image(), frameIndex: frameIndex, as: .selectiveProcessed,
+                                    atSize: .original, overwrite: true)
+            XCTFail("save should throw")
+        } catch {}
+        let isEmpty = await OutputWriteFailures.shared.isEmpty()
+        XCTAssertFalse(isEmpty)
+    }
+
+    /// A final that cannot be linked or copied (no source) is recorded and thrown.
+    func testAFailedLinkIsRecorded() async throws {
+        let accessor = try accessor()
+        do {
+            try await accessor.linkFinal(frameIndex: frameIndex, as: .selectiveProcessed,
+                                         atSize: .original)
+            XCTFail("linkFinal should throw")
+        } catch {}
+        let isEmpty = await OutputWriteFailures.shared.isEmpty()
+        XCTAssertFalse(isEmpty)
     }
 }

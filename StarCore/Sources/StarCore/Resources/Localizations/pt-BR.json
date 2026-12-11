@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Enviado: issue nº {0}, logs anexados em particular",
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
-  "help.logs.show_in_finder": "Mostrar no Finder"
+  "help.logs.show_in_finder": "Mostrar no Finder",
+  "run.error.output_missing": "quadro {0}: nenhuma imagem de saída foi gravada ({1})"
 }

@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Отправлено: обращение № {0}, журналы приложены приватно",
   "help.logs.partial": "Отправлено: обращение № {0}. Эти журналы не дошли: {1}",
   "help.logs.uploading": "Отправка журналов: {0}…",
-  "help.logs.show_in_finder": "Показать в Finder"
+  "help.logs.show_in_finder": "Показать в Finder",
+  "run.error.output_missing": "кадр {0}: выходное изображение не записано ({1})"
 }

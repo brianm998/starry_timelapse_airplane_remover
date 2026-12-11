@@ -1321,5 +1321,6 @@
   "help.logs.sent": "送信しました: issue #{0}、ログは非公開で添付されました",
   "help.logs.partial": "送信しました: issue #{0}。次のログは届きませんでした: {1}",
   "help.logs.uploading": "{0} 件のログを送信中…",
-  "help.logs.show_in_finder": "Finder に表示"
+  "help.logs.show_in_finder": "Finder に表示",
+  "run.error.output_missing": "フレーム {0}: 出力画像が書き込まれませんでした ({1})"
 }
