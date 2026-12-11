@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.ClickRules
 import com.star.desktop.domain.StreakLine
@@ -231,7 +232,15 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     // Under the UI-test probes, say what the click found: a feature that clicks a group and sees no change (the Windows
                     // `uiOutlierClicks` leg) shows here whether the click arrived, on which group, and with which tool.
                     if (System.getProperty(PROBES_PROPERTY) != null) {
-                        Log.i("FrameEdit") { "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" }
+                        val pg = com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize))
+                        Log.i("FrameEdit") {
+                            "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" +
+                                if (pg == null) ", no probe target" else {
+                                    val b = pg.bounds
+                                    val c = transform.imageToCanvas(Offset((b.minX + b.maxX + 1) / 2f, (b.minY + b.maxY + 1) / 2f), canvasSize)
+                                    ", probe group ${pg.id} bounds (${b.minX},${b.minY})-(${b.maxX},${b.maxY}) canvas centre (${c.x}, ${c.y})"
+                                }
+                        }
                     }
                     if (gid > 0) {
                         lastEmptyClick = null
@@ -425,12 +434,20 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
         // views are drawn from the largest to the smallest, so that is the one on top), as an invisible node on its centre. Nothing in it takes a pointer, so
         // a click on the node is a click on the frame, which is what finds the group.
         if (System.getProperty(PROBES_PROPERTY) != null && usesOutliers && canvasSize != Size.Zero) {
-            groups.filter { it.size > 40 }
-                .minByOrNull { (it.bounds.maxX - it.bounds.minX).toLong() * (it.bounds.maxY - it.bounds.minY) }
-                ?.let { g ->
-                    val c = transform.imageToCanvas(Offset((g.bounds.minX + g.bounds.maxX) / 2f, (g.bounds.minY + g.bounds.maxY) / 2f), canvasSize)
-                    Box(Modifier.offset { IntOffset(c.x.roundToInt() - 3, c.y.roundToInt() - 3) }.size(6.dp).testTag("outlier.first"))
-                }
+            com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize))?.let { g ->
+                val tl = transform.imageToCanvas(Offset(g.bounds.minX.toFloat(), g.bounds.minY.toFloat()), canvasSize)
+                val br = transform.imageToCanvas(Offset(g.bounds.maxX + 1f, g.bounds.maxY + 1f), canvasSize)
+                val cx = (tl.x + br.x) / 2f
+                val cy = (tl.y + br.y) / 2f
+                val minPx = with(LocalDensity.current) { 6.dp.toPx() }
+                val w = maxOf(br.x - tl.x, minPx)
+                val h = maxOf(br.y - tl.y, minPx)
+                Box(
+                    Modifier.offset { IntOffset((cx - w / 2f).roundToInt(), (cy - h / 2f).roundToInt()) }
+                        .size(with(LocalDensity.current) { w.toDp() }, with(LocalDensity.current) { h.toDp() })
+                        .testTag("outlier.first"),
+                )
+            }
         }
         // Loading the frame's outliers (macOS ProgressBars): a bar along the bottom, a little faded.
         if (showLoading) {
