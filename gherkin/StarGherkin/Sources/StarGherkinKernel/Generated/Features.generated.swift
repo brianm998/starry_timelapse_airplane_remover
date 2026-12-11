@@ -1201,6 +1201,8 @@ public enum Features {
         scenario: "Re-process frames 0 and 2 to 18, not 1",
         steps: [
             Step(.given, .processedCopy),
+            Step(.and, .slowFrames),
+            Step(.and, .holdRun),
             Step(.when, .openProcessed),
             Step(.and, .largeWindow),
             Step(.and, .clickId, args: ["sequenceprogress.close"]),
@@ -1218,6 +1220,7 @@ public enum Features {
             Step(.then, .idShown, args: ["processing.modal"]),
             Step(.when, .pressKey, args: ["return"]),
             Step(.and, .clickId, args: ["mode.edit"]),
+            Step(.and, .releaseRun),
             Step(.and, .processingFinishes),
             Step(.and, .clickId, args: ["mode.grid"]),
             Step(.and, .clickId, args: ["grid.cell.0"]),

@@ -1207,6 +1207,8 @@ object Features {
         scenario = "Re-process frames 0 and 2 to 18, not 1",
         steps = listOf(
             Step(StepKeyword.GIVEN, StepAction.PROCESSED_COPY),
+            Step(StepKeyword.AND, StepAction.SLOW_FRAMES),
+            Step(StepKeyword.AND, StepAction.HOLD_RUN),
             Step(StepKeyword.WHEN, StepAction.OPEN_PROCESSED),
             Step(StepKeyword.AND, StepAction.LARGE_WINDOW),
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("sequenceprogress.close")),
@@ -1224,6 +1226,7 @@ object Features {
             Step(StepKeyword.THEN, StepAction.ID_SHOWN, listOf("processing.modal")),
             Step(StepKeyword.WHEN, StepAction.PRESS_KEY, listOf("return")),
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("mode.edit")),
+            Step(StepKeyword.AND, StepAction.RELEASE_RUN),
             Step(StepKeyword.AND, StepAction.PROCESSING_FINISHES),
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("mode.grid")),
             Step(StepKeyword.AND, StepAction.CLICK_ID, listOf("grid.cell.0")),
