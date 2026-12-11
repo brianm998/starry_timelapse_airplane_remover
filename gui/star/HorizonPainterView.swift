@@ -79,16 +79,31 @@ struct HorizonPainterView: View {
     private var testPaintButton: some View {
         if ViewModel.uiTestProbes, paintState.phase == .bandSelection {
             Button {
-                paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
-                paintState.paintTestBand(atNormalizedY: 0.4)
-                UITestTrace.note("painter test band painted, strokes=\(paintState.strokes.count)")
-                completeBandIfSpanning()
+                paintTestBand(via: "click")
             } label: {
                 Color.clear.frame(width: 16, height: 16)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("painter.testpaint")
+            .background(testPaintKeyButton)
         }
+    }
+
+    /// UI tests only: the same hook on a keyboard shortcut (⌘⌥⌃B), for a runner whose synthesized mouse events reach nothing. No text,
+    /// invisible, and only in band selection under `-StarUITestProbes`.
+    private var testPaintKeyButton: some View {
+        Button("") { paintTestBand(via: "key") }
+            .keyboardShortcut("b", modifiers: [.command, .option, .control])
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+    }
+
+    private func paintTestBand(via how: String) {
+        paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
+        paintState.paintTestBand(atNormalizedY: 0.4)
+        UITestTrace.note("painter test band painted (\(how)), strokes=\(paintState.strokes.count)")
+        completeBandIfSpanning()
     }
 
     /// Once a stroke ends in band selection: a band that spans the frame width starts the horizon search in it.
