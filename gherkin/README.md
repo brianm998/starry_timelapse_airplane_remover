@@ -328,7 +328,7 @@ pictures (main view, filmstrip cells, processing thumbnail) keep their size and 
 Not every dump is a stard wedge. A dump with stard idle (`ready`, 0% CPU, waiting on stdin) and the test JVM's `AWT-EventQueue-0`
 spinning in Skia `Canvas.drawPicture` while the test worker sits in `SkikoComposeUiTest.waitForIdle` is a never-idle Compose clock
 (the `importVideo` case, #1563), so `importVideo` composes the dialog with `mainClock.autoAdvance = false` and hand-stepped frames. A
-Maven Central 429 on the protoc download (or the Kotlin compiler classpath) fails an attempt; the desktop jobs pre-warm both (protoc, `compileKotlin`, `compileGherkinTestKotlin`) with
+Maven Central 429 on the protoc download (or the Kotlin compiler classpath) fails an attempt; the desktop jobs pre-warm both (protoc, `compileKotlin`, `compileGherkinTestKotlin`, `resolveTestRuntimeClasspaths`) with
 `scripts/ci/gradle-warm-retry.sh` (5 attempts, 30-120s waits), after a small writable `Cache protoc` step shared with pr-gate.
 
 The desktop runner's `RENDER WEDGE` ends the JVM only when the event thread has sat in `_nDrawPicture` for 120 s *and* no `waitFor`

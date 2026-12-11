@@ -688,6 +688,15 @@ tasks.register<Test>("gherkinTest") {
     }
 }
 
+// Resolves (downloads) the test runtime classpaths without running a test: the junit launcher/engine jars are otherwise first fetched when
+// a test task executes, after CI's retrying warm-up (scripts/ci/gradle-warm-retry.sh) is over.
+tasks.register("resolveTestRuntimeClasspaths") {
+    group = "verification"
+    description = "Download the test and gherkinTest runtime classpaths (no tests run)."
+    inputs.files(gherkinTestSourceSet.runtimeClasspath, sourceSets["test"].runtimeClasspath)
+    doLast {}
+}
+
 // Headless engine smoke harness (no spaces in any property value — Gradle's CLI parser otherwise
 // mistakes a second word for a task name):
 //   ./gradlew smoke -Pseq="/abs/seq"                  # open + Hello + frame 0
