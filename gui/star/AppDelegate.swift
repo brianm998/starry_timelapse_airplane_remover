@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // The ffmpegs extracting a video are this process's children: left alone they carry on decoding, writing frames nobody
         // collects, after it has gone.
-        VideoFrameSource.terminateAllNow()
+        FFmpegProcesses.terminateAllNow()
         RunMarkerStore.finishWithoutWaiting()
         // `ConfigManager.update` writes asynchronously so the settings sheet does
         // not block the main thread on every keystroke, which leaves the last
