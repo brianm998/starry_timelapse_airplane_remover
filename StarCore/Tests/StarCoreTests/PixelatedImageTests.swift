@@ -610,6 +610,55 @@ final class PixelatedImageTests: XCTestCase {
     /// `outlierThreshold` means something other than the obvious.  Characterising that needs the
     /// C++ side read properly, and asserting a guess would be worse than leaving it uncovered.
 
+    private func cpuConfig(streamingMB: Int = 0) -> Config {
+        var c = Config()
+        c.useGPUForMerge = false
+        c.tempOutputPath = scratch.path
+        c.mergeStreamingThresholdMB = streamingMB
+        return c
+    }
+
+    /// One neighbour of another size no longer sinks the merge: it is left out.
+    func testAMismatchedNeighbourIsLeftOutOfTheMerge() throws {
+        let base = sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }
+        let neighbours = [
+            write(sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }, as: "a.tif"),
+            write(sixteenBitGray(width: 3, height: 2) { _, _ in 9000 }, as: "small.tif"),
+            write(sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }, as: "b.tif"),
+        ]
+        let merged = try XCTUnwrap(base.medianMerge(with: neighbours, config: cpuConfig()))
+        XCTAssertEqual(merged.width, 6)
+        XCTAssertEqual(merged.height, 4)
+        XCTAssertTrue(words(merged).allSatisfy { $0 == 1000 })
+    }
+
+    func testANeighbourOfAnotherDepthIsLeftOut() throws {
+        let base = sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }
+        let neighbours = [
+            write(sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }, as: "a.tif"),
+            write(eightBitGray(width: 6, height: 4) { _, _ in 200 }, as: "eight.tif"),
+            write(sixteenBitGray(width: 6, height: 4) { _, _ in 1000 }, as: "b.tif"),
+        ]
+        let merged = try XCTUnwrap(base.medianMerge(with: neighbours, config: cpuConfig()))
+        XCTAssertEqual(merged.width, 6)
+        XCTAssertEqual(merged.height, 4)
+        XCTAssertTrue(words(merged).allSatisfy { $0 == 1000 })
+    }
+
+    func testTheStreamingMergeSkipsAMismatchedNeighbour() throws {
+        let base = sixteenBitColor(width: 256, height: 256) { _, _, _ in 1000 }
+        let neighbours = [
+            write(sixteenBitColor(width: 256, height: 256) { _, _, _ in 1000 }, as: "a.tif"),
+            write(sixteenBitColor(width: 128, height: 128) { _, _, _ in 9000 }, as: "half.tif"),
+            write(sixteenBitColor(width: 256, height: 256) { _, _, _ in 1000 }, as: "b.tif"),
+        ]
+        let merged = try XCTUnwrap(base.medianMerge(with: neighbours,
+                                                    config: cpuConfig(streamingMB: 1)))
+        XCTAssertEqual(merged.width, 256)
+        XCTAssertEqual(merged.height, 256)
+        XCTAssertTrue(words(merged).allSatisfy { $0 == 1000 })
+    }
+
     func testMergingWithNoNeighboursStillProducesAnImage() throws {
         let base = sixteenBitGray(width: 4, height: 2) { _, _ in 500 }
         // nothing to take a median over, so the result is the frame itself

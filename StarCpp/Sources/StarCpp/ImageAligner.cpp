@@ -431,9 +431,10 @@ static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMa
         if (img->mat.empty()) { mat_wrapper_release(img); continue; }
 
         if (spiller.hasGeometry() && !spiller.matches(img->mat)) {
-            Log_w("median merge: %s does not match the base geometry", filenames[i]);
+            Log_w("median merge: skipping %s: %dx%d type %d does not match the base geometry",
+                  filenames[i], img->mat.cols, img->mat.rows, img->mat.type());
             mat_wrapper_release(img);
-            return wrap(cv::Mat());
+            continue;
         }
 
         const bool spilled = spiller.add(img->mat);
@@ -831,7 +832,24 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             mat_wrapper_release(img);
         });
         // in index order, so the merge sees what the serial loop handed it
-        for (auto &src : sources) if (src.present) mats.push_back(src.mat);
+        // A source of another size or depth cannot join the merge; leave it out
+        // (with a log line) rather than lose the whole merge.
+        for (int i = 0; i < count; ++i) {
+            auto &src = sources[(size_t)i];
+            if (!src.present) continue;
+            const cv::Mat *ref = nullptr;
+            if (baseImage) ref = &baseImage->mat;
+            else if (!mats.empty()) ref = &mats[0];
+            if (ref && !ref->empty() &&
+                (src.mat.rows != ref->rows || src.mat.cols != ref->cols ||
+                 src.mat.type() != ref->type())) {
+                Log_w("median merge: skipping %s: %dx%d type %d, base is %dx%d type %d",
+                      filenames[i], src.mat.cols, src.mat.rows, src.mat.type(),
+                      ref->cols, ref->rows, ref->type());
+                continue;
+            }
+            mats.push_back(src.mat);
+        }
 
         // Only a band of rows was asked for: merge those rows of every source — the kernel works
         // per pixel, so each is the row the whole merge gives — and hand back the base with the
