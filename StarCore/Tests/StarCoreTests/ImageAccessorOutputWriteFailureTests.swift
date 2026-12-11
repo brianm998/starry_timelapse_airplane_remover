@@ -107,8 +107,11 @@ final class ImageAccessorOutputWriteFailureTests: XCTestCase {
         let accessor = try accessor()
         try breakOutputDir(accessor, for: .final)
 
-        try await accessor.save(try image(), frameIndex: frameIndex, as: .final,
-                                atSize: .original, overwrite: true)
+        do {
+            try await accessor.save(try image(), frameIndex: frameIndex, as: .final,
+                                    atSize: .original, overwrite: true)
+            XCTFail("save of a final should throw when the write fails")
+        } catch {}
 
         let isEmpty = await OutputWriteFailures.shared.isEmpty()
         XCTAssertFalse(isEmpty, "a failed write of the actual output must be recorded")
