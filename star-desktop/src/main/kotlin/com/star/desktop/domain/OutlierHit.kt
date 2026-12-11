@@ -16,6 +16,20 @@ object OutlierHit {
             .filter { x in it.bounds.minX..it.bounds.maxX && y in it.bounds.minY..it.bounds.maxY }
             .minByOrNull { (it.bounds.maxX - it.bounds.minX + 1).toLong() * (it.bounds.maxY - it.bounds.minY + 1) }
 
+    /**
+     * The group a UI-test probe node sits on: among groups of more than 40 pixels, the smallest box that is at least [minCanvasPx]
+     * across on both sides at [scale] (canvas pixels per image pixel), so a click at its centre cannot miss it; if none is that big,
+     * the largest box. Null if there is no group over 40 pixels.
+     */
+    fun probeTarget(groups: List<OutlierGroup>, scale: Float, minCanvasPx: Float = 12f): OutlierGroup? {
+        val large = groups.filter { it.size > 40 }
+        fun area(g: OutlierGroup) = (g.bounds.maxX - g.bounds.minX + 1).toLong() * (g.bounds.maxY - g.bounds.minY + 1)
+        val big = large.filter {
+            (it.bounds.maxX - it.bounds.minX + 1) * scale >= minCanvasPx && (it.bounds.maxY - it.bounds.minY + 1) * scale >= minCanvasPx
+        }
+        return if (big.isNotEmpty()) big.minByOrNull { area(it) } else large.maxByOrNull { area(it) }
+    }
+
     /** A rectangle in image pixels, edges inclusive of the left/top and exclusive of the right/bottom. */
     data class Rect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
         fun contains(x: Float, y: Float) = x >= left && x < right && y >= top && y < bottom

@@ -56,4 +56,29 @@ class OutlierHitTest {
         val b = group(2, 410, 205, 490, 295, size = 50)
         assertEquals(2, OutlierHit.arrowGroupAt(listOf(a, b), -5f, 250f, 1000f, 500f, 14f, 6f) { true }?.id)
     }
+
+    // probeTarget
+
+    @Test fun probeTargetNeverPicksAGroupOf40PixelsOrFewer() {
+        val tiny = group(5, 0, 0, 50, 50, size = 40)
+        assertNull(OutlierHit.probeTarget(listOf(tiny), 1f))
+        assertEquals(1, OutlierHit.probeTarget(listOf(tiny, outer), 1f)?.id)
+    }
+
+    @Test fun probeTargetPrefersTheSmallestBoxOfTheMinimumSize() {
+        val speck = group(6, 10, 10, 12, 12)          // 3 px: too small at scale 1
+        assertEquals(2, OutlierHit.probeTarget(listOf(outer, speck, inner), 1f)?.id)
+        assertEquals(2, OutlierHit.probeTarget(listOf(inner, outer, speck), 1f)?.id)
+    }
+
+    @Test fun probeTargetScaleDecidesWhatIsBigEnough() {
+        val speck = group(6, 10, 10, 12, 12)
+        assertEquals(6, OutlierHit.probeTarget(listOf(outer, speck, inner), 8f)?.id)
+    }
+
+    @Test fun probeTargetFallsBackToTheLargestBox() {
+        val a = group(7, 0, 0, 4, 4)
+        val b = group(8, 0, 0, 7, 7)
+        assertEquals(8, OutlierHit.probeTarget(listOf(a, b), 1f)?.id)
+    }
 }
