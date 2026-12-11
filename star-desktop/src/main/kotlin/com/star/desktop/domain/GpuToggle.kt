@@ -25,8 +25,8 @@ enum class GpuToggle(val key: String, private val read: (Config) -> Boolean, pri
         /**
          * What to send so that [session]'s GPU toggles agree with [chosen], the user's stored choices: the toggles that differ, or null when there is
          * nothing to change. A toggle the user never chose, or one the daemon does not have, is left alone. Only what changes is sent, as the settings
-         * sheet does, so no other setting is marked as chosen by the user (the keypoint divisor would be) -- except the four that `Sequence.UpdateConfig`
-         * reads every time whether sent or not, which go back as they stand rather than as the proto's zeros.
+         * sheet does, so no other setting is marked as chosen by the user (the keypoint divisor would be) -- except the four basics, which go back as
+         * they stand: harmless now that the proto marks them optional, and what an older daemon (which reads them every time) needs.
          */
         fun changesToMatch(chosen: (GpuToggle) -> Boolean?, session: Config): Config? {
             val b = Config.newBuilder()
