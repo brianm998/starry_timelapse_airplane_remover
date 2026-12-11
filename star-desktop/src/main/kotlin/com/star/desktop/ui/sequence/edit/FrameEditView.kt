@@ -232,13 +232,15 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     // Under the UI-test probes, say what the click found: a feature that clicks a group and sees no change (the Windows
                     // `uiOutlierClicks` leg) shows here whether the click arrived, on which group, and with which tool.
                     if (System.getProperty(PROBES_PROPERTY) != null) {
-                        fun probeNote(): String {
-                            val g = com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize)) ?: return ", no probe target"
-                            val b = g.bounds
-                            val c = transform.imageToCanvas(Offset((b.minX + b.maxX + 1) / 2f, (b.minY + b.maxY + 1) / 2f), canvasSize)
-                            return ", probe group ${g.id} bounds (${b.minX},${b.minY})-(${b.maxX},${b.maxY}) canvas centre (${c.x}, ${c.y})"
+                        val pg = com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize))
+                        Log.i("FrameEdit") {
+                            "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" +
+                                if (pg == null) ", no probe target" else {
+                                    val b = pg.bounds
+                                    val c = transform.imageToCanvas(Offset((b.minX + b.maxX + 1) / 2f, (b.minY + b.maxY + 1) / 2f), canvasSize)
+                                    ", probe group ${pg.id} bounds (${b.minX},${b.minY})-(${b.maxX},${b.maxY}) canvas centre (${c.x}, ${c.y})"
+                                }
                         }
-                        Log.i("FrameEdit") { "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" + probeNote() }
                     }
                     if (gid > 0) {
                         lastEmptyClick = null
