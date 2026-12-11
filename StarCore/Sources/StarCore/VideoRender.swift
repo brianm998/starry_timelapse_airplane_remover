@@ -44,8 +44,14 @@ public func renderOutputVideo(
     defer { try? FileManager.default.removeItem(atPath: listPath) }
 
     let args = VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: videoInfo, outputVideoPath: target)
-    try await runCancellableFFmpegWithProgress(arguments: args, totalFrames: found.files.count,
-                                               outputFolder: config.outputPath, progress: progress)
+    let before = VideoExport.outputFileState(at: target)
+    do {
+        try await runCancellableFFmpegWithProgress(arguments: args, totalFrames: found.files.count,
+                                                   outputFolder: config.outputPath, progress: progress)
+    } catch {
+        VideoExport.removePartialOutput(at: target, before: before)
+        throw error
+    }
     return target
 }
 

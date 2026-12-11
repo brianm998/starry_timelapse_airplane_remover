@@ -324,6 +324,9 @@ enum ExportHandlers {
 
             let (stream, cont) = AsyncStream<Star_V1_ProgressEvent>.makeStream()
 
+            let before = VideoExport.outputFileState(at: videoPath)
+            await session.exportStarted()   // nothing below throws before the switch calls exportEnded
+
             let encodeTask = Task {
                 defer {
                     var ev = Star_V1_SequenceStateEvent(); ev.state = "done"
@@ -361,16 +364,18 @@ enum ExportHandlers {
             switch await encodeTask.result {
             case .failure(let err) where err is CancellationError:
                 // A cancelled encode leaves a partial file at the path the user chose; do not leave it there.
-                try? FileManager.default.removeItem(atPath: videoPath)
-                Log.i("Export.Video: cancelled, removed the partial \(videoPath)")
+                VideoExport.removePartialOutput(at: videoPath, before: before)
+                await session.exportEnded(writing: nil)
                 await transport.sendError(id: id, message: "cancelled", code: 499)
                 return
             case .failure(let err):
-                // Surface any ffmpeg error to the client.
+                // Surface any ffmpeg error to the client; the truncated file is no video.
+                VideoExport.removePartialOutput(at: videoPath, before: before)
+                await session.exportEnded(writing: nil)
                 await transport.sendError(id: id, message: "\(err)")
                 return
             case .success:
-                break
+                await session.exportEnded(writing: videoPath)
             }
 
             // The video is written; say where.

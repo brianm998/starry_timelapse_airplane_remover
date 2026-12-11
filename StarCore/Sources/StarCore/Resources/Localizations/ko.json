@@ -1321,5 +1321,6 @@
   "help.logs.sent": "보냄: 이슈 #{0}, 로그가 비공개로 첨부됨",
   "help.logs.partial": "보냄: 이슈 #{0}. 다음 로그는 전달되지 않았습니다: {1}",
   "help.logs.uploading": "로그 {0}개 보내는 중…",
-  "help.logs.show_in_finder": "Finder에서 보기"
+  "help.logs.show_in_finder": "Finder에서 보기",
+  "error.cleanup_while_exporting": "동영상을 아직 렌더링하는 중입니다. 작업 파일을 삭제하기 전에 끝날 때까지 기다리세요."
 }

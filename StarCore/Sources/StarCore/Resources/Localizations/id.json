@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Terkirim: isu #{0}, log dilampirkan secara privat",
   "help.logs.partial": "Terkirim: isu #{0}. Log ini tidak sampai: {1}",
   "help.logs.uploading": "Mengirim {0} log…",
-  "help.logs.show_in_finder": "Tampilkan di Finder"
+  "help.logs.show_in_finder": "Tampilkan di Finder",
+  "error.cleanup_while_exporting": "Video masih dirender. Tunggu sampai selesai sebelum menghapus file kerja."
 }

@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Надіслано: запит № {0}, журнали додано приватно",
   "help.logs.partial": "Надіслано: запит № {0}. Ці журнали не дійшли: {1}",
   "help.logs.uploading": "Надсилання журналів: {0}…",
-  "help.logs.show_in_finder": "Показати у Finder"
+  "help.logs.show_in_finder": "Показати у Finder",
+  "error.cleanup_while_exporting": "Відео ще рендериться. Дочекайтеся завершення, перш ніж видаляти робочі файли."
 }

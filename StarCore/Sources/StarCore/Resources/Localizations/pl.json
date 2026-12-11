@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Wysłano: zgłoszenie nr {0}, dzienniki dołączono prywatnie",
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
-  "help.logs.show_in_finder": "Pokaż w Finderze"
+  "help.logs.show_in_finder": "Pokaż w Finderze",
+  "error.cleanup_while_exporting": "Wideo jest nadal renderowane. Zaczekaj na zakończenie, zanim usuniesz pliki robocze."
 }

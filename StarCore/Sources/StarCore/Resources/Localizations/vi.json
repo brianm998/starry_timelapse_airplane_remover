@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Đã gửi: issue #{0}, nhật ký được đính kèm riêng tư",
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
-  "help.logs.show_in_finder": "Hiện trong Finder"
+  "help.logs.show_in_finder": "Hiện trong Finder",
+  "error.cleanup_while_exporting": "Video vẫn đang được kết xuất. Hãy đợi hoàn tất trước khi xóa các tệp làm việc."
 }

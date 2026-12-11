@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Sent: issue #{0}, logs attached privately",
   "help.logs.partial": "Sent: issue #{0}. These logs did not arrive: {1}",
   "help.logs.uploading": "Sending {0} logs…",
-  "help.logs.show_in_finder": "Show in Finder"
+  "help.logs.show_in_finder": "Show in Finder",
+  "error.cleanup_while_exporting": "The video is still being rendered. Wait for it to finish before deleting the working files."
 }

@@ -132,4 +132,38 @@ public enum VideoExport {
         args += ["-f", videoInfo.muxer.rawValue, "-y", outputVideoPath]
         return args
     }
+
+    /// What was at an output path, so a failed encode can tell a file it wrote from one that was already there.
+    public struct OutputFileState: Equatable {
+        public let fileNumber: UInt64?
+        public let size: UInt64
+        public let modified: Date?
+        public init(fileNumber: UInt64?, size: UInt64, modified: Date?) {
+            self.fileNumber = fileNumber; self.size = size; self.modified = modified
+        }
+    }
+
+    /// nil when nothing is at `path`.
+    public static func outputFileState(at path: String) -> OutputFileState? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+        return OutputFileState(fileNumber: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value,
+                               size: (attrs[.size] as? NSNumber)?.uint64Value ?? 0,
+                               modified: attrs[.modificationDate] as? Date)
+    }
+
+    /// Removes the file a failed or cancelled encode left at `path`, unless it is exactly what was there before
+    /// the encode began (ffmpeg failed before it opened its output, so a good earlier video must stay).
+    public static func removePartialOutput(at path: String, before: OutputFileState?) {
+        guard let now = outputFileState(at: path) else { return }
+        if let before, before == now {
+            Log.i("kept \(path): the failed encode did not change it")
+            return
+        }
+        do {
+            try FileManager.default.removeItem(atPath: path)
+            Log.i("removed the partial video \(path)")
+        } catch {
+            Log.w("could not remove the partial video \(path): \(error)")
+        }
+    }
 }

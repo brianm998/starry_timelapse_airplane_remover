@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Envoyé : ticket n° {0}, journaux joints en privé",
   "help.logs.partial": "Envoyé : ticket n° {0}. Ces journaux ne sont pas arrivés : {1}",
   "help.logs.uploading": "Envoi de {0} journaux…",
-  "help.logs.show_in_finder": "Afficher dans le Finder"
+  "help.logs.show_in_finder": "Afficher dans le Finder",
+  "error.cleanup_while_exporting": "La vidéo est encore en cours de rendu. Attendez la fin avant de supprimer les fichiers de travail."
 }

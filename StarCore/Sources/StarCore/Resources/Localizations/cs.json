@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Odesláno: issue č. {0}, protokoly přiloženy soukromě",
   "help.logs.partial": "Odesláno: issue č. {0}. Tyto protokoly nedorazily: {1}",
   "help.logs.uploading": "Odesílání protokolů: {0}…",
-  "help.logs.show_in_finder": "Zobrazit ve Finderu"
+  "help.logs.show_in_finder": "Zobrazit ve Finderu",
+  "error.cleanup_while_exporting": "Video se stále renderuje. Před smazáním pracovních souborů počkejte, až skončí."
 }

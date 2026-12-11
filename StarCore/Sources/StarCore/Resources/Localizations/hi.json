@@ -1321,5 +1321,6 @@
   "help.logs.sent": "भेजा गया: issue #{0}, लॉग निजी रूप से संलग्न",
   "help.logs.partial": "भेजा गया: issue #{0}। ये लॉग नहीं पहुँचे: {1}",
   "help.logs.uploading": "{0} लॉग भेजे जा रहे हैं…",
-  "help.logs.show_in_finder": "Finder में दिखाएँ"
+  "help.logs.show_in_finder": "Finder में दिखाएँ",
+  "error.cleanup_while_exporting": "वीडियो अभी रेंडर हो रहा है। कार्य फ़ाइलें हटाने से पहले इसके पूरा होने की प्रतीक्षा करें।"
 }

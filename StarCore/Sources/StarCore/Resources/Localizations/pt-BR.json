@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Enviado: issue nº {0}, logs anexados em particular",
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
-  "help.logs.show_in_finder": "Mostrar no Finder"
+  "help.logs.show_in_finder": "Mostrar no Finder",
+  "error.cleanup_while_exporting": "O vídeo ainda está sendo renderizado. Aguarde a conclusão antes de excluir os arquivos de trabalho."
 }

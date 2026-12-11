@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Enviado: incidencia n.º {0}, registros adjuntos de forma privada",
   "help.logs.partial": "Enviado: incidencia n.º {0}. Estos registros no llegaron: {1}",
   "help.logs.uploading": "Enviando {0} registros…",
-  "help.logs.show_in_finder": "Mostrar en el Finder"
+  "help.logs.show_in_finder": "Mostrar en el Finder",
+  "error.cleanup_while_exporting": "El vídeo aún se está renderizando. Espera a que termine antes de eliminar los archivos de trabajo."
 }

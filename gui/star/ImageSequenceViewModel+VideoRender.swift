@@ -72,6 +72,8 @@ extension ImageSequenceViewModel {
             let listPath = "\(NSTemporaryDirectory())/star-export-\(UUID().uuidString).ffconcat"
             defer { try? FileManager.default.removeItem(atPath: listPath) }
             var outcome: Result<Void, Error> = .success(())
+            var encodeBefore: VideoExport.OutputFileState?
+            var encodeStarted = false
             do {
                 // A partly processed sequence still renders what it has, as it always did here.
                 let found = VideoExport.finalFrames(outputDir: frameDirectory, sourceFilenames: sourceFilenames)
@@ -88,6 +90,8 @@ extension ImageSequenceViewModel {
                   ? AudioSidecar.plan(in: audioDirectory, formatArguments: ["-f", muxer.rawValue], outputExtension: "")
                   : AudioPlan.none("this video has none")
 
+                encodeBefore = VideoExport.outputFileState(at: videoPath)
+                encodeStarted = true
                 try await runCancellableFFmpegWithProgress(
                   arguments: VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: info, outputVideoPath: videoPath),
                   totalFrames: found.files.count,
@@ -97,9 +101,9 @@ extension ImageSequenceViewModel {
                 outcome = .failure(error)
             }
             if case .failure(let error) = outcome {
+                // Any failed encode may leave a partial file where the video was going to be.
+                if encodeStarted { VideoExport.removePartialOutput(at: videoPath, before: encodeBefore) }
                 if error is CancellationError {
-                    // A cancelled encode leaves a partial file where the video was going to be.
-                    try? FileManager.default.removeItem(atPath: videoPath)
                     Log.i("video render cancelled")
                 } else {
                     Log.e("video encoding error: \(error)")

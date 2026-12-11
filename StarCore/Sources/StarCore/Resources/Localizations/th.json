@@ -1321,5 +1321,6 @@
   "help.logs.sent": "ส่งแล้ว: issue #{0} แนบบันทึกแบบส่วนตัวแล้ว",
   "help.logs.partial": "ส่งแล้ว: issue #{0} บันทึกเหล่านี้ไปไม่ถึง: {1}",
   "help.logs.uploading": "กำลังส่งบันทึก {0} ไฟล์…",
-  "help.logs.show_in_finder": "แสดงใน Finder"
+  "help.logs.show_in_finder": "แสดงใน Finder",
+  "error.cleanup_while_exporting": "วิดีโอยังเรนเดอร์อยู่ โปรดรอจนเสร็จก่อนลบไฟล์งาน"
 }

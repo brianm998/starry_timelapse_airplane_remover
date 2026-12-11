@@ -1321,5 +1321,6 @@
   "help.logs.sent": "পাঠানো হয়েছে: issue #{0}, লগ ব্যক্তিগতভাবে সংযুক্ত",
   "help.logs.partial": "পাঠানো হয়েছে: issue #{0}। এই লগগুলো পৌঁছায়নি: {1}",
   "help.logs.uploading": "{0}টি লগ পাঠানো হচ্ছে…",
-  "help.logs.show_in_finder": "Finder-এ দেখান"
+  "help.logs.show_in_finder": "Finder-এ দেখান",
+  "error.cleanup_while_exporting": "ভিডিওটি এখনও রেন্ডার হচ্ছে। কাজের ফাইলগুলো মুছে ফেলার আগে এটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"
 }

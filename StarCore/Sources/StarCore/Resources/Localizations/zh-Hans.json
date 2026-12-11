@@ -1321,5 +1321,6 @@
   "help.logs.sent": "已发送：issue #{0}，日志已私下附加",
   "help.logs.partial": "已发送：issue #{0}。这些日志未送达：{1}",
   "help.logs.uploading": "正在发送 {0} 个日志…",
-  "help.logs.show_in_finder": "在“访达”中显示"
+  "help.logs.show_in_finder": "在“访达”中显示",
+  "error.cleanup_while_exporting": "视频仍在渲染中。请等它完成后再删除工作文件。"
 }

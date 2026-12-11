@@ -1321,5 +1321,6 @@
   "help.logs.sent": "بھیج دیا گیا: issue #{0}، لاگز نجی طور پر منسلک",
   "help.logs.partial": "بھیج دیا گیا: issue #{0}۔ یہ لاگز نہیں پہنچے: {1}",
   "help.logs.uploading": "{0} لاگز بھیجے جا رہے ہیں…",
-  "help.logs.show_in_finder": "Finder میں دکھائیں"
+  "help.logs.show_in_finder": "Finder میں دکھائیں",
+  "error.cleanup_while_exporting": "ویڈیو ابھی رینڈر ہو رہی ہے۔ کام کی فائلیں حذف کرنے سے پہلے اس کے مکمل ہونے کا انتظار کریں۔"
 }
