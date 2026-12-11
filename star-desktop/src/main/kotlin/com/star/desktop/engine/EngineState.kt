@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Connection lifecycle status surfaced to the UI. */
@@ -42,7 +43,17 @@ class EngineState(
     private val clientVersion: String = "2.0.0",
     private val scratchDir: String = DaemonProcess.defaultScratchDir(),
     private val binaryPath: String = DaemonProcess.resolveStardBinary(),
+    /** How long the first Hello may take (first launch can be slow: Gatekeeper, classifier registration). */
+    private val helloTimeoutMs: Long = 60_000,
+    private val pingIntervalMs: Long = 10_000,
+    /** Generous on purpose: a heavy run saturates the machine, and a false "not responding" mid-run is worse than a late one. */
+    private val pingTimeoutMs: Long = 45_000,
+    private val killGraceMs: Long = 3_000,
 ) {
+    private class HelloTimeout : Exception("the engine did not answer Hello")
+
+    private var watchdogJob: kotlinx.coroutines.Job? = null
+
     /** The engine's own log: what it wrote to stderr, which this client keeps beside its scratch directory (see [DaemonProcess.logFile]). */
     val engineLogPath: String get() = java.io.File(java.io.File(scratchDir, "logs"), "stard.log").absolutePath
 
@@ -92,7 +103,7 @@ class EngineState(
             // killed is sent as soon as it has answered, and one that arrived before anybody was listening would be a crash nobody is told about.
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { conn.warnings.collect { _warnings.tryEmit(it) } }
 
-            val hello = cli.hello(clientVersion, Strings.currentCode)
+            val hello = withTimeoutOrNull(helloTimeoutMs) { cli.hello(clientVersion, Strings.currentCode) } ?: throw HelloTimeout()
 
             process = proc
             connection = conn
@@ -100,9 +111,11 @@ class EngineState(
             _status.value = EngineStatus.Connected(hello.daemonVersion, hello.scratchDir)
 
             // Monitor death in its own coroutine (does not block start()).
+            val declaredUnresponsive = java.util.concurrent.atomic.AtomicBoolean(false)
             scope.launch {
                 val cause = conn.closed.await()
                 client = null
+                if (declaredUnresponsive.get()) return@launch // the watchdog killed it and has said why; exit 137 would read as out of memory
 
                 val death = awaitDeath(proc)
                 _status.value = EngineStatus.Failed(
@@ -110,12 +123,31 @@ class EngineState(
                     death?.failure ?: EngineFailure.STOPPED,
                 )
             }
+            watchdogJob = scope.launch {
+                val dog = EngineWatchdog(
+                    ping = { cli.hello(clientVersion, Strings.currentCode) },
+                    intervalMs = pingIntervalMs,
+                    timeoutMs = pingTimeoutMs,
+                ) {
+                    declaredUnresponsive.set(true)
+                    client = null
+                    _status.value = EngineStatus.Failed(localized("ui.engine_death.not_responding"), EngineFailure.NOT_RESPONDING)
+                    stopEngine()
+                }
+                dog.run()
+            }
             true
         } catch (e: Throwable) {
             // A daemon that dies before answering Hello fails the call with "connection closed";
             // what the process says about its own death is the part worth showing. This is the
             // path every startup crash takes — the Windows engine that could not find its
             // resources was reported as nothing more than "connection closed".
+            if (e is HelloTimeout) {
+                withContext(Dispatchers.IO) { started?.stop(killGraceMs) }
+                cleanup()
+                _status.value = EngineStatus.Failed(localized("ui.engine_death.not_responding"), EngineFailure.NOT_RESPONDING)
+                return false
+            }
             val death = started?.let { awaitDeath(it) }
             started?.destroy() // not yet in `process`, so cleanup() would leave a live one running
             cleanup()
@@ -167,16 +199,28 @@ class EngineState(
 
     /** Graceful shutdown: ask the daemon to exit, then close the pipe (EOF backstop) and the process. */
     suspend fun shutdown() {
-        runCatching { client?.shutdown() }
+        watchdogJob?.cancel()
+        watchdogJob = null
+        // an answered Shutdown exits cleanly and clears the run marker; a hung engine must not hold this up
+        runCatching { withTimeoutOrNull(2_000) { client?.shutdown() } }
         cleanup()
         _status.value = EngineStatus.Disconnected
     }
 
-    private fun cleanup() {
-        connection?.close()
-        process?.destroy()
+    private suspend fun cleanup() {
+        stopEngine()
+    }
+
+    /** Close the connection and stop the process, killing it after the grace period. */
+    private suspend fun stopEngine() {
+        val conn = connection
+        val proc = process
         connection = null
         process = null
         client = null
+        withContext(Dispatchers.IO) {
+            conn?.close()
+            proc?.stop(killGraceMs)
+        }
     }
 }

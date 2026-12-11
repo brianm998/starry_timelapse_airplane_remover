@@ -1321,5 +1321,7 @@
   "help.logs.sent": "পাঠানো হয়েছে: issue #{0}, লগ ব্যক্তিগতভাবে সংযুক্ত",
   "help.logs.partial": "পাঠানো হয়েছে: issue #{0}। এই লগগুলো পৌঁছায়নি: {1}",
   "help.logs.uploading": "{0}টি লগ পাঠানো হচ্ছে…",
-  "help.logs.show_in_finder": "Finder-এ দেখান"
+  "help.logs.show_in_finder": "Finder-এ দেখান",
+  "ui.engine_badge.not_responding": "ইঞ্জিন সাড়া দিচ্ছে না",
+  "ui.engine_death.not_responding": "ইঞ্জিন সাড়া দেওয়া বন্ধ করেছিল এবং সেটি থামিয়ে দেওয়া হয়েছে"
 }

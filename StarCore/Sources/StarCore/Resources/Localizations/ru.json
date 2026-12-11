@@ -1321,5 +1321,7 @@
   "help.logs.sent": "Отправлено: обращение № {0}, журналы приложены приватно",
   "help.logs.partial": "Отправлено: обращение № {0}. Эти журналы не дошли: {1}",
   "help.logs.uploading": "Отправка журналов: {0}…",
-  "help.logs.show_in_finder": "Показать в Finder"
+  "help.logs.show_in_finder": "Показать в Finder",
+  "ui.engine_badge.not_responding": "движок не отвечает",
+  "ui.engine_death.not_responding": "Движок перестал отвечать и был остановлен"
 }

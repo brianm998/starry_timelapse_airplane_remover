@@ -1321,5 +1321,7 @@
   "help.logs.sent": "تم الإرسال: البلاغ رقم {0}، والسجلات مرفقة بشكل خاص",
   "help.logs.partial": "تم الإرسال: البلاغ رقم {0}. لم تصل هذه السجلات: {1}",
   "help.logs.uploading": "جارٍ إرسال {0} من السجلات…",
-  "help.logs.show_in_finder": "إظهار في Finder"
+  "help.logs.show_in_finder": "إظهار في Finder",
+  "ui.engine_badge.not_responding": "المحرّك لا يستجيب",
+  "ui.engine_death.not_responding": "توقف المحرّك عن الاستجابة وتم إيقافه"
 }

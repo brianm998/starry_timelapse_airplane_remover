@@ -1321,5 +1321,7 @@
   "help.logs.sent": "Envoyé : ticket n° {0}, journaux joints en privé",
   "help.logs.partial": "Envoyé : ticket n° {0}. Ces journaux ne sont pas arrivés : {1}",
   "help.logs.uploading": "Envoi de {0} journaux…",
-  "help.logs.show_in_finder": "Afficher dans le Finder"
+  "help.logs.show_in_finder": "Afficher dans le Finder",
+  "ui.engine_badge.not_responding": "le moteur ne répond pas",
+  "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté"
 }

@@ -1321,5 +1321,7 @@
   "help.logs.sent": "بھیج دیا گیا: issue #{0}، لاگز نجی طور پر منسلک",
   "help.logs.partial": "بھیج دیا گیا: issue #{0}۔ یہ لاگز نہیں پہنچے: {1}",
   "help.logs.uploading": "{0} لاگز بھیجے جا رہے ہیں…",
-  "help.logs.show_in_finder": "Finder میں دکھائیں"
+  "help.logs.show_in_finder": "Finder میں دکھائیں",
+  "ui.engine_badge.not_responding": "انجن جواب نہیں دے رہا",
+  "ui.engine_death.not_responding": "انجن نے جواب دینا بند کر دیا اور اسے روک دیا گیا"
 }

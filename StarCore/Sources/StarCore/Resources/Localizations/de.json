@@ -1321,5 +1321,7 @@
   "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
-  "help.logs.show_in_finder": "Im Finder zeigen"
+  "help.logs.show_in_finder": "Im Finder zeigen",
+  "ui.engine_badge.not_responding": "Engine antwortet nicht",
+  "ui.engine_death.not_responding": "Die Engine antwortete nicht mehr und wurde beendet"
 }

@@ -1321,5 +1321,7 @@
   "help.logs.sent": "Đã gửi: issue #{0}, nhật ký được đính kèm riêng tư",
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
-  "help.logs.show_in_finder": "Hiện trong Finder"
+  "help.logs.show_in_finder": "Hiện trong Finder",
+  "ui.engine_badge.not_responding": "công cụ không phản hồi",
+  "ui.engine_death.not_responding": "Công cụ đã ngừng phản hồi và đã bị dừng"
 }

@@ -1321,5 +1321,7 @@
   "help.logs.sent": "보냄: 이슈 #{0}, 로그가 비공개로 첨부됨",
   "help.logs.partial": "보냄: 이슈 #{0}. 다음 로그는 전달되지 않았습니다: {1}",
   "help.logs.uploading": "로그 {0}개 보내는 중…",
-  "help.logs.show_in_finder": "Finder에서 보기"
+  "help.logs.show_in_finder": "Finder에서 보기",
+  "ui.engine_badge.not_responding": "엔진 응답 없음",
+  "ui.engine_death.not_responding": "엔진이 응답하지 않아 중지되었습니다"
 }
