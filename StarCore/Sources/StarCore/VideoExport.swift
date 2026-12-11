@@ -1,4 +1,5 @@
 import Foundation
+import logging
 
 // What `Export.Video` hands to ffmpeg, kept apart from the handler so the file naming and the
 // command line can be tested without running an encode.
