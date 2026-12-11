@@ -8,7 +8,22 @@
 # per feature to $GITHUB_STEP_SUMMARY and an `::error::` for each feature without a marker.  It exits 1 when any feature has none, so it
 # is also what fails the job if the run step was cut off by its timeout before the script could say so.
 
+# STAR_GHERKIN_QUARANTINE (one `feature|ticket|reason` per line, see run-desktop-features.sh): a quarantined feature without a marker is a
+# "⚠ failed (quarantined, #id)" row and a ::warning::, and does not fail the job.
+
 set -u
+
+# Prints "ticket|reason" for a quarantined feature, returns 1 for any other.
+quarantined() {
+    local name ticket reason
+    while IFS='|' read -r name ticket reason; do
+        if [ "$name" = "$1" ]; then
+            printf '%s|%s\n' "$ticket" "$reason"
+            return 0
+        fi
+    done <<<"${STAR_GHERKIN_QUARANTINE:-}"
+    return 1
+}
 
 if [ $# -lt 1 ]; then
     echo "usage: $0 <feature>..." >&2
@@ -24,6 +39,11 @@ fi
 for f in "$@"; do
     if [ -f "$each/$f/PASSED" ]; then
         mark="✅ passed"
+    elif q=$(quarantined "$f"); then
+        t=${q%%|*}
+        case "$t" in needed) t="no ticket yet" ;; *) t="#$t" ;; esac
+        mark="⚠ failed (quarantined, $t)"
+        echo "::warning::$f: no PASSED marker (quarantined: ${q#*|}, ticket ${q%%|*})"
     else
         mark="❌ failed or did not run"
         echo "::error::$f: no PASSED marker, the feature failed or never ran"

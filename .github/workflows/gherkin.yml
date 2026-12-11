@@ -131,6 +131,8 @@ jobs:
       desktop: ${{ steps.m.outputs.desktop }}
     steps:
       - uses: actions/checkout@v5
+      - name: Validate gherkin/quarantine.json
+        run: python3 gherkin/check-quarantine.py
       - id: m
         env:
           ONLY: ${{ inputs.features }}
@@ -814,6 +816,9 @@ jobs:
               mv gherkin-gui.log gherkin-gui-attempt1.log
               rm -rf "$RUNNER_TEMP/gherkin-gui.xcresult"
               run_xcode gherkin-gui.log
+            elif [ -n "$(gherkin/quarantine-env.sh mac-gui macos)" ] && grep -q 'Executed [0-9]* test' gherkin-gui.log; then
+              # tests ran and some failed: the prove step below accepts only quarantined failures (gherkin/quarantine.json)
+              echo "::warning::xcodebuild reported failures; the prove step decides whether they are all quarantined"
             else
               exit 1
             fi
@@ -826,7 +831,7 @@ jobs:
         continue-on-error: true
         env:
           FEATURES: ${{ steps.f.outputs.gui_features }}
-        run: gherkin/prove-xctest-features.sh gui gherkin-gui.log $FEATURES
+        run: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh mac-gui macos)" gherkin/prove-xctest-features.sh gui gherkin-gui.log $FEATURES
 
       # ── leg 3: desktop ──
       - name: Set up JDK 21
@@ -879,7 +884,7 @@ jobs:
           # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
           # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
           # Not coarser: 1.8 and 2 find no usable star alignment on this runner. The cli, gui and other desktop legs run the default.
-          command: STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ steps.f.outputs.desktop_features }}
+          command: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh desktop macos)" STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ steps.f.outputs.desktop_features }}
 
       # run-desktop-features.sh proves each feature itself; this reads its PASSED markers after the last attempt: one row per feature in the
       # job summary, one ::error:: per feature without one.
@@ -887,7 +892,7 @@ jobs:
         id: desktop_prove
         if: ${{ !cancelled() && steps.desktop_run.conclusion != 'skipped' }}
         continue-on-error: true
-        run: gherkin/summarize-desktop-features.sh ${{ steps.f.outputs.desktop_features }}
+        run: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh desktop macos)" gherkin/summarize-desktop-features.sh ${{ steps.f.outputs.desktop_features }}
 
       # The run and prove steps of the legs are continue-on-error so that a red leg does not hide the next one; this is what makes the job red.
       - name: Fail the job if any leg failed
@@ -1274,6 +1279,11 @@ jobs:
     timeout-minutes: ${{ matrix.shard.name == 'ui' && 120 || matrix.shard.minutes['90'] }}
     steps:
       - uses: actions/checkout@v5
+      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
+      - name: Quarantine set (gherkin/quarantine.json)
+        shell: bash
+        run: |
+          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh mac-gui "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
 
       # The matrix entry is a shard (see the top of this file): its features run one after the other in the one build, `ui` being every
       # @ui feature of this client.  This turns them into xcodebuild's -only-testing arguments.
@@ -1446,6 +1456,9 @@ jobs:
               killall ibtoold 2>/dev/null || true
               cp gherkin-gui.log gherkin-gui-first-attempt.log
               run_xcodebuild gherkin-gui.log
+            elif [ -n "${STAR_GHERKIN_QUARANTINE:-}" ] && grep -q 'Executed [0-9]* test' gherkin-gui.log; then
+              # tests ran and some failed: the prove step below accepts only quarantined failures (gherkin/quarantine.json)
+              echo "::warning::xcodebuild reported failures; the prove step decides whether they are all quarantined"
             else
               exit 1
             fi
@@ -1548,6 +1561,11 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v5
+      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
+      - name: Quarantine set (gherkin/quarantine.json)
+        shell: bash
+        run: |
+          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh desktop "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
 
       # Shard 3 holds the 1.35 GB tiff16 dataset next to the OpenCV, Swift and trail builds; free the runner's unused toolchains first.
       - name: Free runner disk space
@@ -1799,6 +1817,11 @@ jobs:
         shell: bash  # Git Bash; matches cli.yml's `windows` job
     steps:
       - uses: actions/checkout@v5
+      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
+      - name: Quarantine set (gherkin/quarantine.json)
+        shell: bash
+        run: |
+          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh desktop "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
 
       # Test data comes from the `test-data` release via test_data/datasets.json (see test_data/README.md); the list of what
       # this client needs is generated (gherkin/generated/datasets-desktop.txt), never maintained by hand.
@@ -2065,6 +2088,11 @@ jobs:
     timeout-minutes: ${{ matrix.shard.name == 'ui' && 150 || matrix.shard.minutes['100'] }}
     steps:
       - uses: actions/checkout@v5
+      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
+      - name: Quarantine set (gherkin/quarantine.json)
+        shell: bash
+        run: |
+          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh desktop "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
 
       # Test data comes from the `test-data` release via test_data/datasets.json (see test_data/README.md); the list of what
       # this client needs is generated (gherkin/generated/datasets-desktop.txt), never maintained by hand.
