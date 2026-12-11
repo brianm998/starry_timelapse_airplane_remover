@@ -1,0 +1,4 @@
+# SHA-256 of every opencv-prebuilt release asset CI may download, in sha256sum format:
+#   <sha256>  <asset name>
+# An asset not listed here, or whose hash differs, is a miss and OpenCV is built from source.
+# A push to develop that uploads an asset prints the line to add (job notice and step summary).
