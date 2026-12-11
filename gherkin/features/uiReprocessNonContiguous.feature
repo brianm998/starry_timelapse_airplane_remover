@@ -7,14 +7,18 @@ Feature: Re-processing two frames of a selection leaves the frame between them a
   the user look away from (Preview) while it goes on, it still has them removed. The frames that were run have the decision tree's first answer
   where they had none decided (the frames the cli made have no group decided): in both clients, as "Find Outliers for This Frame" gives it. Starts
   from the processed sequence the cli made once.
-  The selection runs to frame 18, not just to frame 2, so the run is long enough to be seen. Over frames 0 and 2 alone it was over in 11 s on the hosted
-  Windows runner (stard: started 19:06:42, "processing finished cleanly" 19:06:53), before "I wait for processing to finish" began at 19:06:58; that step
-  only accepts idle once it has read running, so it sat on 19/19/idle until the 10 minute stall limit. The counters were right and the daemon was fine:
-  the run had ended before the step could see it. Command-click on a selected cell that is not the anchor deselects it in both clients, which is how
+  The selection runs to frame 18 and the run is held after its first frame ("the processed copy's run is held after its first frame": StarCore's `MergeOp`
+  parks every frame but the first on a `merge.hold` file) until "the held run is released", after the processing screen has been looked away from. On the
+  hosted Windows runner stard starves the UI: the run went 00:44:53 to 00:45:47 and the first poll for "processing.modal" came after it, so the modal had gone
+  although the daemon was right. A transient modal against a starved poll is a race that no cheaper drawing wins; holding the run removes it. "The processed
+  copy processes one frame at a time" leaves the cores to the UI. "I wait for processing to finish" copes with a run that began and ended between polls.
+  Command-click on a selected cell that is not the anchor deselects it in both clients, which is how
   frame 1 is left out.
 
   Scenario: Re-process frames 0 and 2 to 18, not 1
     Given a processed copy of the sequence {sequence}
+      And the processed copy processes one frame at a time
+      And the processed copy's run is held after its first frame
     When  I open the processed copy
       And I make the window large
       And I click "sequenceprogress.close"
@@ -32,6 +36,7 @@ Feature: Re-processing two frames of a selection leaves the frame between them a
     Then  "processing.modal" is shown
     When  I press "return"
       And I click "mode.edit"
+      And the held run is released
       And I wait for processing to finish
       And I click "mode.grid"
       And I click "grid.cell.0"
