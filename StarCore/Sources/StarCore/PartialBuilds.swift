@@ -1,4 +1,5 @@
 import Foundation
+import logging
 
 /// Frames a partial-range run rebuilt under settings other than the sequence's record,
 /// with the settings they were built with.
