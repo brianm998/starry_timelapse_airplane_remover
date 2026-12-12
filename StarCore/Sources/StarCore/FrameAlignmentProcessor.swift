@@ -21,6 +21,10 @@ You should have received a copy of the GNU General Public License along with sta
 // homography transforms, and the aligned-image pipeline.
 // Held by FrameAirplaneRemover, which provides the public API and forwards here.
 final public actor FrameAlignmentProcessor {
+    /// Tests point this at a private monitor.
+    var memoryMonitor: MemoryMonitor = .shared
+    func setMemoryMonitor(_ m: MemoryMonitor) { memoryMonitor = m }
+
 
     nonisolated public let frameIndex: Int
     private let width: Int
@@ -631,15 +635,24 @@ final public actor FrameAlignmentProcessor {
             }
             reservedBytes = config.workingFrameBytes * UInt64(
               config.effectiveKeypointMemoryMultiplier(for: type == .earthAligned ? .earth : .sky))
-            if reservedBytes > 0 {
-                await MemoryMonitor.shared.reserve(bytes: reservedBytes)
+            let wanted = reservedBytes
+            reservedBytes = 0
+            if wanted > 0 {
+                do {
+                    try await memoryMonitor.reserveOrCancel(bytes: wanted)
+                } catch {
+                    // The defer below is not registered yet, so give the slot back here.
+                    if heldLimiterSlot { frameGraphBuilder.keypointLimiter.release() }
+                    throw error
+                }
+                reservedBytes = wanted
             }
         }
         defer {
             if heldLimiterSlot { frameGraphBuilder.keypointLimiter.release() }
             if reservedBytes > 0 {
                 let toRelease = reservedBytes
-                Task { await MemoryMonitor.shared.release(bytes: toRelease) }
+                Task { [memoryMonitor] in await memoryMonitor.release(bytes: toRelease) }
             }
         }
 
