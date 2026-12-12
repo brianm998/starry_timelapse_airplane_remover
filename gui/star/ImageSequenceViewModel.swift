@@ -2314,11 +2314,18 @@ public final class ImageSequenceViewModel {
           writeFrameThumbnailFiles: shouldWriteOutlierGroupFiles
         )
 
-        if let videoInfo {
-            config.set(videoInfo: videoInfo)
+        if let saved = Config.loadExisting(atJsonPath: config.jsonPath(named: "config.json")) {
+            // Opening the folder again keeps its saved settings.
+            config = Config.reopened(saved: saved, location: config)
+            if let videoInfo {
+                config.set(videoInfo: videoInfo)
+            }
+        } else {
+            if let videoInfo {
+                config.set(videoInfo: videoInfo)
+            }
+            config.ignoreLowerPixels = 0
         }
-        
-        config.ignoreLowerPixels = 0
         
         let configFilename = "config.json"
         
