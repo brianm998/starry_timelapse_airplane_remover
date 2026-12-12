@@ -303,10 +303,11 @@ message ConfigChangePreview {
 message Config {
   string        output_path                              = 1;
   string        temp_output_path                         = 2;
-  CleanMethod   clean_method                             = 3;
-  DetectionType detection_type                           = 4;
-  bool          horizon_detection_enabled                = 5;
-  bool          tripod_head_was_moving                   = 6;
+  // Fields 3-6 are explicit-presence: absent keeps the session's value (StarCore's default at open).
+  optional CleanMethod   clean_method                    = 3;
+  optional DetectionType detection_type                  = 4;
+  optional bool          horizon_detection_enabled       = 5;
+  optional bool          tripod_head_was_moving          = 6;
   int32         number_of_frames_to_process_concurrently = 7;
   int32         ignore_lower_pixels                      = 8;   // -1 = unset
   map<int32, CleanMethod> pixel_replacement_overrides    = 9;
