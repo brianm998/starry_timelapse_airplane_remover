@@ -44,8 +44,8 @@ concurrency:
 env:
   STAR_WGPU: '1'
   STAR_WGPU_ALLOW_CPU_ADAPTER: '1'
-  # build only the wgpu test target: StarCppBridgeTests does not compile off the developer's Mac
-  # (see StarCpp/Package.swift)
+  # build only the wgpu test target: StarCppBridgeTests compiles on hosted macOS (gpu-merge.yml runs it there)
+  # but not on Linux or Windows, which build only the wgpu target (see StarCpp/Package.swift)
   STAR_ONLY_WGPU_TESTS: '1'
 
 jobs:
