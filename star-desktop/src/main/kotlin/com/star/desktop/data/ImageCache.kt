@@ -40,6 +40,8 @@ class ImageCache internal constructor(
 
     /** Load [path], remembering (when [frameIndex] is given) that it is a picture of that frame. */
     suspend fun load(path: String, frameIndex: Int? = null): ImageBitmap? = withContext(Dispatchers.IO) {
+        // Tracked before the read, so an invalidateFrame that arrives while the read is running finds this path and bumps its generation.
+        if (frameIndex != null) track(frameIndex, path)
         synchronized(cache) { cache[path] } ?: run {
             val (startEpoch, startGeneration) = synchronized(cache) { epoch to (generations[path] ?: 0L) }
             reader(path)?.also { put(path, frameIndex, startEpoch, startGeneration, it) }
@@ -79,6 +81,10 @@ class ImageCache internal constructor(
         }
     }
 
+    private fun track(frameIndex: Int, path: String) {
+        pathsByFrame.computeIfAbsent(frameIndex) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(path)
+    }
+
     private fun bytesOf(bitmap: ImageBitmap) = bitmap.width.toLong() * bitmap.height * 4
 
     /** Caller holds the lock. */
@@ -89,9 +95,7 @@ class ImageCache internal constructor(
     /** Insert [bitmap], then drop least-recently-used entries until the budget holds, never the one just inserted. */
     private fun put(path: String, frameIndex: Int?, startEpoch: Long, startGeneration: Long, bitmap: ImageBitmap) = synchronized(cache) {
         if (epoch != startEpoch || (generations[path] ?: 0L) != startGeneration) return@synchronized
-        if (frameIndex != null) {
-            pathsByFrame.computeIfAbsent(frameIndex) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(path)
-        }
+        if (frameIndex != null) track(frameIndex, path)
         remove(path)
         cache[path] = bitmap
         totalBytes += bytesOf(bitmap)
