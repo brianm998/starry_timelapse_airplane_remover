@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Envoyé : ticket n° {0}. Ces journaux ne sont pas arrivés : {1}",
   "help.logs.uploading": "Envoi de {0} journaux…",
   "help.logs.show_in_finder": "Afficher dans le Finder",
-  "error.cleanup_while_exporting": "La vidéo est encore en cours de rendu. Attendez la fin avant de supprimer les fichiers de travail."
+  "error.cleanup_while_exporting": "La vidéo est encore en cours de rendu. Attendez la fin avant de supprimer les fichiers de travail.",
+  "error.output_folder_is_input": "Le dossier de sortie {0} est le dossier d'où les images sont lues. star écraserait vos images originales, il n'a donc pas démarré. Choisissez un autre dossier de sortie."
 }

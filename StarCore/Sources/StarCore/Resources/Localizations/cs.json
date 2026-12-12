@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Odesláno: issue č. {0}. Tyto protokoly nedorazily: {1}",
   "help.logs.uploading": "Odesílání protokolů: {0}…",
   "help.logs.show_in_finder": "Zobrazit ve Finderu",
-  "error.cleanup_while_exporting": "Video se stále renderuje. Před smazáním pracovních souborů počkejte, až skončí."
+  "error.cleanup_while_exporting": "Video se stále renderuje. Před smazáním pracovních souborů počkejte, až skončí.",
+  "error.output_folder_is_input": "Výstupní složka {0} je složka, ze které se čtou snímky. star by přepsal vaše původní snímky, a proto nebyl spuštěn. Zvolte jinou výstupní složku."
 }

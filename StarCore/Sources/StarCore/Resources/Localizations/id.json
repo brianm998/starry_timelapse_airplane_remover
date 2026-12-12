@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Terkirim: isu #{0}. Log ini tidak sampai: {1}",
   "help.logs.uploading": "Mengirim {0} log…",
   "help.logs.show_in_finder": "Tampilkan di Finder",
-  "error.cleanup_while_exporting": "Video masih dirender. Tunggu sampai selesai sebelum menghapus file kerja."
+  "error.cleanup_while_exporting": "Video masih dirender. Tunggu sampai selesai sebelum menghapus file kerja.",
+  "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda."
 }

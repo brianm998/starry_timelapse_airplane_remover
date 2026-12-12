@@ -98,6 +98,7 @@ final class FrameHarness {
                      frameWriter: ((Int) -> PixelatedImage)? = nil,
                      sourceExtension: String = "tiff",
                      named name: String = "harness",
+                     configure: ((inout Config, _ sequenceDir: String) -> Void)? = nil,
                      file: StaticString = #filePath,
                      line: UInt = #line) async throws -> FrameHarness {
 
@@ -130,6 +131,8 @@ final class FrameHarness {
           writeFrameProcessedPreviewFiles: writePreviews,
           writeFrameThumbnailFiles: writePreviews
         )
+
+        configure?(&config, sequenceDir.path)
 
         let imageSequence = try ImageSequence(dirname: sequenceDir.path,
                                              supportedImageFileTypes: [".\(sourceExtension)"])

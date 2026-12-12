@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Enviado: incidencia n.º {0}. Estos registros no llegaron: {1}",
   "help.logs.uploading": "Enviando {0} registros…",
   "help.logs.show_in_finder": "Mostrar en el Finder",
-  "error.cleanup_while_exporting": "El vídeo aún se está renderizando. Espera a que termine antes de eliminar los archivos de trabajo."
+  "error.cleanup_while_exporting": "El vídeo aún se está renderizando. Espera a que termine antes de eliminar los archivos de trabajo.",
+  "error.output_folder_is_input": "La carpeta de salida {0} es la carpeta de la que se leen los fotogramas. star sobrescribiría tus fotogramas originales, así que no se ha iniciado. Elige otra carpeta de salida."
 }

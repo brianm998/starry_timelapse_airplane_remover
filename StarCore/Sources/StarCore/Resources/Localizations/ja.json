@@ -1322,5 +1322,6 @@
   "help.logs.partial": "送信しました: issue #{0}。次のログは届きませんでした: {1}",
   "help.logs.uploading": "{0} 件のログを送信中…",
   "help.logs.show_in_finder": "Finder に表示",
-  "error.cleanup_while_exporting": "動画はまだレンダリング中です。作業ファイルを削除する前に、完了するまでお待ちください。"
+  "error.cleanup_while_exporting": "動画はまだレンダリング中です。作業ファイルを削除する前に、完了するまでお待ちください。",
+  "error.output_folder_is_input": "出力フォルダ {0} は、フレームの読み込み元のフォルダです。star が元のフレームを上書きしてしまうため、開始しませんでした。別の出力フォルダを選んでください。"
 }

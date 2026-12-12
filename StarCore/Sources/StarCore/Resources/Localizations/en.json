@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Sent: issue #{0}. These logs did not arrive: {1}",
   "help.logs.uploading": "Sending {0} logs…",
   "help.logs.show_in_finder": "Show in Finder",
-  "error.cleanup_while_exporting": "The video is still being rendered. Wait for it to finish before deleting the working files."
+  "error.cleanup_while_exporting": "The video is still being rendered. Wait for it to finish before deleting the working files.",
+  "error.output_folder_is_input": "The output folder {0} is the folder the frames are read from. star would write over your original frames, so it has not started. Choose a different output folder."
 }

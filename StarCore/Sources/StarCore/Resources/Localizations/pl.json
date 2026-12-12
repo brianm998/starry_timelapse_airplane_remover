@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
   "help.logs.show_in_finder": "Pokaż w Finderze",
-  "error.cleanup_while_exporting": "Wideo jest nadal renderowane. Zaczekaj na zakończenie, zanim usuniesz pliki robocze."
+  "error.cleanup_while_exporting": "Wideo jest nadal renderowane. Zaczekaj na zakończenie, zanim usuniesz pliki robocze.",
+  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy."
 }

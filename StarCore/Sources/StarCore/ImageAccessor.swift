@@ -156,7 +156,19 @@ public struct ImageAccessor: Sendable {
         } else {
             self.inputJPEGQuality = JPEGQuality.fallback
         }
+        self.inputFolder = folder
+        self.inputFrameNames = Set(imageSequence.filenames.map { $0.pathLastComponent.lowercased() })
         mkdirs()                // XXX called more than needed
+    }
+
+    /// The folder the input frames are read from, and their lowercased file names; `deleteImage`
+    /// refuses to remove any of them.
+    private let inputFolder: String?
+    private let inputFrameNames: Set<String>
+
+    private func isInputFrame(_ path: String) -> Bool {
+        guard let inputFolder, inputFrameNames.contains(path.pathLastComponent.lowercased()) else { return false }
+        return isSameFileSystemItem(path.pathDeletingLastComponent, inputFolder)
     }
 
     var previewSize: CGSize {
@@ -714,6 +726,10 @@ public struct ImageAccessor: Sendable {
         if let legacy = legacyNameForImage(frameIndex: frameIndex, ofType: type, atSize: size),
            FileManager.default.fileExists(atPath: legacy)
         {
+            if isInputFrame(legacy) {
+                Log.e("refusing to delete input frame \(legacy)")
+                return false
+            }
             return (try? FileManager.default.removeItem(atPath: legacy)) != nil
         }
         return false
@@ -876,6 +892,10 @@ public struct ImageAccessor: Sendable {
                                        ofType: imageType,
                                        atSize: size)
         {
+            if isInputFrame(filename) {
+                Log.e("refusing to delete input frame \(filename)")
+                throw "refusing to delete input frame \(filename)"
+            }
             let removedLegacy = removeLegacyFile(frameIndex: frameIndex, ofType: imageType, atSize: size)
             if removedLegacy, !FileManager.default.fileExists(atPath: filename) {
                 imageDeletedClosure?(frameIndex, imageType, size)
@@ -1223,8 +1243,9 @@ private func replacingDestination(
 /// A name no other call will use, in the destination's directory, keeping its extension
 /// last so that anything that tells files apart by extension still sees what it would
 /// have seen — the same shape `writeMatAtomically` gives its temporary files.
-private func uniqueTemporaryPath(beside destinationPath: String) -> String {
-    let unique = UUID().uuidString
+/// Named `<name>.tmp.<pid>-<random>[.<ext>]` so `StaleTempFiles` can sweep it after a crash.
+func uniqueTemporaryPath(beside destinationPath: String) -> String {
+    let unique = "\(ProcessInfo.processInfo.processIdentifier)-\(UInt64.random(in: 0...UInt64.max))"
     let pathExtension = destinationPath.pathFileExtension
     if pathExtension.isEmpty {
         return "\(destinationPath).tmp.\(unique)"
