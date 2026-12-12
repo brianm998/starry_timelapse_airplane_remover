@@ -83,7 +83,9 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
         let warp = AlignmentWarpInfoCodable(
           homography: [1, 0, 0, 0, 1, -shift, 0, 0, 1],
           deviation: 0, alignmentState: .homographySuccess, frameIndex: 1)
-        try await h.configManager.homographyDatabase.write(
+        let manager = h.configManager
+        let database = await MainActor.run { manager.homographyDatabase }
+        try await database.write(
           frameIndex: 0, type: .star,
           results: HomographyResultsCodable(for: 0, with: [warp]))
         await h.frame.alignmentProcessor.clearHomographyCache()
@@ -107,8 +109,8 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
         let h = try await FrameHarness.make(frameCount: 1, width: width, height: height,
                                             named: "split-e2e")
         harness = h
-        await h.frame.outlierProcessor.initializeEmptyOutlierGroups()
-        let maybeGroups = await h.frame.outlierProcessor.getOutlierGroups()
+        await h.frame.initializeEmptyOutlierGroups()
+        let maybeGroups = await h.frame.getOutlierGroups()
         let groups = try XCTUnwrap(maybeGroups)
 
         let gx = 64, gy = boundary - 30
