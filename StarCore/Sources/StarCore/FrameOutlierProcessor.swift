@@ -670,7 +670,7 @@ final public actor FrameOutlierProcessor {
             try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
         } catch {
             Log.e("frame \(frameIndex) could not save user slices: \(error)")
-            _ = StarWarnings.shared.post(
+            await StarWarnings.shared.post(
               .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
@@ -979,7 +979,7 @@ final public actor FrameOutlierProcessor {
             }
         } catch {
             Log.e("error \(error)")
-            _ = StarWarnings.shared.post(
+            await StarWarnings.shared.post(
               .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
