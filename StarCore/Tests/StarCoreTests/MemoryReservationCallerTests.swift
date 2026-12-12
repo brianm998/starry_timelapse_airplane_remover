@@ -36,7 +36,11 @@ final class MemoryReservationCallerTests: XCTestCase {
         let path = config.outputPath
         let e = FileManager.default.enumerator(atPath: path)
         while let name = e?.nextObject() as? String {
-            if name.lowercased().contains("consensus") { return true }
+            // Directories for the image kinds may exist already; only a file counts.
+            var isDir: ObjCBool = false
+            let full = (path as NSString).appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: full, isDirectory: &isDir),
+               !isDir.boolValue, name.lowercased().contains("consensus") { return true }
         }
         return false
     }
