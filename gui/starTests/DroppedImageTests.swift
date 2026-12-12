@@ -56,8 +56,11 @@ final class DroppedImageTests: XCTestCase {
                 return URL(string: URL(fileURLWithPath: abs.path).absoluteString)!
             }
             let rootPath = root.path
-            let rel = { (p: String) -> String in
-                p == rootPath ? "" : String(p.dropFirst(rootPath.count + 1))
+            let rel = { (raw: String) -> String in
+                // A folder URL's path may carry a trailing slash; the vector's paths do not.
+                var p = raw
+                while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
+                return p == rootPath ? "" : String(p.dropFirst(rootPath.count + 1))
             }
             var kind = "none"
             var path: String? = nil
