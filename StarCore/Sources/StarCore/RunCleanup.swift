@@ -320,6 +320,6 @@ public enum RunCleanup {
 
     /// An absolute path with `.`, `..` and symlinks taken out, for telling whether two paths name the same file.
     private static func resolved(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        resolvedPath(path)
     }
 }

@@ -1321,5 +1321,6 @@
   "help.logs.sent": "보냄: 이슈 #{0}, 로그가 비공개로 첨부됨",
   "help.logs.partial": "보냄: 이슈 #{0}. 다음 로그는 전달되지 않았습니다: {1}",
   "help.logs.uploading": "로그 {0}개 보내는 중…",
-  "help.logs.show_in_finder": "Finder에서 보기"
+  "help.logs.show_in_finder": "Finder에서 보기",
+  "error.output_folder_is_input": "출력 폴더 {0}은(는) 프레임을 읽어 오는 폴더입니다. star가 원본 프레임을 덮어쓰게 되므로 시작하지 않았습니다. 다른 출력 폴더를 선택하세요."
 }

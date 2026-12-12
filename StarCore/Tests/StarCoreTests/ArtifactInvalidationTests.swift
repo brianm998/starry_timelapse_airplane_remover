@@ -485,6 +485,58 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
                            !range.output.contains(frame.frameIndex))
         }
     }
+
+    // MARK: - output folder is the input folder
+
+    private func inputBytes(_ harness: FrameHarness) async -> [String: Data] {
+        var out: [String: Data] = [:]
+        for name in await harness.imageSequence.filenames {
+            out[name] = FileManager.default.contents(atPath: name)
+        }
+        return out
+    }
+
+    func testAnOutputFolderThatIsTheInputFolderIsRefusedAndDeletesNothing() async throws {
+        let h = try await FrameHarness.make(frameCount: 3, named: "output-is-input")
+        harness = h
+        let before = await inputBytes(h)
+        XCTAssertEqual(before.count, 3)
+
+        let link = h.root.appendingPathComponent("link-to-seq").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: h.sequenceDir.path)
+        let spellings = [h.sequenceDir.path,
+                         "\(h.root.path)/x/../seq",
+                         link]
+        for spelling in spellings {
+            await h.updateConfig { $0.finalOutputDir = spelling }
+            let builder = FrameGraphBuilder()
+            await builder.set(configManager: h.configManager)
+            let closureErrors = Box<[String]>([])
+            let reported = Box<[String]>([])
+            await builder.build(frames: h.frames,
+                                closure: { closureErrors.value = $0 },
+                                errorClosure: { reported.value.append($0) })
+            let expected = localized("error.output_folder_is_input", spelling)
+            XCTAssertEqual(closureErrors.value, [expected], spelling)
+            XCTAssertEqual(reported.value, [expected], spelling)
+            let queued = await builder.queue.operationCount
+            XCTAssertEqual(queued, 0, spelling)
+            let after = await inputBytes(h)
+            XCTAssertEqual(after, before, "an input frame changed for \(spelling)")
+        }
+    }
+
+    func testInvalidationNeverDeletesAnInputFrame() async throws {
+        let h = try await FrameHarness.make(frameCount: 3, named: "invalidate-input",
+                                            configure: { config, dir in config.finalOutputDir = dir })
+        harness = h
+        let before = await inputBytes(h)
+        let (range, byIndex) = wholeSequence(h)
+        await frameGraphBuilder.invalidateStaleArtifacts(
+          frames: h.frames, range: range, framesByIndex: byIndex, config: h.config)
+        let after = await inputBytes(h)
+        XCTAssertEqual(after, before)
+    }
 }
 
 /// `FrameOutlierProcessor.deleteOutliers()` used to go through `outlierGroups?`, so it
@@ -538,4 +590,9 @@ final class DeleteOutliersTests: FrameHarnessTestCase {
         self.harness = harness
         try await harness.frame.deleteOutliers()
     }
+}
+
+private final class Box<T>: @unchecked Sendable {
+    var value: T
+    init(_ v: T) { value = v }
 }
