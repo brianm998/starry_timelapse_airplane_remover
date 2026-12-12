@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.ui.components.numberFieldRules
 import com.star.desktop.domain.FastAdvancementType
+import com.star.desktop.domain.NeighborFrames
 import com.star.desktop.domain.ToolType
 import com.star.desktop.domain.usesOutliers
 import com.star.desktop.ui.components.HoverTip
