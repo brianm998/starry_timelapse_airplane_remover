@@ -139,4 +139,25 @@ final class ProcessingPauseTests: XCTestCase {
         guard case .processing(let run) = status else { return XCTFail("\(status)") }
         XCTAssertEqual(run.stage, "Paused")
     }
+
+    // MARK: stopVideo
+
+    func testStopVideoWithNothingPlayingKeepsTheMode() {
+        let m = model()
+        m.interactionMode = .edit
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .edit)
+    }
+
+    func testStopVideoAfterPlaybackRestoresTheMode() {
+        let m = model()
+        m.interactionMode = .edit
+        m.togglePlay()
+        XCTAssertEqual(m.interactionMode, .scrub)
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .edit)
+        m.interactionMode = .scrub
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .scrub, "a second stop restores nothing")
+    }
 }

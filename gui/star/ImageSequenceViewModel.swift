@@ -451,7 +451,7 @@ public final class ImageSequenceViewModel {
         }
     }
 
-    var previousInteractionMode: InteractionMode = .scrub
+    var previousInteractionMode: InteractionMode? = nil
 
     var previousFrameViewMode = FrameViewMode.final
 
@@ -4301,7 +4301,10 @@ public final class ImageSequenceViewModel {
         videoPlaybackTask?.cancel()
         videoPrefetchCache.removeAll()
 
-        self.interactionMode = self.previousInteractionMode
+        if let previous = self.previousInteractionMode {
+            self.interactionMode = previous
+            self.previousInteractionMode = nil
+        }
 
         self.videoPlaying = false
         self.backgroundColor = ViewModel.defaultBackgroundColor
