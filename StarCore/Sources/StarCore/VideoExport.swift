@@ -102,6 +102,18 @@ public enum VideoExport {
         "\(config.outputPath)/\(config.basename).\(muxer.defaultFileExtension ?? muxer.rawValue)"
     }
 
+    /// The message that refuses `target` when it is the source video or one of the `inputs`
+    /// (every file the encode reads: input frames, output frames, the config file), else nil.
+    /// ffmpeg is always run with `-y`, so such a render would overwrite its own source.  A
+    /// target that does not exist yet is never refused.
+    public static func targetRefusal(target: String, sourceVideoPath: String?, inputs: [String]) -> String? {
+        guard FileManager.default.fileExists(atPath: target) else { return nil }
+        for candidate in [sourceVideoPath].compactMap({ $0 }) + inputs where isSameFileSystemItem(target, candidate) {
+            return localized("error.render_target_is_input", target)
+        }
+        return nil
+    }
+
     /// The ffmpeg command line that encodes the frames listed in `listPath` — plus the video's
     /// own sound, as `audio` plans it — to `outputVideoPath`, in the container `videoInfo` names.
     ///

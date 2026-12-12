@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Terkirim: isu #{0}. Log ini tidak sampai: {1}",
   "help.logs.uploading": "Mengirim {0} log…",
   "help.logs.show_in_finder": "Tampilkan di Finder",
-  "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda."
+  "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda.",
+  "error.render_target_is_input": "Video akan ditulis menimpa {0}, yang merupakan salah satu berkas pembuatnya. Pilih nama berkas lain untuk video."
 }

@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
   "help.logs.uploading": "{0} logs versturen…",
   "help.logs.show_in_finder": "Toon in Finder",
-  "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap."
+  "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap.",
+  "error.render_target_is_input": "De video zou worden weggeschreven over {0} heen, een van de bestanden waaruit hij wordt gemaakt. Kies een andere bestandsnaam voor de video."
 }

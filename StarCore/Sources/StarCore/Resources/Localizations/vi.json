@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
   "help.logs.show_in_finder": "Hiện trong Finder",
-  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác."
+  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác.",
+  "error.render_target_is_input": "Video sẽ được ghi đè lên {0}, một trong các tệp dùng để tạo ra nó. Hãy chọn tên tệp khác cho video."
 }
