@@ -2524,7 +2524,7 @@ public final class ImageSequenceViewModel {
         self.config.update(updatedConfig)
         // On disk now rather than when the queued write gets to it, and on Open Recent from here: loading every frame, below, is
         // what takes long.
-        self.config.save()
+        try self.config.save()
         topViewModel?.recordRecent(self.config)
         
         let callbacks = self.makeCallbacks()

@@ -1384,19 +1384,6 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         }
 
-        var expendedHorizonMaskImage: PixelatedImage? = nil
-        
-        if let horizonMask {
-            // raise the mask with a gradient to allow replacement pixel values to come
-            // from the earth aligned image when they are this close to the horizon
-            // ~300ms at 42MP, so off the cooperative pool like the rest of the
-            // native work.
-            let maskToRaise = horizonMask.image
-            expendedHorizonMaskImage = await NativeWork.run {
-                maskToRaise.raiseMaskBy(60) // XXX hardcoded constant
-            }
-        }
-        
         // remove every outlier in the list with pixels from the adjecent frames
         guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
             Log.e("cannot remove pixels without outlier groups")
@@ -1417,6 +1404,19 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if shouldRemove {
             Log.i("frame \(frameIndex) removing bad pixels")
             self.set(state: .assemblingProcessedFrame)
+
+            // One replacement layer for the whole frame: the same feathered,
+            // star-aligned sky/ground split the composite and the detection
+            // reference use.  Built only now, so a frame with nothing to remove pays nothing.
+            let replacement: PixelatedImage
+            if let earthAlignedImage, let horizonMask {
+                replacement = try await removalReplacementLayer(
+                  starAligned: starAlignedImage,
+                  earthAligned: earthAlignedImage,
+                  horizon: horizonMask.image)
+            } else {
+                replacement = starAlignedImage
+            }
             
             // then actually remove each non zero alpha pixel,
             // replacing it with one calculated from other frames
@@ -1433,9 +1433,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                           alpha: alpha,
                           toData: &data,
                           image: image,
-                          starAlignedImage: starAlignedImage,
-                          earthAlignedImage: earthAlignedImage,
-                          horizonMask: expendedHorizonMaskImage
+                          with: try replacement.readPixel(atX: x, andY: y)
                         )
                         /*
 
@@ -1582,53 +1580,27 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
     }
     
-    // remove a selected outlier pixel with data from pixels from adjecent frames
-    // this uses a pre-computed image of all 'good' pixels merged from a number
-    // of star-aligned neighbor frames
-    internal func updatePixel(
-      x: Int, y: Int,
-      alpha: Double,
-      toData data: inout ImageBuffer<UInt16>,
-      image: PixelatedImage,
-      starAlignedImage: PixelatedImage,
-      earthAlignedImage: PixelatedImage?,
-      horizonMask: PixelatedImage?
-    ) throws {
-
-        guard let horizonMask,
-              let earthAlignedImage
-        else {
-            //Log.d("frame \(frameIndex) updating pixel [\(x), \(y)] as star aligned")
-            // use star aligned image because that's all we've been given
-            try self.updatePixel(x: x, y: y,
-                             alpha: alpha,
-                             toData: &data,
-                             image: image,
-                             with: try starAlignedImage.readPixel(atX: x, andY: y))
-            return
+    /// The layer removed pixels are painted from: star-aligned sky, earth-aligned
+    /// ground, blended across `horizonFeatherPixels` on the star-aligned horizon mask.
+    internal func removalReplacementLayer(
+      starAligned: PixelatedImage,
+      earthAligned: PixelatedImage,
+      horizon: PixelatedImage
+    ) async throws -> PixelatedImage {
+        let skyMask = await alignmentProcessor.starAlignedHorizonMask(from: horizon)
+        let feathered = await NativeWork.run {
+            skyMask.raiseMaskBy(Self.horizonFeatherPixels)
         }
-        
-        if horizonMask.isMax(atX: x, andY: y) {
-            // we are in the sky
-            //Log.d("frame \(frameIndex) updating pixel [\(x), \(y)] as sky aligned")
-            try self.updatePixel(
-              x: x, y: y,
-              alpha: alpha,
-              toData: &data,
-              image: image,
-              with: try starAlignedImage.readPixel(atX: x, andY: y)
-            )
-        } else {
-            // we are in the ground
-            //Log.d("frame \(frameIndex) updating pixel [\(x), \(y)] as earth aligned")
-            try self.updatePixel(
-              x: x, y: y,
-              alpha: alpha,
-              toData: &data,
-              image: image,
-              with: try earthAlignedImage.readPixel(atX: x, andY: y)
-            )
-        } 
+        if let feathered,
+           let blended = await NativeWork.run({
+               try? starAligned.blend(mask: feathered, with: earthAligned)
+           })
+        {
+            return blended
+        }
+        Log.w("frame \(frameIndex) could not feather the removal horizon, " +
+              "falling back to the hard mask edge")
+        return try starAligned.apply(mask: skyMask, with: earthAligned)
     }
 
     // remove a selected outlier pixel with data from pixels from adjecent frames
