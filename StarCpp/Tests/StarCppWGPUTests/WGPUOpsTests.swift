@@ -350,11 +350,12 @@ final class WGPUOpsTests: XCTestCase {
         }
     }
 
-    private func wgpuMedian(_ sources: [MatWrapper], misses: MatWrapper?, includeAll: Bool) -> MatWrapper {
+    private func wgpuMedian(_ sources: [MatWrapper], misses: MatWrapper?, includeAll: Bool,
+                            k: Float = 1.2) -> MatWrapper {
         var refs: [MatWrapperRef?] = sources.map { $0.ref }
         let dst = zeros(like: sources[0])
         XCTAssertTrue(refs.withUnsafeMutableBufferPointer {
-            wgpu_ops_median_merge($0.baseAddress, Int32(sources.count), misses?.ref, 1.2, includeAll, dst.ref)
+            wgpu_ops_median_merge($0.baseAddress, Int32(sources.count), misses?.ref, k, includeAll, dst.ref)
         })
         return dst
     }
@@ -379,6 +380,20 @@ final class WGPUOpsTests: XCTestCase {
                       + "(\(fraction * 100)%), max delta \(r.maxDelta)")
                 XCTAssertLessThan(fraction, 0.001, "\(bits)-bit includeAll=\(includeAll)")
             }
+        }
+    }
+
+    /// An even number of kept samples takes the rounded mean of the middle two (the even-count median
+    /// change), as the CPU does; includeAll keeps the upper middle sample.
+    func testMedianMergeTakesTheMeanOfAnEvenCount() throws {
+        XCTAssertTrue(wgpu_ops_median_merge_supported(), "this adapter cannot run the standalone merge")
+        for (values, expected) in [([1000, 2001], 1501), ([10, 20, 30, 40], 25), ([10, 20, 30], 20)] {
+            let sources = values.map { v in make(width: 32, height: 4, channels: 1, bits: 16) { _, _, _ in v } }
+            let gpu = wgpuMedian(sources, misses: nil, includeAll: false, k: 100)
+            let cpu = try XCTUnwrap(ImageAligner.debugMedianMerge(
+              sources, misses: nil, outlierThreshold: 100, includeAll: false, useGPU: false))
+            XCTAssertEqual(Set(try components(gpu)), [expected], "\(values) on the GPU")
+            XCTAssertEqual(Set(try components(cpu)), [expected], "\(values) on the CPU")
         }
     }
 

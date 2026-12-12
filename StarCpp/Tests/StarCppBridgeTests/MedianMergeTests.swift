@@ -216,9 +216,49 @@ final class MedianMergeTests: XCTestCase {
 
         for (y, row) in try samples(of: merged).enumerated() {
             for (x, value) in row.enumerated() {
-                XCTAssertEqual(value, sky, "pixel (\(x), \(y)) kept \(value)")
+                // Columns 12 and 13 are reached by the base and the trail only.  Two
+                // samples are both kept, and an even count now takes their rounded mean
+                // (the even-count median change); it used to be the lower one, the sky.
+                let expected: UInt16 = (x == 12 || x == 13) ? UInt16((Int(sky) + Int(trail) + 1) >> 1) : sky
+                XCTAssertEqual(value, expected, "pixel (\(x), \(y)) kept \(value)")
             }
         }
+    }
+
+    // MARK: - even counts
+
+    private func mergeConstants(_ values: [UInt16], includeAll: Bool) throws -> UInt16 {
+        let filenames = try values.dropFirst().enumerated().map { i, v in
+            try write(makeMat { _, _ in v }, named: "even-\(values.count)-\(i)-\(includeAll)")
+        }
+        try assertSourcesLoad(filenames)
+        let merged = try XCTUnwrap(ImageAligner.medianMergeImage(
+          makeMat { _, _ in values[0] }, withFilenames: filenames,
+          outlierThreshold: 100.0, includeAll: includeAll))
+        let set = Set(try samples(of: merged).flatMap { $0 })
+        XCTAssertEqual(set.count, 1)
+        return try XCTUnwrap(set.first)
+    }
+
+    /// Four sources, all kept: the rounded mean of the middle two.
+    func testAnEvenCountTakesTheMeanOfTheMiddleTwo() throws {
+        XCTAssertEqual(try mergeConstants([10, 20, 30, 40], includeAll: false), 25)
+    }
+
+    /// Two sources were the per-pixel minimum; now the rounded mean.
+    func testTwoSourcesAreNotTheMinimum() throws {
+        XCTAssertEqual(try mergeConstants([1000, 2001], includeAll: false), 1501)
+    }
+
+    func testAnOddCountIsUnchanged() throws {
+        XCTAssertEqual(try mergeConstants([10, 20, 30], includeAll: false), 20)
+    }
+
+    /// includeAll (the horizon mask merge) keeps the upper middle sample: its inputs are
+    /// binary and averaging would write 127/128.
+    func testIncludeAllStillTakesTheUpperMiddleSample() throws {
+        XCTAssertEqual(try mergeConstants([0, 255], includeAll: true), 255)
+        XCTAssertEqual(try mergeConstants([10, 20, 30, 40], includeAll: true), 30)
     }
 
     /// The other half of the same bug, one level up.  A warp does not end at a clean edge:
