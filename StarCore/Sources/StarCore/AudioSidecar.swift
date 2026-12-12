@@ -39,31 +39,71 @@ public enum AudioSidecar {
         /// none or ffprobe could not say.
         var audioCodec: @Sendable (_ path: String) -> String?
 
-        /// Runs ffmpeg with these arguments; true if it succeeded.
+        /// Runs ffmpeg with these arguments; true if it succeeded.  Blocking: for a render's short trials.
         var ffmpeg: @Sendable (_ arguments: [String]) -> Bool
 
-        static let bundled = Tools(
-          audioCodec: { path in
-              let output = try? shellOut(to: ToolPaths.ffprobe, arguments: [
-                  "-v", "error", "-select_streams", "a:0",
-                  "-show_entries", "stream=codec_name",
-                  "-of", "default=noprint_wrappers=1:nokey=1",
-                  path,
-              ])
-              let name = output?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-              return name.isEmpty ? nil : name
-          },
-          ffmpeg: { arguments in
-              var all = ["-hide_banner", "-nostdin", "-loglevel", "error"]
-              all += arguments
-              do {
-                  _ = try shellOut(to: ToolPaths.ffmpeg, arguments: all)
-                  return true
-              } catch {
-                  Log.d("ffmpeg \(arguments.joined(separator: " ")) failed: \(error)")
-                  return false
-              }
-          })
+        /// Runs ffmpeg for an import's extraction: off the cooperative pool, stopped when the calling task is
+        /// cancelled, and killed on quit (it is an `FFmpegRun`).  False if it failed or was cancelled.
+        var extractFFmpeg: @Sendable (_ arguments: [String]) async -> Bool
+
+        init(audioCodec: @escaping @Sendable (_ path: String) -> String?,
+             ffmpeg: @escaping @Sendable (_ arguments: [String]) -> Bool,
+             extractFFmpeg: (@Sendable (_ arguments: [String]) async -> Bool)? = nil)
+        {
+            self.audioCodec = audioCodec
+            self.ffmpeg = ffmpeg
+            let fallback: @Sendable ([String]) async -> Bool = { arguments in ffmpeg(arguments) }
+            self.extractFFmpeg = extractFFmpeg ?? fallback
+        }
+
+        static func bundled(ffmpegPath: String = ToolPaths.ffmpeg,
+                            ffprobePath: String = ToolPaths.ffprobe) -> Tools
+        {
+            Tools(
+              audioCodec: { path in
+                  let output = try? shellOut(to: ffprobePath, arguments: [
+                      "-v", "error", "-select_streams", "a:0",
+                      "-show_entries", "stream=codec_name",
+                      "-of", "default=noprint_wrappers=1:nokey=1",
+                      path,
+                  ])
+                  let name = output?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                  return name.isEmpty ? nil : name
+              },
+              ffmpeg: { arguments in
+                  var all = ["-hide_banner", "-nostdin", "-loglevel", "error"]
+                  all += arguments
+                  do {
+                      _ = try shellOut(to: ffmpegPath, arguments: all)
+                      return true
+                  } catch {
+                      Log.d("ffmpeg \(arguments.joined(separator: " ")) failed: \(error)")
+                      return false
+                  }
+              },
+              extractFFmpeg: { arguments in
+                  let run: FFmpegRun
+                  do {
+                      run = try FFmpegRun(arguments: ["-loglevel", "error"] + arguments,
+                                          totalFrames: nil,
+                                          ffmpegPath: ffmpegPath,
+                                          outputFolder: "") { _, _, _ in }
+                  } catch {
+                      Log.d("ffmpeg \(arguments.joined(separator: " ")) could not start: \(error)")
+                      return false
+                  }
+                  await withTaskCancellationHandler {
+                      await run.exit()
+                  } onCancel: {
+                      run.cancel()
+                  }
+                  run.stopListening()
+                  // Not `finish()`: an attempt that fails on purpose is not an error to log.
+                  let ok = !run.wasCancelled && run.process.terminationStatus == 0
+                  if !ok { Log.d("ffmpeg \(arguments.joined(separator: " ")) failed or was stopped") }
+                  return ok
+              })
+        }
     }
 
     // MARK: - finding it
@@ -87,7 +127,7 @@ public enum AudioSidecar {
 
     /// Keeps the first audio stream of `input` in `directory`, and returns the name of the file, or
     /// nil if it could not be kept.  Never throws: see the type's comment.
-    static func extract(from input: String, into directory: String, tools: Tools = .bundled) -> String? {
+    static func extract(from input: String, into directory: String, tools: Tools = .bundled()) async -> String? {
         let fileManager = FileManager.default
 
         // A sound file left by an earlier import of something else into this folder must not be
@@ -96,7 +136,10 @@ public enum AudioSidecar {
             try? fileManager.removeItem(atPath: "\(directory)/\(name)")
         }
 
-        let codec = tools.audioCodec(input)
+        // ffprobe blocks: not on the cooperative pool.
+        let codec: String? = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: tools.audioCodec(input)) }
+        }
 
         // In order of preference: untouched, then re-encoded.
         var attempts: [(file: String, codecArguments: [String], what: String)] = []
@@ -107,17 +150,20 @@ public enum AudioSidecar {
         attempts.append((aacFilename, ["-c:a", "aac", "-b:a", "320k"], "re-encoded to AAC"))
 
         for attempt in attempts {
+            if Task.isCancelled { return nil }
             let path = "\(directory)/\(attempt.file)"
             var arguments = ["-y", "-i", input, "-map", "0:a:0", "-vn"]
             arguments += attempt.codecArguments
             arguments.append(path)
 
-            if tools.ffmpeg(arguments), isUsable(path) {
+            let ok = await tools.extractFFmpeg(arguments)
+            if ok, !Task.isCancelled, isUsable(path) {
                 Log.i("kept the audio of \(input) as \(attempt.file): \(attempt.what)")
                 return attempt.file
             }
             // a run that failed leaves an empty or half-written file
             try? fileManager.removeItem(atPath: path)
+            if Task.isCancelled { return nil }
         }
 
         Log.w("could not keep the audio of \(input); importing it without sound")
@@ -133,7 +179,7 @@ public enum AudioSidecar {
                             formatArguments: [String],
                             outputExtension: String) -> AudioPlan
     {
-        plan(in: directory, formatArguments: formatArguments, outputExtension: outputExtension, tools: .bundled)
+        plan(in: directory, formatArguments: formatArguments, outputExtension: outputExtension, tools: .bundled())
     }
 
     static func plan(in directory: String,
