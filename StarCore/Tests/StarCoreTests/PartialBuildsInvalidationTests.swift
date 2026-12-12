@@ -112,12 +112,18 @@ final class PartialBuildsInvalidationTests: FrameHarnessTestCase {
         XCTAssertNil(ArtifactInputs.load(fromTempOutputPath: harness.config.tempOutputPath))
         XCTAssertEqual(marker(harness).entries.count, 1)
 
-        // a whole run under B rebuilds nothing for frame 0
-        await run(harness, partial: false, config: b)
-        XCTAssertFalse(hasOutput(harness, 0), "still absent: nothing planted, nothing to delete")
-        try await plantEveryArtifact(in: harness, only: [0])
-        await run(harness, partial: false, config: b)
+        // With no record the partial run deleted nothing (frame 0 keeps its keypoints, so
+        // its output is not orphaned) and the marker says frame 0 was built under B.
         XCTAssertTrue(hasOutput(harness, 0))
+
+        // A whole run under exactly B rebuilds nothing for frame 0, adopts B and clears
+        // the marker.
+        await run(harness, partial: false, config: b)
+        XCTAssertTrue(hasOutput(harness, 0), "built under B, running under B: nothing stale")
+        XCTAssertTrue(hasOutput(harness, 1))
+        XCTAssertTrue(hasKeypoints(harness, 0))
+        XCTAssertTrue(marker(harness).entries.isEmpty)
+        XCTAssertNotNil(ArtifactInputs.load(fromTempOutputPath: harness.config.tempOutputPath))
     }
 
     func testAPartialRunWithNoRecordThenAWholeRunUnderOtherSettingsRebuilds() async throws {
