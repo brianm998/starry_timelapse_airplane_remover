@@ -23,4 +23,19 @@ func withFileSizeLimit<T>(_ bytes: rlim_t, _ body: () throws -> T) rethrows -> T
     }
     return try body()
 }
+
+/// `withFileSizeLimit` for an `async` body.
+func withFileSizeLimit<T>(_ bytes: rlim_t, _ body: () async throws -> T) async rethrows -> T {
+    var old = rlimit()
+    getrlimit(fsizeResource, &old)
+    let oldHandler = signal(SIGXFSZ, SIG_IGN)
+    var limited = old
+    limited.rlim_cur = bytes
+    setrlimit(fsizeResource, &limited)
+    defer {
+        setrlimit(fsizeResource, &old)
+        signal(SIGXFSZ, oldHandler)
+    }
+    return try await body()
+}
 #endif
