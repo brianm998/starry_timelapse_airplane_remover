@@ -86,7 +86,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
 
         var openReq = Star_V1_OpenSequenceRequest()
         openReq.sequenceDir = sequenceDir
-        openReq.config.outputPath = outputDir
+        openReq.initialConfig.outputPath = outputDir
         let info: Star_V1_SessionInfo =
           try await daemon.call(method: "Session.OpenSequence", request: openReq)
         XCTAssertEqual(info.frameCount, 3)
@@ -108,10 +108,10 @@ final class SessionConfigPersistenceTests: XCTestCase {
         // Star Desktop's initial config for a new sequence.
         var again = Star_V1_OpenSequenceRequest()
         again.sequenceDir = sequenceDir
-        again.config.outputPath = outputDir
-        again.config.writeFramePreviewFiles = true
-        again.config.writeOutlierGroupFiles = true
-        again.config.horizonDetectionEnabled = true
+        again.initialConfig.outputPath = outputDir
+        again.initialConfig.writeFramePreviewFiles = true
+        again.initialConfig.writeOutlierGroupFiles = true
+        again.initialConfig.horizonDetectionEnabled = true
         let second: Star_V1_SessionInfo =
           try await daemon.call(method: "Session.OpenSequence", request: again)
 
@@ -134,7 +134,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
         close2.sessionID = second.sessionID
         let _: Star_V1_CloseSessionResponse = try await daemon.call(method: "Session.Close", request: close2)
         var third = again
-        third.config.numberAlignedNeighborFrames = 7
+        third.initialConfig.numberAlignedNeighborFrames = 7
         let thirdInfo: Star_V1_SessionInfo =
           try await daemon.call(method: "Session.OpenSequence", request: third)
         check(thirdInfo.config, 7)
