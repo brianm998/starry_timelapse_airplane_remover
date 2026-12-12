@@ -1243,8 +1243,9 @@ private func replacingDestination(
 /// A name no other call will use, in the destination's directory, keeping its extension
 /// last so that anything that tells files apart by extension still sees what it would
 /// have seen — the same shape `writeMatAtomically` gives its temporary files.
-private func uniqueTemporaryPath(beside destinationPath: String) -> String {
-    let unique = UUID().uuidString
+/// Named `<name>.tmp.<pid>-<random>[.<ext>]` so `StaleTempFiles` can sweep it after a crash.
+func uniqueTemporaryPath(beside destinationPath: String) -> String {
+    let unique = "\(ProcessInfo.processInfo.processIdentifier)-\(UInt64.random(in: 0...UInt64.max))"
     let pathExtension = destinationPath.pathFileExtension
     if pathExtension.isEmpty {
         return "\(destinationPath).tmp.\(unique)"
