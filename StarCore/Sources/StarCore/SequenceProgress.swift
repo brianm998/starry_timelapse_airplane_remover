@@ -155,7 +155,11 @@ public enum SequenceProgressSurvey {
         }
 
         // What the next run will throw away is not done.
-        let stale = ArtifactInputs.current(from: config)
+        var inputFrames: [InputFrame]? = nil
+        if let seq = frames.first?.imageAccessor.imageSequence {
+            inputFrames = await InputFrames.read(seq)
+        }
+        let stale = ArtifactInputs.current(from: config, inputFrames: inputFrames)
           .staleStages(comparedTo: ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath))
         for stage in stale {
             for type in stage.operationTypes { framesOnDisk[type] = 0 }
