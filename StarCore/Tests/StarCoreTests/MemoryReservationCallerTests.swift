@@ -87,7 +87,9 @@ final class MemoryReservationCallerTests: XCTestCase {
         harness = h
         let (m, full) = await fullMonitor()
         await h.frame.alignmentProcessor.setMemoryMonitor(m)
-        let before = frameGraphBuilder.keypointLimiter.inFlight
+        // `keypointLimiter` is an actor `let`: from outside the module it needs `await`.
+        let limiter = await frameGraphBuilder.keypointLimiter
+        let before = limiter.inFlight
         let task = Task {
             try await h.frame.alignmentProcessor.loadOrCreateOCVFeatures(
               of: .starAligned, selfGating: true)
@@ -98,7 +100,7 @@ final class MemoryReservationCallerTests: XCTestCase {
             _ = try await task.value
             XCTFail("expected CancellationError")
         } catch is CancellationError {}
-        XCTAssertEqual(frameGraphBuilder.keypointLimiter.inFlight, before)
+        XCTAssertEqual(limiter.inFlight, before)
         let reserved = await m.snapshot().reservedBytes
         XCTAssertEqual(reserved, full)
     }
