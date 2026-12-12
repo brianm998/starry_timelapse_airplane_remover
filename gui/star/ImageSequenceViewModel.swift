@@ -3346,6 +3346,10 @@ public final class ImageSequenceViewModel {
     private func beginProcessing(askAboutRenderingWhenDone: Bool = true) {
         Log.d("beginProcessing")
         if refuseIfHorizonPainterUnsaved() { return }
+        // Starting while a run is in flight supersedes it, as processFrames does: the old run's
+        // operations are cancelled and waited out before a new graph is built over the same frames.
+        let supersedingARun = isProcessingFrames
+        if supersedingARun { drainsInProgress += 1 }
         self.askAboutRenderingWhenDone = askAboutRenderingWhenDone
         // A run makes the working files a cleanup after a render deleted, so what needed them is back.
         if workingFilesGone {
@@ -3366,13 +3370,21 @@ public final class ImageSequenceViewModel {
         self.startProcessingModal()
         processingGeneration += 1
         let capturedGen = processingGeneration
-        if let frame = frames.first?.frame {
+        do {
             let stop = pendingStop
             pendingStop = nil
             Task {
                 Log.d("beginProcessing")
                 // an earlier Stop's cancel has to have landed before this build starts.
                 await stop?.value
+                // The drain happens even when there is nothing to build.
+                if supersedingARun {
+                    await frameGraphBuilder.cancelAllOperationsAndWait()
+                    self.drainsInProgress -= 1
+                    self.applyPauseToBuilder()
+                }
+                guard self.processingGeneration == capturedGen else { return }
+                guard let frame = self.frames.first?.frame else { return }
                 // Before the graph is built, which surveys the disk: a horizon reference
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
