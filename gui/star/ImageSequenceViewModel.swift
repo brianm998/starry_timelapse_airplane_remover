@@ -4084,8 +4084,8 @@ public final class ImageSequenceViewModel {
     /// end comes first (nil when that is `start` itself).  Returns nil, having moved nothing, as soon as `stillWanted` is false
     /// before or after a `skips` call.  A loop, so a long run of skipped frames grows no stack.
     nonisolated static func fastAdvanceStop(from start: Int, forwards: Bool, frameCount: Int,
-                                            skips: (Int) async -> Bool,
-                                            stillWanted: () async -> Bool) async -> Int?
+                                            skips: @Sendable (Int) async -> Bool,
+                                            stillWanted: @Sendable () async -> Bool) async -> Int?
     {
         var index = start
         while true {
@@ -4108,7 +4108,7 @@ public final class ImageSequenceViewModel {
             guard let self else { return }
             let target = await Self.fastAdvanceStop(
                 from: start, forwards: forwards, frameCount: self.frames.count,
-                skips: { @MainActor [weak self] index in
+                skips: { @MainActor @Sendable [weak self] index in
                     guard let self, index >= 0, index < self.frames.count else { return false }
                     let view = self.frames[index]
                     @MainActor func known() -> Bool? {
@@ -4124,7 +4124,7 @@ public final class ImageSequenceViewModel {
                     await self.loadOutlierCounts(of: view)
                     return known() ?? false
                 },
-                stillWanted: { @MainActor [weak self] in
+                stillWanted: { @MainActor @Sendable [weak self] in
                     guard let self else { return false }
                     return !Task.isCancelled && self.currentIndex == start
                 })

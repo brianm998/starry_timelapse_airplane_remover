@@ -46,8 +46,8 @@ final class FastAdvancementSkipTests: XCTestCase {
 /// The scan behind fast advancement: one loop, cancellable by `stillWanted`.
 final class FastAdvanceScanTests: XCTestCase {
     private func scan(from start: Int, forwards: Bool = true, count: Int,
-                      wanted: @escaping () async -> Bool = { true },
-                      skips: @escaping (Int) async -> Bool) async -> Int? {
+                      wanted: @escaping @Sendable () async -> Bool = { true },
+                      skips: @escaping @Sendable (Int) async -> Bool) async -> Int? {
         await ImageSequenceViewModel.fastAdvanceStop(from: start, forwards: forwards, frameCount: count,
                                                      skips: skips, stillWanted: wanted)
     }
