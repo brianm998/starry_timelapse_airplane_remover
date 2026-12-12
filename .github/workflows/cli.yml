@@ -1006,6 +1006,12 @@ jobs:
           sudo dpkg -i e2e-pkg/star_cli_*.deb
           dpkg -L star
 
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
+
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
 
@@ -1040,6 +1046,12 @@ jobs:
         run: |
           sudo installer -pkg e2e-pkg/star_cli_*_unsigned.pkg -target / -verbose
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
+
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
 
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
@@ -1093,6 +1105,12 @@ jobs:
           sudo installer -pkg e2e-pkg/star_cli_*.pkg -target / -verbose
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
 
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
+
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
 
@@ -1128,6 +1146,12 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath e2e-unzipped
           Get-ChildItem -Recurse e2e-unzipped | Select-Object -First 80 -ExpandProperty FullName
 
+      - name: Licence files are in the zip
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "$(ls -d e2e-unzipped/*/)$f" || { echo "::error::$f is missing or empty in the zip"; exit 1; }
+          done
+
       - name: star.exe's DLL dependencies (zip)
         # dumpbin /dependents, from Visual Studio on the runner: every DLL star.exe needs must be in
         # the package or be part of Windows. Running star.exe cannot prove the Visual C++ runtime is
@@ -1147,6 +1171,12 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the installer exited $($p.ExitCode)" }
           Get-ChildItem -Recurse $dir | Select-Object -First 60 -ExpandProperty FullName
+
+      - name: Licence files are installed by setup.exe
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "e2e-installed/$f" || { echo "::error::$f is missing or empty in the install directory"; exit 1; }
+          done
 
       - name: star.exe's DLL dependencies (installed by setup.exe)
         run: bash cli/packaging/check-windows-dependencies.sh e2e-installed/star.exe

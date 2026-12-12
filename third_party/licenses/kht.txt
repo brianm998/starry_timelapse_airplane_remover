@@ -1,0 +1,12 @@
+Source: StarCpp/Sources/kht/kht.cpp in this repository (https://github.com/laffernandes/kht)
+Version: KHT reference implementation as vendored in StarCpp/Sources/kht
+------------------------------------------------------------------------
+Copyright (C) Leandro A. F. Fernandes and Manuel M. Oliveira
+e-mail: laffernandes@ic.uff.br
+
+KHT, the reference implementation of the Kernel-Based Hough Transform
+(Leandro A. F. Fernandes, Manuel M. Oliveira, "Real-time line detection through
+an improved Hough transform voting scheme", Pattern Recognition 41:1, 2008,
+pp. 299-314, https://doi.org/10.1016/j.patcog.2007.04.003), is free software
+under the GNU General Public License, version 3 or (at your option) any later
+version. Its licence text is the file COPYING that accompanies star itself.
