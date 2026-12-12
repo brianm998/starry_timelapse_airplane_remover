@@ -76,8 +76,15 @@ final class SessionCloseTests: XCTestCase {
         try fillScratch(session)
         let dir = session.scratchSessionDir
         let configPath = session.configJsonPath
+        // Nothing has written the config yet: put it there so the test checks that close keeps it.
+        XCTAssertTrue(FileManager.default.createFile(atPath: configPath, contents: Data("{}".utf8)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+        let outputDir = "\(dir)/output"
+        try FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: "\(outputDir)/final.tif", contents: Data([1]))
         await session.close()
         XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "\(outputDir)/final.tif"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/fullres"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/labels"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/trash"))
