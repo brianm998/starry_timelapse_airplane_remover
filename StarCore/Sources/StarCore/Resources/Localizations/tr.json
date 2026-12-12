@@ -1322,5 +1322,8 @@
   "help.logs.partial": "Gönderildi: #{0} numaralı konu. Bu günlükler ulaşmadı: {1}",
   "help.logs.uploading": "{0} günlük gönderiliyor…",
   "help.logs.show_in_finder": "Finder'da göster",
-  "error.output_folder_is_input": "{0} çıktı klasörü, karelerin okunduğu klasördür. star özgün karelerinizin üzerine yazacağı için başlatılmadı. Farklı bir çıktı klasörü seçin."
+  "error.output_folder_is_input": "{0} çıktı klasörü, karelerin okunduğu klasördür. star özgün karelerinizin üzerine yazacağı için başlatılmadı. Farklı bir çıktı klasörü seçin.",
+  "warning.title.decisions_save_failed": "Değişiklikler Kaydedilmedi",
+  "warning.decisions_save_failed.message": "star {0}. karedeki değişikliklerinizi kaydedemedi: {1}",
+  "warning.decisions_save_failed.suggestion": "Seçimleriniz bu pencerede hâlâ uygulanıyor. Disk alanı açın veya çalışma klasörünü yazılabilir yapın, ardından kareyi yeniden değiştirin ya da kaydetmek için diziyi kapatın."
 }

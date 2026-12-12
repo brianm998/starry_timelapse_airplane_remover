@@ -108,6 +108,46 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         XCTAssertEqual(Set(loaded.map { $0.max.y }), [50, 140])
     }
 
+    private func boxes(_ n: Int) -> [BoundingBox] {
+        (0..<n).map { BoundingBox(min: Coord(x: $0, y: $0), max: Coord(x: $0 + 30, y: $0 + 30)) }
+    }
+
+    /// A full disk used to delete the previous slices file and then fail to create the new one.
+    func testAFailedSliceSaveKeepsThePreviousSlices() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "slicefail")
+        harness = h
+        let outlier = await processor(h)
+        try await plantSlices(boxes(1), outlier)
+        await outlier.loadUserSlices()
+        let path = await outlier.userSliceFilename
+        let old = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        await outlier.setUserSlices(boxes(60))
+        await withFileSizeLimit(rlim_t(old.count + 1)) { await outlier.saveUserSlices() }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), old)
+    }
+
+    /// A failed save of the user's slices or decisions is shown to the user, not only logged.
+    func testAFailedDecisionSaveIsReported() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "decisionfail")
+        harness = h
+        let outlier = await processor(h)
+        try await plantSlices(boxes(1), outlier)
+        await outlier.loadUserSlices()
+        let path = await outlier.userSliceFilename
+        let old = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        let seen = WarningBox()
+        await StarWarnings.shared.set(handler: { seen.append($0) })
+        await outlier.setUserSlices(boxes(60))
+        await withFileSizeLimit(rlim_t(old.count + 1)) { await outlier.saveUserSlices() }
+        await StarWarnings.shared.set(handler: nil)
+
+        let w = seen.values.first { $0.kind == .decisionsSaveFailed }
+        XCTAssertNotNil(w)
+        XCTAssertTrue(w?.message.contains("0") ?? false)
+    }
+
     /// Loading then saving must preserve the cuts — that is the sequence every session performs, and a
     /// lossy save would quietly drop the user's edits on the second run.
     func testLoadingThenSavingPreservesTheCuts() async throws {
@@ -821,4 +861,11 @@ extension FrameOutlierProcessor {
         outlierGroups = groups
         inFlightLoad = nil
     }
+}
+
+private final class WarningBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [StarWarning] = []
+    func append(_ w: StarWarning) { lock.lock(); storage.append(w); lock.unlock() }
+    var values: [StarWarning] { lock.lock(); defer { lock.unlock() }; return storage }
 }

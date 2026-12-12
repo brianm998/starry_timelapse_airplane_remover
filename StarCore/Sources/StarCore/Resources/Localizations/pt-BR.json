@@ -1322,5 +1322,8 @@
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
   "help.logs.show_in_finder": "Mostrar no Finder",
-  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída."
+  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída.",
+  "warning.title.decisions_save_failed": "Alterações não salvas",
+  "warning.decisions_save_failed.message": "O star não conseguiu salvar suas alterações no quadro {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Suas escolhas continuam aplicadas nesta janela. Libere espaço em disco ou torne a pasta de trabalho gravável e altere o quadro novamente ou feche a sequência para salvá-las."
 }

@@ -1322,5 +1322,8 @@
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
   "help.logs.show_in_finder": "Pokaż w Finderze",
-  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy."
+  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy.",
+  "warning.title.decisions_save_failed": "Zmiany nie zostały zapisane",
+  "warning.decisions_save_failed.message": "star nie mógł zapisać Twoich zmian w klatce {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Twoje wybory nadal obowiązują w tym oknie. Zwolnij miejsce na dysku lub umożliw zapis w folderze roboczym, a następnie zmień klatkę ponownie albo zamknij sekwencję, aby je zapisać."
 }
