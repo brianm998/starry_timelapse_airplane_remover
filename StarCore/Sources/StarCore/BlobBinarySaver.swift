@@ -88,7 +88,7 @@ public actor BlobBinarySaver {
     // the trash used to be called the dustbin
     public static let trashBinaryFilename = "dust.bin" 
     
-    public func save(to filename: String) async {
+    public func save(to filename: String) async throws {
         // save the blob refs as an image here
 
         // Blobs the format cannot hold (id past 16 bits) come back empty and are skipped; the
@@ -108,18 +108,7 @@ public actor BlobBinarySaver {
         var buffer = [UInt16(written)].data
         buffer.append(body)
         
-        do {
-            if FileManager.default.fileExists(atPath: filename) {
-                try FileManager.default.removeItem(atPath: filename) 
-            }
-            _ = FileManager.default.createFile(
-              atPath: filename,
-              contents: buffer,
-              attributes: nil
-            )
-        } catch {
-            Log.e("error saving binary blobs \(filename): \(error)")
-        }
+        try buffer.write(to: URL(fileURLWithPath: filename), options: .atomic)
     }
 }
 

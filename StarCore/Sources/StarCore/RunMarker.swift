@@ -216,7 +216,7 @@ public struct RunMarker: Codable, Sendable, Equatable {
         // then goes on to finish normally. A sequence with an untrackable ground would
         // otherwise have every later kill of it blamed on memory.
         case .outputWriteFailed, .lowDiskSpace, .previousRunDied,
-             .artifactsInvalidated, .groundAlignmentFailed, .frameFinishFailed,
+             .artifactsInvalidated, .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed,
              .gpuMergeTurnedOff, .none:
             memoryWarning = false
         }

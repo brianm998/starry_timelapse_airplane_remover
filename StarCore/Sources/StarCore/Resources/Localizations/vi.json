@@ -1322,5 +1322,8 @@
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
   "help.logs.show_in_finder": "Hiện trong Finder",
-  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác."
+  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác.",
+  "warning.title.decisions_save_failed": "Thay đổi chưa được lưu",
+  "warning.decisions_save_failed.message": "star không thể lưu các thay đổi của bạn cho khung {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Lựa chọn của bạn vẫn được áp dụng trong cửa sổ này. Hãy giải phóng dung lượng đĩa hoặc cho phép ghi vào thư mục làm việc, rồi thay đổi khung lần nữa hoặc đóng chuỗi để lưu."
 }

@@ -1322,5 +1322,8 @@
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
   "help.logs.show_in_finder": "Im Finder zeigen",
-  "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner."
+  "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner.",
+  "warning.title.decisions_save_failed": "Änderungen nicht gespeichert",
+  "warning.decisions_save_failed.message": "star konnte deine Änderungen an Bild {0} nicht speichern: {1}",
+  "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern."
 }

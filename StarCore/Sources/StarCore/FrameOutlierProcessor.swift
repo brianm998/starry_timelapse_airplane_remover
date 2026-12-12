@@ -76,6 +76,10 @@ final public actor FrameOutlierProcessor {
 
     internal var userSlices: [BoundingBox]? = nil
 
+    /// Lets a test hand a processor its groups (an actor's stored property cannot be set from outside).
+    internal func setUserSlices(_ slices: [BoundingBox]?) { userSlices = slices }
+    internal func setOutlierGroups(_ groups: OutlierGroups?) { outlierGroups = groups }
+
     public func getUserSlices() async -> [BoundingBox] {
         if let userSlices { return userSlices }
 
@@ -662,13 +666,12 @@ final public actor FrameOutlierProcessor {
             let jsonData = try encoder.encode(userSlices)
 
             let fullPath = await userSliceFilename
-            if FileManager.default.fileExists(atPath: fullPath) {
-                try FileManager.default.removeItem(atPath: fullPath)
-            } 
-            Log.i("creating \(fullPath)")                      
-            _ = FileManager.default.createFile(atPath: fullPath, contents: jsonData, attributes: nil)
+            Log.i("creating \(fullPath)")
+            try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
         } catch {
-            Log.e("\(error)")
+            Log.e("frame \(frameIndex) could not save user slices: \(error)")
+            _ = StarWarnings.shared.post(
+              .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
     
@@ -976,6 +979,8 @@ final public actor FrameOutlierProcessor {
             }
         } catch {
             Log.e("error \(error)")
+            _ = StarWarnings.shared.post(
+              .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
 

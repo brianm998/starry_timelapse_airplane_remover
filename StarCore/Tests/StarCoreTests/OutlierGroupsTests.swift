@@ -385,4 +385,32 @@ final class OutlierGroupsTests: XCTestCase {
         let loaded = try await OutlierGroups.loadOutlierGroupPaintData(from: missing)
         XCTAssertNil(loaded)
     }
+
+    /// A full disk used to delete the previous decisions file and then fail to create the new one.
+    func testAFailedDecisionSaveKeepsThePreviousFile() async throws {
+        let dir = NSTemporaryDirectory() + "og-save-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/0/\(OutlierGroups.outlierGroupPaintJsonFilename)"
+
+        let og = groups()
+        let first = group(id: 1, x: 0, y: 0)
+        _ = await first.shouldRemove(.userSelected(true))
+        await og.add(first)
+        try await og.write(to: dir)
+        let old = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        for id in 2...40 {
+            let g = group(id: UInt16(id), x: id, y: 10)
+            _ = await g.shouldRemove(.userSelected(true))
+            await og.add(g)
+        }
+        let limit = rlim_t(old.count + 1)
+        var threw = false
+        do {
+            try await withFileSizeLimit(limit) { try await og.write(to: dir) }
+        } catch { threw = true }
+        XCTAssertTrue(threw)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), old)
+    }
 }
