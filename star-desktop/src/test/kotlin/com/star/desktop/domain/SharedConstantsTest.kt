@@ -37,6 +37,15 @@ class SharedConstantsTest {
         }
     }
 
+    @Test fun theNeighborFrameBoundIsTheGuis() {
+        val rule = doc.getAsJsonObject("neighborFrames")
+        assertEquals(rule["max"].asInt, NeighborFrames.MAX)
+        for (element in rule.getAsJsonArray("cases")) {
+            val c = element.asJsonObject
+            assertEquals(c["expected"].asInt, NeighborFrames.max(c["frameCount"].asInt), "${c["frameCount"]} frames")
+        }
+    }
+
     /** Q7: the playback speeds the Display picker offers are the same in both clients. */
     @Test fun thePlaybackRatesAreTheGuis() {
         assertEquals(doc.getAsJsonArray("playbackFrameRates").map { it.asInt }, PlaybackRates.choices)

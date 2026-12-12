@@ -274,7 +274,7 @@ private fun ProcessingSection(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
             HoverTip(localized("ui.static_merge_help")) {
                 NeighborCountEditor(
                     prefixKey = "ui.slider.static_merge", suffixKey = "ui.slider.neighbors",
-                    count = i.staticNeighborCount, overridden = i.staticNeighborOverridden, max = vm.frameCount - 1, frame = current,
+                    count = i.staticNeighborCount, overridden = i.staticNeighborOverridden, max = NeighborFrames.max(vm.frameCount), frame = current,
                     onCommit = { vm.setNeighborOverride(com.star.proto.NeighborKind.NEIGHBOR_STATIC, it) },
                     onReset = { vm.setNeighborOverride(com.star.proto.NeighborKind.NEIGHBOR_STATIC, null) },
                     tag = "right.neighbors",

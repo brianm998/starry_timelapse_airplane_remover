@@ -861,11 +861,11 @@ private val NUMBER_FIELD_TAGS: Map<String, Pair<String, String>> = mapOf("Max ke
 
 // The gui's order (P8): ... the base image threshold, the keypoint divisor, earth alignment, the debug images, and the smoothing last.
 internal val ALIGNMENT_FIELDS: List<ExpertField> = listOf(
-    IntField("Neighbor frames", "ui.neighbor_frame_count", { it.numberAlignedNeighborFrames }, { b, v -> b.setNumberAlignedNeighborFrames(v) }, 1, 1000, { it.hasNumberAlignedNeighborFrames() },
-        maxForFrames = { it - 1 }),
+    IntField("Neighbor frames", "ui.neighbor_frame_count", { it.numberAlignedNeighborFrames }, { b, v -> b.setNumberAlignedNeighborFrames(v) }, 1, NeighborFrames.MAX, { it.hasNumberAlignedNeighborFrames() },
+        maxForFrames = NeighborFrames::max),
     // Only a camera that did not move has frames whose horizons can be merged; a moving camera uses the aligned neighbors above.
-    IntField("Static neighbor frames", "ui.static_neighbor_frame_count", { it.numberStaticNeighborFrames }, { b, v -> b.setNumberStaticNeighborFrames(v) }, 1, 1000, { it.hasNumberStaticNeighborFrames() },
-        enabled = { it.cameraFixed }, maxForFrames = { it - 1 }),
+    IntField("Static neighbor frames", "ui.static_neighbor_frame_count", { it.numberStaticNeighborFrames }, { b, v -> b.setNumberStaticNeighborFrames(v) }, 1, NeighborFrames.MAX, { it.hasNumberStaticNeighborFrames() },
+        enabled = { it.cameraFixed }, maxForFrames = NeighborFrames::max),
     // How far a pixel may be from its neighbours' before it is thrown out and replaced.  The macOS gui has had this row (and a right-panel slider) all along.
     DoubleField("Pixel threshold", "ui.pixel_threshold", { it.pixelThreshold }, { b, v -> b.setPixelThreshold(v) }, { it.hasPixelThreshold() },
         min = 0.001, max = 10.0),
