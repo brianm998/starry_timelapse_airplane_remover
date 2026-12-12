@@ -1321,5 +1321,8 @@
   "help.logs.sent": "بھیج دیا گیا: issue #{0}، لاگز نجی طور پر منسلک",
   "help.logs.partial": "بھیج دیا گیا: issue #{0}۔ یہ لاگز نہیں پہنچے: {1}",
   "help.logs.uploading": "{0} لاگز بھیجے جا رہے ہیں…",
-  "help.logs.show_in_finder": "Finder میں دکھائیں"
+  "help.logs.show_in_finder": "Finder میں دکھائیں",
+  "warning.title.too_many_blobs": "ضرورت سے زیادہ شناخت",
+  "warning.too_many_blobs.message": "شناخت کے بعد فریم {0} میں {1} الگ دھبے تھے، جو star ایک فریم میں ٹریک کر سکتا ہے اس سے زیادہ ہیں۔ سب سے بڑے {2} رکھے گئے؛ چھوٹے والے تصویر میں ہی چھوڑ دیے گئے۔",
+  "warning.too_many_blobs.suggestion": "اس کا عموماً مطلب ہے کہ فریم کی سیدھ خراب ہے یا وہ بادلوں سے بھرا ہے۔ اس فریم کی سیدھ جانچیں، یا ہلکی قسم کی شناخت آزمائیں۔"
 }

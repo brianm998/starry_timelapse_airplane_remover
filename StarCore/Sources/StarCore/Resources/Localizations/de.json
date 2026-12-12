@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
-  "help.logs.show_in_finder": "Im Finder zeigen"
+  "help.logs.show_in_finder": "Im Finder zeigen",
+  "warning.title.too_many_blobs": "Zu viel erkannt",
+  "warning.too_many_blobs.message": "Bild {0} hatte nach der Erkennung {1} einzelne Flecken, mehr als star in einem Bild verfolgen kann. Die {2} größten wurden behalten; die kleineren blieben im Bild.",
+  "warning.too_many_blobs.suggestion": "Meist ist das Bild schlecht ausgerichtet oder voller Wolken. Prüfen Sie die Ausrichtung dieses Bildes oder versuchen Sie eine mildere Erkennungsart."
 }

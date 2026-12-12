@@ -1321,5 +1321,8 @@
   "help.logs.sent": "送信しました: issue #{0}、ログは非公開で添付されました",
   "help.logs.partial": "送信しました: issue #{0}。次のログは届きませんでした: {1}",
   "help.logs.uploading": "{0} 件のログを送信中…",
-  "help.logs.show_in_finder": "Finder に表示"
+  "help.logs.show_in_finder": "Finder に表示",
+  "warning.title.too_many_blobs": "検出が多すぎます",
+  "warning.too_many_blobs.message": "フレーム {0} は検出後に {1} 個の独立した点があり、star が1フレームで追跡できる数を超えました。大きい方から {2} 個を残し、小さいものは画像に残しました。",
+  "warning.too_many_blobs.suggestion": "通常は、フレームの位置合わせがずれているか、雲が多いことを意味します。そのフレームの位置合わせを確認するか、より穏やかな検出タイプを試してください。"
 }

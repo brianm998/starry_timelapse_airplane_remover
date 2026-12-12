@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Terkirim: isu #{0}, log dilampirkan secara privat",
   "help.logs.partial": "Terkirim: isu #{0}. Log ini tidak sampai: {1}",
   "help.logs.uploading": "Mengirim {0} log…",
-  "help.logs.show_in_finder": "Tampilkan di Finder"
+  "help.logs.show_in_finder": "Tampilkan di Finder",
+  "warning.title.too_many_blobs": "Terlalu Banyak Terdeteksi",
+  "warning.too_many_blobs.message": "Bingkai {0} memiliki {1} bintik terpisah setelah deteksi, lebih banyak daripada yang dapat dilacak star dalam satu bingkai. {2} yang terbesar dipertahankan; yang lebih kecil dibiarkan di dalam gambar.",
+  "warning.too_many_blobs.suggestion": "Ini biasanya berarti bingkai tidak sejajar dengan baik atau penuh awan. Periksa penyelarasan bingkai itu, atau coba jenis deteksi yang lebih ringan."
 }

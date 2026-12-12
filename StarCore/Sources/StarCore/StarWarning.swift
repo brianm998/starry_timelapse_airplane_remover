@@ -96,6 +96,11 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// output is then missing or still has the airplanes in it, which nothing else
         /// would tell the user: a failed save used to reach only the log.
         case frameFinishFailed
+
+        /// A frame had more separate blobs after detection than outlier-group ids can hold
+        /// (`BlobIdLimit.maxGroups`), so only the largest were kept.  About the footage
+        /// (bad alignment, heavy cloud), not the machine.
+        case tooManyBlobs
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -160,6 +165,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .artifactsInvalidated:  return localized("warning.title.artifacts_invalidated")
         case .groundAlignmentFailed: return localized("warning.title.ground_alignment_failed")
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
+        case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         }
     }
 
@@ -180,7 +186,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
             return true
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
-             .groundAlignmentFailed, .frameFinishFailed:
+             .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs:
             return false
         }
     }
@@ -195,6 +201,14 @@ public struct StarWarning: Sendable, Codable, Equatable {
 }
 
 extension StarWarning {
+    /// A frame with more blobs than outlier ids: see `Kind.tooManyBlobs`.
+    static func tooManyBlobs(frameIndex: Int, found: Int, kept: Int) -> StarWarning {
+        StarWarning(kind: .tooManyBlobs,
+                    severity: .warning,
+                    message: localized("warning.too_many_blobs.message", frameIndex, found, kept),
+                    suggestion: localized("warning.too_many_blobs.suggestion"))
+    }
+
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.
     static func frameFinishFailed(frameIndex: Int, reason: String) -> StarWarning {
         StarWarning(kind: .frameFinishFailed,

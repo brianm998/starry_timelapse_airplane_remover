@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Gönderildi: #{0} numaralı konu, günlükler özel olarak eklendi",
   "help.logs.partial": "Gönderildi: #{0} numaralı konu. Bu günlükler ulaşmadı: {1}",
   "help.logs.uploading": "{0} günlük gönderiliyor…",
-  "help.logs.show_in_finder": "Finder'da göster"
+  "help.logs.show_in_finder": "Finder'da göster",
+  "warning.title.too_many_blobs": "Çok Fazla Algılandı",
+  "warning.too_many_blobs.message": "{0}. kare algılamadan sonra {1} ayrı leke içeriyordu; bu, star'ın tek karede izleyebileceğinden fazla. En büyük {2} tanesi tutuldu; küçük olanlar görüntüde bırakıldı.",
+  "warning.too_many_blobs.suggestion": "Bu genellikle karenin kötü hizalandığı veya bulutla dolu olduğu anlamına gelir. O karenin hizalamasını kontrol edin ya da daha hafif bir algılama türü deneyin."
 }

@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Đã gửi: issue #{0}, nhật ký được đính kèm riêng tư",
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
-  "help.logs.show_in_finder": "Hiện trong Finder"
+  "help.logs.show_in_finder": "Hiện trong Finder",
+  "warning.title.too_many_blobs": "Phát hiện quá nhiều",
+  "warning.too_many_blobs.message": "Khung hình {0} có {1} đốm riêng biệt sau khi phát hiện, nhiều hơn mức star có thể theo dõi trong một khung hình. {2} đốm lớn nhất được giữ lại; các đốm nhỏ hơn được để nguyên trong ảnh.",
+  "warning.too_many_blobs.suggestion": "Điều này thường có nghĩa là khung hình căn chỉnh kém hoặc đầy mây. Hãy kiểm tra căn chỉnh của khung hình đó, hoặc thử kiểu phát hiện nhẹ hơn."
 }

@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Enviado: issue nº {0}, logs anexados em particular",
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
-  "help.logs.show_in_finder": "Mostrar no Finder"
+  "help.logs.show_in_finder": "Mostrar no Finder",
+  "warning.title.too_many_blobs": "Detecção Excessiva",
+  "warning.too_many_blobs.message": "O quadro {0} teve {1} manchas separadas após a detecção, mais do que o star consegue acompanhar em um quadro. As {2} maiores foram mantidas; as menores foram deixadas na imagem.",
+  "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave."
 }

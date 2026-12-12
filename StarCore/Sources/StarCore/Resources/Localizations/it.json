@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Inviato: issue n. {0}, log allegati in privato",
   "help.logs.partial": "Inviato: issue n. {0}. Questi log non sono arrivati: {1}",
   "help.logs.uploading": "Invio di {0} log…",
-  "help.logs.show_in_finder": "Mostra nel Finder"
+  "help.logs.show_in_finder": "Mostra nel Finder",
+  "warning.title.too_many_blobs": "Troppe rilevazioni",
+  "warning.too_many_blobs.message": "Il fotogramma {0} aveva {1} macchie separate dopo il rilevamento, più di quante star possa tracciarne in un fotogramma. Sono state mantenute le {2} più grandi; quelle più piccole sono rimaste nell'immagine.",
+  "warning.too_many_blobs.suggestion": "Di solito significa che il fotogramma è allineato male o pieno di nuvole. Controlla l'allineamento di quel fotogramma, oppure prova un tipo di rilevamento più lieve."
 }

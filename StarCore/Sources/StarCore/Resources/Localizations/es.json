@@ -1321,5 +1321,8 @@
   "help.logs.sent": "Enviado: incidencia n.º {0}, registros adjuntos de forma privada",
   "help.logs.partial": "Enviado: incidencia n.º {0}. Estos registros no llegaron: {1}",
   "help.logs.uploading": "Enviando {0} registros…",
-  "help.logs.show_in_finder": "Mostrar en el Finder"
+  "help.logs.show_in_finder": "Mostrar en el Finder",
+  "warning.title.too_many_blobs": "Demasiado detectado",
+  "warning.too_many_blobs.message": "El fotograma {0} tuvo {1} manchas separadas tras la detección, más de las que star puede seguir en un fotograma. Se conservaron las {2} más grandes; las más pequeñas se dejaron en la imagen.",
+  "warning.too_many_blobs.suggestion": "Esto suele significar que el fotograma está mal alineado o lleno de nubes. Revise la alineación de ese fotograma o pruebe un tipo de detección más suave."
 }
