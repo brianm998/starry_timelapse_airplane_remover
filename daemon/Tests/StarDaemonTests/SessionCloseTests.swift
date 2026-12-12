@@ -22,7 +22,7 @@ final class SessionCloseTests: XCTestCase {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
     }
 
-    private func makeSession() async throws -> Session {
+    private func makeSession(configInSessionDir: Bool = true) async throws -> Session {
         let dir = scratch.appendingPathComponent("seq")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let width = 4, height = 4
@@ -45,12 +45,39 @@ final class SessionCloseTests: XCTestCase {
         config.outputPath = scratch.appendingPathComponent("output").path
         config.tempOutputPath = scratch.appendingPathComponent("temp").path
         let finalConfig = config
+        let configDir = configInSessionDir ? sessionDir : scratch.appendingPathComponent("out").path
+        try FileManager.default.createDirectory(atPath: configDir, withIntermediateDirectories: true)
         let configManager = await MainActor.run {
-            ConfigManager(configFilename: "\(sessionDir)/config.json", config: finalConfig)
+            ConfigManager(configFilename: "\(configDir)/config.json", config: finalConfig)
         }
         return Session(sessionID: "s", scratchSessionDir: sessionDir,
-                       configJsonPath: "\(sessionDir)/config.json",
+                       configJsonPath: "\(configDir)/config.json",
                        configManager: configManager, imageSequence: sequence, imageInfo: info)
+    }
+
+    private func fillScratch(_ session: Session) throws {
+        let d = session.scratchSessionDir
+        for sub in ["fullres", "labels", "trash"] {
+            try FileManager.default.createDirectory(atPath: "\(d)/\(sub)", withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: "\(d)/\(sub)/x.jpg", contents: Data([1]))
+        }
+    }
+
+    func testClosingRemovesTheScratchFolder() async throws {
+        let session = try await makeSession(configInSessionDir: false)
+        try fillScratch(session)
+        await session.close()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: session.scratchSessionDir))
+    }
+
+    func testClosingKeepsOutputThatLivesInScratch() async throws {
+        let session = try await makeSession(configInSessionDir: true)
+        try fillScratch(session)
+        await session.close()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: session.configJsonPath))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/fullres"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/labels"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/trash"))
     }
 
     /// True once `stream` has ended, false if it is still open after `seconds`.

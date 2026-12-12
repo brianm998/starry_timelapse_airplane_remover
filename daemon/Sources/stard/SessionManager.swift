@@ -63,4 +63,28 @@ actor SessionManager {
     func scratchDir(for sessionID: String) -> String {
         "\(scratchRoot)/\(sessionID)"
     }
+
+    /// Remove session folders under `root` that a daemon left behind when it was killed.  Only
+    /// direct children named like a UUID are considered (`logs/` is never touched).  Kept: a folder
+    /// whose `.stard-pid` names a live process other than this one, and one holding `output`
+    /// (a session that wrote its output into scratch).  Returns how many were removed.
+    @discardableResult
+    static func sweepStaleSessionDirs(in root: String,
+                                      isAlive: (Int32) -> Bool = StaleTempFiles.processIsAlive) -> Int {
+        let fm = FileManager.default
+        let me = ProcessInfo.processInfo.processIdentifier
+        var removed = 0
+        for name in (try? fm.contentsOfDirectory(atPath: root)) ?? [] {
+            guard UUID(uuidString: name) != nil else { continue }
+            let dir = "\(root)/\(name)"
+            if let text = try? String(contentsOfFile: "\(dir)/\(Session.scratchOwnerFileName)", encoding: .utf8),
+               let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+               pid != me, isAlive(pid) {
+                continue
+            }
+            if fm.fileExists(atPath: "\(dir)/output") { continue }
+            if (try? fm.removeItem(atPath: dir)) != nil { removed += 1 }
+        }
+        return removed
+    }
 }
