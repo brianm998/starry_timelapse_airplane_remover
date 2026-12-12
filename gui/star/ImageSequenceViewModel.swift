@@ -3379,7 +3379,7 @@ public final class ImageSequenceViewModel {
                 await stop?.value
                 // The drain happens even when there is nothing to build.
                 if supersedingARun {
-                    await self.frameGraphBuilder.cancelAllOperationsAndWait()
+                    await frameGraphBuilder.cancelAllOperationsAndWait()
                     self.drainsInProgress -= 1
                     self.applyPauseToBuilder()
                 }
