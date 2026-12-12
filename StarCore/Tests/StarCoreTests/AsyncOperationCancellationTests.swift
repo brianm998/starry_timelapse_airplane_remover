@@ -42,14 +42,14 @@ final class AsyncOperationCancellationTests: XCTestCase {
     func testCancelBeforeTheTaskIsStoredStillCancelsIt() async throws {
         let op = RecordingOp(flags: Flags(), bytes: 0)
         op.cancel()
-        let task = Task { () -> Bool in
+        let task = Task { () -> Void in
             while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
-            return true
         }
         op.storeTask(task)
         XCTAssertNotNil(op.task)
-        let sawCancel = await task.value
-        XCTAssertTrue(sawCancel)
+        // Returns only once the task has seen its cancellation.
+        await task.value
+        XCTAssertTrue(task.isCancelled)
     }
 
     func testConcurrentStartAndCancelNeverRunsAfterCancelReturned() async throws {
