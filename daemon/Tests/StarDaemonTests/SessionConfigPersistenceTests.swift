@@ -91,8 +91,14 @@ final class SessionConfigPersistenceTests: XCTestCase {
           try await daemon.call(method: "Session.OpenSequence", request: openReq)
         XCTAssertEqual(info.frameCount, 3)
 
+        // Per-frame settings are read-only in UpdateConfig; clients set them with Frame.SetCleanMethod.
+        var setMethod = Star_V1_SetFrameCleanMethodRequest()
+        setMethod.sessionID = info.sessionID
+        setMethod.frameIndex = 1
+        setMethod.cleanMethod = .cleanSelective
+        let _: Star_V1_FrameInfo = try await daemon.call(method: "Frame.SetCleanMethod", request: setMethod)
+
         var cfg = info.config
-        cfg.pixelReplacementOverrides[1] = .cleanSelective
         cfg.numberAlignedNeighborFrames = 5
         cfg.tripodHeadWasMoving = true
         cfg.horizonDetectionEnabled = false
