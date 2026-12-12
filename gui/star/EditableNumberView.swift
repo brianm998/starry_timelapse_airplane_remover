@@ -65,14 +65,14 @@ where Value: Numeric & Comparable & LosslessStringConvertible {
         self.commitAction = commitAction
         _isEditing = State(initialValue: alwaysOpen)
         if alwaysOpen {
-            _editText = State(initialValue: String(value.wrappedValue))
+            _editText = State(initialValue: Self.editString(value.wrappedValue))
         } else {
             _editText = State(initialValue: "")
         }
     }
 
     var body: some View {
-        let currentString = String(value)
+        let currentString = Self.editString(value)
 
         if isEditing || alwaysOpen {
           VStack(alignment: .trailing, spacing: 2) {
@@ -134,6 +134,12 @@ where Value: Numeric & Comparable & LosslessStringConvertible {
         }
     }
 
+    /// A value as edit text: a Double as a plain decimal ("0.0005", never "5e-04"), anything else as `String(v)`.
+    private static func editString(_ v: Value) -> String {
+        if let d = v as? Double { return NumberInput.plain(d) }
+        return String(v)
+    }
+
     /// What is wrong with the text being typed, if anything.
     private var problem: String? {
         guard isEditing || alwaysOpen else { return nil }
@@ -143,9 +149,8 @@ where Value: Numeric & Comparable & LosslessStringConvertible {
     /// "Enter a whole number from 1 to 1000" when [text] is not a number from [min] to [max] (inclusive), else nil: the line the desktop
     /// client shows under a number field, in the same words (`ui.enter_a_whole_number_from_a_to_b`, `ui.enter_a_number_from_a_to_b`).
     static func validationMessage(for text: String, min: Value, max: Value, allowDecimal: Bool) -> String? {
-        let allowed: CharacterSet = allowDecimal ? CharacterSet(charactersIn: "0123456789.") : CharacterSet.decimalDigits
-        let filtered = String(text.unicodeScalars.filter { allowed.contains($0) })
-        if let value = Value(filtered), value >= min, value <= max { return nil }
+        if let normalized = NumberInput.normalized(text, allowDecimal: allowDecimal),
+           let value = Value(normalized), value >= min, value <= max { return nil }
         // "4" or "0.001", never "4.0"
         func bound(_ value: Value) -> String {
             let text = String(value)
@@ -157,12 +162,8 @@ where Value: Numeric & Comparable & LosslessStringConvertible {
     /// Validates and commits the edited text, then exits edit mode.  A value that is not valid is put back, and one that
     /// is the value already there changes nothing (and so does not run `commitAction`, which can create an override).
     private func commitIfValid() {
-        let allowedChars: CharacterSet = allowDecimal
-            ? CharacterSet(charactersIn: "0123456789.")
-            : CharacterSet.decimalDigits
-        let filtered = String(editText.unicodeScalars
-                                .filter { allowedChars.contains($0) })
-        if let newVal = Value(filtered),
+        if let normalized = NumberInput.normalized(editText, allowDecimal: allowDecimal),
+           let newVal = Value(normalized),
            newVal >= minValue,
            newVal <= maxValue,
            newVal != value {
@@ -181,7 +182,7 @@ where Value: Numeric & Comparable & LosslessStringConvertible {
     /// commit swallowed the digits and arrow keys meant for the frame.
     private func finishEditing() {
         isEditing = false
-        editText = alwaysOpen ? String(value) : ""
+        editText = alwaysOpen ? Self.editString(value) : ""
         if focusedField.wrappedValue == focusField {
             focusedField.wrappedValue = nil
         }
