@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "{0} çıktı klasörü, karelerin okunduğu klasördür. star özgün karelerinizin üzerine yazacağı için başlatılmadı. Farklı bir çıktı klasörü seçin.",
   "warning.title.decisions_save_failed": "Değişiklikler Kaydedilmedi",
   "warning.decisions_save_failed.message": "star {0}. karedeki değişikliklerinizi kaydedemedi: {1}",
-  "warning.decisions_save_failed.suggestion": "Seçimleriniz bu pencerede hâlâ uygulanıyor. Disk alanı açın veya çalışma klasörünü yazılabilir yapın, ardından kareyi yeniden değiştirin ya da kaydetmek için diziyi kapatın."
+  "warning.decisions_save_failed.suggestion": "Seçimleriniz bu pencerede hâlâ uygulanıyor. Disk alanı açın veya çalışma klasörünü yazılabilir yapın, ardından kareyi yeniden değiştirin ya da kaydetmek için diziyi kapatın.",
+  "run.error.output_missing": "kare {0}: çıktı görüntüsü yazılmadı ({1})"
 }

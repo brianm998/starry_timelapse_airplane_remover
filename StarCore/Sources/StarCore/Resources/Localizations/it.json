@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "La cartella di output {0} è la cartella da cui vengono letti i fotogrammi. star sovrascriverebbe i tuoi fotogrammi originali, quindi non è stato avviato. Scegli una cartella di output diversa.",
   "warning.title.decisions_save_failed": "Modifiche non salvate",
   "warning.decisions_save_failed.message": "star non è riuscito a salvare le tue modifiche al fotogramma {0}: {1}",
-  "warning.decisions_save_failed.suggestion": "Le tue scelte sono ancora applicate in questa finestra. Libera spazio su disco o rendi scrivibile la cartella di lavoro, poi modifica di nuovo il fotogramma o chiudi la sequenza per salvarle."
+  "warning.decisions_save_failed.suggestion": "Le tue scelte sono ancora applicate in questa finestra. Libera spazio su disco o rendi scrivibile la cartella di lavoro, poi modifica di nuovo il fotogramma o chiudi la sequenza per salvarle.",
+  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})"
 }

@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "Le dossier de sortie {0} est le dossier d'où les images sont lues. star écraserait vos images originales, il n'a donc pas démarré. Choisissez un autre dossier de sortie.",
   "warning.title.decisions_save_failed": "Modifications non enregistrées",
   "warning.decisions_save_failed.message": "star n'a pas pu enregistrer vos modifications de l'image {0} : {1}",
-  "warning.decisions_save_failed.suggestion": "Vos choix restent appliqués dans cette fenêtre. Libérez de l'espace disque ou rendez le dossier de travail accessible en écriture, puis modifiez à nouveau l'image ou fermez la séquence pour les enregistrer."
+  "warning.decisions_save_failed.suggestion": "Vos choix restent appliqués dans cette fenêtre. Libérez de l'espace disque ou rendez le dossier de travail accessible en écriture, puis modifiez à nouveau l'image ou fermez la séquence pour les enregistrer.",
+  "run.error.output_missing": "image {0} : aucune image de sortie n'a été écrite ({1})"
 }

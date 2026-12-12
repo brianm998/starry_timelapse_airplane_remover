@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner.",
   "warning.title.decisions_save_failed": "Änderungen nicht gespeichert",
   "warning.decisions_save_failed.message": "star konnte deine Änderungen an Bild {0} nicht speichern: {1}",
-  "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern."
+  "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern.",
+  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})"
 }

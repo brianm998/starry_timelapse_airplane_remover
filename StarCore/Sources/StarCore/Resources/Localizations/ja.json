@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "出力フォルダ {0} は、フレームの読み込み元のフォルダです。star が元のフレームを上書きしてしまうため、開始しませんでした。別の出力フォルダを選んでください。",
   "warning.title.decisions_save_failed": "変更が保存されませんでした",
   "warning.decisions_save_failed.message": "star はフレーム {0} への変更を保存できませんでした: {1}",
-  "warning.decisions_save_failed.suggestion": "選択内容はこのウィンドウでは引き続き適用されています。ディスクの空き容量を確保するか、作業フォルダを書き込み可能にしてから、フレームをもう一度変更するか、シーケンスを閉じて保存してください。"
+  "warning.decisions_save_failed.suggestion": "選択内容はこのウィンドウでは引き続き適用されています。ディスクの空き容量を確保するか、作業フォルダを書き込み可能にしてから、フレームをもう一度変更するか、シーケンスを閉じて保存してください。",
+  "run.error.output_missing": "フレーム {0}: 出力画像が書き込まれませんでした ({1})"
 }

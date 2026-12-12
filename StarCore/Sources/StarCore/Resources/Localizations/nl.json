@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap.",
   "warning.title.decisions_save_failed": "Wijzigingen niet opgeslagen",
   "warning.decisions_save_failed.message": "star kon je wijzigingen aan beeld {0} niet opslaan: {1}",
-  "warning.decisions_save_failed.suggestion": "Je keuzes zijn in dit venster nog steeds toegepast. Maak schijfruimte vrij of maak de werkmap beschrijfbaar, wijzig het beeld dan opnieuw of sluit de reeks om ze op te slaan."
+  "warning.decisions_save_failed.suggestion": "Je keuzes zijn in dit venster nog steeds toegepast. Maak schijfruimte vrij of maak de werkmap beschrijfbaar, wijzig het beeld dan opnieuw of sluit de reeks om ze op te slaan.",
+  "run.error.output_missing": "frame {0}: er is geen uitvoerafbeelding geschreven ({1})"
 }

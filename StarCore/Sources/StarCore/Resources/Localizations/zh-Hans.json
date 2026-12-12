@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "输出文件夹 {0} 就是读取帧的文件夹。star 会覆盖您的原始帧,因此没有启动。请选择其他输出文件夹。",
   "warning.title.decisions_save_failed": "更改未保存",
   "warning.decisions_save_failed.message": "star 无法保存您对帧 {0} 的更改：{1}",
-  "warning.decisions_save_failed.suggestion": "您的选择在此窗口中仍然有效。请释放一些磁盘空间或使工作文件夹可写，然后再次更改该帧，或关闭序列以保存。"
+  "warning.decisions_save_failed.suggestion": "您的选择在此窗口中仍然有效。请释放一些磁盘空间或使工作文件夹可写，然后再次更改该帧，或关闭序列以保存。",
+  "run.error.output_missing": "帧 {0}：未写入任何输出图像（{1}）"
 }

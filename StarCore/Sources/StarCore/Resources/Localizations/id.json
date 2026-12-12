@@ -1325,5 +1325,6 @@
   "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda.",
   "warning.title.decisions_save_failed": "Perubahan Belum Disimpan",
   "warning.decisions_save_failed.message": "star tidak dapat menyimpan perubahan Anda pada bingkai {0}: {1}",
-  "warning.decisions_save_failed.suggestion": "Pilihan Anda masih diterapkan di jendela ini. Kosongkan ruang disk atau jadikan folder kerja dapat ditulisi, lalu ubah bingkai lagi atau tutup urutan untuk menyimpannya."
+  "warning.decisions_save_failed.suggestion": "Pilihan Anda masih diterapkan di jendela ini. Kosongkan ruang disk atau jadikan folder kerja dapat ditulisi, lalu ubah bingkai lagi atau tutup urutan untuk menyimpannya.",
+  "run.error.output_missing": "frame {0}: tidak ada gambar keluaran yang ditulis ({1})"
 }
