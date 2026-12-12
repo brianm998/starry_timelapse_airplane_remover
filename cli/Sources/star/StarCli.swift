@@ -356,6 +356,12 @@ struct StarCli: AsyncParsableCommand {
     }
 
     func validate() throws {
+        if let input = imageSequenceDirname, let output = finalOutputDirname,
+           !input.hasSuffix("config.json"), !isVideoFile(path: input),
+           isSameFileSystemItem(output, input)
+        {
+            throw ValidationError(localized("error.output_folder_is_input", output))
+        }
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }

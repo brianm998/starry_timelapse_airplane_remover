@@ -2640,6 +2640,14 @@ public struct Config: Codable, Sendable {
         }
     }
 
+    /// Whether the final output folder is the folder the input frames are read from, by any spelling.
+    /// The one definition of the check; a run that would write over its own input must not start.
+    public var outputFolderIsInputFolder: Bool {
+        guard let final = dirForImage(ofType: .final),
+              let original = dirForImage(ofType: .original) else { return false }
+        return isSameFileSystemItem(final, original)
+    }
+
     public var outputSequenceDirname: String {
         if let finalOutputDir {
             return finalOutputDir

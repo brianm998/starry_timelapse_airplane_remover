@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Toon in Finder",
   "warning.title.too_many_blobs": "Te veel gedetecteerd",
   "warning.too_many_blobs.message": "Frame {0} had na detectie {1} afzonderlijke vlekken, meer dan star in één frame kan volgen. De {2} grootste zijn behouden; de kleinere zijn in de afbeelding gelaten.",
-  "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode."
+  "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode.",
+  "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap."
 }

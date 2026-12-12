@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Finder에서 보기",
   "warning.title.too_many_blobs": "감지 과다",
   "warning.too_many_blobs.message": "프레임 {0}에서 감지 후 {1}개의 개별 점이 나와, star가 한 프레임에서 추적할 수 있는 수를 넘었습니다. 가장 큰 {2}개만 유지했고 작은 것들은 이미지에 그대로 두었습니다.",
-  "warning.too_many_blobs.suggestion": "보통 프레임 정렬이 잘못되었거나 구름이 가득하다는 뜻입니다. 해당 프레임의 정렬을 확인하거나 더 약한 감지 유형을 시도해 보세요."
+  "warning.too_many_blobs.suggestion": "보통 프레임 정렬이 잘못되었거나 구름이 가득하다는 뜻입니다. 해당 프레임의 정렬을 확인하거나 더 약한 감지 유형을 시도해 보세요.",
+  "error.output_folder_is_input": "출력 폴더 {0}은(는) 프레임을 읽어 오는 폴더입니다. star가 원본 프레임을 덮어쓰게 되므로 시작하지 않았습니다. 다른 출력 폴더를 선택하세요."
 }

@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Pokaż w Finderze",
   "warning.title.too_many_blobs": "Wykryto zbyt wiele",
   "warning.too_many_blobs.message": "Klatka {0} miała po detekcji {1} oddzielnych plam, więcej niż star potrafi śledzić w jednej klatce. Zachowano {2} największych; mniejsze pozostawiono w obrazie.",
-  "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji."
+  "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji.",
+  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy."
 }

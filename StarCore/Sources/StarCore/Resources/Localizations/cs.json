@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Zobrazit ve Finderu",
   "warning.title.too_many_blobs": "Zjištěno příliš mnoho",
   "warning.too_many_blobs.message": "Snímek {0} měl po detekci {1} samostatných skvrn, což je víc, než dokáže star v jednom snímku sledovat. Zachováno bylo {2} největších; menší zůstaly v obraze.",
-  "warning.too_many_blobs.suggestion": "Obvykle to znamená, že snímek je špatně zarovnaný nebo plný mraků. Zkontrolujte zarovnání tohoto snímku nebo zkuste mírnější typ detekce."
+  "warning.too_many_blobs.suggestion": "Obvykle to znamená, že snímek je špatně zarovnaný nebo plný mraků. Zkontrolujte zarovnání tohoto snímku nebo zkuste mírnější typ detekce.",
+  "error.output_folder_is_input": "Výstupní složka {0} je složka, ze které se čtou snímky. star by přepsal vaše původní snímky, a proto nebyl spuštěn. Zvolte jinou výstupní složku."
 }

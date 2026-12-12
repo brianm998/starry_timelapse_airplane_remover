@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Mostrar no Finder",
   "warning.title.too_many_blobs": "Detecção Excessiva",
   "warning.too_many_blobs.message": "O quadro {0} teve {1} manchas separadas após a detecção, mais do que o star consegue acompanhar em um quadro. As {2} maiores foram mantidas; as menores foram deixadas na imagem.",
-  "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave."
+  "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave.",
+  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída."
 }

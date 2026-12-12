@@ -1324,5 +1324,6 @@
   "help.logs.show_in_finder": "Mostra nel Finder",
   "warning.title.too_many_blobs": "Troppe rilevazioni",
   "warning.too_many_blobs.message": "Il fotogramma {0} aveva {1} macchie separate dopo il rilevamento, più di quante star possa tracciarne in un fotogramma. Sono state mantenute le {2} più grandi; quelle più piccole sono rimaste nell'immagine.",
-  "warning.too_many_blobs.suggestion": "Di solito significa che il fotogramma è allineato male o pieno di nuvole. Controlla l'allineamento di quel fotogramma, oppure prova un tipo di rilevamento più lieve."
+  "warning.too_many_blobs.suggestion": "Di solito significa che il fotogramma è allineato male o pieno di nuvole. Controlla l'allineamento di quel fotogramma, oppure prova un tipo di rilevamento più lieve.",
+  "error.output_folder_is_input": "La cartella di output {0} è la cartella da cui vengono letti i fotogrammi. star sovrascriverebbe i tuoi fotogrammi originali, quindi non è stato avviato. Scegli una cartella di output diversa."
 }
