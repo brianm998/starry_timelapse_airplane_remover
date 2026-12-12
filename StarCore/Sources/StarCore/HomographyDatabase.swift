@@ -110,7 +110,9 @@ public actor HomographyDatabase {
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
         sqlite3_bind_text(stmt, 2, type.rawValue, -1, SQLITE_TRANSIENT_PTR)
-        _ = sqlite3_step(stmt)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw "HomographyDatabase: step failed for delete frame \(frameIndex)/\(type.rawValue): \(String(cString: sqlite3_errmsg(db)))"
+        }
     }
 
     /// Deletes all homography rows for a frame (both star and earth).
@@ -123,7 +125,14 @@ public actor HomographyDatabase {
             throw "HomographyDatabase: prepare failed for deleteAll"
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
-        _ = sqlite3_step(stmt)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw "HomographyDatabase: step failed for deleteAll frame \(frameIndex): \(String(cString: sqlite3_errmsg(db)))"
+        }
+    }
+
+    /// Test hook: makes every write fail, as a read-only database would.
+    func setQueryOnlyForTesting() throws {
+        try runSQL("PRAGMA query_only = ON")
     }
 
     /// Closes the connection, releasing the descriptors on `homography.db`, `-wal` and `-shm`.

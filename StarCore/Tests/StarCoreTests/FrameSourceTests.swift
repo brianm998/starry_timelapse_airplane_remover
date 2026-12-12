@@ -32,6 +32,13 @@ final class FrameSourceTests: XCTestCase {
         XCTAssertEqual(names, (0..<3).map { source.path(forFrame: $0) })
     }
 
+    func testTheSortKeyIsThePlainName() throws {
+        touch(["a!b_1.tif", "a b_1.tif", "frame_10.tif", "frame_2.tif"])
+        let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)
+        let names = (0..<source.frameCount).map { (source.path(forFrame: $0) as NSString).lastPathComponent }
+        XCTAssertEqual(names, ["a b_1.tif", "a!b_1.tif", "frame_2.tif", "frame_10.tif"])
+    }
+
     private let listedTypes = [".tif", ".tiff", "jpg", "jpeg", "png", "bmp", "ndr", "ppm", "pgm", "pdm"]
 
     private func touch(_ names: [String]) {
