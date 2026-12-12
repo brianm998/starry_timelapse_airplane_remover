@@ -52,7 +52,8 @@ public enum AudioSidecar {
         {
             self.audioCodec = audioCodec
             self.ffmpeg = ffmpeg
-            self.extractFFmpeg = extractFFmpeg ?? { arguments in ffmpeg(arguments) }
+            let fallback: @Sendable ([String]) async -> Bool = { arguments in ffmpeg(arguments) }
+            self.extractFFmpeg = extractFFmpeg ?? fallback
         }
 
         static func bundled(ffmpegPath: String = ToolPaths.ffmpeg,
