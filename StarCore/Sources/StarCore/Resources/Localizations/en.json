@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "Changes Not Saved",
   "warning.decisions_save_failed.message": "star could not save your changes to frame {0}: {1}",
   "warning.decisions_save_failed.suggestion": "Your choices are still applied in this window. Free some disk space or make the working folder writable, then change the frame again or close the sequence to save them.",
-  "run.error.output_missing": "frame {0}: no output image was written ({1})"
+  "run.error.output_missing": "frame {0}: no output image was written ({1})",
+  "ui.frames_differ_only_by_extension": "{0} has frames whose names differ only in their extension, such as {1} and {2} ({3} name(s) in all). star keeps its working files by name, so they would overwrite each other. Move one set of files to another folder, then open it again."
 }

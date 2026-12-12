@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "변경 사항이 저장되지 않음",
   "warning.decisions_save_failed.message": "star가 프레임 {0}에 대한 변경 사항을 저장하지 못했습니다: {1}",
   "warning.decisions_save_failed.suggestion": "선택한 내용은 이 창에서는 계속 적용되어 있습니다. 디스크 공간을 확보하거나 작업 폴더를 쓰기 가능하게 만든 다음, 프레임을 다시 변경하거나 시퀀스를 닫아 저장하세요.",
-  "run.error.output_missing": "프레임 {0}: 출력 이미지가 기록되지 않았습니다 ({1})"
+  "run.error.output_missing": "프레임 {0}: 출력 이미지가 기록되지 않았습니다 ({1})",
+  "ui.frames_differ_only_by_extension": "{0}에 확장자만 다른 이름의 프레임이 있습니다(예: {1}, {2}, 총 {3}개). star는 작업 파일을 이름으로 보관하므로 서로 덮어쓰게 됩니다. 한 쪽 파일 묶음을 다른 폴더로 옮긴 다음 다시 여세요."
 }

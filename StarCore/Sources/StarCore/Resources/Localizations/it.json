@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "Modifiche non salvate",
   "warning.decisions_save_failed.message": "star non è riuscito a salvare le tue modifiche al fotogramma {0}: {1}",
   "warning.decisions_save_failed.suggestion": "Le tue scelte sono ancora applicate in questa finestra. Libera spazio su disco o rendi scrivibile la cartella di lavoro, poi modifica di nuovo il fotogramma o chiudi la sequenza per salvarle.",
-  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})"
+  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})",
+  "ui.frames_differ_only_by_extension": "{0} contiene fotogrammi i cui nomi differiscono solo per l'estensione, come {1} e {2} ({3} nome/i in tutto). star conserva i suoi file di lavoro in base al nome, quindi si sovrascriverebbero a vicenda. Sposta un gruppo di file in un'altra cartella e riaprila."
 }

@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "Änderungen nicht gespeichert",
   "warning.decisions_save_failed.message": "star konnte deine Änderungen an Bild {0} nicht speichern: {1}",
   "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern.",
-  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})"
+  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})",
+  "ui.frames_differ_only_by_extension": "{0} enthält Frames, deren Namen sich nur in der Dateiendung unterscheiden, etwa {1} und {2} (insgesamt {3} Name(n)). star legt seine Arbeitsdateien nach Namen ab, sie würden sich also gegenseitig überschreiben. Verschieben Sie einen Satz Dateien in einen anderen Ordner und öffnen Sie ihn erneut."
 }

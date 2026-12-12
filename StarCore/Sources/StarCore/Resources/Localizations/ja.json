@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "変更が保存されませんでした",
   "warning.decisions_save_failed.message": "star はフレーム {0} への変更を保存できませんでした: {1}",
   "warning.decisions_save_failed.suggestion": "選択内容はこのウィンドウでは引き続き適用されています。ディスクの空き容量を確保するか、作業フォルダを書き込み可能にしてから、フレームをもう一度変更するか、シーケンスを閉じて保存してください。",
-  "run.error.output_missing": "フレーム {0}: 出力画像が書き込まれませんでした ({1})"
+  "run.error.output_missing": "フレーム {0}: 出力画像が書き込まれませんでした ({1})",
+  "ui.frames_differ_only_by_extension": "{0} には、拡張子だけが異なる名前のフレームがあります（例: {1} と {2}、合計 {3} 件）。star は作業用ファイルを名前で保存するため、互いに上書きしてしまいます。一方のファイル群を別のフォルダに移してから、もう一度開いてください。"
 }

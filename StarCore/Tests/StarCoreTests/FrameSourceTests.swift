@@ -46,6 +46,35 @@ final class FrameSourceTests: XCTestCase {
         XCTAssertEqual(source.filenames, ["A_0001.JPG", "A_0002.TIF", "A_0003.Tiff"].map { "\(scratch.path)/\($0)" })
     }
 
+    func testFramesDifferingOnlyByExtensionAreRefused() throws {
+        touch(["IMG_0001.jpg", "IMG_0001.tif", "IMG_0002.jpg"])
+        XCTAssertThrowsError(try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)) { error in
+            let message = "\(error)"
+            XCTAssertTrue(message.contains("IMG_0001.jpg"), message)
+            XCTAssertTrue(message.contains("IMG_0001.tif"), message)
+        }
+    }
+
+    func testTheStemCheckIgnoresCase() throws {
+        touch(["a_0001.jpg", "A_0001.TIF"])
+        XCTAssertThrowsError(try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes))
+    }
+
+    func testOnlyFilesWithARealImageExtensionAreFrames() throws {
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("rejects_jpg"), withIntermediateDirectories: true)
+        touch(["notes_png", "a.JPG", "b.tif"])
+        let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)
+        XCTAssertEqual(source.filenames, ["a.JPG", "b.tif"].map { "\(scratch.path)/\($0)" })
+    }
+
+    func testDottedAndBareTypesMatchTheSame() throws {
+        touch(["a.jpg", "b.JPG", "c.png", "d_jpg"])
+        let dotted = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: [".jpg"])
+        let bare = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: ["jpg"])
+        XCTAssertEqual(dotted.filenames, bare.filenames)
+        XCTAssertEqual(dotted.filenames.count, 2)
+    }
+
     func testDotFilesAreNotFrames() throws {
         touch(["._A_0001.tif", ".hidden.jpg", "A_0001.tif"])
         let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)

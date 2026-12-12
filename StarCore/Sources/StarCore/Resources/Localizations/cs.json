@@ -1326,5 +1326,6 @@
   "warning.title.decisions_save_failed": "Změny nebyly uloženy",
   "warning.decisions_save_failed.message": "star nemohl uložit vaše změny snímku {0}: {1}",
   "warning.decisions_save_failed.suggestion": "Vaše volby jsou v tomto okně stále použity. Uvolněte místo na disku nebo zpřístupněte pracovní složku pro zápis a pak snímek znovu upravte, nebo zavřete sekvenci, aby se změny uložily.",
-  "run.error.output_missing": "snímek {0}: nebyl zapsán žádný výstupní obrázek ({1})"
+  "run.error.output_missing": "snímek {0}: nebyl zapsán žádný výstupní obrázek ({1})",
+  "ui.frames_differ_only_by_extension": "Složka {0} obsahuje snímky, jejichž názvy se liší jen příponou, například {1} a {2} (celkem {3} názvů). star ukládá pracovní soubory podle názvu, takže by se navzájem přepsaly. Přesuňte jednu sadu souborů do jiné složky a otevřete ji znovu."
 }
