@@ -21,7 +21,8 @@ final class StarDialogStyleTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
     }
 
-    /// Hosts `view` in a window forced to the light appearance and returns the RGB of a pixel just inside its top-left corner.
+    /// Hosts `view` in a window forced to the light appearance and returns the RGB of a pixel inside its top-left corner.
+    /// The sample is at (6, 6), within the 20pt padding: (24, 24) can land on a glyph of the bold title, which read white on CI.
     private func cornerColor<V: View>(of view: V) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
         let host = NSHostingView(rootView: view)
         let window = OffDisplayWindow(contentRect: OffDisplayWindow.farAway,
@@ -43,7 +44,7 @@ final class StarDialogStyleTests: XCTestCase {
         }
         host.cacheDisplay(in: host.bounds, to: rep)
         OffDisplayWindow.assertNothingShowsOnADisplay()
-        guard let color = rep.colorAt(x: 24, y: 24)?.usingColorSpace(.sRGB) else {
+        guard let color = rep.colorAt(x: 6, y: 6)?.usingColorSpace(.sRGB) else {
             XCTFail("the corner pixel has no sRGB value")
             return (0, 0, 0)
         }

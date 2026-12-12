@@ -37,6 +37,44 @@ final class ArtifactInputsTests: XCTestCase {
         return ArtifactInputs(version: inputs.version, stages: stages)
     }
 
+    // MARK: - input frame fingerprint
+
+    private func frames(_ names: [String], size: Int64? = 10, mtime: Int64? = 100) -> [InputFrame] {
+        names.map { InputFrame(name: $0, size: size, mtime: mtime) }
+    }
+
+    func testARecordWithoutInputFramesIsNotAChange() {
+        let c = config()
+        let withPrint = ArtifactInputs.current(from: c, inputFrames: frames(["a", "b"]))
+        let without = ArtifactInputs.current(from: c)
+        XCTAssertTrue(withPrint.staleStages(comparedTo: without).isEmpty)
+        XCTAssertTrue(without.staleStages(comparedTo: withPrint).isEmpty)
+    }
+
+    func testUnextractedFramesAreNotAContentChange() {
+        let c = config()
+        let old = ArtifactInputs.current(from: c, inputFrames: frames(["a", "b"], size: nil, mtime: nil))
+        let new = ArtifactInputs.current(from: c, inputFrames: frames(["a", "b"]))
+        XCTAssertTrue(new.staleStages(comparedTo: old).isEmpty)
+        XCTAssertTrue(old.staleStages(comparedTo: new).isEmpty)
+    }
+
+    func testInputFramesRoundTrip() throws {
+        let c = config()
+        defer { tearDownPath(c.tempOutputPath) }
+        let record = ArtifactInputs.current(from: c, inputFrames: frames(["a", "b"]))
+        try record.save(toTempOutputPath: c.tempOutputPath)
+        XCTAssertEqual(ArtifactInputs.load(fromTempOutputPath: c.tempOutputPath)?.inputFrames,
+                       frames(["a", "b"]))
+
+        let old = try JSONEncoder().encode(ArtifactInputs.current(from: c))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: old) as? [String: Any])
+        json.removeValue(forKey: "inputFrames")
+        let decoded = try JSONDecoder().decode(
+          ArtifactInputs.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(decoded.inputFrames)
+    }
+
     // MARK: - the dependency chain
 
     /// Each stage consumes the one before it, so a change never invalidates only itself.

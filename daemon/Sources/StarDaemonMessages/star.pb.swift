@@ -2066,25 +2066,42 @@ public struct Star_V1_Config: @unchecked Sendable {
     set {_uniqueStorage()._tempOutputPath = newValue}
   }
 
+  /// Fields 3-6 are explicit-presence: absent keeps the session's value (StarCore's default at open).
   public var cleanMethod: Star_V1_CleanMethod {
-    get {_storage._cleanMethod}
+    get {_storage._cleanMethod ?? .cleanAutomatic}
     set {_uniqueStorage()._cleanMethod = newValue}
   }
+  /// Returns true if `cleanMethod` has been explicitly set.
+  public var hasCleanMethod: Bool {_storage._cleanMethod != nil}
+  /// Clears the value of `cleanMethod`. Subsequent reads from it will return its default value.
+  public mutating func clearCleanMethod() {_uniqueStorage()._cleanMethod = nil}
 
   public var detectionType: Star_V1_DetectionType {
-    get {_storage._detectionType}
+    get {_storage._detectionType ?? .detectionMild}
     set {_uniqueStorage()._detectionType = newValue}
   }
+  /// Returns true if `detectionType` has been explicitly set.
+  public var hasDetectionType: Bool {_storage._detectionType != nil}
+  /// Clears the value of `detectionType`. Subsequent reads from it will return its default value.
+  public mutating func clearDetectionType() {_uniqueStorage()._detectionType = nil}
 
   public var horizonDetectionEnabled: Bool {
-    get {_storage._horizonDetectionEnabled}
+    get {_storage._horizonDetectionEnabled ?? false}
     set {_uniqueStorage()._horizonDetectionEnabled = newValue}
   }
+  /// Returns true if `horizonDetectionEnabled` has been explicitly set.
+  public var hasHorizonDetectionEnabled: Bool {_storage._horizonDetectionEnabled != nil}
+  /// Clears the value of `horizonDetectionEnabled`. Subsequent reads from it will return its default value.
+  public mutating func clearHorizonDetectionEnabled() {_uniqueStorage()._horizonDetectionEnabled = nil}
 
   public var tripodHeadWasMoving: Bool {
-    get {_storage._tripodHeadWasMoving}
+    get {_storage._tripodHeadWasMoving ?? false}
     set {_uniqueStorage()._tripodHeadWasMoving = newValue}
   }
+  /// Returns true if `tripodHeadWasMoving` has been explicitly set.
+  public var hasTripodHeadWasMoving: Bool {_storage._tripodHeadWasMoving != nil}
+  /// Clears the value of `tripodHeadWasMoving`. Subsequent reads from it will return its default value.
+  public mutating func clearTripodHeadWasMoving() {_uniqueStorage()._tripodHeadWasMoving = nil}
 
   public var numberOfFramesToProcessConcurrently: Int32 {
     get {_storage._numberOfFramesToProcessConcurrently}
@@ -7322,10 +7339,10 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
   fileprivate class _StorageClass {
     var _outputPath: String = String()
     var _tempOutputPath: String = String()
-    var _cleanMethod: Star_V1_CleanMethod = .cleanAutomatic
-    var _detectionType: Star_V1_DetectionType = .detectionMild
-    var _horizonDetectionEnabled: Bool = false
-    var _tripodHeadWasMoving: Bool = false
+    var _cleanMethod: Star_V1_CleanMethod? = nil
+    var _detectionType: Star_V1_DetectionType? = nil
+    var _horizonDetectionEnabled: Bool? = nil
+    var _tripodHeadWasMoving: Bool? = nil
     var _numberOfFramesToProcessConcurrently: Int32 = 0
     var _ignoreLowerPixels: Int32 = 0
     var _pixelReplacementOverrides: Dictionary<Int32,Star_V1_CleanMethod> = [:]
@@ -7576,18 +7593,18 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       if !_storage._tempOutputPath.isEmpty {
         try visitor.visitSingularStringField(value: _storage._tempOutputPath, fieldNumber: 2)
       }
-      if _storage._cleanMethod != .cleanAutomatic {
-        try visitor.visitSingularEnumField(value: _storage._cleanMethod, fieldNumber: 3)
-      }
-      if _storage._detectionType != .detectionMild {
-        try visitor.visitSingularEnumField(value: _storage._detectionType, fieldNumber: 4)
-      }
-      if _storage._horizonDetectionEnabled != false {
-        try visitor.visitSingularBoolField(value: _storage._horizonDetectionEnabled, fieldNumber: 5)
-      }
-      if _storage._tripodHeadWasMoving != false {
-        try visitor.visitSingularBoolField(value: _storage._tripodHeadWasMoving, fieldNumber: 6)
-      }
+      try { if let v = _storage._cleanMethod {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._detectionType {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._horizonDetectionEnabled {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 5)
+      } }()
+      try { if let v = _storage._tripodHeadWasMoving {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
+      } }()
       if _storage._numberOfFramesToProcessConcurrently != 0 {
         try visitor.visitSingularInt32Field(value: _storage._numberOfFramesToProcessConcurrently, fieldNumber: 7)
       }

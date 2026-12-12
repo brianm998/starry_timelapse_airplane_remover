@@ -310,7 +310,11 @@ public final actor FrameGraphBuilder {
       framesByIndex: [Int: FrameAirplaneRemover],
       config: Config
     ) async {
-        let current = ArtifactInputs.current(from: config)
+        var inputFrames: [InputFrame]? = nil
+        if let seq = frames.first?.imageAccessor.imageSequence {
+            inputFrames = await InputFrames.read(seq)
+        }
+        let current = ArtifactInputs.current(from: config, inputFrames: inputFrames)
         let stored = ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath)
         let stale = current.staleStages(comparedTo: stored)
 

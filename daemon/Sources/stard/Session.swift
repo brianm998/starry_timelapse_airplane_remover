@@ -226,7 +226,7 @@ actor Session {
         outputQualityOverride?.value = config.outputJPEGQuality
         // The client is told the config is applied; make that include the
         // file, since update() writes asynchronously now.
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // The outlier stage reads the detection strength from the global `constants`, not from
         // the config, so a change only reaches the frames still to be processed through this
         // (macOS sets it on change too).
@@ -236,15 +236,22 @@ actor Session {
 
     /// `config` with the settings a client sent applied to it: what `updateConfig(from:)` would leave, without leaving it.
     static func applying(_ proto: Star_V1_Config, to config: Config) -> Config {
+        var config = applyingBasics(proto, to: config)
+        Mapping.applyExpertConfig(&config, from: proto)
+        return config
+    }
+
+    /// `config` with the basic settings applied that `proto` actually sets: clean method, detection type, horizon detection and the
+    /// tripod setting keep the config's value when absent (explicit presence in the proto), zero values included when present.
+    static func applyingBasics(_ proto: Star_V1_Config, to config: Config) -> Config {
         var config = config
-        config.cleanMethod = Mapping.cleanMethod(from: proto)
-        config.detectionType = Mapping.detectionType(from: proto.detectionType)
-        config.horizonDetectionEnabled = proto.horizonDetectionEnabled
-        config.tripodHeadWasMoving = proto.tripodHeadWasMoving
+        if proto.hasCleanMethod { config.cleanMethod = Mapping.cleanMethod(from: proto) }
+        if proto.hasDetectionType { config.detectionType = Mapping.detectionType(from: proto.detectionType) }
+        if proto.hasHorizonDetectionEnabled { config.horizonDetectionEnabled = proto.horizonDetectionEnabled }
+        if proto.hasTripodHeadWasMoving { config.tripodHeadWasMoving = proto.tripodHeadWasMoving }
         if proto.numberOfFramesToProcessConcurrently > 0 {
             config.numberOfFramesToProcessConcurrently = Int(proto.numberOfFramesToProcessConcurrently)
         }
-        Mapping.applyExpertConfig(&config, from: proto)
         return config
     }
 
@@ -383,7 +390,7 @@ actor Session {
         var cfg = await configManager.config()
         cfg.hasStaticReferenceHorizon = enabled
         await configManager.update(cfg)   // saves to configJsonPath
-        await configManager.flush()       // ...asynchronously, so wait for it
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }       // ...asynchronously, so wait for it
     }
 
     // Start processing (calls frameGraphBuilder.build).
@@ -711,7 +718,7 @@ actor Session {
         var config = await configManager.config()
         config.pixelReplacementOverrides[frame.frameIndex] = method
         await configManager.update(config)
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // `ImageAccessor` announces a write only at preview size, and previews are an option.
         if atRest { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
     }
@@ -759,7 +766,7 @@ actor Session {
         case .static:  config.staticNeighborFrameOverrides[index] = count
         }
         await configManager.update(config)
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
 
         switch kind {
         case .aligned:
@@ -973,7 +980,7 @@ actor Session {
             await stopRun(announce: false)
         }
         await flushSaves()
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
         await configManager.homographyDatabase.close()
         await removeScratch()
@@ -1280,8 +1287,6 @@ extension Session {
 
         var config = Config(
             outputPath: outputPath,
-            cleanMethod: Mapping.cleanMethod(from: protoConfig),
-            detectionType: Mapping.detectionType(from: protoConfig.detectionType),
             imageSequenceName: seqName,
             imageSequencePath: seqPath,
             writeOutlierGroupFiles: protoConfig.writeOutlierGroupFiles,
@@ -1289,11 +1294,7 @@ extension Session {
             writeFrameProcessedPreviewFiles: protoConfig.writeFramePreviewFiles,
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
-        config.horizonDetectionEnabled = protoConfig.horizonDetectionEnabled
-        config.tripodHeadWasMoving = protoConfig.tripodHeadWasMoving
-        if protoConfig.numberOfFramesToProcessConcurrently > 0 {
-            config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
-        }
+        config = Session.applyingBasics(protoConfig, to: config)
         if protoConfig.ignoreLowerPixels != 0 {
             config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
         }
@@ -1301,7 +1302,7 @@ extension Session {
 
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
-        await configManager.save()   // the initial file; nothing has updated the manager yet
+        try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 
@@ -1391,8 +1392,6 @@ extension Session {
 
         var config = Config(
             outputPath: outputPath,
-            cleanMethod: Mapping.cleanMethod(from: protoConfig),
-            detectionType: Mapping.detectionType(from: protoConfig.detectionType),
             imageSequenceName: seqName,
             imageSequencePath: seqPath,
             writeOutlierGroupFiles: protoConfig.writeOutlierGroupFiles,
@@ -1401,16 +1400,12 @@ extension Session {
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
         config.set(videoInfo: vi)
-        config.horizonDetectionEnabled = protoConfig.horizonDetectionEnabled
-        config.tripodHeadWasMoving = protoConfig.tripodHeadWasMoving
-        if protoConfig.numberOfFramesToProcessConcurrently > 0 {
-            config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
-        }
+        config = Session.applyingBasics(protoConfig, to: config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
-        await configManager.save()   // the initial file; nothing has updated the manager yet
+        try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 

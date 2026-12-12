@@ -159,6 +159,7 @@ struct Stard: AsyncParsableCommand {
         // `Daemon.Shutdown` and SIGTERM run: stop the run in flight and write out pending edits,
         // rather than exiting with a session's last edits unsaved.
         await closeAllSessions()
+        FFmpegProcesses.terminateAllNow()
 
         // Clearing the marker here is what makes a *missing* clean exit meaningful.
         await RunMarkerStore.shared.finish()
