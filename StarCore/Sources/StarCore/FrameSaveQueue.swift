@@ -17,6 +17,9 @@ public class FrameSaveQueue {
     /// bound nothing.
     private var saveMonitor: FileSystemMonitor?
 
+    /// Tests point this at a private monitor.
+    var memoryMonitor: MemoryMonitor = .shared
+
     private func monitor(concurrency: Int) -> FileSystemMonitor {
         if let saveMonitor { return saveMonitor }
         let created = FileSystemMonitor(max: max(1, concurrency))
@@ -56,6 +59,7 @@ public class FrameSaveQueue {
         // Read the config here, on the main actor, before detaching.
         let config = frame.configManager.config()
         let saveMonitor = monitor(concurrency: config.frameConcurrency)
+        let memoryMonitor = self.memoryMonitor
 
         Task.detached(priority: .high) {
             Log.d("frame \(frame.frameIndex) saveNow")
@@ -83,22 +87,29 @@ public class FrameSaveQueue {
                            alignedNeighbours: await frame.numberOfAlignedFrames,
                            staticNeighbours: await frame.getStaticNeighborFrames().count))
 
-                if reservation > 0 {
-                    await MemoryMonitor.shared.reserve(bytes: reservation)
-                }
+                var booked = false
                 do {
+                    if reservation > 0 {
+                        try await memoryMonitor.reserveOrCancel(bytes: reservation)
+                        booked = true
+                    }
                     try await frame.loadOutliers()
                     try await frame.finish()
                     await frame.changesHandled()
+                } catch is CancellationError {
+                    // Cancelled while parked for memory (nothing booked) or mid-save:
+                    // skip the work, but the state is still reset below.
+                    Log.d("frame \(frame.frameIndex) save cancelled")
                 } catch {
                     Log.e("frame \(frame.frameIndex) frame save error: \(error)")
                     await StarWarnings.shared.post(
                       .frameFinishFailed(frameIndex: frame.frameIndex, reason: "\(error)"))
                 }
-                // Every throwing call above is inside the do/catch, and neither
-                // reserve() nor frame.set() throws, so this is always reached.
-                if reservation > 0 {
-                    await MemoryMonitor.shared.release(bytes: reservation)
+                // Every throwing call above is inside the do/catch, so this is always
+                // reached; release only what was booked.  (The detached task is not
+                // stored, so a test cannot cancel it: covered by review.)
+                if booked {
+                    await memoryMonitor.release(bytes: reservation)
                 }
 
                 await frame.set(frameSavingState: .notSaving)
