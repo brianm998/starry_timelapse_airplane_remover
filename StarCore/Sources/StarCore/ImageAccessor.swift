@@ -156,7 +156,19 @@ public struct ImageAccessor: Sendable {
         } else {
             self.inputJPEGQuality = JPEGQuality.fallback
         }
+        self.inputFolder = folder
+        self.inputFrameNames = Set(imageSequence.filenames.map { $0.pathLastComponent.lowercased() })
         mkdirs()                // XXX called more than needed
+    }
+
+    /// The folder the input frames are read from, and their lowercased file names; `deleteImage`
+    /// refuses to remove any of them.
+    private let inputFolder: String?
+    private let inputFrameNames: Set<String>
+
+    private func isInputFrame(_ path: String) -> Bool {
+        guard let inputFolder, inputFrameNames.contains(path.pathLastComponent.lowercased()) else { return false }
+        return isSameFileSystemItem(path.pathDeletingLastComponent, inputFolder)
     }
 
     var previewSize: CGSize {
@@ -714,6 +726,10 @@ public struct ImageAccessor: Sendable {
         if let legacy = legacyNameForImage(frameIndex: frameIndex, ofType: type, atSize: size),
            FileManager.default.fileExists(atPath: legacy)
         {
+            if isInputFrame(legacy) {
+                Log.e("refusing to delete input frame \(legacy)")
+                return false
+            }
             return (try? FileManager.default.removeItem(atPath: legacy)) != nil
         }
         return false
@@ -876,6 +892,10 @@ public struct ImageAccessor: Sendable {
                                        ofType: imageType,
                                        atSize: size)
         {
+            if isInputFrame(filename) {
+                Log.e("refusing to delete input frame \(filename)")
+                throw "refusing to delete input frame \(filename)"
+            }
             let removedLegacy = removeLegacyFile(frameIndex: frameIndex, ofType: imageType, atSize: size)
             if removedLegacy, !FileManager.default.fileExists(atPath: filename) {
                 imageDeletedClosure?(frameIndex, imageType, size)

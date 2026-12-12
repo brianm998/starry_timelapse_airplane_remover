@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Wysłano: zgłoszenie nr {0}, dzienniki dołączono prywatnie",
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
-  "help.logs.show_in_finder": "Pokaż w Finderze"
+  "help.logs.show_in_finder": "Pokaż w Finderze",
+  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy."
 }
