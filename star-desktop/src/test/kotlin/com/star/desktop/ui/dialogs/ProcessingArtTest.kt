@@ -70,8 +70,7 @@ class ProcessingArtTest {
         // so measure the turn from there, as processingArtTurnsWhileOpen does.
         mainClock.autoAdvance = false
         showingState.value = true
-        mainClock.advanceTimeByFrame()
-        mainClock.advanceTimeByFrame()
+        repeat(4) { mainClock.advanceTimeByFrame() } // recompose, then the transition's first frames
         val start = angle()
         mainClock.advanceTimeBy(1000, ignoreFrameDuration = true)
         mainClock.advanceTimeByFrame()
