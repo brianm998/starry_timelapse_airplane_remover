@@ -1,6 +1,8 @@
 package com.star.desktop.util
 
+import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,8 +12,8 @@ import kotlin.test.assertTrue
 
 /** H5: the check for a new release, and what it makes of GitHub's answer. */
 class ReleaseCheckTest {
-    private fun release(tag: String, draft: Boolean = false, assets: List<String> = emptyList()) =
-        GitHubRelease(tagName = tag, draft = draft, htmlUrl = "https://github.com/x/y/releases/tag/$tag",
+    private fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false, assets: List<String> = emptyList()) =
+        GitHubRelease(tagName = tag, draft = draft, prerelease = prerelease, htmlUrl = "https://github.com/x/y/releases/tag/$tag",
                       assets = assets.map { ReleaseAsset(it, "https://example.com/$it") })
 
     @Test fun aVersionIsThreeNumbers() {
@@ -53,6 +55,30 @@ class ReleaseCheckTest {
     @Test fun aDraftIsNotAReleaseYet() {
         assertNull(ReleaseCheck.newer("0.11.1", listOf(release("release/0.12.0", draft = true))))
         assertEquals("release/0.11.5", ReleaseCheck.newer("0.11.1", listOf(release("release/0.12.0", draft = true), release("release/0.11.5")))?.tagName)
+    }
+
+    @Test fun aPrereleaseIsNotOffered() {
+        assertNull(ReleaseCheck.newer("0.11.1", listOf(release("release/0.12.0", prerelease = true))))
+        assertEquals("release/0.11.5", ReleaseCheck.newer("0.11.1", listOf(release("release/0.12.0", prerelease = true), release("release/0.11.5")))?.tagName)
+    }
+
+    @Test fun aBodyThatIsNotAnArrayGivesNothingNewer() = runBlocking {
+        assertNull(ReleaseCheck.check("0.11.1") { "{}" })
+    }
+
+    /** `gherkin/ui/vectors/releases.json`: the same cases the Mac app's `ReleaseManagerTests.testTheSharedReleaseVector` runs. */
+    @Test fun theSharedReleaseVector() {
+        val doc = JsonParser.parseString(
+            listOf(File("../gherkin/ui/vectors/releases.json"), File("gherkin/ui/vectors/releases.json")).first { it.isFile }.readText(),
+        ).asJsonObject
+        val cases = doc.getAsJsonArray("cases")
+        assertTrue(cases.size() > 0)
+        for (element in cases) {
+            val c = element.asJsonObject
+            val expected = c["expectedTag"].takeIf { !it.isJsonNull }?.asString
+            val releases = ReleaseCheck.parse(c["releases"].toString())
+            assertEquals(expected, ReleaseCheck.newer(c["running"].asString, releases)?.tagName, c["name"].asString)
+        }
     }
 
     @Test fun aTagThatIsNotAVersionIsSkippedAndAnUnknownRunningVersionAsksNothing() {
