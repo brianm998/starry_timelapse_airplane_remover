@@ -355,7 +355,10 @@ struct UserPreferences: Codable, Sendable {
             var preferences = try decoder.decode(UserPreferences.self, from: data)
             lastSaved = jsonObject(of: preferences)
 
-            if preferences.processingType == nil {
+            // Only when the file has no such key: one this version cannot decode (a newer version's case) must stay on disk,
+            // and this assignment saves.
+            let rawKeys = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+            if preferences.processingType == nil, rawKeys["processingType"] == nil {
                 preferences.processingType = .strong
             }
             Log.d("UserPreferences: \(preferences)")
