@@ -11,6 +11,7 @@ with the old estimate when any dimension is unknown. `availableBytes` returns 0 
 known. The cli passes the first frame's size; both clients' location sheets pass the frame count and pixel size (probe for a
 video, first image header for a sequence). The constants and cases are shared through `gherkin/ui/vectors/constants.json`.
 
-## Not done
-`intermediateBytesPerPixel` (6.0) is derived, not measured: the session that wrote this could not build or run the cli. The
-plan's measurement (a7sii_10, selective and automatic runs with `--keep-temp-files`) is still to do; the doc comment says so.
+## Measurement
+a7sii_10 (19 JPEG frames, 4240×2832, 45,436 KB), release cli, `--keep-temp-files`, 2026-12-11. Selective: temp 1,398,216 KB
+(6.28 bytes/pixel), output 40,128 KB. Automatic: temp 50,452 KB, output 36,760 KB. `intermediateBytesPerPixel` = 6.3.
+`outputToInputRatio` stays 1.14 (the older, larger figure; re-measured 0.81-0.88).

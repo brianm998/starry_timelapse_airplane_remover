@@ -20,7 +20,7 @@
         "frameCount": 19,
         "width": 4240,
         "height": 2832,
-        "expected": 1420631521
+        "expected": 1489075297
       },
       {
         "inputBytes": 1368000000,
@@ -37,7 +37,7 @@
         "expected": 4000
       }
     ],
-    "intermediateBytesPerPixel": 6.0,
+    "intermediateBytesPerPixel": 6.3,
     "outputToInputRatio": 1.14
   },
   "keypointDivisor": {

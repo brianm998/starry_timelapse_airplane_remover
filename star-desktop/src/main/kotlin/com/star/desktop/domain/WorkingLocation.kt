@@ -19,9 +19,9 @@ object WorkingLocation {
 
     /**
      * Bytes of working files per input pixel once intermediates are lossless TIFFs (decision 0872): `DiskSpaceCheck.intermediateBytesPerPixel`
-     * in StarCore, which this copies. Derived (one uncompressed 16-bit RGB aligned TIFF per frame), not yet measured; see its doc comment there.
+     * in StarCore, which this copies. Measured 2026-12-11 (a7sii_10, selective run, 6.28 bytes/pixel rounded up); see its doc comment there.
      */
-    const val INTERMEDIATE_BYTES_PER_PIXEL = 6.0
+    const val INTERMEDIATE_BYTES_PER_PIXEL = 6.3
 
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "tif", "tiff", "png")
 

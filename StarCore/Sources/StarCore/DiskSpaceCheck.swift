@@ -48,21 +48,22 @@ public enum DiskSpaceCheck {
     public static let peakToInputRatio: Double = 4.0
 
     /// Output size as a multiple of the input's, from the same 19-frame measurement as
-    /// `peakToInputRatio` (51.5MB out of 45.4MB in).
+    /// `peakToInputRatio` (51.5MB out of 45.4MB in). Re-measured 2026-12-11 on a7sii_10 (see
+    /// `intermediateBytesPerPixel`): 0.88× selective, 0.81× automatic. The older, larger figure is
+    /// kept: it only raises a warning threshold, and the shared vector pins it.
     public static let outputToInputRatio: Double = 1.14
 
     /// Bytes of working files per input pixel, once the intermediates are lossless TIFFs (0872).
     ///
-    /// NOT MEASURED YET: the plan's measurement (a7sii_10, 19 JPEG frames of 4240×2832, release
-    /// cli run selective and automatic with `--keep-temp-files`, `du -sk` of temp) could not be run
-    /// from the session that wrote this, which has no way to build or run the cli. The value is
-    /// derived instead: one uncompressed 16-bit RGB aligned TIFF per frame is 6 bytes per pixel,
-    /// and that is the smallest of the cache files a run writes (star and earth aligned merges,
-    /// subtraction, validation and masks come on top), so it is a floor, not a typical figure.
-    /// Replace it with `tempBytes / (frames × width × height)`, the larger of the two runs, and
-    /// cite the raw figures here (with `--keep-temp-files` the final temp size is the high-water
-    /// mark, as nothing in temp is deleted mid-run).
-    public static let intermediateBytesPerPixel: Double = 6.0
+    /// Measured 2026-12-11 on a7sii_10 (19 JPEG frames of 4240×2832, 45,436 KB in; 228,145,920
+    /// pixels), release cli with `--keep-temp-files`, GPU merge off. With `--keep-temp-files` the
+    /// final temp size is the high-water mark, since nothing in temp is deleted mid-run.
+    ///   - selective: temp 1,398,216 KB (6.28 bytes/pixel), output 40,128 KB (0.88× input).
+    ///   - automatic: temp   50,452 KB (0.23 bytes/pixel), output 36,760 KB (0.81× input).
+    /// The larger run, rounded up to one decimal, is 6.3. That is a high-water figure for the
+    /// heaviest method (selective writes every aligned/subtracted/mask TIFF), so it errs towards
+    /// warning.
+    public static let intermediateBytesPerPixel: Double = 6.3
 
     /// The high-water mark of a run: the larger of the input-ratio estimate and the output plus
     /// the pixel-sized working files. A frame count, width or height of 0 or less means the size

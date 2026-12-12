@@ -184,9 +184,9 @@ final class DiskSpaceCheckTests: XCTestCase {
                                                          width: Int.max, height: Int.max), UInt64.max)
     }
 
-    /// The pixel constant is a derived floor until measured (see its doc comment); pin it.
+    /// The pixel constant was measured (see its doc comment, 6.28 bytes/pixel); pin it.
     func testIntermediateBytesPerPixelIsPinned() {
-        XCTAssertEqual(DiskSpaceCheck.intermediateBytesPerPixel, 6.0, accuracy: 0.6)
+        XCTAssertEqual(DiskSpaceCheck.intermediateBytesPerPixel, 6.28, accuracy: 0.628)
         XCTAssertEqual(DiskSpaceCheck.outputToInputRatio, 1.14, accuracy: 0.114)
     }
 
