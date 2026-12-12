@@ -66,11 +66,17 @@ class ProcessingArtTest {
         assertEquals(0f, angle(), "a hidden window turns no gear")
         mainClock.autoAdvance = true
         waitForIdle() // returns only when no endless transition keeps the clock busy
-        showingState.value = true
+        // Shown again: the recomposition and the transition's first frame come on the next frames,
+        // so measure the turn from there, as processingArtTurnsWhileOpen does.
         mainClock.autoAdvance = false
+        showingState.value = true
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val start = angle()
         mainClock.advanceTimeBy(1000, ignoreFrameDuration = true)
         mainClock.advanceTimeByFrame()
-        assertEquals(90f, angle(), 20f)
+        assertTrue(start < 20f, "starts near 0 once shown, was $start")
+        assertEquals(90f, angle() - start, 20f)
     }
 
     @Test
