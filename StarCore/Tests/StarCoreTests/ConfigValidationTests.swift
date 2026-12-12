@@ -70,7 +70,9 @@ final class ConfigValidationTests: XCTestCase {
     func testAValidConfigIsUnchanged() throws {
         let (v, msgs) = Config().validated()
         XCTAssertTrue(msgs.isEmpty)
-        XCTAssertEqual(try JSONEncoder().encode(v), try JSONEncoder().encode(Config()))
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys]
+        XCTAssertEqual(try enc.encode(v), try enc.encode(Config()))
     }
 
     @MainActor
