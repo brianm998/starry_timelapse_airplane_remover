@@ -351,7 +351,7 @@ final class WGPUOpsTests: XCTestCase {
     }
 
     private func wgpuMedian(_ sources: [MatWrapper], misses: MatWrapper?, includeAll: Bool,
-                            k: Float = 1.2) -> MatWrapper {
+                            k: Double = 1.2) -> MatWrapper {
         var refs: [MatWrapperRef?] = sources.map { $0.ref }
         let dst = zeros(like: sources[0])
         XCTAssertTrue(refs.withUnsafeMutableBufferPointer {
