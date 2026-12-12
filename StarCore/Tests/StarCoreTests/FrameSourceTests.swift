@@ -32,6 +32,13 @@ final class FrameSourceTests: XCTestCase {
         XCTAssertEqual(names, (0..<3).map { source.path(forFrame: $0) })
     }
 
+    func testTheSortKeyIsThePlainName() throws {
+        touch(["a!b_1.tif", "a b_1.tif", "frame_10.tif", "frame_2.tif"])
+        let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)
+        let names = (0..<source.frameCount).map { (source.path(forFrame: $0) as NSString).lastPathComponent }
+        XCTAssertEqual(names, ["a b_1.tif", "a!b_1.tif", "frame_2.tif", "frame_10.tif"])
+    }
+
     private let listedTypes = [".tif", ".tiff", "jpg", "jpeg", "png", "bmp", "ndr", "ppm", "pgm", "pdm"]
 
     private func touch(_ names: [String]) {
@@ -44,6 +51,35 @@ final class FrameSourceTests: XCTestCase {
         touch(["A_0003.Tiff", "A_0001.JPG", "A_0002.TIF"])
         let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)
         XCTAssertEqual(source.filenames, ["A_0001.JPG", "A_0002.TIF", "A_0003.Tiff"].map { "\(scratch.path)/\($0)" })
+    }
+
+    func testFramesDifferingOnlyByExtensionAreRefused() throws {
+        touch(["IMG_0001.jpg", "IMG_0001.tif", "IMG_0002.jpg"])
+        XCTAssertThrowsError(try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)) { error in
+            let message = "\(error)"
+            XCTAssertTrue(message.contains("IMG_0001.jpg"), message)
+            XCTAssertTrue(message.contains("IMG_0001.tif"), message)
+        }
+    }
+
+    func testTheStemCheckIgnoresCase() throws {
+        touch(["a_0001.jpg", "A_0001.TIF"])
+        XCTAssertThrowsError(try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes))
+    }
+
+    func testOnlyFilesWithARealImageExtensionAreFrames() throws {
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("rejects_jpg"), withIntermediateDirectories: true)
+        touch(["notes_png", "a.JPG", "b.tif"])
+        let source = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: listedTypes)
+        XCTAssertEqual(source.filenames, ["a.JPG", "b.tif"].map { "\(scratch.path)/\($0)" })
+    }
+
+    func testDottedAndBareTypesMatchTheSame() throws {
+        touch(["a.jpg", "b.JPG", "c.png", "d_jpg"])
+        let dotted = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: [".jpg"])
+        let bare = try DirectoryFrameSource(dirname: scratch.path, supportedImageFileTypes: ["jpg"])
+        XCTAssertEqual(dotted.filenames, bare.filenames)
+        XCTAssertEqual(dotted.filenames.count, 2)
     }
 
     func testDotFilesAreNotFrames() throws {
