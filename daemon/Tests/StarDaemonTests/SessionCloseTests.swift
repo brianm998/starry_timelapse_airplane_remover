@@ -66,7 +66,7 @@ final class SessionCloseTests: XCTestCase {
     func testClosingRemovesTheScratchFolder() async throws {
         let session = try await makeSession(configInSessionDir: false)
         try fillScratch(session)
-        let dir = await session.scratchSessionDir
+        let dir = session.scratchSessionDir
         await session.close()
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir))
     }
@@ -74,8 +74,8 @@ final class SessionCloseTests: XCTestCase {
     func testClosingKeepsOutputThatLivesInScratch() async throws {
         let session = try await makeSession(configInSessionDir: true)
         try fillScratch(session)
-        let dir = await session.scratchSessionDir
-        let configPath = await session.configJsonPath
+        let dir = session.scratchSessionDir
+        let configPath = session.configJsonPath
         await session.close()
         XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/fullres"))
@@ -181,7 +181,7 @@ final class SessionCloseTests: XCTestCase {
 
         await session.close()
 
-        let path = await session.configJsonPath
+        let path = session.configJsonPath
         let onDisk = try JSONDecoder().decode(Config.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         XCTAssertEqual(onDisk.startupHorizonFramePosition, 3, "the pending config write was not flushed")
     }
@@ -335,7 +335,7 @@ final class SessionCloseTests: XCTestCase {
         let after = await session.frameInfo(frame, outlierGroups: nil)
         XCTAssertTrue(after.cleanMethodOverridden)
         // ...and on disk, which is what a reopened session reads
-        let path = await session.configJsonPath
+        let path = session.configJsonPath
         let onDisk = try JSONDecoder().decode(Config.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         XCTAssertEqual(onDisk.pixelReplacementOverrides[0], .selective)
         await session.close()

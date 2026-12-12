@@ -7,12 +7,12 @@ import Semaphore
 // Mirrors cli/Processor but lives in the daemon and stays resident.
 actor Session {
     let sessionID: String
-    let scratchSessionDir: String
+    nonisolated let scratchSessionDir: String
 
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
-    let configJsonPath: String
+    nonisolated let configJsonPath: String
 
     private(set) var configManager: ConfigManager
     private(set) var imageSequence: ImageSequence
