@@ -110,7 +110,9 @@ def render(target):
         out += ["=" * 72, f"{name}", f"Version: {version}", f"Used for: {use}", "-" * 72]
         out.append(read_license(fname) if fname else (note or ""))
         out.append("")
-    return "\n".join(out) + "\n"
+    text = "\n".join(out)
+    # No trailing whitespace on any line and exactly one final newline (git diff --check).
+    return "\n".join(l.rstrip() for l in text.split("\n")).rstrip("\n") + "\n"
 
 
 OUTPUTS = {t: f"third_party/notices/{t}.txt" for t in TARGETS}

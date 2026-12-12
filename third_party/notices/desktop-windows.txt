@@ -426,7 +426,7 @@ Version: libtiff as vendored in OpenCV 4.12.0 (commit 49486f61fb25722cbcf586b7f4
 Copyright (c) 1988-1997 Sam Leffler
 Copyright (c) 1991-1997 Silicon Graphics, Inc.
 
-Permission to use, copy, modify, distribute, and sell this software and 
+Permission to use, copy, modify, distribute, and sell this software and
 its documentation for any purpose is hereby granted without fee, provided
 that (i) the above copyright notices and this permission notice appear in
 all copies of the software and related documentation, and (ii) the names of
@@ -434,15 +434,15 @@ Sam Leffler and Silicon Graphics may not be used in any advertising or
 publicity relating to the software without the specific, prior written
 permission of Sam Leffler and Silicon Graphics.
 
-THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND, 
-EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY 
-WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.  
+THE SOFTWARE IS PROVIDED "AS-IS" AND WITHOUT WARRANTY OF ANY KIND,
+EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY
+WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 
 IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE LIABLE FOR
 ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND,
 OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
-WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF 
-LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE 
+WHETHER OR NOT ADVISED OF THE POSSIBILITY OF DAMAGE, AND ON ANY THEORY OF
+LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE
 OF THIS SOFTWARE.
 
 ========================================================================
@@ -663,7 +663,7 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 No support. Intel may make changes to the Software, at any time without notice,
-and is not obligated to support, update or provide training for the Software. 
+and is not obligated to support, update or provide training for the Software.
 
 Termination. Your right to use the Software is terminated in the event of your
 breach of this license.
@@ -732,7 +732,7 @@ Mozilla Public License Version 2.0
     means any form of the work other than Source Code Form.
 
 1.7. "Larger Work"
-    means a work that combines Covered Software with other material, in 
+    means a work that combines Covered Software with other material, in
     a separate file or files, that is not Covered Software.
 
 1.8. "License"
@@ -1517,8 +1517,8 @@ Version: swift-protobuf 1.38.0
     See the License for the specific language governing permissions and
     limitations under the License.
 
-   
-   
+
+
 ## Runtime Library Exception to the Apache 2.0 License: ##
 
 
@@ -1804,4 +1804,3 @@ Version: as bundled by jpackage
 Used for: the bundled JVM (its own legal/ directory carries its licences, GPLv2 with Classpath Exception) and the jars: Kotlin standard library, Compose Multiplatform, Skiko, kotlinx-coroutines and Gson (Apache-2.0), protobuf-kotlin-lite (BSD-3-Clause). Listed by name; their full licence texts are in the jars' META-INF and POMs.
 ------------------------------------------------------------------------
 Listed by name only.
-

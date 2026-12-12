@@ -50,7 +50,7 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 No support. Intel may make changes to the Software, at any time without notice,
-and is not obligated to support, update or provide training for the Software. 
+and is not obligated to support, update or provide training for the Software.
 
 Termination. Your right to use the Software is terminated in the event of your
 breach of this license.
