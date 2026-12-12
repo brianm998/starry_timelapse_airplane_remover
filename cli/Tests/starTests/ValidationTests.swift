@@ -43,6 +43,25 @@ final class ValidationTests: XCTestCase {
         XCTAssertNoThrow(try StarCli.parse([dir, other]))
     }
 
+    // MARK: - render target
+
+    func testARenderTargetThatIsTheSourceVideoIsAUsageError() throws {
+        let root = FileManager.default.temporaryDirectory
+          .appendingPathComponent("ValidationRender-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let clip = root.appendingPathComponent("clip.mov").path
+        let link = root.appendingPathComponent("link.mov").path
+        XCTAssertTrue(FileManager.default.createFile(atPath: clip, contents: Data("video".utf8)))
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: clip)
+
+        parseFails([clip, "--render-video", "--video-path", clip])
+        parseFails([clip, "--render-video", "--video-path", "\(root.path)/x/../clip.mov"])
+        parseFails([clip, "--render-video", "--video-path", link])
+        XCTAssertNoThrow(try StarCli.parse([clip, "--render-video", "--video-path", "\(root.path)/other.mov"]))
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: clip)), Data("video".utf8))
+    }
+
     // MARK: - keypoint divisor
 
     func testADivisorBelowOneIsAUsageError() {

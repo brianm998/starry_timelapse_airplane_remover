@@ -386,6 +386,11 @@ struct StarCli: AsyncParsableCommand {
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }
+        if renderVideo, let target = videoPath, let input = imageSequenceDirname, isVideoFile(path: input),
+           isSameFileSystemItem(target, input)
+        {
+            throw ValidationError(localized("error.render_target_is_input", target))
+        }
         if let input = imageSequenceDirname, frameFormat != nil, !isVideoFile(path: input) {
             throw ValidationError(localized("cli.errors.frame_format_needs_video"))
         }
@@ -530,6 +535,12 @@ struct StarCli: AsyncParsableCommand {
                 // the saved config supplies the defaults, the command line overrides
                 // them — the same overrides the image sequence path below applies
                 configOverrides.apply(to: &config)
+                // Refuse a render target that is the source video now, not after the processing.
+                if renderVideo, let target = videoPath,
+                   let refusal = VideoExport.targetRefusal(target: target, sourceVideoPath: config.sourceVideoPath, inputs: [])
+                {
+                    throw ValidationError(refusal)
+                }
                 // update() saves, as it always has here, so an override is written
                 // back into the config file and a later resume without the flag
                 // keeps it
