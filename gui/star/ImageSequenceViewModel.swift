@@ -4108,10 +4108,10 @@ public final class ImageSequenceViewModel {
             guard let self else { return }
             let target = await Self.fastAdvanceStop(
                 from: start, forwards: forwards, frameCount: self.frames.count,
-                skips: { [weak self] index in
+                skips: { @MainActor [weak self] index in
                     guard let self, index >= 0, index < self.frames.count else { return false }
                     let view = self.frames[index]
-                    func known() -> Bool? {
+                    @MainActor func known() -> Bool? {
                         let observer = view.frameObserver
                         return Self.skipsFrame(fastAdvancementType,
                                                positive: observer.numberOfPositiveOutliers,
@@ -4124,7 +4124,7 @@ public final class ImageSequenceViewModel {
                     await self.loadOutlierCounts(of: view)
                     return known() ?? false
                 },
-                stillWanted: { [weak self] in
+                stillWanted: { @MainActor [weak self] in
                     guard let self else { return false }
                     return !Task.isCancelled && self.currentIndex == start
                 })
