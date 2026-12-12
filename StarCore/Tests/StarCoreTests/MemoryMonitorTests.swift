@@ -94,14 +94,14 @@ final class MemoryMonitorTests: XCTestCase {
     /// stall with memory to spare.
     func testAReservationThatFitsIsGrantedWithoutWaiting() async {
         let m = await monitor()
-        await m.reserve(bytes: 10 * mb)
+        _ = await m.reserve(bytes: 10 * mb)
         let stats = await m.stats()
         XCTAssertTrue(stats.contains("10"), "stats should report the reservation: \(stats)")
     }
 
     func testReservingNothingIsANoOp() async {
         let m = await monitor()
-        await m.reserve(bytes: 0)
+        _ = await m.reserve(bytes: 0)
         await m.release(bytes: 0)
     }
 
@@ -109,7 +109,7 @@ final class MemoryMonitorTests: XCTestCase {
     /// admitted again for the life of the process.
     func testReleaseReturnsTheBytesToTheLedger() async {
         let m = await monitor()
-        await m.reserve(bytes: 100 * mb)
+        _ = await m.reserve(bytes: 100 * mb)
         let held = await m.stats()
         await m.release(bytes: 100 * mb)
         let freed = await m.stats()
@@ -121,7 +121,7 @@ final class MemoryMonitorTests: XCTestCase {
     /// every future reservation permanently.
     func testReleasingMoreThanWasReservedClampsAtZeroRatherThanWrapping() async {
         let m = await monitor()
-        await m.reserve(bytes: 10 * mb)
+        _ = await m.reserve(bytes: 10 * mb)
         await m.release(bytes: 999 * mb)
 
         // if it had wrapped, the ledger would be astronomically full and this would block
@@ -183,7 +183,7 @@ final class MemoryMonitorTests: XCTestCase {
 
     func testConfiguringDoesNotDisturbAnExistingReservation() async {
         let m = await monitor()
-        await m.reserve(bytes: 20 * mb)
+        _ = await m.reserve(bytes: 20 * mb)
         await m.configure(budgetFraction: 0.5)
         let stats = await m.stats()
         XCTAssertTrue(stats.contains("20"), "the reservation should survive reconfiguration: \(stats)")
@@ -562,7 +562,7 @@ final class MemoryMonitorTests: XCTestCase {
         // ledger can refuse.
         let m = await monitor(footprint: 0, available: 0)
         await m.configure(budgetFraction: 0.8)
-        await m.reserve(bytes: portion(79))
+        _ = await m.reserve(bytes: portion(79))
 
         let posted = await capturingWarnings(kind: .lowSystemMemory, atLeast: 0) {
             let queued = Task { await m.reserve(bytes: portion(10)) }
@@ -597,7 +597,7 @@ final class MemoryMonitorTests: XCTestCase {
         await uncalibrated.configure(budgetFraction: 0.8)
 
         let atOnce = await withTimeout(seconds: 2) {
-            await uncalibrated.reserve(bytes: portion(50))
+            _ = await uncalibrated.reserve(bytes: portion(50))
         }
         XCTAssertFalse(atOnce,
                        "with nothing measured yet, 50% must not fit a 35% effective budget")
@@ -707,7 +707,7 @@ final class MemoryMonitorTests: XCTestCase {
 
         // Fills the ledger to 30% against a 20% footprint, which measures the ratio at 2/3
         // and settles the effective budget at 20 + 15/(2/3) = 42.5%.
-        await m.reserve(bytes: portion(30))
+        _ = await m.reserve(bytes: portion(30))
 
         // 44% is past that, and comfortably inside the 80% structural budget — so this is
         // the ledger refusing, on a machine with room for this op several times over.
@@ -739,7 +739,7 @@ final class MemoryMonitorTests: XCTestCase {
         let m = await monitor(footprint: 0, available: 0)
         await m.configure(budgetFraction: 0.8, maxWaitTime: 0.5, forcedAdmissionInterval: 0)
 
-        await m.reserve(bytes: portion(79))     // fills the ledger to just under budget
+        _ = await m.reserve(bytes: portion(79))     // fills the ledger to just under budget
 
         let first = await withTimeout(seconds: 5) { await m.reserve(bytes: portion(10)) }
         XCTAssertTrue(first, "the deadlock escape hatch must still let one waiter through")
@@ -803,7 +803,7 @@ final class MemoryMonitorTests: XCTestCase {
         let m = await monitor(footprint: UInt64.max / 2)
         await m.configure(budgetFraction: 0.8, maxWaitTime: 60, forcedAdmissionInterval: 60)
 
-        await m.reserve(bytes: 1 * mb)      // admitted, as in the test above
+        _ = await m.reserve(bytes: 1 * mb)      // admitted, as in the test above
 
         let second = Flag()
         let waiting = Task { await m.reserve(bytes: 1 * mb); await second.set() }
@@ -917,7 +917,7 @@ final class MemoryMonitorTests: XCTestCase {
         let budget = await m.snapshot().admissionBudgetBytes
         let big = budget * 6 / 10, small = budget * 2 / 10
 
-        await m.reserve(bytes: big)                   // A: 60%
+        _ = await m.reserve(bytes: big)                   // A: 60%
         let b = Task { await m.reserve(bytes: big) }  // B: needs 60%, must wait
         while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
 
@@ -942,7 +942,7 @@ final class MemoryMonitorTests: XCTestCase {
         let budget = await m.snapshot().admissionBudgetBytes
         let big = budget * 6 / 10
 
-        await m.reserve(bytes: big)
+        _ = await m.reserve(bytes: big)
         let b = Task { await m.reserve(bytes: big) }
         while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
 
@@ -966,7 +966,7 @@ final class MemoryMonitorTests: XCTestCase {
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<40 {
                 group.addTask {
-                    await m.reserve(bytes: chunk)
+                    _ = await m.reserve(bytes: chunk)
                     await peak.note(await m.snapshot().reservedBytes)
                     try? await Task.sleep(nanoseconds: 2_000_000)
                     await m.release(bytes: chunk)
@@ -990,7 +990,7 @@ final class MemoryMonitorTests: XCTestCase {
         // The flag is process-wide, and earlier tests here leave monitors with waiters queued.
         GPUOps.setPoolingAllowed(true)
 
-        await m.reserve(bytes: big)
+        _ = await m.reserve(bytes: big)
         XCTAssertTrue(GPUOps.poolingAllowed, "an admitted reservation turned pooling off")
 
         let b = Task { await m.reserve(bytes: big) }
