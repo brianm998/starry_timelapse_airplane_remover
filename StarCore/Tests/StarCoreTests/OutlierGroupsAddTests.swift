@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// `OutlierGroups.add(blobs:within:)` must not overflow `UInt16` ids on a crowded frame.
