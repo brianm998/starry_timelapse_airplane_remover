@@ -66,18 +66,21 @@ final class SessionCloseTests: XCTestCase {
     func testClosingRemovesTheScratchFolder() async throws {
         let session = try await makeSession(configInSessionDir: false)
         try fillScratch(session)
+        let dir = await session.scratchSessionDir
         await session.close()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: session.scratchSessionDir))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir))
     }
 
     func testClosingKeepsOutputThatLivesInScratch() async throws {
         let session = try await makeSession(configInSessionDir: true)
         try fillScratch(session)
+        let dir = await session.scratchSessionDir
+        let configPath = await session.configJsonPath
         await session.close()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: session.configJsonPath))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/fullres"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/labels"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(session.scratchSessionDir)/trash"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/fullres"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/labels"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/trash"))
     }
 
     /// True once `stream` has ended, false if it is still open after `seconds`.
