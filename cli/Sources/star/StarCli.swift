@@ -355,6 +355,27 @@ struct StarCli: AsyncParsableCommand {
         return false
     }
 
+    /// An absolute, standardized spelling of `path`: `~` expanded, the cwd prefixed when relative, `.`/`..` and a trailing
+    /// `/` removed.  Symlinks are not resolved, so the user's own spelling of a volume path is what gets stored.  An absolute
+    /// path never reads as an ffmpeg option (`-x`) or protocol (`a:b`).
+    static func absolutePath(_ path: String, relativeTo cwd: String = FileManager.default.currentDirectoryPath) -> String {
+        var p = (path as NSString).expandingTildeInPath
+        if !isAbsolutePath(p) { p = cwd + "/" + p }
+        #if os(Windows)
+        return p
+        #else
+        return URL(fileURLWithPath: p).standardizedFileURL.path
+        #endif
+    }
+
+    /// Makes every path argument absolute.
+    mutating func resolvePaths(relativeTo cwd: String = FileManager.default.currentDirectoryPath) {
+        imageSequenceDirname = imageSequenceDirname.map { Self.absolutePath($0, relativeTo: cwd) }
+        finalOutputDirname = finalOutputDirname.map { Self.absolutePath($0, relativeTo: cwd) }
+        outputPath = outputPath.map { Self.absolutePath($0, relativeTo: cwd) }
+        videoPath = videoPath.map { Self.absolutePath($0, relativeTo: cwd) }
+    }
+
     func validate() throws {
         if let input = imageSequenceDirname, let output = finalOutputDirname,
            !input.hasSuffix("config.json"), !isVideoFile(path: input),
@@ -400,6 +421,7 @@ struct StarCli: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
+        resolvePaths()
 
         var configManager: ConfigManager = await ConfigManager()
 
@@ -527,13 +549,6 @@ struct StarCli: AsyncParsableCommand {
                     // otherwise our created output dir(s) will end up inside this dir,
                     // not alongside it
                     _ = inputImageSequenceDirname.removeLast()
-                }
-
-                if !Self.isAbsolutePath(inputImageSequenceDirname) {
-                    let fullPath =
-                      FileManager.default.currentDirectoryPath + "/" + 
-                      inputImageSequenceDirname
-                    inputImageSequenceDirname = fullPath
                 }
                 
                 var filenamePaths = inputImageSequenceDirname.components(separatedBy: "/")
