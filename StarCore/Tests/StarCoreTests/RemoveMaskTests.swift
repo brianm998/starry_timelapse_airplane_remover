@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// `RemoveMask` always removes at least the outlier pixel itself (its centre is 1), and negative or
@@ -54,7 +55,8 @@ final class RemoveMaskTests: FrameHarnessTestCase {
         let frame = h.frame
         let outlier = await frame.outlierProcessor
         await outlier.initializeEmptyOutlierGroups()
-        let groups = try XCTUnwrap(await outlier.getOutlierGroups())
+        let maybeGroups = await outlier.getOutlierGroups()
+        let groups = try XCTUnwrap(maybeGroups)
 
         let x = 40, y = 30, size = 4
         let bounds = BoundingBox(min: Coord(x: x, y: y), max: Coord(x: x + size - 1, y: y + size - 1))
