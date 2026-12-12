@@ -39,6 +39,32 @@ final class AsyncOperationCancellationTests: XCTestCase {
         override func asyncExecute() async { flags.didExecute() }
     }
 
+    func testCancelBeforeTheTaskIsStoredStillCancelsIt() async throws {
+        let op = RecordingOp(flags: Flags(), bytes: 0)
+        op.cancel()
+        let task = Task { () -> Bool in
+            while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            return true
+        }
+        op.storeTask(task)
+        XCTAssertNotNil(op.task)
+        let sawCancel = await task.value
+        XCTAssertTrue(sawCancel)
+    }
+
+    func testConcurrentStartAndCancelNeverRunsAfterCancelReturned() async throws {
+        let flags = Flags()
+        let ops = (0..<1000).map { _ in RecordingOp(flags: flags, bytes: 0) }
+        DispatchQueue.concurrentPerform(iterations: ops.count) { i in
+            if i % 2 == 0 { ops[i].start(); ops[i].cancel() } else { ops[i].cancel(); ops[i].start() }
+        }
+        for op in ops {
+            let deadline = Date().addingTimeInterval(30)
+            while !op.isFinished && Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+            XCTAssertTrue(op.isFinished)
+        }
+    }
+
     func testCancelledWhileWaitingForMemoryDoesNotExecute() async throws {
         let monitor = MemoryMonitor.shared
         let before = await monitor.snapshot()

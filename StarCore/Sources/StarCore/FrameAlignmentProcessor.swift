@@ -309,6 +309,7 @@ final public actor FrameAlignmentProcessor {
         }
         let homographies = (neighborStarHomography?.neighborHomography ?? [])
           .compactMap { $0.homography }
+          .filter { AlignmentWarpInfoCodable.usable($0) }
         guard !homographies.isEmpty else { return baseMask }
 
         if let adjusted = await starAlignedHorizonMaskCache.mask(
@@ -1207,7 +1208,11 @@ final public actor FrameAlignmentProcessor {
     // MARK: - Homography I/O
 
     public func removeNeighborStarHomography() async throws {
-        try? await configManager.homographyDatabase.delete(frameIndex: frameIndex, type: .star)
+        do {
+            try await configManager.homographyDatabase.delete(frameIndex: frameIndex, type: .star)
+        } catch {
+            Log.e("frame \(frameIndex): could not delete star homography: \(error)")
+        }
         deleteHomographyJSONFile(neighborStarHomographyFilename)
     }
 
@@ -1279,7 +1284,11 @@ final public actor FrameAlignmentProcessor {
     }
 
     public func removeNumberOfAlignedImagesForThisFrameFile() async throws {
-        try? await configManager.homographyDatabase.deleteAll(frameIndex: frameIndex)
+        do {
+            try await configManager.homographyDatabase.deleteAll(frameIndex: frameIndex)
+        } catch {
+            Log.e("frame \(frameIndex): could not delete homographies: \(error)")
+        }
         await earthHomographyChain.invalidate()
         // Also clean up any legacy JSON files from pre-DB runs
         if let dirname = imageAccessor.dirForImage(ofType: .starAligned, atSize: .original) {

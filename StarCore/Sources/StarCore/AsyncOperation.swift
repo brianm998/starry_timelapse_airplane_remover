@@ -31,7 +31,24 @@ open class AsyncOperation: Operation, @unchecked Sendable {
     public let estimatedMemoryBytes: UInt64
 
     /// The live Task for this operation.  Assigned by `start()`.
-    public private(set) var task: Task<Void, Never>?
+    public var task: Task<Void, Never>? {
+        taskLock.lock()
+        defer { taskLock.unlock() }
+        return _task
+    }
+
+    private let taskLock = NSLock()
+    private var _task: Task<Void, Never>?
+
+    /// Stores the task under the lock. If `cancel()` already ran, cancels it.
+    /// Never calls out while holding the lock.
+    internal func storeTask(_ newTask: Task<Void, Never>) {
+        taskLock.lock()
+        _task = newTask
+        let cancelled = isCancelled
+        taskLock.unlock()
+        if cancelled { newTask.cancel() }
+    }
 
     private var _state: State = .ready
 
@@ -95,7 +112,7 @@ open class AsyncOperation: Operation, @unchecked Sendable {
 
     override public func cancel() {
         super.cancel()
-        task?.cancel()
+        task?.cancel()  // getter reads under the lock; cancel happens outside it
     }
 
     override public func start() {
@@ -110,7 +127,7 @@ open class AsyncOperation: Operation, @unchecked Sendable {
         }
 
         let memBytes = estimatedMemoryBytes
-        task = Task {
+        let newTask = Task {
             // Cheapest possible exit, ahead of both the concurrency gate and the
             // reservation.  See `hasWorkToDo()` for why the order matters.
             guard await self.hasWorkToDo() else {
@@ -173,6 +190,7 @@ open class AsyncOperation: Operation, @unchecked Sendable {
             await self.releaseExecutionSlot()
             self.finish()
         }
+        storeTask(newTask)
     }
 
     /// Subclasses implement their async work here.  No need to call `finish()`
