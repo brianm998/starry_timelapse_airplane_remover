@@ -180,6 +180,8 @@ public enum StarShutdown {
             // unexpected stop, which is precisely the noise this whole file exists to remove.
             // The synchronous variant, because there is no awaiting an actor from here.
             RunMarkerStore.finishWithoutWaiting()
+            FFmpegProcesses.terminateAllNow()
+            FFmpegProcesses.terminateAllNow()
             _exit(128 + signo)
         }
 
@@ -195,6 +197,7 @@ public enum StarShutdown {
             // Same reasoning as the second-interrupt path: the orderly clear never got to
             // run, but this was still an interruption and not a crash.
             RunMarkerStore.finishWithoutWaiting()
+            FFmpegProcesses.terminateAllNow()
             _exit(128 + signo)
         }
 
@@ -216,6 +219,9 @@ public enum StarShutdown {
         await frameGraphBuilder.cancelAllOperations()
 
         await hook?()
+
+        // Whatever ffmpeg is still running (extraction, a render) must not outlive us.
+        FFmpegProcesses.terminateAllNow()
 
         // Say how to pick up where this left off, while the user is still looking at the
         // terminal they just pressed Ctrl-C in.

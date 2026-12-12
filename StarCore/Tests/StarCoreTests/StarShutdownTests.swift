@@ -65,4 +65,25 @@ final class StarShutdownTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(StarShutdown.gracePeriod, 1)
         XCTAssertLessThanOrEqual(StarShutdown.gracePeriod, 15)
     }
+
+    /// Every way out kills the live ffmpegs: the orderly path and both `_exit`s.
+    func testEveryExitPathKillsFFmpeg() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/StarCore/StarShutdown.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let call = "FFmpegProcesses.terminateAllNow()"
+        let lines = source.components(separatedBy: "\n")
+        let exits = lines.indices.filter { lines[$0].contains("_exit(128 + signo)") }
+        XCTAssertEqual(exits.count, 2)
+        for i in exits {
+            XCTAssertTrue(lines[max(0, i - 1)].contains(call), "no kill-all right before the _exit at line \(i + 1)")
+        }
+        let perform = try XCTUnwrap(source.range(of: "private static func performShutdown"))
+        let tail = String(source[perform.upperBound...])
+        let kill = try XCTUnwrap(tail.range(of: call), "performShutdown does not kill ffmpeg")
+        let hook = try XCTUnwrap(tail.range(of: "await hook?()"))
+        let exit = try XCTUnwrap(tail.range(of: "exit(128 + signo)"))
+        XCTAssertTrue(hook.upperBound <= kill.lowerBound && kill.upperBound <= exit.lowerBound)
+    }
 }

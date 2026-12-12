@@ -52,13 +52,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // The ffmpegs extracting a video are this process's children: left alone they carry on decoding, writing frames nobody
         // collects, after it has gone.
-        VideoFrameSource.terminateAllNow()
+        FFmpegProcesses.terminateAllNow()
         RunMarkerStore.finishWithoutWaiting()
         // `ConfigManager.update` writes asynchronously so the settings sheet does
         // not block the main thread on every keystroke, which leaves the last
         // change possibly still queued at quit.  This hook is synchronous, so
         // take the blocking write: it is one encode on the way out.
-        viewModel?.imageSequence?.config.flushSynchronously()
+        do { try viewModel?.imageSequence?.config.flushSynchronously() }
+        catch { Log.e("could not save the config at quit: \(error)") }
     }
 
     // Closing the main window goes through here so it mirrors Cmd-Q:
