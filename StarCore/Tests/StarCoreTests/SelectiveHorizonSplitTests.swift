@@ -108,7 +108,8 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
                                             named: "split-e2e")
         harness = h
         await h.frame.outlierProcessor.initializeEmptyOutlierGroups()
-        let groups = try XCTUnwrap(await h.frame.outlierProcessor.getOutlierGroups())
+        let maybeGroups = await h.frame.outlierProcessor.getOutlierGroups()
+        let groups = try XCTUnwrap(maybeGroups)
 
         let gx = 64, gy = boundary - 30
         let pixelSet: Set<SortablePixel> = [SortablePixel(x: gx, y: gy, value: .sixteenBit(1000))]
