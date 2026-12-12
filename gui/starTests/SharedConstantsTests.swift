@@ -25,9 +25,15 @@ final class SharedConstantsTests: XCTestCase {
     func testTheDiskSpaceRatioIsStarCores() throws {
         let disk = try XCTUnwrap(try doc()["diskSpace"] as? [String: Any])
         XCTAssertEqual(disk["peakToInputRatio"] as? Double, DiskSpaceCheck.peakToInputRatio)
+        XCTAssertEqual(disk["intermediateBytesPerPixel"] as? Double, DiskSpaceCheck.intermediateBytesPerPixel)
+        XCTAssertEqual(disk["outputToInputRatio"] as? Double, DiskSpaceCheck.outputToInputRatio)
         for c in try XCTUnwrap(disk["runBytes"] as? [[String: Any]]) {
             let input = (c["inputBytes"] as! NSNumber).uint64Value
-            XCTAssertEqual(UInt64(Double(input) * DiskSpaceCheck.peakToInputRatio), (c["expected"] as! NSNumber).uint64Value, "\(input) bytes in")
+            let peak = DiskSpaceCheck.estimatedPeakBytes(inputBytes: input,
+                                                         frameCount: (c["frameCount"] as? Int) ?? 0,
+                                                         width: (c["width"] as? Int) ?? 0,
+                                                         height: (c["height"] as? Int) ?? 0)
+            XCTAssertEqual(peak, (c["expected"] as! NSNumber).uint64Value, "\(input) bytes in")
         }
     }
 
