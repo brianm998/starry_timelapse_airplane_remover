@@ -186,7 +186,7 @@ extension ImageSequenceViewModel {
         // the manager's own copy says it too, so a write that lands after this one does not take the mark back
         inputs.config.intermediateDataDeleted = true
         config.update(inputs.config, save: false)
-        await config.flush()
+        do { try await config.flush() } catch { Log.e("could not save the config: \(error)") }
         await config.homographyDatabase.close()
 
         let outcome = await IntermediateCleanup.delete(config: inputs.config, configPath: inputs.configPath, rendered: inputs.rendered)

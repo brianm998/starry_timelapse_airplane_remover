@@ -106,7 +106,7 @@ public enum RunCleanup {
     public static func markDeleted(configPath: String) throws {
         var config = try Config.read(fromJsonFilename: configPath)
         config.intermediateDataDeleted = true
-        config.writeJson(named: configPath, overwrite: true)
+        try config.writeJson(named: configPath, overwrite: true)
     }
 
     /// Whether a successful render of this sequence takes the output and extracted frames with it.

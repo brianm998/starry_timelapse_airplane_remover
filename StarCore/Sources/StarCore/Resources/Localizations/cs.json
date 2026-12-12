@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Odesílání protokolů: {0}…",
   "help.logs.show_in_finder": "Zobrazit ve Finderu",
   "error.cleanup_while_exporting": "Video se stále renderuje. Před smazáním pracovních souborů počkejte, až skončí.",
-  "error.output_folder_is_input": "Výstupní složka {0} je složka, ze které se čtou snímky. star by přepsal vaše původní snímky, a proto nebyl spuštěn. Zvolte jinou výstupní složku."
+  "error.output_folder_is_input": "Výstupní složka {0} je složka, ze které se čtou snímky. star by přepsal vaše původní snímky, a proto nebyl spuštěn. Zvolte jinou výstupní složku.",
+  "warning.title.decisions_save_failed": "Změny nebyly uloženy",
+  "warning.decisions_save_failed.message": "star nemohl uložit vaše změny snímku {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Vaše volby jsou v tomto okně stále použity. Uvolněte místo na disku nebo zpřístupněte pracovní složku pro zápis a pak snímek znovu upravte, nebo zavřete sekvenci, aby se změny uložily.",
+  "run.error.output_missing": "snímek {0}: nebyl zapsán žádný výstupní obrázek ({1})",
+  "ui.frames_differ_only_by_extension": "Složka {0} obsahuje snímky, jejichž názvy se liší jen příponou, například {1} a {2} (celkem {3} názvů). star ukládá pracovní soubory podle názvu, takže by se navzájem přepsaly. Přesuňte jednu sadu souborů do jiné složky a otevřete ji znovu."
 }

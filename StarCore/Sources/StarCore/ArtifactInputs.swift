@@ -268,15 +268,34 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// compared, reported and invalidated as a unit.
     public let stages: [String: [String: String]]
 
+    /// The input files this record was made from, in frame order.
+    ///
+    /// Outside the stages on purpose: `current(from:)` is also called with only a config
+    /// (the settings-change previews), and a key present on one side and absent on the
+    /// other would read as a change.  It is compared only when both sides have it, so every
+    /// record written before it existed loads as "no fingerprint" and invalidates nothing.
+    ///
+    /// Frame-index keyed stores (keypoints, homographies, outlier groups) are only valid
+    /// while frame N is still the same file.  Names differing before the end of the shorter
+    /// list means frames shifted: rebuild from keypoints down.  Frames only appended or cut
+    /// at the end shift nothing, so that is not a change (the last few old frames keep merges
+    /// made without the new neighbours, as before).  Same names with a different size or
+    /// mtime means the contents changed: rebuild everything.  A copy that resets mtimes
+    /// (`cp` without `-p`) rebuilds the sequence once.
+    public let inputFrames: [InputFrame]?
+
     public init(version: Int = ArtifactInputs.currentVersion,
-                stages: [String: [String: String]]) {
+                stages: [String: [String: String]],
+                inputFrames: [InputFrame]? = nil) {
         self.version = version
         self.stages = stages
+        self.inputFrames = inputFrames
     }
 
     // MARK: - Reading the current settings
 
-    public static func current(from config: Config) -> ArtifactInputs {
+    public static func current(from config: Config,
+                               inputFrames: [InputFrame]? = nil) -> ArtifactInputs {
         ArtifactInputs(stages: [
             ArtifactStage.horizon.rawValue:       horizonInputs(config),
             ArtifactStage.mergedHorizon.rawValue: mergedHorizonInputs(config),
@@ -286,7 +305,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             ArtifactStage.alignedMerge.rawValue: alignedMergeInputs(config),
             ArtifactStage.outliers.rawValue:      outlierInputs(config),
             ArtifactStage.output.rawValue:        outputInputs(config),
-        ])
+        ], inputFrames: inputFrames)
     }
 
     /// What `FrameHorizonProcessor.loadOrCreateHorizonMask` reads.
@@ -615,6 +634,30 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             let changes = moved + appearedOrLeft
             if !changes.isEmpty { ret[stage] = changes }
         }
+        if let new = inputFrames, let old = other.inputFrames {
+            var common = 0
+            while common < min(old.count, new.count), old[common].name == new[common].name {
+                common += 1
+            }
+            if common < min(old.count, new.count) {
+                ret[.keypoints, default: []].append(
+                  "input frames: frame \(common) was \(old[common].name), now " +
+                  "\(new[common].name) (\(old.count) -> \(new.count) frames)")
+            }
+            var changed = 0
+            var first: String? = nil
+            for i in 0..<common {
+                guard let s0 = old[i].size, let m0 = old[i].mtime,
+                      let s1 = new[i].size, let m1 = new[i].mtime,
+                      s0 != s1 || m0 != m1 else { continue }
+                changed += 1
+                if first == nil { first = new[i].name }
+            }
+            if changed > 0, let first {
+                ret[.horizon, default: []].append(
+                  "input frame contents changed for \(changed) frame(s), first \(first)")
+            }
+        }
         return ret
     }
 
@@ -686,7 +729,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var moved = stages
         moved[ArtifactStage.alignment.rawValue] = alignment
         moved[ArtifactStage.alignedMerge.rawValue] = merge
-        return ArtifactInputs(version: version, stages: moved)
+        return ArtifactInputs(version: version, stages: moved, inputFrames: inputFrames)
     }
 
     /// Persist this record, overwriting any existing one.

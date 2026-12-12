@@ -31,6 +31,20 @@ final class StaticNeighborPinTests: FrameHarnessTestCase {
         XCTAssertEqual(DecodedFrameStore.shared.pinnedPathCount, before)
     }
 
+    func testAMismatchedNeighbourIsNotAStaticNeighbour() async throws {
+        let processor = try await setUpFrame(tripodMoving: false)
+        let h = try XCTUnwrap(harness)
+        let neighbour = 4
+        let path = h.imageAccessor.nameForImage(frameIndex: neighbour, ofType: .original,
+                                                atSize: .original)
+        XCTAssertNotNil(path)
+        let before = await processor.getStaticNeighborFilenames()
+        XCTAssertTrue(before.contains(path ?? ""))
+        h.imageAccessor.formatMismatches.record(neighbour)
+        let after = await processor.getStaticNeighborFilenames()
+        XCTAssertFalse(after.contains(path ?? ""))
+    }
+
     func testAMovingTripodOpDoesNotPinStaticNeighbours() async throws {
         let processor = try await setUpFrame(tripodMoving: true)
         let staticFiles = await processor.getStaticNeighborFilenames()

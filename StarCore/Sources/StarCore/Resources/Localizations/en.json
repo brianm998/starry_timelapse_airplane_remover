@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Sending {0} logs…",
   "help.logs.show_in_finder": "Show in Finder",
   "error.cleanup_while_exporting": "The video is still being rendered. Wait for it to finish before deleting the working files.",
-  "error.output_folder_is_input": "The output folder {0} is the folder the frames are read from. star would write over your original frames, so it has not started. Choose a different output folder."
+  "error.output_folder_is_input": "The output folder {0} is the folder the frames are read from. star would write over your original frames, so it has not started. Choose a different output folder.",
+  "warning.title.decisions_save_failed": "Changes Not Saved",
+  "warning.decisions_save_failed.message": "star could not save your changes to frame {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Your choices are still applied in this window. Free some disk space or make the working folder writable, then change the frame again or close the sequence to save them.",
+  "run.error.output_missing": "frame {0}: no output image was written ({1})",
+  "ui.frames_differ_only_by_extension": "{0} has frames whose names differ only in their extension, such as {1} and {2} ({3} name(s) in all). star keeps its working files by name, so they would overwrite each other. Move one set of files to another folder, then open it again."
 }

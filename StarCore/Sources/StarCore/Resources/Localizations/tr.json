@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "{0} günlük gönderiliyor…",
   "help.logs.show_in_finder": "Finder'da göster",
   "error.cleanup_while_exporting": "Video hâlâ işleniyor. Çalışma dosyalarını silmeden önce bitmesini bekleyin.",
-  "error.output_folder_is_input": "{0} çıktı klasörü, karelerin okunduğu klasördür. star özgün karelerinizin üzerine yazacağı için başlatılmadı. Farklı bir çıktı klasörü seçin."
+  "error.output_folder_is_input": "{0} çıktı klasörü, karelerin okunduğu klasördür. star özgün karelerinizin üzerine yazacağı için başlatılmadı. Farklı bir çıktı klasörü seçin.",
+  "warning.title.decisions_save_failed": "Değişiklikler Kaydedilmedi",
+  "warning.decisions_save_failed.message": "star {0}. karedeki değişikliklerinizi kaydedemedi: {1}",
+  "warning.decisions_save_failed.suggestion": "Seçimleriniz bu pencerede hâlâ uygulanıyor. Disk alanı açın veya çalışma klasörünü yazılabilir yapın, ardından kareyi yeniden değiştirin ya da kaydetmek için diziyi kapatın.",
+  "run.error.output_missing": "kare {0}: çıktı görüntüsü yazılmadı ({1})",
+  "ui.frames_differ_only_by_extension": "{0} içinde adları yalnızca uzantıyla ayrılan kareler var, örneğin {1} ve {2} (toplam {3} ad). star çalışma dosyalarını adlarına göre tuttuğundan birbirlerinin üzerine yazarlardı. Dosya kümelerinden birini başka bir klasöre taşıyın ve yeniden açın."
 }

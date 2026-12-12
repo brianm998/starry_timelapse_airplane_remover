@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
   "help.logs.show_in_finder": "Hiện trong Finder",
   "error.cleanup_while_exporting": "Video vẫn đang được kết xuất. Hãy đợi hoàn tất trước khi xóa các tệp làm việc.",
-  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác."
+  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác.",
+  "warning.title.decisions_save_failed": "Thay đổi chưa được lưu",
+  "warning.decisions_save_failed.message": "star không thể lưu các thay đổi của bạn cho khung {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Lựa chọn của bạn vẫn được áp dụng trong cửa sổ này. Hãy giải phóng dung lượng đĩa hoặc cho phép ghi vào thư mục làm việc, rồi thay đổi khung lần nữa hoặc đóng chuỗi để lưu.",
+  "run.error.output_missing": "khung hình {0}: không có ảnh đầu ra nào được ghi ({1})",
+  "ui.frames_differ_only_by_extension": "{0} có các khung hình mà tên chỉ khác nhau ở phần mở rộng, chẳng hạn {1} và {2} (tổng cộng {3} tên). star lưu tệp làm việc theo tên, nên chúng sẽ ghi đè lên nhau. Hãy chuyển một nhóm tệp sang thư mục khác rồi mở lại."
 }

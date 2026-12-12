@@ -62,7 +62,7 @@ final class CleanupPromptTests: XCTestCase {
         let tempDir = config.tempOutputPath
         for file in ["keypoints/0", "aligned/0.tiff"] { try write("\(tempDir)/\(file)") }
         let configPath = "\(tempDir)/config.json"
-        config.writeJson(named: configPath, overwrite: true)
+        try config.writeJson(named: configPath, overwrite: true)
         let output = "\(scratch)/clip-out.mov"
         try write(output)
         return Tree(config: config, video: video, framesDir: framesDir, outputDir: outputDir, tempDir: tempDir,

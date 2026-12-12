@@ -21,6 +21,10 @@ You should have received a copy of the GNU General Public License along with sta
 // homography transforms, and the aligned-image pipeline.
 // Held by FrameAirplaneRemover, which provides the public API and forwards here.
 final public actor FrameAlignmentProcessor {
+    /// Tests point this at a private monitor.
+    var memoryMonitor: MemoryMonitor = .shared
+    func setMemoryMonitor(_ m: MemoryMonitor) { memoryMonitor = m }
+
 
     nonisolated public let frameIndex: Int
     private let width: Int
@@ -164,6 +168,9 @@ final public actor FrameAlignmentProcessor {
     public func getStaticNeighborFilenames() -> [String] {
         var ret: [String] = []
         for neighborIndex in staticNeighborFrames {
+            // the flag is only set once a load has seen the mismatch, so the C++ merge
+            // is what catches the rest
+            if imageAccessor.originalMismatchesSequence(frameIndex: neighborIndex) { continue }
             if let filename = imageAccessor.nameForImage(
                  frameIndex: neighborIndex,
                  ofType: .original,
@@ -306,6 +313,7 @@ final public actor FrameAlignmentProcessor {
         }
         let homographies = (neighborStarHomography?.neighborHomography ?? [])
           .compactMap { $0.homography }
+          .filter { AlignmentWarpInfoCodable.usable($0) }
         guard !homographies.isEmpty else { return baseMask }
 
         if let adjusted = await starAlignedHorizonMaskCache.mask(
@@ -631,15 +639,24 @@ final public actor FrameAlignmentProcessor {
             }
             reservedBytes = config.workingFrameBytes * UInt64(
               config.effectiveKeypointMemoryMultiplier(for: type == .earthAligned ? .earth : .sky))
-            if reservedBytes > 0 {
-                await MemoryMonitor.shared.reserve(bytes: reservedBytes)
+            let wanted = reservedBytes
+            reservedBytes = 0
+            if wanted > 0 {
+                do {
+                    try await memoryMonitor.reserveOrCancel(bytes: wanted)
+                } catch {
+                    // The defer below is not registered yet, so give the slot back here.
+                    if heldLimiterSlot { frameGraphBuilder.keypointLimiter.release() }
+                    throw error
+                }
+                reservedBytes = wanted
             }
         }
         defer {
             if heldLimiterSlot { frameGraphBuilder.keypointLimiter.release() }
             if reservedBytes > 0 {
                 let toRelease = reservedBytes
-                Task { await MemoryMonitor.shared.release(bytes: toRelease) }
+                Task { [memoryMonitor] in await memoryMonitor.release(bytes: toRelease) }
             }
         }
 
@@ -1204,7 +1221,11 @@ final public actor FrameAlignmentProcessor {
     // MARK: - Homography I/O
 
     public func removeNeighborStarHomography() async throws {
-        try? await configManager.homographyDatabase.delete(frameIndex: frameIndex, type: .star)
+        do {
+            try await configManager.homographyDatabase.delete(frameIndex: frameIndex, type: .star)
+        } catch {
+            Log.e("frame \(frameIndex): could not delete star homography: \(error)")
+        }
         deleteHomographyJSONFile(neighborStarHomographyFilename)
     }
 
@@ -1276,7 +1297,11 @@ final public actor FrameAlignmentProcessor {
     }
 
     public func removeNumberOfAlignedImagesForThisFrameFile() async throws {
-        try? await configManager.homographyDatabase.deleteAll(frameIndex: frameIndex)
+        do {
+            try await configManager.homographyDatabase.deleteAll(frameIndex: frameIndex)
+        } catch {
+            Log.e("frame \(frameIndex): could not delete homographies: \(error)")
+        }
         await earthHomographyChain.invalidate()
         // Also clean up any legacy JSON files from pre-DB runs
         if let dirname = imageAccessor.dirForImage(ofType: .starAligned, atSize: .original) {

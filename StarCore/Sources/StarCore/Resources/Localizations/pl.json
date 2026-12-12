@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
   "help.logs.show_in_finder": "Pokaż w Finderze",
   "error.cleanup_while_exporting": "Wideo jest nadal renderowane. Zaczekaj na zakończenie, zanim usuniesz pliki robocze.",
-  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy."
+  "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy.",
+  "warning.title.decisions_save_failed": "Zmiany nie zostały zapisane",
+  "warning.decisions_save_failed.message": "star nie mógł zapisać Twoich zmian w klatce {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Twoje wybory nadal obowiązują w tym oknie. Zwolnij miejsce na dysku lub umożliw zapis w folderze roboczym, a następnie zmień klatkę ponownie albo zamknij sekwencję, aby je zapisać.",
+  "run.error.output_missing": "klatka {0}: nie zapisano obrazu wyjściowego ({1})",
+  "ui.frames_differ_only_by_extension": "W {0} są klatki, których nazwy różnią się tylko rozszerzeniem, na przykład {1} i {2} (łącznie nazw: {3}). star przechowuje pliki robocze według nazw, więc nadpisałyby się nawzajem. Przenieś jeden zestaw plików do innego folderu i otwórz go ponownie."
 }

@@ -494,13 +494,11 @@ final class HorizonSubmissionTests: XCTestCase {
         let s = try makeSequence(frames: 2)
         let dir = (s.paths[0] as NSString).deletingLastPathComponent
         try FileManager.default.copyItem(atPath: s.paths[0], toPath: "\(dir)/frame_000.tif")
-        let imageSequence = try ImageSequence(dirname: dir,
-                                              supportedImageFileTypes: [".png", ".tif"])
-        try write(try maskImage(width: 96, height: 64, row: 30), s.referenceDir, "reference.tiff")
-        try write(try maskImage(width: 96, height: 64, row: 30), s.referenceDir, "frame_000.tif")
-        let builder = HorizonSubmissionBuilder(config: s.config, imageSequence: imageSequence)
-        await assertThrows(.duplicateName("frame_000")) {
-            _ = try await builder.plan(HorizonSubmissionOptions(licence: "CC0", extraFrames: 8))
+        // Discovery now refuses such a folder, so no sequence can reach the builder's own check.
+        XCTAssertThrowsError(try ImageSequence(dirname: dir,
+                                               supportedImageFileTypes: [".png", ".tif"])) { error in
+            XCTAssertTrue("\(error)".contains("frame_000.png"), "\(error)")
+            XCTAssertTrue("\(error)".contains("frame_000.tif"), "\(error)")
         }
     }
 

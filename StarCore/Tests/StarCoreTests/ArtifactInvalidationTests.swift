@@ -110,6 +110,59 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         )
     }
 
+    // MARK: - the input files themselves
+
+    private func saveRecord(_ harness: FrameHarness, inputFrames: [InputFrame]) async throws {
+        try ArtifactInputs.current(from: harness.config, inputFrames: inputFrames)
+          .save(toTempOutputPath: harness.config.tempOutputPath)
+        let (range, byIndex) = wholeSequence(harness)
+        let now = await harness.configManager.config()
+        await frameGraphBuilder.invalidateStaleArtifacts(
+          frames: harness.frames, range: range, framesByIndex: byIndex, config: now)
+    }
+
+    func testARemovedInputFrameRebuildsFromKeypointsDown() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        var stored = await InputFrames.read(harness.imageSequence)
+        stored.insert(InputFrame(name: "deleted-since.jpg", size: 1, mtime: 1), at: 1)
+        try await saveRecord(harness, inputFrames: stored)
+        let left = present(in: harness)
+        XCTAssertNil(left[.keypoints])
+        XCTAssertNil(left[.alignment])
+        XCTAssertNil(left[.outliers])
+        XCTAssertNil(left[.output])
+        XCTAssertEqual(left[.horizon], 3)
+        XCTAssertEqual(left[.mergedHorizon], 3)
+    }
+
+    func testAChangedInputFrameRebuildsEverything() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        var stored = await InputFrames.read(harness.imageSequence)
+        let first = stored[0]
+        stored[0] = InputFrame(name: first.name, size: (first.size ?? 0) + 1, mtime: first.mtime)
+        try await saveRecord(harness, inputFrames: stored)
+        let left = present(in: harness)
+        XCTAssertNil(left[.horizon])
+        XCTAssertNil(left[.mergedHorizon])
+        XCTAssertNil(left[.keypoints])
+        XCTAssertNil(left[.alignment])
+        XCTAssertNil(left[.output])
+    }
+
+    func testAppendedInputFramesInvalidateNothing() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        let stored = Array(await InputFrames.read(harness.imageSequence).prefix(2))
+        try await saveRecord(harness, inputFrames: stored)
+        let left = present(in: harness)
+        XCTAssertEqual(left[.horizon], 3)
+        XCTAssertEqual(left[.keypoints], 3)
+        XCTAssertEqual(left[.alignment], 3)
+        XCTAssertEqual(left[.output], 3)
+    }
+
     // MARK: - each stage takes only what it owns
 
     /// A setting read while the finished frame is painted, and nowhere earlier.  The

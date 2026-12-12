@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Mengirim {0} log…",
   "help.logs.show_in_finder": "Tampilkan di Finder",
   "error.cleanup_while_exporting": "Video masih dirender. Tunggu sampai selesai sebelum menghapus file kerja.",
-  "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda."
+  "error.output_folder_is_input": "Folder keluaran {0} adalah folder tempat frame dibaca. star akan menimpa frame asli Anda, jadi proses tidak dimulai. Pilih folder keluaran yang berbeda.",
+  "warning.title.decisions_save_failed": "Perubahan Belum Disimpan",
+  "warning.decisions_save_failed.message": "star tidak dapat menyimpan perubahan Anda pada bingkai {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Pilihan Anda masih diterapkan di jendela ini. Kosongkan ruang disk atau jadikan folder kerja dapat ditulisi, lalu ubah bingkai lagi atau tutup urutan untuk menyimpannya.",
+  "run.error.output_missing": "frame {0}: tidak ada gambar keluaran yang ditulis ({1})",
+  "ui.frames_differ_only_by_extension": "{0} berisi frame yang namanya hanya berbeda pada ekstensinya, seperti {1} dan {2} (total {3} nama). star menyimpan berkas kerjanya berdasarkan nama, sehingga berkas-berkas itu akan saling menimpa. Pindahkan satu set berkas ke folder lain, lalu buka lagi."
 }

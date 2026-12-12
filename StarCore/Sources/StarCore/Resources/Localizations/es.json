@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Enviando {0} registros…",
   "help.logs.show_in_finder": "Mostrar en el Finder",
   "error.cleanup_while_exporting": "El vídeo aún se está renderizando. Espera a que termine antes de eliminar los archivos de trabajo.",
-  "error.output_folder_is_input": "La carpeta de salida {0} es la carpeta de la que se leen los fotogramas. star sobrescribiría tus fotogramas originales, así que no se ha iniciado. Elige otra carpeta de salida."
+  "error.output_folder_is_input": "La carpeta de salida {0} es la carpeta de la que se leen los fotogramas. star sobrescribiría tus fotogramas originales, así que no se ha iniciado. Elige otra carpeta de salida.",
+  "warning.title.decisions_save_failed": "Cambios sin guardar",
+  "warning.decisions_save_failed.message": "star no pudo guardar tus cambios en el fotograma {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Tus elecciones siguen aplicadas en esta ventana. Libera espacio en disco o haz que la carpeta de trabajo sea escribible y vuelve a modificar el fotograma o cierra la secuencia para guardarlas.",
+  "run.error.output_missing": "fotograma {0}: no se escribió ninguna imagen de salida ({1})",
+  "ui.frames_differ_only_by_extension": "{0} contiene fotogramas cuyos nombres solo se diferencian en la extensión, como {1} y {2} ({3} nombre(s) en total). star guarda sus archivos de trabajo por nombre, así que se sobrescribirían entre sí. Mueve un grupo de archivos a otra carpeta y vuelve a abrirla."
 }

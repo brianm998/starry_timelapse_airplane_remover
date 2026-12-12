@@ -94,7 +94,7 @@ final class UserPreferencesTestIsolationTests: XCTestCase {
                             writeOutlierGroupFiles: false, writeFramePreviewFiles: true,
                             writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
         let path = config.jsonPath(named: "config.json")
-        config.writeJson(named: "config.json")
+        try config.writeJson(named: "config.json")
 
         do {
             try await viewModel.startup(withConfigFile: path)

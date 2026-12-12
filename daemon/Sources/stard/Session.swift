@@ -7,12 +7,12 @@ import Semaphore
 // Mirrors cli/Processor but lives in the daemon and stays resident.
 actor Session {
     let sessionID: String
-    let scratchSessionDir: String
+    nonisolated let scratchSessionDir: String
 
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
-    let configJsonPath: String
+    nonisolated let configJsonPath: String
 
     private(set) var configManager: ConfigManager
     private(set) var imageSequence: ImageSequence
@@ -236,7 +236,7 @@ actor Session {
         outputQualityOverride?.value = config.outputJPEGQuality
         // The client is told the config is applied; make that include the
         // file, since update() writes asynchronously now.
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // The outlier stage reads the detection strength from the global `constants`, not from
         // the config, so a change only reaches the frames still to be processed through this
         // (macOS sets it on change too).
@@ -246,15 +246,22 @@ actor Session {
 
     /// `config` with the settings a client sent applied to it: what `updateConfig(from:)` would leave, without leaving it.
     static func applying(_ proto: Star_V1_Config, to config: Config) -> Config {
+        var config = applyingBasics(proto, to: config)
+        Mapping.applyExpertConfig(&config, from: proto)
+        return config
+    }
+
+    /// `config` with the basic settings applied that `proto` actually sets: clean method, detection type, horizon detection and the
+    /// tripod setting keep the config's value when absent (explicit presence in the proto), zero values included when present.
+    static func applyingBasics(_ proto: Star_V1_Config, to config: Config) -> Config {
         var config = config
-        config.cleanMethod = Mapping.cleanMethod(from: proto)
-        config.detectionType = Mapping.detectionType(from: proto.detectionType)
-        config.horizonDetectionEnabled = proto.horizonDetectionEnabled
-        config.tripodHeadWasMoving = proto.tripodHeadWasMoving
+        if proto.hasCleanMethod { config.cleanMethod = Mapping.cleanMethod(from: proto) }
+        if proto.hasDetectionType { config.detectionType = Mapping.detectionType(from: proto.detectionType) }
+        if proto.hasHorizonDetectionEnabled { config.horizonDetectionEnabled = proto.horizonDetectionEnabled }
+        if proto.hasTripodHeadWasMoving { config.tripodHeadWasMoving = proto.tripodHeadWasMoving }
         if proto.numberOfFramesToProcessConcurrently > 0 {
             config.numberOfFramesToProcessConcurrently = Int(proto.numberOfFramesToProcessConcurrently)
         }
-        Mapping.applyExpertConfig(&config, from: proto)
         return config
     }
 
@@ -393,7 +400,7 @@ actor Session {
         var cfg = await configManager.config()
         cfg.hasStaticReferenceHorizon = enabled
         await configManager.update(cfg)   // saves to configJsonPath
-        await configManager.flush()       // ...asynchronously, so wait for it
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }       // ...asynchronously, so wait for it
     }
 
     // Start processing (calls frameGraphBuilder.build).
@@ -721,7 +728,7 @@ actor Session {
         var config = await configManager.config()
         config.pixelReplacementOverrides[frame.frameIndex] = method
         await configManager.update(config)
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // `ImageAccessor` announces a write only at preview size, and previews are an option.
         if atRest { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
     }
@@ -769,7 +776,7 @@ actor Session {
         case .static:  config.staticNeighborFrameOverrides[index] = count
         }
         await configManager.update(config)
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
 
         switch kind {
         case .aligned:
@@ -983,15 +990,54 @@ actor Session {
             await stopRun(announce: false)
         }
         await flushSaves()
-        await configManager.flush()
+        do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
         await configManager.homographyDatabase.close()
+        await removeScratch()
         // This sequence's cached reference statistics must not outlive it (another session may
         // open a sequence whose frames share these indices).
         await ReferenceHorizonStatsRegistry.shared.removeAll()
         let subscribers = progressSubscribers.values
         progressSubscribers.removeAll()
         for cont in subscribers { cont.finish() }
+    }
+
+    /// Name of the file in a session's scratch folder that holds the pid of the daemon that made it.
+    static let scratchOwnerFileName = ".stard-pid"
+
+    /// Record the daemon's pid in the scratch folder, so a later daemon can tell an abandoned folder
+    /// from one that another running daemon still uses.
+    static func writeScratchOwner(in dir: String) {
+        let path = "\(dir)/\(scratchOwnerFileName)"
+        try? "\(ProcessInfo.processInfo.processIdentifier)\n".write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    /// Remove what this session left in its scratch folder (full-size copies of the user's frames).
+    /// The whole folder goes unless the session's output or config.json lives inside it (empty
+    /// `output_path`), in which case only the scratch-only parts go.
+    func removeScratch() async {
+        let fm = FileManager.default
+        let dirURL = URL(fileURLWithPath: scratchSessionDir).standardizedFileURL
+        let prefix = dirURL.path.hasSuffix("/") ? dirURL.path : dirURL.path + "/"
+        func inside(_ path: String) -> Bool {
+            guard !path.isEmpty else { return false }
+            let p = URL(fileURLWithPath: path).standardizedFileURL.path
+            return p.hasPrefix(prefix)
+        }
+        let cfg = await configManager.config()
+        if inside(cfg.outputPath) || inside(cfg.tempOutputPath) || inside(configJsonPath) {
+            for name in ["fullres", "labels", "trash", Session.scratchOwnerFileName] {
+                try? fm.removeItem(atPath: "\(scratchSessionDir)/\(name)")
+            }
+            for name in (try? fm.contentsOfDirectory(atPath: scratchSessionDir)) ?? []
+            where name.hasPrefix("export-") && name.hasSuffix(".ffconcat") {
+                try? fm.removeItem(atPath: "\(scratchSessionDir)/\(name)")
+            }
+            Log.i("session \(sessionID): removed scratch copies, kept output that lives in \(scratchSessionDir)")
+        } else {
+            try? fm.removeItem(atPath: scratchSessionDir)
+            Log.i("session \(sessionID): removed scratch folder \(scratchSessionDir)")
+        }
     }
 
     // MARK: - Saving edits
@@ -1240,6 +1286,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         // The sequence's directory name and parent path. StarCore's ImageAccessor locates the
         // original frames at "\(imageSequencePath)/\(imageSequenceDirname)", so these must be exact.
@@ -1250,8 +1297,6 @@ extension Session {
 
         var config = Config(
             outputPath: outputPath,
-            cleanMethod: Mapping.cleanMethod(from: protoConfig),
-            detectionType: Mapping.detectionType(from: protoConfig.detectionType),
             imageSequenceName: seqName,
             imageSequencePath: seqPath,
             writeOutlierGroupFiles: protoConfig.writeOutlierGroupFiles,
@@ -1259,11 +1304,7 @@ extension Session {
             writeFrameProcessedPreviewFiles: protoConfig.writeFramePreviewFiles,
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
-        config.horizonDetectionEnabled = protoConfig.horizonDetectionEnabled
-        config.tripodHeadWasMoving = protoConfig.tripodHeadWasMoving
-        if protoConfig.numberOfFramesToProcessConcurrently > 0 {
-            config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
-        }
+        config = Session.applyingBasics(protoConfig, to: config)
         if protoConfig.ignoreLowerPixels != 0 {
             config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
         }
@@ -1271,7 +1312,7 @@ extension Session {
 
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
-        await configManager.save()   // the initial file; nothing has updated the manager yet
+        try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 
@@ -1317,6 +1358,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         let videoName = videoPath.pathLastComponent
         // The frames go where the output does when the client chose a place for it (a volume with room), else beside the video.
@@ -1360,8 +1402,6 @@ extension Session {
 
         var config = Config(
             outputPath: outputPath,
-            cleanMethod: Mapping.cleanMethod(from: protoConfig),
-            detectionType: Mapping.detectionType(from: protoConfig.detectionType),
             imageSequenceName: seqName,
             imageSequencePath: seqPath,
             writeOutlierGroupFiles: protoConfig.writeOutlierGroupFiles,
@@ -1370,16 +1410,12 @@ extension Session {
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
         config.set(videoInfo: vi)
-        config.horizonDetectionEnabled = protoConfig.horizonDetectionEnabled
-        config.tripodHeadWasMoving = protoConfig.tripodHeadWasMoving
-        if protoConfig.numberOfFramesToProcessConcurrently > 0 {
-            config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
-        }
+        config = Session.applyingBasics(protoConfig, to: config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
-        await configManager.save()   // the initial file; nothing has updated the manager yet
+        try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
         await constants.set(detectionType: config.detectionType)
 
@@ -1424,6 +1460,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         let configManager = try await ConfigManager(configFilename: configPath)
         let config = await configManager.config()

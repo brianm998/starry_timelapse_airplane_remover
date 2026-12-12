@@ -1323,5 +1323,10 @@
   "help.logs.uploading": "Enviando {0} logs…",
   "help.logs.show_in_finder": "Mostrar no Finder",
   "error.cleanup_while_exporting": "O vídeo ainda está sendo renderizado. Aguarde a conclusão antes de excluir os arquivos de trabalho.",
-  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída."
+  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída.",
+  "warning.title.decisions_save_failed": "Alterações não salvas",
+  "warning.decisions_save_failed.message": "O star não conseguiu salvar suas alterações no quadro {0}: {1}",
+  "warning.decisions_save_failed.suggestion": "Suas escolhas continuam aplicadas nesta janela. Libere espaço em disco ou torne a pasta de trabalho gravável e altere o quadro novamente ou feche a sequência para salvá-las.",
+  "run.error.output_missing": "quadro {0}: nenhuma imagem de saída foi gravada ({1})",
+  "ui.frames_differ_only_by_extension": "{0} tem quadros cujos nomes diferem apenas na extensão, como {1} e {2} ({3} nome(s) no total). O star guarda seus arquivos de trabalho por nome, então eles se sobrescreveriam. Mova um conjunto de arquivos para outra pasta e abra-a novamente."
 }
