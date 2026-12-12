@@ -270,7 +270,9 @@ final class MedianMergeTests: XCTestCase {
     /// A single neighbour shifted by a fractional 5.5px, darker than the base everywhere,
     /// makes that visible: the merge takes the neighbour's value where the neighbour
     /// reaches and the base's where it does not, so every output pixel has to be exactly
-    /// one or the other.  Anything in between is fringe that survived.
+    /// one or the other.  Anything in between is fringe that survived.  Where both
+    /// reach, the two samples are an even count and merge to their rounded mean, 25000
+    /// (the even-count median change; it used to be the lower one, the neighbour's).
     func testTheInterpolatedEdgeOfAWarpIsNotTreatedAsData() throws {
         let baseLevel: UInt16 = 30000
         let neighbourLevel: UInt16 = 20000
@@ -293,20 +295,22 @@ final class MedianMergeTests: XCTestCase {
         XCTAssertEqual(merged.warpCount, 1)
 
         let rows = try samples(of: merged.merged)
-        XCTAssertEqual(Set(rows.flatMap { $0 }), [baseLevel, neighbourLevel],
+        let bothLevel = UInt16((Int(baseLevel) + Int(neighbourLevel) + 1) >> 1)
+        XCTAssertEqual(Set(rows.flatMap { $0 }), [baseLevel, bothLevel],
                        "row 0 came out as \(rows[0])")
         // and the two regions have to be the right way round: the neighbour covers the
         // left of the frame and is uncovered on the right, where it was shifted from
-        XCTAssertEqual(rows[0].first, neighbourLevel)
+        XCTAssertEqual(rows[0].first, bothLevel)
         XCTAssertEqual(rows[0].last, baseLevel)
     }
 
     /// The interior of a frame — where every source has data — has to come through the fix
     /// unchanged, since that is all but a few columns of every frame in a sequence.  With no
     /// zeros present the leading-zero scan finds nothing and the statistics run over the
-    /// whole set exactly as they always did, so the selection is untouched: `10100`, the
-    /// midpoint of the samples left after the outlier cut, whether or not the top sample is
-    /// an airplane trail.  (Pinned exhaustively offline too — 200k random zero-free inputs
+    /// whole set exactly as they always did: the cut keeps the four lowest samples whether
+    /// or not the top sample is an airplane trail, and an even count of four now merges to
+    /// the rounded mean of the middle two, `10150` (the even-count median change; it was
+    /// the lower one, `10100`).  (Pinned exhaustively offline too — 200k random zero-free inputs
     /// across both `includeAll` modes gave identical results before and after.)
     func testAFullyCoveredPixelIsUnaffected() throws {
         for levels: [UInt16] in [[10000, 10100, 10200, 10300, 10400],
@@ -320,7 +324,7 @@ final class MedianMergeTests: XCTestCase {
             let merged = ImageAligner.medianMergeImage(base, withFilenames: filenames,
                                                        outlierThreshold: Self.defaultPixelThreshold,
                                                        includeAll: false)!
-            XCTAssertEqual(Set(try samples(of: merged).flatMap { $0 }), [10100],
+            XCTAssertEqual(Set(try samples(of: merged).flatMap { $0 }), [10150],
                            "merging \(levels)")
         }
     }
@@ -392,24 +396,25 @@ final class MedianMergeTests: XCTestCase {
     /// another cannot see a source going missing, as long as it goes missing every time.
     /// What does reach the answer is the multiset. Modelled against the kernel:
     ///
-    ///   - all nine levels merge to 11000;
+    ///   - all nine levels merge to 11250 (60000 is cut, and the eight kept merge to the
+    ///     rounded mean of 11000 and 11500: the even-count median change; it was 11000);
     ///   - removing any of 0, 10000, 10500 or 11000 gives 11500 instead;
     ///   - a second copy of 11500, 12000, 12500 or 13000 gives 11500 instead.
     ///
     /// Source `s` carries `levels[(s + x) % 9]` in column `x`, so over nine or more
     /// columns every source carries every level somewhere. Losing source `s` therefore
     /// removes a sensitive level in some column, and duplicating it adds one — either way
-    /// at least one column moves off 11000. Every column sees the same nine levels, so
-    /// the correct answer is 11000 everywhere, which makes the assertion a single value.
+    /// at least one column moves off 11250. Every column sees the same nine levels, so
+    /// the correct answer is 11250 everywhere, which makes the assertion a single value.
     ///
     /// The level of 0 is a source that is black here, not a source that is absent.  These
     /// merges warp nothing, so every source covers every pixel and a zero is an
-    /// observation like any other — which is why the answer is 11000 and not the 11500
+    /// observation like any other — which is why the answer is 11250 and not the 11500
     /// this expected until the kernel stopped reading coverage off the pixel values.
     /// Keeping the 0 in the set is what pins that.
     private static let concurrencyLevels: [UInt16] =
       [0, 10000, 10500, 11000, 11500, 12000, 12500, 13000, 60000]
-    private static let concurrencyExpected: UInt16 = 11000
+    private static let concurrencyExpected: UInt16 = 11250
     /// What the merge produces when the multiset is one source short or one source long.
     private static let concurrencyPerturbed: UInt16 = 11500
 
@@ -494,7 +499,7 @@ final class MedianMergeTests: XCTestCase {
     /// when it is zero, so it has to be right whatever the worker count.
     ///
     /// The homographies are all identity, so the same nine levels reach the kernel as
-    /// above and the answer is again 11500 in every column: this is testing the pool's
+    /// above and the answer is again 11250 in every column: this is testing the pool's
     /// bookkeeping, not the warp, which the tests above already cover.
     func testTheAlignedMergeAgreesWithItselfAtEveryConcurrency() throws {
         let filenames = try writeConcurrencySources(prefix: "aligned-conc")
