@@ -632,11 +632,21 @@ public final actor FrameGraphBuilder {
             return
         }
 
+        // A final output folder that is the input folder would overwrite and delete the input frames.
+        // Refuse before anything on disk is touched.
+        let startConfig = await configManager.config()
+        if startConfig.outputFolderIsInputFolder {
+            let message = localized("error.output_folder_is_input", startConfig.outputSequenceDirname)
+            errorClosure(message)
+            closure([message])
+            return
+        }
+
         // Temp files an earlier run died in the middle of writing (see StaleTempFiles). Off the
-        // cooperative pool: it walks the temp and output directories.
+        // cooperative pool: it walks the sequence's temp folder (recursively) and the top level of
+        // its output sequence folder, never outputPath.
         let cleanupConfig = await configManager.config()
-        let cleanupDirectories = [cleanupConfig.tempOutputPath, cleanupConfig.outputPath]
-        _ = await NativeWork.run { StaleTempFiles.clean(in: cleanupDirectories) }
+        _ = await NativeWork.run { StaleTempFiles.clean(for: cleanupConfig) }
 
         let errors = FrameErrorLog()
 

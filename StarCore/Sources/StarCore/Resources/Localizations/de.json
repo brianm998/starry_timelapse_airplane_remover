@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
-  "help.logs.show_in_finder": "Im Finder zeigen"
+  "help.logs.show_in_finder": "Im Finder zeigen",
+  "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner."
 }

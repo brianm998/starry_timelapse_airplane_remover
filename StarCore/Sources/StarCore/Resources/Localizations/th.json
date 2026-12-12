@@ -1321,5 +1321,6 @@
   "help.logs.sent": "ส่งแล้ว: issue #{0} แนบบันทึกแบบส่วนตัวแล้ว",
   "help.logs.partial": "ส่งแล้ว: issue #{0} บันทึกเหล่านี้ไปไม่ถึง: {1}",
   "help.logs.uploading": "กำลังส่งบันทึก {0} ไฟล์…",
-  "help.logs.show_in_finder": "แสดงใน Finder"
+  "help.logs.show_in_finder": "แสดงใน Finder",
+  "error.output_folder_is_input": "โฟลเดอร์เอาต์พุต {0} คือโฟลเดอร์ที่ใช้อ่านเฟรม star จะเขียนทับเฟรมต้นฉบับของคุณ จึงไม่ได้เริ่มทำงาน โปรดเลือกโฟลเดอร์เอาต์พุตอื่น"
 }
