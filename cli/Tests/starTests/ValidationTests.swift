@@ -24,6 +24,25 @@ final class ValidationTests: XCTestCase {
                              file: file, line: line)
     }
 
+    // MARK: - output folder
+
+    func testAnOutputFolderThatIsTheInputFolderIsAUsageError() throws {
+        let root = FileManager.default.temporaryDirectory
+          .appendingPathComponent("ValidationOutput-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("seq").path
+        let other = root.appendingPathComponent("other").path
+        let link = root.appendingPathComponent("link").path
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: dir)
+
+        parseFails([dir, dir])
+        parseFails([dir, "\(dir)/../seq"])
+        parseFails([dir, link])
+        XCTAssertNoThrow(try StarCli.parse([dir, other]))
+    }
+
     // MARK: - keypoint divisor
 
     func testADivisorBelowOneIsAUsageError() {

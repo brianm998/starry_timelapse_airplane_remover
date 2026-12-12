@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
   "help.logs.uploading": "{0} logs versturen…",
   "help.logs.show_in_finder": "Toon in Finder",
-  "ui.frames_differ_only_by_extension": "{0} bevat frames waarvan de namen alleen in de extensie verschillen, zoals {1} en {2} ({3} naam/namen in totaal). star bewaart zijn werkbestanden op naam, dus ze zouden elkaar overschrijven. Verplaats één set bestanden naar een andere map en open die opnieuw."
+  "ui.frames_differ_only_by_extension": "{0} bevat frames waarvan de namen alleen in de extensie verschillen, zoals {1} en {2} ({3} naam/namen in totaal). star bewaart zijn werkbestanden op naam, dus ze zouden elkaar overschrijven. Verplaats één set bestanden naar een andere map en open die opnieuw.",
+  "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap."
 }

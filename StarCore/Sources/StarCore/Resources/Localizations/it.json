@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Inviato: issue n. {0}. Questi log non sono arrivati: {1}",
   "help.logs.uploading": "Invio di {0} log…",
   "help.logs.show_in_finder": "Mostra nel Finder",
-  "ui.frames_differ_only_by_extension": "{0} contiene fotogrammi i cui nomi differiscono solo per l'estensione, come {1} e {2} ({3} nome/i in tutto). star conserva i suoi file di lavoro in base al nome, quindi si sovrascriverebbero a vicenda. Sposta un gruppo di file in un'altra cartella e riaprila."
+  "ui.frames_differ_only_by_extension": "{0} contiene fotogrammi i cui nomi differiscono solo per l'estensione, come {1} e {2} ({3} nome/i in tutto). star conserva i suoi file di lavoro in base al nome, quindi si sovrascriverebbero a vicenda. Sposta un gruppo di file in un'altra cartella e riaprila.",
+  "error.output_folder_is_input": "La cartella di output {0} è la cartella da cui vengono letti i fotogrammi. star sovrascriverebbe i tuoi fotogrammi originali, quindi non è stato avviato. Scegli una cartella di output diversa."
 }

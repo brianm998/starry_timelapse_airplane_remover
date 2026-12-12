@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
   "help.logs.show_in_finder": "Hiện trong Finder",
-  "ui.frames_differ_only_by_extension": "{0} có các khung hình mà tên chỉ khác nhau ở phần mở rộng, chẳng hạn {1} và {2} (tổng cộng {3} tên). star lưu tệp làm việc theo tên, nên chúng sẽ ghi đè lên nhau. Hãy chuyển một nhóm tệp sang thư mục khác rồi mở lại."
+  "ui.frames_differ_only_by_extension": "{0} có các khung hình mà tên chỉ khác nhau ở phần mở rộng, chẳng hạn {1} và {2} (tổng cộng {3} tên). star lưu tệp làm việc theo tên, nên chúng sẽ ghi đè lên nhau. Hãy chuyển một nhóm tệp sang thư mục khác rồi mở lại.",
+  "error.output_folder_is_input": "Thư mục đầu ra {0} là thư mục mà các khung hình được đọc từ đó. star sẽ ghi đè lên các khung hình gốc của bạn nên chưa được khởi động. Hãy chọn một thư mục đầu ra khác."
 }
