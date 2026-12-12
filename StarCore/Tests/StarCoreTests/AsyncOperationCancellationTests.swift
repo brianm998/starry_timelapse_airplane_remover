@@ -45,7 +45,7 @@ final class AsyncOperationCancellationTests: XCTestCase {
         // Bigger than any budget, so it is admitted at once and leaves the ledger over
         // budget however the effective budget moves with the machine's state.
         let hog = UInt64(ProcessInfo.processInfo.physicalMemory)
-        await monitor.reserve(bytes: hog)
+        _ = await monitor.reserve(bytes: hog)
 
         let flags = Flags()
         let op = RecordingOp(flags: flags, bytes: 1024 * 1024)
