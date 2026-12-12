@@ -940,7 +940,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             throw "frame \(self.frameIndex) cannot load 32 bit image here now"
                 
         case .eightBit(_):
-            Log.e("8 bit not supported here now")
+            throw "frame \(self.frameIndex): 8-bit buffer not supported here"
             
         case .sixteenBit(let outputData):
             Log.d("frame \(self.frameIndex) removing airplanes")
@@ -975,28 +975,21 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     processedImage = processedImage.ensure8Bits   
                 }
                 let outputSizes = await self.outputSizes
-                do {
-                    Log.d("frame \(self.frameIndex) processed file")
-                    try await imageAccessor.save(
-                      processedImage,
-                      frameIndex: frameIndex,
-                      as: .selectiveProcessed,
-                      atSizes: outputSizes,
-                      overwrite: true
-                    )
+                Log.d("frame \(self.frameIndex) processed file")
+                try await imageAccessor.save(
+                  processedImage,
+                  frameIndex: frameIndex,
+                  as: .selectiveProcessed,
+                  atSizes: outputSizes,
+                  overwrite: true
+                )
 
-                    // link to final here
-                    try await imageAccessor.linkFinals(
-                      frameIndex: frameIndex,
-                      as: .selectiveProcessed,
-                      atSizes: outputSizes
-                    )
-                    
-                } catch {
-                    // XXX for some reason this error gets missed if we don't catch it here :(
-                    Log.d("frame \(self.frameIndex) ERROR \(error)")
-
-                }
+                // link to final here
+                try await imageAccessor.linkFinals(
+                  frameIndex: frameIndex,
+                  as: .selectiveProcessed,
+                  atSizes: outputSizes
+                )
                 if let outlierGroups = await outlierProcessor.getOutlierGroups() {
                     Log.d("frame \(self.frameIndex) getting validating image")
                     if let validationImage = await outlierGroups.validationImage() {
@@ -1014,7 +1007,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 }
                 Log.d("frame \(self.frameIndex) done writing output files")
             } else {
-                Log.w("frame \(self.frameIndex) unable to make new processed image buffer")
+                throw "frame \(self.frameIndex): unable to make new processed image buffer"
             }
         }
         self.set(state: .complete)
@@ -2029,7 +2022,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         guard let autoProcessedImage
         else {
             Log.e("frame \(frameIndex) unable to load or create auto processed image")
-            return
+            throw "frame \(frameIndex) unable to load or create auto processed image"
         }
 
         if useOutliers {
@@ -2042,7 +2035,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
               )
             guard let originalImage else {
                 Log.e("cannot finish without original image")
-                return
+                throw "cannot finish without original image"
             }
 
             mkdir(await outlierProcessor.outliersDirname)
@@ -2084,7 +2077,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 throw "frame \(self.frameIndex) cannot load 32 bit image here now"
 
             case .eightBit(_):
-                Log.e("8 bit not supported here now")
+                throw "frame \(self.frameIndex): 8-bit buffer not supported here"
             case .sixteenBit(let outputData):
                 Log.d("frame \(self.frameIndex) replacing airplanes")
 
@@ -2108,28 +2101,21 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                         processedImage = processedImage.ensure8Bits
                     }
                     // write frame out as processed versions
-                    do {
-                        Log.d("frame \(self.frameIndex) processed file")
-                        try await imageAccessor.save(
-                          processedImage,
-                          frameIndex: frameIndex,
-                          as: .autoSelectiveProcessed,
-                          atSizes: outputSizes,
-                          overwrite: true
-                        )
+                    Log.d("frame \(self.frameIndex) processed file")
+                    try await imageAccessor.save(
+                      processedImage,
+                      frameIndex: frameIndex,
+                      as: .autoSelectiveProcessed,
+                      atSizes: outputSizes,
+                      overwrite: true
+                    )
 
-                        // link to final here
-                        try await imageAccessor.linkFinals(
-                          frameIndex: frameIndex,
-                          as: .autoSelectiveProcessed,
-                          atSizes: outputSizes
-                        )
-
-                    } catch {
-                        // XXX for some reason this error gets missed if we don't catch it here :(
-                        Log.d("frame \(self.frameIndex) ERROR \(error)")
-
-                    }
+                    // link to final here
+                    try await imageAccessor.linkFinals(
+                      frameIndex: frameIndex,
+                      as: .autoSelectiveProcessed,
+                      atSizes: outputSizes
+                    )
                     if let outlierGroups = await outlierProcessor.getOutlierGroups() {
                         Log.d("frame \(self.frameIndex) getting validating image")
                         if let validationImage = await outlierGroups.validationImage() {
@@ -2146,6 +2132,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                         }
                     }
                     Log.d("frame \(self.frameIndex) done writing output files")
+                } else {
+                    throw "frame \(self.frameIndex): unable to make new processed image buffer"
                 }
             }
             // As finishSelective ends: the frame is finished.  This branch used to stop at the last state it had set

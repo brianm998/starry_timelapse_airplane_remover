@@ -87,6 +87,8 @@ struct Stard: AsyncParsableCommand {
 
         // Ensure scratch root exists.
         try FileManager.default.createDirectory(atPath: scratchDir, withIntermediateDirectories: true)
+        let swept = SessionManager.sweepStaleSessionDirs(in: scratchDir)
+        if swept > 0 { Log.i("removed \(swept) abandoned session folder(s) from \(scratchDir)") }
 
         let transport = StdioTransport()
         await transport.startWriter()
