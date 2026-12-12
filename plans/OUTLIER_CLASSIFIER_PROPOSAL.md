@@ -470,7 +470,10 @@ Not filed:
   from 0.7.0 blobs, and `ab_score.py` already carries a label to each 1.0 blob. What it needs is the four
   sequences run whole with `-c selective -w -W` (5,400 frames; the windows ran at about 1 to 8 seconds a
   frame on marmot, `-W` adds to that), a table builder that takes its labels from overlap, and a refit. The
-  12 to 22 pixel star-core blobs should get a look at the same time.
+  12 to 22 pixel star-core blobs should get a look at the same time. Open question for the refit (#2475,
+  decision 2216, unmeasured): the all model scored the 3,154 px blob over pin 00090-1 at -0.12 on JPEG frames but
+  removed it on the same frames as 16-bit TIFF. Whether input precision, blob merge or an unstable feature causes
+  it is not known yet; `scripts/exit/s2441-manual.sh` takes the measurement.
 * **Log the classifier choice.** `registerOutlierClassifiers` logs before the cli's log handlers exist, so a
   run's log never says which classifier it used.
 * **Teach the trainer the joint trash-threshold rule** (it still has "keep 99.5% of labelled removals").
