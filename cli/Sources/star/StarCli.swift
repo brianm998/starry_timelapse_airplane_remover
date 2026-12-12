@@ -422,7 +422,8 @@ struct StarCli: AsyncParsableCommand {
         StarShutdown.install(clientName: "star")
 
         // gui has to do this too
-        await registerOutlierClassifiers(
+        // No log handler exists yet, so its own log line is lost; it is logged again below.
+        let classifierChoice = await registerOutlierClassifiers(
           legacyAll: { OutlierGroupForestClassifier_2436760d() },
           legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
 
@@ -642,6 +643,7 @@ struct StarCli: AsyncParsableCommand {
             }
 
             setupKHTLogging()
+            Log.i(classifierChoice.logLine)
 
             // Put machine-level warnings — memory pressure, a footprint past budget —
             // where the user can see them.  Until this existed the OS's memory-pressure
