@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
   "help.logs.show_in_finder": "Mostrar no Finder",
-  "run.error.output_missing": "quadro {0}: nenhuma imagem de saída foi gravada ({1})"
+  "run.error.output_missing": "quadro {0}: nenhuma imagem de saída foi gravada ({1})",
+  "error.output_folder_is_input": "A pasta de saída {0} é a pasta de onde os quadros são lidos. O star sobrescreveria seus quadros originais, por isso não foi iniciado. Escolha outra pasta de saída."
 }

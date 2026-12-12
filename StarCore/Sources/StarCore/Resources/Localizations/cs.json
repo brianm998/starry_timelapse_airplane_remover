@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Odesláno: issue č. {0}. Tyto protokoly nedorazily: {1}",
   "help.logs.uploading": "Odesílání protokolů: {0}…",
   "help.logs.show_in_finder": "Zobrazit ve Finderu",
-  "run.error.output_missing": "snímek {0}: nebyl zapsán žádný výstupní obrázek ({1})"
+  "run.error.output_missing": "snímek {0}: nebyl zapsán žádný výstupní obrázek ({1})",
+  "error.output_folder_is_input": "Výstupní složka {0} je složka, ze které se čtou snímky. star by přepsal vaše původní snímky, a proto nebyl spuštěn. Zvolte jinou výstupní složku."
 }

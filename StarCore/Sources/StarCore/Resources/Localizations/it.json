@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Inviato: issue n. {0}. Questi log non sono arrivati: {1}",
   "help.logs.uploading": "Invio di {0} log…",
   "help.logs.show_in_finder": "Mostra nel Finder",
-  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})"
+  "run.error.output_missing": "fotogramma {0}: nessuna immagine di output è stata scritta ({1})",
+  "error.output_folder_is_input": "La cartella di output {0} è la cartella da cui vengono letti i fotogrammi. star sovrascriverebbe i tuoi fotogrammi originali, quindi non è stato avviato. Scegli una cartella di output diversa."
 }

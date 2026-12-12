@@ -1322,5 +1322,6 @@
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
   "help.logs.show_in_finder": "Im Finder zeigen",
-  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})"
+  "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})",
+  "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner."
 }
