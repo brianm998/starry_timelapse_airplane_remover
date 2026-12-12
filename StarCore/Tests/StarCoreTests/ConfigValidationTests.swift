@@ -75,12 +75,14 @@ final class ConfigValidationTests: XCTestCase {
         XCTAssertEqual(try enc.encode(v), try enc.encode(Config()))
     }
 
-    @MainActor
-    func testTheManagerStoresTheValidatedConfig() {
-        let m = ConfigManager(configFilename: "", config: Config())
-        var raw = Config()
-        raw.pixelThreshold = -1
-        m.update(raw, save: false)
-        XCTAssertEqual(m.config().pixelThreshold, 1.2)
+    func testTheManagerStoresTheValidatedConfig() async {
+        let stored = await MainActor.run { () -> Double in
+            let m = ConfigManager(configFilename: "", config: Config())
+            var raw = Config()
+            raw.pixelThreshold = -1
+            m.update(raw, save: false)
+            return m.config().pixelThreshold
+        }
+        XCTAssertEqual(stored, 1.2)
     }
 }
