@@ -20,12 +20,13 @@ You should have received a copy of the GNU General Public License along with sta
 /// the user finds out an hour in. The information needed to see it coming is available in
 /// advance and costs a `stat` per input file to gather.
 ///
-/// The estimate is deliberately based on the **size of the input files** rather than on pixel
-/// arithmetic. star writes its output in the same format as the input — the output filename
-/// keeps the input's extension, and `cv::imwrite` picks the encoder from it — so the input
-/// size already accounts for bit depth, channel count and whatever compression the format
-/// applies. Computing `width × height × bytesPerPixel` instead would be wildly wrong in both
-/// directions: 8× too high for JPEG input, and too low for anything that grows.
+/// The estimate has two terms. The output is written in the input's format, so the input's size
+/// predicts it (and, for TIFF input, the intermediates too). The working files do **not** follow
+/// the input format any more (decision 0872): every full-size intermediate in
+/// `FrameViewMode.isLosslessIntermediate` is written as TIFF whatever the input was, and aligned
+/// caches are uncompressed. One 12MP frame is ~2.4MB as a JPEG and ~72MB as a 16-bit RGB TIFF, so
+/// input size alone lets a JPEG sequence pass the check and then fill the disk. The second term is
+/// therefore sized by pixels: `frameCount × width × height × intermediateBytesPerPixel`.
 public enum DiskSpaceCheck {
 
     /// Peak disk use over a run, as a multiple of the input sequence's size.
@@ -41,13 +42,49 @@ public enum DiskSpaceCheck {
     /// Rounded down to 4.0, because this is a threshold for a warning rather than a
     /// reservation, and the cost of a false alarm is a user being told to free space they did
     /// not strictly need.
+    ///
+    /// This is the floor for input that is already lossless (TIFF, PNG), where the input size
+    /// really does predict the working files. See `estimatedPeakBytes` for the pixel term.
     public static let peakToInputRatio: Double = 4.0
+
+    /// Output size as a multiple of the input's, from the same 19-frame measurement as
+    /// `peakToInputRatio` (51.5MB out of 45.4MB in).
+    public static let outputToInputRatio: Double = 1.14
+
+    /// Bytes of working files per input pixel, once the intermediates are lossless TIFFs (0872).
+    ///
+    /// NOT MEASURED YET: the plan's measurement (a7sii_10, 19 JPEG frames of 4240×2832, release
+    /// cli run selective and automatic with `--keep-temp-files`, `du -sk` of temp) could not be run
+    /// from the session that wrote this, which has no way to build or run the cli. The value is
+    /// derived instead: one uncompressed 16-bit RGB aligned TIFF per frame is 6 bytes per pixel,
+    /// and that is the smallest of the cache files a run writes (star and earth aligned merges,
+    /// subtraction, validation and masks come on top), so it is a floor, not a typical figure.
+    /// Replace it with `tempBytes / (frames × width × height)`, the larger of the two runs, and
+    /// cite the raw figures here (with `--keep-temp-files` the final temp size is the high-water
+    /// mark, as nothing in temp is deleted mid-run).
+    public static let intermediateBytesPerPixel: Double = 6.0
+
+    /// The high-water mark of a run: the larger of the input-ratio estimate and the output plus
+    /// the pixel-sized working files. A frame count, width or height of 0 or less means the size
+    /// is not known, and gives the plain input-ratio estimate, so not knowing never lowers it.
+    public static func estimatedPeakBytes(inputBytes: UInt64, frameCount: Int = 0,
+                                          width: Int = 0, height: Int = 0) -> UInt64 {
+        let byInput = Double(inputBytes) * peakToInputRatio
+        var peak = byInput
+        if frameCount > 0, width > 0, height > 0 {
+            let pixels = Double(frameCount) * Double(width) * Double(height)
+            peak = max(byInput,
+                       Double(inputBytes) * outputToInputRatio + pixels * intermediateBytesPerPixel)
+        }
+        if peak >= Double(UInt64.max) { return UInt64.max }
+        return UInt64(peak)
+    }
 
     /// The result of comparing an estimate against what is free.
     public struct Estimate: Sendable, Equatable {
         /// Total size of the input sequence's files.
         public let inputBytes: UInt64
-        /// `inputBytes × peakToInputRatio` — the high-water mark this run is expected to need.
+        /// `estimatedPeakBytes(...)` — the high-water mark this run is expected to need.
         public let estimatedPeakBytes: UInt64
         /// What the output volume reports as free.
         public let availableBytes: UInt64
@@ -60,9 +97,11 @@ public enum DiskSpaceCheck {
         }
     }
 
-    public static func estimate(inputBytes: UInt64, availableBytes: UInt64) -> Estimate {
+    public static func estimate(inputBytes: UInt64, availableBytes: UInt64,
+                                frameCount: Int = 0, width: Int = 0, height: Int = 0) -> Estimate {
         Estimate(inputBytes: inputBytes,
-                 estimatedPeakBytes: UInt64(Double(inputBytes) * peakToInputRatio),
+                 estimatedPeakBytes: estimatedPeakBytes(inputBytes: inputBytes, frameCount: frameCount,
+                                                        width: width, height: height),
                  availableBytes: availableBytes)
     }
 
@@ -83,11 +122,18 @@ public enum DiskSpaceCheck {
     /// Total size of the image files directly in `directory`, which is what a run's output and working files are sized by
     /// (the same set the desktop client counts).  Zero when the folder cannot be listed.
     public static func sequenceInputBytes(inDirectory directory: String) -> UInt64 {
+        totalSize(ofFiles: sequenceImagePaths(inDirectory: directory))
+    }
+
+    /// The image files directly in `directory`, sorted by name: what `sequenceInputBytes` adds up, so a
+    /// client can count them and read the first one's size.
+    public static func sequenceImagePaths(inDirectory directory: String) -> [String] {
         let imageExtensions: Set<String> = ["jpg", "jpeg", "tif", "tiff", "png"]
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return 0 }
-        return totalSize(ofFiles: names
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return [] }
+        return names
           .filter { imageExtensions.contains($0.pathFileExtension.lowercased()) }
-          .map { "\(directory)/\($0)" })
+          .sorted()
+          .map { "\(directory)/\($0)" }
     }
 
     /// Free space on the volume holding `path`, or nil if it cannot be determined.
@@ -100,6 +146,35 @@ public enum DiskSpaceCheck {
     /// whereas the plain capacity key under-reports. That key is Darwin-only, so the plain
     /// one is the fallback everywhere else.
     public static func availableBytes(forPath path: String) -> UInt64? {
+        availableBytes(forPath: path) { url, capacity in
+            switch capacity {
+            case .importantUsage:
+                #if canImport(Darwin)
+                return (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                  .volumeAvailableCapacityForImportantUsage
+                #else
+                return nil
+                #endif
+            case .available:
+                return (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
+                  .volumeAvailableCapacity.map { Int64($0) }
+            case .total:
+                return (try? url.resourceValues(forKeys: [.volumeTotalCapacityKey]))?
+                  .volumeTotalCapacity.map { Int64($0) }
+            }
+        }
+    }
+
+    /// The volume capacities `availableBytes` reads.
+    enum VolumeCapacity { case importantUsage, available, total }
+
+    /// `availableBytes(forPath:)` with the capacity reader injected, so a test can make a volume
+    /// report 0 free.
+    ///
+    /// A volume that reports 0 free while its total capacity is known is full, which is an
+    /// answer (and a warning); only a volume that tells nothing at all gives nil.
+    static func availableBytes(forPath path: String,
+                               reader: (URL, VolumeCapacity) -> Int64?) -> UInt64? {
         var url = URL(fileURLWithPath: path)
         while !FileManager.default.fileExists(atPath: url.path) {
             let parent = url.deletingLastPathComponent()
@@ -108,22 +183,15 @@ public enum DiskSpaceCheck {
             url = parent
         }
 
-        #if canImport(Darwin)
-        if let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-           let important = values.volumeAvailableCapacityForImportantUsage,
-           important > 0
-        {
+        if let important = reader(url, .importantUsage), important > 0 {
             return UInt64(important)
         }
-        #endif
-
-        if let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]),
-           let available = values.volumeAvailableCapacity,
-           available > 0
-        {
+        if let available = reader(url, .available), available > 0 {
             return UInt64(available)
         }
-
+        if let total = reader(url, .total), total > 0 {
+            return 0
+        }
         return nil
     }
 
@@ -141,7 +209,8 @@ public enum DiskSpaceCheck {
     ///
     /// - Returns: the estimate, or nil when free space could not be determined at all.
     @discardableResult
-    public static func check(inputFiles: [String], outputPath: String) async -> Estimate? {
+    public static func check(inputFiles: [String], outputPath: String,
+                             width: Int = 0, height: Int = 0) async -> Estimate? {
         let inputBytes = totalSize(ofFiles: inputFiles)
         guard inputBytes > 0 else { return nil }
 
@@ -150,7 +219,8 @@ public enum DiskSpaceCheck {
             return nil
         }
 
-        let estimate = estimate(inputBytes: inputBytes, availableBytes: availableBytes)
+        let estimate = estimate(inputBytes: inputBytes, availableBytes: availableBytes,
+                                frameCount: inputFiles.count, width: width, height: height)
 
         Log.i("disk space: input \(gb(inputBytes)), " +
               "estimated peak \(gb(estimate.estimatedPeakBytes)), " +

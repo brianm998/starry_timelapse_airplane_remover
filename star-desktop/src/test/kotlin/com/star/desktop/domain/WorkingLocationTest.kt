@@ -12,6 +12,27 @@ class WorkingLocationTest {
         assertEquals(4_000L, WorkingLocation.runBytes(1_000))
     }
 
+    @Test fun aJpegSequenceIsSizedByItsPixels() {
+        val byPixels = WorkingLocation.runBytes(45_400_000, 19, 4240, 2832)
+        assertTrue(byPixels >= (19.0 * 4240 * 2832 * WorkingLocation.INTERMEDIATE_BYTES_PER_PIXEL).toLong())
+        assertTrue(byPixels > 3 * WorkingLocation.runBytes(45_400_000))
+    }
+
+    @Test fun theInputRatioIsAFloorAndUnknownSizesKeepIt() {
+        assertEquals(4_000L, WorkingLocation.runBytes(1_000, 1, 1, 1))
+        assertEquals(4_000L, WorkingLocation.runBytes(1_000, 19, 0, 2832))
+    }
+
+    @Test fun theImageSizeComesFromTheFirstHeader() {
+        val dir = kotlin.io.path.createTempDirectory("seqsize").toFile()
+        try {
+            assertEquals(null, WorkingLocation.sequenceImageSize(dir))
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(2, 3, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", File(dir, "a.png"))
+            assertEquals(Pair(2, 3), WorkingLocation.sequenceImageSize(dir))
+            assertEquals(1, WorkingLocation.sequenceImages(dir).size)
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun aSequenceIsSizedByItsImagesOnly() {
         val dir = kotlin.io.path.createTempDirectory("seq").toFile()
         try {
