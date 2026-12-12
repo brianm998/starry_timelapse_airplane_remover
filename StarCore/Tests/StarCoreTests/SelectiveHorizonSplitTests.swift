@@ -125,11 +125,14 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
         guard case .sixteenBit(let original) = image.imageData else {
             return XCTFail("expected 16 bit data")
         }
-        var data = original
+        var data = ImageBuffer<UInt16>(
+          pointer: original, width: image.width, height: image.height,
+          components: image.componentsPerPixel)
+        let mask = try XCTUnwrap(HorizonMask(try flatMask(at: boundary)))
         try await h.frame.removeAirplanes(
           image: image, toData: &data,
           starAlignedImage: uniform(20000), earthAlignedImage: uniform(30000),
-          horizonMask: try XCTUnwrap(HorizonMask(try flatMask(at: boundary))))
+          horizonMask: mask)
 
         let offset = (gy * image.bytesPerRow / 2) + (gx * image.bytesPerPixel / 2)
         XCTAssertEqual(data[offset], 20000, "painted from the star layer, not the earth layer")
