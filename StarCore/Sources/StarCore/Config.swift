@@ -89,9 +89,12 @@ public class ConfigManager {
     /// Blocking, and deliberately so: this is the explicit "it must be on disk
     /// when this returns" call, used by session setup and the quit path.
     /// `update` no longer goes through it — see ``scheduleSave()``.
-    public func save() {
-        _config.writeJson(named: _jsonFilename, overwrite: true) 
+    public func save() throws {
+        try _config.writeJson(named: _jsonFilename, overwrite: true)
     }
+
+    /// The error of the last queued write, nil once a later write succeeds.
+    private var lastSaveError: Error?
 
     /// Drives the coalescing background writer.  Non-nil while a drain is running.
     private var saveTask: Task<Void, Never>?
@@ -119,9 +122,14 @@ public class ConfigManager {
                 self.savePending = false
                 let snapshot = self._config
                 let filename = self._jsonFilename
-                await Task.detached(priority: .utility) {
-                    snapshot.writeJson(named: filename, overwrite: true)
+                let error: Error? = await Task.detached(priority: .utility) {
+                    do { try snapshot.writeJson(named: filename, overwrite: true); return nil }
+                    catch { return error }
                 }.value
+                if let error {
+                    Log.e("could not write \(filename): \(error)")
+                }
+                self.lastSaveError = error
             }
             self?.saveTask = nil
         }
@@ -131,10 +139,11 @@ public class ConfigManager {
     ///
     /// A fresh drain can start while this is waiting, hence the loop: it returns
     /// only once nothing is outstanding.
-    public func flush() async {
+    public func flush() async throws {
         while let task = saveTask {
             await task.value
         }
+        if let error = lastSaveError { throw error }
     }
 
     /// Write the current config now, for callers with no async context to await
@@ -142,9 +151,9 @@ public class ConfigManager {
     ///
     /// Any drain still in flight writes `_config` as it stands when it gets
     /// there, which is the same value or newer, so letting it run on is safe.
-    public func flushSynchronously() {
+    public func flushSynchronously() throws {
         savePending = false
-        save()
+        try save()
     }
 
     public func jsonFilename() -> String { _jsonFilename }
@@ -1985,37 +1994,31 @@ public struct Config: Codable, Sendable {
         return "\(dirname)/\(filename.pathLastComponent)"
     }
 
-    public func writeJson(named filename: String, overwrite: Bool = false) {
-        
-        // write to config json
-
+    /// Writes the config as JSON, replacing any existing file atomically (a temporary file
+    /// renamed over the destination), so a failure leaves the previous file whole.
+    /// Throws when encoding or writing fails.  An existing file with `overwrite` false is
+    /// a quiet no-op.
+    public func writeJson(named filename: String, overwrite: Bool = false) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
 
-        do {
-            let jsonData = try encoder.encode(self)
+        let jsonData = try encoder.encode(self)
 
-            let fullPath = self.jsonPath(named: filename)
-            let dirname = fullPath.pathDeletingLastComponent
+        let fullPath = self.jsonPath(named: filename)
+        let dirname = fullPath.pathDeletingLastComponent
 
-            if FileManager.default.fileExists(atPath: fullPath),
-               !overwrite
-            {
-                Log.w("cannot write to \(fullPath), it already exists")
-                return
-            }
-
-            // the dir may not exist yet.  on a fresh image sequence run this is the
-            // first thing written under tempOutputPath, well before any ImageAccessor
-            // has built the temp dir tree — and createFile() only returned false in
-            // that case, so the write failed silently.
-            mkdir(dirname)
-
-            try jsonData.write(to: URL(fileURLWithPath: fullPath))
-            Log.d("wrote \(fullPath)")
-        } catch {
-            Log.e("could not write \(filename): \(error)")
+        if FileManager.default.fileExists(atPath: fullPath),
+           !overwrite
+        {
+            Log.w("cannot write to \(fullPath), it already exists")
+            return
         }
+
+        // the dir may not exist yet on a fresh image sequence run.
+        mkdir(dirname)
+
+        try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
+        Log.d("wrote \(fullPath)")
     }
 
     /// Bytes in one uncompressed source frame.

@@ -168,6 +168,9 @@ final public actor FrameAlignmentProcessor {
     public func getStaticNeighborFilenames() -> [String] {
         var ret: [String] = []
         for neighborIndex in staticNeighborFrames {
+            // the flag is only set once a load has seen the mismatch, so the C++ merge
+            // is what catches the rest
+            if imageAccessor.originalMismatchesSequence(frameIndex: neighborIndex) { continue }
             if let filename = imageAccessor.nameForImage(
                  frameIndex: neighborIndex,
                  ofType: .original,

@@ -351,7 +351,7 @@ public actor NighttimeAirplaneRemover {
            config.writeFrameProcessedPreviewFiles ||
            config.writeFrameThumbnailFiles
         {
-            config.writeJson(named: "config.json")
+            try config.writeJson(named: "config.json")
         }
     }
     

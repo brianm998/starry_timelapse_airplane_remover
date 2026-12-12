@@ -520,7 +520,7 @@ internal fun proposedConfig(
     applied: Config, clean: CleanMethod, detection: DetectionType, horizon: Boolean, tripod: Boolean, concurrency: Int, profile: String,
     edit: SettingsEdit, bools: Map<String, Boolean>, texts: Map<String, String>, frameMax: Int, outputQuality: Int = applied.outputJpegQuality,
 ): Config {
-    // Not optional in the proto: the daemon sets all of these from whatever it is sent, so leaving one out would put it back to its default.
+    // Optional in the proto (absent keeps the session's value); sent every time all the same, which an older daemon needs.
     val b = Config.newBuilder()
         .setCleanMethod(clean)
         .setDetectionType(detection)

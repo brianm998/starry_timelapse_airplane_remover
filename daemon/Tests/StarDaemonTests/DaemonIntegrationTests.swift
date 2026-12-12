@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
 
@@ -74,6 +75,74 @@ final class DaemonIntegrationTests: XCTestCase {
         XCTAssertTrue(daemon.waitUntilTerminated())
     }
 
+    private enum ExitPath: String, CaseIterable { case shutdown, sigterm, stdinEOF }
+
+    /// Any ffmpeg whose command line names this video and the `.extracting` staging folder.
+    private func extractionFFmpegCount(forVideo video: String) -> Int {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-axo", "command"]
+        let out = Pipe()
+        p.standardOutput = out
+        try? p.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (String(data: data, encoding: .utf8) ?? "").split(separator: "\n")
+            .filter { $0.contains("ffmpeg") && $0.contains(".extracting") && $0.contains(video) }.count
+    }
+
+    func testEveryExitPathKillsTheExtractionFFmpeg() async throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let tools = root.appendingPathComponent("external_binaries/bin")
+        guard FileManager.default.isExecutableFile(atPath: tools.appendingPathComponent("ffmpeg").path) else {
+            throw XCTSkip("external_binaries/bin/ffmpeg is not here")
+        }
+        guard FileManager.default.fileExists(atPath: Self.stardPath) else {
+            throw XCTSkip("stard binary not found at \(Self.stardPath) — run `swift build` first")
+        }
+        let tmp = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: tmp) }
+        let clip = "\(tmp)/clip.mov"
+        let make = Process()
+        make.executableURL = tools.appendingPathComponent("ffmpeg")
+        make.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
+                          "-i", "testsrc2=size=1280x720:rate=24", "-frames:v", "2880", "-c:v", "prores_ks",
+                          "-profile:v", "0", "-pix_fmt", "yuv422p10le", clip]
+        make.standardInput = FileHandle.nullDevice
+        try make.run()
+        make.waitUntilExit()
+        XCTAssertEqual(make.terminationStatus, 0)
+
+        for path in ExitPath.allCases {
+            var env = ProcessInfo.processInfo.environment
+            env[ToolPaths.directoryOverrideVariable] = tools.path
+            let scratch = "\(tmp)/scratch-\(path.rawValue)"
+            try FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
+            let daemon = try DaemonProcess(binaryPath: Self.stardPath, scratchDir: scratch, environment: env)
+            var open = Star_V1_OpenVideoRequest()
+            open.videoPath = clip
+            open.extractInBackground = true
+            let result = try await daemon.stream(method: "Session.OpenVideo", request: open)
+            XCTAssertNil(result.failure?.message, "\(path)")
+            XCTAssertGreaterThan(extractionFFmpegCount(forVideo: clip), 0, "extraction was not running before \(path)")
+
+            switch path {
+            case .shutdown:
+                let _: Star_V1_ShutdownResponse = try await daemon.call(method: "Daemon.Shutdown", request: Star_V1_ShutdownRequest())
+            case .sigterm: daemon.terminate()
+            case .stdinEOF: daemon.closeStdin()
+            }
+            XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "\(path): the daemon did not exit")
+            let deadline = Date().addingTimeInterval(2)
+            while extractionFFmpegCount(forVideo: clip) > 0 && Date() < deadline {
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            XCTAssertEqual(extractionFFmpegCount(forVideo: clip), 0, "\(path) left an ffmpeg running")
+        }
+    }
+
     func testEmptySessionList() async throws {
         let tmp = try makeScratchDir()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
@@ -140,6 +209,9 @@ final class DaemonProcess: @unchecked Sendable {
     }
 
     func terminate() { process.terminate() }
+
+    /// Closes the daemon's stdin: the client going away.
+    func closeStdin() { try? stdinPipe.fileHandleForWriting.close() }
 
     enum Response {
         case response(Data)

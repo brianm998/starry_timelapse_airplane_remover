@@ -38,12 +38,12 @@ final class WriteJsonTests: XCTestCase {
 
     /// The actual bug: nothing creates tempOutputPath before the first write, so writeJson
     /// has to make it itself.
-    func testItCreatesATempDirThatDoesNotExistYet() {
+    func testItCreatesATempDirThatDoesNotExistYet() throws {
         let tempPath = "\(scratch)/star_temp_seq"
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempPath),
                        "precondition: the temp dir tree has not been built yet")
 
-        config(tempOutputPath: tempPath).writeJson(named: "config.json")
+        try config(tempOutputPath: tempPath).writeJson(named: "config.json")
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(tempPath)/config.json"),
                       "a fresh run's config.json is the only thing that makes the run "
@@ -57,7 +57,7 @@ final class WriteJsonTests: XCTestCase {
         var saved = config(tempOutputPath: tempPath)
         saved.imageSequenceDirname = "seq"
 
-        saved.writeJson(named: "config.json")
+        try saved.writeJson(named: "config.json")
 
         let data = try Data(contentsOf: URL(fileURLWithPath: "\(tempPath)/config.json"))
         let decoded = try JSONDecoder().decode(Config.self, from: data)
@@ -69,10 +69,10 @@ final class WriteJsonTests: XCTestCase {
 
     /// A bare filename belongs under tempOutputPath. This is how a fresh cli run and
     /// decision_tree_generator both call it.
-    func testABareFilenameGoesUnderTempOutputPath() {
+    func testABareFilenameGoesUnderTempOutputPath() throws {
         let tempPath = "\(scratch)/star_temp_seq"
 
-        config(tempOutputPath: tempPath).writeJson(named: "config.json")
+        try config(tempOutputPath: tempPath).writeJson(named: "config.json")
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(tempPath)/config.json"))
     }
@@ -91,7 +91,7 @@ final class WriteJsonTests: XCTestCase {
         XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(scratch))
 
         // the shape of a resume: relative path in, absolute tempOutputPath in the config
-        config(tempOutputPath: tempPath).writeJson(named: "star_temp_seq/config.json",
+        try config(tempOutputPath: tempPath).writeJson(named: "star_temp_seq/config.json",
                                                    overwrite: true)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(tempPath)/config.json"))
@@ -104,10 +104,10 @@ final class WriteJsonTests: XCTestCase {
 
     /// An absolute path is left alone even when it has nothing to do with tempOutputPath,
     /// which is how stard names its session dir.
-    func testAnAbsolutePathElsewhereIsHonoured() {
+    func testAnAbsolutePathElsewhereIsHonoured() throws {
         let elsewhere = "\(scratch)/session-dir"
 
-        config(tempOutputPath: "\(scratch)/star_temp_seq")
+        try config(tempOutputPath: "\(scratch)/star_temp_seq")
           .writeJson(named: "\(elsewhere)/config.json")
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(elsewhere)/config.json"))
@@ -136,7 +136,7 @@ final class WriteJsonTests: XCTestCase {
         var updated = await manager.config()
         updated.imageWidth = 4240
         await manager.update(updated)          // save: true, the default
-        await manager.flush()                  // the write is async and coalesced
+        try await manager.flush()                  // the write is async and coalesced
 
         let data = try Data(contentsOf: URL(fileURLWithPath: "\(sessionDir)/config.json"))
         let decoded = try JSONDecoder().decode(Config.self, from: data)
@@ -153,7 +153,7 @@ final class WriteJsonTests: XCTestCase {
         var updated = await manager.config()
         updated.imageWidth = 1234
         await manager.update(updated)
-        await manager.flush()                  // the write is async and coalesced
+        try await manager.flush()                  // the write is async and coalesced
 
         let data = try Data(contentsOf: URL(fileURLWithPath: "\(tempPath)/config.json"))
         XCTAssertEqual(try JSONDecoder().decode(Config.self, from: data).imageWidth, 1234)
@@ -168,7 +168,7 @@ final class WriteJsonTests: XCTestCase {
         let path = "\(tempPath)/config.json"
         try Data("original".utf8).write(to: URL(fileURLWithPath: path))
 
-        config(tempOutputPath: tempPath).writeJson(named: "config.json")
+        try config(tempOutputPath: tempPath).writeJson(named: "config.json")
 
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "original")
     }
@@ -183,9 +183,57 @@ final class WriteJsonTests: XCTestCase {
         try Data(String(repeating: "x", count: 64 * 1024).utf8)
           .write(to: URL(fileURLWithPath: path))
 
-        config(tempOutputPath: tempPath).writeJson(named: "config.json", overwrite: true)
+        try config(tempOutputPath: tempPath).writeJson(named: "config.json", overwrite: true)
 
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         XCTAssertNoThrow(try JSONDecoder().decode(Config.self, from: data))
     }
+
+    // MARK: - failures are reported, and the old file survives
+
+    #if !os(Windows)
+    func testAFailedSaveLeavesThePreviousFileWhole() throws {
+        let tempPath = "\(scratch)/star_temp_seq"
+        var cfg = config(tempOutputPath: tempPath)
+        try cfg.writeJson(named: "config.json", overwrite: true)
+        let path = "\(tempPath)/config.json"
+        let old = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        for i in 0..<2000 { cfg.pixelReplacementOverrides[i] = .selective }
+        let limit = rlim_t(old.count + 1)
+        XCTAssertThrowsError(try withFileSizeLimit(limit) {
+            try cfg.writeJson(named: "config.json", overwrite: true)
+        })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), old)
+    }
+
+    func testASaveIntoAReadOnlyFolderThrows() throws {
+        let tempPath = "\(scratch)/star_temp_seq"
+        try FileManager.default.createDirectory(atPath: tempPath, withIntermediateDirectories: true)
+        chmod(tempPath, 0o555)
+        defer { chmod(tempPath, 0o755) }
+        try XCTSkipIf(access(tempPath, W_OK) == 0, "folder permissions are not enforced (root)")
+        XCTAssertThrowsError(try config(tempOutputPath: tempPath).writeJson(named: "config.json", overwrite: true))
+    }
+
+    func testFlushReportsAFailedQueuedWrite() async throws {
+        let dir = "\(scratch)/session-dir"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try XCTSkipIf(geteuid() == 0, "folder permissions are not enforced (root)")
+        let manager = await ConfigManager(configFilename: "\(dir)/config.json",
+                                          config: config(tempOutputPath: "\(scratch)/t"))
+        chmod(dir, 0o555)
+        defer { chmod(dir, 0o755) }
+        var updated = await manager.config()
+        updated.imageWidth = 1
+        await manager.update(updated)
+        let failing: () async throws -> Void = { try await manager.flush() }
+        do { try await failing(); XCTFail("flush should throw") } catch {}
+
+        chmod(dir, 0o755)
+        updated.imageWidth = 2
+        await manager.update(updated)
+        try await manager.flush()
+    }
+    #endif
 }

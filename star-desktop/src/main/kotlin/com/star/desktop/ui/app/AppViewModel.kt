@@ -191,6 +191,9 @@ internal fun withRemovalChoices(current: Config, cleanMethod: CleanMethod?, allo
  * again resolves to the same output location, which is what lets `FrameAirplaneRemover.init`'s
  * `outputFileExistsOnDisk()` check find a previous run's output and report finished frames as complete
  * instead of unprocessed (macOS `inputImageSequencePath`).
+ *
+ * With no remembered detection type the field stays absent, and the daemon then starts the sequence on StarCore's
+ * default (Strong), as the Mac gui and the cli do.
  */
 internal fun initialConfigBeside(source: String, detection: com.star.proto.DetectionType? = null, outputDir: String? = null): Config =
     SessionRepository.defaultInitialConfig().toBuilder()
