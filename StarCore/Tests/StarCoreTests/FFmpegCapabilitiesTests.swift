@@ -150,7 +150,7 @@ final class FFmpegCapabilitiesTests: XCTestCase {
 
     func testAProbeEncodesAFewBlackFramesToNowhereWithASoftwarePixelFormat() throws {
         let fake = FakeFFmpeg(listing: listing, working: [])
-        _ = FFmpegCapabilities(runner: fake.runner).isUsable(.libx264)
+        _ = FFmpegCapabilities(runner: fake.runner).isUsable(.h264_videotoolbox)
 
         let probe = try XCTUnwrap(fake.calls.first { $0.contains("h264_videotoolbox") })
         XCTAssertTrue(probe.contains("-nostdin"))
