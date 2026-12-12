@@ -7,12 +7,12 @@ import Semaphore
 // Mirrors cli/Processor but lives in the daemon and stays resident.
 actor Session {
     let sessionID: String
-    let scratchSessionDir: String
+    nonisolated let scratchSessionDir: String
 
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
-    let configJsonPath: String
+    nonisolated let configJsonPath: String
 
     private(set) var configManager: ConfigManager
     private(set) var imageSequence: ImageSequence
@@ -983,12 +983,51 @@ actor Session {
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
         await configManager.homographyDatabase.close()
+        await removeScratch()
         // This sequence's cached reference statistics must not outlive it (another session may
         // open a sequence whose frames share these indices).
         await ReferenceHorizonStatsRegistry.shared.removeAll()
         let subscribers = progressSubscribers.values
         progressSubscribers.removeAll()
         for cont in subscribers { cont.finish() }
+    }
+
+    /// Name of the file in a session's scratch folder that holds the pid of the daemon that made it.
+    static let scratchOwnerFileName = ".stard-pid"
+
+    /// Record the daemon's pid in the scratch folder, so a later daemon can tell an abandoned folder
+    /// from one that another running daemon still uses.
+    static func writeScratchOwner(in dir: String) {
+        let path = "\(dir)/\(scratchOwnerFileName)"
+        try? "\(ProcessInfo.processInfo.processIdentifier)\n".write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    /// Remove what this session left in its scratch folder (full-size copies of the user's frames).
+    /// The whole folder goes unless the session's output or config.json lives inside it (empty
+    /// `output_path`), in which case only the scratch-only parts go.
+    func removeScratch() async {
+        let fm = FileManager.default
+        let dirURL = URL(fileURLWithPath: scratchSessionDir).standardizedFileURL
+        let prefix = dirURL.path.hasSuffix("/") ? dirURL.path : dirURL.path + "/"
+        func inside(_ path: String) -> Bool {
+            guard !path.isEmpty else { return false }
+            let p = URL(fileURLWithPath: path).standardizedFileURL.path
+            return p.hasPrefix(prefix)
+        }
+        let cfg = await configManager.config()
+        if inside(cfg.outputPath) || inside(cfg.tempOutputPath) || inside(configJsonPath) {
+            for name in ["fullres", "labels", "trash", Session.scratchOwnerFileName] {
+                try? fm.removeItem(atPath: "\(scratchSessionDir)/\(name)")
+            }
+            for name in (try? fm.contentsOfDirectory(atPath: scratchSessionDir)) ?? []
+            where name.hasPrefix("export-") && name.hasSuffix(".ffconcat") {
+                try? fm.removeItem(atPath: "\(scratchSessionDir)/\(name)")
+            }
+            Log.i("session \(sessionID): removed scratch copies, kept output that lives in \(scratchSessionDir)")
+        } else {
+            try? fm.removeItem(atPath: scratchSessionDir)
+            Log.i("session \(sessionID): removed scratch folder \(scratchSessionDir)")
+        }
     }
 
     // MARK: - Saving edits
@@ -1237,6 +1276,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         // The sequence's directory name and parent path. StarCore's ImageAccessor locates the
         // original frames at "\(imageSequencePath)/\(imageSequenceDirname)", so these must be exact.
@@ -1308,6 +1348,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         let videoName = videoPath.pathLastComponent
         // The frames go where the output does when the client chose a place for it (a volume with room), else beside the video.
@@ -1409,6 +1450,7 @@ extension Session {
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
+        Session.writeScratchOwner(in: scratchSessionDir)
 
         let configManager = try await ConfigManager(configFilename: configPath)
         let config = await configManager.config()

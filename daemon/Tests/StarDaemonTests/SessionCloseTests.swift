@@ -22,7 +22,7 @@ final class SessionCloseTests: XCTestCase {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
     }
 
-    private func makeSession() async throws -> Session {
+    private func makeSession(configInSessionDir: Bool = true) async throws -> Session {
         let dir = scratch.appendingPathComponent("seq")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let width = 4, height = 4
@@ -45,12 +45,49 @@ final class SessionCloseTests: XCTestCase {
         config.outputPath = scratch.appendingPathComponent("output").path
         config.tempOutputPath = scratch.appendingPathComponent("temp").path
         let finalConfig = config
+        let configDir = configInSessionDir ? sessionDir : scratch.appendingPathComponent("out").path
+        try FileManager.default.createDirectory(atPath: configDir, withIntermediateDirectories: true)
         let configManager = await MainActor.run {
-            ConfigManager(configFilename: "\(sessionDir)/config.json", config: finalConfig)
+            ConfigManager(configFilename: "\(configDir)/config.json", config: finalConfig)
         }
         return Session(sessionID: "s", scratchSessionDir: sessionDir,
-                       configJsonPath: "\(sessionDir)/config.json",
+                       configJsonPath: "\(configDir)/config.json",
                        configManager: configManager, imageSequence: sequence, imageInfo: info)
+    }
+
+    private func fillScratch(_ session: Session) throws {
+        let d = session.scratchSessionDir
+        for sub in ["fullres", "labels", "trash"] {
+            try FileManager.default.createDirectory(atPath: "\(d)/\(sub)", withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: "\(d)/\(sub)/x.jpg", contents: Data([1]))
+        }
+    }
+
+    func testClosingRemovesTheScratchFolder() async throws {
+        let session = try await makeSession(configInSessionDir: false)
+        try fillScratch(session)
+        let dir = session.scratchSessionDir
+        await session.close()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir))
+    }
+
+    func testClosingKeepsOutputThatLivesInScratch() async throws {
+        let session = try await makeSession(configInSessionDir: true)
+        try fillScratch(session)
+        let dir = session.scratchSessionDir
+        let configPath = session.configJsonPath
+        // Nothing has written the config yet: put it there so the test checks that close keeps it.
+        XCTAssertTrue(FileManager.default.createFile(atPath: configPath, contents: Data("{}".utf8)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+        let outputDir = "\(dir)/output"
+        try FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: "\(outputDir)/final.tif", contents: Data([1]))
+        await session.close()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "\(outputDir)/final.tif"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/fullres"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/labels"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(dir)/trash"))
     }
 
     /// True once `stream` has ended, false if it is still open after `seconds`.
@@ -151,7 +188,7 @@ final class SessionCloseTests: XCTestCase {
 
         await session.close()
 
-        let path = await session.configJsonPath
+        let path = session.configJsonPath
         let onDisk = try JSONDecoder().decode(Config.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         XCTAssertEqual(onDisk.startupHorizonFramePosition, 3, "the pending config write was not flushed")
     }
@@ -305,7 +342,7 @@ final class SessionCloseTests: XCTestCase {
         let after = await session.frameInfo(frame, outlierGroups: nil)
         XCTAssertTrue(after.cleanMethodOverridden)
         // ...and on disk, which is what a reopened session reads
-        let path = await session.configJsonPath
+        let path = session.configJsonPath
         let onDisk = try JSONDecoder().decode(Config.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
         XCTAssertEqual(onDisk.pixelReplacementOverrides[0], .selective)
         await session.close()
