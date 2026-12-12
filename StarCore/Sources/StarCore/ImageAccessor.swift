@@ -491,10 +491,18 @@ public struct ImageAccessor: Sendable {
                 )
             } catch {
                 Log.w("cannot hard link \(fromName) to \(toName), trying copy")
-                try copyReplacingDestination(
-                  from: fromName,
-                  to: toName
-                )
+                do {
+                    try copyReplacingDestination(
+                      from: fromName,
+                      to: toName
+                    )
+                } catch {
+                    if size == .original {
+                        await OutputWriteFailures.shared.record(path: toName,
+                                                                frameIndex: frameIndex)
+                    }
+                    throw error
+                }
             }
             if size == .preview,
                let imageSavedClosure
@@ -541,31 +549,37 @@ public struct ImageAccessor: Sendable {
                      atSize size: ImageDisplaySize,
                      overwrite: Bool) async throws
     {
-        await self.saveInt(
+        let ok = await self.saveInt(
           image,
           frameIndex: frameIndex,
           as: type,
           atSize: size,
           overwrite: overwrite
         )
+        if !ok, size == .original, type == .final || type.isProcessedOutput {
+            let filename = canonicalNameForImage(frameIndex: frameIndex, ofType: type, atSize: size) ?? "(no name)"
+            throw "frame \(frameIndex): could not write \(type) image to \(filename)"
+        }
     }
     
     // Every full-size write and every preview write goes through `IOWork`, which holds one
     // of the destination volume's streams for the write and does it off the cooperative
     // pool. This used to be `Task.detached`, which stays *on* the pool: a 196MB TIFF save
     // is seconds of blocked thread, and the pool has only core-count threads.
+    @discardableResult
     private func saveInt(_ image: PixelatedImage,
                          frameIndex: Int,
                          as type: FrameViewMode,
                          atSize size: ImageDisplaySize,
-                         overwrite: Bool) async
+                         overwrite: Bool) async -> Bool
     {
+        var succeeded = true
         guard let filename = canonicalNameForImage(frameIndex: frameIndex,
                                                    ofType: type,
                                                    atSize: size)
         else {
             Log.w("no place to save image of type \(type) at size \(size)")
-            return
+            return false
         }
         // not every type's full-size directory is made up front (the remove mask's is not)
         if size == .original, type.isLosslessIntermediate { try? ensureParentDirectoriesExist(for: filename) }
@@ -577,7 +591,7 @@ public struct ImageAccessor: Sendable {
         }
 
         switch size {
-        case .original where type == .final:
+        case .original where type == .final || type.isProcessedOutput:
             // The user's actual product. A failure here is recorded rather than
             // discarded — before the write path could report one, a full disk meant
             // star worked through the whole sequence, wrote nothing, and exited 0.
@@ -586,6 +600,7 @@ public struct ImageAccessor: Sendable {
                 image.writeTIFFEncoding(toFilename: filename, jpegQuality: quality)
             }
             if !ok {
+                succeeded = false
                 await OutputWriteFailures.shared.record(path: filename,
                                                         frameIndex: frameIndex)
             }
@@ -597,6 +612,7 @@ public struct ImageAccessor: Sendable {
                 image.writeCacheTIFF(toFilename: filename)
             }
             if !ok {
+                succeeded = false
                 Log.w("frame \(frameIndex) failed to write intermediate image of type \(type) to \(filename)")
             }
         case .original:
@@ -625,6 +641,7 @@ public struct ImageAccessor: Sendable {
                 horizonLinesChanged(frameIndex: frameIndex)
             }
             if !ok {
+                succeeded = false
                 Log.w("frame \(frameIndex) failed to write intermediate image of type \(type) to \(filename)")
             }
         default:
@@ -644,8 +661,10 @@ public struct ImageAccessor: Sendable {
                 }
             }
         }
+        return succeeded
     }
 
+    /// (Names stay unique because `DirectoryFrameSource` refuses a folder with two frames of one stem.)
     /// The file name `baseFileName` gets for a lossless intermediate: the same name with
     /// its extension replaced by `.tif`. A name already `.tif`/`.tiff` is kept.
     static func losslessIntermediateName(_ baseFileName: String) -> String {
