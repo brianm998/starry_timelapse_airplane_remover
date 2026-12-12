@@ -162,4 +162,58 @@ final class FFmpegCapabilitiesTests: XCTestCase {
         XCTAssertFalse(pixelFormat.isHardwareAccelrated, "probed with \(format)")
         XCTAssertTrue(FFmpegEncoder.h264_videotoolbox.usablePixelFormats.contains(pixelFormat))
     }
+
+    // MARK: - bounded probes
+
+    private var release: DispatchSemaphore?
+
+    override func tearDown() {
+        release?.signal()
+        release = nil
+    }
+
+    func testAProbeThatIgnoresSIGTERMIsKilled() throws {
+        #if os(Windows)
+        throw XCTSkip("shell script")
+        #else
+        let script = FileManager.default.temporaryDirectory
+          .appendingPathComponent("stubborn-\(UUID().uuidString).sh").path
+        try "#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 0.1; done\n".write(toFile: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+        defer { try? FileManager.default.removeItem(atPath: script) }
+
+        let finished = DispatchSemaphore(value: 0)
+        let result = LockedBox<(status: Int32, output: String)?>(nil)
+        let started = Date()
+        Thread.detachNewThread {
+            result.set(FFmpegCapabilities.run(executable: script, arguments: [], timeout: 0.5, killGrace: 0.5))
+            finished.signal()
+        }
+        XCTAssertEqual(finished.wait(timeout: .now() + 5), .success, "the probe was never given up on")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        let outcome = try XCTUnwrap(result.get())
+        XCTAssertNotEqual(outcome.status, 0, "a killed probe is not a working one")
+        #endif
+    }
+
+    func testAStuckProbeBlocksNeitherSoftwareNorForever() {
+        let gate = DispatchSemaphore(value: 0)
+        release = gate
+        let listing = self.listing
+        let capabilities = FFmpegCapabilities(runner: { arguments in
+            if arguments.contains("-encoders") { return (0, listing) }
+            gate.wait()
+            return (1, "")
+        }, answerDeadline: 0.5)
+        capabilities.warmUp()
+
+        var started = Date()
+        XCTAssertTrue(capabilities.isUsable(.libx264))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2)
+
+        started = Date()
+        XCTAssertFalse(capabilities.isUsable(.h264_videotoolbox))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5)
+    }
 }
+

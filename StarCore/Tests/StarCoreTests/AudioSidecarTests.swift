@@ -17,6 +17,7 @@ final class AudioSidecarTests: XCTestCase {
     }
 
     override func tearDown() {
+        FFmpegRun.resetAfterTerminateForTesting()
         try? FileManager.default.removeItem(atPath: directory)
     }
 
@@ -63,9 +64,10 @@ final class AudioSidecarTests: XCTestCase {
 
     // MARK: - importing
 
-    func testAACIsKeptAsItIsInTheFileTheOldCodeUsed() {
+    func testAACIsKeptAsItIsInTheFileTheOldCodeUsed() async {
         let stand = Stand(codec: "aac") { _ in true }
-        XCTAssertEqual(AudioSidecar.extract(from: "in.mp4", into: directory, tools: stand.tools), "audio.aac")
+        let kept = await AudioSidecar.extract(from: "in.mp4", into: directory, tools: stand.tools)
+        XCTAssertEqual(kept, "audio.aac")
         XCTAssertEqual(names(stand.calls), ["copy"], "no second attempt when the first worked")
         XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.aac")
         XCTAssertEqual(filesLeft(), ["audio.aac"])
@@ -73,63 +75,147 @@ final class AudioSidecarTests: XCTestCase {
 
     /// The reported failure: an `.aac` file holds only AAC, so anything else went to a Matroska
     /// audio file, which takes every codec.
-    func testAnythingElseIsKeptUntouchedInMatroska() {
+    func testAnythingElseIsKeptUntouchedInMatroska() async {
         for codec in ["pcm_s16le", "pcm_s24be", "ac3", "eac3", "flac", "opus", "alac", "mp3"] {
             let stand = Stand(codec: codec) { _ in true }
-            XCTAssertEqual(AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools), "audio.mka", codec)
+            let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+            XCTAssertEqual(kept, "audio.mka", codec)
             XCTAssertEqual(names(stand.calls), ["copy"], codec)
             XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.mka", codec)
         }
     }
 
-    func testTheFirstAudioStreamIsTheOneKeptAndNoVideoComesAlong() throws {
+    func testTheFirstAudioStreamIsTheOneKeptAndNoVideoComesAlong() async throws {
         let stand = Stand(codec: "pcm_s16le") { _ in true }
-        _ = AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+        _ = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
         let call = try XCTUnwrap(stand.calls.first)
         XCTAssertEqual(call.firstIndex(of: "-map").map { call[$0 + 1] }, "0:a:0")
         XCTAssertTrue(call.contains("-vn"))
         XCTAssertTrue(call.contains("-y"), "a sound file from an earlier import must not stop this one")
     }
 
-    func testWhenMatroskaRefusesTheCodecItIsReEncodedToAAC() {
+    func testWhenMatroskaRefusesTheCodecItIsReEncodedToAAC() async {
         let stand = Stand(codec: "adpcm_ima_qt") { call in
             !(call.last?.hasSuffix(".mka") ?? false)   // nothing but the .mka copy is refused
         }
-        XCTAssertEqual(AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools), "audio.aac")
+        let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+        XCTAssertEqual(kept, "audio.aac")
         XCTAssertEqual(names(stand.calls), ["copy", "aac"])
         XCTAssertEqual(stand.calls[1].firstIndex(of: "-b:a").map { stand.calls[1][$0 + 1] }, "320k")
         XCTAssertEqual(filesLeft(), ["audio.aac"], "the refused attempt's empty file is cleaned up")
     }
 
     /// AAC that cannot be copied as ADTS is still kept, as the next best thing.
-    func testAnAACStreamThatCannotBeWrittenAsADTSFallsBackToMatroska() {
+    func testAnAACStreamThatCannotBeWrittenAsADTSFallsBackToMatroska() async {
         let stand = Stand(codec: "aac") { call in !(call.last?.hasSuffix(".aac") ?? false) }
-        XCTAssertEqual(AudioSidecar.extract(from: "in.mp4", into: directory, tools: stand.tools), "audio.mka")
+        let kept = await AudioSidecar.extract(from: "in.mp4", into: directory, tools: stand.tools)
+        XCTAssertEqual(kept, "audio.mka")
         XCTAssertEqual(names(stand.calls), ["copy", "copy"])
         XCTAssertEqual(filesLeft(), ["audio.mka"])
     }
 
     /// The frames are what an import is for.
-    func testWhenNothingWorksTheImportGoesAheadWithoutSoundAndLeavesNothingBehind() {
+    func testWhenNothingWorksTheImportGoesAheadWithoutSoundAndLeavesNothingBehind() async {
         let stand = Stand(codec: "weird") { _ in false }
-        XCTAssertNil(AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools))
+        let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+        XCTAssertNil(kept)
         XCTAssertEqual(names(stand.calls), ["copy", "aac"], "copy to Matroska, then AAC, then it gives up")
         XCTAssertEqual(filesLeft(), [], "no empty or half-written file")
         XCTAssertNil(AudioSidecar.path(in: directory))
     }
 
-    func testAnUnidentifiableCodecIsStillTried() {
+    func testAnUnidentifiableCodecIsStillTried() async {
         let stand = Stand(codec: nil) { _ in true }
-        XCTAssertEqual(AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools), "audio.mka")
+        let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+        XCTAssertEqual(kept, "audio.mka")
     }
 
     /// A folder that already holds the sound of something else must not lend it to this video.
-    func testASoundFileFromAnEarlierImportIsRemovedFirst() throws {
+    func testASoundFileFromAnEarlierImportIsRemovedFirst() async throws {
         try Data("old".utf8).write(to: URL(fileURLWithPath: "\(directory)/audio.aac"))
         try Data("old".utf8).write(to: URL(fileURLWithPath: "\(directory)/audio.mka"))
         let stand = Stand(codec: "pcm_s16le") { _ in false }
-        XCTAssertNil(AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools))
+        let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
+        XCTAssertNil(kept)
         XCTAssertEqual(filesLeft(), [], "both stale files are gone, and the failed import left none of its own")
+    }
+
+    // MARK: - cancelling
+
+    /// A fake ffmpeg that records its pid, one line per run, and then never exits by itself.
+    private func hangingScript() throws -> (script: String, pidFile: String) {
+        let script = "\(directory)/fake-ffmpeg.sh"
+        let pidFile = "\(directory)/pids"
+        try "#!/bin/sh\necho $$ >> '\(pidFile)'\nwhile :; do sleep 0.1; done\n"
+          .write(toFile: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+        return (script, pidFile)
+    }
+
+    private func pids(_ pidFile: String) -> [Int32] {
+        ((try? String(contentsOfFile: pidFile, encoding: .utf8)) ?? "")
+          .split(whereSeparator: \.isNewline).compactMap { Int32($0) }
+    }
+
+    private func waitForPid(_ pidFile: String) async throws -> Int32 {
+        for _ in 0..<100 {
+            if let pid = pids(pidFile).first { return pid }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("the fake ffmpeg never started")
+        throw CancellationError()
+    }
+
+    private func waitUntilGone(_ pid: Int32) async -> Bool {
+        for _ in 0..<100 {
+            if kill(pid, 0) != 0 && errno == ESRCH { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return false
+    }
+
+    private func hangingTools(_ script: String) -> AudioSidecar.Tools {
+        var tools = AudioSidecar.Tools.bundled(ffmpegPath: script)
+        tools.audioCodec = { _ in "pcm_s16le" }
+        return tools
+    }
+
+    func testCancellingAnImportStopsTheAudioFFmpeg() async throws {
+        #if os(Windows)
+        throw XCTSkip("shell script")
+        #else
+        let (script, pidFile) = try hangingScript()
+        let tools = hangingTools(script)
+        let directory = self.directory
+        let task = Task { await AudioSidecar.extract(from: "in.mov", into: directory, tools: tools) }
+        let pid = try await waitForPid(pidFile)
+        let started = Date()
+        task.cancel()
+        let result = await task.value
+        XCTAssertNil(result)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        let gone = await waitUntilGone(pid)
+        XCTAssertTrue(gone, "the audio ffmpeg is still running")
+        XCTAssertEqual(pids(pidFile).count, 1, "the next attempt must not be tried after a cancel")
+        XCTAssertEqual(filesLeft().filter { $0.hasPrefix("audio.") }, [])
+        #endif
+    }
+
+    func testTheAudioFFmpegIsKilledByTheQuitPath() async throws {
+        #if os(Windows)
+        throw XCTSkip("shell script")
+        #else
+        let (script, pidFile) = try hangingScript()
+        let tools = hangingTools(script)
+        let directory = self.directory
+        let task = Task { await AudioSidecar.extract(from: "in.mov", into: directory, tools: tools) }
+        let pid = try await waitForPid(pidFile)
+        FFmpegRun.killAllLive()
+        let gone = await waitUntilGone(pid)
+        task.cancel()   // the later attempts are killed at birth, but there is no need to wait for them
+        _ = await task.value
+        XCTAssertTrue(gone, "killAllLive left the audio ffmpeg running")
+        #endif
     }
 
     // MARK: - finding it

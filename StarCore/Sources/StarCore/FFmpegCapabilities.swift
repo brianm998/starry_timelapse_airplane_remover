@@ -30,55 +30,93 @@ public final class FFmpegCapabilities: @unchecked Sendable {
     typealias Runner = @Sendable (_ arguments: [String]) -> (status: Int32, output: String)?
 
     private let runner: Runner
-    private let lock = NSLock()
-    private var loaded = false
+    /// How long `isUsable` waits for a hardware answer before saying no.
+    private let answerDeadline: TimeInterval
+
+    /// Where the work has got to.  Guarded by `cond`, which is never held while ffmpeg runs.
+    private enum State { case idle, listing, probing, done }
+    private let cond = NSCondition()
+    private var state = State.idle
+    /// True once `-encoders` has been answered (or has failed): `listed` is final.
+    private var listingFinished = false
     /// Encoder names from `ffmpeg -encoders`; nil if that could not be read.
     private var listed: Set<String>?
     /// The hardware encoders that started.
     private var started: Set<String> = []
+    private var loggedDeadline = false
 
-    init(runner: @escaping Runner = FFmpegCapabilities.runBundledFFmpeg) {
+    init(runner: @escaping Runner = FFmpegCapabilities.runBundledFFmpeg,
+         answerDeadline: TimeInterval = 30 + 2 + 1) {
         self.runner = runner
+        self.answerDeadline = answerDeadline
     }
 
     /// Reads what ffmpeg has and tries its hardware encoders, off the calling thread.
     public func warmUp() {
+        cond.lock()
+        guard state == .idle else { cond.unlock(); return }
+        state = .listing
+        cond.unlock()
         DispatchQueue.global(qos: .utility).async { [self] in
             load()
         }
     }
 
     /// True if `encoder` can be used: this ffmpeg has it, and for a hardware encoder it starts
-    /// on this machine.  Waits for the first answer if one is still being worked out.
+    /// on this machine.  A software encoder is answered as soon as the listing is read; a hardware
+    /// one waits for the probes, but only until `answerDeadline`, after which it is not offered
+    /// (a button that may hang is worse than a missing one).
     public func isUsable(_ encoder: FFmpegEncoder) -> Bool {
-        load()
-        lock.lock()
-        defer { lock.unlock() }
-        guard let listed else { return true }
+        warmUp()
+        let deadline = Date().addingTimeInterval(answerDeadline)
+
+        cond.lock()
+        defer { cond.unlock() }
+        while !listingFinished {
+            if !cond.wait(until: deadline) { break }
+        }
+        // Listing failed, or did not answer in time: nothing is narrowed.
+        guard listingFinished, let listed else { return true }
         guard listed.contains(encoder.rawValue) else { return false }
-        return !encoder.isHardware || started.contains(encoder.rawValue)
+        guard encoder.isHardware else { return true }
+        while state != .done {
+            if !cond.wait(until: deadline) {
+                if !loggedDeadline {
+                    loggedDeadline = true
+                    Log.w("the hardware encoder probes have not finished; not offering hardware encoders until they do")
+                }
+                return false
+            }
+        }
+        return started.contains(encoder.rawValue)
     }
 
     // MARK: -
 
+    /// Phase 1 lists the encoders (quick) and publishes them; phase 2 starts the hardware ones
+    /// and publishes which did.  Called once, by `warmUp`; the lock is not held while ffmpeg runs.
     private func load() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !loaded else { return }
-        loaded = true
-
-        guard let result = runner(["-hide_banner", "-encoders"]), result.status == 0 else {
+        var names: Set<String>?
+        if let result = runner(["-hide_banner", "-encoders"]), result.status == 0 {
+            names = Self.encoderNames(inListing: result.output)
+        } else {
             Log.w("could not list ffmpeg's encoders (\(ToolPaths.ffmpeg)); not narrowing the encoder list")
-            return
         }
-        let names = Self.encoderNames(inListing: result.output)
-        listed = names
 
         // Only the ones the dialog could offer: a hardware encoder with no software pixel format
         // (the Vulkan and VAAPI ones) is not reachable from still images, so is not worth starting.
-        let candidates = FFmpegEncoder.allCases.filter {
-            $0.isHardware && names.contains($0.rawValue) && !$0.usablePixelFormats.isEmpty
-        }
+        let candidates = names.map { names in
+            FFmpegEncoder.allCases.filter {
+                $0.isHardware && names.contains($0.rawValue) && !$0.usablePixelFormats.isEmpty
+            }
+        } ?? []
+
+        cond.lock()
+        listed = names
+        listingFinished = true
+        state = candidates.isEmpty ? .done : .probing
+        cond.broadcast()
+        cond.unlock()
         guard !candidates.isEmpty else { return }
 
         let outcomes = ProbeOutcomes()
@@ -87,8 +125,13 @@ public final class FFmpegCapabilities: @unchecked Sendable {
             let encoder = candidates[index]
             outcomes.record(encoder.rawValue, works: Self.starts(encoder, using: runner))
         }
+
+        cond.lock()
         started = outcomes.names
-        Log.i("hardware encoders that start here: \(started.sorted().joined(separator: ", "))")
+        state = .done
+        cond.broadcast()
+        cond.unlock()
+        Log.i("hardware encoders that start here: \(outcomes.names.sorted().joined(separator: ", "))")
     }
 
     /// Encodes three black frames with `encoder` and throws the result away.
@@ -123,29 +166,82 @@ public final class FFmpegCapabilities: @unchecked Sendable {
         return names
     }
 
-    /// Runs the bundled ffmpeg, giving up on it after 30 seconds: a hardware encoder whose driver
-    /// hangs must not hang the app.
+    /// Runs the bundled ffmpeg; see `run(executable:arguments:timeout:killGrace:)`.
     static func runBundledFFmpeg(_ arguments: [String]) -> (status: Int32, output: String)? {
+        run(executable: ToolPaths.ffmpeg, arguments: arguments)
+    }
+
+    /// Runs `executable`, giving up on it after `timeout` seconds: a hardware encoder whose driver
+    /// hangs must not hang the app.  It is asked to stop (SIGTERM) at `timeout` and killed
+    /// (SIGKILL) `killGrace` later if it ignored that.  Nothing here waits for ever: the exit is
+    /// awaited with a bound, and the output is read as it comes, so a grandchild that keeps the
+    /// pipe open cannot hold the call.  Nil if it could not be started, or did not end at all.
+    /// A process that had to be stopped never reports success.
+    static func run(executable: String,
+                    arguments: [String],
+                    timeout: TimeInterval = 30,
+                    killGrace: TimeInterval = 2) -> (status: Int32, output: String)?
+    {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: ToolPaths.ffmpeg)
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
 
+        let buffer = LockedBox(Data())
+        let eof = DispatchSemaphore(value: 0)
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                eof.signal()
+            } else {
+                buffer.withValue { $0.append(data) }
+            }
+        }
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+
         do {
             try process.run()
         } catch {
+            pipe.fileHandleForReading.readabilityHandler = nil
             return nil
         }
-        let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: watchdog)
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        watchdog.cancel()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        let timedOut = LockedBox(false)
+        let terminate = DispatchWorkItem {
+            guard process.isRunning else { return }
+            timedOut.set(true)
+            process.terminate()
+        }
+        let killItem = DispatchWorkItem {
+            guard process.isRunning else { return }
+            #if os(Windows)
+            process.terminate()
+            #else
+            kill(process.processIdentifier, SIGKILL)
+            #endif
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: terminate)
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout + killGrace, execute: killItem)
+
+        let waited = exited.wait(timeout: .now() + timeout + killGrace + 0.5)
+        terminate.cancel()
+        killItem.cancel()
+        if waited == .timedOut {
+            pipe.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        // The rest of the output: at end of file at once, unless a grandchild holds the pipe.
+        _ = eof.wait(timeout: .now() + 1)
+        pipe.fileHandleForReading.readabilityHandler = nil
+
+        var status = process.terminationStatus
+        if timedOut.get(), status == 0 { status = 124 }
+        return (status, String(decoding: buffer.get(), as: UTF8.self))
     }
 }
 
