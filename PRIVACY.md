@@ -65,7 +65,7 @@ Star's Help menu has "Get help with a problem…". It opens a dialog where you d
 - **What you typed**: the summary (at most 120 characters) and the description (at most 20,000 characters). Do not put personal information in them.
 - **System details**, only while "Include system details" is on (it is on by default): the dialog shows the exact `key: value` lines that will be sent. They are the Star version and which client sent the request (the Mac app or the desktop client), whether it is a debug or release build, the operating system name, version and architecture, whether Star runs translated, the processor model, its physical and logical core counts, the Mac's hardware model (macOS), the total memory, the free disk space of the volume Star is run from, the graphics device name and whether it is available and fully accelerated, whether the GPU merge is forced off, the language Star shows, the system locale, and (desktop client) the Java version and vendor. No entry is a file path, and your home folder and user name are replaced before anything is shown or sent. With the toggle off, no system details are sent.
 - **Recent logs**, only while "Attach recent logs" is on (it is off by default; see below).
-- Star sends no images, crash reports, file names or folder names with a help request. The only files it can send are the logs you chose to attach.
+- Star sends no images, file names or folder names with a help request. The only files it can send are the logs you chose to attach. Those logs can include a report of how an earlier run ended, including a crash report with the signal and the last steps logged; it is cleaned like the rest of the log (see below).
 
 ### Attaching logs (opt-in)
 
@@ -100,7 +100,7 @@ Apart from a horizon submission or a help request you choose to send (to the rel
 
 - **Preferences and processing results**: Stored on your device until you delete them.
 - **Output images and videos**: Written where you choose and kept until you delete them.
-- **Temporary files**: Intermediate files created while processing are cleaned up automatically.
+- **Temporary files**: The desktop client's engine keeps display copies of the open sequence's frames in its scratch folder (`.star-scratch` in your home folder). It deletes them when you close the sequence, or the next time Star starts if it stopped unexpectedly. Its logs folder there is kept (see the help section). Other intermediate files created while processing are cleaned up automatically.
 
 Horizon submissions:
 

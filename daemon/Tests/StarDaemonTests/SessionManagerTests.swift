@@ -218,4 +218,32 @@ final class SessionManagerTests: XCTestCase {
         let second = await sessions.scratchDir(for: "abc")
         XCTAssertEqual(first, second)
     }
+
+    func testTheStartupSweepRemovesOnlyAbandonedSessionFolders() throws {
+        let fm = FileManager.default
+        let root = scratch.appendingPathComponent("root").path
+        func make(_ name: String, pid: String? = nil, sub: String? = nil) throws -> String {
+            let d = "\(root)/\(name)"
+            try fm.createDirectory(atPath: d, withIntermediateDirectories: true)
+            if let pid { try pid.write(toFile: "\(d)/.stard-pid", atomically: true, encoding: .utf8) }
+            if let sub { try fm.createDirectory(atPath: "\(d)/\(sub)", withIntermediateDirectories: true) }
+            return d
+        }
+        let logs = try make("logs")
+        let notes = try make("notes")
+        let noPid = try make(UUID().uuidString, sub: "fullres")
+        let live = try make(UUID().uuidString, pid: "4242\n", sub: "fullres")
+        let dead = try make(UUID().uuidString, pid: "4343\n", sub: "fullres")
+        let withOutput = try make(UUID().uuidString, sub: "output")
+
+        let removed = SessionManager.sweepStaleSessionDirs(in: root, isAlive: { $0 == 4242 })
+
+        XCTAssertEqual(removed, 2)
+        XCTAssertTrue(fm.fileExists(atPath: logs))
+        XCTAssertTrue(fm.fileExists(atPath: notes))
+        XCTAssertFalse(fm.fileExists(atPath: noPid))
+        XCTAssertTrue(fm.fileExists(atPath: live))
+        XCTAssertFalse(fm.fileExists(atPath: dead))
+        XCTAssertTrue(fm.fileExists(atPath: withOutput))
+    }
 }
