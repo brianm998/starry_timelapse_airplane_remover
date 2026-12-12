@@ -139,4 +139,41 @@ final class ProcessingPauseTests: XCTestCase {
         guard case .processing(let run) = status else { return XCTFail("\(status)") }
         XCTAssertEqual(run.stage, "Paused")
     }
+
+    /// An operation that stays queued: it waits on a dependency that is never added.
+    private func stuckOperation() async -> (queued: Operation, blocker: Operation) {
+        let blocker = BlockOperation {}
+        let queued = BlockOperation {}
+        queued.addDependency(blocker)
+        await frameGraphBuilder.add(operation: queued)
+        return (queued, blocker)
+    }
+
+    func testProcessAllDuringARunCancelsTheRunningOperations() async throws {
+        let model = model()
+        model.userPreferences.skipRenderPromptAfterProcessing = true
+        model.isProcessingFrames = true
+        let (queued, blocker) = await stuckOperation()
+        defer { queued.cancel(); blocker.cancel() }
+
+        model.processAll()
+
+        for _ in 0..<50 where !queued.isCancelled {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertTrue(queued.isCancelled, "the old run's operations are cancelled before a new graph is built")
+    }
+
+    func testProcessAllWithNoRunLeavesTheQueueAlone() async throws {
+        let model = model()
+        model.userPreferences.skipRenderPromptAfterProcessing = true
+        model.isProcessingFrames = false
+        let (queued, blocker) = await stuckOperation()
+        defer { queued.cancel(); blocker.cancel() }
+
+        model.processAll()
+
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertFalse(queued.isCancelled, "no run in flight, so nothing to drain")
+    }
 }

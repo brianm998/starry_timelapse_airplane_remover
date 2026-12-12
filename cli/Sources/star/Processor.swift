@@ -93,8 +93,11 @@ public class Processor {
         // Before any work: warn if this run plainly will not fit on the output volume.
         // Cheap (one stat per input file) and the alternative is finding out an hour in.
         // `ImageSequence.filenames` are already full paths.
+        let checkConfig = await configManager.config()
         await DiskSpaceCheck.check(inputFiles: filenames,
-                                   outputPath: await configManager.config().outputPath)
+                                   outputPath: checkConfig.outputPath,
+                                   width: checkConfig.imageWidth,
+                                   height: checkConfig.imageHeight)
         var frameIndexToBaseNameMap: [Int: String] = [:]
 
         for (frameIndex, filename) in filenames.enumerated() {
