@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Đã gửi: issue #{0}, nhật ký được đính kèm riêng tư",
   "help.logs.partial": "Đã gửi: issue #{0}. Các nhật ký này không đến nơi: {1}",
   "help.logs.uploading": "Đang gửi {0} nhật ký…",
-  "help.logs.show_in_finder": "Hiện trong Finder"
+  "help.logs.show_in_finder": "Hiện trong Finder",
+  "ui.frames_differ_only_by_extension": "{0} có các khung hình mà tên chỉ khác nhau ở phần mở rộng, chẳng hạn {1} và {2} (tổng cộng {3} tên). star lưu tệp làm việc theo tên, nên chúng sẽ ghi đè lên nhau. Hãy chuyển một nhóm tệp sang thư mục khác rồi mở lại."
 }

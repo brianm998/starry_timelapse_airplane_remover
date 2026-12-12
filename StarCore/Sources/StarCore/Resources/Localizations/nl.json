@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Verstuurd: issue #{0}, logs privé bijgevoegd",
   "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
   "help.logs.uploading": "{0} logs versturen…",
-  "help.logs.show_in_finder": "Toon in Finder"
+  "help.logs.show_in_finder": "Toon in Finder",
+  "ui.frames_differ_only_by_extension": "{0} bevat frames waarvan de namen alleen in de extensie verschillen, zoals {1} en {2} ({3} naam/namen in totaal). star bewaart zijn werkbestanden op naam, dus ze zouden elkaar overschrijven. Verplaats één set bestanden naar een andere map en open die opnieuw."
 }

@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Gönderildi: #{0} numaralı konu, günlükler özel olarak eklendi",
   "help.logs.partial": "Gönderildi: #{0} numaralı konu. Bu günlükler ulaşmadı: {1}",
   "help.logs.uploading": "{0} günlük gönderiliyor…",
-  "help.logs.show_in_finder": "Finder'da göster"
+  "help.logs.show_in_finder": "Finder'da göster",
+  "ui.frames_differ_only_by_extension": "{0} içinde adları yalnızca uzantıyla ayrılan kareler var, örneğin {1} ve {2} (toplam {3} ad). star çalışma dosyalarını adlarına göre tuttuğundan birbirlerinin üzerine yazarlardı. Dosya kümelerinden birini başka bir klasöre taşıyın ve yeniden açın."
 }

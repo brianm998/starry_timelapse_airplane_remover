@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Wysłano: zgłoszenie nr {0}, dzienniki dołączono prywatnie",
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
-  "help.logs.show_in_finder": "Pokaż w Finderze"
+  "help.logs.show_in_finder": "Pokaż w Finderze",
+  "ui.frames_differ_only_by_extension": "W {0} są klatki, których nazwy różnią się tylko rozszerzeniem, na przykład {1} i {2} (łącznie nazw: {3}). star przechowuje pliki robocze według nazw, więc nadpisałyby się nawzajem. Przenieś jeden zestaw plików do innego folderu i otwórz go ponownie."
 }

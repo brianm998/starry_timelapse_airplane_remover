@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Gesendet: Issue #{0}, Protokolle privat angehängt",
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
-  "help.logs.show_in_finder": "Im Finder zeigen"
+  "help.logs.show_in_finder": "Im Finder zeigen",
+  "ui.frames_differ_only_by_extension": "{0} enthält Frames, deren Namen sich nur in der Dateiendung unterscheiden, etwa {1} und {2} (insgesamt {3} Name(n)). star legt seine Arbeitsdateien nach Namen ab, sie würden sich also gegenseitig überschreiben. Verschieben Sie einen Satz Dateien in einen anderen Ordner und öffnen Sie ihn erneut."
 }

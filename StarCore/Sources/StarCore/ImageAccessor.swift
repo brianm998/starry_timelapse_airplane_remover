@@ -634,6 +634,7 @@ public struct ImageAccessor: Sendable {
         }
     }
 
+    /// (Names stay unique because `DirectoryFrameSource` refuses a folder with two frames of one stem.)
     /// The file name `baseFileName` gets for a lossless intermediate: the same name with
     /// its extension replaced by `.tif`. A name already `.tif`/`.tiff` is kept.
     static func losslessIntermediateName(_ baseFileName: String) -> String {

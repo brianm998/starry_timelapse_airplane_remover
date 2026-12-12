@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Enviado: issue nº {0}, logs anexados em particular",
   "help.logs.partial": "Enviado: issue nº {0}. Estes logs não chegaram: {1}",
   "help.logs.uploading": "Enviando {0} logs…",
-  "help.logs.show_in_finder": "Mostrar no Finder"
+  "help.logs.show_in_finder": "Mostrar no Finder",
+  "ui.frames_differ_only_by_extension": "{0} tem quadros cujos nomes diferem apenas na extensão, como {1} e {2} ({3} nome(s) no total). O star guarda seus arquivos de trabalho por nome, então eles se sobrescreveriam. Mova um conjunto de arquivos para outra pasta e abra-a novamente."
 }

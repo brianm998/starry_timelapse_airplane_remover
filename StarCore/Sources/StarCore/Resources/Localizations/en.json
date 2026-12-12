@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Sent: issue #{0}, logs attached privately",
   "help.logs.partial": "Sent: issue #{0}. These logs did not arrive: {1}",
   "help.logs.uploading": "Sending {0} logs…",
-  "help.logs.show_in_finder": "Show in Finder"
+  "help.logs.show_in_finder": "Show in Finder",
+  "ui.frames_differ_only_by_extension": "{0} has frames whose names differ only in their extension, such as {1} and {2} ({3} name(s) in all). star keeps its working files by name, so they would overwrite each other. Move one set of files to another folder, then open it again."
 }

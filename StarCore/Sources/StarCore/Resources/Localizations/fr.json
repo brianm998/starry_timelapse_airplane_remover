@@ -1321,5 +1321,6 @@
   "help.logs.sent": "Envoyé : ticket n° {0}, journaux joints en privé",
   "help.logs.partial": "Envoyé : ticket n° {0}. Ces journaux ne sont pas arrivés : {1}",
   "help.logs.uploading": "Envoi de {0} journaux…",
-  "help.logs.show_in_finder": "Afficher dans le Finder"
+  "help.logs.show_in_finder": "Afficher dans le Finder",
+  "ui.frames_differ_only_by_extension": "{0} contient des images dont les noms ne diffèrent que par l'extension, comme {1} et {2} ({3} nom(s) au total). star conserve ses fichiers de travail par nom, ils s'écraseraient donc mutuellement. Déplacez un des jeux de fichiers dans un autre dossier, puis rouvrez-le."
 }
