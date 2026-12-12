@@ -51,6 +51,29 @@ class ProcessingArtTest {
     }
 
     @Test
+    fun hiddenWindowKeepsGearStillAndClockIdle() = runComposeUiTest {
+        var showing by androidx.compose.runtime.mutableStateOf(false)
+        var angle: () -> Float = { -1f }
+        mainClock.autoAdvance = false
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalWindowShowing provides showing) {
+                val a = rememberGearAngle()
+                angle = a
+                ProcessingRobot(a)
+            }
+        }
+        mainClock.advanceTimeBy(2000, ignoreFrameDuration = true)
+        assertEquals(0f, angle(), "a hidden window turns no gear")
+        mainClock.autoAdvance = true
+        waitForIdle() // returns only when no endless transition keeps the clock busy
+        showing = true
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(1000, ignoreFrameDuration = true)
+        mainClock.advanceTimeByFrame()
+        assertEquals(90f, angle(), 20f)
+    }
+
+    @Test
     fun gearAngleIsOneLinearTurnPerFourSeconds() {
         assertEquals(0f, ProcessingRobotGeometry.gearAngle(0))
         assertEquals(90f, ProcessingRobotGeometry.gearAngle(1000))

@@ -560,6 +560,9 @@ internal fun ProcessingRobot(angle: () -> Float = rememberGearAngle()) {
 internal fun rememberGearAngle(): () -> Float {
     // Reduce Motion: a still gear, and no infinite transition to keep the test clock from going idle.
     if (com.star.desktop.ui.components.LocalReduceMotion.current) return { 0f }
+    // A hidden or minimized window turns no gear: an endless transition keeps Compose's frame clock (and the software Skia renderer) drawing
+    // the modal back to back for nobody to see (BUG-006).
+    if (!LocalWindowShowing.current) return { 0f }
     val turn = rememberInfiniteTransition()
     val angle by turn.animateFloat(
         0f, 360f,
