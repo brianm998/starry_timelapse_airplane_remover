@@ -94,9 +94,7 @@ public actor ImageSequence {
 
 // removes path and suffix from filename
 func removePathAndSuffix(fromString string: String) -> String {
-    let imageURL = NSURL(fileURLWithPath: string, isDirectory: false) as URL
-    let full_path = imageURL.deletingPathExtension().absoluteString
-    let components = full_path.components(separatedBy: "/")
-    return components[components.count-1]
+    // Plain name: no URL, so no percent-encoding.
+    ((string as NSString).lastPathComponent as NSString).deletingPathExtension
 }
 

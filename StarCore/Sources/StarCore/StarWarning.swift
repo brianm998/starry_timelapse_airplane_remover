@@ -96,6 +96,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// output is then missing or still has the airplanes in it, which nothing else
         /// would tell the user: a failed save used to reach only the log.
         case frameFinishFailed
+
+        /// The user's keep/remove choices or painted slices for a frame could not be
+        /// written.  They are still in memory and are retried on the next edit or save.
+        case decisionsSaveFailed
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -160,6 +164,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .artifactsInvalidated:  return localized("warning.title.artifacts_invalidated")
         case .groundAlignmentFailed: return localized("warning.title.ground_alignment_failed")
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
+        case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
         }
     }
 
@@ -180,7 +185,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
             return true
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
-             .groundAlignmentFailed, .frameFinishFailed:
+             .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed:
             return false
         }
     }
@@ -195,6 +200,14 @@ public struct StarWarning: Sendable, Codable, Equatable {
 }
 
 extension StarWarning {
+    /// The user's decisions or slices for a frame were not saved: see `Kind.decisionsSaveFailed`.
+    static func decisionsSaveFailed(frameIndex: Int, reason: String) -> StarWarning {
+        StarWarning(kind: .decisionsSaveFailed,
+                    severity: .warning,
+                    message: localized("warning.decisions_save_failed.message", frameIndex, reason),
+                    suggestion: localized("warning.decisions_save_failed.suggestion"))
+    }
+
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.
     static func frameFinishFailed(frameIndex: Int, reason: String) -> StarWarning {
         StarWarning(kind: .frameFinishFailed,

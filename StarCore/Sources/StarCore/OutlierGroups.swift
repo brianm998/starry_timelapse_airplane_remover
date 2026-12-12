@@ -420,13 +420,13 @@ public actor OutlierGroups {
         mkdir(dirname)
 
         // save members
-        await self.writeBinary(
+        try await self.writeBinary(
           outlierMap: self.members,
           to: "\(dirname)/\(BlobBinarySaver.outlierBinaryFilename)"
         )
 
         // save trash
-        await self.writeBinary(
+        try await self.writeBinary(
           outlierMap: self.trash,
           to: "\(dirname)/\(BlobBinarySaver.trashBinaryFilename)"
         )
@@ -452,7 +452,7 @@ public actor OutlierGroups {
         }
     }
 
-    private func writeBinary(outlierMap: [UInt16: OutlierGroup], to filename: String) async {
+    private func writeBinary(outlierMap: [UInt16: OutlierGroup], to filename: String) async throws {
         Log.i("frame \(frameIndex) writing \(outlierMap.count) outliers to file");
         var blobMap: [Int32: Blob] = [:]
 
@@ -465,7 +465,7 @@ public actor OutlierGroups {
         }
         Log.i("frame \(frameIndex) writing \(blobMap.count) outliers to file");
 
-        await BlobBinarySaver(blobMap: blobMap).save(to: filename)
+        try await BlobBinarySaver(blobMap: blobMap).save(to: filename)
     }
     
     // only writes the paint reasons now, outlier image is written elsewhere
@@ -499,15 +499,8 @@ public actor OutlierGroups {
           negativeInfinity: "-inf",
           nan: "nan")
 
-        if FileManager.default.fileExists(atPath: outlierGroupPaintDataFilename) {
-            try FileManager.default.removeItem(atPath: outlierGroupPaintDataFilename)
-        }
         let contents = try encoder.encode(outlierGroupPaintData)
-        _ = FileManager.default.createFile(
-          atPath: outlierGroupPaintDataFilename,
-          contents: contents,
-          attributes: nil
-        )
+        try contents.write(to: URL(fileURLWithPath: outlierGroupPaintDataFilename), options: .atomic)
         
         Log.d("frame \(frameIndex) wrote outlier group paint data to \(outlierGroupPaintDataFilename): \(contents)")
 
