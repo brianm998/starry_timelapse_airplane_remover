@@ -86,12 +86,14 @@ final class MemoryReservationCallerTests: XCTestCase {
         let h = try await FrameHarness.make(frameCount: 1, named: "reserve-kp")
         harness = h
         let (m, full) = await fullMonitor()
-        await h.frame.alignmentProcessor.setMemoryMonitor(m)
+        // The harness is not Sendable, so the Task captures the processor (an actor) only.
+        let processor = await h.frame.alignmentProcessor
+        await processor.setMemoryMonitor(m)
         // `keypointLimiter` is an actor `let`: from outside the module it needs `await`.
         let limiter = await frameGraphBuilder.keypointLimiter
         let before = limiter.inFlight
         let task = Task {
-            try await h.frame.alignmentProcessor.loadOrCreateOCVFeatures(
+            try await processor.loadOrCreateOCVFeatures(
               of: .starAligned, selfGating: true)
         }
         try await waitUntilParked(m)
