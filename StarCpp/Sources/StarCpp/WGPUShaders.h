@@ -224,14 +224,28 @@ fn tap_value0(t: Tap, c: u32) -> f32 {
 // sigma-clipped at mean + outlier * stddev, and the midpoint of what survives wins (the rounded mean of the two middle ones when an even number survives).
 fn sigma_clipped_median(v: ptr<function, array<f32, 17>>, n: u32, miss: u32, include_all: bool,
                         outlier: f32) -> f32 {
+    // Written for Direct3D 12 (WARP): unsigned indices, no `&&` guarding an index, no `break` in the clip
+    // loop and a single return, each a form its shader compiler has miscompiled in the earlier version.
     for (var i = 1u; i < n; i++) {
         let key = (*v)[i];
-        var j = i32(i) - 1;
-        while (j >= 0 && (*v)[j] > key) {
-            (*v)[j + 1] = (*v)[j];
-            j -= 1;
+        var j = i;
+        var moving = true;
+        for (var s = 0u; s < 17u; s++) {
+            if (moving) {
+                if (j == 0u) {
+                    moving = false;
+                } else {
+                    let prev = (*v)[j - 1u];
+                    if (prev > key) {
+                        (*v)[j] = prev;
+                        j = j - 1u;
+                    } else {
+                        moving = false;
+                    }
+                }
+            }
         }
-        (*v)[j + 1] = key;
+        (*v)[j] = key;
     }
 
     let min_index = select(min(miss, n), 0u, include_all);
@@ -246,21 +260,25 @@ fn sigma_clipped_median(v: ptr<function, array<f32, 17>>, n: u32, miss: u32, inc
     let threshold = mean + outlier * sqrt(m2 / f32(cnt));
 
     var max_index = n;
-    if (!include_all) {
-        for (var z = first; z < n; z++) {
-            if ((*v)[z] < threshold) { max_index = z; } else { break; }
+    var kept = !include_all;
+    for (var z = first; z < n; z++) {
+        if (kept) {
+            if ((*v)[z] < threshold) { max_index = z; } else { kept = false; }
         }
     }
     var idx = (min_index + max_index) / 2u;
     let odd = ((min_index + max_index) & 1u) != 0u;
     if (idx >= n) { idx = n - 1u; }
-    if (idx < first) { idx = first; return (*v)[idx]; }
+    let below = idx < first;
+    if (below) { idx = first; }
     // An even number kept takes the rounded mean of the two middle samples, as the CPU's
     // medianSelect does ((a + b + 1) >> 1).
-    if (!include_all && max_index < n && odd && idx + 1u <= max_index) {
-        return floor(((*v)[idx] + (*v)[idx + 1u]) * 0.5 + 0.5);
-    }
-    return (*v)[idx];
+    let use_mean = (!below) && (!include_all) && (max_index < n) && odd && (idx + 1u <= max_index);
+    let lo = (*v)[idx];
+    let hi = (*v)[min(idx + 1u, 16u)];
+    var result = lo;
+    if (use_mean) { result = floor((lo + hi) * 0.5 + 0.5); }
+    return result;
 }
 
 fn aligned_component(x: u32, y: u32, c: u32) -> u32 {
