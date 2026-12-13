@@ -115,7 +115,14 @@ for n in "$@"; do
         rows="$rows| $n | ⚠ failed (quarantined, $tk) |"$'\n'
         continue
     fi
-    if [ "$result" != passed ]; then
+    # cli only: the feature started, XCTest reports a green run (checked above) and nothing for it failed or skipped, but its output,
+    # including the passed line, never reached the log (task #2613): accept with a warning
+    if [ "$mode" = cli ] && [ "$result" = "did not run" ] && [ -f "$log" ] && [ "$bad" = 0 ] \
+        && grep -qE "Test Case '.*$t' started" "$log"; then
+        echo "::warning::$n: $t started and the run reports '$ran', but its passed line is missing from $log"
+        result="passed (pass line missing)"
+    fi
+    if [ "$result" != passed ] && [ "$result" != "passed (pass line missing)" ]; then
         ev=$(explain "$t")
         tailout="$tailout::error::$n: $result ($t is not shown as passed in $log)${ev:+ -- $(printf '%s' "$ev" | head -15 | tr '\n' ' ' | cut -c1-900)}"$'\n'
         failed_names="$failed_names${failed_names:+, }$n ($result)"
@@ -127,7 +134,7 @@ for n in "$@"; do
     else
         echo "== $n: passed"
     fi
-    if [ "$result" = passed ]; then mark="✅ passed"; else mark="❌ $result"; fi
+    if [ "$result" = passed ]; then mark="✅ passed"; elif [ "$result" = "passed (pass line missing)" ]; then mark="⚠️ $result"; else mark="❌ $result"; fi
     rows="$rows| $n | $mark |"$'\n'
 done
 
