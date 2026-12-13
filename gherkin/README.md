@@ -303,6 +303,24 @@ smoke runs on `develop` too, and a feature newly added to the list has no baseli
 **Each chosen feature keeps its "Prove the scenario ran" step**: smoke mode only changes which features the `feature matrix` job deals
 into shards; every leg's proof step (see below) is the full matrix's.
 
+## Quarantine: known-red features that must not hide new reds
+
+`gherkin/quarantine.json` lists, per client (`mac-gui`, `desktop`, `cli`), the features that are known to fail, each with `kind`
+(`product`, `harness` or `unknown`), `reason` (the failing step and the value it saw), `ticket` (a MASON task id, or `"needed"` while
+none is filed), `since`, and optionally `os` (`linux`, `windows`, `macos`; default all).
+
+- **The rule:** a feature goes in when it failed on at least 2 of the last 10 nightly `Gherkin: full` runs on the same leg, and not
+  only for a harness cause that has since been fixed. Anything else that fails turns the job red.
+- **Report only:** a quarantined feature still runs. Its failure is a `::warning::` (and a "⚠ failed (quarantined)" row), not a red
+  job; a pass prints `::notice::... quarantined but passed`, so a fix shows. The gui prove script accepts exactly as many failures as
+  quarantined features failed, no other count.
+- **Every night** `gherkin/check-quarantine.py` (the `features` job) checks the file against `generated/features-<client>.json` and prints one
+  `::warning::` per `"ticket": "needed"` entry, until the ticket is filed and its id written in.
+- `gherkin/quarantine-env.sh <client> <os>` turns the file into `STAR_GHERKIN_QUARANTINE`, which the run, summarize and prove scripts read.
+- **Removing the entry is the last step of the fix** for that feature.
+
+Tests: `pipx run pytest -q gherkin/tests`.
+
 ## Guarding against vacuous greens
 
 `xcodebuild -only-testing:` matching nothing exits 0 having run nothing, so each CI leg also checks the
