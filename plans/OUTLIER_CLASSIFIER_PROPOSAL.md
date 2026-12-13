@@ -305,8 +305,7 @@ with the model go to a person, per track, not per blob.
 
 ## Open decisions for the owner
 
-1. **Python for training.** The trainer proposed here is Python with LightGBM, run offline as a separate tool
-   (the old `pipeline/` it was first compared to was retired on 2026-12-09); star itself gains no dependency. The alternative is a boosting implementation in Swift
+1. **Python for training.** The trainer proposed here is Python with LightGBM, run offline as a separate tool; star itself gains no dependency. The alternative is a boosting implementation in Swift
    inside `decision_tree_generator`, which is several times the work.
 2. **Which data the first shipped model is fitted on.** The big set has eight times the removals but no
    identity, so its model cannot be scored honestly; the four identity sequences can. Proposed: report
