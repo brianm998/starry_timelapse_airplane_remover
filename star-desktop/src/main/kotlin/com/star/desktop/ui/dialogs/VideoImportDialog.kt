@@ -151,7 +151,7 @@ fun VideoImportDialog(
 
             // Where the frames, the output and the working files go, and whether the volume has room for them.
             val frameBytes = info?.let { VideoImport.estimatedBytes(it, format, q, compression) }
-            WorkingLocationSection(videoPath, outputDir, { outputDir = it }, inputBytes = frameBytes, frameBytes = frameBytes, freeSpace = freeSpace, pollMs = freeSpacePollMs)
+            WorkingLocationSection(videoPath, outputDir, { outputDir = it }, inputBytes = frameBytes, frameBytes = frameBytes, frameCount = info?.frameCount ?: 0, width = info?.width ?: 0, height = info?.height ?: 0, freeSpace = freeSpace, pollMs = freeSpacePollMs)
 
             // Start working while the frames are still being extracted. The help says why this is off for H.264 and the like.
             Row(
