@@ -71,11 +71,11 @@ public func newRelease() async -> GitHubRelease? {
 }
 
 /// The highest-versioned published release that is newer than `running`, whatever order `releases` is in.
-/// Drafts are not releases yet; tags that are not a version are skipped. Nil if there is none.
+/// Drafts are not releases yet and prereleases are not offered; tags that are not a version are skipped. Nil if there is none.
 func newerRelease(than running: String, in releases: [GitHubRelease]) -> GitHubRelease? {
     guard let current = ReleaseVersion(running) else { return nil }
     var best: (release: GitHubRelease, version: ReleaseVersion)?
-    for release in releases where !release.draft {
+    for release in releases where !release.draft && !release.prerelease {
         guard let version = release.version, version > current else { continue }
         if let b = best, !(version > b.version) { continue }
         best = (release, version)
@@ -86,11 +86,28 @@ func newerRelease(than running: String, in releases: [GitHubRelease]) -> GitHubR
 func fetchReleases() async throws -> [GitHubRelease] {
     if let url = URL(string: "https://api.github.com/repos/brianm998/starry_timelapse_airplane_remover/releases") {
         let (data, _) = try await URLSession.shared.data(from: url)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([GitHubRelease].self, from: data)
+        return try decodeReleases(data)
     } else {
         Log.w("Unable to fetch releases because of an invalid url")
         return []
     }
+}
+
+/// Decodes GitHub's release list one element at a time: an element that does not decode is skipped (and counted in the log), so one
+/// malformed release does not hide the rest. A body that is not an array throws.
+func decodeReleases(_ data: Data) throws -> [GitHubRelease] {
+    struct Lossy: Decodable {
+        let value: GitHubRelease?
+        init(from decoder: Decoder) throws {
+            value = try? GitHubRelease(from: decoder)
+        }
+    }
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let elements = try decoder.decode([Lossy].self, from: data)
+    let releases = elements.compactMap(\.value)
+    if releases.count < elements.count {
+        Log.w("skipped \(elements.count - releases.count) release(s) that could not be decoded")
+    }
+    return releases
 }

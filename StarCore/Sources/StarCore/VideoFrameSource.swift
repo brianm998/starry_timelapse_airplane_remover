@@ -405,7 +405,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     private func killOrphanedWorkers() {
         #if !os(Windows)
         guard let listing = try? shellOut(to: "/bin/ps", arguments: ["-axo", "pid=,ppid=,command="]) else { return }
-        for pid in Self.orphanedFFmpegPids(inListing: listing, stagingMarker: "\(stagingRoot)/", ownPid: getpid()) {
+        for pid in Self.orphanedFFmpegPids(inListing: listing, stagingMarker: FrameDecodeFormat.image2Escaped("\(stagingRoot)/"), ownPid: getpid()) {
             Log.w("killing ffmpeg \(pid) left behind by an earlier run in \(outputFolder)")
             kill(pid, SIGKILL)
         }

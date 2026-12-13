@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A7C0B1CE2F1B000100000003 /* COPYING in Resources */ = {isa = PBXBuildFile; fileRef = A7C0B1CE2F1B000100000001 /* COPYING */; };
+		A7C0B1CE2F1B000100000004 /* THIRD-PARTY-NOTICES.txt in Resources */ = {isa = PBXBuildFile; fileRef = A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */; };
 		D5A1C0DE2F1A0001000ICN02 /* StarIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */; };
 		D30356DD2E6FDC8B0092140B /* LoggingObjC in Frameworks */ = {isa = PBXBuildFile; productRef = D30356DC2E6FDC8B0092140B /* LoggingObjC */; };
 		D3058E1B2AC0745C00C58F1D /* MultiSelectSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3058E1A2AC0745C00C58F1D /* MultiSelectSheetView.swift */; };
@@ -227,6 +229,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A7C0B1CE2F1B000100000001 /* COPYING */ = {isa = PBXFileReference; lastKnownFileType = text; name = COPYING; path = star/Licenses/COPYING; sourceTree = SOURCE_ROOT; };
+		A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD-PARTY-NOTICES.txt"; path = "star/Licenses/THIRD-PARTY-NOTICES.txt"; sourceTree = SOURCE_ROOT; };
 		D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = StarIcon.icon; sourceTree = "<group>"; };
 		D3058E1A2AC0745C00C58F1D /* MultiSelectSheetView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MultiSelectSheetView.swift; sourceTree = "<group>"; };
 		D3A1C0DE000100010001AAA0 /* PreProcessingRenderPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreProcessingRenderPromptView.swift; sourceTree = "<group>"; };
@@ -349,6 +353,8 @@
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
 		A7B84CA84670D349488D5243 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesMergeTests.swift; sourceTree = "<group>"; };
+		A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */; };
+		A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReopenFolderKeepsConfigTests.swift; sourceTree = "<group>"; };
 		A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesTestIsolationTests.swift; sourceTree = "<group>"; };
 		A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesStoreTests.swift; sourceTree = "<group>"; };
 		A7487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAspectRatioTests.swift; sourceTree = "<group>"; };
@@ -590,6 +596,8 @@
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
 				B1494A02C3D4E5F60718293A /* UITestTrace.swift */,
 				D366BB392AF84766004C9125 /* Info.plist */,
+				A7C0B1CE2F1B000100000001 /* COPYING */,
+				A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */,
 				D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */,
 				D386FA14298B617400878B56 /* Assets.xcassets */,
 				D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */,
@@ -674,6 +682,7 @@
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
 				A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */,
 				A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */,
+				A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */,
 				A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */,
 				A7487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift */,
 				A71A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift */,
@@ -847,6 +856,8 @@
 				D5A1C0DE2F1A0001000ICN02 /* StarIcon.icon in Resources */,
 				D392EB152E0C48D60020E16A /* Assets.xcassets in Resources */,
 				D366BB3A2AF84766004C9125 /* Info.plist in Resources */,
+				A7C0B1CE2F1B000100000003 /* COPYING in Resources */,
+				A7C0B1CE2F1B000100000004 /* THIRD-PARTY-NOTICES.txt in Resources */,
 				D326F57E2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1036,6 +1047,7 @@
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
 				A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */,
 				A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */,
+				A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */,
 				A8FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift in Sources */,
 				A8487D29B4B6A3796F82EC6D /* VideoAspectRatioTests.swift in Sources */,
 				A81A9417F2E1605EBC7048FD /* VideoRenderWiringTests.swift in Sources */,

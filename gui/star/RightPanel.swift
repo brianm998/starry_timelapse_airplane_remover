@@ -2,7 +2,7 @@ import SwiftUI
 import StarCore
 import logging
 
-public enum FastAdvancementType: String, Equatable, CaseIterable {
+public enum FastAdvancementType: String, Equatable, CaseIterable, Sendable {
     case normal
     case skipEmpties
     case toNextPositive
@@ -622,7 +622,7 @@ struct StaticNeighborFrameOverrideView: View {
             EditableNumberView(
               value: $localCount,
               minValue: 1,
-              maxValue: viewModel.imageSequenceSize - 1,
+              maxValue: Config.neighborFrameMax(frameCount: viewModel.imageSequenceSize),
               fullTextProvider: { localized("ui.slider.merge_static", $0) },
               prefixText: localized("ui.slider.static_merge"),
               suffixTextProvider: { _ in localized("ui.slider.neighbors") },

@@ -20,6 +20,11 @@ final class FrameDecodeFormatTests: XCTestCase {
                        ["-pix_fmt", "yuvj444p", "-q:v", "8", "/d/image_%04d.jpg"])
     }
 
+    func testAPercentInTheFolderIsEscapedAndThePlaceholderIsNot() {
+        XCTAssertEqual(FrameDecodeFormat.tiff16.ffmpegOutputArguments(in: "/v/100% x/50%%").last,
+                       "/v/100%% x/50%%%%/image_%04d.tiff")
+    }
+
     func testQualityMapsOntoFFmpegsScaleAndIsClamped() {
         XCTAssertEqual(FrameDecodeFormat(kind: .jpeg, jpegQuality: 100).ffmpegQualityScale, 2)
         XCTAssertEqual(FrameDecodeFormat(kind: .jpeg, jpegQuality: 1).ffmpegQualityScale, 31)

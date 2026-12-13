@@ -89,10 +89,16 @@ public struct FrameDecodeFormat: Sendable, Equatable, Codable {
         return Int((31 - fraction * 29).rounded())
     }
 
+    /// `path` as the folder part of an image2 output pattern: ffmpeg expands `%` in the whole pattern (`%%` is a literal `%`, any
+    /// other `%x` is an error), so every `%` of the folder is doubled and only the frame-number placeholder stays live.
+    static func image2Escaped(_ path: String) -> String {
+        path.replacingOccurrences(of: "%", with: "%%")
+    }
+
     /// The ffmpeg arguments that turn the decoded video into this format, ending in the output pattern
     /// inside `folder`, and not including the input.
     func ffmpegOutputArguments(in folder: String, digits: Int = 4) -> [String] {
-        let pattern = "\(folder)/\(FrameNaming.pattern(digits: digits, fileExtension: fileExtension))"
+        let pattern = "\(Self.image2Escaped(folder))/\(FrameNaming.pattern(digits: digits, fileExtension: fileExtension))"
         // Said both ways: ffmpeg's own default is packbits, and a default can change.
         let compression = ["-compression_algo", tiffCompression == .none ? "raw" : "packbits"]
         switch kind {
