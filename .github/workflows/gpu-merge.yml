@@ -1,0 +1,100 @@
+name: GPU merge (Metal)
+
+# Runs the Metal GPU merge unit tests of StarCppBridgeTests on a hosted macOS runner, with the CPU-merge
+# override (STAR_USE_GPU_FOR_MERGE) UNSET. MASON's test-StarCpp suite forces the CPU merge, so there these
+# tests always skip; this is the one place they run. A skipped GPUOpsTests case is a red here.
+#
+# Separate from wgpu.yml because that workflow sets STAR_ONLY_WGPU_TESTS, which drops StarCppBridgeTests
+# from the package manifest.
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'StarCpp/**'
+      - 'opencv/**'
+      - '.github/workflows/gpu-merge.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'StarCpp/**'
+      - 'opencv/**'
+      - '.github/workflows/gpu-merge.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: gpu-merge-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  opencv-macos:
+    name: OpenCV (macos)
+    permissions:
+      contents: write
+    uses: ./.github/workflows/opencv.yml
+    with:
+      platforms: macos
+
+  gpu-merge:
+    name: macOS · Metal GPU merge tests
+    needs: opencv-macos
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install Eigen3 via Homebrew
+        run: brew install eigen
+
+      - name: Download OpenCV
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: opencv-macos
+          path: opencv
+
+      - name: Assert the CPU-merge override is unset
+        shell: bash
+        run: |
+          if [ -n "${STAR_USE_GPU_FOR_MERGE+x}" ]; then
+            echo "STAR_USE_GPU_FOR_MERGE is set to '$STAR_USE_GPU_FOR_MERGE'; the GPU tests would skip" >&2
+            exit 1
+          fi
+          if [ -n "${STAR_WGPU+x}" ] || [ -n "${STAR_ONLY_WGPU_TESTS+x}" ]; then
+            echo "STAR_WGPU / STAR_ONLY_WGPU_TESTS must be unset here" >&2
+            exit 1
+          fi
+
+      - name: Run the GPU merge tests
+        # explicit shell: bash runs with -o pipefail, so the exit status of swift test survives `| tee`
+        shell: bash
+        run: |
+          swift test --package-path StarCpp --filter 'GPUOpsTests|GPUOpsConcurrencyStressTests|GPUBufferLifetimeTests|GPUMergeEnvironmentTests|ZeroCopyReadbackTests|CloudAwareMergeTests' 2>&1 | tee gpu-tests.log
+
+      - name: Prove the GPU tests ran
+        shell: bash
+        run: |
+          # a skipped test is a pass to XCTest, so say so loudly
+          if ! grep -qE "Test Suite 'GPUOpsTests' passed" gpu-tests.log; then
+            echo "GPUOpsTests did not pass as a suite" >&2; exit 1
+          fi
+          # both XCTest line formats: "Test Case '-[Mod.GPUOpsTests t]' skipped" and "Test Case 'GPUOpsTests.t' skipped"
+          if grep -E "Test Case '(-\[)?(StarCppBridgeTests\.)?GPUOpsTests[. ].*' skipped" gpu-tests.log; then
+            echo "GPUOpsTests skipped tests: the GPU did not run" >&2; exit 1
+          fi
+          passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
+          echo "GPUOpsTests cases passed: $passed"
+          if [ "$passed" -lt 17 ]; then
+            echo "expected at least 17 GPUOpsTests cases passed, got $passed" >&2; exit 1
+          fi
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gpu-merge-log
+          path: gpu-tests.log
+          if-no-files-found: ignore
