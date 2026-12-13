@@ -498,6 +498,13 @@ To add one: put the dataset (with `labels.json`) in `test_data/datasets.json`, g
 artifacts; `gherkin/measure-removal.sh <os> <out>` does the same locally (`MEASURE_FILTER=<substring>` runs a subset,
 `STAR_TEST_DATA` points at the dataset cache). Thresholds in `removal-thresholds.json` must come from those tables.
 
+`gherkin/measure-classifier.sh <out-dir>` checks a classifier change against the cli removal gate before it lands (decision 2162): on one
+build it runs the generated forests (`STAR_CLASSIFIER=legacy`) and the table models (unset) over the three gate cases on the CPU path
+(selective on a7sii_10_16bit with pins and `--unchanged-outside`; automatic:true on a7sii_10 and a7sii_10_16bit with `--aggregate` and pins),
+with the verifier options `CliFeatureRunner.swift` uses, and prints one table per arm: pins checked/failed, pass fraction, outside-trail
+pixels against the 25,000 limit, verdict. If no model files ship (or the cli was built without them) the table arm says "not measured".
+Needs the release cli, `star-removal-verify` and `test_data/fetch.sh a7sii_10 a7sii_10_16bit`; rebuild the cli after adding model files.
+
 A red mac gui feature prints its failure: `prove-xctest-features.sh` writes the feature's first XCTest failure lines (or, when no test
 started, the log's last 40 lines and crash markers) into the job log, the `::error::` annotation and the step summary, and an
 `if: failure()` step prints the xcresult summary with `xcresulttool`.

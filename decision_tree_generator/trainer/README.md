@@ -36,6 +36,13 @@ Fewer than two sequences exits non-zero (a report needs a held-out sequence).
   NaN and infinities appear as the strings `"nan"`, `"inf"`, `"-inf"`). The checked-in
   `fixtures/synthetic_all*.json` has only finite numbers (some beyond 1e30).
 
+## Before shipping a model
+
+The held-out report and A/B score only against hand labels. Before copying `outlier_*.json` into
+`StarCore/Sources/StarCore/Resources/Classifiers`, rebuild the release cli and `star-removal-verify` and run
+`gherkin/measure-classifier.sh <out-dir>`: the table arm must hold 42/42 pins in all three cases and at most
+25,000 px changed outside the labelled trails (decision 2162 reverted the first models for failing exactly these).
+
 ## Model file, version 1
 
 ```
