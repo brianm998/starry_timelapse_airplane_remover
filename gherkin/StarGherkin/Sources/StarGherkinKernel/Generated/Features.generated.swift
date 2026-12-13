@@ -1250,7 +1250,7 @@ public enum Features {
             Step(.and, .plantRunMarker),
             Step(.when, .appNoSequence),
             Step(.and, .clickLabel, args: ["ui.restart_now"]),
-            Step(.then, .idShown, args: ["prompt.post.cancel"]),
+            Step(.then, .idShownAtEnd, args: ["prompt.post.cancel"]),
             Step(.and, .idNotShown, args: ["sequenceprogress.close"])
         ])
 

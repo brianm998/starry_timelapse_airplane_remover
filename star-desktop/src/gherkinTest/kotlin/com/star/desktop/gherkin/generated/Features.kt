@@ -1256,7 +1256,7 @@ object Features {
             Step(StepKeyword.AND, StepAction.PLANT_RUN_MARKER),
             Step(StepKeyword.WHEN, StepAction.APP_NO_SEQUENCE),
             Step(StepKeyword.AND, StepAction.CLICK_LABEL, listOf("ui.restart_now")),
-            Step(StepKeyword.THEN, StepAction.ID_SHOWN, listOf("prompt.post.cancel")),
+            Step(StepKeyword.THEN, StepAction.ID_SHOWN_AT_END, listOf("prompt.post.cancel")),
             Step(StepKeyword.AND, StepAction.ID_NOT_SHOWN, listOf("sequenceprogress.close"))
         ))
 
