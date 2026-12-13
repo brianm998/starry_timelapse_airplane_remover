@@ -86,3 +86,13 @@ def test_summary_row_for_quarantined(tmp_path):
     text = summary.read_text()
     assert "| uiA | ⚠ failed (quarantined, no ticket yet) |" in text
     assert "| uiC | ✅ passed |" in text
+
+
+def test_windows_quarantine_step_after_setup_swift():
+    """gha-setup-swift re-exports env as single-line GITHUB_ENV entries and rejects a multi-line STAR_GHERKIN_QUARANTINE."""
+    text = open(os.path.join(GHERKIN, "..", ".github", "workflows", "gherkin.yml")).read()
+    start = text.index("\n  desktop-windows:")
+    nxt = text.find("\n  desktop-", start + 1)
+    job = text[start:nxt if nxt > 0 else len(text)]
+    assert "- name: Quarantine set" in job and "compnerd/gha-setup-swift" in job
+    assert job.index("- name: Quarantine set") > job.index("compnerd/gha-setup-swift")
