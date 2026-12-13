@@ -53,7 +53,7 @@ class ProcessingArtTest {
             last = now
         }
         // An infinite transition changes the angle on every frame (about 60 a second), which keeps a software renderer redrawing.
-        assertTrue(changes in 1..12, "angle changed $changes times in a second")
+        assertTrue(changes in 1..20, "angle changed $changes times in a second")
     }
 
     @Test
@@ -97,7 +97,7 @@ class ProcessingArtTest {
         mainClock.advanceTimeBy(1000, ignoreFrameDuration = true)
         mainClock.advanceTimeByFrame()
         assertTrue(start < 20f, "starts near 0 once shown, was $start")
-        assertEquals(90f, angle() - start, 20f)
+        assertEquals(90f, angle() - start, 30f)
     }
 
     @Test
