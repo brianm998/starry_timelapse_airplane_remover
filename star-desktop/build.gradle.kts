@@ -151,6 +151,8 @@ compose.desktop {
             macOS {
                 bundleID = "com.star.desktop"
                 packageVersion = macPackageVersion
+                // A MASON build's number is the bundle's CFBundleVersion; the version stays the file name's.
+                System.getenv("STAR_BUILD_NUMBER")?.takeIf { it.isNotBlank() }?.let { packageBuildVersion = it }
                 iconFile.set(project.file("packaging/star.icns"))
                 // Optional Developer ID signing (off by default → an unsigned app image). Enable with
                 // -Pstar.sign.identity="Developer ID Application: Name (TEAMID)" or STAR_SIGN_IDENTITY.

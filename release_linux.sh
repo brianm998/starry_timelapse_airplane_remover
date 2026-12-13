@@ -99,7 +99,7 @@ find "$PKG_DIR/usr/local/share/star" -type f -exec chmod 644 {} +
 
 cat > "$PKG_DIR/DEBIAN/control" << EOF
 Package: star
-Version: ${STAR_VERSION}
+Version: ${STAR_VERSION}${STAR_BUILD_NUMBER:+-${STAR_BUILD_NUMBER}}
 Architecture: ${DPKG_ARCH}
 Maintainer: Brian Martin
 Depends: libc6 (>= 2.17), libstdc++6
