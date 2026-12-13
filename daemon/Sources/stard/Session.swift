@@ -979,7 +979,12 @@ actor Session {
         previewPrewarm?.cancel()
         previewPrewarm = nil
         // What is extracted stays, and the folder says it is not complete, so a reopen carries on.
-        extractionSource?.stop()
+        // close() returns only once no ffmpeg worker or scan can still write into the folder.
+        if let video = extractionSource as? VideoFrameSource {
+            await video.stopAndWaitForTheWriters()
+        } else {
+            extractionSource?.stop()
+        }
         extractionForwarding?.cancel()
         extractionForwarding = nil
         previewWriter?.stop()
