@@ -46,6 +46,8 @@ if [ -z ${ARCHS+x} ]; then export ARCHS=`uname -m`; fi
 
 # in theory we could track later versions, but this seems to work fine for what we need.
 export OPENCV_VERSION="4.12.0"
+# the commit of that tag; a tag can be moved upstream, a commit cannot
+export OPENCV_COMMIT="49486f61fb25722cbcf586b7f4320921d46fb38e"
 
 # ── decide whether to do a clean build ────────────────────────────────
 NEED_CLONE=0
@@ -61,9 +63,9 @@ elif [ ! -d opencv ]; then
     NEED_CLONE=1
 else
     # check if existing clone is at the right version
-    CURRENT_VERSION=$(cd opencv && git describe --tags --exact-match 2>/dev/null || echo "unknown")
-    if [ "$CURRENT_VERSION" != "$OPENCV_VERSION" ]; then
-        echo "==> OpenCV version changed ($CURRENT_VERSION -> $OPENCV_VERSION), doing fresh clone"
+    CURRENT_VERSION=$(cd opencv && git rev-parse HEAD 2>/dev/null || echo "unknown")
+    if [ "$CURRENT_VERSION" != "$OPENCV_COMMIT" ]; then
+        echo "==> OpenCV commit changed ($CURRENT_VERSION -> $OPENCV_COMMIT), doing fresh clone"
         rm -rf opencv
         NEED_CLONE=1
     elif [ ! -f opencv/CMakeLists.txt ]; then
@@ -88,7 +90,11 @@ fi
 if [ "$NEED_CLONE" = "1" ]; then
     git clone https://github.com/opencv/opencv.git
     cd opencv
-    git checkout $OPENCV_VERSION
+    git checkout --detach "$OPENCV_COMMIT"
+    if [ "$(git rev-parse HEAD)" != "$OPENCV_COMMIT" ]; then
+        echo "OpenCV checkout is not commit $OPENCV_COMMIT ($OPENCV_VERSION)" >&2
+        exit 1
+    fi
 
     # this is the only reliable way to set the C++ standard to 17, which is required for this to compile
     if [ "$PLATFORM" = "Darwin" ]; then
