@@ -1,0 +1,147 @@
+{
+  "comment": "What dropping files on the start screen does (InitialView.resolveDrop / FileChoosers.resolveDrop). The first dropped path decides: missing -> missing; folder -> sequence; .json -> config; image -> its parent folder as a sequence; else video. With several files an existing first image opens its folder, otherwise the first file is resolved alone. Each test creates `create` (folders end in /) in a fresh temp folder and compares paths relative to it (\"\" is the folder itself).",
+  "cases": [
+    {
+      "name": "single folder",
+      "create": [
+        "seq/"
+      ],
+      "drop": [
+        "seq"
+      ],
+      "expected": {
+        "kind": "sequence",
+        "path": "seq"
+      }
+    },
+    {
+      "name": "single config.json",
+      "create": [
+        "config.json"
+      ],
+      "drop": [
+        "config.json"
+      ],
+      "expected": {
+        "kind": "config",
+        "path": "config.json"
+      }
+    },
+    {
+      "name": "single image",
+      "create": [
+        "IMG_0001.JPG"
+      ],
+      "drop": [
+        "IMG_0001.JPG"
+      ],
+      "expected": {
+        "kind": "sequence",
+        "path": ""
+      }
+    },
+    {
+      "name": "single video",
+      "create": [
+        "clip.mov"
+      ],
+      "drop": [
+        "clip.mov"
+      ],
+      "expected": {
+        "kind": "video",
+        "path": "clip.mov"
+      }
+    },
+    {
+      "name": "missing file",
+      "create": [],
+      "drop": [
+        "nothing.jpg"
+      ],
+      "expected": {
+        "kind": "missing",
+        "path": "nothing.jpg"
+      }
+    },
+    {
+      "name": "image in a folder with a space",
+      "create": [
+        "My Night Sky/IMG_0001.jpg"
+      ],
+      "drop": [
+        "My Night Sky/IMG_0001.jpg"
+      ],
+      "expected": {
+        "kind": "sequence",
+        "path": "My Night Sky"
+      }
+    },
+    {
+      "name": "image in a folder with non-ASCII",
+      "create": [
+        "Nuit étoilée/IMG_0001.jpg"
+      ],
+      "drop": [
+        "Nuit étoilée/IMG_0001.jpg"
+      ],
+      "expected": {
+        "kind": "sequence",
+        "path": "Nuit étoilée"
+      }
+    },
+    {
+      "name": "two images in a folder with a space",
+      "create": [
+        "My Night Sky/a.jpg",
+        "My Night Sky/b.jpg"
+      ],
+      "drop": [
+        "My Night Sky/a.jpg",
+        "My Night Sky/b.jpg"
+      ],
+      "expected": {
+        "kind": "sequence",
+        "path": "My Night Sky"
+      }
+    },
+    {
+      "name": "two videos",
+      "create": [
+        "a.mov",
+        "b.mov"
+      ],
+      "drop": [
+        "a.mov",
+        "b.mov"
+      ],
+      "expected": {
+        "kind": "video",
+        "path": "a.mov"
+      }
+    },
+    {
+      "name": "multi-drop whose first file is missing",
+      "create": [
+        "b.jpg"
+      ],
+      "drop": [
+        "gone.jpg",
+        "b.jpg"
+      ],
+      "expected": {
+        "kind": "missing",
+        "path": "gone.jpg"
+      }
+    },
+    {
+      "name": "empty drop",
+      "create": [],
+      "drop": [],
+      "expected": {
+        "kind": "none",
+        "path": null
+      }
+    }
+  ]
+}

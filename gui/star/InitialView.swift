@@ -197,103 +197,60 @@ struct InitialView: View {
           .background(.clear)
     }
 
+    /// What a drop resolves to: open `path` the `OpenKind` way, or report that it does not exist.
+    enum DropOutcome: Equatable { case open(OpenKind, String), missing(String) }
+
+    /// The one rule for a drop, the same as Desktop's `resolveDrop`.  The first path decides: missing → `.missing`; a folder →
+    /// sequence; a `.json` → config; an image → its parent folder as a sequence; anything else → video.  With several files an
+    /// existing first image opens its folder; otherwise the first file is resolved alone.  Paths are decoded (`percentEncoded: false`),
+    /// since a drop's URL is percent-encoded and a folder with a space or an accent would not exist otherwise.
+    nonisolated static func resolveDrop(_ urls: [URL]) -> DropOutcome? {
+        guard let first = urls.first else { return nil }
+        let path = first.path(percentEncoded: false)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return .missing(path) }
+        if isDir.boolValue { return .open(.sequence, path) }
+        if path.lowercased().hasSuffix(".json") { return .open(.config, path) }
+        if isImageFile(path) {
+            return .open(.sequence, first.deletingLastPathComponent().path(percentEncoded: false))
+        }
+        return .open(.video, path)
+    }
+
     func handleDrop(providers: [NSItemProvider]) -> Bool {
-        if providers.count == 1 {
-            let provider = providers[0]
-            _ = provider.loadObject(ofClass: NSPasteboard.PasteboardType.self) {
-                pasteboardItem, _ in
-                if let pasteboardItem {
-                    if let url = URL(string: pasteboardItem.rawValue) {
-                        // The drop grants this URL for now; keep it for the next launch while it does.
-                        Task { @MainActor in FolderAccess.remember(url) }
-
-                        // handle json config files
-                        // and directories full of files
-                        // and later video files
-                        
-                        var isDir: ObjCBool = false
-                        
-                        if FileManager.default.fileExists(
-                             atPath: url.path,
-                             isDirectory: &isDir
-                           ) {
-                            if isDir.boolValue {
-                                // startup with a new sequence dir
-                                Task { @MainActor in
-                                    startupWithSequenceDir(url.path)
-                                }
-                            } else if url.path.hasSuffix(".json") {
-                                // try to parse out a config file
-                                // The do/catch is INSIDE the task: it used to wrap the creation of
-                                // the task, which throws nothing, so an error thrown by the work
-                                // (an unreadable config, a failed load) was not caught anywhere and
-                                // left the loading view up forever.
-                                Task { @MainActor in
-                                    do {
-                                        // The drop granted only the json: under the sandbox the images and the
-                                        // output folder it names need access too, as for every other way in.
-                                        try FolderAccess.ensureAccess(forConfigFile: url.path)
-                                        let config = try ConfigManager(configFilename: url.path)
-                                        try await self.viewModel.startup(withConfig: config)
-                                        self.viewModel.userPreferences.justOpened(filename: url.path)
-                                    } catch {
-                                        Log.e("cannot load \(url.path): \(error)")
-                                        self.handle(error: "\(error)")
-                                    }
-                                }
-                            } else {
-
-                                /*
-
-                                 see if this is a supported image file type and
-                                 don't act like it is a video
-                                 
-                                 */
-
-                                if Self.isImageFile(url.path) {
-                                    // single image drops are not videos, and
-                                    // also not an image sequence
-
-                                    // startup with a new sequence dir
-                                    Task { @MainActor in
-                                        startupWithSequenceDir(url.deletingLastPathComponent().path())
-                                    }
-                                    return
-                                }
-                                
-                                // handle video drops 
-                                Task { @MainActor in
-                                    startupWithVideoToProcess(url.path)
-                                    //self.handle(error: "Unsupported file type \(url.path)")
-                                }
-                            }
-                        } else {
-                            Task { @MainActor in
-                                self.handle(error: localized("ui.file_does_not_exist", url.path))
-                            }
-                        }
-                    }
-                }
-            }
-        } else if providers.count > 1  {
-
-            // more than one file dropped.
-            // grab the dirname and assume an image sequence
-
-            _ = providers[0].loadObject(ofClass: NSPasteboard.PasteboardType.self) {
-                pasteboardItem, _ in
-                if let pasteboardItem {
-                    if let url = URL(string: pasteboardItem.rawValue) {
-                        // startup with a new sequence dir
-                        Task { @MainActor in
-                            startupWithSequenceDir(url.deletingLastPathComponent().path())
-                        }
-                    }
+        guard let provider = providers.first else { return false }
+        _ = provider.loadObject(ofClass: NSPasteboard.PasteboardType.self) { pasteboardItem, _ in
+            guard let pasteboardItem, let url = URL(string: pasteboardItem.rawValue) else { return }
+            Task { @MainActor in
+                // The drop grants this URL for now; keep it for the next launch while it does.
+                FolderAccess.remember(url)
+                switch Self.resolveDrop([url]) {
+                case .open(.sequence, let p): startupWithSequenceDir(p)
+                case .open(.config, let p): loadDroppedConfig(p)
+                case .open(.video, let p): startupWithVideoToProcess(p)
+                case .missing(let p): handle(error: localized("ui.file_does_not_exist", p))
+                case nil: break
                 }
             }
         }
-        
         return false
+    }
+
+    /// Resume from a dropped `config.json`.  The do/catch is inside the task: an error thrown by the work (an unreadable config,
+    /// a failed load) must not leave the loading view up forever.
+    @MainActor private func loadDroppedConfig(_ path: String) {
+        Task { @MainActor in
+            do {
+                // The drop granted only the json: under the sandbox the images and the output folder it names need access too.
+                try FolderAccess.ensureAccess(forConfigFile: path)
+                let config = try ConfigManager(configFilename: path)
+                try await self.viewModel.startup(withConfig: config)
+                self.viewModel.userPreferences.justOpened(filename: path)
+            } catch {
+                Log.e("cannot load \(path): \(error)")
+                self.handle(error: "\(error)")
+            }
+        }
     }
 
     /// Whether a dropped file is one of the frames of an image sequence rather than a video.  Whatever its case: a camera's

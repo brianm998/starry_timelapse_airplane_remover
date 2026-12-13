@@ -1322,11 +1322,17 @@
   "help.logs.partial": "Gesendet: Issue #{0}. Diese Protokolle sind nicht angekommen: {1}",
   "help.logs.uploading": "{0} Protokolle werden gesendet …",
   "help.logs.show_in_finder": "Im Finder zeigen",
+  "error.cleanup_while_exporting": "Das Video wird noch gerendert. Warten Sie, bis es fertig ist, bevor Sie die Arbeitsdateien löschen.",
   "error.output_folder_is_input": "Der Ausgabeordner {0} ist der Ordner, aus dem die Frames gelesen werden. star würde Ihre Originalframes überschreiben und wurde deshalb nicht gestartet. Wählen Sie einen anderen Ausgabeordner.",
   "warning.title.decisions_save_failed": "Änderungen nicht gespeichert",
   "warning.decisions_save_failed.message": "star konnte deine Änderungen an Bild {0} nicht speichern: {1}",
   "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern.",
   "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})",
   "ui.frames_differ_only_by_extension": "{0} enthält Frames, deren Namen sich nur in der Dateiendung unterscheiden, etwa {1} und {2} (insgesamt {3} Name(n)). star legt seine Arbeitsdateien nach Namen ab, sie würden sich also gegenseitig überschreiben. Verschieben Sie einen Satz Dateien in einen anderen Ordner und öffnen Sie ihn erneut.",
-  "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video."
+  "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video.",
+  "warning.title.too_many_blobs": "Zu viel erkannt",
+  "warning.too_many_blobs.message": "Bild {0} hatte nach der Erkennung {1} einzelne Flecken, mehr als star in einem Bild verfolgen kann. Die {2} größten wurden behalten; die kleineren blieben im Bild.",
+  "warning.too_many_blobs.suggestion": "Meist ist das Bild schlecht ausgerichtet oder voller Wolken. Prüfen Sie die Ausrichtung dieses Bildes oder versuchen Sie eine mildere Erkennungsart.",
+  "ui.engine_badge.not_responding": "Engine antwortet nicht",
+  "ui.engine_death.not_responding": "Die Engine antwortete nicht mehr und wurde beendet"
 }
