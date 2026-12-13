@@ -71,6 +71,81 @@ final class SessionConfigPersistenceTests: XCTestCase {
                        + "and processes the frames it never painted")
     }
 
+    /// Choosing a folder again with Open (not Recents) keeps what its config.json already holds; only what the
+    /// request really chose (an expert field) goes on top.  clean_method / detection_type / horizon / tripod are
+    /// client defaults for a new sequence and are never applied to a reopened one.
+    func testOpeningAFolderAgainKeepsItsSavedSettings() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sequenceDir = try makeSequence(in: scratch, frames: 3)
+        let outputDir = "\(scratch)/out"   // a named output path, or each session gets its own folder
+
+        let daemon = try launchDaemon(scratchDir: scratch)
+        defer { daemon.terminate() }
+        try await hello(daemon)
+
+        var openReq = Star_V1_OpenSequenceRequest()
+        openReq.sequenceDir = sequenceDir
+        openReq.initialConfig.outputPath = outputDir
+        let info: Star_V1_SessionInfo =
+          try await daemon.call(method: "Session.OpenSequence", request: openReq)
+        XCTAssertEqual(info.frameCount, 3)
+
+        // Per-frame settings are read-only in UpdateConfig; clients set them with Frame.SetCleanMethod.
+        var setMethod = Star_V1_SetFrameCleanMethodRequest()
+        setMethod.sessionID = info.sessionID
+        setMethod.frameIndex = 1
+        setMethod.cleanMethod = .cleanSelective
+        let _: Star_V1_FrameInfo = try await daemon.call(method: "Frame.SetCleanMethod", request: setMethod)
+
+        var cfg = info.config
+        cfg.numberAlignedNeighborFrames = 5
+        cfg.tripodHeadWasMoving = true
+        cfg.horizonDetectionEnabled = false
+        var update = Star_V1_UpdateConfigRequest()
+        update.sessionID = info.sessionID
+        update.config = cfg
+        let _: Star_V1_Config = try await daemon.call(method: "Sequence.UpdateConfig", request: update)
+
+        var close = Star_V1_CloseSessionRequest()
+        close.sessionID = info.sessionID
+        let _: Star_V1_CloseSessionResponse = try await daemon.call(method: "Session.Close", request: close)
+
+        // Star Desktop's initial config for a new sequence.
+        var again = Star_V1_OpenSequenceRequest()
+        again.sequenceDir = sequenceDir
+        again.initialConfig.outputPath = outputDir
+        again.initialConfig.writeFramePreviewFiles = true
+        again.initialConfig.writeOutlierGroupFiles = true
+        again.initialConfig.horizonDetectionEnabled = true
+        let second: Star_V1_SessionInfo =
+          try await daemon.call(method: "Session.OpenSequence", request: again)
+
+        func check(_ c: Star_V1_Config, _ aligned: Int32) {
+            XCTAssertEqual(c.pixelReplacementOverrides[1], .cleanSelective)
+            XCTAssertEqual(c.numberAlignedNeighborFrames, aligned)
+            XCTAssertTrue(c.tripodHeadWasMoving)
+            XCTAssertFalse(c.horizonDetectionEnabled)
+        }
+        check(second.config, 5)
+        let onDisk = try JSONDecoder()
+          .decode(Config.self, from: try Data(contentsOf: URL(fileURLWithPath: second.configJsonPath)))
+        XCTAssertEqual(onDisk.pixelReplacementOverrides[1], .selective)
+        XCTAssertEqual(onDisk.numberAlignedNeighborFrames, 5)
+        XCTAssertTrue(onDisk.tripodHeadWasMoving)
+        XCTAssertFalse(onDisk.horizonDetectionEnabled)
+
+        // A2: an expert field present in the request is applied over the saved value.
+        var close2 = Star_V1_CloseSessionRequest()
+        close2.sessionID = second.sessionID
+        let _: Star_V1_CloseSessionResponse = try await daemon.call(method: "Session.Close", request: close2)
+        var third = again
+        third.initialConfig.numberAlignedNeighborFrames = 7
+        let thirdInfo: Star_V1_SessionInfo =
+          try await daemon.call(method: "Session.OpenSequence", request: third)
+        check(thirdInfo.config, 7)
+    }
+
     /// Finishing or cancelling clears it, and the cleared state has to persist too — a record
     /// that could not be erased would re-open the painter forever.
     func testAFinishedSelectionClearsAndStaysCleared() async throws {

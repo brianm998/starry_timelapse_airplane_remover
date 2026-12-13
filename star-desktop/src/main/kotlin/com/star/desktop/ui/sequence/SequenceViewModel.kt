@@ -1119,30 +1119,43 @@ class SequenceViewModel(
             stepBy(if (forward) amount else -amount)
             return
         }
-        scope.launch {
-            var i = _currentIndex.value
-            while (true) {
-                val next = i + if (forward) 1 else -1
-                if (next < 0 || next >= frameCount) { if (i != _currentIndex.value) setCurrentIndex(i); break }
-                var c = runCatching { frames.info(sessionId, next) }.getOrNull()
-                if (c != null && !c.outliersLoaded) {
-                    // The counts of a frame whose outliers are still on disk are not "none", they are unknown:
-                    // load them (listing does) rather than skip a frame that may have what is being looked for.
-                    outliers.list(sessionId, next)
-                    c = runCatching { frames.info(sessionId, next) }.getOrNull()
-                }
-                val skip = c != null && c.outliersLoaded && when (mode) {
-                    FastAdvancementType.SKIP_EMPTIES ->
-                        (c.numPositiveOutliers + c.numNegativeOutliers + c.numUndecidedOutliers) == 0
-                    FastAdvancementType.TO_NEXT_POSITIVE -> c.numPositiveOutliers == 0
-                    FastAdvancementType.TO_NEXT_NEGATIVE -> c.numNegativeOutliers == 0
-                    FastAdvancementType.TO_NEXT_UNKNOWN -> c.numUndecidedOutliers == 0
-                    else -> false
-                }
-                if (skip) i = next else { setCurrentIndex(next); break }
-            }
+        fastSkipJob?.cancel()
+        val start = _currentIndex.value
+        fastSkipJob = scope.launch {
+            val target = com.star.desktop.domain.FastAdvance.stop(
+                start = start, forward = forward, frameCount = frameCount,
+                skips = { index -> fastSkipOverride?.invoke(index) ?: skipsFrame(mode, index) },
+                stillWanted = { isActive && _currentIndex.value == start },
+            )
+            if (target != null && isActive && _currentIndex.value == start) setCurrentIndex(target)
         }
     }
+
+    /** Whether fast advancement passes over frame [index]; its counts are loaded first when still on disk (owner decision D14). */
+    private suspend fun skipsFrame(mode: FastAdvancementType, index: Int): Boolean {
+        var c = runCatching { frames.info(sessionId, index) }.getOrNull()
+        if (c != null && !c.outliersLoaded) {
+            // The counts of a frame whose outliers are still on disk are not "none", they are unknown:
+            // load them (listing does) rather than skip a frame that may have what is being looked for.
+            outliers.list(sessionId, index)
+            c = runCatching { frames.info(sessionId, index) }.getOrNull()
+        }
+        return c != null && c.outliersLoaded && when (mode) {
+            FastAdvancementType.SKIP_EMPTIES ->
+                (c.numPositiveOutliers + c.numNegativeOutliers + c.numUndecidedOutliers) == 0
+            FastAdvancementType.TO_NEXT_POSITIVE -> c.numPositiveOutliers == 0
+            FastAdvancementType.TO_NEXT_NEGATIVE -> c.numNegativeOutliers == 0
+            FastAdvancementType.TO_NEXT_UNKNOWN -> c.numUndecidedOutliers == 0
+            else -> false
+        }
+    }
+
+    /** The running fast-skip scan; a new press cancels it. */
+    internal var fastSkipJob: kotlinx.coroutines.Job? = null
+        private set
+
+    /** Test seam: replaces the `frames.info` / `outliers.list` lookup of whether a frame is passed over. */
+    internal var fastSkipOverride: (suspend (Int) -> Boolean)? = null
 
     // ---- playback ----
     fun setPlaybackFps(fps: Int) { _playbackFps.value = fps.coerceIn(1, 90) }

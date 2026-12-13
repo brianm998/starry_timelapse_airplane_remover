@@ -6,5 +6,16 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 optional=()
 while IFS= read -r a; do optional+=("$a"); done < <(.mason/scripts/gui-prepare.sh)
-exec .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
+.mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
   -derivedDataPath .build/gui-dd ${optional[@]+"${optional[@]}"} build
+
+# Star.app must carry star's licence and the third-party notices (Copy Bundle Resources, gui/star/Licenses).
+# The app is signed and notarized before packaging, so they have to be in the bundle at build time.
+app=""
+for c in .build/gui-dd/Build/Products/Debug/Star.app gui/DerivedData/Build/Products/Debug/Star.app; do
+  [ -d "$c" ] && { app="$c"; break; }
+done
+[ -n "$app" ] || { echo "LICENSE-CHECK: no built Star.app found" >&2; exit 1; }
+for f in COPYING THIRD-PARTY-NOTICES.txt; do
+  test -s "$app/Contents/Resources/$f" || { echo "LICENSE-CHECK: $app/Contents/Resources/$f is missing or empty" >&2; exit 1; }
+done

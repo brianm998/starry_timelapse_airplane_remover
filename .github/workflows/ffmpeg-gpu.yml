@@ -14,7 +14,7 @@ name: FFmpeg (GPU build)
 # each with LICENSE-ffmpeg.txt and BUILDINFO.txt beside them.  Linux arm64 is built only on request
 # (`include-arm64`), because it needs the arm64 runner and nothing ships it yet.
 #
-# This replaces ffmpeg.yml (ffmpeg/build_ci.sh, FFmpeg 7.1.1, VideoToolbox only), which nothing calls now.
+# This replaced the old ffmpeg workflow (ffmpeg/build_ci.sh, FFmpeg 7.1.1, VideoToolbox only), which nothing calls now.
 #
 # A cold build takes a while (x265, SVT-AV1 and FFmpeg itself on every platform).  Results are
 # cached on a hash of the recipe, the same pattern as OpenCV in cli.yml.

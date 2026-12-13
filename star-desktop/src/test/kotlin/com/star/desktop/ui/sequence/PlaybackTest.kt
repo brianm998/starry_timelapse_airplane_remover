@@ -6,6 +6,7 @@ import com.star.desktop.data.HorizonRepository
 import com.star.desktop.data.ImageCache
 import com.star.desktop.data.OutlierRepository
 import com.star.desktop.data.ProcessingRepository
+import com.star.desktop.domain.FastAdvancementType
 import com.star.desktop.domain.InteractionMode
 import com.star.desktop.domain.VideoPlayMode
 import com.star.proto.SessionInfo
@@ -103,5 +104,21 @@ class PlaybackTest {
         assertEquals(0, frameDelayMs(fps = 30, spentMs = 500), "a slow frame is followed at once, never by a negative sleep")
         assertEquals(1000, frameDelayMs(fps = 1, spentMs = 0))
         assertNotNull(frameDelayMs(fps = 0, spentMs = 0), "a rate of zero must not divide by zero")
+    }
+
+    @Test fun aSecondFastSkipReplacesTheFirst() = runBlocking {
+        val v = vm(50)
+        v.setFastAdvancement(FastAdvancementType.SKIP_EMPTIES)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        v.fastSkipOverride = { gate.await(); true }
+        v.fastForward()
+        val first = v.fastSkipJob
+        assertNotNull(first)
+        v.fastForward()
+        assertTrue(until { first.isCancelled }, "the first scan was not cancelled")
+        assertTrue(v.fastSkipJob !== first)
+        gate.complete(Unit)
+        assertTrue(until { v.fastSkipJob?.isCompleted == true })
+        assertEquals(49, v.currentIndex.value)
     }
 }
