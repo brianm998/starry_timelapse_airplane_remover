@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "動画が {0} に上書きされてしまいます。これは動画の元になるファイルの1つです。動画には別のファイル名を選んでください。",
   "warning.title.too_many_blobs": "検出が多すぎます",
   "warning.too_many_blobs.message": "フレーム {0} は検出後に {1} 個の独立した点があり、star が1フレームで追跡できる数を超えました。大きい方から {2} 個を残し、小さいものは画像に残しました。",
-  "warning.too_many_blobs.suggestion": "通常は、フレームの位置合わせがずれているか、雲が多いことを意味します。そのフレームの位置合わせを確認するか、より穏やかな検出タイプを試してください。"
+  "warning.too_many_blobs.suggestion": "通常は、フレームの位置合わせがずれているか、雲が多いことを意味します。そのフレームの位置合わせを確認するか、より穏やかな検出タイプを試してください。",
+  "ui.engine_badge.not_responding": "エンジンが応答なし",
+  "ui.engine_death.not_responding": "エンジンが応答しなくなったため停止しました"
 }

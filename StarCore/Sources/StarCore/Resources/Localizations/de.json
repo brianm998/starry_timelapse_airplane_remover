@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video.",
   "warning.title.too_many_blobs": "Zu viel erkannt",
   "warning.too_many_blobs.message": "Bild {0} hatte nach der Erkennung {1} einzelne Flecken, mehr als star in einem Bild verfolgen kann. Die {2} größten wurden behalten; die kleineren blieben im Bild.",
-  "warning.too_many_blobs.suggestion": "Meist ist das Bild schlecht ausgerichtet oder voller Wolken. Prüfen Sie die Ausrichtung dieses Bildes oder versuchen Sie eine mildere Erkennungsart."
+  "warning.too_many_blobs.suggestion": "Meist ist das Bild schlecht ausgerichtet oder voller Wolken. Prüfen Sie die Ausrichtung dieses Bildes oder versuchen Sie eine mildere Erkennungsart.",
+  "ui.engine_badge.not_responding": "Engine antwortet nicht",
+  "ui.engine_death.not_responding": "Die Engine antwortete nicht mehr und wurde beendet"
 }

@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "The video would be written over {0}, which is one of the files it is made from. Choose a different file name for the video.",
   "warning.title.too_many_blobs": "Too Much Detected",
   "warning.too_many_blobs.message": "Frame {0} had {1} separate spots after detection, more than star can track in one frame. The {2} largest were kept; the smaller ones were left in the image.",
-  "warning.too_many_blobs.suggestion": "This usually means the frame is badly aligned or full of cloud. Check that frame's alignment, or try a milder detection type."
+  "warning.too_many_blobs.suggestion": "This usually means the frame is badly aligned or full of cloud. Check that frame's alignment, or try a milder detection type.",
+  "ui.engine_badge.not_responding": "engine not responding",
+  "ui.engine_death.not_responding": "The engine stopped responding and was stopped"
 }

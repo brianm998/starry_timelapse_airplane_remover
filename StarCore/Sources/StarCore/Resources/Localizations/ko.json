@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "동영상이 {0}에 덮어쓰이게 됩니다. 이 파일은 동영상을 만드는 데 쓰이는 파일 중 하나입니다. 동영상에 다른 파일 이름을 선택하세요.",
   "warning.title.too_many_blobs": "감지 과다",
   "warning.too_many_blobs.message": "프레임 {0}에서 감지 후 {1}개의 개별 점이 나와, star가 한 프레임에서 추적할 수 있는 수를 넘었습니다. 가장 큰 {2}개만 유지했고 작은 것들은 이미지에 그대로 두었습니다.",
-  "warning.too_many_blobs.suggestion": "보통 프레임 정렬이 잘못되었거나 구름이 가득하다는 뜻입니다. 해당 프레임의 정렬을 확인하거나 더 약한 감지 유형을 시도해 보세요."
+  "warning.too_many_blobs.suggestion": "보통 프레임 정렬이 잘못되었거나 구름이 가득하다는 뜻입니다. 해당 프레임의 정렬을 확인하거나 더 약한 감지 유형을 시도해 보세요.",
+  "ui.engine_badge.not_responding": "엔진 응답 없음",
+  "ui.engine_death.not_responding": "엔진이 응답하지 않아 중지되었습니다"
 }

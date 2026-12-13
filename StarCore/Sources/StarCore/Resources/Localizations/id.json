@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Video akan ditulis menimpa {0}, yang merupakan salah satu berkas pembuatnya. Pilih nama berkas lain untuk video.",
   "warning.title.too_many_blobs": "Terlalu Banyak Terdeteksi",
   "warning.too_many_blobs.message": "Bingkai {0} memiliki {1} bintik terpisah setelah deteksi, lebih banyak daripada yang dapat dilacak star dalam satu bingkai. {2} yang terbesar dipertahankan; yang lebih kecil dibiarkan di dalam gambar.",
-  "warning.too_many_blobs.suggestion": "Ini biasanya berarti bingkai tidak sejajar dengan baik atau penuh awan. Periksa penyelarasan bingkai itu, atau coba jenis deteksi yang lebih ringan."
+  "warning.too_many_blobs.suggestion": "Ini biasanya berarti bingkai tidak sejajar dengan baik atau penuh awan. Periksa penyelarasan bingkai itu, atau coba jenis deteksi yang lebih ringan.",
+  "ui.engine_badge.not_responding": "mesin tidak merespons",
+  "ui.engine_death.not_responding": "Mesin berhenti merespons dan dihentikan"
 }

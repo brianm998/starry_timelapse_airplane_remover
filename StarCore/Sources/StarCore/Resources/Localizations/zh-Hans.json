@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "视频将被写入并覆盖 {0}，而它是制作该视频所用的文件之一。请为视频选择其他文件名。",
   "warning.title.too_many_blobs": "检测过多",
   "warning.too_many_blobs.message": "第 {0} 帧在检测后有 {1} 个独立的点，超过了 star 在一帧中能够跟踪的数量。已保留最大的 {2} 个；较小的留在了图像中。",
-  "warning.too_many_blobs.suggestion": "这通常意味着该帧对齐不佳或云层很多。请检查该帧的对齐，或尝试更温和的检测类型。"
+  "warning.too_many_blobs.suggestion": "这通常意味着该帧对齐不佳或云层很多。请检查该帧的对齐，或尝试更温和的检测类型。",
+  "ui.engine_badge.not_responding": "引擎无响应",
+  "ui.engine_death.not_responding": "引擎停止响应，已被停止"
 }

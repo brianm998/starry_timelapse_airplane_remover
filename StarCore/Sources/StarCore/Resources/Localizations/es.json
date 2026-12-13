@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "El vídeo se escribiría sobre {0}, que es uno de los archivos con los que se crea. Elija otro nombre de archivo para el vídeo.",
   "warning.title.too_many_blobs": "Demasiado detectado",
   "warning.too_many_blobs.message": "El fotograma {0} tuvo {1} manchas separadas tras la detección, más de las que star puede seguir en un fotograma. Se conservaron las {2} más grandes; las más pequeñas se dejaron en la imagen.",
-  "warning.too_many_blobs.suggestion": "Esto suele significar que el fotograma está mal alineado o lleno de nubes. Revise la alineación de ese fotograma o pruebe un tipo de detección más suave."
+  "warning.too_many_blobs.suggestion": "Esto suele significar que el fotograma está mal alineado o lleno de nubes. Revise la alineación de ese fotograma o pruebe un tipo de detección más suave.",
+  "ui.engine_badge.not_responding": "el motor no responde",
+  "ui.engine_death.not_responding": "El motor dejó de responder y se detuvo"
 }

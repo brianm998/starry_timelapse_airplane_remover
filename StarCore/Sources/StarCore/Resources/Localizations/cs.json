@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Video by se zapsalo přes {0}, což je jeden ze souborů, ze kterých vzniká. Zvolte pro video jiný název souboru.",
   "warning.title.too_many_blobs": "Zjištěno příliš mnoho",
   "warning.too_many_blobs.message": "Snímek {0} měl po detekci {1} samostatných skvrn, což je víc, než dokáže star v jednom snímku sledovat. Zachováno bylo {2} největších; menší zůstaly v obraze.",
-  "warning.too_many_blobs.suggestion": "Obvykle to znamená, že snímek je špatně zarovnaný nebo plný mraků. Zkontrolujte zarovnání tohoto snímku nebo zkuste mírnější typ detekce."
+  "warning.too_many_blobs.suggestion": "Obvykle to znamená, že snímek je špatně zarovnaný nebo plný mraků. Zkontrolujte zarovnání tohoto snímku nebo zkuste mírnější typ detekce.",
+  "ui.engine_badge.not_responding": "modul neodpovídá",
+  "ui.engine_death.not_responding": "Modul přestal odpovídat a byl zastaven"
 }

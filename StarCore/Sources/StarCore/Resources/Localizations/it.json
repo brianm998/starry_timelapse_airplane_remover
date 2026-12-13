@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Il video verrebbe scritto sopra {0}, che è uno dei file da cui è creato. Scegli un altro nome di file per il video.",
   "warning.title.too_many_blobs": "Troppe rilevazioni",
   "warning.too_many_blobs.message": "Il fotogramma {0} aveva {1} macchie separate dopo il rilevamento, più di quante star possa tracciarne in un fotogramma. Sono state mantenute le {2} più grandi; quelle più piccole sono rimaste nell'immagine.",
-  "warning.too_many_blobs.suggestion": "Di solito significa che il fotogramma è allineato male o pieno di nuvole. Controlla l'allineamento di quel fotogramma, oppure prova un tipo di rilevamento più lieve."
+  "warning.too_many_blobs.suggestion": "Di solito significa che il fotogramma è allineato male o pieno di nuvole. Controlla l'allineamento di quel fotogramma, oppure prova un tipo di rilevamento più lieve.",
+  "ui.engine_badge.not_responding": "il motore non risponde",
+  "ui.engine_death.not_responding": "Il motore ha smesso di rispondere ed è stato fermato"
 }

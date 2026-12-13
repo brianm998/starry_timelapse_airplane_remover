@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Video sẽ được ghi đè lên {0}, một trong các tệp dùng để tạo ra nó. Hãy chọn tên tệp khác cho video.",
   "warning.title.too_many_blobs": "Phát hiện quá nhiều",
   "warning.too_many_blobs.message": "Khung hình {0} có {1} đốm riêng biệt sau khi phát hiện, nhiều hơn mức star có thể theo dõi trong một khung hình. {2} đốm lớn nhất được giữ lại; các đốm nhỏ hơn được để nguyên trong ảnh.",
-  "warning.too_many_blobs.suggestion": "Điều này thường có nghĩa là khung hình căn chỉnh kém hoặc đầy mây. Hãy kiểm tra căn chỉnh của khung hình đó, hoặc thử kiểu phát hiện nhẹ hơn."
+  "warning.too_many_blobs.suggestion": "Điều này thường có nghĩa là khung hình căn chỉnh kém hoặc đầy mây. Hãy kiểm tra căn chỉnh của khung hình đó, hoặc thử kiểu phát hiện nhẹ hơn.",
+  "ui.engine_badge.not_responding": "công cụ không phản hồi",
+  "ui.engine_death.not_responding": "Công cụ đã ngừng phản hồi và đã bị dừng"
 }

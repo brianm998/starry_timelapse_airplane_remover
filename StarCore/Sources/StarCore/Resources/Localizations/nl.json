@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "De video zou worden weggeschreven over {0} heen, een van de bestanden waaruit hij wordt gemaakt. Kies een andere bestandsnaam voor de video.",
   "warning.title.too_many_blobs": "Te veel gedetecteerd",
   "warning.too_many_blobs.message": "Frame {0} had na detectie {1} afzonderlijke vlekken, meer dan star in één frame kan volgen. De {2} grootste zijn behouden; de kleinere zijn in de afbeelding gelaten.",
-  "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode."
+  "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode.",
+  "ui.engine_badge.not_responding": "engine reageert niet",
+  "ui.engine_death.not_responding": "De engine reageerde niet meer en is gestopt"
 }

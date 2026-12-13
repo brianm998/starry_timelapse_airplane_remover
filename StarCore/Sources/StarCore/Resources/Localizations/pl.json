@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "Film zostałby zapisany na {0}, który jest jednym z plików, z których powstaje. Wybierz inną nazwę pliku dla filmu.",
   "warning.title.too_many_blobs": "Wykryto zbyt wiele",
   "warning.too_many_blobs.message": "Klatka {0} miała po detekcji {1} oddzielnych plam, więcej niż star potrafi śledzić w jednej klatce. Zachowano {2} największych; mniejsze pozostawiono w obrazie.",
-  "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji."
+  "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji.",
+  "ui.engine_badge.not_responding": "silnik nie odpowiada",
+  "ui.engine_death.not_responding": "Silnik przestał odpowiadać i został zatrzymany"
 }

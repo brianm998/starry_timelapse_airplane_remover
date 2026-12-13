@@ -278,6 +278,7 @@ internal fun shortEngineFailure(failure: EngineFailure): String = localized(
         EngineFailure.CRASHED -> "ui.engine_badge.crashed"
         EngineFailure.EXITED -> "ui.engine_badge.exited"
         EngineFailure.STOPPED -> "ui.engine_badge.stopped"
+        EngineFailure.NOT_RESPONDING -> "ui.engine_badge.not_responding"
     },
 )
 

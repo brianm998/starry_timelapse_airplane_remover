@@ -1332,5 +1332,7 @@
   "error.render_target_is_input": "O vídeo seria gravado por cima de {0}, que é um dos arquivos a partir dos quais ele é feito. Escolha outro nome de arquivo para o vídeo.",
   "warning.title.too_many_blobs": "Detecção Excessiva",
   "warning.too_many_blobs.message": "O quadro {0} teve {1} manchas separadas após a detecção, mais do que o star consegue acompanhar em um quadro. As {2} maiores foram mantidas; as menores foram deixadas na imagem.",
-  "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave."
+  "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave.",
+  "ui.engine_badge.not_responding": "o mecanismo não responde",
+  "ui.engine_death.not_responding": "O mecanismo parou de responder e foi interrompido"
 }
