@@ -447,14 +447,13 @@ one `*BlobProcessor.swift` per detection level):
   [`docs/decisions/1921-gherkin-removal-red-tiling-reverted.md`](docs/decisions/1921-gherkin-removal-red-tiling-reverted.md)),
   so today it does nothing.
 - **Linear blob connector** (`LinearBlobConnector`, `.linearBlobConnector`)
-  runs in every preset and uses the **Kernel Hough
-  Transform**<sup>[Fernandes & Oliveira 2008]</sup>, the `kht` C++ target of
-  [`StarCpp/`](StarCpp/), through
+  runs in every preset and uses the **Hough line
+  transform** (OpenCV's `cv::HoughLines` on the raw 8-bit blob mask), through
   [`HoughLineFinder.swift`](StarCore/Sources/StarCore/HoughLineFinder.swift)
   ([`LinearBlobConnector.swift`](StarCore/Sources/StarCore/LinearBlobConnector.swift))
   to find collinear blob fragments and merge them into a single trail.
   Airplane trails are usually broken into pieces by the brightness
-  threshold; KHT is what reassembles them. A `LinearBlobExtender` step
+  threshold; the Hough line transform is what reassembles them. A `LinearBlobExtender` step
   exists for custom step lists, but no preset uses it.
 - **Blob line trim** (`BlobLineTrim`, `.blobLineTrim`) runs in every preset.
 - **Small-blob removal** (`.smallBlobRemover`) discards specks too small to
@@ -472,7 +471,7 @@ Features used include:
 
 - Size (pixel count) and bounding-box aspect ratio.
 - Mean and peak brightness above the local reference.
-- Linearity score from the KHT line fit (`lineIntensityScore`,
+- Linearity score from the Hough line fit (`lineIntensityScore`,
   `linePixelScore`).
 - Position relative to the horizon.
 - Brightness along the image border (`borderBrightness`,
@@ -623,8 +622,8 @@ anywhere and behaves identically.
   `StarCpp`, `logging`, `Semaphore`. Contains all of `FrameAirplaneRemover`,
   the operation graph, blob/horizon code.
 - [`StarCpp/`](StarCpp/) — pure C++/Swift bridge to OpenCV. Internally
-  three targets: `kht` (C++ Kernel Hough Transform), `StarCppBridge` (the
-  OpenCV wrapper) and `StarCpp` (a thin Swift façade).
+  two targets: `StarCppBridge` (the OpenCV wrapper, including the Hough
+  line bridge) and `StarCpp` (a thin Swift façade).
 - [`StarDecisionTrees/`](StarDecisionTrees/) — generated C++/Swift
   code containing the trained classifiers, compiled to a static
   library per platform.
@@ -682,8 +681,7 @@ external runtime dependencies beyond the OS itself.
   (AKAZE). BMVC.
 - Fischler, M. A., Bolles, R. C. (1981). *Random Sample Consensus*
   (RANSAC). Comm. ACM, 24(6).
-- Fernandes, L. A. F., Oliveira, M. M. (2008). *Real-time line
-  detection through an improved Hough transform voting scheme*
-  (Kernel Hough Transform). Pattern Recognition, 41(1).
+- Duda, R. O., Hart, P. E. (1972). *Use of the Hough transformation to
+  detect lines and curves in pictures*. Comm. ACM, 15(1).
 - Howell, S. B. (2006). *Handbook of CCD Astronomy* (2nd ed.) —
   kappa-sigma clipping for astrophotographic stacking.
