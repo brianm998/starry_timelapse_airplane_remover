@@ -157,15 +157,14 @@ jobs:
           path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
           key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
-      # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting; retry with long waits before going red.
+      # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting: only this warm-up is retried, with long waits. The tests below run once.
+      - name: Warm Gradle dependencies (retrying)
+        shell: bash
+        run: scripts/ci/gradle-warm-retry.sh
+
       - name: Proto is in sync with the daemon
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 4
-          retry_wait_seconds: 60
-          shell: bash
-          command: cd star-desktop && ./gradlew checkProtoSync --no-daemon
+        shell: bash
+        run: cd star-desktop && ./gradlew checkProtoSync --no-daemon
 
       - name: MASON extensions lint
         run: pipx run ruff check --line-length 110 .mason/extensions
@@ -204,15 +203,29 @@ jobs:
           path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
           key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
-      # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting; retry with long waits before going red.
+      # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting: only this warm-up is retried, with long waits. The tests below run once.
+      - name: Warm Gradle dependencies (retrying)
+        shell: bash
+        run: scripts/ci/gradle-warm-retry.sh
+
       - name: Desktop unit tests
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        with:
-          timeout_minutes: 30
-          max_attempts: 4
-          retry_wait_seconds: 60
-          shell: bash
-          command: cd star-desktop && ./gradlew test --no-daemon --stacktrace
+        shell: bash
+        timeout-minutes: 30
+        run: cd star-desktop && ./gradlew test --no-daemon --stacktrace
+
+      - name: Prove the desktop tests ran (not a vacuous green)
+        shell: bash
+        run: |
+          n=0; k=0
+          for x in star-desktop/build/test-results/test/*.xml; do
+            [ -f "$x" ] || continue
+            t=$(grep -m1 -o ' tests="[0-9]*"' "$x" | grep -o '[0-9]*' || echo 0)
+            sk=$(grep -m1 -o ' skipped="[0-9]*"' "$x" | grep -o '[0-9]*' || echo 0)
+            n=$((n + ${t:-0})); k=$((k + ${sk:-0}))
+          done
+          echo "desktop: $n tests, $k skipped"
+          # No skip ceiling yet: this prints the real skip count; set one from a run.
+          [ "$n" -ge 700 ] || { echo "::error::desktop executed $n tests, under the floor of 700; update the floor in pr-gate.yml when tests are deliberately removed"; exit 1; }
 
   # ─── Linux ───────────────────────────────────────────────────────────────────
   linux:
@@ -295,11 +308,9 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          for log in starcore-test.log daemon-test.log; do
-            n=$(grep -Eo 'Executed [0-9]+ tests' "$log" | tail -1 | grep -Eo '[0-9]+' || echo 0)
-            echo "$log: $n tests"
-            [ "$n" -ge 1 ] || { echo "::error::$log executed no tests"; exit 1; }
-          done
+          # floors ~94% and skip ceilings ~2x of run 48816234108 (StarCore 1813 executed / 14 skipped, daemon 336 / 3)
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "Linux StarCore"
+          scripts/ci/prove-tests-ran.sh daemon-test.log 315 8 "Linux daemon"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for pair in \
@@ -387,9 +398,8 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          n=$(grep -Eo 'Executed [0-9]+ tests' starcore-test.log | tail -1 | grep -Eo '[0-9]+' || echo 0)
-          echo "StarCore: $n tests"
-          [ "$n" -ge 1 ] || { echo "::error::StarCore executed no tests"; exit 1; }
+          # run 48816234108: 1828 executed, 48 skipped
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 70 "macOS StarCore"
 
       - name: Keep the log
         if: always()
