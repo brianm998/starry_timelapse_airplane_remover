@@ -115,10 +115,39 @@ final class CleanupHandlersTests: XCTestCase {
 
     func testNoVideoPathPlansOnlyTheWorkingFiles() throws {
         let tree = try makeTree()
-        XCTAssertNil(CleanupHandlers.rendered(videoPath: "", filenames: frames))
+        XCTAssertNil(CleanupHandlers.rendered(videoPath: "", filenames: frames, lastExport: "/x.mov"))
         let estimate = CleanupHandlers.estimate(config: tree.config, configPath: tree.configPath, rendered: nil)
         XCTAssertFalse(estimate.removesFrames)
         XCTAssertEqual(estimate.bytes, 1, "keypoints/0 only")
+    }
+
+    func testAPathThisSessionNeverExportedRemovesNoFrames() throws {
+        let tree = try makeTree()
+        for last in [nil, "\(scratch)/other.mov"] as [String?] {
+            let planned = CleanupHandlers.rendered(videoPath: tree.rendered.videoPath, filenames: frames, lastExport: last)
+            XCTAssertNil(planned)
+            XCTAssertFalse(CleanupHandlers.estimate(config: tree.config, configPath: tree.configPath, rendered: planned).removesFrames)
+        }
+        let run = CleanupHandlers.perform(config: tree.config, configPath: tree.configPath,
+                                          rendered: CleanupHandlers.rendered(videoPath: tree.rendered.videoPath, filenames: frames, lastExport: nil))
+        XCTAssertFalse(run.removedFrames)
+        for name in frames { XCTAssertTrue(fm.fileExists(atPath: "\(scratch)/clip/\(name)")) }
+    }
+
+    func testTheLastSuccessfulExportStillTakesTheFrames() throws {
+        let tree = try makeTree()
+        let path = tree.rendered.videoPath
+        let spelled = "\(scratch)/./sub/../clip-out.mov"
+        let planned = CleanupHandlers.rendered(videoPath: spelled, filenames: frames,
+                                               lastExport: URL(fileURLWithPath: path).standardizedFileURL.path)
+        XCTAssertNotNil(planned)
+        XCTAssertTrue(CleanupHandlers.estimate(config: tree.config, configPath: tree.configPath, rendered: planned).removesFrames)
+        XCTAssertTrue(CleanupHandlers.perform(config: tree.config, configPath: tree.configPath, rendered: planned).removedFrames)
+    }
+
+    func testCleanupIsRefusedWhileAnExportRuns() {
+        XCTAssertNil(CleanupHandlers.refusal(exportsRunning: 0))
+        XCTAssertNotNil(CleanupHandlers.refusal(exportsRunning: 1))
     }
 
     func testTheMarkTravelsOverTheWire() {

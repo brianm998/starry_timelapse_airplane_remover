@@ -41,6 +41,16 @@ actor Session {
     /// Whether `activeRun` is paused (`Processing.Pause`).  False whenever there is no run.
     private(set) var isPaused = false
 
+    /// The video this session last exported successfully (standardized path); the only one a cleanup may trust.
+    private(set) var lastExportedVideoPath: String?
+    /// Video exports in flight; a cleanup is refused while it is above zero.
+    private(set) var exportsRunning = 0
+    func exportStarted() { exportsRunning += 1 }
+    func exportEnded(writing path: String?) {
+        exportsRunning = max(0, exportsRunning - 1)
+        if let path { lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path }
+    }
+
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never
     /// cancels the queue before the run's operations have been put on it.
     private var buildTask: Task<Void, Never>?

@@ -1322,6 +1322,7 @@
   "help.logs.partial": "Verstuurd: issue #{0}. Deze logs zijn niet aangekomen: {1}",
   "help.logs.uploading": "{0} logs versturen…",
   "help.logs.show_in_finder": "Toon in Finder",
+  "error.cleanup_while_exporting": "De video wordt nog gerenderd. Wacht tot dit klaar is voordat je de werkbestanden verwijdert.",
   "error.output_folder_is_input": "De uitvoermap {0} is de map waaruit de frames worden gelezen. star zou je originele frames overschrijven en is daarom niet gestart. Kies een andere uitvoermap.",
   "warning.title.decisions_save_failed": "Wijzigingen niet opgeslagen",
   "warning.decisions_save_failed.message": "star kon je wijzigingen aan beeld {0} niet opslaan: {1}",
