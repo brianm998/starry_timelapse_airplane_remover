@@ -159,6 +159,8 @@ class StdioConnection(
         val deferred = CompletableDeferred<Envelope>()
         pendingUnary[id] = deferred
         try {
+            // Registered after closeWith cleared the map: nothing would ever complete it.
+            if (closedFlag.get()) throw StarRpcException(-1, localized("ui.connection_closed"))
             enqueue(request(id, method, payload))
             return deferred.await()
         } catch (e: CancellationException) {
@@ -179,6 +181,7 @@ class StdioConnection(
         val channel = Channel<Envelope>(Channel.UNLIMITED)
         pendingStreams[id] = channel // register BEFORE the request can be answered
         try {
+            if (closedFlag.get()) throw StarRpcException(-1, localized("ui.connection_closed"))
             enqueue(request(id, method, payload))
             for (env in channel) {
                 emit(env)
@@ -204,6 +207,10 @@ class StdioConnection(
 
     fun close() = closeWith(null)
 
+    /** Test seam: runs in [closeWith] right after the pending maps are cleared. */
+    @Volatile
+    internal var afterPendingCleared: (() -> Unit)? = null
+
     // ---- Internals ----
 
     private fun request(id: Long, method: String, payload: ByteArray): Envelope =
@@ -223,11 +230,14 @@ class StdioConnection(
     private fun closeWith(cause: Throwable?) {
         if (!closedFlag.compareAndSet(false, true)) return
         val ex = cause as? StarRpcException ?: StarRpcException(-1, cause?.message ?: localized("ui.connection_closed"))
+        // Close the channel first: a call that registers after the clear below then either sees
+        // closedFlag or fails to enqueue, so it can never wait on an entry nobody will complete.
+        outboundCh.close()
         pendingUnary.values.forEach { it.completeExceptionally(ex) }
         pendingStreams.values.forEach { it.close(ex) }
         pendingUnary.clear()
         pendingStreams.clear()
-        outboundCh.close()
+        afterPendingCleared?.invoke()
         readerJob?.cancel()
         writerJob?.cancel()
         closed.complete(cause)

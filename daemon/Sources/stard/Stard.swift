@@ -133,15 +133,7 @@ struct Stard: AsyncParsableCommand {
         // waits forever. Reading on a dedicated thread keeps the MainActor free to service that work.
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let reader = Thread {
-                while true {
-                    guard let frameData = readFrame() else {
-                        Log.i("stard: stdin EOF — exiting")
-                        break
-                    }
-                    guard let envelope = try? Star_V1_Envelope(serializedBytes: frameData) else {
-                        Log.e("stard: failed to decode envelope")
-                        continue
-                    }
+                _ = readLoop(next: { readFrame() }) { envelope in
                     switch envelope.kind {
                     case .request: Task { await dispatcher.dispatch(envelope: envelope) }
                     case .cancel:  Task { await dispatcher.cancel(id: envelope.id) }
@@ -170,3 +162,26 @@ struct Stard: AsyncParsableCommand {
 }
 
 extension Log.Level: @retroactive ExpressibleByArgument {}
+
+/// How `readLoop` ended.
+enum ReadLoopEnd: Equatable {
+    case eof
+    case undecodable
+}
+
+/// Reads frames until EOF or a frame that is not an envelope. An undecodable envelope has no
+/// usable id, so no error can be sent for it and the caller would wait for ever; like the client,
+/// treat it as a desync and end the protocol (the caller then closes sessions and exits, as on EOF).
+func readLoop(next: () -> Data?, handle: (Star_V1_Envelope) -> Void) -> ReadLoopEnd {
+    while true {
+        guard let frameData = next() else {
+            Log.i("stard: stdin EOF — exiting")
+            return .eof
+        }
+        guard let envelope = try? Star_V1_Envelope(serializedBytes: frameData) else {
+            Log.e("stard: undecodable envelope (\(frameData.count) bytes) — closing the protocol stream")
+            return .undecodable
+        }
+        handle(envelope)
+    }
+}

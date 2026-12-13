@@ -175,4 +175,32 @@ class StdioConnectionTest {
             assertTrue(conn.isClosed)
         }
     }
+
+    @Test
+    fun aCallRegisteredWhileClosingFailsInsteadOfHanging() = runBlocking {
+        conn.start()
+        var pending: kotlinx.coroutines.Deferred<Result<Envelope>>? = null
+        conn.afterPendingCleared = {
+            pending = scope.async(Dispatchers.Unconfined) {
+                runCatching { conn.sendUnary("Daemon.Hello", ByteArray(0)) }
+            }
+        }
+        conn.close()
+        val result = withTimeout(2_000) { pending!!.await() }
+        assertTrue(result.exceptionOrNull() is StarRpcException)
+    }
+
+    @Test
+    fun aStreamRegisteredWhileClosingFailsInsteadOfHanging() = runBlocking {
+        conn.start()
+        var pending: kotlinx.coroutines.Deferred<Result<List<Envelope>>>? = null
+        conn.afterPendingCleared = {
+            pending = scope.async(Dispatchers.Unconfined) {
+                runCatching { conn.sendStream("Processing.Progress", ByteArray(0)).toList() }
+            }
+        }
+        conn.close()
+        val result = withTimeout(2_000) { pending!!.await() }
+        assertTrue(result.exceptionOrNull() is StarRpcException)
+    }
 }

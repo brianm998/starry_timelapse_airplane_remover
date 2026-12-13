@@ -113,6 +113,15 @@ func writeFrame(_ data: Data) {
 
 // Owns the single outbound pipe writer and exposes send/sendStream helpers.
 actor StdioTransport {
+    /// Droppable items (progress snapshots) are not queued once this many envelopes wait to be written.
+    static let maxQueuedBeforeDropping = 1024
+
+    private var queued = 0
+    private var dropped = 0
+    private var droppingLogged = false
+    var queuedCount: Int { queued }
+    var droppedCount: Int { dropped }
+
     // Outbound channel: all callers enqueue here; one writer task drains it.
     private let outCh: AsyncStream<Star_V1_Envelope>.Continuation
     private let outStream: AsyncStream<Star_V1_Envelope>
@@ -133,13 +142,23 @@ actor StdioTransport {
                 } catch {
                     Log.e("stard: failed to serialize envelope: \(error)")
                 }
+                await self.didWrite()
             }
         }
     }
 
     // Enqueue one envelope onto the serialized writer.
     func send(_ envelope: Star_V1_Envelope) {
+        queued += 1
         outCh.yield(envelope)
+    }
+
+    private func didWrite() {
+        queued -= 1
+        if queued < Self.maxQueuedBeforeDropping / 2, droppingLogged {
+            droppingLogged = false
+            Log.i("stard: output queue drained; dropped \(dropped) progress snapshots in total")
+        }
     }
 
     // Send a RESPONSE envelope for the given request id.
@@ -162,7 +181,16 @@ actor StdioTransport {
     }
 
     // Send one STREAM_ITEM for the given request id.
-    func sendStreamItem(id: UInt64, payload: Data) {
+    // A droppable item is a snapshot the next one replaces; it is skipped while the client is not reading.
+    func sendStreamItem(id: UInt64, payload: Data, droppable: Bool = false) {
+        if droppable && queued >= Self.maxQueuedBeforeDropping {
+            dropped += 1
+            if !droppingLogged {
+                droppingLogged = true
+                Log.w("stard: client is not reading; dropping progress snapshots")
+            }
+            return
+        }
         var env = Star_V1_Envelope()
         env.id = id
         env.kind = .streamItem
