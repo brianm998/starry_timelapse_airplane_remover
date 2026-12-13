@@ -6,7 +6,7 @@
 #
 #   ci_release_asset.sh download <asset-prefix> <os-dir> <sentinel-lib>   exit 0: opencv/lib/<os-dir> and
 #                                                                         opencv/include restored; 1: failed (download error after
-#                                                                         retries, or a bad tarball); 3: no such asset
+#                                                                         retries, or a bad tarball); 3: no such asset, or one not recorded in prebuilt-sha256.txt / with another hash
 #   ci_release_asset.sh upload   <asset-prefix> <os-dir> <sentinel-lib>   create the release if absent, then
 #                                                                         upload (--clobber: a racing build is harmless)
 #   ci_release_asset.sh exists   <asset-prefix> <os-dir> <sentinel-lib>   exit 0: the release has the asset; 3: it
@@ -26,6 +26,13 @@ sentinel="${4:?library file that proves a complete build}"
 
 tag="opencv-prebuilt"
 asset="$prefix-$(./cache_key.sh).tar.gz"
+
+# SHA-256 of a file, whichever tool this runner has (sha256sum on Linux and Git Bash, shasum on macOS).
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+    else shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
 
 # Relative archive paths only: GNU tar on Windows reads "C:\..." as host:path.
 case "$mode" in
@@ -51,6 +58,18 @@ download)
         echo "download of $asset failed (attempt $n of $attempts); retrying in ${pause}s" >&2
         sleep "$pause"
     done
+    recorded=$(awk -v n="$asset" '$1 !~ /^#/ && $2 == n { print $1; exit }' prebuilt-sha256.txt 2>/dev/null || true)
+    if [ -z "$recorded" ]; then
+        echo "asset not recorded in opencv/prebuilt-sha256.txt; building instead"
+        rm -f "$asset"
+        exit 3
+    fi
+    actual=$(sha256_of "$asset")
+    if [ "$actual" != "$recorded" ]; then
+        echo "$asset hash mismatch: recorded $recorded, downloaded $actual; building instead"
+        rm -f "$asset"
+        exit 3
+    fi
     if tar -xzf "$asset" && [ -f "lib/$os_dir/$sentinel" ] && [ -d include ]; then
         rm -f "$asset"
         echo "restored $asset"
@@ -73,6 +92,10 @@ exists)
     exit 3
     ;;
 upload)
+    if [ "${GITHUB_REF:-}" != "refs/heads/develop" ] || [ "${GITHUB_EVENT_NAME:-}" != "push" ]; then
+        echo "refusing to upload $asset: only a push to develop may (ref ${GITHUB_REF:-unset}, event ${GITHUB_EVENT_NAME:-unset})"
+        exit 1
+    fi
     [ -f "lib/$os_dir/$sentinel" ] || { echo "no lib/$os_dir/$sentinel to upload"; exit 1; }
     tar -czf "$asset" "lib/$os_dir" include
     if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -83,8 +106,13 @@ upload)
             || gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null
     fi
     gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+    hash=$(sha256_of "$asset")
     rm -f "$asset"
     echo "uploaded $asset"
+    echo "::notice::record in opencv/prebuilt-sha256.txt: $hash  $asset"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        echo "record in opencv/prebuilt-sha256.txt: \`$hash  $asset\`" >> "$GITHUB_STEP_SUMMARY"
+    fi
     ;;
 *)
     echo "usage: $0 download|upload|exists <asset-prefix> <os-dir> <sentinel-lib>" >&2

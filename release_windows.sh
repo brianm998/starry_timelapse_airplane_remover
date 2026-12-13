@@ -112,6 +112,9 @@ mkdir -p "$PKG_DIR"
 
 cp "$BINARY" "$PKG_DIR/"
 cp -R "$RESOURCES" "$PKG_DIR/StarCore_StarCore.resources"
+# star's licence (GPL-3) and the licences of everything linked or bundled.
+cp "$REPO_ROOT/COPYING" "$PKG_DIR/COPYING"
+cp "$REPO_ROOT/third_party/notices/cli-windows.txt" "$PKG_DIR/THIRD-PARTY-NOTICES.txt"
 
 # Bundle Swift runtime DLLs so the binary runs without a Swift installation.
 # The DLLs live alongside swift.exe in the toolchain bin directory.

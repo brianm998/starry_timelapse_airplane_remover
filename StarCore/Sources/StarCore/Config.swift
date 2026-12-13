@@ -457,6 +457,12 @@ public struct Config: Codable, Sendable {
     // used for OutlierGroupFeature data
     public var numberFinalProcessingNeighborsNeeded = 2 // in each direction
 
+    /// The largest value either neighbor-frame field takes (pinned in gherkin/ui/vectors/constants.json).
+    public static let maxNeighborFrames = 1000
+
+    /// The largest neighbor-frame count a sequence of `frameCount` frames accepts: `max(1, min(frameCount - 1, 1000))`.
+    public static func neighborFrameMax(frameCount: Int) -> Int { max(1, min(frameCount - 1, maxNeighborFrames)) }
+
     // align this many total neighbor frames for both
     // creating the subtraction image and calculating pixel values during removal
     public var numberAlignedNeighborFrames = 8 // total

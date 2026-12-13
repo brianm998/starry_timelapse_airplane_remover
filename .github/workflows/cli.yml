@@ -4,7 +4,7 @@ name: CLI Build
 # The same list is decided in pr-gate.yml's `changes` job: keep the two in step.
 # GitHub does not evaluate path filters for tag pushes, so release/* tags (and workflow_dispatch) run everything.
 # A pull request (the batch PR) skips the Windows jobs, `windows` and `windows-e2e`: they are the slowest legs and run post-merge on
-# the push to develop instead, even when "Already tested?" says the PR run covered the tree (it did not cover Windows).
+# the push to develop instead.
 on:
   push:
     branches: [main, develop]
@@ -37,21 +37,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # On a push to develop that merges a batch PR whose tree this workflow already passed, `tested` is true and the heavy jobs below
-  # skip (already-tested.yml). It is always false on pull requests, tags and workflow_dispatch, so they run as before.
-  tested:
-    name: Already tested?
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    uses: ./.github/workflows/already-tested.yml
-
   # A pull request runs the macOS jobs (`macos`, `macos-e2e` through `needs`, and the OpenCV build they use) only when it touches a
   # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR, and macOS runs post-merge
   # on the push to develop. Every other event (push, tags, workflow_dispatch) runs them. pr-gate.yml's `changes` job decides the same.
-  # The macOS jobs do NOT look at "Already tested?": a batch PR's green run did not include them unless it touched a macOS path,
-  # so a push to develop that is skipped for everything else still runs them (that is where macOS is tested once per landing).
   changes:
     name: macOS-specific change?
     runs-on: ubuntu-24.04
@@ -78,8 +66,6 @@ jobs:
   # ─── OpenCV: built once per OS per key by opencv.yml (cache, then the opencv-prebuilt release, then a build) ───
   opencv-linux:
     name: OpenCV (linux)
-    needs: tested
-    if: needs.tested.outputs.tested != 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -98,7 +84,7 @@ jobs:
 
   opencv-windows:
     name: OpenCV (windows)
-    # the Windows jobs run on everything but a pull request, whatever `tested` says (see the header of the Windows section)
+    # the Windows jobs run on everything but a pull request (see the header of the Windows section)
     if: github.event_name != 'pull_request'
     permissions:
       contents: write
@@ -108,8 +94,7 @@ jobs:
 
   linux:
     name: Linux (ubuntu-24.04)
-    needs: [tested, opencv-linux]
-    if: needs.tested.outputs.tested != 'true'
+    needs: opencv-linux
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -177,12 +162,11 @@ jobs:
   # (macos-signed-release, kotlin-client.yml macos-signed) saved under the plain key.
   #
   # `macos` also needs `linux`, which builds and tests the same code: macOS runners are scarce (jobs have gone unacquired, see #388), and a
-  # red Linux job already fails the PR, so a PR that is red on Linux never joins the macOS queue. A `linux` that is skipped
-  # (`tested`: already passed before the merge) does not hold `macos` back: it still runs once per landing.
+  # red Linux job already fails the PR, so a PR that is red on Linux never joins the macOS queue.
   macos:
     name: macOS (macos-15)
     needs: [changes, opencv-macos, linux]
-    # `!cancelled()` stops a skipped `linux` (already tested on a push to develop) from skipping this job with it: a failed `linux` still does.
+    # `!cancelled()` stops a skipped `linux` (for example on a pull request) from skipping this job with it: a failed `linux` still does.
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
@@ -763,8 +747,7 @@ jobs:
 
   # ─── Windows ─────────────────────────────────────────────────────────────────
   # Windows is the slowest leg of a batch (~18 min here, plus windows-e2e), so a pull request skips it (and opencv-windows, and
-  # windows-e2e through `needs`). It runs on every push (develop, main, release tags) and workflow_dispatch, and does NOT honour the
-  # "Already tested?" answer: that answer says a green PR run tested this tree, but the PR run never ran Windows. The develop push is
+  # windows-e2e through `needs`). It runs on every push (develop, main, release tags) and workflow_dispatch. The develop push is
   # where a Windows break is found; the pipeline's post-merge watch files a ticket when the job is red on two runs.
   windows:
     name: Windows (windows-2022)
@@ -1011,6 +994,12 @@ jobs:
           sudo dpkg -i e2e-pkg/star_cli_*.deb
           dpkg -L star
 
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
+
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
 
@@ -1045,6 +1034,12 @@ jobs:
         run: |
           sudo installer -pkg e2e-pkg/star_cli_*_unsigned.pkg -target / -verbose
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
+
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
 
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
@@ -1098,6 +1093,12 @@ jobs:
           sudo installer -pkg e2e-pkg/star_cli_*.pkg -target / -verbose
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
 
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
+
       - name: star self-test
         run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
 
@@ -1133,6 +1134,12 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath e2e-unzipped
           Get-ChildItem -Recurse e2e-unzipped | Select-Object -First 80 -ExpandProperty FullName
 
+      - name: Licence files are in the zip
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "$(ls -d e2e-unzipped/*/)$f" || { echo "::error::$f is missing or empty in the zip"; exit 1; }
+          done
+
       - name: star.exe's DLL dependencies (zip)
         # dumpbin /dependents, from Visual Studio on the runner: every DLL star.exe needs must be in
         # the package or be part of Windows. Running star.exe cannot prove the Visual C++ runtime is
@@ -1152,6 +1159,12 @@ jobs:
           $p = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "the installer exited $($p.ExitCode)" }
           Get-ChildItem -Recurse $dir | Select-Object -First 60 -ExpandProperty FullName
+
+      - name: Licence files are installed by setup.exe
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "e2e-installed/$f" || { echo "::error::$f is missing or empty in the install directory"; exit 1; }
+          done
 
       - name: star.exe's DLL dependencies (installed by setup.exe)
         run: bash cli/packaging/check-windows-dependencies.sh e2e-installed/star.exe
