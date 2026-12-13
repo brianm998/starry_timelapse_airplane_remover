@@ -31,6 +31,7 @@ set -e
 # itself (and README.md, lib/, etc.) the moment a clean/version-bump fires.
 # cd up front so every relative path below is rooted at opencv/.
 cd "$(dirname "${BASH_SOURCE[0]}")"
+OPENCV_DIR="$PWD"
 
 # detect platform
 PLATFORM="$(uname -s)"
@@ -444,3 +445,6 @@ else
         echo "WARNING: opencv/include/opencv2/opencv.hpp not found — umbrella header missing"
     fi
 fi
+
+# record what this library was built from; the release scripts rebuild when it differs
+"$OPENCV_DIR/cache_key.sh" > "$OPENCV_DIR/lib/$PLATFORM_DIR/CACHE_KEY"

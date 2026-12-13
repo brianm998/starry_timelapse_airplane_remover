@@ -147,3 +147,6 @@ else
     mv "$BIN_PATH/libStarDecisionTrees.a" lib/release/$PLATFORM_DIR
     mv "$MODULE_PATH" include/release/$PLATFORM_DIR
 fi
+
+# record what this library was built from; the release scripts rebuild when it differs
+./cache_key.sh > lib/release/$PLATFORM_DIR/CACHE_KEY

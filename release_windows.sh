@@ -20,6 +20,8 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
+# shellcheck source=scripts/prebuilt-current.sh
+source "$REPO_ROOT/scripts/prebuilt-current.sh"
 
 STAR_VERSION=$(cd "$REPO_ROOT/StarCore" && perl version.pl)
 echo "==> Building star CLI v${STAR_VERSION} for Windows"
@@ -51,17 +53,17 @@ find_libexe() {
 
 # ── 1. OpenCV ─────────────────────────────────────────────────────────────────
 OPENCV_LIB="$REPO_ROOT/opencv/lib/windows/opencv2.lib"
-if [ -f "$OPENCV_LIB" ]; then
+if prebuilt_current "$OPENCV_LIB" "$REPO_ROOT/opencv/lib/windows/CACHE_KEY" "$REPO_ROOT/opencv/cache_key.sh"; then
     echo "==> OpenCV: already built, skipping"
 else
-    echo "==> OpenCV: not found, building now (this takes 15-30 min)..."
+    echo "==> OpenCV: not current, building now (this takes 15-30 min)..."
     cd "$REPO_ROOT/opencv"
     bash build.sh
 fi
 
 # ── 2. StarDecisionTrees release static library ───────────────────────────────
 DT_LIB="$REPO_ROOT/StarDecisionTrees/lib/release/windows/StarDecisionTrees.lib"
-if [ -f "$DT_LIB" ]; then
+if prebuilt_current "$DT_LIB" "$REPO_ROOT/StarDecisionTrees/lib/release/windows/CACHE_KEY" "$REPO_ROOT/StarDecisionTrees/cache_key.sh"; then
     echo "==> StarDecisionTrees: already built, skipping"
 else
     echo "==> Building StarDecisionTrees release lib..."
@@ -166,8 +168,8 @@ for dir in ${RUNTIME_DIRS[@]+"${RUNTIME_DIRS[@]}"}; do
     done
 done
 echo "    $DLL_COUNT DLL(s) in total"
-[ -f "$PKG_DIR/swiftCore.dll" ] || echo "WARNING: swiftCore.dll is not in the package - star.exe will not start on a machine without Swift." >&2
-[ -f "$PKG_DIR/Foundation.dll" ] || echo "WARNING: Foundation.dll is not in the package - star.exe will not start on a machine without Swift." >&2
+if [ ! -f "$PKG_DIR/swiftCore.dll" ]; then echo "ERROR: swiftCore.dll is not in the package - star.exe will not start on a machine without Swift." >&2; exit 1; fi
+if [ ! -f "$PKG_DIR/Foundation.dll" ]; then echo "ERROR: Foundation.dll is not in the package - star.exe will not start on a machine without Swift." >&2; exit 1; fi
 
 cd "$(dirname "$ZIP_FILE")"
 # Prefer `zip` if present (matches Linux/macOS behavior exactly); otherwise

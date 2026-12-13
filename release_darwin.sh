@@ -2,17 +2,19 @@
 
 # Builds the star CLI and GUI for macOS and packages them as .pkg installers.
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+# shellcheck source=scripts/prebuilt-current.sh
+source "$SCRIPT_DIR/scripts/prebuilt-current.sh"
 
 # ── 1. OpenCV ──────────────────────────────────────────────────────────────────
 OPENCV_LIB="opencv/lib/macos/libopencv2.a"
-if [ -f "$OPENCV_LIB" ]; then
+if prebuilt_current "$OPENCV_LIB" "opencv/lib/macos/CACHE_KEY" opencv/cache_key.sh; then
     echo "==> OpenCV: already built, skipping"
 else
-    echo "==> OpenCV: not found, building now (this takes 15-30 min)..."
+    echo "==> OpenCV: not current, building now (this takes 15-30 min)..."
     cd opencv
     ./release.sh
     cd "$SCRIPT_DIR"
@@ -20,7 +22,7 @@ fi
 
 # ── 2. StarDecisionTrees ───────────────────────────────────────────────────────
 DT_LIB="StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a"
-if [ -f "$DT_LIB" ]; then
+if prebuilt_current "$DT_LIB" "StarDecisionTrees/lib/release/macos/CACHE_KEY" StarDecisionTrees/cache_key.sh; then
     echo "==> StarDecisionTrees: already built, skipping"
 else
     echo "==> Building StarDecisionTrees release lib..."
