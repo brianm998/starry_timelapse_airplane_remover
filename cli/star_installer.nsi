@@ -36,6 +36,8 @@ Section "Install"
     SetOutPath "$INSTDIR"
     File "${PKG_DIR}\star.exe"
     File "${PKG_DIR}\*.dll"
+    File "${PKG_DIR}\COPYING"
+    File "${PKG_DIR}\THIRD-PARTY-NOTICES.txt"
 
     ; StarCore's localization tables. star looks for them beside star.exe (StarResources.swift);
     ; without them it prints message keys instead of text — and only on machines that did not
@@ -85,6 +87,8 @@ Section "Uninstall"
 
     Delete "$INSTDIR\star.exe"
     Delete "$INSTDIR\*.dll"
+    Delete "$INSTDIR\COPYING"
+    Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
     RMDir /r "$INSTDIR\StarCore_StarCore.resources"
     Delete "$INSTDIR\uninstall.exe"
     RMDir  "$INSTDIR"
