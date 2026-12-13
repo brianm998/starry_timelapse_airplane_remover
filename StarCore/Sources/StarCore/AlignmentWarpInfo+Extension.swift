@@ -1,5 +1,6 @@
 import Foundation
 import StarCppBridge
+import logging
 
 public extension AlignmentWarpInfo {
 
@@ -13,10 +14,21 @@ public extension AlignmentWarpInfo {
             homographyArray = nil
         }
 
+        let state = AlignmentState(objcState: alignmentState) ?? .unknown
+        if let h = homographyArray, !AlignmentWarpInfoCodable.usable(h) {
+            Log.w("homography for frame \(frameIndex) is not usable (\(h.count) values or non-finite); storing none")
+            return AlignmentWarpInfoCodable(
+                homography: nil,
+                deviation: 0,
+                alignmentState: AlignmentWarpInfoCodable.downgraded(state),
+                frameIndex: frameIndex
+            )
+        }
+
         return AlignmentWarpInfoCodable(
             homography: homographyArray,
-            deviation: deviation,
-            alignmentState: AlignmentState(objcState: alignmentState) ?? .unknown,
+            deviation: deviation.isFinite ? deviation : 0,
+            alignmentState: state,
             frameIndex: frameIndex
         )
     }
@@ -26,8 +38,12 @@ public extension AlignmentWarpInfo {
         let homographyWrapper: MatWrapper?
 
         if let h = codable.homography {
-            precondition(h.count == 9, "Homography must have 9 elements")
-            homographyWrapper = MatWrapper.fromHomographyValues(h)
+            if AlignmentWarpInfoCodable.usable(h) {
+                homographyWrapper = MatWrapper.fromHomographyValues(h)
+            } else {
+                Log.w("homography for frame \(codable.frameIndex) is not usable (\(h.count) values or non-finite); treating it as none")
+                homographyWrapper = nil
+            }
         } else {
             homographyWrapper = nil
         }

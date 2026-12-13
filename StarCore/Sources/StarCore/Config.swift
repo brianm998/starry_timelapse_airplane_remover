@@ -63,14 +63,14 @@ public class ConfigManager {
 
     public init(configFilename: String, config: Config) {
         self._jsonFilename = configFilename
-        self._config = config
+        self._config = Config.validatedAndLogged(config)
         homographyDatabase = HomographyDatabase(tempOutputPath: config.tempOutputPath)
     }
 
     public init(configFilename: String) throws {
         self._jsonFilename = configFilename
         if FileManager.default.fileExists(atPath: _jsonFilename) {
-            self._config = try Config.read(fromJsonFilename: _jsonFilename)
+            self._config = Config.validatedAndLogged(try Config.read(fromJsonFilename: _jsonFilename))
         } else {
             self._config = Config()
         }
@@ -89,9 +89,12 @@ public class ConfigManager {
     /// Blocking, and deliberately so: this is the explicit "it must be on disk
     /// when this returns" call, used by session setup and the quit path.
     /// `update` no longer goes through it — see ``scheduleSave()``.
-    public func save() {
-        _config.writeJson(named: _jsonFilename, overwrite: true) 
+    public func save() throws {
+        try _config.writeJson(named: _jsonFilename, overwrite: true)
     }
+
+    /// The error of the last queued write, nil once a later write succeeds.
+    private var lastSaveError: Error?
 
     /// Drives the coalescing background writer.  Non-nil while a drain is running.
     private var saveTask: Task<Void, Never>?
@@ -119,9 +122,14 @@ public class ConfigManager {
                 self.savePending = false
                 let snapshot = self._config
                 let filename = self._jsonFilename
-                await Task.detached(priority: .utility) {
-                    snapshot.writeJson(named: filename, overwrite: true)
+                let error: Error? = await Task.detached(priority: .utility) {
+                    do { try snapshot.writeJson(named: filename, overwrite: true); return nil }
+                    catch { return error }
                 }.value
+                if let error {
+                    Log.e("could not write \(filename): \(error)")
+                }
+                self.lastSaveError = error
             }
             self?.saveTask = nil
         }
@@ -131,10 +139,11 @@ public class ConfigManager {
     ///
     /// A fresh drain can start while this is waiting, hence the loop: it returns
     /// only once nothing is outstanding.
-    public func flush() async {
+    public func flush() async throws {
         while let task = saveTask {
             await task.value
         }
+        if let error = lastSaveError { throw error }
     }
 
     /// Write the current config now, for callers with no async context to await
@@ -142,9 +151,9 @@ public class ConfigManager {
     ///
     /// Any drain still in flight writes `_config` as it stands when it gets
     /// there, which is the same value or newer, so letting it run on is safe.
-    public func flushSynchronously() {
+    public func flushSynchronously() throws {
         savePending = false
-        save()
+        try save()
     }
 
     public func jsonFilename() -> String { _jsonFilename }
@@ -171,6 +180,7 @@ public class ConfigManager {
     /// somewhere bogus — which is what `save: false` was originally reaching for at stard's
     /// call sites.  `WriteJsonTests` pins the current behaviour at both layers.
     public func update(_ config: Config, save shouldSave: Bool = true) {
+        let config = Config.validatedAndLogged(config)
         self._config = config
         if shouldSave { scheduleSave() }
         for callback in updateCallbacks {
@@ -1798,6 +1808,7 @@ public struct Config: Codable, Sendable {
         self.imageBytesPerPixel = try c.decodeIfPresent(Int.self, forKey: .imageBytesPerPixel) ?? self.imageBytesPerPixel
         self.imageBitsPerComponent = try c.decodeIfPresent(Int.self, forKey: .imageBitsPerComponent) ?? self.imageBitsPerComponent
         self.fileExtension = try c.decodeIfPresent(String.self, forKey: .fileExtension) ?? self.fileExtension
+        self = Config.validatedAndLogged(self)
     }
 
     /// Expand a [min, max] range and a step count into an array of evenly-spaced values.
@@ -1985,37 +1996,31 @@ public struct Config: Codable, Sendable {
         return "\(dirname)/\(filename.pathLastComponent)"
     }
 
-    public func writeJson(named filename: String, overwrite: Bool = false) {
-        
-        // write to config json
-
+    /// Writes the config as JSON, replacing any existing file atomically (a temporary file
+    /// renamed over the destination), so a failure leaves the previous file whole.
+    /// Throws when encoding or writing fails.  An existing file with `overwrite` false is
+    /// a quiet no-op.
+    public func writeJson(named filename: String, overwrite: Bool = false) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
 
-        do {
-            let jsonData = try encoder.encode(self)
+        let jsonData = try encoder.encode(self)
 
-            let fullPath = self.jsonPath(named: filename)
-            let dirname = fullPath.pathDeletingLastComponent
+        let fullPath = self.jsonPath(named: filename)
+        let dirname = fullPath.pathDeletingLastComponent
 
-            if FileManager.default.fileExists(atPath: fullPath),
-               !overwrite
-            {
-                Log.w("cannot write to \(fullPath), it already exists")
-                return
-            }
-
-            // the dir may not exist yet.  on a fresh image sequence run this is the
-            // first thing written under tempOutputPath, well before any ImageAccessor
-            // has built the temp dir tree — and createFile() only returned false in
-            // that case, so the write failed silently.
-            mkdir(dirname)
-
-            try jsonData.write(to: URL(fileURLWithPath: fullPath))
-            Log.d("wrote \(fullPath)")
-        } catch {
-            Log.e("could not write \(filename): \(error)")
+        if FileManager.default.fileExists(atPath: fullPath),
+           !overwrite
+        {
+            Log.w("cannot write to \(fullPath), it already exists")
+            return
         }
+
+        // the dir may not exist yet on a fresh image sequence run.
+        mkdir(dirname)
+
+        try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
+        Log.d("wrote \(fullPath)")
     }
 
     /// Bytes in one uncompressed source frame.
@@ -2638,6 +2643,14 @@ public struct Config: Codable, Sendable {
                 return nil
             }
         }
+    }
+
+    /// Whether the final output folder is the folder the input frames are read from, by any spelling.
+    /// The one definition of the check; a run that would write over its own input must not start.
+    public var outputFolderIsInputFolder: Bool {
+        guard let final = dirForImage(ofType: .final),
+              let original = dirForImage(ofType: .original) else { return false }
+        return isSameFileSystemItem(final, original)
     }
 
     public var outputSequenceDirname: String {

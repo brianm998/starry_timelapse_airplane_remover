@@ -17,12 +17,27 @@ final class StaleTempFilesTests: XCTestCase {
         }
     }
 
+    private func age(_ path: String, seconds: TimeInterval) {
+        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -seconds)],
+                                               ofItemAtPath: path)
+    }
+
+    private func plant(_ path: String, age seconds: TimeInterval = 3600) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
+        fm.createFile(atPath: path, contents: Data([1]))
+        age(path, seconds: seconds)
+    }
+
     private func makeTree() throws -> (String, [String: String]) {
         let root = NSTemporaryDirectory() + "stale-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: root + "/sub", withIntermediateDirectories: true)
         let files = ["dead": "a.tmp.31001-1.tif", "alive": "b.tmp.31002-1.tif", "real": "c.tif",
                      "nested": "sub/d.tmp.31001-9.yml", "own": "e.tmp.\(ProcessInfo.processInfo.processIdentifier)-1.tif"]
-        for (_, name) in files { FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1])) }
+        for (_, name) in files {
+            FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1]))
+            age("\(root)/\(name)", seconds: 3600)
+        }
         return (root, files)
     }
 
@@ -30,7 +45,7 @@ final class StaleTempFilesTests: XCTestCase {
         let (root, files) = try makeTree()
         defer { try? FileManager.default.removeItem(atPath: root) }
 
-        let removed = StaleTempFiles.clean(in: [root]) { pid in pid == 31002 }   // only 31002 is alive
+        let removed = StaleTempFiles.clean(recursive: [root], isAlive: { pid in pid == 31002 })   // only 31002 is alive
 
         XCTAssertEqual(removed, 2)
         let fm = FileManager.default
@@ -42,11 +57,62 @@ final class StaleTempFilesTests: XCTestCase {
     }
 
     func testAMissingOrEmptyDirectoryIsFine() {
-        XCTAssertEqual(StaleTempFiles.clean(in: ["", "/nonexistent-\(UUID().uuidString)"]), 0)
+        XCTAssertEqual(StaleTempFiles.clean(recursive: ["", "/nonexistent-\(UUID().uuidString)"], topLevelOnly: [""]), 0)
     }
 
     func testTheLivenessCheckKnowsThisProcessAndNotAnImpossibleOne() {
         XCTAssertTrue(StaleTempFiles.processIsAlive(ProcessInfo.processInfo.processIdentifier))
         XCTAssertFalse(StaleTempFiles.processIsAlive(2_000_000_000))
+    }
+
+    func testTheSweepNeverLeavesTheSequencesOwnFolders() throws {
+        let root = NSTemporaryDirectory() + "stale-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        var config = Config()
+        config.outputPath = root
+        config.tempOutputPath = "\(root)/star_temp_seq"
+        config.finalOutputDir = "\(root)/seq-out"
+        let sibling = "\(root)/sibling/foo.tmp.999999-1.tif"
+        let inTemp = "\(config.tempOutputPath)/deep/er/a.tmp.999999-2.tif"
+        let inOutput = "\(config.outputSequenceDirname)/b.tmp.999999-3.tif"
+        let inOutputSub = "\(config.outputSequenceDirname)/sub/c.tmp.999999-4.tif"
+        for p in [sibling, inTemp, inOutput, inOutputSub] { try plant(p) }
+
+        let removed = StaleTempFiles.clean(recursive: [config.tempOutputPath],
+                                           topLevelOnly: [config.outputSequenceDirname],
+                                           isAlive: { _ in false })
+        XCTAssertEqual(removed, 2)
+        let fm = FileManager.default
+        XCTAssertTrue(fm.fileExists(atPath: sibling), "outputPath must not be swept")
+        XCTAssertFalse(fm.fileExists(atPath: inTemp))
+        XCTAssertFalse(fm.fileExists(atPath: inOutput))
+        XCTAssertTrue(fm.fileExists(atPath: inOutputSub), "only the top level of the output folder")
+
+        // the config-driven entry point does the same (real liveness: pid 999999 is not running)
+        try plant(inTemp)
+        XCTAssertGreaterThanOrEqual(StaleTempFiles.clean(for: config), 1)
+        XCTAssertTrue(fm.fileExists(atPath: sibling))
+        XCTAssertFalse(fm.fileExists(atPath: inTemp))
+    }
+
+    func testAYoungTempFileIsKeptWhateverItsPid() throws {
+        let root = NSTemporaryDirectory() + "stale-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let path = "\(root)/a.tmp.999999-1.tif"
+        try plant(path, age: 60)
+        XCTAssertEqual(StaleTempFiles.clean(recursive: [root], isAlive: { _ in false }), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        age(path, seconds: 16 * 60)
+        XCTAssertEqual(StaleTempFiles.clean(recursive: [root], isAlive: { _ in false }), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testTheSwiftTempNamesAreSwept() {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let withExt = uniqueTemporaryPath(beside: "/x/LRT_00001.tif")
+        XCTAssertEqual(StaleTempFiles.writerPID(inFileName: withExt.pathLastComponent), pid)
+        XCTAssertTrue(withExt.hasSuffix(".tif"))
+        let noExt = uniqueTemporaryPath(beside: "/x/frame")
+        XCTAssertEqual(StaleTempFiles.writerPID(inFileName: noExt.pathLastComponent), pid)
     }
 }
