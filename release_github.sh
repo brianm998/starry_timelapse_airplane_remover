@@ -11,6 +11,13 @@
 #
 # The draft still has to be published by hand on github.com afterwards.
 #
+# Every release job first waits for `release-guard` (.github/scripts/release_guard.py), which refuses the tag unless
+# the version equals version.pl, the commit is on origin/develop or origin/main, pr-gate succeeded for it and a
+# `Gherkin: full` run succeeded on it. Without the last, dispatch one on the tag
+# (gh workflow run gherkin.yml --ref release/<version>) or commit release-waivers/<version>.md:
+#   run: <run id>                                  (or `run: none -- <reason>`)
+#   waive: <job name substring> -- <reason>        one per failed job of that run it accepts
+#
 # Note that a manual `workflow_dispatch` run is NOT a substitute: it builds and
 # signs, but release-publish is gated on the tag ref alone and never fires.
 #
@@ -98,6 +105,16 @@ fi
 if ! git branch -r --contains HEAD 2>/dev/null | grep -q .; then
     echo "WARNING: HEAD is not on any remote branch. Push your branch first so the"
     echo "         release notes generate against real history:  git push"
+fi
+
+# ── What the release-guard job will check on GitHub ───────────────────────────
+echo "==> release-guard will check: version ${STAR_VERSION} matches version.pl; ${GIT_HASH} is on origin/develop or"
+echo "    origin/main; a pr-gate run succeeded for it; a 'Gherkin: full' run succeeded (or release-waivers/${STAR_VERSION}.md)."
+if command -v gh >/dev/null 2>&1; then
+    PR_GATE_OK=$(gh api "repos/{owner}/{repo}/actions/workflows/pr-gate.yml/runs?head_sha=${GIT_HASH}&status=success&per_page=1" --jq .total_count 2>/dev/null || echo "?")
+    if [ "$PR_GATE_OK" = "0" ]; then
+        echo "WARNING: no successful pr-gate run for ${GIT_HASH}; release-guard will refuse this tag."
+    fi
 fi
 
 # ── Tag and push ──────────────────────────────────────────────────────────────
