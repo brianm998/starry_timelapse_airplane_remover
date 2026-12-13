@@ -2,7 +2,7 @@ import SwiftUI
 import StarCore
 import logging
 
-public enum FastAdvancementType: String, Equatable, CaseIterable {
+public enum FastAdvancementType: String, Equatable, CaseIterable, Sendable {
     case normal
     case skipEmpties
     case toNextPositive

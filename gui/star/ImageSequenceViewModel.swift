@@ -2365,6 +2365,8 @@ public final class ImageSequenceViewModel {
         frameSource?.stop()
         matInstancesTask?.cancel()
         matInstancesTask = nil
+        fastAdvanceTask?.cancel()
+        fastAdvanceTask = nil
     }
     
     deinit {
@@ -4014,6 +4016,9 @@ public final class ImageSequenceViewModel {
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
+    /// The running fast-advancement scan, if any (see `transition(until:forwards:)`).
+    @ObservationIgnored private var fastAdvanceTask: Task<Void, Never>?
+
     /// The frames that should hold full outlier groups now.
     var outlierWindowIndices: Set<Int> {
         guard !frames.isEmpty else { return [] }
@@ -4094,66 +4099,56 @@ public final class ImageSequenceViewModel {
         frameView.frameObserver.set(numberOfUndecidedOutliers: undecided)
     }
 
-    func transition(until fastAdvancementType: FastAdvancementType,
-                    from frame: FrameViewModel,
-                    forwards: Bool,
-                    currentIndex: Int? = nil,
-                    loadedOutliers: Bool = false)
+    /// Walk from `start` towards one end and return the first frame `skips` does not pass over, or the last frame reached when the
+    /// end comes first (nil when that is `start` itself).  Returns nil, having moved nothing, as soon as `stillWanted` is false
+    /// before or after a `skips` call.  A loop, so a long run of skipped frames grows no stack.
+    nonisolated static func fastAdvanceStop(from start: Int, forwards: Bool, frameCount: Int,
+                                            skips: @Sendable (Int) async -> Bool,
+                                            stillWanted: @Sendable () async -> Bool) async -> Int?
     {
-        var frameIndex: Int = 0
-        if let currentIndex = currentIndex {
-            frameIndex = currentIndex
-        } else {
-            frameIndex = frame.frameIndex
+        var index = start
+        while true {
+            let next = forwards ? index + 1 : index - 1
+            if next < 0 || next >= frameCount { return index != start ? index : nil }
+            guard await stillWanted() else { return nil }
+            let skipped = await skips(next)
+            guard await stillWanted() else { return nil }
+            index = next
+            if !skipped { return index }
         }
-        
-        if (!forwards && frameIndex == 0) ||  
-           (forwards && frameIndex >= self.frames.count - 1)
-        {
-            if frameIndex != frame.frameIndex {
-                self.currentIndex = frameIndex
-            }
-            return
-        }
-        
-        var nextFrameIndex = 0
-        if forwards {
-            nextFrameIndex = frameIndex + 1
-        } else {
-            nextFrameIndex = frameIndex - 1
-        }
-        let nextFrameView = self.frames[nextFrameIndex]
+    }
 
-        let observer = nextFrameView.frameObserver
-        let known = Self.skipsFrame(fastAdvancementType,
-                                    positive: observer.numberOfPositiveOutliers,
-                                    negative: observer.numberOfNegativeOutliers,
-                                    undecided: observer.numberOfUndecidedOutliers,
-                                    viewCount: nextFrameView.outlierViews?.count)
-
-        // The counts of a frame whose outliers are still on disk are not "none", they are unknown: load them and keep going rather
-        // than stop on a frame that may have what is being looked for (the desktop client's rule, owner decision D14; the gui
-        // used to stop at the first such frame).  A frame that has nothing on disk to load is stopped on, as there.
-        if known == nil, !loadedOutliers {
-            Task { @MainActor in
-                await self.loadOutlierCounts(of: nextFrameView)
-                self.transition(until: fastAdvancementType,
-                                from: frame,
-                                forwards: forwards,
-                                currentIndex: frameIndex,
-                                loadedOutliers: true)
-            }
-            return
-        }
-
-        // skip this one
-        if known ?? false {
-            self.transition(until: fastAdvancementType,
-                            from: frame,
-                            forwards: forwards,
-                            currentIndex: nextFrameIndex)
-        } else {
-            self.currentIndex = nextFrameView.frameIndex
+    /// Fast advancement to the next frame with what `fastAdvancementType` looks for.  One scan at a time: a press replaces the
+    /// running scan, and a scan whose user has moved on (or whose sequence was closed) moves nothing.
+    func transition(until fastAdvancementType: FastAdvancementType, forwards: Bool) {
+        fastAdvanceTask?.cancel()
+        let start = self.currentIndex
+        fastAdvanceTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let target = await Self.fastAdvanceStop(
+                from: start, forwards: forwards, frameCount: self.frames.count,
+                skips: { @MainActor @Sendable [weak self] index in
+                    guard let self, index >= 0, index < self.frames.count else { return false }
+                    let view = self.frames[index]
+                    @MainActor func known() -> Bool? {
+                        let observer = view.frameObserver
+                        return Self.skipsFrame(fastAdvancementType,
+                                               positive: observer.numberOfPositiveOutliers,
+                                               negative: observer.numberOfNegativeOutliers,
+                                               undecided: observer.numberOfUndecidedOutliers,
+                                               viewCount: view.outlierViews?.count)
+                    }
+                    // unknown counts are loaded and then judged (owner decision D14); still unknown: stop there
+                    if let skip = known() { return skip }
+                    await self.loadOutlierCounts(of: view)
+                    return known() ?? false
+                },
+                stillWanted: { @MainActor @Sendable [weak self] in
+                    guard let self else { return false }
+                    return !Task.isCancelled && self.currentIndex == start
+                })
+            guard let target, !Task.isCancelled, self.currentIndex == start else { return }
+            self.currentIndex = target
         }
     }
 
@@ -4374,7 +4369,6 @@ public final class ImageSequenceViewModel {
             self.transition(numberOfFrames: -self.fastSkipAmount)
         } else {
             self.transition(until: self.fastAdvancementType,
-                            from: self.currentFrameView,
                             forwards: false)
         }
     }
@@ -4384,7 +4378,6 @@ public final class ImageSequenceViewModel {
             self.transition(numberOfFrames: self.fastSkipAmount)
         } else {
             self.transition(until: self.fastAdvancementType,
-                            from: self.currentFrameView,
                             forwards: true)
         }
     }
