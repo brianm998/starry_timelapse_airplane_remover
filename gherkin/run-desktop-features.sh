@@ -22,7 +22,25 @@
 # long: the stacks of every JVM go into the log, the process tree is killed, and the feature counts as failed (exit status 124), so a
 # feature that blocks where no step timeout reaches cannot hold the leg until the job's own timeout.  Unset, a feature runs unbounded.
 
+# STAR_GHERKIN_QUARANTINE (gherkin/quarantine.json, computed by the workflow for this client and OS): one `feature|ticket|reason` per
+# line.  A quarantined feature still runs, but its failure is a ::warning:: and does not count towards the exit status; one that passes
+# says so with a ::notice::, so a fix shows.  STAR_GHERKIN_GRADLEW overrides ./gradlew (the tests stub it).
+
 set -u
+
+gradlew=${STAR_GHERKIN_GRADLEW:-./gradlew}
+
+# Prints "ticket|reason" for a quarantined feature, returns 1 for any other.
+quarantined() {
+    local name ticket reason
+    while IFS='|' read -r name ticket reason; do
+        if [ "$name" = "$1" ]; then
+            printf '%s|%s\n' "$ticket" "$reason"
+            return 0
+        fi
+    done <<<"${STAR_GHERKIN_QUARANTINE:-}"
+    return 1
+}
 
 if [ $# -lt 2 ]; then
     echo "usage: $0 <path to stard> <feature>..." >&2
@@ -74,7 +92,7 @@ fi
 # The runner's own step watchdog (DesktopFeatureRunner.StepWatchdog) normally ends a hung feature first, naming the step.
 run_bounded() {
     local limit=$1 feature=$2 deadline status=0
-    ./gradlew gherkinTest --tests "com.star.desktop.gherkin.generated.GeneratedFeatureTests.${feature}Feature" \
+    "$gradlew" gherkinTest --tests "com.star.desktop.gherkin.generated.GeneratedFeatureTests.${feature}Feature" \
         --no-daemon --stacktrace -Pstar.stard.path="$stard" &
     gradle_pid=$!
     deadline=$(($(date +%s) + limit))
@@ -126,6 +144,7 @@ explain_failure() {
 
 passed=""
 failed=""
+quarantined_failed=""
 for f in "$@"; do
     dir="$each/$f"
     if [ -f "$dir/PASSED" ]; then
@@ -141,7 +160,7 @@ for f in "$@"; do
     if [ -n "${STAR_FEATURE_TIMEOUT_SECONDS:-}" ]; then
         run_bounded "$STAR_FEATURE_TIMEOUT_SECONDS" "$f"
     else
-        ./gradlew gherkinTest --tests "com.star.desktop.gherkin.generated.GeneratedFeatureTests.${f}Feature" \
+        "$gradlew" gherkinTest --tests "com.star.desktop.gherkin.generated.GeneratedFeatureTests.${f}Feature" \
             --no-daemon --stacktrace -Pstar.stard.path="$stard"
     fi
     status=$?
@@ -154,6 +173,11 @@ for f in "$@"; do
         touch "$dir/PASSED"
         echo "== $f: passed"
         passed="$passed $f"
+        if quarantined "$f" >/dev/null; then echo "::notice::$f: quarantined but passed"; fi
+    elif q=$(quarantined "$f"); then
+        explain_failure "$f" "$dir" | sed 's/^::error::/::notice::/'
+        echo "::warning::$f: failed (quarantined: ${q#*|}, ticket ${q%%|*})"
+        quarantined_failed="$quarantined_failed $f"
     else
         if [ "$status" -eq 0 ]; then
             echo "::error::$f: gradle exited 0 but its XML does not show exactly one test that ran, passed and was not skipped"
@@ -169,6 +193,9 @@ done
 # shellcheck disable=SC2086
 set -- $passed
 echo "== $# passed:$passed"
+if [ -n "$quarantined_failed" ]; then
+    echo "== quarantined, failed (report only):$quarantined_failed"
+fi
 if [ -n "$failed" ]; then
     # shellcheck disable=SC2086
     set -- $failed

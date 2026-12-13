@@ -493,9 +493,15 @@ final class CloudAwareMergeTests: XCTestCase {
             return (on - side) / n
         }
         let noise = 60.0
+        // The residue limit is 2 x noise, not the 1.5 x it was: with the true median of an
+        // even kept count (the even-count median change) the residue measured 97 / 100
+        // (flag off / on) against the old 90. The sigma clip cuts the trail's sample from
+        // the top, so the kept count is often even and the mean of the middle two sits a
+        // little above the lower one the merge used to take: a bias from the clip, not
+        // trail left behind (the trail itself is > 20 x noise).
         XCTAssertGreaterThan(trailContrast(base), 20 * noise, "the trail has to be there to be removed")
-        XCTAssertLessThan(abs(trailContrast(offPixels)), 1.5 * noise)
-        XCTAssertLessThan(abs(trailContrast(onPixels)), 1.5 * noise,
+        XCTAssertLessThan(abs(trailContrast(offPixels)), 2 * noise)
+        XCTAssertLessThan(abs(trailContrast(onPixels)), 2 * noise,
                           "the trail must still be removed inside and outside the cloud")
 
         // stars: their amplitude in the output against the star merge's own, inside the

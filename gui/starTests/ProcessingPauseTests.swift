@@ -140,6 +140,27 @@ final class ProcessingPauseTests: XCTestCase {
         XCTAssertEqual(run.stage, "Paused")
     }
 
+    // MARK: stopVideo
+
+    func testStopVideoWithNothingPlayingKeepsTheMode() {
+        let m = model()
+        m.interactionMode = .edit
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .edit)
+    }
+
+    func testStopVideoAfterPlaybackRestoresTheMode() {
+        let m = model()
+        m.interactionMode = .edit
+        m.togglePlay()
+        XCTAssertEqual(m.interactionMode, .scrub)
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .edit)
+        m.interactionMode = .scrub
+        m.stopVideo()
+        XCTAssertEqual(m.interactionMode, .scrub, "a second stop restores nothing")
+    }
+
     /// An operation that stays queued: it waits on a dependency that is never added.
     private func stuckOperation() async -> (queued: Operation, blocker: Operation) {
         let blocker = BlockOperation {}
