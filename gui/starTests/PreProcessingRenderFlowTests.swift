@@ -107,7 +107,7 @@ final class PreProcessingRenderFlowTests: XCTestCase {
         model.chooseRenderOptions()
         model.confirmRenderOptions(chosen)
 
-        await manager.flush()
+        try? await manager.flush()
         let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
         XCTAssertEqual(saved.renderVideoAfterProcessing, true)
         XCTAssertEqual(saved.frameRate, chosen.frameRate)
@@ -129,7 +129,7 @@ final class PreProcessingRenderFlowTests: XCTestCase {
         model.preProcessingFlow.open()
         model.confirmStartProcessing(autoRender: false, dontAskAgain: false)
 
-        await manager.flush()
+        try? await manager.flush()
         let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
         XCTAssertEqual(saved.renderVideoAfterProcessing, false)
         XCTAssertEqual(saved.codec, before.codec)
@@ -237,7 +237,7 @@ final class PreProcessingRenderFlowTests: XCTestCase {
         XCTAssertEqual(manager.config().renderVideoAfterProcessing, true)
 
         model.setRenderVideoWhenProcessingFinishes(false)
-        await manager.flush()
+        try? await manager.flush()
         let saved = try Config.read(fromJsonFilename: manager.jsonFilename())
         XCTAssertEqual(saved.renderVideoAfterProcessing, false)
         XCTAssertEqual(saved.codec, chosen.codec)

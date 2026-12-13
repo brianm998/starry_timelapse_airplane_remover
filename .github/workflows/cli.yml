@@ -58,7 +58,7 @@ jobs:
     outputs:
       macos: ${{ steps.decide.outputs.macos }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 2
 
@@ -112,7 +112,7 @@ jobs:
     if: needs.tested.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Install apt prerequisites
         run: |
@@ -122,18 +122,18 @@ jobs:
             libcurl4-openssl-dev
 
       - name: Set up Swift
-        uses: SwiftyLab/setup-swift@latest
+        uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
           swift-version: '6.0'
 
       - name: Download OpenCV
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: opencv-linux
           path: opencv
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/linux
@@ -155,7 +155,7 @@ jobs:
           echo "Smoke test passed: $ACTUAL/19 output files"
 
       - name: Upload .deb artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-linux-deb
           path: cli/.build/*.deb
@@ -190,10 +190,10 @@ jobs:
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -209,13 +209,13 @@ jobs:
         run: brew install eigen
 
       - name: Download OpenCV
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: opencv-macos
           path: opencv
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
@@ -255,7 +255,7 @@ jobs:
           echo "Smoke test passed: $ACTUAL/19 output files"
 
       - name: Upload binary
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-macos
           path: cli/.build/release/star
@@ -280,7 +280,7 @@ jobs:
             "$VERSION" "cli/.build/star_cli_${VERSION}_unsigned.pkg"
 
       - name: Upload unsigned .pkg
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-cli-macos-pkg-unsigned
           path: cli/.build/star_cli_*_unsigned.pkg
@@ -323,16 +323,19 @@ jobs:
     # (IBPlatformToolFailureException, ARCHIVE FAILED; run 44859482432). Its newer Xcode means the
     # StarDecisionTrees cache below is keyed on the toolchain; the OpenCV cache is still shared with macos-15.
     runs-on: macos-26
+    # Bound to the `release-signing` environment: the Apple secrets are reachable only from refs that
+    # environment allows (develop, main and release/* tags), including for workflow_dispatch.
+    environment: release-signing
     # Fires on release/* tag pushes, and on manual "Run workflow" button
     # clicks from the Actions UI (workflow_dispatch). The dispatch path is
     # how you test the signing flow without cutting a real release tag.
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     needs: [macos, ffmpeg]  # don't burn notary quota if the smoke build already failed
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -346,7 +349,7 @@ jobs:
 
       # OpenCV is plain C++ libraries, so this job shares the unsigned macos smoke job's key.
       - name: Cache OpenCV
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             opencv/lib/macos
@@ -361,7 +364,7 @@ jobs:
         run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
@@ -488,7 +491,7 @@ jobs:
           ls -lh gui/videos
 
       - name: Fetch the universal ffmpeg/ffprobe the GUI bundles
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ffmpeg-macos-universal
           path: external_binaries/bin
@@ -519,7 +522,7 @@ jobs:
         run: bash release.sh
 
       - name: Upload signed CLI .pkg
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-cli-macos-pkg
           path: cli/.build/star_cli_*.pkg
@@ -527,7 +530,7 @@ jobs:
           include-hidden-files: true
 
       - name: Upload signed GUI .pkg
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-gui-macos-pkg
           path: gui/.build/star_app_*.pkg
@@ -576,6 +579,8 @@ jobs:
     # macos-26 for the same reason as macos-signed-release: the archive's thinned actool pass over
     # StarIcon.icon crashes Xcode 26.3's AssetCatalogAgent on a macOS 15 host.
     runs-on: macos-26
+    # Bound to the `release-signing` environment (develop, main and release/* tags only).
+    environment: release-signing
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     needs: [ffmpeg-lgpl]
     steps:
@@ -600,10 +605,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -617,7 +622,7 @@ jobs:
 
       # Same OpenCV key as the unsigned macos smoke job and macos-signed-release.
       - name: Cache OpenCV
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             opencv/lib/macos
@@ -630,7 +635,7 @@ jobs:
         run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
@@ -723,7 +728,7 @@ jobs:
           ls -lh gui/videos
 
       - name: Fetch the universal LGPL ffmpeg/ffprobe the App Store GUI bundles
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ffmpeg-macos-universal-lgpl
           path: external_binaries/bin
@@ -770,7 +775,7 @@ jobs:
       run:
         shell: bash  # Git Bash; release_windows.sh requires it
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main as of 2026-12-02
@@ -915,13 +920,13 @@ jobs:
           }
 
       - name: Download OpenCV
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: opencv-windows
           path: opencv
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/windows
@@ -957,7 +962,7 @@ jobs:
           echo "Smoke test passed: $ACTUAL/19 output files"
 
       - name: Upload .zip artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-windows-zip
           path: cli/.build/*.zip
@@ -966,7 +971,7 @@ jobs:
           include-hidden-files: true
 
       - name: Upload NSIS installer artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-windows-setup
           path: cli/.build/*_setup.exe
@@ -990,13 +995,13 @@ jobs:
     runs-on: ubuntu-24.04
     needs: linux
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: |
             cli/packaging
             test_data/test_a7sii_10
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-linux-deb
           path: e2e-pkg
@@ -1031,13 +1036,13 @@ jobs:
     runs-on: macos-15
     needs: macos
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: |
             cli/packaging
             test_data/test_a7sii_10
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-cli-macos-pkg-unsigned
           path: e2e-pkg
@@ -1071,7 +1076,7 @@ jobs:
 
       - name: Upload crash reports
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-macos-e2e-crash-reports
           path: crash-reports
@@ -1084,13 +1089,13 @@ jobs:
     runs-on: macos-15
     needs: macos-signed-release
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: |
             cli/packaging
             test_data/test_a7sii_10
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-cli-macos-pkg
           path: e2e-pkg
@@ -1122,18 +1127,18 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           sparse-checkout: |
             cli/packaging
             test_data/test_a7sii_10
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-windows-zip
           path: e2e-zip
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-windows-setup
           path: e2e-setup
@@ -1217,27 +1222,27 @@ jobs:
           VERSION="${GITHUB_REF_NAME#release/}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-linux-deb
           path: release-artifacts/
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-cli-macos-pkg
           path: release-artifacts/
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-gui-macos-pkg
           path: release-artifacts/
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-windows-zip
           path: release-artifacts/
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: star-windows-setup
           path: release-artifacts/
@@ -1245,7 +1250,7 @@ jobs:
       - name: List release artifacts
         run: find release-artifacts -type f | sort
 
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name:               ${{ github.ref_name }}
           name:                   "Star ${{ steps.ver.outputs.version }}"

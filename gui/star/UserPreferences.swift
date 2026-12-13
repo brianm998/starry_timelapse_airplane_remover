@@ -355,7 +355,10 @@ struct UserPreferences: Codable, Sendable {
             var preferences = try decoder.decode(UserPreferences.self, from: data)
             lastSaved = jsonObject(of: preferences)
 
-            if preferences.processingType == nil {
+            // Only when the file has no such key: one this version cannot decode (a newer version's case) must stay on disk,
+            // and this assignment saves.
+            let rawKeys = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+            if preferences.processingType == nil, rawKeys["processingType"] == nil {
                 preferences.processingType = .strong
             }
             Log.d("UserPreferences: \(preferences)")
@@ -457,6 +460,48 @@ struct UserPreferences: Codable, Sendable {
             }
         } catch {
             Log.e("\(error)")
+        }
+    }
+}
+
+/// Decoding is per key: the file is shared with Star Desktop and with other versions, so a value this version cannot decode (an
+/// enum case it lacks, a value of the wrong type) costs only that one preference, which reads as unset.  The synthesized decoder
+/// threw for the whole file, which made `initialize()` mark it unreadable and block every save.  Only a file that is not a JSON
+/// object at all still throws.  (In an extension so the type keeps its implicit `init()`.)  Every stored property needs a line
+/// here: `UserPreferencesMergeTests.testEveryPropertyRoundTrips` fails for one that is missing.
+extension UserPreferences {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.recentlyOpenedSequencelist = Self.lenient(c, .recentlyOpenedSequencelist) ?? [:]
+        self.folderBookmarks = Self.lenient(c, .folderBookmarks)
+        self.processingType = Self.lenient(c, .processingType)
+        self.frameRate = Self.lenient(c, .frameRate)
+        self.codec = Self.lenient(c, .codec)
+        self.encoder = Self.lenient(c, .encoder)
+        self.pixelFormat = Self.lenient(c, .pixelFormat)
+        self.muxer = Self.lenient(c, .muxer)
+        self.showHorizonOnMainView = Self.lenient(c, .showHorizonOnMainView)
+        self.hiddenHorizonLineKinds = Self.lenient(c, .hiddenHorizonLineKinds)
+        self.outlierTableColumns = Self.lenient(c, .outlierTableColumns)
+        self.showHorizonPainterInstructions = Self.lenient(c, .showHorizonPainterInstructions)
+        self.skipRenderPromptAfterProcessing = Self.lenient(c, .skipRenderPromptAfterProcessing)
+        self.skipCleanupPromptAfterRender = Self.lenient(c, .skipCleanupPromptAfterRender)
+        self.showProcessingWindow = Self.lenient(c, .showProcessingWindow)
+        self.showAlignmentInProcessingWindow = Self.lenient(c, .showAlignmentInProcessingWindow)
+        self.movingHorizonCountMultiplier = Self.lenient(c, .movingHorizonCountMultiplier)
+        self.useGPUForMerge = Self.lenient(c, .useGPUForMerge)
+        self.useGPUForSIFT = Self.lenient(c, .useGPUForSIFT)
+        self.useGPUForAKAZE = Self.lenient(c, .useGPUForAKAZE)
+        self.horizonSubmissionPreference = Self.lenient(c, .horizonSubmissionPreference)
+        self.language = Self.lenient(c, .language)
+    }
+
+    private static func lenient<T: Decodable>(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> T? {
+        do {
+            return try c.decodeIfPresent(T.self, forKey: key)
+        } catch {
+            Log.w("preference \(key.stringValue) not understood, ignored: \(error)")
+            return nil
         }
     }
 }

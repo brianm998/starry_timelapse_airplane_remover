@@ -627,7 +627,10 @@ final class CloudAwareMergeTests: XCTestCase {
         let on = try merge("ground", scene, cloudAware: true, sky: skyMat)
         let a = try pixels(off.merged), b = try pixels(on.merged)
         let firstRow = height / 2 + 48
-        XCTAssertEqual(Array(a[(firstRow * width * 3)...]), Array(b[(firstRow * width * 3)...]),
+        let groundStart: Int = firstRow * width * 3
+        let groundOff: [UInt16] = Array(a[groundStart...])
+        let groundOn: [UInt16] = Array(b[groundStart...])
+        XCTAssertEqual(groundOff, groundOn,
                        "ground more than 48px below the horizon must be the star merge")
         // the same scene with no mask at all must change, or the test proves nothing
         let unmasked = try merge("ground", scene, cloudAware: true)
@@ -752,7 +755,9 @@ final class CloudAwareMergeTests: XCTestCase {
         XCTAssertEqual(numbers.count, 6, "\(line)")
         let regionWidth = numbers[2], regionHeight = numbers[3]
         XCTAssertGreaterThan(regionWidth, 0, "the cloud must have produced a region")
-        XCTAssertLessThan(regionWidth * regionHeight, width * height * 3 / 4,
+        let regionArea: Int = regionWidth * regionHeight
+        let frameLimit: Int = width * height * 3 / 4
+        XCTAssertLessThan(regionArea, frameLimit,
                           "the region must be well under the whole frame, or nothing was restricted: \(line)")
         // and the weight did something in it
         let alpha = try XCTUnwrap(MatWrapper.load(fromFilename: "\(scratch)/cloud-alpha-\(Self.baseIndex).tif"))
