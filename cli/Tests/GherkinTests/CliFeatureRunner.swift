@@ -41,6 +41,8 @@ final class CliFeatureRunner {
 
     init(testCase: XCTestCase) {
         self.testCase = testCase
+        // stdout is a pipe into tee on CI, so it is fully buffered: line-buffer it so STEP and result lines are written as they happen
+        setvbuf(stdout, nil, _IOLBF, 0)
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("star-gherkin-\(UUID().uuidString)")
     }
 
@@ -99,6 +101,7 @@ final class CliFeatureRunner {
     /// the main actor, and SwiftPM's generated Linux test discovery cannot call a main-actor test method.
     private func activity(_ name: String, _ body: () throws -> Void) throws {
         print("STEP: \(name)")
+        fflush(stdout)
         try body()
     }
 
