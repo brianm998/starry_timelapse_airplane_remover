@@ -38,6 +38,8 @@ final class HorizonConsensusOp: AsyncOperation, @unchecked Sendable {
     let build: HorizonConsensusBuild?
     let rawImageBytes: UInt64
     let errorClosure: (String) -> Void
+    /// Tests point this at a private monitor.
+    var memoryMonitor: MemoryMonitor = .shared
 
     init(
       frame: FrameAirplaneRemover,
@@ -112,9 +114,9 @@ final class HorizonConsensusOp: AsyncOperation, @unchecked Sendable {
         try Task.checkCancellation()
         // The mask drawn from the line, full size, and its smaller sizes.
         let bytes = UInt64(frame.width * frame.height) * 2
-        await MemoryMonitor.shared.reserve(bytes: bytes)
+        try await memoryMonitor.reserveOrCancel(bytes: bytes)
         _ = await frame.horizonProcessor.saveHorizonConsensusImage()
-        await MemoryMonitor.shared.release(bytes: bytes)
+        await memoryMonitor.release(bytes: bytes)
     }
 }
 
@@ -135,6 +137,8 @@ actor HorizonConsensusBuild {
     let rawImageBytes: UInt64
     let parameters: HorizonConsensus.Parameters
     let errorClosure: @Sendable (String) -> Void
+    /// Tests point this at a private monitor.
+    var memoryMonitor: MemoryMonitor = .shared
 
     /// Masks decoded at once while gathering the detections.  Each is a full-resolution
     /// 8-bit plane until its line is read out of it; reads are paced per volume by `IOWork`
@@ -145,7 +149,7 @@ actor HorizonConsensusBuild {
     /// are small next to them.
     static let memoryMultiplier: UInt64 = 2
 
-    private struct Preparation: Sendable {
+    struct Preparation: Sendable {
         let prepared: HorizonConsensus.Prepared
         let config: Config
     }
@@ -177,6 +181,8 @@ actor HorizonConsensusBuild {
         self.parameters = parameters
         self.errorClosure = errorClosure
     }
+
+    func setMemoryMonitor(_ m: MemoryMonitor) { memoryMonitor = m }
 
     func cancel() {
         cancelled = true
@@ -274,16 +280,16 @@ actor HorizonConsensusBuild {
               """)
     }
 
-    private func prepare() async throws -> Preparation? {
+    func prepare() async throws -> Preparation? {
         let bytes = rawImageBytes * Self.memoryMultiplier
-        if bytes > 0 { await MemoryMonitor.shared.reserve(bytes: bytes) }
+        if bytes > 0 { try await memoryMonitor.reserveOrCancel(bytes: bytes) }
         let result: Result<Preparation?, Error>
         do {
             result = .success(try await gatherAndPrepare())
         } catch {
             result = .failure(error)
         }
-        if bytes > 0 { await MemoryMonitor.shared.release(bytes: bytes) }
+        if bytes > 0 { await memoryMonitor.release(bytes: bytes) }
         do {
             return try result.get()
         } catch is CancellationError {

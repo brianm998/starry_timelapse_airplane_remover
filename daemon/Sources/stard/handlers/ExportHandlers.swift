@@ -289,6 +289,12 @@ enum ExportHandlers {
                     message: "nothing to export: no processed frames found in \(frameDir); process the sequence first")
                 return
             }
+            if let refusal = VideoExport.targetRefusal(
+                target: videoPath, sourceVideoPath: config.sourceVideoPath,
+                inputs: filenames + found.files + [session.configJsonPath]) {
+                await transport.sendError(id: id, message: refusal)
+                return
+            }
             if !found.missing.isEmpty {
                 // A partly processed sequence still renders what it has, as the macOS gui's
                 // render does; say so rather than leave a video that silently skips frames.
