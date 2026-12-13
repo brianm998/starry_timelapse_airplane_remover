@@ -97,7 +97,9 @@ enum ExportHandlers {
                         isTheEnd = true
                     }
                     if let data = try? outgoing.serializedData() {
-                        await transport.sendStreamItem(id: id, payload: data)
+                        var droppable = false
+                        if case .ioProgress = outgoing.kind { droppable = true }
+                        await transport.sendStreamItem(id: id, payload: data, droppable: droppable)
                     }
                     if isTheEnd { break }
                 }
@@ -359,7 +361,9 @@ enum ExportHandlers {
             await withTaskCancellationHandler {
                 for await event in stream {
                     if let data = try? event.serializedData() {
-                        await transport.sendStreamItem(id: id, payload: data)
+                        var droppable = false
+                        if case .ioProgress = event.kind { droppable = true }
+                        await transport.sendStreamItem(id: id, payload: data, droppable: droppable)
                     }
                     if case .sequenceState(_) = event.kind { break }
                 }

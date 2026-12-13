@@ -1724,8 +1724,9 @@ jobs:
 
       # gherkin/run-desktop-features.sh runs each feature in a Gradle run of its own (the runner allows one per JVM) and applies the
       # "not a vacuous green" check to each one's XML: exactly one test, it ran, was not skipped, and nothing failed.
-      # stard intermittently wedges outright after frame 0's alignment (no governor line for the rest of the run, so it is stuck, not slow;
-      # autoHorizonVideo, about 3 runs in 14), and the whole 50 minutes of the test timeout go by. A passing autoHorizonVideo leg takes
+      # Some runs hang outright after frame 0's alignment (no governor line for the rest of the run; autoHorizonVideo, about 3 runs in 14),
+      # and the whole 50 minutes of the test timeout go by. The dumps read so far (BUG-006) show stard idle and the test JVM's event thread
+      # in Skia _nDrawPicture: a client render loop, not a stard wedge. A silent stard.log only means the client stopped asking. A passing autoHorizonVideo leg takes
       # 8-13 minutes, so cut an attempt off at 25 and try once more; the retry kills any stard left behind.
       # Root cause (ticket #54): gherkin/hang-watchdog.sh runs beside the features and, after 6 minutes of a silent stard.log (before the
       # 10 minute ProgressStall and the 25 minute cut), prints ps, stard's thread stacks and a jstack of the test JVM into this step's log.

@@ -7,12 +7,12 @@ Feature: Restart Now picks an interrupted run back up without the left-off panel
   shown over it (the user has just said to go on), and when the run is done the app asks whether to render the video, as a run started from the
   pre-processing prompt does. The marker is planted for the processed copy the cli made once, with a pid no process has and an old heartbeat, so
   it is abandoned; the runner removes it afterwards whatever the result. The render prompts are on in the scratch preferences. Only the end of
-  the run is waited for: the fixture is a selective run, so what is left to do may finish before the processing screen is looked at.
+  the run is waited for: the fixture is a selective run, so what is left to do may finish before the processing screen is looked at, or the restarted run may rebuild every stage; the end is waited for with the processing timeout.
 
   Scenario: Restart Now resumes a run the app finds interrupted
     Given a processed copy of the sequence {sequence}
       And a run was interrupted on the processed copy
     When  the app is started with no sequence
       And I click the label "ui.restart_now"
-    Then  "prompt.post.cancel" is shown
+    Then  "prompt.post.cancel" is shown at the end of processing
       And "sequenceprogress.close" is not shown

@@ -467,6 +467,9 @@ Not filed:
   decision 2216, unmeasured): the all model scored the 3,154 px blob over pin 00090-1 at -0.12 on JPEG frames but
   removed it on the same frames as 16-bit TIFF. Whether input precision, blob merge or an unstable feature causes
   it is not known yet; `scripts/exit/s2441-manual.sh` takes the measurement.
+  Status (#2479): the table builder (`trainer/overlap_table.py`, tested) and the scorer for the first models
+  (`trainer/score_models.py`) are written. The whole-sequence runs on marmot and the refit report are not done
+  yet; no numbers exist, and nothing is shipped.
 * **Log the classifier choice.** `registerOutlierClassifiers` logs before the cli's log handlers exist, so a
   run's log never says which classifier it used.
 * **Teach the trainer the joint trash-threshold rule** (it still has "keep 99.5% of labelled removals").
