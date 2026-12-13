@@ -5,7 +5,7 @@
 Runs as the first job of cli.yml and kotlin-client.yml; every signing, TestFlight and release job needs it.
 Input (env): GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME.
 
-On a tag `refs/tags/release/<version>` all four conditions are checked (every failure is reported, not just the first):
+On a tag `refs/tags/release/<version>[-<build>]` all four conditions are checked (every failure is reported, not just the first):
   1. <version> equals the output of `perl version.pl` in StarCore/ (latestVersion in Config.swift);
   2. the gated commit is an ancestor of origin/develop or origin/main;
   3. a pr-gate run succeeded for the gated commit;
@@ -20,6 +20,7 @@ Git and gh are called through one runner function, `run(args, cwd=None) -> (retu
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -117,7 +118,8 @@ def check(env, run=default_run, root="."):
         if env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and ref not in ("refs/heads/develop", "refs/heads/main"):
             msgs.append(f"::warning::release-guard: signing runs from an unchecked ref ({ref})")
         return msgs, errs
-    version = ref[len(TAG_PREFIX):]
+    tag = ref[len(TAG_PREFIX):]
+    version = re.sub(r"-[0-9]+$", "", tag)
 
     rc, out = run(["perl", "version.pl"], cwd=os.path.join(root, "StarCore"))
     found = out.strip()
@@ -161,7 +163,7 @@ def check(env, run=default_run, root="."):
             msgs.append(f"release-guard: no green Gherkin: full run, but release-waivers/{version}.md covers it")
         else:
             errs.append(("gherkin", f"no green `Gherkin: full` run for {gated} or {sha}{reason}; {why}",
-                         f"dispatch one on the tag (gh workflow run gherkin.yml --ref release/{version}) or commit release-waivers/{version}.md"))
+                         f"dispatch one on the tag (gh workflow run gherkin.yml --ref release/{tag}) or commit release-waivers/{version}.md"))
     return msgs, errs
 
 

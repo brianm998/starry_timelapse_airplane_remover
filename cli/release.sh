@@ -24,6 +24,11 @@ mkdir .build
 # make sure the flag to build for all archs is set (should be, but just make sure)
 perl -pi -e 's/ONLY_ACTIVE_ARCH = YES/ONLY_ACTIVE_ARCH = NO/'  star.xcodeproj/project.pbxproj
 
+archive_signing=()
+if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
+    archive_signing=("CODE_SIGN_STYLE=Manual" "CODE_SIGN_IDENTITY=-" "DEVELOPMENT_TEAM=")
+fi
+
 echo "building archive"
 
 # build an archive of the cli app
@@ -32,17 +37,22 @@ time xcodebuild \
      -scheme star \
      -configuration Release \
      -archivePath .build/star \
+     "${archive_signing[@]}" \
      archive
 
-echo "signing binary with hardened runtime"
+if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
+    SIGN_PKG=""
+else
+    echo "signing binary with hardened runtime"
 
-# Hardened runtime is required for notarization. xcodebuild's archive of a CLI
-# tool does not enable it by default, and pkgbuild won't add it — so re-sign
-# the binary inside the archive before wrapping it in a .pkg. --timestamp is
-# also required (Apple's notary service rejects ad-hoc-timestamped signatures).
-codesign --force --options runtime --timestamp \
-    --sign "$SIGN_APP" \
-    .build/star.xcarchive/Products/usr/local/bin/star
+    # Hardened runtime is required for notarization. xcodebuild's archive of a CLI
+    # tool does not enable it by default, and pkgbuild won't add it — so re-sign
+    # the binary inside the archive before wrapping it in a .pkg. --timestamp is
+    # also required (Apple's notary service rejects ad-hoc-timestamped signatures).
+    codesign --force --options runtime --timestamp \
+        --sign "$SIGN_APP" \
+        .build/star.xcarchive/Products/usr/local/bin/star
+fi
 
 echo "packaging it up"
 
@@ -57,6 +67,11 @@ echo "packaging it up"
 	      "${STAR_VERSION}" \
 	      "$PKG_NAME" \
 	      "$SIGN_PKG"
+
+if [ "${STAR_SKIP_NOTARIZATION:-}" = true ]; then
+    echo "Packaged $PKG_NAME"
+    exit 0
+fi
 
 echo "notarize it"
 
