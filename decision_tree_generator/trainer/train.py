@@ -25,7 +25,7 @@ import starmodel
 from starmodel import FEATURES
 
 META_COLUMNS = ["sequence", "frame", "group", "label", "source"]
-TRASH_RECALL = 0.995
+TRASH_LOSS = 0.005
 
 
 @dataclass(frozen=True)
@@ -197,7 +197,11 @@ def out_of_fold(table: Table, tree_type: str, params: Params) -> tuple[np.ndarra
 
 
 def choose_thresholds(y: np.ndarray, p: np.ndarray) -> tuple[float, float]:
-    """decisionThreshold maximises F1; trashThreshold keeps 99.5% of removals at or above it."""
+    """decisionThreshold maximises F1; trashThreshold is half of it (ordered below it).
+
+    Only the isolated model's trash threshold is used at run time, and that one is chosen jointly
+    with the all model by `joint_trash_threshold`.
+    """
     if not (y == 1).any():
         raise TrainError("the table has no removals (label 1), so thresholds cannot be chosen")
     if not (y == 0).any():
@@ -205,16 +209,58 @@ def choose_thresholds(y: np.ndarray, p: np.ndarray) -> tuple[float, float]:
     prec, rec, thr = precision_recall_curve(y, p)
     f1 = 2 * prec[:-1] * rec[:-1] / np.maximum(prec[:-1] + rec[:-1], 1e-300)
     decision = float(thr[int(np.argmax(f1))])
-    pos = np.sort(p[y == 1])[::-1]
-    need = int(np.ceil(TRASH_RECALL * len(pos)))
-    trash = float(pos[max(need, 1) - 1])
     decision = min(max(decision, 1e-6), 1 - 1e-6)
-    if trash >= decision:
-        trash = decision / 2
+    return decision, max(decision / 2, 1e-9)
+
+
+def joint_trash_threshold(
+    y: np.ndarray,
+    p_all: np.ndarray,
+    all_decision: float,
+    p_iso: np.ndarray,
+    iso_decision: float,
+    loss: float,
+) -> tuple[float, dict[str, Any]]:
+    """The largest isolated probability that loses at most `loss` of the all model's right removals.
+
+    A blob scoring at or below the threshold never reaches the all model. Right removals are rows
+    labelled 1 that the all model removes (probability above its decision threshold), held out.
+    Returns the threshold and what it throws away.
+    """
+    if not 0 <= loss < 1:
+        raise TrainError("--trash-loss must be at least 0 and below 1")
+    right = (y == 1) & (p_all > all_decision)
+    count = int(right.sum())
+    note = None
+    if count == 0:
+        trash = iso_decision / 2
+        note = "the all model removes no labelled removal correctly; trash threshold is half the decision threshold"
+        print(f"warning: {note}", file=sys.stderr)
+    else:
+        ordered = np.sort(p_iso[right])
+        k = int(np.floor(loss * count))
+        # Below ordered[k], so at most k right removals score at or below it.
+        trash = float(np.nextafter(ordered[k], -np.inf))
+        if trash >= iso_decision:
+            trash = iso_decision / 2
+            note = "trash threshold was not below the decision threshold; using half the decision threshold"
     trash = max(trash, 1e-9)
-    if not 0 < trash < decision < 1:
-        trash = decision / 2
-    return decision, trash
+    if not 0 < trash < iso_decision:
+        trash = iso_decision / 2
+    gone = p_iso <= trash
+    keep = y == 0
+    wrong = keep & (p_all > all_decision)
+    stats = {
+        "lossAllowed": loss,
+        "keepRows": int(keep.sum()),
+        "keepRowsThrownAway": int((gone & keep).sum()),
+        "rightRemovals": count,
+        "rightRemovalsLost": int((gone & right).sum()),
+        "wrongRemovals": int(wrong.sum()),
+        "wrongRemovalsDropped": int((gone & wrong).sum()),
+        "note": note,
+    }
+    return trash, stats
 
 
 def metrics(y: np.ndarray, p: np.ndarray, threshold: float) -> dict[str, Any]:
@@ -265,6 +311,17 @@ def report_markdown(report: dict) -> str:
     for tree_type, rep in report["treeTypes"].items():
         out += ["", f"## {tree_type}", ""]
         out.append(f"decisionThreshold {rep['decisionThreshold']:.6f}, trashThreshold {rep['trashThreshold']:.6f}")
+        j = rep.get("jointTrash")
+        if j:
+            out += [
+                "",
+                f"Trash threshold chosen jointly with the all model (loss allowed {j['lossAllowed']:.4f}):",
+                f"- keep rows thrown away: {j['keepRowsThrownAway']} of {j['keepRows']}",
+                f"- right removals lost: {j['rightRemovalsLost']} of {j['rightRemovals']}",
+                f"- wrong removals dropped: {j['wrongRemovalsDropped']} of {j['wrongRemovals']}",
+            ]
+            if j["note"]:
+                out.append(f"- note: {j['note']}")
         out += ["", "| sequence | rows | removals | precision | recall | F1 | average precision |"]
         out.append("|---|---|---|---|---|---|---|")
         for f in rep["folds"]:
@@ -390,6 +447,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--legacy-dir", type=Path, help="fit the final models on this directory's rows instead")
     ap.add_argument("--negative-every", type=int, default=1, help="keep every Nth keep row, with weight N")
     ap.add_argument("--synthetic-fixture", type=Path, metavar="DIR", help="write the checked-in test fixture")
+    ap.add_argument(
+        "--trash-loss",
+        type=float,
+        default=TRASH_LOSS,
+        help="share of the all model's right removals the isolated trash threshold may lose",
+    )
     ap.add_argument("--trees", type=int, default=d.trees)
     ap.add_argument("--leaves", type=int, default=d.leaves)
     ap.add_argument("--learning-rate", type=float, default=d.learning_rate)
@@ -429,11 +492,23 @@ def run(args: argparse.Namespace) -> None:
         )
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
+    if not 0 <= args.trash_loss < 1:
+        raise TrainError("--trash-loss must be at least 0 and below 1")
     report: dict[str, Any] = {"treeTypes": {}}
+    probs: dict[str, np.ndarray] = {}
     for tree_type in starmodel.TREE_TYPES:
         print(f"[{tree_type}] held-out folds over {n_seq} sequences", flush=True)
-        rep, _ = report_for(table, tree_type, params)
+        rep, probs[tree_type] = report_for(table, tree_type, params)
         report["treeTypes"][tree_type] = rep
+    iso = report["treeTypes"]["isolated"]
+    iso["trashThreshold"], iso["jointTrash"] = joint_trash_threshold(
+        table.label,
+        probs["all"],
+        report["treeTypes"]["all"]["decisionThreshold"],
+        probs["isolated"],
+        iso["decisionThreshold"],
+        args.trash_loss,
+    )
     md = report_markdown(report)
     print(md)
     (args.out_dir / "report.md").write_text(md)
