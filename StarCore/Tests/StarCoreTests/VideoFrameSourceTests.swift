@@ -171,6 +171,25 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertEqual(files(in: source.outputFolder).count, 12, "the held frames arrive once the hold is gone, though ffmpeg had exited")
     }
 
+    /// The hold vanishes right after it is first read (as if removed between scan's read and the wait check):
+    /// the staged frames must still arrive and the count must not settle at the held frame.
+    func testHoldRemovedRightAfterItIsReadDoesNotDropStagedFrames() async throws {
+        let video = try h264("holdrace", frames: 12)
+        let holdPath = video + ".hold"
+        try "2".write(toFile: holdPath, atomically: true, encoding: .utf8)
+        let original = VideoFrameSource.holdReader
+        defer { VideoFrameSource.holdReader = original }
+        VideoFrameSource.holdReader = { path in
+            let held = VideoFrameSource.heldFromFrame(forVideo: path)
+            if held != nil { try? FileManager.default.removeItem(atPath: holdPath) }
+            return held
+        }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await source.waitUntilAvailable(11)
+        try await source.waitUntilFinished()
+        XCTAssertEqual(files(in: source.outputFolder).count, 12)
+    }
+
     func testMoveWithRetryMovesAndGivesUpOnAMissingSource() throws {
         let dir = NSTemporaryDirectory() + "move-retry-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
