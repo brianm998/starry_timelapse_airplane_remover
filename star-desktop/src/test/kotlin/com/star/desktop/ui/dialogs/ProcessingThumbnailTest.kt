@@ -90,12 +90,15 @@ class ProcessingThumbnailTest {
                 var status by mutableStateOf<String?>(null)
                 setContent {
                     StarTheme {
-                        Box(Modifier.size(600.dp, 600.dp), contentAlignment = Alignment.Center) {
-                            ProcessingHeader(
-                                frameStatus = "", overall = null, headline = null,
-                                thumbnail = { ProcessingThumbnailBox(null) },
-                                resources = { ResourceProfileContent("full", status, stacked = false, statusWidth = rememberResourceStatusWidth()) {} },
-                            )
+                        // Layout only: Reduce Motion keeps the gear's endless tick out, which waitForIdle() cannot wait out.
+                        CompositionLocalProvider(com.star.desktop.ui.components.LocalReduceMotion provides true) {
+                            Box(Modifier.size(600.dp, 600.dp), contentAlignment = Alignment.Center) {
+                                ProcessingHeader(
+                                    frameStatus = "", overall = null, headline = null,
+                                    thumbnail = { ProcessingThumbnailBox(null) },
+                                    resources = { ResourceProfileContent("full", status, stacked = false, statusWidth = rememberResourceStatusWidth()) {} },
+                                )
+                            }
                         }
                     }
                 }

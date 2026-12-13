@@ -35,6 +35,28 @@ class ProcessingArtTest {
     }
 
     @Test
+    fun shownGearStepsOnATickNotOnEveryFrame() = runComposeUiTest {
+        var angle: () -> Float = { -1f }
+        mainClock.autoAdvance = false
+        setContent {
+            val a = rememberGearAngle()
+            angle = a
+            ProcessingRobot(a)
+        }
+        mainClock.advanceTimeByFrame()
+        var last = angle()
+        var changes = 0
+        repeat(62) { // one second of 16 ms frames
+            mainClock.advanceTimeBy(16, ignoreFrameDuration = true)
+            val now = angle()
+            if (now != last) changes++
+            last = now
+        }
+        // An infinite transition changes the angle on every frame (about 60 a second), which keeps a software renderer redrawing.
+        assertTrue(changes in 1..20, "angle changed $changes times in a second")
+    }
+
+    @Test
     fun reduceMotionKeepsGearStillAndClockIdle() = runComposeUiTest {
         var angle: () -> Float = { -1f }
         setContent {
@@ -48,6 +70,34 @@ class ProcessingArtTest {
         assertEquals(0f, angle())
         mainClock.autoAdvance = true
         waitForIdle()
+    }
+
+    @Test
+    fun hiddenWindowKeepsGearStillAndClockIdle() = runComposeUiTest {
+        val showingState = androidx.compose.runtime.mutableStateOf(false)
+        var angle: () -> Float = { -1f }
+        mainClock.autoAdvance = false
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalWindowShowing provides showingState.value) {
+                val a = rememberGearAngle()
+                angle = a
+                ProcessingRobot(a)
+            }
+        }
+        mainClock.advanceTimeBy(2000, ignoreFrameDuration = true)
+        assertEquals(0f, angle(), "a hidden window turns no gear")
+        mainClock.autoAdvance = true
+        waitForIdle() // returns only when no endless transition keeps the clock busy
+        // Shown again: the recomposition and the transition's first frame come on the next frames,
+        // so measure the turn from there, as processingArtTurnsWhileOpen does.
+        mainClock.autoAdvance = false
+        showingState.value = true
+        repeat(4) { mainClock.advanceTimeByFrame() } // recompose, then the transition's first frames
+        val start = angle()
+        mainClock.advanceTimeBy(1000, ignoreFrameDuration = true)
+        mainClock.advanceTimeByFrame()
+        assertTrue(start < 20f, "starts near 0 once shown, was $start")
+        assertEquals(90f, angle() - start, 30f)
     }
 
     @Test
