@@ -603,15 +603,15 @@ mergeExactBlock(const T (&blk)[kMergeMaxBlockSources][kExactLanes], int n, doubl
     // out[l] = blk[pick[l]][l], as a select so it stays in vector registers.
     // For an even kept count the pick is the lower middle one and pairLane says to
     // average it with the next (see medianSelect).
-    int lo[kExactLanes], hi[kExactLanes];
-    for (int l = 0; l < kExactLanes; ++l) { lo[l] = 0; hi[l] = 0; }
+    int pLo[kExactLanes], pHi[kExactLanes];
+    for (int l = 0; l < kExactLanes; ++l) { pLo[l] = 0; pHi[l] = 0; }
     for (int i = 0; i < n; ++i)
         for (int l = 0; l < kExactLanes; ++l) {
-            lo[l] = (pick[l] == (T)i) ? (int)blk[i][l] : lo[l];
-            hi[l] = (pick[l] + 1 == i) ? (int)blk[i][l] : hi[l];
+            pLo[l] = (pick[l] == (T)i) ? (int)blk[i][l] : pLo[l];
+            pHi[l] = (pick[l] + 1 == i) ? (int)blk[i][l] : pHi[l];
         }
     for (int l = 0; l < kExactLanes; ++l)
-        out[l] = (T)(pairLane[l] ? medianPairMean(lo[l], hi[l]) : lo[l]);
+        out[l] = (T)(pairLane[l] ? medianPairMean(pLo[l], pHi[l]) : pLo[l]);
 
     if (!needsWelford) return;
     for (int l = 0; l < kExactLanes; ++l) {
