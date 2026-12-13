@@ -81,6 +81,11 @@ extension ImageSequenceViewModel {
                     Log.w("video render: \(found.missing.count) of \(sourceFilenames.count) frames have no output in \(frameDirectory) and are left out")
                 }
                 guard !found.files.isEmpty else { throw RenderVideoError.noFrames }
+                if let refusal = VideoExport.targetRefusal(target: videoPath,
+                                                           sourceVideoPath: realConfig.sourceVideoPath,
+                                                           inputs: sourceFilenames + found.files) {
+                    throw RenderVideoError.targetIsInput(refusal)
+                }
                 try VideoExport.concatList(files: found.files, frameRate: frameRate)
                   .write(toFile: listPath, atomically: true, encoding: .utf8)
 
@@ -228,8 +233,10 @@ extension ImageSequenceViewModel {
     /// Why a render did not start; ffmpeg's own failures are reported as they come.
     enum RenderVideoError: LocalizedError {
         case noFrames
+        case targetIsInput(String)
         var errorDescription: String? {
             switch self {
+            case .targetIsInput(let message): return message
             case .noFrames: return localized("ui.render_video_no_frames")
             }
         }

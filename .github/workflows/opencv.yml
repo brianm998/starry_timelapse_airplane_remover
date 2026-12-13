@@ -36,7 +36,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: OpenCV cache key
         id: key
@@ -46,7 +46,7 @@ jobs:
       # tier 1: the Actions cache (this ref, the base branch, or what an earlier run of this ref saved)
       - name: Cache OpenCV
         id: cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             opencv/lib/linux
@@ -109,7 +109,7 @@ jobs:
           cp -R opencv/lib/linux opencv-artifact/lib/linux
           cp -R opencv/include opencv-artifact/include
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: opencv-linux
           path: opencv-artifact
@@ -128,7 +128,7 @@ jobs:
     outputs:
       hit: ${{ steps.release.outputs.hit }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: OpenCV cache key
         id: key
@@ -157,7 +157,7 @@ jobs:
           cp -R opencv/lib/macos opencv-artifact/lib/macos
           cp -R opencv/include opencv-artifact/include
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.release.outputs.hit == 'true'
         with:
           name: opencv-macos
@@ -175,7 +175,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: OpenCV cache key
         id: key
@@ -185,7 +185,7 @@ jobs:
       # tier 1: the Actions cache (this ref, the base branch, or what an earlier run of this ref saved)
       - name: Cache OpenCV
         id: cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             opencv/lib/macos
@@ -205,7 +205,7 @@ jobs:
       # tier 3: build it
       - name: Select latest Xcode
         if: steps.cache.outputs.cache-hit != 'true' && steps.release.outputs.hit != 'true'
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -253,7 +253,7 @@ jobs:
           cp -R opencv/lib/macos opencv-artifact/lib/macos
           cp -R opencv/include opencv-artifact/include
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: opencv-macos
           path: opencv-artifact
@@ -272,7 +272,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: OpenCV cache key
         id: key
@@ -282,7 +282,7 @@ jobs:
       # tier 1: the Actions cache (this ref, the base branch, or what an earlier run of this ref saved)
       - name: Cache OpenCV
         id: cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             opencv/lib/windows
@@ -409,7 +409,7 @@ jobs:
           cp -R opencv/lib/windows opencv-artifact/lib/windows
           cp -R opencv/include opencv-artifact/include
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: opencv-windows
           path: opencv-artifact

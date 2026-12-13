@@ -19,13 +19,17 @@ public func renderOutputVideo(
     let videoInfo = VideoInfo(frameRate: config.frameRate, codec: config.codec, encoder: config.encoder,
                               pixelFormat: config.pixelFormat, muxer: config.muxer, hasAudio: config.hasAudio)
     guard videoInfo.frameRate.rawValue > 0 else { throw "invalid frame rate \(videoInfo.frameRate.rawValue)" }
-    guard ToolPaths.isAvailable else {
-        throw "ffmpeg and ffprobe are needed to render a video, but none were found. Looked for them in $\(ToolPaths.directoryOverrideVariable), beside the executable, external_binaries/bin of a build tree, then on PATH."
-    }
 
     let target = videoPath ?? VideoExport.defaultOutputPath(config: config, muxer: videoInfo.muxer)
     let frameDir = config.outputSequenceDirname
     let found = VideoExport.finalFrames(outputDir: frameDir, sourceFilenames: sourceFilenames)
+    if let refusal = VideoExport.targetRefusal(target: target, sourceVideoPath: config.sourceVideoPath,
+                                               inputs: sourceFilenames + found.files) {
+        throw refusal
+    }
+    guard ToolPaths.isAvailable else {
+        throw "ffmpeg and ffprobe are needed to render a video, but none were found. Looked for them in $\(ToolPaths.directoryOverrideVariable), beside the executable, external_binaries/bin of a build tree, then on PATH."
+    }
     guard !found.files.isEmpty else { throw "nothing to render: no processed frames found in \(frameDir)" }
     if !found.missing.isEmpty {
         Log.w("render video: \(found.missing.count) of \(sourceFilenames.count) frames have no output in \(frameDir) and are left out")

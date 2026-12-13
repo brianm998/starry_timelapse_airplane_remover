@@ -56,6 +56,14 @@ fun SequenceLocationDialog(
     var outputDir by remember { mutableStateOf<String?>(null) }
     // Stat-ing thousands of images is not for the UI thread.
     val inputBytes by produceState<Long?>(null, sequenceDir) { value = withContext(Dispatchers.IO) { WorkingLocation.sequenceInputBytes(File(sequenceDir)) } }
+    // The frame count and the first image's size (header only) size the working files.
+    val shape by produceState(Triple(0, 0, 0), sequenceDir) {
+        value = withContext(Dispatchers.IO) {
+            val dir = File(sequenceDir)
+            val size = WorkingLocation.sequenceImageSize(dir)
+            Triple(WorkingLocation.sequenceImages(dir).size, size?.first ?: 0, size?.second ?: 0)
+        }
+    }
 
     // Return opens it and Esc cancels; a click outside the card does neither.
     Box(Modifier.fillMaxSize().background(StarColors.scrim).modalScrim().defaultAction({ onOpen(outputDir) }, onEscape = onCancel), contentAlignment = Alignment.Center) {
@@ -76,7 +84,7 @@ fun SequenceLocationDialog(
                     Text(File(sequenceDir).name, color = StarColors.textPrimary, fontSize = 13.sp)
                 }
             }
-            WorkingLocationSection(sequenceDir, outputDir, { outputDir = it }, inputBytes = inputBytes, freeSpace = freeSpace)
+            WorkingLocationSection(sequenceDir, outputDir, { outputDir = it }, inputBytes = inputBytes, frameCount = shape.first, width = shape.second, height = shape.third, freeSpace = freeSpace)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 OutlinedButton(onClick = onCancel) { Text(localized("ui.cancel")) }
                 Button(

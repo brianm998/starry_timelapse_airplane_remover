@@ -260,7 +260,7 @@ struct RenderVideoSheetView: View {
     nonisolated static let customFrameRateRange: ClosedRange<Double> = 0.01...1000
 
     nonisolated static func customFrameRate(_ text: String) -> Double? {
-        guard let value = Double(text.trimmingCharacters(in: .whitespaces)),
+        guard let normalized = NumberInput.normalized(text, allowDecimal: true), let value = Double(normalized),
               value.isFinite, customFrameRateRange.contains(value) else { return nil }
         return value
     }
@@ -345,9 +345,7 @@ struct RenderOptionsView: View {
                           .accessibilityIdentifier("render.custom_frame_rate")
                           .onChange(of: frameRateString) {
                               // Applied as it is typed, so Render is never one keystroke behind what the field says.
-                              let digits = frameRateString.filter { "0123456789.".contains($0) }
-                              if digits != frameRateString { frameRateString = digits }
-                              if let value = RenderVideoSheetView.customFrameRate(digits) { frameRate = .custom(value) }
+                              if let value = RenderVideoSheetView.customFrameRate(frameRateString) { frameRate = .custom(value) }
                           }
                     }
                     Text(localized("ui.frames_per_second"))
