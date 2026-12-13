@@ -32,31 +32,62 @@ public enum StaleTempFiles {
         #endif
     }
 
-    /// Removes stale temp files under `directories`; returns how many. A file is stale when it
-    /// matches the pattern and its writer is not a live process (our own pid counts as live: a
-    /// write of ours may be in flight). `isAlive` is injectable for tests.
+    /// Removes stale temp files; returns how many. A file is stale when it matches the pattern,
+    /// its writer is not a live process (our own pid counts as live: a write of ours may be in
+    /// flight) and it was last modified more than `minimumAge` ago (a writer on another machine
+    /// sharing the storage has a pid we cannot check; its file keeps changing while it is written,
+    /// so a file untouched that long is not in flight). A file whose date cannot be read is kept.
+    /// `recursive` folders are searched through their subfolders, `topLevelOnly` ones only for the
+    /// files directly in them. `isAlive` and `now` are injectable for tests.
     @discardableResult
-    public static func clean(in directories: [String],
+    public static func clean(recursive: [String],
+                             topLevelOnly: [String] = [],
+                             minimumAge: TimeInterval = 15 * 60,
+                             now: Date = Date(),
                              isAlive: (Int32) -> Bool = { StaleTempFiles.processIsAlive($0) }) -> Int
     {
         var removed = 0
         let fm = FileManager.default
-        for directory in directories where !directory.isEmpty {
+        let cutoff = now.addingTimeInterval(-minimumAge)
+
+        func consider(_ relative: String, in directory: String) {
+            let name = relative.pathLastComponent
+            guard let pid = writerPID(inFileName: name) else { return }
+            if pid == ProcessInfo.processInfo.processIdentifier || isAlive(pid) { return }
+            let path = (directory as NSString).appendingPathComponent(relative)
+            guard let attributes = try? fm.attributesOfItem(atPath: path),
+                  let modified = attributes[.modificationDate] as? Date,
+                  modified < cutoff else { return }
+            do {
+                try fm.removeItem(atPath: path)
+                removed += 1
+            } catch {
+                Log.w("could not remove stale temp file \(path): \(error)")
+            }
+        }
+
+        for directory in recursive where !directory.isEmpty {
             guard let enumerator = fm.enumerator(atPath: directory) else { continue }
-            for case let relative as String in enumerator {
-                let name = relative.pathLastComponent
-                guard let pid = writerPID(inFileName: name) else { continue }
-                if pid == ProcessInfo.processInfo.processIdentifier || isAlive(pid) { continue }
-                let path = (directory as NSString).appendingPathComponent(relative)
-                do {
-                    try fm.removeItem(atPath: path)
-                    removed += 1
-                } catch {
-                    Log.w("could not remove stale temp file \(path): \(error)")
-                }
+            for case let relative as String in enumerator { consider(relative, in: directory) }
+        }
+        for directory in topLevelOnly where !directory.isEmpty {
+            guard let names = try? fm.contentsOfDirectory(atPath: directory) else { continue }
+            for name in names {
+                var isDirectory: ObjCBool = false
+                let path = (directory as NSString).appendingPathComponent(name)
+                if fm.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue { continue }
+                consider(name, in: directory)
             }
         }
         if removed > 0 { Log.i("removed \(removed) stale temp file(s) left by an earlier run") }
         return removed
+    }
+
+    /// The sweep a build starts with: the sequence's temp folder (recursively) and its output
+    /// sequence folder (top level only). Never `outputPath`, which is the folder that contains the
+    /// sequence and may be a home directory or a shared volume.
+    @discardableResult
+    public static func clean(for config: Config) -> Int {
+        clean(recursive: [config.tempOutputPath], topLevelOnly: [config.outputSequenceDirname])
     }
 }

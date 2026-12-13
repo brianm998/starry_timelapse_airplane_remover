@@ -1,0 +1,121 @@
+{
+  "comment": "How both clients read a typed number and show a stored one. parse: the number the text says in a decimal (or whole-number) field, null when it is not one (a decimal comma only when there is no point; a sign, exponent or any stray character is invalid, never stripped). format: a double as a plain decimal, never exponent form.",
+  "parse": [
+    {
+      "text": "0,5",
+      "decimal": true,
+      "expected": 0.5
+    },
+    {
+      "text": "0.5",
+      "decimal": true,
+      "expected": 0.5
+    },
+    {
+      "text": "5",
+      "decimal": true,
+      "expected": 5
+    },
+    {
+      "text": " 7 ",
+      "decimal": true,
+      "expected": 7
+    },
+    {
+      "text": ".5",
+      "decimal": true,
+      "expected": 0.5
+    },
+    {
+      "text": "5.",
+      "decimal": true,
+      "expected": 5
+    },
+    {
+      "text": "-3",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "1e-3",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "1,234.5",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "1,5,0",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "1.2.3",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "NaN",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "0,5",
+      "decimal": false,
+      "expected": null
+    },
+    {
+      "text": "12a",
+      "decimal": true,
+      "expected": null
+    },
+    {
+      "text": "12",
+      "decimal": false,
+      "expected": 12
+    },
+    {
+      "text": "3.5",
+      "decimal": false,
+      "expected": null
+    },
+    {
+      "text": ".",
+      "decimal": true,
+      "expected": null
+    }
+  ],
+  "format": [
+    {
+      "value": 0.0005,
+      "expected": "0.0005"
+    },
+    {
+      "value": 0.01,
+      "expected": "0.01"
+    },
+    {
+      "value": 8.0,
+      "expected": "8"
+    },
+    {
+      "value": 12.5,
+      "expected": "12.5"
+    },
+    {
+      "value": 1e-07,
+      "expected": "0.0000001"
+    },
+    {
+      "value": 23.976,
+      "expected": "23.976"
+    }
+  ]
+}
