@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -532,6 +533,9 @@ internal object ProcessingRobotGeometry {
     const val GEAR_SIZE = 29
     const val MILLIS_PER_TURN = 4000
 
+    /** How often the gear's angle is stepped, in milliseconds. */
+    const val GEAR_TICK_MS = 100L
+
     /** The gear's angle in degrees [millis] after the window opened: one linear turn per [MILLIS_PER_TURN]. */
     fun gearAngle(millis: Long): Float = (millis % MILLIS_PER_TURN) * 360f / MILLIS_PER_TURN
 }
@@ -563,11 +567,17 @@ internal fun rememberGearAngle(): () -> Float {
     // A hidden or minimized window turns no gear: an endless transition keeps Compose's frame clock (and the software Skia renderer) drawing
     // the modal back to back for nobody to see (BUG-006).
     if (!LocalWindowShowing.current) return { 0f }
-    val turn = rememberInfiniteTransition()
-    val angle by turn.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(ProcessingRobotGeometry.MILLIS_PER_TURN, easing = LinearEasing), RepeatMode.Restart),
-    )
+    // Not an infinite transition: that asks for a frame on every vsync, and a software Skia renderer then redraws the modal back to back
+    // (BUG-006). A tick every GEAR_TICK_MS sets the angle, so the frame clock has no work between ticks.
+    var angle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var elapsed = 0L
+        while (true) {
+            delay(ProcessingRobotGeometry.GEAR_TICK_MS)
+            elapsed += ProcessingRobotGeometry.GEAR_TICK_MS
+            angle = ProcessingRobotGeometry.gearAngle(elapsed)
+        }
+    }
     return { angle }
 }
 

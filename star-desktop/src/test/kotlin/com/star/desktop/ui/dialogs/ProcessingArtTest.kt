@@ -35,6 +35,28 @@ class ProcessingArtTest {
     }
 
     @Test
+    fun shownGearStepsOnATickNotOnEveryFrame() = runComposeUiTest {
+        var angle: () -> Float = { -1f }
+        mainClock.autoAdvance = false
+        setContent {
+            val a = rememberGearAngle()
+            angle = a
+            ProcessingRobot(a)
+        }
+        mainClock.advanceTimeByFrame()
+        var last = angle()
+        var changes = 0
+        repeat(62) { // one second of 16 ms frames
+            mainClock.advanceTimeBy(16, ignoreFrameDuration = true)
+            val now = angle()
+            if (now != last) changes++
+            last = now
+        }
+        // An infinite transition changes the angle on every frame (about 60 a second), which keeps a software renderer redrawing.
+        assertTrue(changes in 1..12, "angle changed $changes times in a second")
+    }
+
+    @Test
     fun reduceMotionKeepsGearStillAndClockIdle() = runComposeUiTest {
         var angle: () -> Float = { -1f }
         setContent {

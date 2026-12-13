@@ -147,10 +147,11 @@ The October-November #53/#54 dumps were NOT re-read: hypothesis (b) is not ruled
 Suspected, from code: the processing modal's gear (`rememberGearAngle`, an infinite transition) ran whenever the modal was composed,
 including in a hidden or minimized window, and only `@ui` features set `LocalReduceMotion`. The Compose clock then never idles and a
 software renderer draws the modal back to back. A silent `stard.log` just means the client stopped asking. Fix made: the gear stands
-still while `LocalWindowShowing` is false. Not shown: that this removes the CI wedge (headless test windows count as showing).
+still while `LocalWindowShowing` is false, and while shown it is stepped by a 100 ms tick (`GEAR_TICK_MS`) instead of an infinite
+transition, so the frame clock has no work between ticks. Not shown: that this removes the CI wedge.
 
 ### How to reproduce
-`ProcessingArtTest.hiddenWindowKeepsGearStillAndClockIdle` (the mechanism, not the timing).
+`ProcessingArtTest.hiddenWindowKeepsGearStillAndClockIdle` and `shownGearStepsOnATickNotOnEveryFrame` (the mechanism, not the timing).
 
 ### Where to look
 `ProcessingModal.kt` (`rememberGearAngle`, `Flipbook`), `DesktopFeatureRunner.kt` (`StepWatchdog`), `gherkin/hang-watchdog.sh`.
@@ -159,7 +160,7 @@ still while `LocalWindowShowing` is false. Not shown: that this removes the CI w
 `.github/workflows/gherkin.yml` (desktop-linux comment), `gherkin/README.md` (stard hang watchdog).
 
 ### Status
-In progress: a hidden-window part is fixed; the headless-runner wedge is unproven.
+In progress: the gear's per-frame redraw is fixed; whether that ends the CI wedge is unproven.
 
 ---
 
