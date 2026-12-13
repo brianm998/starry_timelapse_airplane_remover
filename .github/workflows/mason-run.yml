@@ -58,7 +58,51 @@ permissions:
   contents: read
 
 jobs:
+  # A branch that changes opencv/build.sh or release.sh has an OpenCV key no develop asset matches yet (#2504).
+  # Build that key once here, outside the run's time limit, into the opencv-branch-prebuilt release; the run
+  # jobs below, and every later run of the same key, restore it. Runs that find the key published do nothing.
+  opencv:
+    name: opencv
+    if: ${{ startsWith(fromJSON(inputs.runs_on), 'macos-') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 1
+      - name: Is the key published
+        id: have
+        shell: bash
+        run: |
+          # the same lookups the run jobs make, so "published" means they will restore it
+          if opencv/ci_release_asset.sh download opencv-macos15 macos libopencv2.a \
+             || opencv/ci_release_asset.sh branch-download opencv-macos15 macos libopencv2.a; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Select latest Xcode
+        if: steps.have.outputs.have != 'true'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+      - name: Install Eigen3
+        if: steps.have.outputs.have != 'true'
+        run: brew install eigen
+      - name: Build OpenCV once for this key
+        if: steps.have.outputs.have != 'true'
+        shell: bash
+        run: |
+          (cd opencv && ./release.sh)
+          opencv/ci_release_asset.sh branch-upload opencv-macos15 macos libopencv2.a \
+            || echo "::warning::could not upload the OpenCV build to the opencv-branch-prebuilt release"
+
   run:
+    needs: opencv
+    # the opencv job is skipped on a non-macOS runner or may fail; the run's own restore step still falls back to a build
+    if: ${{ !cancelled() }}
     # MASON finds the job by this name: `run`, or `run (3)` for shard 3.
     name: ${{ inputs.sharded == 'true' && format('run ({0})', matrix.shard) || 'run' }}
     runs-on: ${{ contains(fromJSON('["macos-15","macos-26","ubuntu-24.04","ubuntu-latest"]'), fromJSON(inputs.runs_on)) && fromJSON(inputs.runs_on) || 'ubuntu-24.04' }}
@@ -142,11 +186,14 @@ jobs:
           rc=0
           opencv/ci_release_asset.sh download opencv-macos15 macos libopencv2.a || rc=$?
           if [ "$rc" = 3 ]; then
-            # really missing: build it and upload it in this step, so a cancelled test run does not discard it
+            # not on develop yet: the opencv job built this key into the branch release
+            rc=0
+            opencv/ci_release_asset.sh branch-download opencv-macos15 macos libopencv2.a || rc=$?
+          fi
+          if [ "$rc" = 3 ]; then
+            # last resort (the opencv job failed): build it here
             echo "::warning::no prebuilt OpenCV; building it"
             (cd opencv && ./release.sh)
-            opencv/ci_release_asset.sh upload opencv-macos15 macos libopencv2.a \
-              || echo "::warning::could not upload the OpenCV build to the opencv-prebuilt release"
           elif [ "$rc" != 0 ]; then
             echo "::error::the prebuilt OpenCV exists but could not be restored (exit $rc); not building it from source"
             exit "$rc"
