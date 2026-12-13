@@ -63,6 +63,14 @@
         "expected": 12.5
       },
       {
+        "text": "2,5",
+        "expected": 2.5
+      },
+      {
+        "text": "2x5",
+        "expected": null
+      },
+      {
         "text": "1000",
         "expected": 1000.0
       },
