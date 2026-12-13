@@ -69,17 +69,25 @@ final class FolderBookmarkStoreTests: XCTestCase {
         let disk = Disk(), world = World()
         store(disk, world).save(url: sky)
 
-        world.stale = ["/data/sky"]
-        XCTAssertEqual(store(disk, world).resolve(path: "/data/sky"), .stale(sky))
-        XCTAssertEqual(Array(disk.bookmarks.keys), ["/data/sky"], "refreshed in place")
-
-        world.stale = []
         world.movedTo = ["/data/sky": "/data/moved"]
         let moved = URL(fileURLWithPath: "/data/moved")
         XCTAssertEqual(store(disk, world).resolve(path: "/data/sky"), .stale(moved))
         XCTAssertEqual(Array(disk.bookmarks.keys), ["/data/moved"], "the bookmark follows the folder")
         world.movedTo = [:]
         XCTAssertEqual(store(disk, world).resolve(path: "/data/moved"), .resolved(moved))
+    }
+
+    /// A bookmark the system marks stale at the same place is refreshed and used: access starts on it and nobody is asked again.
+    func testAStaleBookmarkInPlaceIsRefreshedAndUsed() {
+        let disk = Disk(), world = World()
+        store(disk, world).save(url: sky)
+
+        world.stale = ["/data/sky"]
+        let bookmarks = store(disk, world)
+        XCTAssertEqual(bookmarks.startAccess(covering: "/data/sky"), .resolved(sky))
+        XCTAssertEqual(Array(disk.bookmarks.keys), ["/data/sky"], "refreshed in place")
+        XCTAssertTrue(world.started.contains("/data/sky"))
+        bookmarks.stopAll()
     }
 
     /// Nothing saved, or the folder deleted: `.missing`, which is what makes the caller ask the user.  Never a throw or a crash.

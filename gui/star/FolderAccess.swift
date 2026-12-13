@@ -33,8 +33,9 @@ final class BookmarkStore {
     enum Resolution: Equatable {
         /// The bookmark resolved to the folder it was made for.
         case resolved(URL)
-        /// It resolved, but to somewhere else or out of date (the folder was moved or renamed).  The stored bookmark has been remade
+        /// It resolved, but to somewhere else (the folder was moved or renamed).  The stored bookmark has been remade
         /// from the new place when that could be done; what it was made for is no longer where the caller thinks.
+        /// A bookmark the system merely marks stale at the same place is refreshed and reported as `.resolved`.
         case stale(URL)
         /// There is no bookmark, or it no longer leads anywhere (the folder is gone).  Nothing is thrown: the caller asks the user.
         case missing
@@ -148,7 +149,7 @@ final class BookmarkStore {
         bookmarks.removeValue(forKey: key)
         if let fresh = try? system.makeBookmark(resolved.url) { bookmarks[Self.key(for: resolved.url)] = fresh }
         store(bookmarks)
-        return .stale(resolved.url)
+        return moved ? .stale(resolved.url) : .resolved(resolved.url)
     }
 
     /// Resolve the bookmark covering `path` and begin the access it grants, until `stopAll`.
