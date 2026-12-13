@@ -22,6 +22,7 @@ The shared expectations for the macOS gui and the desktop client (see `plans/GUI
   | `numberInput.json` | how a typed number is read (decimal comma, stray characters invalid) and a double shown plain | StarCore `NumberInputVectorTests` | `NumberInputVectorTest` |
   | `stepRates.json` | the "about N left" per step | StarCore `StepRateVectorTests` | `StepRateVectorTest` |
   | `byteFormat.json` | a byte count as a user reads it | StarCore `ByteFormattingTests` | `SharedConstantsTest` |
+| `releases.json` | the update check: drafts and prereleases are not offered; one malformed release element does not hide a valid newer one | StarCore `ReleaseManagerTests` | `ReleaseCheckTest` |
   | `outlierColumns.json` | the outlier table's columns, order, defaults and header keys | `OutlierTableTests` | `OutlierColumnsTest` |
   | `clickRules.json` | what a click on an outlier group does (the decision it leaves; apply the tool or open the multi-choice sheet) | `ClickRuleTests` | `ClickRulesVectorTest` |
   | `startScreen.json` | the start screen's controls, in order, with their labels and hover texts | `StartScreenTests` | `StartScreenTest` |
