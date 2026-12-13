@@ -51,6 +51,11 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
           cache-cleanup: on-success
 
+      # Populate the existing cache with the same classpaths the read-only gate uses.
+      - name: Warm Gradle dependencies (retrying)
+        shell: bash
+        run: bash ../scripts/ci/gradle-warm-retry.sh
+
       - name: Check proto is in sync with the daemon
         run: ./gradlew checkProtoSync --no-daemon
 
