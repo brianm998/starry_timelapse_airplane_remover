@@ -305,13 +305,13 @@ with the model go to a person, per track, not per blob.
 
 ## Open decisions for the owner
 
-1. **Python for training.** The trainer proposed here is Python with LightGBM, run offline like
-   `pipeline/`; star itself gains no dependency. The alternative is a boosting implementation in Swift
+1. **Python for training.** The trainer proposed here is Python with LightGBM, run offline as a separate tool
+   (the old `pipeline/` it was first compared to was retired on 2026-12-09); star itself gains no dependency. The alternative is a boosting implementation in Swift
    inside `decision_tree_generator`, which is several times the work.
 2. **Which data the first shipped model is fitted on.** The big set has eight times the removals but no
    identity, so its model cannot be scored honestly; the four identity sequences can. Proposed: report
    from the four, fit the shipped model on the big set.
-3. **Regenerating with 1.0** (task 6 below): which sequences, and how much machine time to spend.
+3. **Regenerating with 1.0** (the refit in the follow-up tasks below, #2479): which sequences, and how much machine time to spend.
 4. **When the legacy forests and the generator's code generation are retired.** Not in this batch.
 5. **Whether the forests in 1.0.0 get an interim fix** before the new models replace them. *Decided
    2026-12-07: no, wait for the new models.* Feeding the
@@ -436,8 +436,47 @@ What it showed that was not expected:
   100 pixels, and under 20 pixels in the 42 MP window. No classifier can remove those; the detector decides.
 * **1.0 could not align a9-2 frames 1076 to 1125** ("no usable star alignment was found"), in either arm.
 
-Not covered: Automatic with Selective Auto Clean (same classifiers, not run), the gui and the daemon (same
+Not covered: the Gherkin removal check, which is the gap that let the regression below through (see the next section); Automatic with Selective Auto Clean (same classifiers, not run), the gui and the daemon (same
 registration function, not run), the output frames themselves (the runs wrote none), and Linux or Windows.
+
+## Shipped, reverted, and the gate, 2026-12-11
+
+The models landed on 2026-12-08 (e9a89b2bb) and were reverted on 2026-12-11 (b29774494), because the Gherkin/cli
+removal features went red with them. The record is `docs/decisions/2162-gherkin-removal-red-table-classifiers.md`.
+The A/B above never ran those features, so nothing before the landing measured them.
+
+Measured on marmot on 2026-12-11, on develop 9896569ae plus the reverted models, CPU path, with the features' own
+verifier options:
+
+| | generated forests | table models |
+|---|---|---|
+| pixels changed outside the trails (limit 25,000) | 6,214 | 43,289 |
+| pins kept | 42 of 42, in all three cases | all but pin 00090-1 in the JPEG case (the 16-bit case removes it) |
+| pass fraction, selective | 48 of 226 | 112 of 226 |
+| pass fraction, automatic:true, JPEG | 84% | 95% |
+| pass fraction, automatic:true, 16-bit | 83% | 94% |
+
+* **The four biggest outside components** (24,363 px; LRT_00080 two, LRT_00096, LRT_00097) are each one sparse
+  680 to 840 px removed blob on a real faint trail that is missing from the a7sii_10 labels, which claim to be
+  complete. star repaints the blob's whole patch, so the area is about 8 times the blob. Without them the total is
+  18,926 px, inside the limit. So most of the "regression" is missing labels, not wrong removals.
+* **The JPEG pin loss** is a different matter and needs its own diagnosis.
+
+## Follow-up tasks
+
+Filed in MASON on 2026-12-11, in this order:
+
+| MASON | what | waits for |
+|---|---|---|
+| #2473 | Label the missing trails in the a7sii_10 labels | |
+| #2474 | A gate script that runs the removal features' check against a classifier | |
+| #2475 | Diagnose the lost pin 00090-1 in the JPEG case | |
+| #2476 | Log which classifier a run chose (`registerOutlierClassifiers` logs before the cli's handlers exist) | |
+| #2477 | Teach the trainer the joint trash-threshold rule (it still has "keep 99.5% of labelled removals") | |
+| #2479 | Refit on 1.0 blobs, labels carried over by pixel overlap; the 12 to 22 pixel star-core blobs get a look too. Needs the four sequences run whole with `-c selective -w -W` (5,400 frames) | #2477 |
+| #2480 | Re-ship the models | #2473, #2474, #2475, #2479 |
+| #2478 | Housekeeping | |
+| #2481 | This update | |
 
 ## Tasks for steps 1 and 2
 
@@ -459,18 +498,3 @@ Two design points settled while filing:
   `OutlierGroupClassifier`, and #1998 widens the registry's type instead.
 * #1998 lands before any model exists and falls back to the generated forests, so nothing changes for
   users until the model files are checked in.
-
-Not filed:
-
-* **Check in the first models.** They are trained (see "First models, 2026-12-08"), have been through the
-  end-to-end A/B above, and sit uncommitted in the worktree with `ShippedClassifierModelsTests`, which
-  replays each model's parity file through the Swift evaluator. All four tasks have landed, so checking the
-  two files in switches every client.
-* **Refit on 1.0 blobs, labels carried over by pixel overlap.** The A/B explored it: 1.0 blobs differ a lot
-  from 0.7.0 blobs, and `ab_score.py` already carries a label to each 1.0 blob. What it needs is the four
-  sequences run whole with `-c selective -w -W` (5,400 frames; the windows ran at about 1 to 8 seconds a
-  frame on marmot, `-W` adds to that), a table builder that takes its labels from overlap, and a refit. The
-  12 to 22 pixel star-core blobs should get a look at the same time.
-* **Log the classifier choice.** `registerOutlierClassifiers` logs before the cli's log handlers exist, so a
-  run's log never says which classifier it used.
-* **Teach the trainer the joint trash-threshold rule** (it still has "keep 99.5% of labelled removals").
