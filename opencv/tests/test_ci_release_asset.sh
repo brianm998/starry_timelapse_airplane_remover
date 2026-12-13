@@ -49,4 +49,36 @@ done
 r=$(cd "$w" && GITHUB_REF=refs/heads/develop GITHUB_EVENT_NAME=push ./ci_release_asset.sh upload opencv-linux linux libopencv2.a >"$tmp/out" 2>&1; echo $?)
 check "upload: develop push allowed" "$r" 0
 grep -qE "^::notice::record in opencv/prebuilt-sha256.txt: [0-9a-f]{64}  $asset\$" "$tmp/out"; check "upload: prints hash line" $? 0
+# --- branch tier (#2504): a fake release store, kept in files, behind a stateful gh ---
+store="$tmp/store"; rm -rf "$store"; mkdir -p "$store/opencv-branch-prebuilt"
+cat > "$tmp/bin/gh" <<STUB
+#!/bin/bash
+echo "gh \$*" >> "$tmp/gh.log"
+tag="\$3"
+case "\$1 \$2" in
+"release view") [ -d "$store/\$tag" ] || exit 1
+    case "\$*" in *--jq*) ls "$store/\$tag" ;; esac ;;
+"release download") for pat in \$(echo "\$*" | grep -o -- '--pattern [^ ]*' | cut -d' ' -f2); do
+        [ -f "$store/\$tag/\$pat" ] || exit 1; cp "$store/\$tag/\$pat" .; done ;;
+"release upload") shift 3; for f in "\$@"; do case "\$f" in --*) break;; *) cp "\$f" "$store/\$tag/";; esac; done ;;
+"release create") mkdir -p "$store/\$tag" ;;
+esac
+exit 0
+STUB
+rm -rf "$w/lib" "$w/include"; mkdir -p "$w/lib/linux" "$w/include"; touch "$w/lib/linux/libopencv2.a" "$w/include/x.h"
+echo "# none" > "$w/prebuilt-sha256.txt"
+unset GITHUB_REF GITHUB_EVENT_NAME
+B="./ci_release_asset.sh"
+check "branch: miss before upload" "$(run $B branch-download opencv-linux linux libopencv2.a)" 3
+check "branch: exists misses" "$(run $B branch-exists opencv-linux linux libopencv2.a)" 3
+check "branch: upload from a non-develop ref" "$(run $B branch-upload opencv-linux linux libopencv2.a)" 0
+check "branch: exists hits" "$(run $B branch-exists opencv-linux linux libopencv2.a)" 0
+rm -rf "$w/lib" "$w/include"
+check "branch: second run restores" "$(run $B branch-download opencv-linux linux libopencv2.a)" 0
+[ -f "$w/lib/linux/libopencv2.a" ] && [ -f "$w/include/x.h" ]; check "branch: restored files" $? 0
+echo corrupt >> "$store/opencv-branch-prebuilt/$asset"; rm -rf "$w/lib" "$w/include"
+check "branch: corrupt asset rejected" "$(run $B branch-download opencv-linux linux libopencv2.a)" 3
+rm -rf "$store/opencv-branch-prebuilt"
+mkdir -p "$store/opencv-prebuilt"; touch "$store/opencv-prebuilt/$asset"
+check "branch-exists: develop release hit counts" "$(run $B branch-exists opencv-linux linux libopencv2.a)" 0
 exit $fail
