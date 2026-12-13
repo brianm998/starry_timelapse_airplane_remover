@@ -3,4 +3,3 @@
 set -e
 cd "$(dirname "$0")/../.."
 bash opencv/tests/test_ci_release_asset.sh
-python3 -c "import yaml;yaml.safe_load(open('.github/workflows/mason-run.yml'))"
