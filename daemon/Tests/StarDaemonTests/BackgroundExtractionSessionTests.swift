@@ -139,7 +139,6 @@ final class BackgroundExtractionSessionTests: XCTestCase {
         let source = try XCTUnwrap(session.extractionSource)
         let folder = (source as? VideoFrameSource)?.outputFolder
         await session.close()
-        try await Task.sleep(nanoseconds: 500_000_000)
         let extracted = source.progress.extracted
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertEqual(source.progress.extracted, extracted, "nothing is extracted after the session is closed")
