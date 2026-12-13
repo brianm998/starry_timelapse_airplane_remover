@@ -87,8 +87,9 @@ jobs:
           fi
           passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
           echo "GPUOpsTests cases passed: $passed"
-          if [ "$passed" -lt 17 ]; then
-            echo "expected at least 17 GPUOpsTests cases passed, got $passed" >&2; exit 1
+          # 11 = number of `func test` in final class GPUOpsTests (GPUOpsTests.swift); update when tests are added or removed
+          if [ "$passed" -lt 11 ]; then
+            echo "expected at least 11 GPUOpsTests cases passed, got $passed" >&2; exit 1
           fi
 
       - name: Keep the log

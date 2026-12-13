@@ -685,6 +685,12 @@ extension PixelatedImage {
         PixelatedImage(mat: self.mat.clone())! // XXX
     }
     
+    /// Returned by `borderBrightness(of:)` when no counted neighbour is dimmer
+    /// (every one is brighter, or none was counted). It was +inf or NaN. It is
+    /// finite so tables and CSVs stay numeric, and above every forest threshold
+    /// (max 412.26) so tree verdicts for these groups are unchanged.
+    public static let borderBrightnessNoDimmerNeighbour = 1_000_000.0
+
     // used as a classification criteria
     // values below 0.1 are more likely to be airplanes,
     // a small number of airplanes give higher values
@@ -733,6 +739,7 @@ extension PixelatedImage {
 
         // the ratio of brighter to dimmer
         // higher is brighter
+        if dimmerCount == 0 { return Self.borderBrightnessNoDimmerNeighbour }
         return brighterCount/dimmerCount
     }
 
@@ -873,7 +880,7 @@ fileprivate func isImage(_ image: PixelatedImage,
     let x = at.0
     let y = at.1
 
-    if x < 0 || y < 0 { return nil }
+    if x < 0 || y < 0 || x >= image.width || y >= image.height { return nil }
     
     let sortablePixel = SortablePixel(x: x, y: y,
                                       value: .eightBit(0)) // not used here

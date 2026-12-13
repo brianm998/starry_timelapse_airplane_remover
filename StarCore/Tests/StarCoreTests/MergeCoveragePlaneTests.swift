@@ -194,8 +194,10 @@ final class MergeCoveragePlaneTests: XCTestCase {
             }
 
             // covered: two sources, and the merge picks between them rather than
-            // reading the base as the only thing present
-            XCTAssertEqual(channel(merged, 45, 20, 0), 700)
+            // reading the base as the only thing present.  Both are kept, an even
+            // count, so the merge is their rounded mean (the even-count median change;
+            // it used to be the lower one, 700)
+            XCTAssertEqual(channel(merged, 45, 20, 0), UInt16((700 + 40000 + 1) >> 1))
             XCTAssertNotEqual(channel(merged, 45, 20, 0), 0,
                               "a covered pixel must not read as a hole")
         }

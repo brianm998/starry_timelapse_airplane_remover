@@ -25,8 +25,11 @@ Fewer than two sequences exits non-zero (a report needs a held-out sequence).
   removals, precision, recall, F1 (at the chosen decision threshold) and average precision, and their means,
   for `all` and `isolated`. A random row split is never used: the same airplane would land on both sides.
 * Thresholds come from the pooled out-of-fold predictions: `decisionThreshold` maximises F1;
-  `trashThreshold` is the largest probability at which at least 99.5% of removals score at or above it
-  (kept below `decisionThreshold`).
+  the `all` model's `trashThreshold` is half its decision threshold (it is not used at run time).
+  The `isolated` model is a pre-filter, so its `trashThreshold` is chosen jointly with the `all` model:
+  the largest isolated probability that loses at most `--trash-loss` (default 0.005) of the removals the
+  `all` model gets right on held-out sequences. The report states the keep rows thrown away, the right
+  removals lost and the wrong removals dropped at that threshold (`jointTrash` in `report.json`).
 * Final fit: every table row, or `--legacy-dir` rows instead (a directory with headerless
   `positive_data.csv` and `negative_data.csv`, 35 values in declaration order; the names file is never read).
   `--negative-every N` keeps every Nth keep row with weight N (also in the report's training folds).
@@ -35,6 +38,13 @@ Fewer than two sequences exits non-zero (a report needs a held-out sequence).
 * Output: `outlier_all.json`, `outlier_isolated.json`, and `outlier_<type>_parity.json` per model (200 rows;
   NaN and infinities appear as the strings `"nan"`, `"inf"`, `"-inf"`). The checked-in
   `fixtures/synthetic_all*.json` has only finite numbers (some beyond 1e30).
+
+## Before shipping a model
+
+The held-out report and A/B score only against hand labels. Before copying `outlier_*.json` into
+`StarCore/Sources/StarCore/Resources/Classifiers`, rebuild the release cli and `star-removal-verify` and run
+`gherkin/measure-classifier.sh <out-dir>`: the table arm must hold 42/42 pins in all three cases and at most
+25,000 px changed outside the labelled trails (decision 2162 reverted the first models for failing exactly these).
 
 ## Model file, version 1
 

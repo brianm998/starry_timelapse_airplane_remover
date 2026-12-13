@@ -62,6 +62,25 @@ struct Thresholds: Decodable {
         let toleranceLevels: Double
         let maxChangedFraction: Double
         let minFramesChanged: Int
+        /// Optional per-platform floors, keys `macos`, `linux`, `windows`. A platform without
+        /// an entry (or a JSON without this key) uses `minFramesChanged`.
+        let minFramesChangedByPlatform: [String: Int]?
+
+        static var platformName: String {
+            #if os(macOS)
+            return "macos"
+            #elseif os(Linux)
+            return "linux"
+            #elseif os(Windows)
+            return "windows"
+            #else
+            return "other"
+            #endif
+        }
+
+        func minFramesChanged(forPlatform platform: String) -> Int {
+            minFramesChangedByPlatform?[platform] ?? minFramesChanged
+        }
     }
     let auto: Auto
     let selective: Selective
@@ -262,7 +281,10 @@ struct Mode: ParsableCommand {
         }
         if mode == "selective", let th {
             r.note("\(framesChanged) frames changed")
-            if framesChanged < th.selective.minFramesChanged { r.problem("only \(framesChanged) frames changed, need at least \(th.selective.minFramesChanged): selective removed nothing") }
+            let platform = Thresholds.Selective.platformName
+            let floor = th.selective.minFramesChanged(forPlatform: platform)
+            r.note("frames-changed floor \(floor) (\(platform))")
+            if framesChanged < floor { r.problem("only \(framesChanged) frames changed, need at least \(floor) on \(platform): selective removed nothing") }
         }
         if mode == "autoSelective" {
             var temp = tempDir

@@ -221,7 +221,7 @@ fn tap_value0(t: Tap, c: u32) -> f32 {
 
 // Sorts v[0, n) ascending and returns the sample medianMergeTyped (ImageAligner.cpp) selects: the first
 // `miss` entries are no-data zeros skipped by count alone (the CoverageMisses contract), the rest is
-// sigma-clipped at mean + outlier * stddev, and the midpoint of what survives wins.
+// sigma-clipped at mean + outlier * stddev, and the midpoint of what survives wins (the rounded mean of the two middle ones when an even number survives).
 fn sigma_clipped_median(v: ptr<function, array<f32, 17>>, n: u32, miss: u32, include_all: bool,
                         outlier: f32) -> f32 {
     for (var i = 1u; i < n; i++) {
@@ -252,8 +252,14 @@ fn sigma_clipped_median(v: ptr<function, array<f32, 17>>, n: u32, miss: u32, inc
         }
     }
     var idx = (min_index + max_index) / 2u;
+    let odd = ((min_index + max_index) & 1u) != 0u;
     if (idx >= n) { idx = n - 1u; }
-    if (idx < first) { idx = first; }
+    if (idx < first) { idx = first; return (*v)[idx]; }
+    // An even number kept takes the rounded mean of the two middle samples, as the CPU's
+    // medianSelect does ((a + b + 1) >> 1).
+    if (!include_all && max_index < n && odd && idx + 1u <= max_index) {
+        return floor(((*v)[idx] + (*v)[idx + 1u]) * 0.5 + 0.5);
+    }
     return (*v)[idx];
 }
 
