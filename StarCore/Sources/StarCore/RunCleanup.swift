@@ -106,7 +106,7 @@ public enum RunCleanup {
     public static func markDeleted(configPath: String) throws {
         var config = try Config.read(fromJsonFilename: configPath)
         config.intermediateDataDeleted = true
-        config.writeJson(named: configPath, overwrite: true)
+        try config.writeJson(named: configPath, overwrite: true)
     }
 
     /// Whether a successful render of this sequence takes the output and extracted frames with it.
@@ -320,6 +320,6 @@ public enum RunCleanup {
 
     /// An absolute path with `.`, `..` and symlinks taken out, for telling whether two paths name the same file.
     private static func resolved(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        resolvedPath(path)
     }
 }

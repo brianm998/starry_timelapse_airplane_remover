@@ -56,7 +56,7 @@ public class Processor {
         var updatedConfig = await configManager.config()
         updatedConfig.set(imageInfo: imageInfo)
         await configManager.update(updatedConfig)
-        await configManager.flush()   // update() writes asynchronously
+        try await configManager.flush()   // update() writes asynchronously
     }
 
     public var frameCount: Int {
@@ -93,8 +93,11 @@ public class Processor {
         // Before any work: warn if this run plainly will not fit on the output volume.
         // Cheap (one stat per input file) and the alternative is finding out an hour in.
         // `ImageSequence.filenames` are already full paths.
+        let checkConfig = await configManager.config()
         await DiskSpaceCheck.check(inputFiles: filenames,
-                                   outputPath: await configManager.config().outputPath)
+                                   outputPath: checkConfig.outputPath,
+                                   width: checkConfig.imageWidth,
+                                   height: checkConfig.imageHeight)
         var frameIndexToBaseNameMap: [Int: String] = [:]
 
         for (frameIndex, filename) in filenames.enumerated() {
@@ -185,6 +188,19 @@ public class Processor {
         // Output frames star could not write count as run errors too. They come from a
         // different place than the frame graph's — the save path, not an operation — so they
         // have to be joined here rather than arriving in `errorList`.
-        return await collected.elements() + OutputWriteFailures.shared.descriptions()
+        var result = await collected.elements() + OutputWriteFailures.shared.descriptions()
+        // Whatever the clean method, a frame in the range with no final image is a failed
+        // run: the temp dir, the extracted frames and the video must not be touched.
+        if !result.contains("run cancelled"),
+           config.writeOutputFiles,
+           !frames.isEmpty
+        {
+            let last = min(endIndex ?? frames.count - 1, frames.count - 1)
+            if last >= 0 {
+                result += OutputCheck.missingFinals(imageAccessor: imageAccessor,
+                                                    frameIndices: 0...last)
+            }
+        }
+        return result
     }
 }

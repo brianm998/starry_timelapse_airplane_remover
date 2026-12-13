@@ -1323,5 +1323,12 @@
   "help.logs.uploading": "Envoi de {0} journaux…",
   "help.logs.show_in_finder": "Afficher dans le Finder",
   "ui.engine_badge.not_responding": "le moteur ne répond pas",
-  "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté"
+  "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté",
+  "error.output_folder_is_input": "Le dossier de sortie {0} est le dossier d'où les images sont lues. star écraserait vos images originales, il n'a donc pas démarré. Choisissez un autre dossier de sortie.",
+  "warning.title.decisions_save_failed": "Modifications non enregistrées",
+  "warning.decisions_save_failed.message": "star n'a pas pu enregistrer vos modifications de l'image {0} : {1}",
+  "warning.decisions_save_failed.suggestion": "Vos choix restent appliqués dans cette fenêtre. Libérez de l'espace disque ou rendez le dossier de travail accessible en écriture, puis modifiez à nouveau l'image ou fermez la séquence pour les enregistrer.",
+  "run.error.output_missing": "image {0} : aucune image de sortie n'a été écrite ({1})",
+  "ui.frames_differ_only_by_extension": "{0} contient des images dont les noms ne diffèrent que par l'extension, comme {1} et {2} ({3} nom(s) au total). star conserve ses fichiers de travail par nom, ils s'écraseraient donc mutuellement. Déplacez un des jeux de fichiers dans un autre dossier, puis rouvrez-le.",
+  "error.render_target_is_input": "La vidéo serait écrite par-dessus {0}, qui est l'un des fichiers dont elle est faite. Choisissez un autre nom de fichier pour la vidéo."
 }

@@ -32,9 +32,11 @@ class FieldInputTest {
         assertNull(FieldInput.double("Infinity", 0.0, Double.POSITIVE_INFINITY))
     }
 
-    @Test fun onlyDigitsAndPointsCanBeTyped() {
-        assertEquals("123", FieldInput.wholeNumberChars("1a2-3."))
-        assertEquals("1.25", FieldInput.decimalChars("1.2x5"))
+    @Test fun aDecimalCommaIsAPointAndStrayCharactersAreInvalid() {
+        assertEquals(0.5, FieldInput.double("0,5", 0.0, 10.0))
+        assertNull(FieldInput.double("-3", 0.0, 10.0))
+        assertNull(FieldInput.double("1e-3", 0.0, 10.0))
+        assertNull(FieldInput.int("1a2", 0, 100))
     }
 
     @Test fun boundsAreSaidPlainly() {

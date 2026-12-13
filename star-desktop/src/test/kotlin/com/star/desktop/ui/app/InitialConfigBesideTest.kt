@@ -32,8 +32,8 @@ class InitialConfigBesideTest {
         assertEquals(com.star.proto.DetectionType.DETECTION_EXCESSIVE, initialConfigBeside("/a/b/seq", com.star.proto.DetectionType.DETECTION_EXCESSIVE).detectionType)
     }
 
-    @Test fun withNoChoiceTheDefaultIsLeftAlone() {
-        assertEquals(com.star.proto.DetectionType.DETECTION_MILD, initialConfigBeside("/a/b/seq").detectionType)
+    @Test fun withNoChoiceTheDetectionTypeIsLeftForTheEngine() {
+        assertTrue(!initialConfigBeside("/a/b/seq").hasDetectionType())
     }
 
     /** A user short of disk picks another volume, and the output (and with it the working files and a video's frames) goes there instead. */
