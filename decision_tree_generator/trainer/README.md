@@ -66,3 +66,12 @@ The held-out report and A/B score only against hand labels. Before copying `outl
   star removes a blob when score > 0 and treats score <= -0.5 as trash.
 
 Parity file: `{ "rows": [[35 values in declaration order]], "raw": [..], "probability": [..], "score": [..] }`.
+
+## Refitting on star 1.0 blobs
+
+`overlap_table.py` builds a labelled table of 1.0 blobs: each blob a run found is labelled `remove` when it
+covers pixels of a 0.7.0 labelled-remove blob (source `overlap-remove`), `keep` when it covers only labelled-keep
+pixels (`overlap-keep`), and is left out when it covers nothing (`--include-unlabelled` keeps it as source `none`,
+label 0). It prints counts per sequence, label and source and the labelled removals no 1.0 blob touches. Train
+with `train.py --table`; `score_models.py` scores the first models on the same rows and lists the 12 to 22 px
+blobs. Pytest: `tests/test_overlap_table.py`.
