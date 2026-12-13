@@ -22,7 +22,7 @@ mk skipped "Test Case 'X.testVideoFeature' skipped (1 seconds)." "Executed 2 tes
 printf "Executed 2 tests, with 0 failures\n" > "$d/nostart"
 chk ok 0; chk miss 0 cli "::warning::"; chk bad 1 cli "::error::"; chk nostart 1 cli "::error::"
 chk failed 1; chk skipped 1; chk miss 1 gui "::error::"
-grep -q setvbuf cli/Tests/GherkinTests/CliFeatureRunner.swift || { echo "FAIL setvbuf"; fail=1; }
+grep -q 'fflush(nil)' cli/Tests/GherkinTests/CliFeatureRunner.swift || { echo "FAIL fflush"; fail=1; }
 grep -q '^Summary:' docs/stages/s2572.md || { echo "FAIL stage note"; fail=1; }
 [ -f docs/decisions/2347-gherkin-cli-video-pass-line-lost.md ] || { echo "FAIL decision"; fail=1; }
 [ $fail = 0 ] && echo "s2572 ok"; exit $fail
