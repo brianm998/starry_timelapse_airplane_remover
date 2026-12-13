@@ -231,7 +231,7 @@ internal fun RenderOptions(app: AppViewModel, state: RenderOptionsState, frameCo
             BasicTextField(
                 value = state.customText,
                 onValueChange = { text ->
-                    state.customText = text.filter { it.isDigit() || it == '.' }
+                    state.customText = text
                     // Applied as it is typed, so the button is never one keystroke behind what the field says.
                     RenderVideo.customRate(state.customText)?.let { choose(choice.copy(frameRate = it)) }
                 },

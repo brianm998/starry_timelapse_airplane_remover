@@ -29,7 +29,7 @@ final class RunCleanupAfterRunTests: XCTestCase {
             try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: URL(fileURLWithPath: path))
         }
-        config.writeJson(named: configPath, overwrite: true)
+        try config.writeJson(named: configPath, overwrite: true)
         FrameExtractionSidecar(videoPath: "\(scratch!)/clip.mov", videoSize: 1, videoModified: 0, frameCount: 1,
                                countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,
                                complete: true).write(inFolder: framesDir)

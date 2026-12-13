@@ -43,7 +43,7 @@ final class CleanupHandlersTests: XCTestCase {
         for name in frames { try write("\(config.outputSequenceDirname)/\(name)") }
         try write("\(config.tempOutputPath)/keypoints/0")
         let configPath = "\(config.tempOutputPath)/config.json"
-        config.writeJson(named: configPath, overwrite: true)
+        try config.writeJson(named: configPath, overwrite: true)
         let output = "\(scratch)/clip-out.mov"
         try write(output)
         return (config, configPath, RunCleanup.Rendered(videoPath: output, sourceFilenames: frames.map { "\(framesDir)/\($0)" }), video)
