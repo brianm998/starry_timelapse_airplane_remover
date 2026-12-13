@@ -41,6 +41,16 @@ actor Session {
     /// Whether `activeRun` is paused (`Processing.Pause`).  False whenever there is no run.
     private(set) var isPaused = false
 
+    /// The video this session last exported successfully (standardized path); the only one a cleanup may trust.
+    private(set) var lastExportedVideoPath: String?
+    /// Video exports in flight; a cleanup is refused while it is above zero.
+    private(set) var exportsRunning = 0
+    func exportStarted() { exportsRunning += 1 }
+    func exportEnded(writing path: String?) {
+        exportsRunning = max(0, exportsRunning - 1)
+        if let path { lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path }
+    }
+
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never
     /// cancels the queue before the run's operations have been put on it.
     private var buildTask: Task<Void, Never>?
@@ -1301,6 +1311,19 @@ extension Session {
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
+        // Opening a folder again keeps its saved settings; only what the request really chose goes on top.
+        // clean_method, detection_type, horizon and tripod are never applied here (clients send defaults for them).
+        if let saved = Config.loadExisting(atJsonPath: configFilename) {
+            Log.i("reopening \(configFilename) with its saved config")
+            config = Config.reopened(saved: saved, location: config)
+            Mapping.applyExpertConfig(&config, from: protoConfig)
+            if protoConfig.numberOfFramesToProcessConcurrently > 0 {
+                config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
+            }
+            if protoConfig.ignoreLowerPixels != 0 {
+                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+            }
+        }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1404,6 +1427,18 @@ extension Session {
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
+        if let saved = Config.loadExisting(atJsonPath: configFilename) {
+            Log.i("reopening \(configFilename) with its saved config")
+            config = Config.reopened(saved: saved, location: config)
+            Mapping.applyExpertConfig(&config, from: protoConfig)
+            if protoConfig.numberOfFramesToProcessConcurrently > 0 {
+                config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
+            }
+            if protoConfig.ignoreLowerPixels != 0 {
+                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+            }
+            config.set(videoInfo: vi)
+        }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)

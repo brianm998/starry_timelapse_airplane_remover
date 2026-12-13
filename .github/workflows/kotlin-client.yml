@@ -26,22 +26,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # On a push to develop that merges a batch PR whose tree this workflow already passed, `tested` is true and build-test skips
-  # (already-tested.yml). It is always false on pull requests, tags and workflow_dispatch, so they run as before.
-  # Only build-test is gated: the installer jobs (linux-package, windows-package, macos-signed, their ffmpeg/opencv calls and e2e
-  # jobs) never run on a pull request, so a green PR run says nothing about them and they must keep running on develop.
-  tested:
-    name: Already tested?
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    uses: ./.github/workflows/already-tested.yml
-
   build-test:
     name: ${{ matrix.os }}
-    needs: tested
-    if: needs.tested.outputs.tested != 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -638,6 +624,11 @@ jobs:
         # Workspace-relative paths: on Windows, $RUNNER_TEMP is a D:\ path, and GNU tar reads
         # a colon in a path as host:path.
         run: mkdir -p e2e-app && tar -C e2e-app -xf star-desktop-app.tar
+      - name: Licence files are in the app
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "e2e-app/Star/app/resources/$f" || { echo "::error::$f is missing or empty in the app's resources"; exit 1; }
+          done
       - name: stard.exe, ffmpeg.exe and ffprobe.exe DLL dependencies
         # dumpbin /dependents, from Visual Studio on the runner (cli/packaging, shared with cli.yml's
         # windows-e2e): every DLL each of them needs must be in the app image or be part of Windows.
@@ -691,6 +682,11 @@ jobs:
           sudo mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
           .github/scripts/apt-install.sh ./deb/*.deb
           ls -la /opt/star/lib/app/resources
+      - name: Licence files are installed
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/opt/star/lib/app/resources/$f" || { echo "::error::$f is missing or empty in /opt/star/lib/app/resources"; exit 1; }
+          done
       - name: Star --self-test
         run: bash star-desktop/packaging/self-test.sh /opt/star e2e-work
       - name: Keep the report and engine log
@@ -727,6 +723,11 @@ jobs:
         # Workspace-relative paths: on Windows, $RUNNER_TEMP is a D:\ path, and GNU tar reads
         # a colon in a path as host:path.
         run: mkdir -p e2e-app && tar -C e2e-app -xf star-desktop-app.tar
+      - name: Licence files are in the app
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "e2e-app/Star.app/Contents/app/resources/$f" || { echo "::error::$f is missing or empty in the app's resources"; exit 1; }
+          done
       - name: Star --self-test
         run: bash star-desktop/packaging/self-test.sh e2e-app e2e-work
       - name: Keep the report and engine log

@@ -89,6 +89,13 @@ final class VideoFrameSourceTests: XCTestCase {
         return output.split(separator: "\n").filter { $0.contains("ffmpeg") && $0.contains(marker) }.count
     }
 
+    func testAVideoInAFolderWithAPercentSignExtracts() async throws {
+        let video = try proRes("100% x", frames: 12)
+        let (directory, _) = try await decodeVideo(named: video) { _, _, _ in }
+        XCTAssertEqual(files(in: directory).count, 12)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "\(directory)/.extracting"))
+    }
+
     // MARK: classification
 
     func testProResAndAllIntraH264AreSeekableAndLongGOPH264IsNot() throws {
@@ -529,6 +536,15 @@ final class OrphanedFFmpegDecisionTests: XCTestCase {
             "  500     1 /Applications/star.app/Contents/MacOS/star",
         ].joined(separator: "\n")
         XCTAssertEqual(VideoFrameSource.orphanedFFmpegPids(inListing: listing, stagingMarker: marker, ownPid: me), [])
+    }
+
+    func testAnOrphanInAFolderWithAPercentSignIsStillFound() {
+        let listing = [
+            "    1     0 /sbin/launchd",
+            "  702     1 /opt/star/ffmpeg -i /v/100% x/a.mov /v/100%% x/.extracting/abc-0/image_%04d.tiff",
+        ].joined(separator: "\n")
+        XCTAssertEqual(VideoFrameSource.orphanedFFmpegPids(
+            inListing: listing, stagingMarker: FrameDecodeFormat.image2Escaped("/v/100% x/.extracting/"), ownPid: me), [702])
     }
 
     func testAnFFmpegReparentedToInitOrWithADeadParentIsAnOrphan() {
