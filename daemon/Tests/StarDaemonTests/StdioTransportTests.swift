@@ -177,4 +177,31 @@ final class StdioTransportTests: XCTestCase {
         XCTAssertEqual(decoded.id, 12345)
         XCTAssertEqual(decoded.payload.count, 1000)
     }
+
+    // MARK: - protocol loose ends
+
+    func testAnUndecodableFrameClosesTheProtocol() throws {
+        var req = Star_V1_Envelope()
+        req.id = 1; req.kind = .request; req.method = "Daemon.Hello"
+        let good = try req.serializedData()
+        var frames: [Data] = [good, Data([0xFF, 0xFF, 0xFF]), good]
+        var handled = 0
+        let end = readLoop(next: { frames.isEmpty ? nil : frames.removeFirst() }) { _ in handled += 1 }
+        XCTAssertEqual(end, .undecodable)
+        XCTAssertEqual(handled, 1)
+        XCTAssertEqual(frames.count, 1, "nothing after the bad frame is read")
+    }
+
+    func testDroppableItemsAreBoundedAndOthersAreNot() async {
+        let t = transport()
+        let limit = StdioTransport.maxQueuedBeforeDropping
+        for _ in 0..<(limit + 100) { await t.sendStreamItem(id: 1, payload: Data([1]), droppable: true) }
+        for _ in 0..<10 { await t.sendStreamItem(id: 1, payload: Data([2])) }
+        await t.respond(id: 2, payload: Data())
+        await t.sendStreamEnd(id: 1)
+        let queued = await t.queuedCount
+        let dropped = await t.droppedCount
+        XCTAssertEqual(queued, limit + 12)
+        XCTAssertEqual(dropped, 100)
+    }
 }
