@@ -46,6 +46,15 @@ final class SharedConstantsTests: XCTestCase {
         }
     }
 
+    func testTheNeighborFrameBoundIsTheDesktops() throws {
+        let rule = try XCTUnwrap(try doc()["neighborFrames"] as? [String: Any])
+        XCTAssertEqual(Config.maxNeighborFrames, rule["max"] as? Int)
+        for c in try XCTUnwrap(rule["cases"] as? [[String: Any]]) {
+            let n = c["frameCount"] as! Int
+            XCTAssertEqual(Config.neighborFrameMax(frameCount: n), c["expected"] as? Int, "\(n) frames")
+        }
+    }
+
     private func cleanMethodName(_ method: CleanMethod) -> String {
         switch method {
         case .automatic(false): "automatic"

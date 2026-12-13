@@ -269,8 +269,7 @@ Each listed feature runs on every OS its client has: cli and desktop on ubuntu, 
 one feature each, **except on a PR, which skips the two Windows jobs** (`cli-windows`, `desktop-windows`): they were the slowest legs of
 every batch (MSVC install, the stard and validator builds), so Windows runs post-merge instead. `gherkin-smoke.yml` passes
 `windows: skip` to `gherkin.yml` on a `pull_request` and `windows: run` otherwise. On the push to `develop` the Windows jobs run
-even when "Already tested?" (`already-tested.yml`) skips the rest because the batch PR's green run covered the tree: the
-`smoke-post-merge` job then calls `gherkin.yml` with `windows: only` (no Linux legs: Windows and macOS). A Windows-only break is therefore found on `develop` by the
+(`windows: run`). A Windows-only break is therefore found on `develop` by the
 post-merge watch (a ticket after two red runs), not on the PR; `workflow_dispatch` and the nightly still run every leg. `cli.yml`
 ("CLI Build") does the same for `Windows (windows-2022)` and `windows-e2e`: skipped on a PR, run on every push.
 
@@ -281,8 +280,7 @@ jobs). The mac gui leg (the XCUITest of Star.app) runs on a PR only when it touc
 `StarCpp/`, `wgpu/`, `cli/*.xcodeproj`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
 of `gherkin-smoke.yml`, `pr-gate.yml` and `cli.yml` call it). A PR that touches such a path also runs pr-gate's `macos` and cli.yml's
 `macos`. `gherkin-smoke.yml` passes `gherkin.yml` the `macos` input: `gui` (only the mac gui leg of `smoke-macos`) or `skip` on a PR, `run`
-otherwise. On the push to `develop` every macOS leg runs, **also when "Already tested?" skips the rest** (the PR's green run did not
-include them): `smoke-post-merge` covers Gherkin, and the `macos` job of cli.yml ignores `tested`. A macOS-only break in shared code
+otherwise. On the push to `develop` every macOS leg runs (`macos: run`). A macOS-only break in shared code
 is therefore found on `develop`, as a regression there, not on the PR; the nightly full run covers every leg. `autoHorizonJpeg` is the cheapest real flow (one 46 MB JPEG dataset, no video, no 16-bit, no trail verifier build). The
 target is about 30 minutes on a PR; the slow part is the queue for the macOS runners, which is why a PR runs at most one macOS job (below).
 

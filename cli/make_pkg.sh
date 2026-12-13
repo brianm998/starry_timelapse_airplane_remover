@@ -47,9 +47,13 @@ fi
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/star-pkgroot.XXXXXX")"
 trap 'rm -rf "$ROOT"' EXIT
 
-mkdir -p "$ROOT/bin" "$ROOT/share/star"
+mkdir -p "$ROOT/bin" "$ROOT/share/star" "$ROOT/share/doc/star"
 cp "$STAR_BIN" "$ROOT/bin/star"
 cp -R "$RESOURCES" "$ROOT/share/star/StarCore_StarCore.resources"
+# star's licence (GPL-3) and the licences of everything linked into the binary.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cp "$REPO_ROOT/COPYING" "$ROOT/share/doc/star/COPYING"
+cp "$REPO_ROOT/third_party/notices/cli-macos.txt" "$ROOT/share/doc/star/THIRD-PARTY-NOTICES.txt"
 find "$ROOT" -name .DS_Store -delete
 # Drop extended attributes where macOS lets us (com.apple.provenance, which it does not, is archived
 # as ._* AppleDouble entries that the installer folds back into attributes: harmless).
@@ -76,7 +80,8 @@ pkgbuild --root "$ROOT" \
 # Fail the build rather than ship a package that prints keys.
 PAYLOAD="$(pkgutil --payload-files "$OUT")"
 for entry in ./bin/star ./share/star/StarCore_StarCore.resources/Localizations/en.json \
-             ./share/star/StarCore_StarCore.resources/Localizations/languages.json; do
+             ./share/star/StarCore_StarCore.resources/Localizations/languages.json \
+             ./share/doc/star/COPYING ./share/doc/star/THIRD-PARTY-NOTICES.txt; do
     if ! grep -qxF "$entry" <<<"$PAYLOAD"; then
         echo "ERROR: $OUT does not contain $entry" >&2
         echo "$PAYLOAD" >&2

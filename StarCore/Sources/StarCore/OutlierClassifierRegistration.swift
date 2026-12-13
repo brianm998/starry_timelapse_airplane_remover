@@ -7,6 +7,14 @@ public enum OutlierClassifierChoice: Sendable, Equatable {
     case table(all: String, isolated: String)
     /// The generated forests, and why.
     case legacy(reason: String)
+
+    /// The line every client logs, so the wording is the same everywhere.
+    public var logLine: String {
+        switch self {
+        case .table(let a, let i): return "outlier classifiers: table models \(a), \(i)"
+        case .legacy(let r): return "outlier classifiers: generated forests (\(r))"
+        }
+    }
 }
 
 /// Registers the outlier classifiers for both tree types.  The table models are used when both
@@ -44,9 +52,6 @@ public func registerOutlierClassifiers(
         await registry.set(for: .all, classifier: legacyAll)
         await registry.set(for: .isolated, classifier: legacyIsolated)
     }
-    switch choice {
-    case .table(let a, let i): Log.i("outlier classifiers: table models \(a), \(i)")
-    case .legacy(let r): Log.i("outlier classifiers: generated forests (\(r))")
-    }
+    Log.i(choice.logLine)
     return choice
 }

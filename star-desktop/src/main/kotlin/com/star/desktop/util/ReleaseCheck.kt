@@ -2,7 +2,7 @@ package com.star.desktop.util
 
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonParser
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -69,16 +69,22 @@ object ReleaseCheck {
 
     private val gson = Gson()
 
-    fun parse(json: String): List<GitHubRelease> =
-        gson.fromJson<List<GitHubRelease>>(json, object : TypeToken<List<GitHubRelease>>() {}.type).orEmpty()
+    /** GitHub's list, one element at a time: an element that does not read (a wrong-typed field, no `tag_name`) is skipped, not fatal. A body that is not an array throws. */
+    fun parse(json: String): List<GitHubRelease> {
+        val array = JsonParser.parseString(json).asJsonArray
+        return array.mapNotNull { element ->
+            val hasTag = runCatching { element.asJsonObject["tag_name"].asString }.isSuccess
+            if (!hasTag) null else runCatching { gson.fromJson(element, GitHubRelease::class.java) }.getOrNull()
+        }
+    }
 
     /**
      * The newest release that is newer than [running], or null. The Mac app takes the first of GitHub's list, which it assumes is the latest; the
-     * highest version is taken here, so a list that happens to be in another order does not hide one. Drafts are not releases yet.
+     * highest version is taken here, so a list that happens to be in another order does not hide one. Drafts are not releases yet, and prereleases are not offered.
      */
     fun newer(running: String, releases: List<GitHubRelease>): GitHubRelease? {
         val current = ReleaseVersion.parse(running) ?: return null
-        return releases.filter { !it.draft }
+        return releases.filter { !it.draft && !it.prerelease }
             .mapNotNull { r -> r.version?.let { r to it } }
             .filter { (_, v) -> v > current }
             .maxByOrNull { (_, v) -> v.major * 1_000_000L + v.minor * 1_000L + v.patch }

@@ -1,0 +1,110 @@
+{
+  "comment": "The update check: drafts and prereleases are not offered, and one malformed element of GitHub's list costs only itself. expectedTag null means nothing newer.",
+  "cases": [
+    {
+      "name": "malformed element does not hide the valid newer release",
+      "running": "0.11.4",
+      "releases": [
+        {
+          "id": 1,
+          "tag_name": "release/0.13.0",
+          "name": "release/0.13.0",
+          "body": null,
+          "draft": false,
+          "prerelease": true,
+          "created_at": "2026-01-01T00:00:00Z",
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.13.0",
+          "assets": []
+        },
+        {
+          "id": 2,
+          "tag_name": "release/0.14.0",
+          "name": "release/0.14.0",
+          "body": null,
+          "draft": true,
+          "prerelease": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.14.0",
+          "assets": []
+        },
+        {
+          "id": 4,
+          "tag_name": "release/0.12.5",
+          "name": "release/0.12.5",
+          "body": null,
+          "draft": false,
+          "prerelease": false,
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.12.5",
+          "assets": "x"
+        },
+        {
+          "id": 3,
+          "tag_name": "release/0.11.0",
+          "name": "release/0.11.0",
+          "body": null,
+          "draft": false,
+          "prerelease": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.11.0",
+          "assets": []
+        },
+        {
+          "id": 5,
+          "tag_name": "release/0.12.1",
+          "name": "release/0.12.1",
+          "body": null,
+          "draft": false,
+          "prerelease": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.12.1",
+          "assets": [
+            {
+              "name": "star_app_0.12.1.dmg",
+              "browser_download_url": "https://example.com/star_app_0.12.1.dmg"
+            },
+            {
+              "name": "Star-0.12.1.dmg",
+              "browser_download_url": "https://example.com/Star-0.12.1.dmg"
+            }
+          ]
+        }
+      ],
+      "expectedTag": "release/0.12.1"
+    },
+    {
+      "name": "the malformed element is the only newer one",
+      "running": "0.11.4",
+      "releases": [
+        {
+          "id": 4,
+          "tag_name": "release/0.12.5",
+          "name": "release/0.12.5",
+          "body": null,
+          "draft": false,
+          "prerelease": false,
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.12.5",
+          "assets": "x"
+        },
+        {
+          "id": 3,
+          "tag_name": "release/0.11.0",
+          "name": "release/0.11.0",
+          "body": null,
+          "draft": false,
+          "prerelease": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "published_at": null,
+          "html_url": "https://github.com/x/y/releases/tag/release/0.11.0",
+          "assets": []
+        }
+      ],
+      "expectedTag": null
+    }
+  ]
+}

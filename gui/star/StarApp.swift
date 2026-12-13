@@ -182,13 +182,6 @@ struct StarApp: App {
     let viewModel: ViewModel
 
     init() {
-        // maybe move this elsewhere
-        Task {
-            await registerOutlierClassifiers(
-              legacyAll: { OutlierGroupForestClassifier_2436760d() },
-              legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
-        }
-
         // sets the prefix for log filenames
         Log.name = "Star-logs"
 
@@ -204,6 +197,13 @@ struct StarApp: App {
         let diagnosticLogPath = DiagnosticLog.enable()
 
         Log.i("Starting Up")
+
+        // After the log handlers exist, so the registration's own log line lands in the logs.
+        Task {
+            await registerOutlierClassifiers(
+              legacyAll: { OutlierGroupForestClassifier_2436760d() },
+              legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
+        }
 
         // After the logs, not as the property's default: this loads the preferences, and what that does (such as taking entries off
         // Open Recent) has to be in them.  Still before any window is built, so the first one is in the user's language.
