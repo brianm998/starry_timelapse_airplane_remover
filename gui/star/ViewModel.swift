@@ -872,7 +872,7 @@ public final class ViewModel {
         isLoadingImageSequence = false
         loadingImageSequenceFilename = nil
         if let configManager = imageSequence?.config {
-            configManager.save()
+            try configManager.save()
             recordRecent(configManager)
         }
     }

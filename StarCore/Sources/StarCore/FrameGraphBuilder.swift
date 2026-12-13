@@ -310,7 +310,11 @@ public final actor FrameGraphBuilder {
       framesByIndex: [Int: FrameAirplaneRemover],
       config: Config
     ) async {
-        let current = ArtifactInputs.current(from: config)
+        var inputFrames: [InputFrame]? = nil
+        if let seq = frames.first?.imageAccessor.imageSequence {
+            inputFrames = await InputFrames.read(seq)
+        }
+        let current = ArtifactInputs.current(from: config, inputFrames: inputFrames)
         let stored = ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath)
         let stale = current.staleStages(comparedTo: stored)
 
@@ -353,10 +357,19 @@ public final actor FrameGraphBuilder {
                     }
                 }
             }
+            let partial = await rebuildPartialBuilds(current: current, frames: frames,
+                                                     range: range,
+                                                     framesByIndex: framesByIndex,
+                                                     config: config)
+            await finishInvalidation(touched: partial.touched,
+                                     alignmentInvalidated: partial.alignmentInvalidated,
+                                     frames: frames, config: config)
             persistArtifactInputs(current,
+                                  stored: stored,
                                   toTempOutputPath: config.tempOutputPath,
                                   range: range,
-                                  frames: frames)
+                                  frames: frames,
+                                  reprocessOnSettingsChange: config.reprocessOnSettingsChange)
             return
         }
 
@@ -399,9 +412,11 @@ public final actor FrameGraphBuilder {
                   "off — keeping what is already written and processing the rest with " +
                   "the new settings")
             persistArtifactInputs(current,
+                                  stored: stored,
                                   toTempOutputPath: config.tempOutputPath,
                                   range: range,
-                                  frames: frames)
+                                  frames: frames,
+                                  reprocessOnSettingsChange: false)
             return
         }
 
@@ -411,11 +426,51 @@ public final actor FrameGraphBuilder {
             Log.d("  \(stage.rawValue): \(stage.artifactDescription)")
         }
 
+        let main = await deleteArtifacts(of: stale,
+                                         horizonFrames: range.horizon,
+                                         keypointFrames: range.keypoint,
+                                         outputFrames: range.output,
+                                         frames: frames,
+                                         framesByIndex: framesByIndex,
+                                         config: config)
+        var touched = main.touched
+        var aligned = main.alignmentInvalidated
+        let partial = await rebuildPartialBuilds(current: current, frames: frames,
+                                                 range: range,
+                                                 framesByIndex: framesByIndex,
+                                                 config: config)
+        touched.formUnion(partial.touched)
+        aligned += partial.alignmentInvalidated
+        await finishInvalidation(touched: touched, alignmentInvalidated: aligned,
+                                 frames: frames, config: config)
+
+        persistArtifactInputs(current,
+                              stored: stored,
+                              toTempOutputPath: config.tempOutputPath,
+                              range: range,
+                              frames: frames,
+                              reprocessOnSettingsChange: config.reprocessOnSettingsChange)
+    }
+
+    /// Deletes the artifacts of the `stale` stages over the given frames: horizon masks over
+    /// `horizonFrames`, merged masks and keypoints over `keypointFrames`, everything from
+    /// alignment on over `outputFrames`.  Returns the frames whose state needs putting back
+    /// from disk and how many alignments were discarded; the caller posts the warning once.
+    private func deleteArtifacts(
+      of stale: Set<ArtifactStage>,
+      horizonFrames: [Int],
+      keypointFrames: [Int],
+      outputFrames: [Int],
+      frames: [FrameAirplaneRemover],
+      framesByIndex: [Int: FrameAirplaneRemover],
+      config: Config
+    ) async -> (touched: Set<Int>, alignmentInvalidated: Int) {
+        let outputSet = Set(outputFrames)
         // Same ranges the reuse survey uses, so a deleted artifact is always one this run
         // goes on to rebuild.
         if stale.contains(.horizon) {
             var deleted = 0
-            for frameIndex in range.horizon {
+            for frameIndex in horizonFrames {
                 guard let frame = framesByIndex[frameIndex] else { continue }
                 guard frame.horizonMaskExistsOnDisk() else { continue }
                 frame.imageAccessor.deleteImages(frameIndex: frameIndex,
@@ -427,7 +482,7 @@ public final actor FrameGraphBuilder {
         }
         if stale.contains(.mergedHorizon) {
             var deleted = 0
-            for frameIndex in range.keypoint {
+            for frameIndex in keypointFrames {
                 guard let frame = framesByIndex[frameIndex] else { continue }
                 guard frame.mergedHorizonMaskExistsOnDisk() else { continue }
                 frame.imageAccessor.deleteImages(frameIndex: frameIndex,
@@ -451,7 +506,7 @@ public final actor FrameGraphBuilder {
             // Both alignment types, whether or not this run uses earth alignment: an
             // earth feature file left behind is just as stale as the sky one beside it.
             var deleted = 0
-            for frameIndex in range.keypoint {
+            for frameIndex in keypointFrames {
                 for type in [FrameViewMode.starAligned, .earthAligned] {
                     guard let kpb = config.keypointPath(frameIndex: frameIndex,
                                                         ofType: type)
@@ -482,10 +537,11 @@ public final actor FrameGraphBuilder {
         // state is put back from what is actually on disk at the end, for the frames where
         // only some of this ran.
         var touched: Set<Int> = []
+        var alignmentInvalidated = 0
 
         if stale.contains(.alignment) {
             var invalidated = 0
-            for frame in frames where range.output.contains(frame.frameIndex) {
+            for frame in frames where outputSet.contains(frame.frameIndex) {
                 if (try? await frame.invalidateAlignmentIfExists()) == true {
                     invalidated += 1
                     touched.insert(frame.frameIndex)
@@ -494,23 +550,13 @@ public final actor FrameGraphBuilder {
             if invalidated > 0 {
                 Log.i("discarded the stored homography and the images derived from it " +
                       "for \(invalidated) frame(s); they will be re-aligned and re-rendered")
-                // A warning rather than only a log line: a stored homography was fitted to
-                // the old keypoints and `homography.db` is keyed by frame index alone, so
-                // there is no version of it to keep — this is the expensive thing being
-                // thrown away, and the user should hear about it.
-                await StarWarnings.shared.post(StarWarning(
-                  kind: .artifactsInvalidated,
-                  severity: .warning,
-                  message: localized("warning.artifacts_invalidated.message",
-                                     invalidated),
-                  suggestion: localized("warning.artifacts_invalidated.suggestion")
-                ))
+                alignmentInvalidated += invalidated
             }
         }
 
         if stale.contains(.horizonConsensus) {
             var deleted = 0
-            for frame in frames where range.output.contains(frame.frameIndex) {
+            for frame in frames where outputSet.contains(frame.frameIndex) {
                 if HorizonConsensusStore.exists(frameIndex: frame.frameIndex, config: config) {
                     deleted += 1
                 }
@@ -527,7 +573,7 @@ public final actor FrameGraphBuilder {
         // unless `alignment` is stale too, in which case it has taken these already.
         if stale.contains(.alignedMerge) {
             var deleted = 0
-            for frame in frames where range.output.contains(frame.frameIndex) {
+            for frame in frames where outputSet.contains(frame.frameIndex) {
                 if frame.discardStarAlignedMerge() {
                     deleted += 1
                     touched.insert(frame.frameIndex)
@@ -539,7 +585,7 @@ public final actor FrameGraphBuilder {
 
         if stale.contains(.outliers) {
             var deleted = 0
-            for frame in frames where range.output.contains(frame.frameIndex) {
+            for frame in frames where outputSet.contains(frame.frameIndex) {
                 guard frame.outliersExistOnDisk(config: config) else { continue }
                 do {
                     try await frame.deleteOutliers()
@@ -555,7 +601,7 @@ public final actor FrameGraphBuilder {
 
         if stale.contains(.output) {
             var deleted = 0
-            for frame in frames where range.output.contains(frame.frameIndex) {
+            for frame in frames where outputSet.contains(frame.frameIndex) {
                 guard frame.mergeOutputExistsOnDisk() else { continue }
                 await frame.deleteMergeOutput()
                 deleted += 1
@@ -564,14 +610,74 @@ public final actor FrameGraphBuilder {
             Log.i("deleted \(deleted) stale output image(s)")
         }
 
+        return (touched, alignmentInvalidated)
+    }
+
+    /// Puts the state of the touched frames back from disk and posts the one
+    /// "artifacts invalidated" warning for the run.
+    private func finishInvalidation(
+      touched: Set<Int>,
+      alignmentInvalidated: Int,
+      frames: [FrameAirplaneRemover],
+      config: Config
+    ) async {
         for frame in frames where touched.contains(frame.frameIndex) {
             await frame.resetStateFromDisk(config: config)
         }
+        guard alignmentInvalidated > 0 else { return }
+        // A warning rather than only a log line: a stored homography was fitted to
+        // the old keypoints and `homography.db` is keyed by frame index alone, so
+        // there is no version of it to keep — this is the expensive thing being
+        // thrown away, and the user should hear about it.
+        await StarWarnings.shared.post(StarWarning(
+          kind: .artifactsInvalidated,
+          severity: .warning,
+          message: localized("warning.artifacts_invalidated.message", alignmentInvalidated),
+          suggestion: localized("warning.artifacts_invalidated.suggestion")
+        ))
+    }
 
-        persistArtifactInputs(current,
-                              toTempOutputPath: config.tempOutputPath,
-                              range: range,
-                              frames: frames)
+    /// Rebuilds, within this run's ranges, the frames an earlier partial run built under
+    /// settings that differ from `current` (see `PartialBuilds`).  Does nothing when
+    /// `reprocessOnSettingsChange` is off.
+    private func rebuildPartialBuilds(
+      current: ArtifactInputs,
+      frames: [FrameAirplaneRemover],
+      range: FrameGraphRange,
+      framesByIndex: [Int: FrameAirplaneRemover],
+      config: Config
+    ) async -> (touched: Set<Int>, alignmentInvalidated: Int) {
+        var touched: Set<Int> = []
+        var aligned = 0
+        guard config.reprocessOnSettingsChange else { return (touched, aligned) }
+        let marker = PartialBuilds.load(fromTempOutputPath: config.tempOutputPath)
+        for entry in marker.entries {
+            let staleE = current.staleStages(comparedTo: entry.builtWith)
+            guard !staleE.isEmpty else { continue }
+            let h = Set(range.horizon)
+            let k = Set(range.keypoint)
+            let o = Set(range.output)
+            let eh = entry.horizon.filter { h.contains($0) }
+            let ek = entry.keypoint.filter { k.contains($0) }
+            let eo = entry.output.filter { o.contains($0) }
+            guard !(eh.isEmpty && ek.isEmpty && eo.isEmpty) else { continue }
+            let described = ArtifactStage.allCases
+              .filter { staleE.contains($0) }
+              .map { $0.logDescription }
+              .joined(separator: ", ")
+            Log.i("\(eo.count) frame(s) built by a partial run with other settings: " +
+                  "rebuilding \(described)")
+            let r = await deleteArtifacts(of: staleE,
+                                          horizonFrames: eh,
+                                          keypointFrames: ek,
+                                          outputFrames: eo,
+                                          frames: frames,
+                                          framesByIndex: framesByIndex,
+                                          config: config)
+            touched.formUnion(r.touched)
+            aligned += r.alignmentInvalidated
+        }
+        return (touched, aligned)
     }
 
     /// Record this run's settings — but only when it is going to cover the whole
@@ -579,23 +685,44 @@ public final actor FrameGraphBuilder {
     ///
     /// The record has no per-frame granularity, so writing it after a partial run would
     /// claim the new settings for frames this run never touched, and their stale
-    /// artifacts would be reused forever after.  Leaving it means the next run sees the
-    /// same change and rebuilds the rest; the cost is that the frames this run already
-    /// rebuilt get rebuilt again, which is the safe direction to be wrong in.
+    /// artifacts would be reused forever after.  So a partial run leaves the record and
+    /// instead remembers, in `PartialBuilds`, the frames it rebuilt under settings that
+    /// differ from it, with the settings they were built with: a later run compares its
+    /// own settings with those, so changing a setting back still rebuilds them.  A whole
+    /// run writes the record, which every frame is then built under, and clears the marker.
+    ///
+    /// With `reprocessOnSettingsChange` off the user chose to keep mixed work: a partial
+    /// run leaves the marker alone.
     private func persistArtifactInputs(
       _ inputs: ArtifactInputs,
+      stored: ArtifactInputs?,
       toTempOutputPath tempOutputPath: String,
       range: FrameGraphRange,
-      frames: [FrameAirplaneRemover]
+      frames: [FrameAirplaneRemover],
+      reprocessOnSettingsChange: Bool
     ) {
         guard range.output.count == frames.count else {
             Log.i("processing \(range.output.count) of \(frames.count) frames, so not " +
                   "recording these settings yet — a partial run would claim them for " +
                   "frames it never rebuilt")
+            guard reprocessOnSettingsChange else { return }
+            var marker = PartialBuilds.load(fromTempOutputPath: tempOutputPath)
+            marker.remove(horizon: range.horizon, keypoint: range.keypoint,
+                          output: range.output)
+            if stored == nil || !inputs.staleStages(comparedTo: stored).isEmpty {
+                marker.add(builtWith: inputs, horizon: range.horizon,
+                           keypoint: range.keypoint, output: range.output)
+            }
+            do {
+                try marker.save(toTempOutputPath: tempOutputPath)
+            } catch {
+                Log.w("could not record frames built by a partial run: \(error)")
+            }
             return
         }
         do {
             try inputs.save(toTempOutputPath: tempOutputPath)
+            try PartialBuilds().save(toTempOutputPath: tempOutputPath)
         } catch {
             // Not fatal: the cost is that the next run re-detects the same change and
             // rebuilds again, which is wasteful rather than wrong.

@@ -101,6 +101,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// (`BlobIdLimit.maxGroups`), so only the largest were kept.  About the footage
         /// (bad alignment, heavy cloud), not the machine.
         case tooManyBlobs
+
+        /// The user's keep/remove choices or painted slices for a frame could not be
+        /// written.  They are still in memory and are retried on the next edit or save.
+        case decisionsSaveFailed
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -166,6 +170,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .groundAlignmentFailed: return localized("warning.title.ground_alignment_failed")
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
+        case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
         }
     }
 
@@ -186,7 +191,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
             return true
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
-             .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs:
+             .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed:
             return false
         }
     }
@@ -207,6 +212,14 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.too_many_blobs.message", frameIndex, found, kept),
                     suggestion: localized("warning.too_many_blobs.suggestion"))
+    }
+
+    /// The user's decisions or slices for a frame were not saved: see `Kind.decisionsSaveFailed`.
+    static func decisionsSaveFailed(frameIndex: Int, reason: String) -> StarWarning {
+        StarWarning(kind: .decisionsSaveFailed,
+                    severity: .warning,
+                    message: localized("warning.decisions_save_failed.message", frameIndex, reason),
+                    suggestion: localized("warning.decisions_save_failed.suggestion"))
     }
 
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.

@@ -14,10 +14,49 @@ object WorkingLocation {
      */
     const val PEAK_TO_INPUT_RATIO = 4.0
 
+    /** Output size as a multiple of the input's: `DiskSpaceCheck.outputToInputRatio` in StarCore, which this copies. */
+    const val OUTPUT_TO_INPUT_RATIO = 1.14
+
+    /**
+     * Bytes of working files per input pixel once intermediates are lossless TIFFs (decision 0872): `DiskSpaceCheck.intermediateBytesPerPixel`
+     * in StarCore, which this copies. Measured 2026-12-11 (a7sii_10, selective run, 6.28 bytes/pixel rounded up); see its doc comment there.
+     */
+    const val INTERMEDIATE_BYTES_PER_PIXEL = 6.3
+
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "tif", "tiff", "png")
 
     /** What the run needs on top of [inputBytes] already being on disk (a sequence's own files are there before it starts). */
-    fun runBytes(inputBytes: Long): Long = Math.round(inputBytes * PEAK_TO_INPUT_RATIO)
+    fun runBytes(inputBytes: Long, frameCount: Int = 0, width: Int = 0, height: Int = 0): Long {
+        val byInput = inputBytes * PEAK_TO_INPUT_RATIO
+        if (frameCount <= 0 || width <= 0 || height <= 0) return Math.round(byInput)
+        val pixels = frameCount.toDouble() * width * height
+        return Math.round(maxOf(byInput, inputBytes * OUTPUT_TO_INPUT_RATIO + pixels * INTERMEDIATE_BYTES_PER_PIXEL))
+    }
+
+    /** The image files directly in [dir], in name order: the set [sequenceInputBytes] adds up. */
+    fun sequenceImages(dir: File): List<File> =
+        (dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in IMAGE_EXTS } ?: emptyList()).sortedBy { it.name }
+
+    /** The pixel size of the first image in [dir], from its header (no decode), and the image count; null when there is none or it cannot be read. */
+    fun sequenceImageSize(dir: File): Pair<Int, Int>? {
+        for (f in sequenceImages(dir).take(1)) {
+            val size = try {
+                javax.imageio.ImageIO.createImageInputStream(f)?.use { input ->
+                    val readers = javax.imageio.ImageIO.getImageReaders(input)
+                    if (!readers.hasNext()) return@use null
+                    val reader = readers.next()
+                    try {
+                        reader.input = input
+                        Pair(reader.getWidth(0), reader.getHeight(0))
+                    } finally {
+                        reader.dispose()
+                    }
+                }
+            } catch (e: Exception) { null }
+            return size
+        }
+        return null
+    }
 
     /** Total size of the image files directly in [dir], which is what the output and the working files are sized by. */
     fun sequenceInputBytes(dir: File): Long =

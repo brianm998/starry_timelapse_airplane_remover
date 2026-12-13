@@ -150,4 +150,57 @@ final class DiskSpaceCheckTests: XCTestCase {
         XCTAssertTrue(FileManager.default.createFile(atPath: dir + "/notes.txt", contents: Data(count: 999)))
         XCTAssertEqual(DiskSpaceCheck.sequenceInputBytes(inDirectory: dir), 150)
     }
+
+    // MARK: - Pixel-sized estimate (decision 0872)
+
+    /// 19 JPEG frames of 4240×2832 totalling 45.4MB.
+    func testAJPEGSequenceIsSizedByItsPixelsNotItsFiles() {
+        let inputBytes: UInt64 = 45_400_000
+        let peak = DiskSpaceCheck.estimatedPeakBytes(inputBytes: inputBytes, frameCount: 19,
+                                                     width: 4240, height: 2832)
+        let pixelTerm = 19.0 * 4240 * 2832 * DiskSpaceCheck.intermediateBytesPerPixel
+        XCTAssertGreaterThanOrEqual(Double(peak), pixelTerm)
+        XCTAssertGreaterThan(peak, UInt64(4 * 45_400_000) * 3)
+    }
+
+    /// Files already larger than the pixel estimate keep the input-ratio estimate.
+    func testTheInputRatioIsAFloor() {
+        let inputBytes: UInt64 = 19 * 72_000_000      // 16-bit RGB TIFFs of 12MP
+        let peak = DiskSpaceCheck.estimatedPeakBytes(inputBytes: inputBytes, frameCount: 19,
+                                                     width: 4240, height: 2832)
+        XCTAssertEqual(peak, UInt64(Double(inputBytes) * DiskSpaceCheck.peakToInputRatio))
+    }
+
+    func testUnknownDimensionsKeepTheOldEstimate() {
+        let old = UInt64(Double(45_400_000) * DiskSpaceCheck.peakToInputRatio)
+        XCTAssertEqual(DiskSpaceCheck.estimatedPeakBytes(inputBytes: 45_400_000), old)
+        XCTAssertEqual(DiskSpaceCheck.estimatedPeakBytes(inputBytes: 45_400_000, frameCount: 19,
+                                                         width: 0, height: 2832), old)
+        XCTAssertEqual(DiskSpaceCheck.estimate(inputBytes: 45_400_000, availableBytes: 1).estimatedPeakBytes, old)
+    }
+
+    func testTheEstimateDoesNotOverflow() {
+        XCTAssertEqual(DiskSpaceCheck.estimatedPeakBytes(inputBytes: UInt64.max, frameCount: Int.max,
+                                                         width: Int.max, height: Int.max), UInt64.max)
+    }
+
+    /// The pixel constant was measured (see its doc comment, 6.28 bytes/pixel); pin it.
+    func testIntermediateBytesPerPixelIsPinned() {
+        XCTAssertEqual(DiskSpaceCheck.intermediateBytesPerPixel, 6.28, accuracy: 0.628)
+        XCTAssertEqual(DiskSpaceCheck.outputToInputRatio, 1.14, accuracy: 0.114)
+    }
+
+    // MARK: - A full volume
+
+    func testZeroFreeDoesNotFit() async {
+        let full: (URL, DiskSpaceCheck.VolumeCapacity) -> Int64? = { _, capacity in
+            capacity == .total ? 1_000_000_000 : 0
+        }
+        XCTAssertEqual(DiskSpaceCheck.availableBytes(forPath: "/tmp", reader: full), 0)
+        let estimate = DiskSpaceCheck.estimate(inputBytes: 1000, availableBytes: 0)
+        XCTAssertFalse(estimate.fits)
+        // A volume that tells nothing at all is still unknown.
+        XCTAssertNil(DiskSpaceCheck.availableBytes(forPath: "/tmp", reader: { _, _ in nil }))
+        XCTAssertNil(DiskSpaceCheck.availableBytes(forPath: "/tmp", reader: { _, _ in 0 }))
+    }
 }

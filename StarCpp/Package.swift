@@ -299,9 +299,9 @@ let bridgeTests: Target = .testTarget(
     linkerSettings: platformLinkerSettings + wgpuLinkerSettings
 )
 
-// The wgpu backend's tests, in a target of their own. StarCppBridgeTests is written for the Mac it is
-// developed on (Darwin, mach_task_self_, Metal) and does not compile on Linux, on Windows, or with the
-// newer toolchain a CI macOS runner has, and SwiftPM compiles a whole test target even for `--filter`.
+// The wgpu backend's tests, in a target of their own. StarCppBridgeTests uses Darwin and Metal, so it does not
+// compile on Linux or Windows (it does compile on a hosted macOS runner, and gpu-merge.yml runs its GPU classes
+// there). SwiftPM compiles a whole test target even for `--filter`, so Linux and Windows build only this target:
 // wgpu.yml sets STAR_ONLY_WGPU_TESTS to build just this one; a plain `swift test` is unchanged.
 #if os(macOS)
 let wgpuTestLinkerSettings: [LinkerSetting] = platformLinkerSettings + wgpuLinkerSettings

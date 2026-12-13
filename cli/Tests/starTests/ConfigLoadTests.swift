@@ -45,7 +45,7 @@ final class ConfigLoadTests: XCTestCase {
         let path = try tempFile(nil)
         var config = Config()
         config.detectionType = .strong
-        config.writeJson(named: path, overwrite: true)
+        try config.writeJson(named: path, overwrite: true)
         let manager = try await loadSavedConfig(at: path)
         let loaded = await manager.config()
         XCTAssertEqual(loaded.detectionType, .strong)
