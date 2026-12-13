@@ -133,6 +133,35 @@ class GuardTests(unittest.TestCase):
         self.assertIn("'1.0.1'", errs[0][1])
         self.assertIn("'1.0.0'", errs[0][1])
 
+    def test_build_suffix_is_stripped(self):
+        _, errs = rg.check(env(self.base, "1.0.0-17"), runner(self.tmp, Gh(runs=[full()])))
+        self.assertEqual(errs, [])
+        self.assertEqual(rg.split_tag("1.0.0"), ("1.0.0", None))
+        self.assertEqual(rg.split_tag("1.0.0-17"), ("1.0.0", "17"))
+
+    def test_build_suffix_version_mismatch(self):
+        _, errs = rg.check(env(self.base, "1.0.1-17"), runner(self.tmp, Gh(runs=[full()])))
+        self.assertEqual(self.conds(errs), ["version"])
+        self.assertIn("'1.0.1'", errs[0][1])
+        self.assertIn("'1.0.0'", errs[0][1])
+        self.assertIn("release/1.0.0-17", errs[0][2])
+
+    def test_non_numeric_suffix_not_stripped(self):
+        _, errs = rg.check(env(self.base, "1.0.0-rc1"), runner(self.tmp, Gh(runs=[full()])))
+        self.assertEqual(self.conds(errs), ["version"])
+        self.assertIn("'1.0.0-rc1'", errs[0][1])
+
+    def test_waiver_and_hint_with_build(self):
+        sha = self.tagged("run: none -- no full run yet\n")
+        msgs, errs = rg.check(env(sha, "1.0.0-17"), runner(self.tmp, Gh(runs=[])))
+        self.assertEqual(errs, [])
+        self.assertTrue(any("release-waivers/1.0.0.md covers" in m for m in msgs))
+        _, errs = rg.check(env(self.base, "1.0.0-17"), runner(self.tmp, Gh(runs=[])))
+        self.assertEqual(self.conds(errs), ["gherkin"])
+        self.assertIn("release-waivers/1.0.0.md in the tagged tree", errs[0][1])
+        self.assertIn("--ref release/1.0.0-17)", errs[0][2])
+        self.assertIn("commit release-waivers/1.0.0.md", errs[0][2])
+
     def test_not_an_ancestor(self):
         git(self.tmp, "checkout", "-q", "-b", "side")
         side = commit(self.tmp, {"x.txt": "x"})
