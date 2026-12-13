@@ -474,15 +474,25 @@ public final class DirectoryFrameSource: FrameSource, @unchecked Sendable {
         if !FileManager.default.fileExists(atPath: dirname) {
             throw "\(dirname) does not exist"
         }
-        // runs on the main thread and blocks when the SAN is starting
-        let contents = try FileManager.default.contentsOfDirectory(atPath: dirname)
+        // Entries may be written with or without their dot (`.tif`, `jpg`); both match only a real extension.
+        let extensions = supportedImageFileTypes.map { type -> String in
+            var ext = type.lowercased()
+            while ext.hasPrefix(".") { ext.removeFirst() }
+            return "." + ext
+        }
+        // runs on the main thread and blocks when the SAN is starting; the directory flag comes with the listing in bulk
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: dirname), includingPropertiesForKeys: [.isDirectoryKey], options: [])
         var imageFiles: [String] = []
-        for file in contents {
+        for entry in entries {
+            let file = entry.lastPathComponent
             // hidden files, such as the `._name.tif` sidecars macOS writes on exFAT, SMB and NAS volumes, are never frames
             if file.hasPrefix(".") { continue }
+            // a folder named `rejects_jpg` is not a frame (a symlink to a file still is)
+            if (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
             let lowered = file.lowercased()
             // listed once even if two types match it
-            if supportedImageFileTypes.contains(where: { lowered.hasSuffix($0.lowercased()) }) {
+            if extensions.contains(where: { lowered.hasSuffix($0) }) {
                 imageFiles.append("\(dirname)/\(file)")
             }
         }
@@ -497,6 +507,22 @@ public final class DirectoryFrameSource: FrameSource, @unchecked Sendable {
             case .orderedDescending: return false
             case .orderedSame: return nameA < nameB
             }
+        }
+        // Working files are named by the frame's name with its extension replaced, so two frames with one stem would share them.
+        var firstWithStem: [String: String] = [:]
+        var collidingStems = Set<String>()
+        var firstPair: (String, String)?
+        for path in imageFiles {
+            let stem = removePathAndSuffix(fromString: path).lowercased()
+            if let first = firstWithStem[stem] {
+                collidingStems.insert(stem)
+                if firstPair == nil { firstPair = ((first as NSString).lastPathComponent, (path as NSString).lastPathComponent) }
+            } else {
+                firstWithStem[stem] = path
+            }
+        }
+        if let pair = firstPair {
+            throw localized("ui.frames_differ_only_by_extension", dirname, pair.0, pair.1, collidingStems.count)
         }
         self.filenames = imageFiles
     }

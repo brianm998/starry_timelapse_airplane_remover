@@ -135,7 +135,7 @@ final class RunCleanupTests: XCTestCase {
     func testMarkDeletedKeepsTheRestOfTheConfig() throws {
         var tree = try makeTree()
         tree.config.frameRate = .fps_30
-        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
 
         try RunCleanup.markDeleted(configPath: tree.configPath)
 
@@ -146,6 +146,16 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(read.imageSequenceDirname, tree.config.imageSequenceDirname)
     }
 
+    func testAMarkThatCannotBeWrittenIsReported() throws {
+        let tree = try makeTree()
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
+        let dir = tree.configPath.pathDeletingLastComponent
+        try XCTSkipIf(geteuid() == 0, "folder permissions are not enforced (root)")
+        chmod(dir, 0o555)
+        defer { chmod(dir, 0o755) }
+        XCTAssertThrowsError(try RunCleanup.markDeleted(configPath: tree.configPath))
+    }
+
     func testAConfigWithoutTheFlagIsNotCleanedUp() throws {
         let tree = try makeTree()
         XCTAssertFalse(tree.config.intermediateDataDeleted)
@@ -154,7 +164,7 @@ final class RunCleanupTests: XCTestCase {
 
     func testStateOfAVideoSequenceWhoseFramesWentIsFramesDeleted() throws {
         let tree = try makeTree()
-        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
         try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
         try RunCleanup.markDeleted(configPath: tree.configPath)
 
@@ -167,7 +177,7 @@ final class RunCleanupTests: XCTestCase {
 
     func testStateOfAnImageSequenceKeepsItsFrames() throws {
         let tree = try makeTree(fromVideo: false)
-        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
         try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
         try RunCleanup.markDeleted(configPath: tree.configPath)
 
@@ -378,7 +388,7 @@ final class RunCleanupTests: XCTestCase {
     func testRunAndMarkMarksEvenWhenADeletionFails() throws {
         try XCTSkipIf(getuid() == 0, "root can delete from a read-only folder")
         let tree = try makeTree()
-        tree.config.writeJson(named: tree.configPath, overwrite: true)
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: tree.outputDir)
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tree.outputDir) }
 

@@ -27,11 +27,11 @@ good=$(shasum -a 256 "$tmp/fixture.tar.gz" | cut -d' ' -f1)
 run() { (cd "$w" && "$@" >"$tmp/out" 2>&1); echo $?; }
 
 echo "# comment" > "$w/prebuilt-sha256.txt"
-check "download: unlisted asset rejected" "$(run ./ci_release_asset.sh download opencv-linux linux libopencv2.a)" 1
+check "download: unlisted asset rejected" "$(run ./ci_release_asset.sh download opencv-linux linux libopencv2.a)" 3
 grep -q "not recorded" "$tmp/out"; check "download: unlisted message" $? 0
 
 echo "$(printf '0%.0s' $(seq 64))  $asset" > "$w/prebuilt-sha256.txt"
-check "download: wrong hash rejected" "$(run ./ci_release_asset.sh download opencv-linux linux libopencv2.a)" 1
+check "download: wrong hash rejected" "$(run ./ci_release_asset.sh download opencv-linux linux libopencv2.a)" 3
 grep -q "$good" "$tmp/out"; check "download: mismatch prints both hashes" $? 0
 
 echo "$good  $asset" > "$w/prebuilt-sha256.txt"
