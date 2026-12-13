@@ -400,10 +400,19 @@ public actor MemoryMonitor {
     /// Waiters are drained in `release(bytes:)`.
     public func memoryFreed() {}
 
+    /// Like `reserve(bytes:)`, but throws `CancellationError` when the task is cancelled
+    /// while parked.  Nothing is booked then, so do not release: with
+    /// `try await reserveOrCancel(...)`, work, release, the release cannot follow a
+    /// reservation that was not granted.
+    public func reserveOrCancel(bytes: UInt64) async throws {
+        if await reserve(bytes: bytes) == false { throw CancellationError() }
+    }
+
     /// Reserve `bytes` of budget before starting heavy op work.
     /// Suspends until `reservedBytes + bytes <= effectiveBudget()`.
     /// Call `release(bytes:)` when the op finishes.
-    @discardableResult
+    /// Returns false only when the task was cancelled while parked; nothing is booked then,
+    /// so the caller must not release.  Prefer `reserveOrCancel(bytes:)`.
     public func reserve(bytes: UInt64) async -> Bool {
         guard bytes > 0 else { return true }
 

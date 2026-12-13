@@ -338,6 +338,39 @@ final class FFmpegRun: @unchecked Sendable {
             pipe.fileHandleForReading.readabilityHandler = nil
             throw ToolLaunchError(path: ffmpegPath, underlying: error)
         }
+        if Self.register(self) { killNow() }
+    }
+
+    // MARK: live-run registry
+
+    private final class Weak { weak var run: FFmpegRun?; init(_ r: FFmpegRun) { run = r } }
+    private struct Registry {
+        var killed = false
+        var runs: [ObjectIdentifier: Weak] = [:]
+    }
+    private static let live = LockedBox<Registry>(Registry())
+
+    /// Record a started run; true if a kill-all has already happened, so the caller must kill it.
+    private static func register(_ run: FFmpegRun) -> Bool {
+        live.withValue { reg in
+            reg.runs = reg.runs.filter { $0.value.run != nil }
+            reg.runs[ObjectIdentifier(run)] = Weak(run)
+            return reg.killed
+        }
+    }
+
+    /// SIGKILL every live run, and any started later.  Callable from any thread; never waits.
+    static func killAllLive() {
+        let runs: [FFmpegRun] = live.withValue { reg in
+            reg.killed = true
+            return reg.runs.values.compactMap { $0.run }
+        }
+        for run in runs { run.killNow() }
+    }
+
+    /// Test seam: undo `killAllLive()`'s mark so later runs are not killed at birth.
+    static func resetAfterTerminateForTesting() {
+        live.withValue { $0.killed = false }
     }
 
     /// Return when the process has exited.
@@ -487,4 +520,15 @@ func videoPacketCount(of path: String, ffprobePath: String) -> Int? {
         }
     }
     return nil
+}
+
+
+/// Every ffmpeg star started, killed at once: for a process that is exiting.
+public enum FFmpegProcesses {
+    /// Kills the ffmpegs of live `VideoFrameSource`s first (so a source reads the kill as a stop,
+    /// not a failure), then every other live `FFmpegRun`.  Callable from any thread.
+    public static func terminateAllNow() {
+        VideoFrameSource.terminateAllNow()
+        FFmpegRun.killAllLive()
+    }
 }
