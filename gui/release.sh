@@ -69,6 +69,11 @@ mkdir ${BUILD_DIR}
 # set the app version 
 perl -pi -e "s/MARKETING_VERSION = [^;]*/MARKETING_VERSION = ${STAR_VERSION}/" star.xcodeproj/project.pbxproj
 
+# a MASON build carries its build number as CFBundleVersion
+if [ -n "${STAR_BUILD_NUMBER:-}" ]; then
+    perl -pi -e "s/CURRENT_PROJECT_VERSION = [^;]*/CURRENT_PROJECT_VERSION = ${STAR_BUILD_NUMBER}/" star.xcodeproj/project.pbxproj
+fi
+
 # set flag to build for all archs
 perl -pi -e 's/ONLY_ACTIVE_ARCH = YES/ONLY_ACTIVE_ARCH = NO/'  star.xcodeproj/project.pbxproj
 

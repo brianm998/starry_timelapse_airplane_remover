@@ -1,4 +1,4 @@
-// StarCppBridge.h — Pure C API for Kernel Hough Transform + umbrella header
+// StarCppBridge.h — Pure C API for the Hough line transform (OpenCV) + umbrella header
 #pragma once
 
 // Include all starcpp_bridge headers
@@ -17,9 +17,9 @@
 extern "C" {
 #endif
 
-// --- Kernel Hough Transform ---
+// --- Hough line transform (OpenCV cv::HoughLines on the 8-bit mask) ---
 // Returns count of lines found. Caller must free outLines with kht_free_lines.
-int kht_translate(MatWrapperRef image, KHTLine **outLines);
+int hough_lines_translate(MatWrapperRef image, KHTLine **outLines);
 void kht_free_lines(KHTLine *lines);
 
 #ifdef __cplusplus

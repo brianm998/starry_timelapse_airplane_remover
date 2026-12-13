@@ -76,7 +76,12 @@ enum ProcessingHandlers {
                 for await event in stream {
                     try Task.checkCancellation()
                     if let data = try? event.serializedData() {
-                        await transport.sendStreamItem(id: id, payload: data)
+                        var droppable = false
+                        switch event.kind {
+                        case .ioProgress, .stepProgress: droppable = true
+                        default: break
+                        }
+                        await transport.sendStreamItem(id: id, payload: data, droppable: droppable)
                     }
                 }
             } catch is CancellationError {

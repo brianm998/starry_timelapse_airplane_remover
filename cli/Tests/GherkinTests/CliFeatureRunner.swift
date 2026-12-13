@@ -99,6 +99,9 @@ final class CliFeatureRunner {
     /// the main actor, and SwiftPM's generated Linux test discovery cannot call a main-actor test method.
     private func activity(_ name: String, _ body: () throws -> Void) throws {
         print("STEP: \(name)")
+        // stdout is a pipe into tee on CI, so it is fully buffered: flush every STEP line so output is written as it happens
+        // (fflush(nil) flushes all streams; the `stdout` global is a mutable var, an error in Swift 6 on Linux)
+        fflush(nil)
         try body()
     }
 

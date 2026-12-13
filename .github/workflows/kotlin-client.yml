@@ -57,6 +57,18 @@ jobs:
       - name: Build + unit tests
         run: ./gradlew test --no-daemon --stacktrace
 
+  # Refuses a release/* tag whose commit develop's checks did not pass (.github/scripts/release_guard.py); a no-op
+  # on anything else. Every signing, TestFlight and release job needs it.
+  release-guard:
+    name: Release guard
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 }
+      - run: python3 .github/scripts/release_guard.py
+        env: { GH_TOKEN: "${{ github.token }}" }
+
   # ─── ffmpeg / ffprobe ─────────────────────────────────────────────────────────
   # Built from source by ffmpeg/build.sh, for every platform, in the shared ffmpeg-gpu.yml (cli.yml
   # reuses it for the macOS GUI). Artifacts: ffmpeg-linux-x64, ffmpeg-windows-x64, ffmpeg-macos-universal.
@@ -397,7 +409,7 @@ jobs:
   macos-signed:
     name: macOS signed + notarized installer (macos-15)
     runs-on: macos-15
-    needs: ffmpeg-macos
+    needs: [release-guard, ffmpeg-macos]
     environment: release-signing
     if: github.event_name != 'pull_request'
     steps:
@@ -752,8 +764,8 @@ jobs:
     runs-on: ubuntu-latest
     # !cancelled() so one flaky installer job (a hosted runner dropping mid-build sank the whole
     # 0.12.1 upload) doesn't block the others; the check step below still fails this job loudly.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/release/') }}
-    needs: [linux-package, windows-package, macos-signed, linux-e2e, windows-e2e, macos-e2e]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/release/') && needs.release-guard.result == 'success' }}
+    needs: [release-guard, linux-package, windows-package, macos-signed, linux-e2e, windows-e2e, macos-e2e]
     permissions:
       contents: write
     steps:

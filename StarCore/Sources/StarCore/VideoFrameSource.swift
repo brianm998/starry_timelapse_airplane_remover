@@ -500,7 +500,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             run = try FFmpegRun(arguments: arguments, totalFrames: nil, ffmpegPath: ffmpegPath, outputFolder: outputFolder) {
                 [weak self, weak worker] _, _, _ in
                 guard let self, let worker else { return }
-                self.queue.async { self.scan(worker) }
+                self.queue.async { self.scan(worker, heldFrom: Self.holdReader(self.videoPath)) }
             }
         } catch {
             try? FileManager.default.removeItem(atPath: staging)
@@ -569,11 +569,13 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     static let holdRecheck: TimeInterval = 0.25
 
     /// Moves what a worker's ffmpeg has finished writing into the frames folder, in order, and tells whoever is waiting.
-    private func scan(_ worker: Worker) {
+    /// Reads the hold file; a seam so a test can make the hold vanish between reads.
+    nonisolated(unsafe) static var holdReader: (String) -> Int? = { heldFromFrame(forVideo: $0) }
+
+    private func scan(_ worker: Worker, heldFrom: Int?) {
         guard !stopped else { return }
         var arrived = IndexSet()
         let fileManager = FileManager.default
-        let heldFrom = Self.heldFromFrame(forVideo: videoPath)
         while worker.end.map({ worker.cursor < $0 }) ?? true {
             let index = worker.cursor
             if let heldFrom, index >= heldFrom { break }
@@ -625,9 +627,12 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     }
 
     private func workerExited(_ worker: Worker, failure: Error?) {
-        if !stopped, !isQuitting { scan(worker) }
+        // The hold is read once: scan and the wait decision must agree, or a hold removed between two reads
+        // deletes the staging folder with its frames unscanned.
+        let heldFrom = Self.holdReader(videoPath)
+        if !stopped, !isQuitting { scan(worker, heldFrom: heldFrom) }
         // A frame held back (see `heldFromFrame`) is still in the staging folder, which goes with the worker: wait for the hold to end.
-        if !stopped, !isQuitting, let heldFrom = Self.heldFromFrame(forVideo: videoPath), worker.cursor >= heldFrom,
+        if !stopped, !isQuitting, let heldFrom, worker.cursor >= heldFrom,
            FileManager.default.fileExists(atPath: "\(worker.stagingFolder)/\(FrameNaming.fileName(forFrame: worker.cursor, digits: digits, fileExtension: format.fileExtension))") {
             queue.asyncAfter(deadline: .now() + Self.holdRecheck) { self.workerExited(worker, failure: failure) }
             return

@@ -9,7 +9,7 @@ ROOT=$(cd "$HERE/../../.." && pwd)
 OPT=${1:--O2}; shift || true
 ARCH=${ARCH:-$(uname -m)}
 FLAGS="-std=c++2b $OPT -DNDEBUG -arch $ARCH $* -I $ROOT/opencv/include -I $ROOT/opencv/include/opencv2 \
-  -I $ROOT/StarCpp/Sources/StarCpp -I $ROOT/StarCpp/Sources/StarCpp/include -I $ROOT/StarCpp/Sources/kht/include \
+  -I $ROOT/StarCpp/Sources/StarCpp -I $ROOT/StarCpp/Sources/StarCpp/include \
   -I /opt/homebrew/include/eigen3 -I /usr/local/include/eigen3"
 LIBS="$ROOT/opencv/lib/macos/libopencv2.a -framework Accelerate -framework OpenCL -framework CoreFoundation -framework CoreGraphics -framework Foundation -lz"
 cd "$HERE"

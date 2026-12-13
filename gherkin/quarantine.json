@@ -1,0 +1,27 @@
+{
+  "mac-gui": {
+    "uiPainterOpens": {
+      "kind": "unknown",
+      "reason": "When I paint a band across \"painter.canvas\": the band painted across painter.canvas did not take (GuiFeatureRunner.swift ~212-215); product or XCUITest drag on a hosted VM, not settled",
+      "ticket": "needed",
+      "since": "2026-12-07"
+    }
+  },
+  "desktop": {
+    "uiMultiChoiceOtherFrames": {
+      "os": ["linux", "windows"],
+      "kind": "product",
+      "reason": "\"frame.number\" says \"frame 4\" expected, it says \"frame 2\" (12-10 linux: timed out waiting for multichoice.paint.keep)",
+      "ticket": "needed",
+      "since": "2026-12-08"
+    },
+    "uiOutlierWindowRows": {
+      "os": ["linux", "windows"],
+      "kind": "product",
+      "reason": "\"outlier.window.count\" holds the number 16 (18 on 12-09) while the window says \"Information about 8 outlier groups\"",
+      "ticket": "needed",
+      "since": "2026-12-08"
+    }
+  },
+  "cli": {}
+}

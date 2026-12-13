@@ -25,7 +25,7 @@ set -e
 #   APPSTORE_INSTALLER_SIGNING  the installer identity's name; else "Mac Installer Distribution", or the older
 #                           "3rd Party Mac Developer Installer" when that is the one in the keychain.
 #   APPSTORE_BUNDLE_ID      the store's bundle id; default com.star. Developer ID builds keep com.star.
-#   APPSTORE_BUILD_NUMBER   CFBundleVersion; default ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT} in CI (see below).
+#   APPSTORE_BUILD_NUMBER   CFBundleVersion; default $STAR_BUILD_NUMBER (a MASON build), else ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT} in CI (see below).
 #   APPLE_API_KEY_PATH, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID
 #                           an App Store Connect API key (role App Manager or Admin) for the upload and the validation.
 #                           Uploading requires it. Without it xcodebuild uses the account signed in to Xcode, and
@@ -63,6 +63,8 @@ done
 build_number() {
     if [ -n "$APPSTORE_BUILD_NUMBER" ]; then
         echo "$APPSTORE_BUILD_NUMBER"
+    elif [ -n "$STAR_BUILD_NUMBER" ]; then
+        echo "$STAR_BUILD_NUMBER"
     elif [ -n "$GITHUB_RUN_NUMBER" ]; then
         echo "${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT:-1}"
     else

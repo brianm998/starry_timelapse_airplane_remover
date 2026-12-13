@@ -303,6 +303,25 @@ smoke runs on `develop` too, and a feature newly added to the list has no baseli
 **Each chosen feature keeps its "Prove the scenario ran" step**: smoke mode only changes which features the `feature matrix` job deals
 into shards; every leg's proof step (see below) is the full matrix's.
 
+## Quarantine: known-red features that must not hide new reds
+
+`gherkin/quarantine.json` lists, per client (`mac-gui`, `desktop`, `cli`), the features that are known to fail, each with `kind`
+(`product`, `harness` or `unknown`), `reason` (the failing step and the value it saw), `ticket` (a MASON task id, or `"needed"` while
+none is filed), `since`, and optionally `os` (`linux`, `windows`, `macos`; default all).
+
+- **The rule:** a feature goes in when it failed on at least 2 of the last 10 nightly `Gherkin: full` runs on the same leg, and not
+  only for a harness cause that has since been fixed. Anything else that fails turns the job red.
+- **Report only:** a quarantined feature still runs. Its failure is a `::warning::` (and a "⚠ failed (quarantined)" row), not a red
+  job; a pass prints `::notice::... quarantined but passed`, so a fix shows. The gui prove script accepts exactly as many failures as
+  quarantined features failed, no other count.
+- **Every night** `gherkin/check-quarantine.py` (the `features` job) checks the file against `generated/features-<client>.json` and prints one
+  `::warning::` per `"ticket": "needed"` entry, until the ticket is filed and its id written in.
+- `gherkin/quarantine-env.sh <client> <os>` turns the file into `STAR_GHERKIN_QUARANTINE`, which the run, summarize and prove scripts read.
+  On Windows its step must come after `compnerd/gha-setup-swift`, which re-exports every env var to `GITHUB_ENV` as one line and rejects the multi-line value.
+- **Removing the entry is the last step of the fix** for that feature.
+
+Tests: `pipx run pytest -q gherkin/tests`.
+
 ## Guarding against vacuous greens
 
 `xcodebuild -only-testing:` matching nothing exits 0 having run nothing, so each CI leg also checks the
@@ -332,8 +351,10 @@ Maven Central 429 on the protoc download (or the Kotlin compiler classpath) fail
 The desktop runner's `RENDER WEDGE` ends the JVM only when the event thread has sat in `_nDrawPicture` for 120 s *and* no `waitFor`
 condition has run in that time (a stuck draw stops the polling; many slow draws do not, #1578). The dump is flushed and given 3 s before `halt`.
 
-stard intermittently wedges on the desktop legs (autoHorizonVideo on ubuntu, ticket #54; autoSkyOnlyTiff16, autoHorizonVideo and the
-windows autoMovingTiff16, ticket #53): no log line after some frame's `findFeatures input`, not even the governor's 30 s one. When
+The hangs seen on the desktop legs (autoHorizonVideo on ubuntu, ticket #54; autoSkyOnlyTiff16, autoHorizonVideo and the
+windows autoMovingTiff16, ticket #53) looked like a stard wedge: no log line after some frame's `findFeatures input`, not even the
+governor's 30 s one. The dumps of 11-25 to 12-10 (BUG-006) show a client render wedge instead (stard idle, `AWT-EventQueue-0` in
+`_nDrawPicture`); the older #53/#54 dumps are not re-read, so a real stard wedge is not ruled out. When
 `STAR_HANG_WATCHDOG_SECONDS` is set (the desktop-linux and desktop-windows jobs set 360), `run-desktop-features.sh` starts
 `gherkin/hang-watchdog.sh` beside the features. It watches `<scratch>/logs/stard.log` (the Kotlin client appends every stard stderr
 line to it; the scratch dir is read from stard's `--scratch` argument), and when that has not grown for that long it prints, once and
@@ -479,6 +500,13 @@ To add one: put the dataset (with `labels.json`) in `test_data/datasets.json`, g
 `.github/workflows/removal-measure.yml` (manual) measures every dataset x clean method on ubuntu-24.04 and macos-15 and publishes a table plus
 artifacts; `gherkin/measure-removal.sh <os> <out>` does the same locally (`MEASURE_FILTER=<substring>` runs a subset,
 `STAR_TEST_DATA` points at the dataset cache). Thresholds in `removal-thresholds.json` must come from those tables.
+
+`gherkin/measure-classifier.sh <out-dir>` checks a classifier change against the cli removal gate before it lands (decision 2162): on one
+build it runs the generated forests (`STAR_CLASSIFIER=legacy`) and the table models (unset) over the three gate cases on the CPU path
+(selective on a7sii_10_16bit with pins and `--unchanged-outside`; automatic:true on a7sii_10 and a7sii_10_16bit with `--aggregate` and pins),
+with the verifier options `CliFeatureRunner.swift` uses, and prints one table per arm: pins checked/failed, pass fraction, outside-trail
+pixels against the 25,000 limit, verdict. If no model files ship (or the cli was built without them) the table arm says "not measured".
+Needs the release cli, `star-removal-verify` and `test_data/fetch.sh a7sii_10 a7sii_10_16bit`; rebuild the cli after adding model files.
 
 A red mac gui feature prints its failure: `prove-xctest-features.sh` writes the feature's first XCTest failure lines (or, when no test
 started, the log's last 40 lines and crash markers) into the job log, the `::error::` annotation and the step summary, and an
