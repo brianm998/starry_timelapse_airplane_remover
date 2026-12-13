@@ -19,7 +19,7 @@ window = "5m"
 # for no companion, a third to a half of their landing time. Compare batch size and conflict send-backs
 # (docs/decisions/1179-short-landing-window.md).
 # Compare afterwards: landing_idle_ms and conflict send-backs per landed task (docs/decisions/0613).
-max_size = 10
+max_size = 32
 # Key-wise JSON merge for a conflicted catalogue (MASON #1550): two tasks that each append UI strings
 # to the same Localizations tables no longer conflict at the end of the object.
 json_union = ["StarCore/Sources/StarCore/Resources/Localizations/*.json"]

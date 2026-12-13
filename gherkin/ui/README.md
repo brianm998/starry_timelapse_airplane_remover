@@ -17,14 +17,17 @@ The shared expectations for the macOS gui and the desktop client (see `plans/GUI
 
   | file | what it pins | gui / StarCore test | desktop test |
   |---|---|---|---|
-  | `constants.json` | disk-space ratio, keypoint divisor choices, custom frame rate rule, playback speeds, the clean method choice and its texts | `SharedConstantsTests` | `SharedConstantsTest` |
+  | `constants.json` | disk-space ratio, keypoint divisor choices, custom frame rate rule, playback speeds, the neighbour-frame bound, the clean method choice and its texts | `SharedConstantsTests` | `SharedConstantsTest` |
   | `processingHeadline.json` | the processing screen's headline, overall and duration texts (record with `STAR_VECTORS_RECORD=1` under `swift test` in StarCore) | `ProcessingHeadlineVectorsTests` | `ProcessingHeadlineVectorsTest` |
+  | `numberInput.json` | how a typed number is read (decimal comma, stray characters invalid) and a double shown plain | StarCore `NumberInputVectorTests` | `NumberInputVectorTest` |
   | `stepRates.json` | the "about N left" per step | StarCore `StepRateVectorTests` | `StepRateVectorTest` |
   | `byteFormat.json` | a byte count as a user reads it | StarCore `ByteFormattingTests` | `SharedConstantsTest` |
+| `releases.json` | the update check: drafts and prereleases are not offered; one malformed release element does not hide a valid newer one | StarCore `ReleaseManagerTests` | `ReleaseCheckTest` |
   | `outlierColumns.json` | the outlier table's columns, order, defaults and header keys | `OutlierTableTests` | `OutlierColumnsTest` |
   | `clickRules.json` | what a click on an outlier group does (the decision it leaves; apply the tool or open the multi-choice sheet) | `ClickRuleTests` | `ClickRulesVectorTest` |
   | `startScreen.json` | the start screen's controls, in order, with their labels and hover texts | `StartScreenTests` | `StartScreenTest` |
   | `multiSheets.json` | the two multi-frame sheets' titles, the area sheet's Trash switch and the inline "the next [N] frames" count | `MultiSheetLayoutTests` | `MultiSheetLayoutTest` |
+  | `dropResolution.json` | what dropping files on the start screen opens: the first path decides; images open their parent folder (spaces, non-ASCII), several videos or a missing first file do not open as a sequence | `DroppedImageTests` | `ResolveDropTest` |
 
   A vector that changes on purpose is changed in the same commit as both clients. Gradle's `test` task declares `gherkin/ui` and the
   catalogue as inputs, so a changed file reruns the desktop tests; an Xcode run reads them from the source tree.

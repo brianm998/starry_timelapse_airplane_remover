@@ -205,13 +205,23 @@ final public actor FrameOutlierProcessor {
         let blobProcessor = await constants.getDetectionType().blobProcessor
         
         guard let frame else { return }
-        let blobMap = try await blobProcessor.process(frame: frame)
+        let uncappedBlobMap = try await blobProcessor.process(frame: frame)
 
         // A stopped run cancels the op that is in here, but cancelling only marks it. Without
         // these checks the frame carries on to classification and writes its outliers (and
         // moves to readyForInterFrameProcessing) after the stop, which is what a superseding
         // start sees as frames the stopped run "finished".
         try Task.checkCancellation()
+
+        // outlier group ids are UInt16: keep the largest blobs that fit
+        let (blobMap, droppedBlobs) = await BlobIdLimit.cap(uncappedBlobMap)
+        if droppedBlobs > 0 {
+            let found = blobMap.count + droppedBlobs
+            Log.w("frame \(frameIndex) had \(found) blobs, keeping the largest \(BlobIdLimit.maxGroups)")
+            await StarWarnings.shared.post(.tooManyBlobs(frameIndex: frameIndex,
+                                                        found: found,
+                                                        kept: BlobIdLimit.maxGroups))
+        }
 
         // blobs to promote to outlier groups
         let blobs = Array(blobMap.values)

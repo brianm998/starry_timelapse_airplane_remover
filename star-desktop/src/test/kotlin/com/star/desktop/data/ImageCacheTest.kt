@@ -1,5 +1,6 @@
 package com.star.desktop.data
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.awt.image.BufferedImage
 import java.io.File
@@ -145,4 +146,41 @@ class ImageCacheTest {
         cache.invalidate(b.path)
         assertEquals(100 * 4L, cache.cachedBytes)
     }
+}
+
+class ImageCacheRaceTest {
+    private fun bitmap() = androidx.compose.ui.graphics.ImageBitmap(2, 2)
+
+    /** Runs a load that blocks in the reader, applies [during], releases it, and returns the cache, reader-call count and path. */
+    private fun raced(during: (ImageCache) -> Unit): Triple<ImageCache, java.util.concurrent.atomic.AtomicInteger, String> {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val cache = ImageCache(ImageCache.DEFAULT_MAX_BYTES) { _ ->
+            if (calls.incrementAndGet() == 1) { entered.countDown(); release.await() }
+            bitmap()
+        }
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).let { sc ->
+            sc.async { cache.load("p", 7) }
+        }
+        entered.await()
+        during(cache)
+        release.countDown()
+        runBlocking { job.await() }
+        return Triple(cache, calls, "p")
+    }
+
+    private fun check(during: (ImageCache) -> Unit) {
+        val (cache, calls, path) = raced(during)
+        assertNull(cache.peek(path))
+        runBlocking { cache.load(path, 7) }
+        assertEquals(2, calls.get())
+    }
+
+    @Test fun anInvalidateDuringALoadIsNotUndoneByIt() {
+        check { it.invalidateFrame(7) }
+        check { it.invalidate("p") }
+    }
+
+    @Test fun aClearDuringALoadIsNotUndoneByIt() = check { it.clear() }
 }

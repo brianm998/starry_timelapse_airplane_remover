@@ -87,15 +87,18 @@ DEB_FILE="$REPO_ROOT/cli/.build/${PKG_STEM}.deb"
 # Build the staging tree.
 rm -rf "$PKG_DIR"
 mkdir -p "$PKG_DIR/DEBIAN"
-mkdir -p "$PKG_DIR/usr/local/bin" "$PKG_DIR/usr/local/share/star"
+mkdir -p "$PKG_DIR/usr/local/bin" "$PKG_DIR/usr/local/share/star" "$PKG_DIR/usr/local/share/doc/star"
 
 cp "$BINARY" "$PKG_DIR/usr/local/bin/star"
 chmod 755 "$PKG_DIR/usr/local/bin/star"
 
 # StarResources.candidateDirectories(): <exe dir>/../share/star/StarCore_StarCore.resources
 cp -R "$RESOURCES" "$PKG_DIR/usr/local/share/star/StarCore_StarCore.resources"
-find "$PKG_DIR/usr/local/share/star" -type d -exec chmod 755 {} +
-find "$PKG_DIR/usr/local/share/star" -type f -exec chmod 644 {} +
+# star's licence (GPL-3) and the licences of everything linked into the binary.
+cp "$REPO_ROOT/COPYING" "$PKG_DIR/usr/local/share/doc/star/COPYING"
+cp "$REPO_ROOT/third_party/notices/cli-linux.txt" "$PKG_DIR/usr/local/share/doc/star/THIRD-PARTY-NOTICES.txt"
+find "$PKG_DIR/usr/local/share" -type d -exec chmod 755 {} +
+find "$PKG_DIR/usr/local/share" -type f -exec chmod 644 {} +
 
 cat > "$PKG_DIR/DEBIAN/control" << EOF
 Package: star
@@ -120,6 +123,14 @@ if ! dpkg-deb -c "$DEB_FILE" | grep -q 'usr/local/share/star/StarCore_StarCore.r
     dpkg-deb -c "$DEB_FILE" >&2
     exit 1
 fi
+
+for entry in usr/local/share/doc/star/COPYING usr/local/share/doc/star/THIRD-PARTY-NOTICES.txt; do
+    if ! dpkg-deb -c "$DEB_FILE" | grep -q "$entry\$"; then
+        echo "ERROR: $DEB_FILE does not contain $entry." >&2
+        dpkg-deb -c "$DEB_FILE" >&2
+        exit 1
+    fi
+done
 
 echo ""
 echo "==> Package: $DEB_FILE"

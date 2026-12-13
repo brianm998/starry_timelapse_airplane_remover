@@ -226,6 +226,43 @@ public struct Config: Codable, Sendable {
         return config
     }
 
+    /// The config already saved at `path`, or nil when there is no file.  A file that exists but does not
+    /// decode is renamed to `<path>.unreadable-<yyyyMMdd-HHmmss>` (nothing is lost) and nil is returned,
+    /// so the open goes on as a new sequence.
+    public static func loadExisting(atJsonPath path: String) -> Config? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        do {
+            return try read(fromJsonFilename: path)
+        } catch {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyyMMdd-HHmmss"
+            let aside = "\(path).unreadable-\(formatter.string(from: Date()))"
+            do {
+                try FileManager.default.moveItem(atPath: path, toPath: aside)
+                Log.w("saved config \(path) is unreadable (\(error)); kept as \(aside), opening as new")
+            } catch {
+                Log.w("saved config \(path) is unreadable and could not be moved aside: \(error)")
+            }
+            return nil
+        }
+    }
+
+    /// `saved`, with the location facts taken from `fresh` and the four write-files flags OR-ed
+    /// (a client that needs previews gets them; a `false` cannot be told from "unset").
+    public static func reopened(saved: Config, location fresh: Config) -> Config {
+        var config = saved
+        config.outputPath = fresh.outputPath
+        config.tempOutputPath = fresh.tempOutputPath
+        config.imageSequencePath = fresh.imageSequencePath
+        config.imageSequenceDirname = fresh.imageSequenceDirname
+        config.writeOutlierGroupFiles = saved.writeOutlierGroupFiles || fresh.writeOutlierGroupFiles
+        config.writeFramePreviewFiles = saved.writeFramePreviewFiles || fresh.writeFramePreviewFiles
+        config.writeFrameProcessedPreviewFiles = saved.writeFrameProcessedPreviewFiles || fresh.writeFrameProcessedPreviewFiles
+        config.writeFrameThumbnailFiles = saved.writeFrameThumbnailFiles || fresh.writeFrameThumbnailFiles
+        return config
+    }
+
     public init(
       outputPath: String?,
       cleanMethod: CleanMethod = .automatic(false),
@@ -456,6 +493,12 @@ public struct Config: Codable, Sendable {
     // how far in each direction do we go when doing final processing?
     // used for OutlierGroupFeature data
     public var numberFinalProcessingNeighborsNeeded = 2 // in each direction
+
+    /// The largest value either neighbor-frame field takes (pinned in gherkin/ui/vectors/constants.json).
+    public static let maxNeighborFrames = 1000
+
+    /// The largest neighbor-frame count a sequence of `frameCount` frames accepts: `max(1, min(frameCount - 1, 1000))`.
+    public static func neighborFrameMax(frameCount: Int) -> Int { max(1, min(frameCount - 1, maxNeighborFrames)) }
 
     // align this many total neighbor frames for both
     // creating the subtraction image and calculating pixel values during removal

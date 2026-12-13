@@ -319,13 +319,6 @@ with the model go to a person, per track, not per blob.
    the hand-labelled sample, with six times the false removals (14,076 against 2,331, most of them on a9-2). The `.isolated` forest is not a
    clean case, because as trained it used a neighbouring-frame feature.
 
-## Noticed in passing, not verified as bugs
-
-* `RemoveReason.description` returns the "selected specifically by user" text for `.fromClassifier`
-  too, and `BasicColor` gives a classifier's remove green where a user's remove is red.
-* `decision_tree_generator/Sources/decision_tree_generator/` holds two saved log fragments that are not
-  source: a one-line file named `fuck` and `ERROR.txt`.
-
 ## First models, 2026-12-08
 
 Trained on marmot (the owner asked for heavy work to run there, not on the iMac Pro). Raw output is in

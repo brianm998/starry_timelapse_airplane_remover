@@ -432,8 +432,11 @@ class AppViewModel(
     fun updateSettingsAndProcess(config: Config, reprocess: Boolean) {
         scope.launch {
             val running = currentSequence?.isProcessing?.value == true
-            runCatching { updateSessionConfig(config.toBuilder().setReprocessOnSettingsChange(reprocess).build()) }.onFailure { report(it.message ?: it.toString()) }
-            closeSettings()
+            applySettingsThenProcess(
+                update = { updateSessionConfig(config.toBuilder().setReprocessOnSettingsChange(reprocess).build()) },
+                report = { report(it.message ?: it.toString()) },
+                close = { closeSettings() },
+                process = {
             if (running) {
                 // As the gui: stop, and ask the question about rendering again, since the answer given was for the run being replaced (P4).
                 // With the question turned off there is nothing to ask, and the run is started over in one step.
@@ -447,6 +450,8 @@ class AppViewModel(
             } else {
                 requestProcessAll()
             }
+                },
+            )
         }
     }
 
@@ -1683,4 +1688,18 @@ class AppViewModel(
         // click) races the connection and fails with "engine not connected".
         engine.status.first { it is EngineStatus.Connected || it is EngineStatus.Failed }
     }
+}
+
+/** Apply the settings; only when that worked close the sheet and process, otherwise report and leave the sheet open. */
+internal suspend fun applySettingsThenProcess(update: suspend () -> Unit, report: (Throwable) -> Unit, close: () -> Unit, process: () -> Unit) {
+    try {
+        update()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        report(e)
+        return
+    }
+    close()
+    process()
 }

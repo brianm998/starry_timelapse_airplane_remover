@@ -5,9 +5,9 @@ import XCTest
 /// wins whatever order the list is in, and an empty list is simply "nothing newer" (it used to index `[0]` and trap).
 final class ReleaseManagerTests: XCTestCase {
 
-    private func release(_ tag: String, id: Int, draft: Bool = false) throws -> GitHubRelease {
+    private func release(_ tag: String, id: Int, draft: Bool = false, prerelease: Bool = false) throws -> GitHubRelease {
         let json = """
-        {"id": \(id), "tag_name": "\(tag)", "name": null, "body": null, "draft": \(draft), "prerelease": false,
+        {"id": \(id), "tag_name": "\(tag)", "name": null, "body": null, "draft": \(draft), "prerelease": \(prerelease),
          "created_at": "2026-01-01T00:00:00Z", "published_at": null,
          "html_url": "https://example.com/releases/\(id)", "assets": []}
         """
@@ -36,5 +36,32 @@ final class ReleaseManagerTests: XCTestCase {
             XCTAssertEqual(newerRelease(than: "0.11.4", in: list)?.id, 2)
         }
         XCTAssertNil(newerRelease(than: "0.12.0", in: [a, b, c, old]))
+    }
+
+    func testPrereleaseIsIgnored() throws {
+        let beta = try release("release/0.12.0", id: 1, prerelease: true)
+        let published = try release("release/0.11.5", id: 2)
+        XCTAssertNil(newerRelease(than: "0.11.4", in: [beta]))
+        XCTAssertEqual(newerRelease(than: "0.11.4", in: [beta, published])?.id, 2)
+    }
+
+    func testANonArrayBodyThrows() {
+        XCTAssertThrowsError(try decodeReleases(Data("{}".utf8)))
+    }
+
+    /// `gherkin/ui/vectors/releases.json`: the same cases the desktop's `ReleaseCheckTest.theSharedReleaseVector` runs.
+    func testTheSharedReleaseVector() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("gherkin/ui/vectors/releases.json")
+        let doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let cases = try XCTUnwrap(doc["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for c in cases {
+            let running = try XCTUnwrap(c["running"] as? String)
+            let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(c["releases"]))
+            let releases = try decodeReleases(data)
+            XCTAssertEqual(newerRelease(than: running, in: releases)?.tagName, c["expectedTag"] as? String, "\(c["name"] ?? "")")
+        }
     }
 }

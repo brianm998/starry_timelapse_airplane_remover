@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.ui.components.numberFieldRules
 import com.star.desktop.domain.FastAdvancementType
+import com.star.desktop.domain.NeighborFrames
 import com.star.desktop.domain.ToolType
 import com.star.desktop.domain.usesOutliers
 import com.star.desktop.ui.components.HoverTip
@@ -274,7 +275,7 @@ private fun ProcessingSection(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
             HoverTip(localized("ui.static_merge_help")) {
                 NeighborCountEditor(
                     prefixKey = "ui.slider.static_merge", suffixKey = "ui.slider.neighbors",
-                    count = i.staticNeighborCount, overridden = i.staticNeighborOverridden, max = vm.frameCount - 1, frame = current,
+                    count = i.staticNeighborCount, overridden = i.staticNeighborOverridden, max = NeighborFrames.max(vm.frameCount), frame = current,
                     onCommit = { vm.setNeighborOverride(com.star.proto.NeighborKind.NEIGHBOR_STATIC, it) },
                     onReset = { vm.setNeighborOverride(com.star.proto.NeighborKind.NEIGHBOR_STATIC, null) },
                     tag = "right.neighbors",

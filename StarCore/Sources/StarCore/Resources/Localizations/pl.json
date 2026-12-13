@@ -1322,11 +1322,17 @@
   "help.logs.partial": "Wysłano: zgłoszenie nr {0}. Te dzienniki nie dotarły: {1}",
   "help.logs.uploading": "Wysyłanie dzienników: {0}…",
   "help.logs.show_in_finder": "Pokaż w Finderze",
+  "error.cleanup_while_exporting": "Wideo jest nadal renderowane. Zaczekaj na zakończenie, zanim usuniesz pliki robocze.",
   "error.output_folder_is_input": "Folder wyjściowy {0} jest folderem, z którego odczytywane są klatki. star nadpisałby oryginalne klatki, dlatego nie został uruchomiony. Wybierz inny folder wyjściowy.",
   "warning.title.decisions_save_failed": "Zmiany nie zostały zapisane",
   "warning.decisions_save_failed.message": "star nie mógł zapisać Twoich zmian w klatce {0}: {1}",
   "warning.decisions_save_failed.suggestion": "Twoje wybory nadal obowiązują w tym oknie. Zwolnij miejsce na dysku lub umożliw zapis w folderze roboczym, a następnie zmień klatkę ponownie albo zamknij sekwencję, aby je zapisać.",
   "run.error.output_missing": "klatka {0}: nie zapisano obrazu wyjściowego ({1})",
   "ui.frames_differ_only_by_extension": "W {0} są klatki, których nazwy różnią się tylko rozszerzeniem, na przykład {1} i {2} (łącznie nazw: {3}). star przechowuje pliki robocze według nazw, więc nadpisałyby się nawzajem. Przenieś jeden zestaw plików do innego folderu i otwórz go ponownie.",
-  "error.render_target_is_input": "Film zostałby zapisany na {0}, który jest jednym z plików, z których powstaje. Wybierz inną nazwę pliku dla filmu."
+  "error.render_target_is_input": "Film zostałby zapisany na {0}, który jest jednym z plików, z których powstaje. Wybierz inną nazwę pliku dla filmu.",
+  "warning.title.too_many_blobs": "Wykryto zbyt wiele",
+  "warning.too_many_blobs.message": "Klatka {0} miała po detekcji {1} oddzielnych plam, więcej niż star potrafi śledzić w jednej klatce. Zachowano {2} największych; mniejsze pozostawiono w obrazie.",
+  "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji.",
+  "ui.engine_badge.not_responding": "silnik nie odpowiada",
+  "ui.engine_death.not_responding": "Silnik przestał odpowiadać i został zatrzymany"
 }

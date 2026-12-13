@@ -14,7 +14,7 @@ video that will not load), and gave Windows and Linux nothing at all.
 | Script | Builds | Used by |
 |---|---|---|
 | `build.sh` (with `lib/`, `versions.env`, `smoke_test.sh`) | FFmpeg 9.0.2 with the GPU encoders compiled in (NVENC/AMF/D3D/Media Foundation/Vulkan; the rest of this file), plus Linux arm64 | **the installers**: `.github/workflows/ffmpeg-gpu.yml`, reused by `cli.yml`, `kotlin-client.yml` and `gherkin.yml`; and local builds (`./ffmpeg/build.sh --install`) |
-| `build_ci.sh` | FFmpeg 7.1.1, GPL, x264/x265/libvpx/lame/opus; macOS universal (VideoToolbox), Linux and Windows x86_64 | **nothing in CI any more**: it was the installers' build (`.github/workflows/ffmpeg.yml`) until they moved to `build.sh`. Kept only for local use until it is removed |
+| `build_ci.sh` | FFmpeg 7.1.1, GPL, x264/x265/libvpx/lame/opus; macOS universal (VideoToolbox), Linux and Windows x86_64 | **nothing in CI any more**: it was the installers' build until they moved to `build.sh`. Kept only for local use until it is removed |
 
 The rest of this file describes `build.sh`. `ffmpeg-gpu.yml` was green on all three platforms (2026-10-14) before
 the installers switched to its artifacts (`ffmpeg-macos-universal`, `ffmpeg-linux-x64`, `ffmpeg-windows-x64`).

@@ -2,8 +2,7 @@
 # The one place ffmpeg + ffprobe are built, for every platform Star ships on: Linux and Windows
 # (MSYS2 MINGW64) build x86_64 against the system's static codec libraries; macOS builds the codec
 # libraries itself and produces a universal (arm64 + x86_64) binary, so it needs no Rosetta and
-# works on any Mac. CI runs this through .github/workflows/ffmpeg.yml (reused by kotlin-client.yml
-# and cli.yml); nothing is committed. The Xcode GUI project reads external_binaries/bin, which is
+# works on any Mac. CI no longer runs it (local use only); nothing is committed. The Xcode GUI project reads external_binaries/bin, which is
 # git-ignored: for a local GUI build, create it with
 #   ffmpeg/build_ci.sh external_binaries/bin
 #

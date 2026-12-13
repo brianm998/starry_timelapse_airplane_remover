@@ -109,17 +109,49 @@ public actor OutlierGroups {
             }
         }
 
-        //maxID += 1
-        
-        // add the new blobs as outlier groups
-        for blob in blobs.values {
-            maxID += 1
-            let id = maxID
-            newMembers[id] = await blob.outlierGroup(at: frameIndex, withId: id,
-                                                          imageWidth: Double(config.imageWidth),
-                                                          imageHeight: Double(config.imageHeight))
+        // add the new blobs as outlier groups, largest first, into ids that are free.
+        // Ids are UInt16 and shared by members and trash: start after the highest in use,
+        // then wrap round to 1, and never past BlobIdLimit.maxGroups.
+        var sized: [(size: Int, key: Int32, blob: Blob)] = []
+        for (key, blob) in blobs { sized.append((await blob.size(), key, blob)) }
+        sized.sort { $0.size != $1.size ? $0.size > $1.size : $0.key < $1.key }
+
+        let limit = BlobIdLimit.maxGroups
+        var candidate = Int(maxID) + 1
+        var wrapped = false
+        var idsTried = 0
+        var dropped = 0
+        for (position, entry) in sized.enumerated() {
+            var chosen: UInt16? = nil
+            while idsTried < limit {
+                if candidate > limit {
+                    if wrapped && candidate > limit { break }
+                    candidate = 1
+                    wrapped = true
+                }
+                let trial = UInt16(candidate)
+                candidate += 1
+                idsTried += 1
+                if newMembers[trial] == nil && newTrash[trial] == nil {
+                    chosen = trial
+                    break
+                }
+            }
+            guard let id = chosen else {
+                dropped = sized.count - position
+                break
+            }
+            newMembers[id] = await entry.blob.outlierGroup(at: frameIndex, withId: id,
+                                                           imageWidth: Double(config.imageWidth),
+                                                           imageHeight: Double(config.imageHeight))
         }
-        
+        if dropped > 0 {
+            Log.w("frame \(frameIndex) has no free outlier group id for \(dropped) of \(blobs.count) new blobs, dropping them")
+            await StarWarnings.shared.post(.tooManyBlobs(frameIndex: frameIndex,
+                                                        found: newMembers.count + newTrash.count + dropped,
+                                                        kept: newMembers.count + newTrash.count))
+        }
+
         self.members = newMembers
         self.trash = newTrash
         Log.i("frame \(frameIndex) after adding \(blobs.count) blobs we have \(members.count) blobs")

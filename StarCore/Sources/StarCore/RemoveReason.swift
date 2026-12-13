@@ -10,46 +10,11 @@ public enum RemoveReason: Equatable,
    case userSelected(Bool)      // true if should remove
    case fromClassifier(Double)      // 1 if should remove, -1 if not
 
-   public var BasicColor: BasicColor {
-        get {
-            switch self {
-            case .userSelected(let willRemove):
-                if willRemove {
-                    return .red
-                } else {
-                    return .green
-                }
-            case .fromClassifier(let willRemove):
-                if willRemove > 0 {
-                    return .green
-                } else {
-                    return .red
-                }
-            }
-        }
-   }
-   
    public var name: String {
         get {
             switch self {
             case .userSelected(let willRemove): return "user selected \(willRemove)"
             case .fromClassifier(let willRemove): return "decision tree \(willRemove)"
-            }
-        }
-   }
-
-   public var description: String {
-        get {
-            switch self {
-
-            case .userSelected:
-                return """
-These outlier groups were selected specifically by user in gui.
-"""
-            case .fromClassifier:
-                return """
-These outlier groups were selected specifically by user in gui.
-"""
             }
         }
    }
