@@ -63,8 +63,15 @@ fetch_into() {
   else got="$(shasum -a 256 "$tmp/$zip" | cut -d' ' -f1)"; fi
   [ "$got" = "$want" ] || { echo "sha256 mismatch for $zip: got $got, want $want" >&2; exit 1; }
   mkdir -p "$d"
+  # Git Bash on Windows has no unzip, and its `tar` is GNU tar, which cannot read zips. Use Windows' own
+  # bsdtar (System32\tar.exe), then python's zipfile.
+  local wtar=""
+  [ -n "${SYSTEMROOT:-}" ] && command -v cygpath >/dev/null && wtar="$(cygpath -u "$SYSTEMROOT")/System32/tar.exe"
   if command -v unzip >/dev/null; then unzip -q "$tmp/$zip" -d "$d"
-  else tar -xf "$tmp/$zip" -C "$d"; fi   # Git Bash on Windows has no unzip; its bsdtar reads zips
+  elif [ -n "$wtar" ] && [ -x "$wtar" ]; then "$wtar" -xf "$(cygpath -w "$tmp/$zip")" -C "$(cygpath -w "$d")"
+  elif command -v python3 >/dev/null; then python3 -m zipfile -e "$tmp/$zip" "$d"
+  elif command -v python >/dev/null; then python -m zipfile -e "$tmp/$zip" "$d"
+  else echo "no unzip, Windows tar.exe or python to unpack $zip" >&2; exit 1; fi
 }
 
 stage="$tmp/stage"

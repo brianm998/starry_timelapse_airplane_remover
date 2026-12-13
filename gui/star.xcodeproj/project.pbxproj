@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A7C0B1CE2F1B000100000003 /* COPYING in Resources */ = {isa = PBXBuildFile; fileRef = A7C0B1CE2F1B000100000001 /* COPYING */; };
+		A7C0B1CE2F1B000100000004 /* THIRD-PARTY-NOTICES.txt in Resources */ = {isa = PBXBuildFile; fileRef = A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */; };
 		D5A1C0DE2F1A0001000ICN02 /* StarIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */; };
 		D30356DD2E6FDC8B0092140B /* LoggingObjC in Frameworks */ = {isa = PBXBuildFile; productRef = D30356DC2E6FDC8B0092140B /* LoggingObjC */; };
 		D3058E1B2AC0745C00C58F1D /* MultiSelectSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3058E1A2AC0745C00C58F1D /* MultiSelectSheetView.swift */; };
@@ -227,6 +229,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A7C0B1CE2F1B000100000001 /* COPYING */ = {isa = PBXFileReference; lastKnownFileType = text; name = COPYING; path = star/Licenses/COPYING; sourceTree = SOURCE_ROOT; };
+		A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "THIRD-PARTY-NOTICES.txt"; path = "star/Licenses/THIRD-PARTY-NOTICES.txt"; sourceTree = SOURCE_ROOT; };
 		D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = StarIcon.icon; sourceTree = "<group>"; };
 		D3058E1A2AC0745C00C58F1D /* MultiSelectSheetView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MultiSelectSheetView.swift; sourceTree = "<group>"; };
 		D3A1C0DE000100010001AAA0 /* PreProcessingRenderPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreProcessingRenderPromptView.swift; sourceTree = "<group>"; };
@@ -590,6 +594,8 @@
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
 				B1494A02C3D4E5F60718293A /* UITestTrace.swift */,
 				D366BB392AF84766004C9125 /* Info.plist */,
+				A7C0B1CE2F1B000100000001 /* COPYING */,
+				A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */,
 				D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */,
 				D386FA14298B617400878B56 /* Assets.xcassets */,
 				D5A1C0DE2F1A0001000ICN01 /* StarIcon.icon */,
@@ -847,6 +853,8 @@
 				D5A1C0DE2F1A0001000ICN02 /* StarIcon.icon in Resources */,
 				D392EB152E0C48D60020E16A /* Assets.xcassets in Resources */,
 				D366BB3A2AF84766004C9125 /* Info.plist in Resources */,
+				A7C0B1CE2F1B000100000003 /* COPYING in Resources */,
+				A7C0B1CE2F1B000100000004 /* THIRD-PARTY-NOTICES.txt in Resources */,
 				D326F57E2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

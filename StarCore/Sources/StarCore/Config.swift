@@ -63,14 +63,14 @@ public class ConfigManager {
 
     public init(configFilename: String, config: Config) {
         self._jsonFilename = configFilename
-        self._config = config
+        self._config = Config.validatedAndLogged(config)
         homographyDatabase = HomographyDatabase(tempOutputPath: config.tempOutputPath)
     }
 
     public init(configFilename: String) throws {
         self._jsonFilename = configFilename
         if FileManager.default.fileExists(atPath: _jsonFilename) {
-            self._config = try Config.read(fromJsonFilename: _jsonFilename)
+            self._config = Config.validatedAndLogged(try Config.read(fromJsonFilename: _jsonFilename))
         } else {
             self._config = Config()
         }
@@ -180,6 +180,7 @@ public class ConfigManager {
     /// somewhere bogus — which is what `save: false` was originally reaching for at stard's
     /// call sites.  `WriteJsonTests` pins the current behaviour at both layers.
     public func update(_ config: Config, save shouldSave: Bool = true) {
+        let config = Config.validatedAndLogged(config)
         self._config = config
         if shouldSave { scheduleSave() }
         for callback in updateCallbacks {
@@ -455,6 +456,12 @@ public struct Config: Codable, Sendable {
     // how far in each direction do we go when doing final processing?
     // used for OutlierGroupFeature data
     public var numberFinalProcessingNeighborsNeeded = 2 // in each direction
+
+    /// The largest value either neighbor-frame field takes (pinned in gherkin/ui/vectors/constants.json).
+    public static let maxNeighborFrames = 1000
+
+    /// The largest neighbor-frame count a sequence of `frameCount` frames accepts: `max(1, min(frameCount - 1, 1000))`.
+    public static func neighborFrameMax(frameCount: Int) -> Int { max(1, min(frameCount - 1, maxNeighborFrames)) }
 
     // align this many total neighbor frames for both
     // creating the subtraction image and calculating pixel values during removal
@@ -1807,6 +1814,7 @@ public struct Config: Codable, Sendable {
         self.imageBytesPerPixel = try c.decodeIfPresent(Int.self, forKey: .imageBytesPerPixel) ?? self.imageBytesPerPixel
         self.imageBitsPerComponent = try c.decodeIfPresent(Int.self, forKey: .imageBitsPerComponent) ?? self.imageBitsPerComponent
         self.fileExtension = try c.decodeIfPresent(String.self, forKey: .fileExtension) ?? self.fileExtension
+        self = Config.validatedAndLogged(self)
     }
 
     /// Expand a [min, max] range and a step count into an array of evenly-spaced values.

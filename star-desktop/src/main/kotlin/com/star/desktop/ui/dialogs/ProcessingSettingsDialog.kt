@@ -1,5 +1,6 @@
 package com.star.desktop.ui.dialogs
 
+import com.star.desktop.domain.NeighborFrames
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -861,11 +862,11 @@ private val NUMBER_FIELD_TAGS: Map<String, Pair<String, String>> = mapOf("Max ke
 
 // The gui's order (P8): ... the base image threshold, the keypoint divisor, earth alignment, the debug images, and the smoothing last.
 internal val ALIGNMENT_FIELDS: List<ExpertField> = listOf(
-    IntField("Neighbor frames", "ui.neighbor_frame_count", { it.numberAlignedNeighborFrames }, { b, v -> b.setNumberAlignedNeighborFrames(v) }, 1, 1000, { it.hasNumberAlignedNeighborFrames() },
-        maxForFrames = { it - 1 }),
+    IntField("Neighbor frames", "ui.neighbor_frame_count", { it.numberAlignedNeighborFrames }, { b, v -> b.setNumberAlignedNeighborFrames(v) }, 1, NeighborFrames.MAX, { it.hasNumberAlignedNeighborFrames() },
+        maxForFrames = NeighborFrames::max),
     // Only a camera that did not move has frames whose horizons can be merged; a moving camera uses the aligned neighbors above.
-    IntField("Static neighbor frames", "ui.static_neighbor_frame_count", { it.numberStaticNeighborFrames }, { b, v -> b.setNumberStaticNeighborFrames(v) }, 1, 1000, { it.hasNumberStaticNeighborFrames() },
-        enabled = { it.cameraFixed }, maxForFrames = { it - 1 }),
+    IntField("Static neighbor frames", "ui.static_neighbor_frame_count", { it.numberStaticNeighborFrames }, { b, v -> b.setNumberStaticNeighborFrames(v) }, 1, NeighborFrames.MAX, { it.hasNumberStaticNeighborFrames() },
+        enabled = { it.cameraFixed }, maxForFrames = NeighborFrames::max),
     // How far a pixel may be from its neighbours' before it is thrown out and replaced.  The macOS gui has had this row (and a right-panel slider) all along.
     DoubleField("Pixel threshold", "ui.pixel_threshold", { it.pixelThreshold }, { b, v -> b.setPixelThreshold(v) }, { it.hasPixelThreshold() },
         min = 0.001, max = 10.0),
@@ -1009,7 +1010,7 @@ private fun ExpertGroup(
             // What the box shows: what is being typed, else what was committed, else what the daemon sent.
             val shown = drafts[f.label] ?: textEdits[f.label] ?: when (f) {
                 is IntField -> f.get(cfg).toString()
-                is DoubleField -> f.get(cfg).toString()
+                is DoubleField -> FieldInput.plain(f.get(cfg))
                 is BoolField -> null
             }
             val commit = { drafts.remove(f.label)?.let { textEdits[f.label] = it }; Unit }
@@ -1027,13 +1028,13 @@ private fun ExpertGroup(
                         problem = if (f.isValid(shown.orEmpty(), frameCount)) null
                         else localized("ui.enter_a_whole_number_from_a_to_b", f.min, f.maxFor(frameCount)),
                         onCommit = commit, onRevert = revert,
-                    ) { drafts[f.label] = FieldInput.wholeNumberChars(it) }
+                    ) { drafts[f.label] = it }
                     is DoubleField -> NumberRow(
                         label, shown.orEmpty(), enabled,
                         problem = if (f.isValid(shown.orEmpty(), frameCount)) null
                         else localized("ui.enter_a_number_from_a_to_b", FieldInput.bound(f.min), FieldInput.bound(f.max)),
                         onCommit = commit, onRevert = revert,
-                    ) { drafts[f.label] = FieldInput.decimalChars(it) }
+                    ) { drafts[f.label] = it }
                 }
             }
         }

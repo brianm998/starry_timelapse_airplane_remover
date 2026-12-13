@@ -19,6 +19,15 @@ final class NumberFieldValidationTests: XCTestCase {
         XCTAssertNil(EditableNumberView<Int>.validationMessage(for: "1000", min: 1, max: 1000, allowDecimal: false), "the bound itself")
     }
 
+    func testADecimalCommaIsAPoint() {
+        XCTAssertNil(EditableNumberView<Double>.validationMessage(for: "0,5", min: 0, max: 10, allowDecimal: true))
+    }
+
+    func testStrayCharactersAreNotStripped() {
+        XCTAssertNotNil(EditableNumberView<Double>.validationMessage(for: "-3", min: 0, max: 10, allowDecimal: true))
+        XCTAssertNotNil(EditableNumberView<Double>.validationMessage(for: "1e-3", min: 0, max: 10, allowDecimal: true))
+    }
+
     func testOutOfRangeOrNotANumberSaysWhatIsTaken() {
         XCTAssertEqual(EditableNumberView<Int>.validationMessage(for: "5000", min: 1, max: 1000, allowDecimal: false), "Enter a whole number from 1 to 1000")
         XCTAssertEqual(EditableNumberView<Int>.validationMessage(for: "0", min: 1, max: 1000, allowDecimal: false), "Enter a whole number from 1 to 1000")

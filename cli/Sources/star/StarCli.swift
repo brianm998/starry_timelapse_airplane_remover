@@ -355,6 +355,27 @@ struct StarCli: AsyncParsableCommand {
         return false
     }
 
+    /// An absolute, standardized spelling of `path`: `~` expanded, the cwd prefixed when relative, `.`/`..` and a trailing
+    /// `/` removed.  Symlinks are not resolved, so the user's own spelling of a volume path is what gets stored.  An absolute
+    /// path never reads as an ffmpeg option (`-x`) or protocol (`a:b`).
+    static func absolutePath(_ path: String, relativeTo cwd: String = FileManager.default.currentDirectoryPath) -> String {
+        var p = (path as NSString).expandingTildeInPath
+        if !isAbsolutePath(p) { p = cwd + "/" + p }
+        #if os(Windows)
+        return p
+        #else
+        return URL(fileURLWithPath: p).standardizedFileURL.path
+        #endif
+    }
+
+    /// Makes every path argument absolute.
+    mutating func resolvePaths(relativeTo cwd: String = FileManager.default.currentDirectoryPath) {
+        imageSequenceDirname = imageSequenceDirname.map { Self.absolutePath($0, relativeTo: cwd) }
+        finalOutputDirname = finalOutputDirname.map { Self.absolutePath($0, relativeTo: cwd) }
+        outputPath = outputPath.map { Self.absolutePath($0, relativeTo: cwd) }
+        videoPath = videoPath.map { Self.absolutePath($0, relativeTo: cwd) }
+    }
+
     func validate() throws {
         if let input = imageSequenceDirname, let output = finalOutputDirname,
            !input.hasSuffix("config.json"), !isVideoFile(path: input),
@@ -364,6 +385,11 @@ struct StarCli: AsyncParsableCommand {
         }
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
+        }
+        if renderVideo, let target = videoPath, let input = imageSequenceDirname, isVideoFile(path: input),
+           isSameFileSystemItem(target, input)
+        {
+            throw ValidationError(localized("error.render_target_is_input", target))
         }
         if let input = imageSequenceDirname, frameFormat != nil, !isVideoFile(path: input) {
             throw ValidationError(localized("cli.errors.frame_format_needs_video"))
@@ -400,6 +426,7 @@ struct StarCli: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
+        resolvePaths()
 
         var configManager: ConfigManager = await ConfigManager()
 
@@ -422,7 +449,8 @@ struct StarCli: AsyncParsableCommand {
         StarShutdown.install(clientName: "star")
 
         // gui has to do this too
-        await registerOutlierClassifiers(
+        // No log handler exists yet, so its own log line is lost; it is logged again below.
+        let classifierChoice = await registerOutlierClassifiers(
           legacyAll: { OutlierGroupForestClassifier_2436760d() },
           legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
 
@@ -508,6 +536,12 @@ struct StarCli: AsyncParsableCommand {
                 // the saved config supplies the defaults, the command line overrides
                 // them — the same overrides the image sequence path below applies
                 configOverrides.apply(to: &config)
+                // Refuse a render target that is the source video now, not after the processing.
+                if renderVideo, let target = videoPath,
+                   let refusal = VideoExport.targetRefusal(target: target, sourceVideoPath: config.sourceVideoPath, inputs: [])
+                {
+                    throw ValidationError(refusal)
+                }
                 // update() saves, as it always has here, so an override is written
                 // back into the config file and a later resume without the flag
                 // keeps it
@@ -527,13 +561,6 @@ struct StarCli: AsyncParsableCommand {
                     // otherwise our created output dir(s) will end up inside this dir,
                     // not alongside it
                     _ = inputImageSequenceDirname.removeLast()
-                }
-
-                if !Self.isAbsolutePath(inputImageSequenceDirname) {
-                    let fullPath =
-                      FileManager.default.currentDirectoryPath + "/" + 
-                      inputImageSequenceDirname
-                    inputImageSequenceDirname = fullPath
                 }
                 
                 var filenamePaths = inputImageSequenceDirname.components(separatedBy: "/")
@@ -642,6 +669,7 @@ struct StarCli: AsyncParsableCommand {
             }
 
             setupKHTLogging()
+            Log.i(classifierChoice.logLine)
 
             // Put machine-level warnings — memory pressure, a footprint past budget —
             // where the user can see them.  Until this existed the OS's memory-pressure

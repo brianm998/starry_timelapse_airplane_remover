@@ -70,7 +70,8 @@ not apply to it: don't translate it and don't build a Kotlin twin. The old pipel
   (MASON runs the base branch's copy of `.github/workflows/`) is filed as a task for the owner.
 - **Model sessions are limited by MASON**: the count is `mason resources limit llm:claude N`.
 - **MASON files develop-red tickets.** `[watch.ci]` in `.mason/mason.toml` watches the CI of `develop`
-  (gate `pr-gate`, `Gherkin` excluded: its nightly owns those).
+  (gate `pr-gate`); Gherkin is watched too, and its long reds (about 3 h after a red nightly)
+  are filed as tasks, at most 2 open, after which they are filed as proposed.
 - `mason check --explain` says which builds and tests a change needs; `mason check` runs them.
 - **File every new star ticket in MASON.** The file-tickets skill files through MASON. The owner approves the task list in
   conversation first. Then file each task with

@@ -19,9 +19,13 @@ class SharedConstantsTest {
     @Test fun theDiskSpaceRatioIsStarCores() {
         val disk = doc.getAsJsonObject("diskSpace")
         assertEquals(disk["peakToInputRatio"].asDouble, WorkingLocation.PEAK_TO_INPUT_RATIO)
+        assertEquals(disk["intermediateBytesPerPixel"].asDouble, WorkingLocation.INTERMEDIATE_BYTES_PER_PIXEL)
+        assertEquals(disk["outputToInputRatio"].asDouble, WorkingLocation.OUTPUT_TO_INPUT_RATIO)
         for (element in disk.getAsJsonArray("runBytes")) {
             val c = element.asJsonObject
-            assertEquals(c["expected"].asLong, WorkingLocation.runBytes(c["inputBytes"].asLong), "${c["inputBytes"]} bytes in")
+            fun int(k: String) = c[k]?.asInt ?: 0
+            assertEquals(c["expected"].asLong,
+                WorkingLocation.runBytes(c["inputBytes"].asLong, int("frameCount"), int("width"), int("height")), "${c["inputBytes"]} bytes in")
         }
     }
 
@@ -34,6 +38,15 @@ class SharedConstantsTest {
             val c = element.asJsonObject
             val expected = c["expected"].takeIf { !it.isJsonNull }?.asDouble
             assertEquals(expected, RenderVideo.customRate(c["text"].asString), "\"${c["text"].asString}\"")
+        }
+    }
+
+    @Test fun theNeighborFrameBoundIsTheGuis() {
+        val rule = doc.getAsJsonObject("neighborFrames")
+        assertEquals(rule["max"].asInt, NeighborFrames.MAX)
+        for (element in rule.getAsJsonArray("cases")) {
+            val c = element.asJsonObject
+            assertEquals(c["expected"].asInt, NeighborFrames.max(c["frameCount"].asInt), "${c["frameCount"]} frames")
         }
     }
 
