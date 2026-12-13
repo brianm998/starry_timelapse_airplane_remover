@@ -107,7 +107,7 @@ Section: graphics
 Priority: optional
 Description: Nighttime timelapse airplane trail remover
  Detects and removes airplane trails from nighttime timelapse image
- sequences using the Kernel Hough Transform and image processing.
+ sequences using the Hough line transform (OpenCV) and image processing.
 EOF
 
 # --root-owner-group requires dpkg >= 1.19.1 (Ubuntu 18.10+).

@@ -6,22 +6,21 @@ public let DEGREES_TO_RADIANS = atan(1.0) / 45.0
 public let RADIANS_TO_DEGREES = 45 / atan(1.0)
 
 
-// this swift method wraps a c++ implementation
-// of kernel based hough transformation
-// we convert the coordinate system of the returned lines, and filter them a bit
-// these default parameter values need more documentation.  All but the last
-// four were taken from main.cpp from the kht implementation.
-public func kernelHoughTransform(image: MatWrapper,
-                                 width: Int,
-                                 height: Int,
-                                 // never return more than this many lines
-                                 // returns all if not given
-                                 maxResults: Int? = nil) -> [Line]
+// this swift method wraps a c++ implementation of the Hough line transform
+// (OpenCV's cv::HoughLines, run on the raw 8-bit mask, threshold 8).
+// the c++ side returns lines about the image centre; we convert the
+// coordinate system of the returned lines, and filter them a bit.
+public func houghLines(image: MatWrapper,
+                       width: Int,
+                       height: Int,
+                       // never return more than this many lines
+                       // returns all if not given
+                       maxResults: Int? = nil) -> [Line]
 {
     var ret: [Line] = []
 
     var outLines: UnsafeMutablePointer<KHTLine>?
-    let count = kht_translate(image.ref, &outLines)
+    let count = hough_lines_translate(image.ref, &outLines)
 
     if count > 0, let lines = outLines {
         for i in 0..<Int(count) {
@@ -55,9 +54,8 @@ private func leftCenterOriginLine(rho: Double, theta: Double, votes: Int,
 
 private func khtCoords(rho: Double, theta: Double,
                         width: Int32, height: Int32) -> (DoubleCoord, DoubleCoord) {
-    // this logic is copied from main.cpp
     // it converts the central origin polar coords
-    // returned from kht to two points on the line
+    // returned from the c++ side to two points on the line
 
     var p1x = 0.0
     var p1y = 0.0

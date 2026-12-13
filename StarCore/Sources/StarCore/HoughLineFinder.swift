@@ -67,7 +67,7 @@ public struct CombinedHoughLineFinder: Sendable {
         for finder in finders { base += finder.lineData }
 
         // as a last ditch, add in two lines, from each opposite corners of the bounding box
-        // this might be better than the line we get from KHT :(
+        // this might be better than the line we get from the Hough transform :(
 
         let f1 = Line(point1: DoubleCoord(x: 0.1, y: 0.1), // avoid having line pass through origin
                       point2: DoubleCoord(x: Double(bounds.width),
@@ -116,7 +116,7 @@ public struct CombinedHoughLineFinder: Sendable {
     }
 }
 
-// use the KHT to find lines, and then return the one which best fits the input data,
+// use the Hough line transform to find lines, and then return the one which best fits the input data,
 // i.e. has the lowest mean distance of pixels to the line
 public struct HoughLineFinder: Sendable {
 
@@ -342,7 +342,7 @@ public struct HoughLineFinder: Sendable {
 
         if let pixelImage {
             let mat = pixelImage.mat 
-            let lines = kernelHoughTransform(
+            let lines = houghLines(
               image: mat,
               width: pixelImage.width,
               height: pixelImage.height,
@@ -376,7 +376,7 @@ public struct HoughLineFinder: Sendable {
 
         if let pixelImage = self.pixelImage {
             let mat = pixelImage.mat    
-            let lines = kernelHoughTransform(
+            let lines = houghLines(
               image: mat,
               width: pixelImage.width,
               height: pixelImage.height,

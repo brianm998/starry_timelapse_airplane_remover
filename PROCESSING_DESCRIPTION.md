@@ -437,14 +437,13 @@ classifier then has to throw out.
 
 After the initial blob set is found, several refinement passes run:
 
-- **Linear blob extension/connection** uses the **Kernel Hough
-  Transform**<sup>[Fernandes & Oliveira 2008]</sup> via the `KHTSwift`
-  package
+- **Linear blob extension/connection** uses the **Hough line
+  transform** (OpenCV's `cv::HoughLines`, run on the raw 8-bit blob mask)
   ([`LinearBlobConnector.swift`](StarCore/Sources/StarCore/LinearBlobConnector.swift),
   [`HoughLineFinder.swift`](StarCore/Sources/StarCore/HoughLineFinder.swift))
   to find collinear blob fragments and merge them into a single trail.
   Airplane trails are usually broken into pieces by the brightness
-  threshold; KHT is what reassembles them.
+  threshold; the Hough line transform is what reassembles them.
 - **Small-blob removal** discards specks too small to be plausible
   trails.
 - **Border-brightness removal** discards blobs hugging the image edge
@@ -461,7 +460,7 @@ Features used include:
 
 - Size (pixel count) and bounding-box aspect ratio.
 - Mean and peak brightness above the local reference.
-- Linearity score from the KHT line fit (`lineIntensityScore`,
+- Linearity score from the Hough line fit (`lineIntensityScore`,
   `linePixelScore`).
 - Position relative to the horizon.
 - Whether a similar blob exists in neighboring frames (truly stationary
@@ -609,13 +608,11 @@ anywhere and behaves identically.
   `StarCpp`, `logging`, `Semaphore`. Contains all of `FrameAirplaneRemover`,
   the operation graph, blob/horizon code.
 - [`StarCpp/`](StarCpp/) — pure C++/Swift bridge to OpenCV. Internally
-  three targets: `StarCppCore` (C++ KHT), `starcpp_bridge` (the OpenCV
-  wrapper), and `StarCpp` (a thin Swift façade).
+  two targets: `StarCpp` (the C++ OpenCV wrapper, including the Hough
+  line bridge) and `StarCppBridge` (a thin Swift façade).
 - [`StarDecisionTrees/`](StarDecisionTrees/) — generated C++/Swift
   code containing the trained classifiers, compiled to a static
   library per platform.
-- [`KHTSwift`](https://github.com/...) — external Swift package
-  wrapping a C++ implementation of the Kernel Hough Transform.
 - [`opencv/`](opencv/) — OpenCV is built locally as a static archive
   (`libopencv2.a`) for each target platform. Built in tree, not via
   a system package, so the binary is fully self-contained.
@@ -670,8 +667,7 @@ external runtime dependencies beyond the OS itself.
   (AKAZE). BMVC.
 - Fischler, M. A., Bolles, R. C. (1981). *Random Sample Consensus*
   (RANSAC). Comm. ACM, 24(6).
-- Fernandes, L. A. F., Oliveira, M. M. (2008). *Real-time line
-  detection through an improved Hough transform voting scheme*
-  (Kernel Hough Transform). Pattern Recognition, 41(1).
+- Duda, R. O., Hart, P. E. (1972). *Use of the Hough transformation to
+  detect lines and curves in pictures*. Comm. ACM, 15(1).
 - Howell, S. B. (2006). *Handbook of CCD Astronomy* (2nd ed.) —
   kappa-sigma clipping for astrophotographic stacking.
