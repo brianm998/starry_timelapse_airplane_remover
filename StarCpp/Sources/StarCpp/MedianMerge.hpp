@@ -91,6 +91,25 @@ static std::vector<MergeComparator> mergeSortNetwork(int n) {
     return net;
 }
 
+// The sigma-clipped selection, written once.  After sorting and clipping, the kept
+// samples are [minIndex, maxIndex] (maxIndex == n when none was kept).  The median is
+// the middle one; for an EVEN number kept it is the rounded mean of the two middle
+// ones, (a + b + 1) >> 1, not the lower one (which made a 2-source merge the per-pixel
+// minimum).  `pair` is set when the output is that mean of idx and idx + 1.  Not used
+// by the includeAll path, whose inputs are binary masks.
+static inline int medianSelect(int minIndex, int maxIndex, int n, int first, bool &pair)
+{
+    const int sum = minIndex + maxIndex;
+    int idx = sum / 2;
+    pair = false;
+    if (idx >= n) idx = n - 1;
+    if (idx < first) { idx = first; return idx; }
+    pair = maxIndex < n && (sum & 1) && idx + 1 <= maxIndex;
+    return idx;
+}
+
+static inline int medianPairMean(int a, int b) { return (a + b + 1) >> 1; }
+
 template <typename T>
 static inline T clamp_cast_int(int v) {
     if constexpr (std::is_same_v<T, uchar>) {
@@ -219,7 +238,8 @@ struct MergeJob {
 
 // The kernel this file has always had: eight pixel-channels per block, the statistics a
 // per-lane Welford recurrence in double.  It is the reference every other kernel here is
-// held to, and the one that runs wherever the exact kernel below does not.
+// held to, and the one that runs wherever the exact kernel below does not.  Sigma-clipped,
+// an even number of kept samples gives the rounded mean of the two middle ones (medianSelect).
 template <typename T>
 static void mergeRowsWelford(const MergeJob<T> &job, int yStart, int yEnd) {
     cv::Mat &output = *job.output;
@@ -324,10 +344,10 @@ static void mergeRowsWelford(const MergeJob<T> &job, int yStart, int yEnd) {
 
                 for (int l = 0; l < kMergeLanes; ++l) {
                     const int maxIndex = below[l] ? first[l] + below[l] - 1 : n;
-                    int idx = (minIndex[l] + maxIndex) / 2;
-                    if (idx >= n) idx = n - 1;
-                    if (idx < first[l]) idx = first[l];
-                    outRow[xc + l] = clamp_cast_int<T>(blk[idx][l]);
+                    bool pair;
+                    const int idx = medianSelect(minIndex[l], maxIndex, n, first[l], pair);
+                    outRow[xc + l] = clamp_cast_int<T>(
+                      pair ? medianPairMean(blk[idx][l], blk[idx + 1][l]) : (int)blk[idx][l]);
                 }
             }
         }
@@ -408,11 +428,11 @@ static void mergeRowsWelford(const MergeJob<T> &job, int yStart, int yEnd) {
                 }
             }
 
-            int idx = (minIndex + maxIndex) / 2;
-            if (idx >= n) idx = n - 1;
-            // never fall back into the no-data zeros
-            if (idx < first) idx = first;
-            outRow[xc] = clamp_cast_int<T>(vals[idx]);
+            // (medianSelect never falls back into the no-data zeros)
+            bool pair;
+            const int idx = medianSelect(minIndex, maxIndex, n, first, pair);
+            outRow[xc] = clamp_cast_int<T>(
+              pair ? medianPairMean(vals[idx], vals[idx + 1]) : vals[idx]);
         }
     }
 }
@@ -491,10 +511,9 @@ STAR_AVX2_INLINE T welfordLane(const T (&blk)[kMergeMaxBlockSources][kExactLanes
         if ((double)blk[z][l] < threshold) maxIndex = z;
         else break;
     }
-    int idx = (minIndex + maxIndex) / 2;
-    if (idx >= n) idx = n - 1;
-    if (idx < first) idx = first;
-    return blk[idx][l];
+    bool pair;
+    const int idx = medianSelect(minIndex, maxIndex, n, first, pair);
+    return pair ? (T)medianPairMean(blk[idx][l], blk[idx + 1][l]) : blk[idx][l];
 }
 
 // Which sources have no sample in the 16 pixel-channels starting at xc, as the
@@ -566,6 +585,7 @@ mergeExactBlock(const T (&blk)[kMergeMaxBlockSources][kExactLanes], int n, doubl
     }
 
     T pick[kExactLanes];
+    uint8_t pairLane[kExactLanes];
     int needsWelford = 0;
     for (int l = 0; l < kExactLanes; ++l) {
         const int f = Masked ? first[l] : 0;
@@ -573,18 +593,25 @@ mergeExactBlock(const T (&blk)[kMergeMaxBlockSources][kExactLanes], int n, doubl
         const bool allEqual = blk[n - 1][l] == blk[f][l];
         const bool tie = below[l] != notAbove[l];
         const int maxIndex = below[l] ? f + (int)below[l] - 1 : n;
-        int idx = (mi + maxIndex) / 2;
-        if (idx >= n) idx = n - 1;
-        if (idx < f) idx = f;
+        bool pr;
+        const int idx = medianSelect(mi, maxIndex, n, f, pr);
         pick[l] = (T)idx;
+        pairLane[l] = pr ? 1 : 0;
         needsWelford |= (tie && !allEqual) ? (1 << l) : 0;
     }
 
     // out[l] = blk[pick[l]][l], as a select so it stays in vector registers.
-    for (int l = 0; l < kExactLanes; ++l) out[l] = 0;
+    // For an even kept count the pick is the lower middle one and pairLane says to
+    // average it with the next (see medianSelect).
+    int pLo[kExactLanes], pHi[kExactLanes];
+    for (int l = 0; l < kExactLanes; ++l) { pLo[l] = 0; pHi[l] = 0; }
     for (int i = 0; i < n; ++i)
-        for (int l = 0; l < kExactLanes; ++l)
-            out[l] = (pick[l] == (T)i) ? blk[i][l] : out[l];
+        for (int l = 0; l < kExactLanes; ++l) {
+            pLo[l] = (pick[l] == (T)i) ? (int)blk[i][l] : pLo[l];
+            pHi[l] = (pick[l] + 1 == i) ? (int)blk[i][l] : pHi[l];
+        }
+    for (int l = 0; l < kExactLanes; ++l)
+        out[l] = (T)(pairLane[l] ? medianPairMean(pLo[l], pHi[l]) : pLo[l]);
 
     if (!needsWelford) return;
     for (int l = 0; l < kExactLanes; ++l) {
@@ -628,10 +655,10 @@ exactScalarTail(const T *const *rowPtrs, std::vector<int> &vals, int n, int ch, 
             }
         }
 
-        int idx = (minIndex + maxIndex) / 2;
-        if (idx >= n) idx = n - 1;
-        if (idx < first) idx = first;
-        outRow[xc] = clamp_cast_int<T>(vals[idx]);
+        bool pair;
+        const int idx = medianSelect(minIndex, maxIndex, n, first, pair);
+        outRow[xc] = clamp_cast_int<T>(
+          pair ? medianPairMean(vals[idx], vals[idx + 1]) : vals[idx]);
     }
 }
 
@@ -822,10 +849,21 @@ STAR_AVX2_INLINE unsigned decideBlock16(const __m256i (&v)[N], double k, uint16_
                                                 _mm256_set1_epi16((short)N),
                                                 _mm256_cmpeq_epi16(cA, _mm256_setzero_si256()));
     const __m256i idx = _mm256_srli_epi16(maxIndex, 1);
-    __m256i res = _mm256_setzero_si256();
+    const __m256i idx1 = _mm256_add_epi16(idx, _mm256_set1_epi16(1));
+    __m256i res = _mm256_setzero_si256(), res1 = _mm256_setzero_si256();
 #pragma unroll
-    for (int i = 0; i < N; ++i)
+    for (int i = 0; i < N; ++i) {
         res = _mm256_blendv_epi8(res, v[i], _mm256_cmpeq_epi16(idx, _mm256_set1_epi16((short)i)));
+        res1 = _mm256_blendv_epi8(res1, v[i], _mm256_cmpeq_epi16(idx1, _mm256_set1_epi16((short)i)));
+    }
+    // An even kept count (maxIndex odd, and not the "none kept" N) takes the rounded
+    // mean of the two middle samples; avg_epu16 is exactly (a + b + 1) >> 1.
+    const __m256i odd = _mm256_cmpeq_epi16(_mm256_and_si256(maxIndex, _mm256_set1_epi16(1)),
+                                           _mm256_set1_epi16(1));
+    const __m256i kept = _mm256_xor_si256(_mm256_cmpeq_epi16(maxIndex, _mm256_set1_epi16((short)N)),
+                                          _mm256_set1_epi16(-1));
+    const __m256i pairMask = _mm256_and_si256(odd, kept);
+    res = _mm256_blendv_epi8(res, _mm256_avg_epu16(res, res1), pairMask);
     _mm256_storeu_si256((__m256i *)out, res);
     return needsWelford;
 }
@@ -937,6 +975,9 @@ static MergeKernel mergeKernelForThisMachine() {
 static bool exactKernelAccepts(double k) { return k >= 0.0 && k <= 1e6; }
 #endif
 
+// Sigma-clipped (includeAll false) the output is the median of the kept samples; for an
+// even count it is the rounded mean of the two middle ones (see medianSelect).  includeAll
+// keeps taking blk[n / 2], the upper middle sample: its one caller merges binary masks.
 template <typename T>
 static void medianMergeTyped(cv::Mat &output, const std::vector<cv::Mat>& mats,
                              double k, bool includeAll, int rows, int cols, int ch,
