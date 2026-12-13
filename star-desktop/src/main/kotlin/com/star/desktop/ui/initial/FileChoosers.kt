@@ -64,17 +64,14 @@ fun inferOpenKind(path: String): OpenKind = when {
 
 /**
  * Decide how to open files dropped onto the start screen, mirroring macOS `InitialView.handleDrop`:
- * several files, or a single loose image → open the containing folder as an image sequence;
- * a folder → open it as a sequence; a single `.json` → resume; anything else → import as a video.
- * A single path that does not exist is a [MissingFile], as in the gui, which checks that first.
+ * the first path decides. It does not exist → [MissingFile]; a folder → open it as a sequence; a `.json` → resume;
+ * an existing image → open its containing folder as a sequence; anything else → import as a video.
+ * With several files, an existing first image opens its folder; otherwise the first file is resolved alone,
+ * so several videos or folders are not taken as an image sequence.
  * Returns null when there is nothing actionable (empty drop, or a loose file with no parent folder).
  */
 fun resolveDrop(files: List<File>): DropOutcome? {
     val first = files.firstOrNull() ?: return null
-    // Multiple files dropped: assume they're frames of one sequence, open their containing folder.
-    if (files.size > 1) {
-        return first.parentFile?.let { OpenAction(OpenKind.SEQUENCE, it.absolutePath) }
-    }
     return when {
         !first.exists() -> MissingFile(first.absolutePath)
         first.isDirectory -> OpenAction(OpenKind.SEQUENCE, first.absolutePath)

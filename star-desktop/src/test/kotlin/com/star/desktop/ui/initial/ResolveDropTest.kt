@@ -1,5 +1,6 @@
 package com.star.desktop.ui.initial
 
+import com.google.gson.JsonParser
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -71,15 +72,34 @@ class ResolveDropTest {
     }
 
     @Test
-    fun multipleFilesOpenTheirContainingFolderAsSequence() {
-        val files = listOf(
-            File("/tmp/burst/img_01.jpg"),
-            File("/tmp/burst/img_02.jpg"),
-            File("/tmp/burst/img_03.jpg"),
-        )
-        assertEquals(
-            OpenAction(OpenKind.SEQUENCE, File("/tmp/burst").absolutePath),
-            resolveDrop(files),
-        )
+    fun multipleFilesOpenTheirContainingFolderAsSequence() =
+        withFiles("img_01.jpg", "img_02.jpg", "img_03.jpg") { dir, files ->
+            assertEquals(OpenAction(OpenKind.SEQUENCE, dir.absolutePath), resolveDrop(files))
+        }
+
+    @Test
+    fun theSharedDropVector() {
+        val text = listOf(File("gherkin/ui/vectors/dropResolution.json"), File("../gherkin/ui/vectors/dropResolution.json")).first { it.isFile }.readText()
+        for (c in JsonParser.parseString(text).asJsonObject.getAsJsonArray("cases").map { it.asJsonObject }) {
+            val name = c["name"].asString
+            val root = Files.createTempDirectory("dropvec").toFile().canonicalFile
+            try {
+                for (r in c.getAsJsonArray("create").map { it.asString }) {
+                    if (r.endsWith("/")) File(root, r).mkdirs() else File(root, r).apply { parentFile.mkdirs(); createNewFile() }
+                }
+                val out = resolveDrop(c.getAsJsonArray("drop").map { File(root, it.asString) })
+                val exp = c["expected"].asJsonObject
+                val rel = { p: String -> File(p).relativeTo(root).path }
+                val (kind, path) = when (out) {
+                    null -> "none" to null
+                    is MissingFile -> "missing" to rel(out.path)
+                    is OpenAction -> out.kind.name.lowercase() to rel(out.path)
+                }
+                assertEquals(exp["kind"].asString, kind, name)
+                assertEquals(exp["path"].takeIf { !it.isJsonNull }?.asString, path, name)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
     }
 }
