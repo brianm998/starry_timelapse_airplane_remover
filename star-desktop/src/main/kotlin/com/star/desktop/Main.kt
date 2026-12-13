@@ -55,7 +55,10 @@ internal fun applyMacDarkAppearance(osName: String, setProperty: (String, String
 
 private fun runApp(args: Array<String>) = application {
     // App-lifetime scope for the root view model (engine, repositories, progress streams).
-    val appScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    var vmForErrors: AppViewModel? = null
+    val appScope = remember {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + com.star.desktop.util.coroutineErrorHandler { vmForErrors?.report(it.message ?: it.toString()) })
+    }
     // Dev convenience: `./gradlew run --args="/path/to/seq"` opens it on launch.
     // Dev arg form: "<path>", "<path>::<mode>", or "<path>::<mode>::<frame>" (mode = edit/scrub/grid).
     // The "::" separator avoids Gradle's --args splitting a space into a separate task argument.
@@ -64,6 +67,7 @@ private fun runApp(args: Array<String>) = application {
     val openMode = parts.getOrNull(1)?.ifBlank { null }
     val openFrame = parts.getOrNull(2)?.toIntOrNull()
     val vm = remember { AppViewModel(appScope, autoOpenPath = openPath, autoMode = openMode, autoFrame = openFrame, resumeHorizonUploads = true) }
+    vmForErrors = vm
     vm.onQuit = ::exitApplication
     // Cmd-Q (and Quit in the app menu) on a Mac would exit at once; it goes through the same question as the window's close button.
     LaunchedEffect(vm) {
