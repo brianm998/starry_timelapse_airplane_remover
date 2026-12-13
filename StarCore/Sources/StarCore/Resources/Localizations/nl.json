@@ -1329,5 +1329,8 @@
   "warning.decisions_save_failed.suggestion": "Je keuzes zijn in dit venster nog steeds toegepast. Maak schijfruimte vrij of maak de werkmap beschrijfbaar, wijzig het beeld dan opnieuw of sluit de reeks om ze op te slaan.",
   "run.error.output_missing": "frame {0}: er is geen uitvoerafbeelding geschreven ({1})",
   "ui.frames_differ_only_by_extension": "{0} bevat frames waarvan de namen alleen in de extensie verschillen, zoals {1} en {2} ({3} naam/namen in totaal). star bewaart zijn werkbestanden op naam, dus ze zouden elkaar overschrijven. Verplaats één set bestanden naar een andere map en open die opnieuw.",
-  "error.render_target_is_input": "De video zou worden weggeschreven over {0} heen, een van de bestanden waaruit hij wordt gemaakt. Kies een andere bestandsnaam voor de video."
+  "error.render_target_is_input": "De video zou worden weggeschreven over {0} heen, een van de bestanden waaruit hij wordt gemaakt. Kies een andere bestandsnaam voor de video.",
+  "warning.title.too_many_blobs": "Te veel gedetecteerd",
+  "warning.too_many_blobs.message": "Frame {0} had na detectie {1} afzonderlijke vlekken, meer dan star in één frame kan volgen. De {2} grootste zijn behouden; de kleinere zijn in de afbeelding gelaten.",
+  "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode."
 }

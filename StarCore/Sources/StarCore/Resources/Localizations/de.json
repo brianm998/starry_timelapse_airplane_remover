@@ -1329,5 +1329,8 @@
   "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern.",
   "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})",
   "ui.frames_differ_only_by_extension": "{0} enthält Frames, deren Namen sich nur in der Dateiendung unterscheiden, etwa {1} und {2} (insgesamt {3} Name(n)). star legt seine Arbeitsdateien nach Namen ab, sie würden sich also gegenseitig überschreiben. Verschieben Sie einen Satz Dateien in einen anderen Ordner und öffnen Sie ihn erneut.",
-  "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video."
+  "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video.",
+  "warning.title.too_many_blobs": "Zu viel erkannt",
+  "warning.too_many_blobs.message": "Bild {0} hatte nach der Erkennung {1} einzelne Flecken, mehr als star in einem Bild verfolgen kann. Die {2} größten wurden behalten; die kleineren blieben im Bild.",
+  "warning.too_many_blobs.suggestion": "Meist ist das Bild schlecht ausgerichtet oder voller Wolken. Prüfen Sie die Ausrichtung dieses Bildes oder versuchen Sie eine mildere Erkennungsart."
 }

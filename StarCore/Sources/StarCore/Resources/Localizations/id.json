@@ -1329,5 +1329,8 @@
   "warning.decisions_save_failed.suggestion": "Pilihan Anda masih diterapkan di jendela ini. Kosongkan ruang disk atau jadikan folder kerja dapat ditulisi, lalu ubah bingkai lagi atau tutup urutan untuk menyimpannya.",
   "run.error.output_missing": "frame {0}: tidak ada gambar keluaran yang ditulis ({1})",
   "ui.frames_differ_only_by_extension": "{0} berisi frame yang namanya hanya berbeda pada ekstensinya, seperti {1} dan {2} (total {3} nama). star menyimpan berkas kerjanya berdasarkan nama, sehingga berkas-berkas itu akan saling menimpa. Pindahkan satu set berkas ke folder lain, lalu buka lagi.",
-  "error.render_target_is_input": "Video akan ditulis menimpa {0}, yang merupakan salah satu berkas pembuatnya. Pilih nama berkas lain untuk video."
+  "error.render_target_is_input": "Video akan ditulis menimpa {0}, yang merupakan salah satu berkas pembuatnya. Pilih nama berkas lain untuk video.",
+  "warning.title.too_many_blobs": "Terlalu Banyak Terdeteksi",
+  "warning.too_many_blobs.message": "Bingkai {0} memiliki {1} bintik terpisah setelah deteksi, lebih banyak daripada yang dapat dilacak star dalam satu bingkai. {2} yang terbesar dipertahankan; yang lebih kecil dibiarkan di dalam gambar.",
+  "warning.too_many_blobs.suggestion": "Ini biasanya berarti bingkai tidak sejajar dengan baik atau penuh awan. Periksa penyelarasan bingkai itu, atau coba jenis deteksi yang lebih ringan."
 }
