@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import StarCore
 import logging
 
@@ -98,7 +99,10 @@ struct VideoImportSheetView: View {
               source: pending.path,
               outputDir: $outputDir,
               inputBytes: frameBytes.map { UInt64(max($0, 0)) },
-              frameBytes: frameBytes.map { UInt64(max($0, 0)) })
+              frameBytes: frameBytes.map { UInt64(max($0, 0)) },
+              frameCount: probe?.frameCount ?? 0,
+              width: probe?.width ?? 0,
+              height: probe?.height ?? 0)
 
             // On by default where any frame can be had cheaply (ProRes and other intra-only formats); the help text says why
             // it is off for H.264 and the like.
@@ -187,6 +191,10 @@ struct WorkingLocationSectionView: View {
     @Binding var outputDir: String?
     let inputBytes: UInt64?
     var frameBytes: UInt64? = nil
+    /// The sequence's frame count and pixel size, when known: the working files are sized by them (see `DiskSpaceCheck`).
+    var frameCount: Int = 0
+    var width: Int = 0
+    var height: Int = 0
 
     @State private var available: UInt64?? = nil   // nil while being read, .some(nil) when the volume would not say
 
@@ -199,7 +207,8 @@ struct WorkingLocationSectionView: View {
     }
 
     private var processingBytes: UInt64? {
-        inputBytes.map { UInt64(Double($0) * DiskSpaceCheck.peakToInputRatio) }
+        inputBytes.map { DiskSpaceCheck.estimatedPeakBytes(inputBytes: $0, frameCount: frameCount,
+                                                           width: width, height: height) }
     }
 
     private var totalBytes: UInt64? {
@@ -292,6 +301,8 @@ struct SequenceLocationSheetView: View {
 
     @State private var outputDir: String? = nil
     @State private var inputBytes: UInt64? = nil
+    @State private var frameCount = 0
+    @State private var imageSize: (width: Int, height: Int) = (0, 0)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -302,7 +313,8 @@ struct SequenceLocationSheetView: View {
                     Text((pending.path as NSString).lastPathComponent).font(.headline)
                 }
             }
-            WorkingLocationSectionView(source: pending.path, outputDir: $outputDir, inputBytes: inputBytes)
+            WorkingLocationSectionView(source: pending.path, outputDir: $outputDir, inputBytes: inputBytes,
+                                       frameCount: frameCount, width: imageSize.width, height: imageSize.height)
             HStack {
                 Spacer()
                 Button(localized("ui.cancel"), action: onCancel)
@@ -325,9 +337,26 @@ struct SequenceLocationSheetView: View {
           .task {
               // Stat-ing thousands of images is not for the main thread.
               let path = pending.path
-              inputBytes = await Task.detached { DiskSpaceCheck.sequenceInputBytes(inDirectory: path) }.value
+              let sized = await Task.detached { () -> (UInt64, Int, (Int, Int)) in
+                  let files = DiskSpaceCheck.sequenceImagePaths(inDirectory: path)
+                  return (DiskSpaceCheck.totalSize(ofFiles: files), files.count,
+                          files.first.flatMap(Self.pixelSize(ofImageAt:)) ?? (0, 0))
+              }.value
+              frameCount = sized.1
+              imageSize = (sized.2.0, sized.2.1)
+              inputBytes = sized.0
           }
           .starDialogStyle()
+    }
+
+    /// The pixel size from the image's header only, without decoding it.
+    nonisolated private static func pixelSize(ofImageAt path: String) -> (Int, Int)? {
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        return (w, h)
     }
 }
 
