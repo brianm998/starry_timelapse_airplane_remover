@@ -269,8 +269,7 @@ Each listed feature runs on every OS its client has: cli and desktop on ubuntu, 
 one feature each, **except on a PR, which skips the two Windows jobs** (`cli-windows`, `desktop-windows`): they were the slowest legs of
 every batch (MSVC install, the stard and validator builds), so Windows runs post-merge instead. `gherkin-smoke.yml` passes
 `windows: skip` to `gherkin.yml` on a `pull_request` and `windows: run` otherwise. On the push to `develop` the Windows jobs run
-even when "Already tested?" (`already-tested.yml`) skips the rest because the batch PR's green run covered the tree: the
-`smoke-post-merge` job then calls `gherkin.yml` with `windows: only` (no Linux legs: Windows and macOS). A Windows-only break is therefore found on `develop` by the
+(`windows: run`). A Windows-only break is therefore found on `develop` by the
 post-merge watch (a ticket after two red runs), not on the PR; `workflow_dispatch` and the nightly still run every leg. `cli.yml`
 ("CLI Build") does the same for `Windows (windows-2022)` and `windows-e2e`: skipped on a PR, run on every push.
 
@@ -281,8 +280,7 @@ jobs). The mac gui leg (the XCUITest of Star.app) runs on a PR only when it touc
 `StarCpp/`, `wgpu/`, `cli/*.xcodeproj`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
 of `gherkin-smoke.yml`, `pr-gate.yml` and `cli.yml` call it). A PR that touches such a path also runs pr-gate's `macos` and cli.yml's
 `macos`. `gherkin-smoke.yml` passes `gherkin.yml` the `macos` input: `gui` (only the mac gui leg of `smoke-macos`) or `skip` on a PR, `run`
-otherwise. On the push to `develop` every macOS leg runs, **also when "Already tested?" skips the rest** (the PR's green run did not
-include them): `smoke-post-merge` covers Gherkin, and the `macos` job of cli.yml ignores `tested`. A macOS-only break in shared code
+otherwise. On the push to `develop` every macOS leg runs (`macos: run`). A macOS-only break in shared code
 is therefore found on `develop`, as a regression there, not on the PR; the nightly full run covers every leg. `autoHorizonJpeg` is the cheapest real flow (one 46 MB JPEG dataset, no video, no 16-bit, no trail verifier build). The
 target is about 30 minutes on a PR; the slow part is the queue for the macOS runners, which is why a PR runs at most one macOS job (below).
 
@@ -304,6 +302,24 @@ smoke runs on `develop` too, and a feature newly added to the list has no baseli
 
 **Each chosen feature keeps its "Prove the scenario ran" step**: smoke mode only changes which features the `feature matrix` job deals
 into shards; every leg's proof step (see below) is the full matrix's.
+
+## Quarantine: known-red features that must not hide new reds
+
+`gherkin/quarantine.json` lists, per client (`mac-gui`, `desktop`, `cli`), the features that are known to fail, each with `kind`
+(`product`, `harness` or `unknown`), `reason` (the failing step and the value it saw), `ticket` (a MASON task id, or `"needed"` while
+none is filed), `since`, and optionally `os` (`linux`, `windows`, `macos`; default all).
+
+- **The rule:** a feature goes in when it failed on at least 2 of the last 10 nightly `Gherkin: full` runs on the same leg, and not
+  only for a harness cause that has since been fixed. Anything else that fails turns the job red.
+- **Report only:** a quarantined feature still runs. Its failure is a `::warning::` (and a "⚠ failed (quarantined)" row), not a red
+  job; a pass prints `::notice::... quarantined but passed`, so a fix shows. The gui prove script accepts exactly as many failures as
+  quarantined features failed, no other count.
+- **Every night** `gherkin/check-quarantine.py` (the `features` job) checks the file against `generated/features-<client>.json` and prints one
+  `::warning::` per `"ticket": "needed"` entry, until the ticket is filed and its id written in.
+- `gherkin/quarantine-env.sh <client> <os>` turns the file into `STAR_GHERKIN_QUARANTINE`, which the run, summarize and prove scripts read.
+- **Removing the entry is the last step of the fix** for that feature.
+
+Tests: `pipx run pytest -q gherkin/tests`.
 
 ## Guarding against vacuous greens
 
@@ -481,6 +497,13 @@ To add one: put the dataset (with `labels.json`) in `test_data/datasets.json`, g
 `.github/workflows/removal-measure.yml` (manual) measures every dataset x clean method on ubuntu-24.04 and macos-15 and publishes a table plus
 artifacts; `gherkin/measure-removal.sh <os> <out>` does the same locally (`MEASURE_FILTER=<substring>` runs a subset,
 `STAR_TEST_DATA` points at the dataset cache). Thresholds in `removal-thresholds.json` must come from those tables.
+
+`gherkin/measure-classifier.sh <out-dir>` checks a classifier change against the cli removal gate before it lands (decision 2162): on one
+build it runs the generated forests (`STAR_CLASSIFIER=legacy`) and the table models (unset) over the three gate cases on the CPU path
+(selective on a7sii_10_16bit with pins and `--unchanged-outside`; automatic:true on a7sii_10 and a7sii_10_16bit with `--aggregate` and pins),
+with the verifier options `CliFeatureRunner.swift` uses, and prints one table per arm: pins checked/failed, pass fraction, outside-trail
+pixels against the 25,000 limit, verdict. If no model files ship (or the cli was built without them) the table arm says "not measured".
+Needs the release cli, `star-removal-verify` and `test_data/fetch.sh a7sii_10 a7sii_10_16bit`; rebuild the cli after adding model files.
 
 A red mac gui feature prints its failure: `prove-xctest-features.sh` writes the feature's first XCTest failure lines (or, when no test
 started, the log's last 40 lines and crash markers) into the job log, the `::error::` annotation and the step summary, and an

@@ -154,3 +154,32 @@ def test_legacy_directory_reader(tmp_path):
     assert y.tolist() == [1] * 3 + [0] * 3  # keep rows 0, 3, 6
     assert x[3, 0] == 1000 and x[4, 0] == 1030 and x[5, 0] == 1060
     assert w.tolist() == [1.0] * 3 + [3.0] * 3
+
+
+def test_trash_threshold_is_joint(tmp_path):
+    rng = np.random.default_rng(5)
+    n = 4000
+    y = (rng.random(n) < 0.3).astype(np.int8)
+    p_all = np.where(y == 1, rng.uniform(0.5, 1, n), rng.uniform(0, 0.6, n))
+    p_iso = np.where(y == 1, rng.uniform(0.05, 1, n), rng.uniform(0, 0.5, n))
+    loss = 0.01
+    trash, stats = train.joint_trash_threshold(y, p_all, 0.5, p_iso, 0.5, loss)
+    right = (y == 1) & (p_all > 0.5)
+    count = int(right.sum())
+    lost = int((p_iso[right] <= trash).sum())
+    assert lost <= loss * count
+    # largest such value: the next representable probability would lose too many
+    assert int((p_iso[right] <= np.nextafter(trash, 1)).sum()) > loss * count
+    assert stats["rightRemovalsLost"] == lost and stats["rightRemovals"] == count
+    assert stats["keepRowsThrownAway"] == int(((p_iso <= trash) & (y == 0)).sum())
+
+    _, path = small_table(tmp_path)
+    out = tmp_path / "out"
+    assert train.main(["--table", str(path), "--out-dir", str(out), "--trash-loss", "0.02", *SMALL]) == 0
+    rep = json.loads((out / "report.json").read_text())["treeTypes"]["isolated"]
+    j = rep["jointTrash"]
+    assert j["lossAllowed"] == 0.02
+    assert j["rightRemovalsLost"] <= 0.02 * j["rightRemovals"]
+    assert j["keepRowsThrownAway"] > 0
+    assert "keep rows thrown away" in (out / "report.md").read_text()
+    assert "right removals lost" in (out / "report.md").read_text()

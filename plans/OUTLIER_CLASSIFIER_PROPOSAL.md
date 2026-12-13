@@ -318,13 +318,6 @@ with the model go to a person, per track, not per blob.
    the hand-labelled sample, with six times the false removals (14,076 against 2,331, most of them on a9-2). The `.isolated` forest is not a
    clean case, because as trained it used a neighbouring-frame feature.
 
-## Noticed in passing, not verified as bugs
-
-* `RemoveReason.description` returns the "selected specifically by user" text for `.fromClassifier`
-  too, and `BasicColor` gives a classifier's remove green where a user's remove is red.
-* `decision_tree_generator/Sources/decision_tree_generator/` holds two saved log fragments that are not
-  source: a one-line file named `fuck` and `ERROR.txt`.
-
 ## First models, 2026-12-08
 
 Trained on marmot (the owner asked for heavy work to run there, not on the iMac Pro). Raw output is in
@@ -459,7 +452,10 @@ verifier options:
   680 to 840 px removed blob on a real faint trail that is missing from the a7sii_10 labels, which claim to be
   complete. star repaints the blob's whole patch, so the area is about 8 times the blob. Without them the total is
   18,926 px, inside the limit. So most of the "regression" is missing labels, not wrong removals.
-* **The JPEG pin loss** is a different matter and needs its own diagnosis.
+* **The JPEG pin loss** is a different matter and needs its own diagnosis (#2475, decision 2216, unmeasured): the
+  all model scored the 3,154 px blob over pin 00090-1 at -0.12 on JPEG frames but removed it on the same frames as
+  16-bit TIFF. Whether input precision, blob merge or an unstable feature causes it is not known yet;
+  `scripts/exit/s2441-manual.sh` takes the measurement.
 
 ## Follow-up tasks
 

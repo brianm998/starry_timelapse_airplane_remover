@@ -72,7 +72,8 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
 
     // The sound goes beside the frames, for a render to put back.
     let sourceHasAudio = await hasAudioTask.value
-    let keptAudio = sourceHasAudio ? AudioSidecar.extract(from: inputPath, into: outputFolder) : nil
+    var keptAudio: String?
+    if sourceHasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
     let hasAudio = keptAudio != nil
 
     let frameRateRaw = try await frameRateTask.value
@@ -164,8 +165,10 @@ public func decodeVideo(
     defer { reporting.cancel() }
 
     do {
+        // Made before the handler so that `onCancel` can stop it: an unstructured task does not inherit the caller's cancellation,
+        // and a cancel that arrives while the frames are done but the audio is still being kept must reach that ffmpeg.
+        let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: outputFolder) }
         return try await withTaskCancellationHandler {
-            let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: outputFolder) }
             do {
                 try await source.waitUntilFinished()
                 guard source.progress.isComplete else { throw CancellationError() }
@@ -176,8 +179,12 @@ public func decodeVideo(
                 infoTask.cancel()
                 throw error
             }
-            return (outputFolder, try await infoTask.value)
+            let info = try await infoTask.value
+            // A cancel while the audio was being kept stops it and returns without sound: that is a cancelled import, not a finished one.
+            try Task.checkCancellation()
+            return (outputFolder, info)
         } onCancel: {
+            infoTask.cancel()
             source.stop()
         }
     } catch is CancellationError {
@@ -205,16 +212,19 @@ public func startVideoExtraction(
         if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
     }
     do {
+        let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: source.outputFolder) }
         return try await withTaskCancellationHandler {
-            let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: source.outputFolder) }
             do {
                 try await source.waitUntilAvailable(0)
             } catch {
                 infoTask.cancel()
                 throw error
             }
-            return (source, try await infoTask.value)
+            let info = try await infoTask.value
+            try Task.checkCancellation()
+            return (source, info)
         } onCancel: {
+            infoTask.cancel()
             source.stop()
         }
     } catch is CancellationError {

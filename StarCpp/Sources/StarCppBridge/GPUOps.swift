@@ -2027,8 +2027,13 @@ private final class MetalGPUBackend: @unchecked Sendable {
         }
 
         int idx = (minIndex + maxIndex) / 2;
+        const bool odd = ((minIndex + maxIndex) & 1) != 0;
         if (idx >= n) idx = n - 1;
-        if (idx < first) idx = first;
+        if (idx < first) { idx = first; return v[idx]; }
+        // An even number kept takes the rounded mean of the two middle samples,
+        // as medianSelect in MedianMerge.hpp does ((a + b + 1) >> 1).
+        if (!includeAll && maxIndex < n && odd && idx + 1 <= maxIndex)
+            return floor((v[idx] + v[idx + 1]) * 0.5f + 0.5f);
         return v[idx];
     }
 

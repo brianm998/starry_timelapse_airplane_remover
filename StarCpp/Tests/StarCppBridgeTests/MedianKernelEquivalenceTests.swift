@@ -99,7 +99,7 @@ final class MedianKernelEquivalenceTests: XCTestCase {
                           "no exact-statistics kernel on this machine; nothing to compare")
 
         var rng = Rng(state: 0x5EED_0001)
-        let sourceCounts = [2, 3, 4, 5, 8, 9, 9, 9, 12, 16, 17, 17, 17, 18, 33]
+        let sourceCounts = [2, 3, 4, 4, 5, 8, 8, 9, 9, 9, 12, 16, 16, 17, 17, 17, 18, 33]
         let thresholds = [0.0, 0.5, 1.0, 1.0, 1.2, 2.0, 2.0, 3.5, 100.0]
         var compared = 0
 
@@ -161,7 +161,7 @@ final class MedianKernelEquivalenceTests: XCTestCase {
                           "no exact-statistics kernel on this machine; nothing to compare")
 
         var rng = Rng(state: 0x5EED_0002)
-        for n in [9, 17] {
+        for n in [8, 9, 16, 17] {
             let width = 1000, height = 8, channels = 3
             let sources = (0..<n).map { i in
                 makeMat(width: width, height: height, channels: channels, bits: 16) { x, _, _ in

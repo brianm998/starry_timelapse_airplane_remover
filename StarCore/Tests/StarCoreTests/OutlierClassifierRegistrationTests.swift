@@ -17,6 +17,13 @@ private final class CallCounter: @unchecked Sendable {
 }
 
 final class OutlierClassifierRegistrationTests: XCTestCase {
+    func testChoiceLogLine() {
+        XCTAssertEqual(OutlierClassifierChoice.legacy(reason: "STAR_CLASSIFIER=legacy").logLine,
+                       "outlier classifiers: generated forests (STAR_CLASSIFIER=legacy)")
+        XCTAssertEqual(OutlierClassifierChoice.table(all: "a", isolated: "i").logLine,
+                       "outlier classifiers: table models a, i")
+    }
+
     private func allModel() throws -> TableForestModel {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
