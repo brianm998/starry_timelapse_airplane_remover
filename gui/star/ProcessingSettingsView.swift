@@ -934,7 +934,7 @@ struct ProcessingSettingsView: View {
                     EditableNumberView(
                       value: $viewModel.numberOfAlignedNeighborFrames,
                       minValue: 1,
-                      maxValue: viewModel.imageSequenceSize - 1,
+                      maxValue: Config.neighborFrameMax(frameCount: viewModel.imageSequenceSize),
                       fullTextProvider: { _ in "" },
                       prefixText: "",
                       suffixTextProvider: { _ in "" },
@@ -969,7 +969,7 @@ struct ProcessingSettingsView: View {
                    EditableNumberView(
                       value: $viewModel.numberStaticNeighborFrames,
                       minValue: 1,
-                      maxValue: viewModel.imageSequenceSize - 1,
+                      maxValue: Config.neighborFrameMax(frameCount: viewModel.imageSequenceSize),
                       fullTextProvider: { _ in "" },
                       prefixText: "",
                       suffixTextProvider: { _ in "" },
