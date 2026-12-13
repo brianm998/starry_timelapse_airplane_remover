@@ -143,6 +143,12 @@ final class DaemonIntegrationTests: XCTestCase {
         }
     }
 
+    func testAGarbageFrameMakesTheDaemonExit() async throws {
+        let daemon = try launchDaemon(scratchDir: try makeScratchDir())
+        try daemon.writeRawFrame(Data([0xFF, 0xFF, 0xFF, 0xFF]))
+        XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "the daemon kept running after an undecodable frame")
+    }
+
     func testEmptySessionList() async throws {
         let tmp = try makeScratchDir()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
@@ -223,6 +229,11 @@ final class DaemonProcess: @unchecked Sendable {
     private func nextRequestID() -> UInt64 {
         lock.lock(); defer { lock.unlock() }
         let id = nextID; nextID += 1; return id
+    }
+
+    /// Writes one frame whose body is arbitrary bytes (not an envelope).
+    func writeRawFrame(_ body: Data) throws {
+        try stdinPipe.fileHandleForWriting.write(contentsOf: encodeFrame(body))
     }
 
     private func writeEnvelope(_ env: Star_V1_Envelope) throws {

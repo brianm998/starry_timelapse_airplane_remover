@@ -123,6 +123,47 @@ Open. Seen once in three macos-15 runs of that feature (run 38832664368 failed; 
 
 ---
 
+## BUG-006: desktop Gherkin legs "hang": the evidence points at the client's render loop, not stard
+
+Found 2026-12-11 while reading the nightly desktop shard logs of 11-25 to 12-10 for task #2469.
+
+### What was observed
+`gherkin.yml` and `gherkin/README.md` blamed "stard wedges after frame 0's alignment" (about 3 runs in 14). The dumps read for this
+ticket show stard idle or working normally while the test JVM's event thread is in Skia `_nDrawPicture`.
+
+### Measured
+| Run (job id) | Shard | Feature | Class | Deciding stack line |
+|---|---|---|---|---|
+| 143211959526 (linux, 2026-12-02) | desktop-linux 2 | autoHorizonVideo | client render | stard pid 5636 at 0% CPU, log ends at `stard: ready`; `AWT-EventQueue-0` 368 s CPU, RUNNABLE in `org.jetbrains.skia.CanvasKt._nDrawPicture` under `RenderNodeLayer.drawLayer` |
+| 145741973355 (windows, 2026-12-05) | desktop-windows 3 | autoMovingTiff16 | client render | stard aligned and wrote frames 2-5, then the test JVM printed `RENDER WEDGE: When I process every frame` |
+| 12-05 ui shards (linux, windows, macos) | ui | uiGalleryLocation, uiGalleryVideoImport, uiOpenWhileProcessing, uiPainterWaitsForExtraction, uiVideoImportCancel | client render | `RENDER WEDGE` |
+
+Numbers above are as reported in the ticket; I could not fetch CI logs in this step. The 12-02 run's relation to the #1563 fixes
+(59993e265, c86bba8fb, both committed 2026-12-02 05:28-05:40 PST) is not established. No dump of these 12 nights shows a stard
+signature (threads parked in `DecodedFrameStore.load` / `FrameSource.waitUntilAvailableBlocking`, or blocked in `write` on fd 2).
+The October-November #53/#54 dumps were NOT re-read: hypothesis (b) is not ruled out for them.
+
+### What it means (hypotheses, not yet separated)
+Suspected, from code: the processing modal's gear (`rememberGearAngle`, an infinite transition) ran whenever the modal was composed,
+including in a hidden or minimized window, and only `@ui` features set `LocalReduceMotion`. The Compose clock then never idles and a
+software renderer draws the modal back to back. A silent `stard.log` just means the client stopped asking. Fix made: the gear stands
+still while `LocalWindowShowing` is false, and while shown it is stepped by a 100 ms tick (`GEAR_TICK_MS`) instead of an infinite
+transition, so the frame clock has no work between ticks. Not shown: that this removes the CI wedge.
+
+### How to reproduce
+`ProcessingArtTest.hiddenWindowKeepsGearStillAndClockIdle` and `shownGearStepsOnATickNotOnEveryFrame` (the mechanism, not the timing).
+
+### Where to look
+`ProcessingModal.kt` (`rememberGearAngle`, `Flipbook`), `DesktopFeatureRunner.kt` (`StepWatchdog`), `gherkin/hang-watchdog.sh`.
+
+### Referenced from
+`.github/workflows/gherkin.yml` (desktop-linux comment), `gherkin/README.md` (stard hang watchdog).
+
+### Status
+In progress: the gear's per-frame redraw is fixed; whether that ends the CI wedge is unproven.
+
+---
+
 ## Template
 
 ```markdown

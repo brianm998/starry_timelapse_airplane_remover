@@ -2062,8 +2062,46 @@ public struct Config: Codable, Sendable {
         // the dir may not exist yet on a fresh image sequence run.
         mkdir(dirname)
 
-        try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
+        let url = URL(fileURLWithPath: fullPath)
+        try Config.retryingSharingViolation {
+            try jsonData.write(to: url, options: .atomic)
+        }
         Log.d("wrote \(fullPath)")
+    }
+
+    /// True for a Windows sharing violation (Win32 32) or access denied (5), possibly nested
+    /// as an underlying error of a Cocoa error.
+    static func isTransientSharingError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain.contains("Win32"), ns.code == 32 || ns.code == 5 { return true }
+        if let under = ns.userInfo[NSUnderlyingErrorKey] as? Error,
+           isTransientSharingError(under) { return true }
+        let text = String(describing: error)
+        return text.contains("Win32Error(code: 32)") || text.contains("Win32Error(code: 5)")
+    }
+
+    /// Runs `body`, retrying a transient sharing violation with a doubling delay for a bounded
+    /// total (`budget` seconds). Any other error, and the last one once the budget is spent,
+    /// is thrown unchanged.
+    static func retryingSharingViolation(budget: Double = 2.0,
+                                         firstDelay: Double = 0.025,
+                                         sleeper: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+                                         _ body: () throws -> Void) throws
+    {
+        var delay = firstDelay
+        var spent = 0.0
+        while true {
+            do {
+                try body()
+                return
+            } catch {
+                guard isTransientSharingError(error), spent + delay <= budget else { throw error }
+                Log.w("write hit a sharing violation, retrying in \(delay)s: \(error)")
+                sleeper(delay)
+                spent += delay
+                delay *= 2
+            }
+        }
     }
 
     /// Bytes in one uncompressed source frame.

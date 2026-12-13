@@ -468,7 +468,7 @@ Filed in MASON on 2026-12-11, in this order:
 | #2475 | Diagnose the lost pin 00090-1 in the JPEG case | |
 | #2476 | Log which classifier a run chose (`registerOutlierClassifiers` logs before the cli's handlers exist) | |
 | #2477 | Teach the trainer the joint trash-threshold rule (it still has "keep 99.5% of labelled removals") | |
-| #2479 | Refit on 1.0 blobs, labels carried over by pixel overlap; the 12 to 22 pixel star-core blobs get a look too. Needs the four sequences run whole with `-c selective -w -W` (5,400 frames) | #2477 |
+| #2479 | Refit on 1.0 blobs, labels carried over by pixel overlap; the 12 to 22 pixel star-core blobs get a look too. Needs the four sequences run whole with `-c selective -w -W` (5,400 frames). Status: the table builder (`trainer/overlap_table.py`, tested) and the scorer for the first models (`trainer/score_models.py`) are written; the whole-sequence runs on marmot and the refit report are not done, no numbers exist | #2477 |
 | #2480 | Re-ship the models | #2473, #2474, #2475, #2479 |
 | #2478 | Housekeeping | |
 | #2481 | This update | |

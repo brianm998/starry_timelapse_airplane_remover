@@ -1537,9 +1537,23 @@ class DesktopFeatureRunner {
         }
         val target = File(scratch, "processed")
         val fixture = nativeFixturePath(printed, isWindows)
-        File(fixture).copyRecursively(target)
+        copyKeepingTimes(File(fixture), target)
         relocateJsonFiles(target, fixture, target.path)
         processedConfig = File(target, "input/star_temp_${source.name}/config.json")
+    }
+
+    /**
+     * Copies a tree keeping every file's modification time. star compares input-frame size and mtime against the stored record, so a copy
+     * that resets mtimes reads as "input frames changed" and the opened sequence rebuilds every stage.
+     */
+    private fun copyKeepingTimes(src: File, dst: File) {
+        if (src.isDirectory) {
+            dst.mkdirs()
+            src.listFiles().orEmpty().forEach { copyKeepingTimes(it, File(dst, it.name)) }
+            dst.setLastModified(src.lastModified())
+        } else {
+            java.nio.file.Files.copy(src.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
+        }
     }
 
     /** The run marker `plantRunMarker` wrote, which `run()` deletes at the end whatever the result (stard may already have consumed it). */

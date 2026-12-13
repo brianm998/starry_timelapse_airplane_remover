@@ -37,6 +37,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Refuses a release/* tag whose commit develop's checks did not pass (.github/scripts/release_guard.py); a no-op
+  # on anything else. Every signing, TestFlight and release job needs it.
+  release-guard:
+    name: Release guard
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 }
+      - run: python3 .github/scripts/release_guard.py
+        env: { GH_TOKEN: "${{ github.token }}" }
+
   # A pull request runs the macOS jobs (`macos`, `macos-e2e` through `needs`, and the OpenCV build they use) only when it touches a
   # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR, and macOS runs post-merge
   # on the push to develop. Every other event (push, tags, workflow_dispatch) runs them. pr-gate.yml's `changes` job decides the same.
@@ -314,7 +326,7 @@ jobs:
     # clicks from the Actions UI (workflow_dispatch). The dispatch path is
     # how you test the signing flow without cutting a real release tag.
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
-    needs: [macos, ffmpeg]  # don't burn notary quota if the smoke build already failed
+    needs: [release-guard, macos, ffmpeg]  # don't burn notary quota if the smoke build already failed
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -566,7 +578,7 @@ jobs:
     # Bound to the `release-signing` environment (develop, main and release/* tags only).
     environment: release-signing
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
-    needs: [ffmpeg-lgpl]
+    needs: [release-guard, ffmpeg-lgpl]
     steps:
       - name: Check the secrets this job needs
         env:
@@ -1189,12 +1201,20 @@ jobs:
   # platform artifacts attached so you can write release notes and click
   # "Publish release" on GitHub when ready. Skipped on workflow_dispatch so
   # you can test the signing pipeline without creating a release.
+  #
+  # Needs `release-guard` (.github/scripts/release_guard.py), like every signing and upload job in this file and
+  # kotlin-client.yml. On a tag it refuses unless: the tag's version equals StarCore/version.pl; the commit (or, for
+  # a commit that only bumps latestVersion, its parent) is an ancestor of origin/develop or origin/main; a pr-gate
+  # run succeeded for it; and a `Gherkin: full` run on it succeeded. Missing the last, dispatch one on the tag
+  # (gh workflow run gherkin.yml --ref release/<v>) or commit release-waivers/<v>.md: a `run: <run id>` line, and a
+  # `waive: <job name substring> -- <reason>` line per failed job it accepts (`run: none -- <reason>` accepts
+  # having no full run). Every failed job of that run must match a waive line.
   release-publish:
     name: Publish Release (draft)
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/release/')
     # The end-to-end jobs too: a package whose installed star does not work is not worth a draft.
-    needs: [linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, windows-e2e]
+    needs: [release-guard, linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, windows-e2e]
     permissions:
       contents: write
 

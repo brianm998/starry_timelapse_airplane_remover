@@ -136,7 +136,9 @@ enum SessionHandlers {
         let outcome: Result<Session, Error> = await withTaskCancellationHandler {
             for await item in stream {
                 if let data = try? item.serializedData() {
-                    await transport.sendStreamItem(id: id, payload: data)
+                    var droppable = false
+                    if case .progress = item.kind { droppable = true }
+                    await transport.sendStreamItem(id: id, payload: data, droppable: droppable)
                 }
             }
             return await work.result
