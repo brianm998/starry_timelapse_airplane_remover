@@ -4,7 +4,7 @@
 #   gherkin/summarize-desktop-features.sh <feature>...
 #
 # run-desktop-features.sh marks a feature that passed its "not a vacuous green" check with star-desktop/build/gherkin-each/<feature>/PASSED
-# and proves it itself; this reads those markers after the last attempt, so a retried step does not print two tables.  It writes one row
+# and proves it itself; this reads those markers after the last attempt.  A PASSED_ON_RETRY marker (the kind of hang) makes the row "passed on retry", and the end names them.  It writes one row
 # per feature to $GITHUB_STEP_SUMMARY and an `::error::` for each feature without a marker.  It exits 1 when any feature has none, so it
 # is also what fails the job if the run step was cut off by its timeout before the script could say so.
 
@@ -33,12 +33,17 @@ fi
 each="$(dirname "$0")/../star-desktop/build/gherkin-each"
 bad=0
 rows=""
+retried=""
 if [ ! -d "$each" ]; then
     echo "::error::gherkin/run-desktop-features.sh never started (no $each): a step before the run step failed or timed out"
 fi
 for f in "$@"; do
     if [ -f "$each/$f/PASSED" ]; then
         mark="✅ passed"
+        if [ -f "$each/$f/PASSED_ON_RETRY" ]; then
+            mark="✅ passed on retry ($(head -n1 "$each/$f/PASSED_ON_RETRY"))"
+            retried="$retried $f"
+        fi
     elif q=$(quarantined "$f"); then
         t=${q%%|*}
         case "$t" in needed) t="no ticket yet" ;; *) t="#$t" ;; esac
@@ -63,6 +68,15 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         printf '%s' "$rows"
         echo
     } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+if [ -n "$retried" ]; then
+    # shellcheck disable=SC2086
+    set -- $retried
+    line="$# features passed on retry:$retried"
+    echo "$line"
+    echo "::notice::$line"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$line" >> "$GITHUB_STEP_SUMMARY"; fi
 fi
 
 exit "$bad"

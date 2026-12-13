@@ -9,8 +9,11 @@
 #
 # Per feature it keeps star-desktop/build/gherkin-each/<feature>/{results,reports} and applies the "not a vacuous green" check the
 # workflow used to run on its own: exactly one test, it ran, it was not skipped, nothing failed.  Gradle exits 0 when --tests matches
-# nothing, so the exit status alone proves nothing.  A feature already marked PASSED there is not run again, so a retry of the step
-# (the macOS leg wraps it in one) runs only what failed.  Every feature runs even if an earlier one failed; the exit status is
+# nothing, so the exit status alone proves nothing.  A feature already marked PASSED there is not run again.
+#
+# Retry: a feature whose failure was a hang (gradlew cut off by the limit below, the hang watchdog dumping while it ran, or RENDER WEDGE: /
+# STEP HUNG: from the runner's step watchdog) is run once more after every feature has had its first run; it then also gets a
+# PASSED_ON_RETRY marker holding what hung and a ::warning::.  Any other failure is final: a flaky test must not pass by being retried.  Every feature runs even if an earlier one failed; the exit status is
 # non-zero when any did.
 #
 # Environment (STAR_SYSTEM_FLOOR_MB, STAR_GHERKIN_ARTIFACTS, ...) is inherited by gradlew and the test JVM.  When
@@ -102,8 +105,7 @@ run_bounded() {
             HANG_WATCHDOG_OUT="$each/hang-watchdog.log" "$here/hang-watchdog.sh" --dump-now "$feature ran ${limit}s"
             kill_tree "$gradle_pid"
             # a stard that outlived its client, and the run marker that would make the next feature's stard raise a crash alert
-            if command -v taskkill >/dev/null 2>&1; then taskkill //F //IM stard.exe >/dev/null 2>&1; else pkill -x stard 2>/dev/null; fi
-            rm -rf build/run-markers
+            kill_stard
             wait "$gradle_pid" 2>/dev/null
             gradle_pid=""
             return 124
@@ -142,19 +144,30 @@ explain_failure() {
     fi
 }
 
-passed=""
-failed=""
-quarantined_failed=""
-for f in "$@"; do
-    dir="$each/$f"
-    if [ -f "$dir/PASSED" ]; then
-        echo "== $f: passed on an earlier attempt, not run again"
-        passed="$passed $f"
-        continue
-    fi
+hang_log="$each/hang-watchdog.log"
 
+# How many stack dumps the hang watchdog has written so far (its own dump header, one per dump).
+dump_count() {
+    grep -c 'hang watchdog: dump' "$hang_log" 2>/dev/null || true
+}
+
+# Kills a stard that outlived its client, and removes the run marker that would make the next stard raise a crash alert.
+kill_stard() {
+    if command -v taskkill >/dev/null 2>&1; then taskkill //F //IM stard.exe >/dev/null 2>&1; else pkill -x stard 2>/dev/null; fi
+    rm -rf build/run-markers
+}
+
+# One attempt at one feature.  Sets attempt_ok (1: passed and proved) and, for a failure, attempt_hang: "" for an ordinary failure, or what
+# hung it.  A hang is: gradlew cut off by the per-feature limit (124), the hang watchdog dumping stacks while the feature ran, or the
+# runner's step watchdog naming it (RENDER WEDGE: / STEP HUNG: in the result XML, where Gradle copies the test's stdout).  Anything else,
+# an assertion failure above all, is not a hang and is never re-run: a flaky test must not pass by being retried.
+attempt() {
+    local f=$1 dir=$2 before after
+    attempt_ok=0
+    attempt_hang=""
     rm -rf "$dir" build/test-results/gherkinTest build/reports/tests/gherkinTest
     mkdir -p "$dir/results" "$dir/reports"
+    before=$(dump_count)
 
     echo "::group::$f"
     if [ -n "${STAR_FEATURE_TIMEOUT_SECONDS:-}" ]; then
@@ -170,11 +183,32 @@ for f in "$@"; do
     cp -R build/reports/tests/gherkinTest/. "$dir/reports/" 2>/dev/null
 
     if [ "$status" -eq 0 ] && proved "$dir/results"; then
-        touch "$dir/PASSED"
-        echo "== $f: passed"
-        passed="$passed $f"
-        if quarantined "$f" >/dev/null; then echo "::notice::$f: quarantined but passed"; fi
-    elif q=$(quarantined "$f"); then
+        attempt_ok=1
+        return 0
+    fi
+    after=$(dump_count)
+    if [ "$status" -eq 124 ]; then
+        attempt_hang="time limit"
+    elif [ "${after:-0}" -gt "${before:-0}" ]; then
+        attempt_hang="stard watchdog"
+    elif grep -qs 'RENDER WEDGE:' "$dir"/results/*.xml; then
+        attempt_hang="RENDER WEDGE"
+    elif grep -qs 'STEP HUNG:' "$dir"/results/*.xml; then
+        attempt_hang="STEP HUNG"
+    fi
+}
+
+passed=""
+failed=""
+quarantined_failed=""
+retried=""      # features that passed on the re-run
+hung=""         # features that failed the first pass by hanging
+hung_kinds=""   # newline separated "feature|kind"
+
+# A feature that has failed for good: a quarantined one is report-only, any other fails the leg.
+finalize_failure() {
+    local f=$1 dir=$2 q
+    if q=$(quarantined "$f"); then
         explain_failure "$f" "$dir" | sed 's/^::error::/::notice::/'
         echo "::warning::$f: failed (quarantined: ${q#*|}, ticket ${q%%|*})"
         quarantined_failed="$quarantined_failed $f"
@@ -188,11 +222,62 @@ for f in "$@"; do
         explain_failure "$f" "$dir"
         failed="$failed $f"
     fi
+}
+
+mark_passed() {
+    touch "$2/PASSED"
+    echo "== $1: passed"
+    passed="$passed $1"
+    if quarantined "$1" >/dev/null; then echo "::notice::$1: quarantined but passed"; fi
+}
+
+# First pass: every feature once.  A hung one waits for the second pass; any other failure is final.
+for f in "$@"; do
+    dir="$each/$f"
+    if [ -f "$dir/PASSED" ]; then
+        echo "== $f: passed on an earlier attempt, not run again"
+        passed="$passed $f"
+        continue
+    fi
+    attempt "$f" "$dir"
+    if [ "$attempt_ok" -eq 1 ]; then
+        mark_passed "$f" "$dir"
+    elif [ -n "$attempt_hang" ]; then
+        echo "::warning::$f: hung ($attempt_hang), will be run once more"
+        hung="$hung $f"
+        hung_kinds="$hung_kinds$f|$attempt_hang"$'\n'
+    else
+        finalize_failure "$f" "$dir"
+    fi
 done
+
+# Second pass: only the hung features, once.  What a hang leaves behind (a stard, a run marker) goes first.
+if [ -n "$hung" ]; then
+    kill_stard
+    for f in $hung; do
+        dir="$each/$f"
+        kind=$(grep -m1 "^$f|" <<<"$hung_kinds")
+        kind=${kind#*|}
+        attempt "$f" "$dir"
+        if [ "$attempt_ok" -eq 1 ]; then
+            printf '%s\n' "$kind" > "$dir/PASSED_ON_RETRY"
+            mark_passed "$f" "$dir"
+            echo "::warning::$f: passed on retry after $kind"
+            retried="$retried $f"
+        else
+            finalize_failure "$f" "$dir"
+        fi
+    done
+fi
 
 # shellcheck disable=SC2086
 set -- $passed
 echo "== $# passed:$passed"
+if [ -n "$retried" ]; then
+    # shellcheck disable=SC2086
+    set -- $retried
+    echo "::warning::$# features passed on retry (a hang, then a pass):$retried"
+fi
 if [ -n "$quarantined_failed" ]; then
     echo "== quarantined, failed (report only):$quarantined_failed"
 fi

@@ -157,7 +157,7 @@ jobs:
             | map(. + {
                 label: (if .name == "ui" then "ui" else "shard \(.name): " + (.features | join(", ")) end),
                 count: (.features | length),
-                minutes: ((.features | length) as $c | [25, 45, 60, 75, 90, 100] | map({ key: tostring, value: ([360, . * $c] | min) }) | from_entries),
+                minutes: ((.features | length) as $c | [25, 45, 50, 60, 75, 90, 100] | map({ key: tostring, value: ([360, . * $c] | min) }) | from_entries),
                 tests: [ .features[] | "test" + cap + .[1:] + "Feature" ] | join(" "),
                 trail: any(.features[]; . as $x | $trail | index($x) != null),
                 validator: (.name != "ui"),
@@ -622,7 +622,7 @@ jobs:
           } | sort -u | tr '\n' ' ')
           # one attempt of the desktop leg is all its features: the old per-shard allowances of its shards, added up
           desktop_minutes=45
-          if [ $run_desktop = true ]; then desktop_minutes=$(jq -r '[.[] | if .name == "ui" then 75 else .minutes["45"] end] | add' <<<"$DESKTOP"); fi
+          if [ $run_desktop = true ]; then desktop_minutes=$(jq -r '[.[] | if .name == "ui" then 150 else .minutes["90"] end] | add' <<<"$DESKTOP"); fi
           {
             echo "run_cli=$run_cli"; echo "run_gui=$run_gui"; echo "run_desktop=$run_desktop"
             echo "cli_features=$cli_features"; echo "cli_tests=${cli_tests# }"; echo "gui_features=$gui_features"; echo "desktop_features=$desktop_features"
@@ -870,21 +870,14 @@ jobs:
         continue-on-error: true
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        with:
-          # an attempt is all the leg's features; a retry runs only those that failed (the script keeps what passed)
-          timeout_minutes: ${{ steps.f.outputs.desktop_minutes }}
-          max_attempts: 2
-          retry_wait_seconds: 20
-          polling_interval_seconds: 5
-          warning_on_retry: true
-          # The killed run's marker would make the next stard report a crashed run and cover the UI with an alert.
-          on_retry_command: pkill -x stard || true; rm -rf star-desktop/build/run-markers
-          shell: bash
-          # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
-          # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
-          # Not coarser: 1.8 and 2 find no usable star alignment on this runner. The cli, gui and other desktop legs run the default.
-          command: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh desktop macos)" STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ steps.f.outputs.desktop_features }}
+          STAR_FEATURE_TIMEOUT_SECONDS: '2700'
+        # a hung feature is re-run once inside the script (both passes fit the timeout)
+        timeout-minutes: ${{ steps.f.outputs.desktop_minutes }}
+        shell: bash
+        # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
+        # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
+        # Not coarser: 1.8 and 2 find no usable star alignment on this runner. The cli, gui and other desktop legs run the default.
+        run: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh desktop macos)" STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ steps.f.outputs.desktop_features }}
 
       # run-desktop-features.sh proves each feature itself; this reads its PASSED markers after the last attempt: one row per feature in the
       # job summary, one ::error:: per feature without one.
@@ -1735,20 +1728,12 @@ jobs:
       - name: Run the Gherkin features in the Compose UI
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '' }}
+          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '1500' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        with:
-          # an attempt of a shard is all its features; a retry runs only those that failed (the script keeps what passed)
-          timeout_minutes: ${{ matrix.shard.name == 'ui' && 75 || matrix.shard.minutes['25'] }}
-          max_attempts: 2
-          retry_wait_seconds: 20
-          polling_interval_seconds: 5
-          warning_on_retry: true
-          # The killed run's marker would make the next stard report a crashed run and cover the UI with an alert.
-          on_retry_command: pkill -x stard || true; rm -rf star-desktop/build/run-markers; pkill -f 'hang-watchdog[.]sh' || true
-          shell: bash
-          command: gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }}
+        # a hung feature is re-run once inside the script, so the step may take both passes
+        timeout-minutes: ${{ matrix.shard.name == 'ui' && 150 || matrix.shard.minutes['50'] }}
+        shell: bash
+        run: gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }}
 
       # run-desktop-features.sh proves each feature itself (exactly one test, it ran, was not skipped, nothing failed); this reads its PASSED
       # markers after the last attempt: one row per feature in the job summary, one ::error:: per feature without one.
@@ -2036,7 +2021,7 @@ jobs:
       - name: Run the Gherkin features in the Compose UI
         env:
           STAR_GHERKIN_ARTIFACTS: ${{ runner.temp }}/gherkin-artifacts
-          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '' }}
+          STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '1500' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
         # cygpath -m: the JVM wants C:/... , not Git Bash's /d/a/...
         run: gherkin/run-desktop-features.sh "$(cygpath -m "$GITHUB_WORKSPACE/daemon/.build/release/stard.exe")" ${{ matrix.shard.features }}
@@ -2202,21 +2187,13 @@ jobs:
           # watchdog (stacks of stard and the test JVM into gherkin-each/hang-watchdog.log) bound and explain it.
           STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '2700' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
-        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
-        with:
-          # an attempt of a shard is all its features; a retry runs only those that failed (the script keeps what passed)
-          timeout_minutes: ${{ matrix.shard.name == 'ui' && 75 || matrix.shard.minutes['45'] }}
-          max_attempts: 2
-          retry_wait_seconds: 20
-          polling_interval_seconds: 5
-          warning_on_retry: true
-          # The killed run's marker would make the next stard report a crashed run and cover the UI with an alert.
-          on_retry_command: pkill -x stard || true; rm -rf star-desktop/build/run-markers; pkill -f 'hang-watchdog[.]sh' || true
-          shell: bash
-          # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
-          # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
-          # Not coarser: 1.8 and 2 find no usable star alignment on this runner. The cli, gui and other desktop legs run the default.
-          command: STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }}
+        # a hung feature is re-run once inside the script, so the step may take both passes
+        timeout-minutes: ${{ matrix.shard.name == 'ui' && 150 || matrix.shard.minutes['90'] }}
+        shell: bash
+        # A 7GB VM with ~2-3GB free: at full resolution one frame's keypoint reservation (2.2GB) exceeds stard's narrowed memory budget, so
+        # frames wait minutes each. stard itself defaults to 1.5 on such a machine; pin it so a roomier moment on the VM cannot pick 1.
+        # Not coarser: 1.8 and 2 find no usable star alignment on this runner. The cli, gui and other desktop legs run the default.
+        run: STAR_SYSTEM_FLOOR_MB=512 STAR_GHERKIN_DESKTOP_KEYPOINT_DIVISOR=1.5 gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }}
 
       # run-desktop-features.sh proves each feature itself (exactly one test, it ran, was not skipped, nothing failed); this reads its PASSED
       # markers after the last attempt: one row per feature in the job summary, one ::error:: per feature without one.
