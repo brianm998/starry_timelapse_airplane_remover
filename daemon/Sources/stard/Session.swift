@@ -1301,6 +1301,19 @@ extension Session {
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
+        // Opening a folder again keeps its saved settings; only what the request really chose goes on top.
+        // clean_method, detection_type, horizon and tripod are never applied here (clients send defaults for them).
+        if let saved = Config.loadExisting(atJsonPath: configFilename) {
+            Log.i("reopening \(configFilename) with its saved config")
+            config = Config.reopened(saved: saved, location: config)
+            Mapping.applyExpertConfig(&config, from: protoConfig)
+            if protoConfig.numberOfFramesToProcessConcurrently > 0 {
+                config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
+            }
+            if protoConfig.ignoreLowerPixels != 0 {
+                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+            }
+        }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1404,6 +1417,18 @@ extension Session {
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
+        if let saved = Config.loadExisting(atJsonPath: configFilename) {
+            Log.i("reopening \(configFilename) with its saved config")
+            config = Config.reopened(saved: saved, location: config)
+            Mapping.applyExpertConfig(&config, from: protoConfig)
+            if protoConfig.numberOfFramesToProcessConcurrently > 0 {
+                config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
+            }
+            if protoConfig.ignoreLowerPixels != 0 {
+                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+            }
+            config.set(videoInfo: vi)
+        }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
