@@ -1817,12 +1817,6 @@ jobs:
         shell: bash  # Git Bash; matches cli.yml's `windows` job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
-      - name: Quarantine set (gherkin/quarantine.json)
-        shell: bash
-        run: |
-          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh desktop "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
-
       # Test data comes from the `test-data` release via test_data/datasets.json (see test_data/README.md); the list of what
       # this client needs is generated (gherkin/generated/datasets-desktop.txt), never maintained by hand.
       # A @ui feature needs no dataset, and fetch.sh with no names is a usage error, not a no-op.
@@ -1848,6 +1842,13 @@ jobs:
             -OutFile "$env:RUNNER_TEMP\eigen.zip"
           Expand-Archive -Path "$env:RUNNER_TEMP\eigen.zip" -DestinationPath C:\
           Move-Item C:\eigen-3.4.0 C:\eigen3
+
+      # After Set up Swift: gha-setup-swift copies every env var into GITHUB_ENV as one `name=value` line and rejects a multi-line value.
+      # Features that are known red (gherkin/quarantine.json) still run; their failure is a warning, not a red job (gherkin/README.md).
+      - name: Quarantine set (gherkin/quarantine.json)
+        shell: bash
+        run: |
+          { echo "STAR_GHERKIN_QUARANTINE<<QEOF"; gherkin/quarantine-env.sh desktop "$RUNNER_OS"; echo "QEOF"; } >> "$GITHUB_ENV"
 
       - name: MSVC 14.40 toolset (cached)
         uses: ./.github/actions/msvc-14-40

@@ -317,6 +317,7 @@ none is filed), `since`, and optionally `os` (`linux`, `windows`, `macos`; defau
 - **Every night** `gherkin/check-quarantine.py` (the `features` job) checks the file against `generated/features-<client>.json` and prints one
   `::warning::` per `"ticket": "needed"` entry, until the ticket is filed and its id written in.
 - `gherkin/quarantine-env.sh <client> <os>` turns the file into `STAR_GHERKIN_QUARANTINE`, which the run, summarize and prove scripts read.
+  On Windows its step must come after `compnerd/gha-setup-swift`, which re-exports every env var to `GITHUB_ENV` as one line and rejects the multi-line value.
 - **Removing the entry is the last step of the fix** for that feature.
 
 Tests: `pipx run pytest -q gherkin/tests`.
