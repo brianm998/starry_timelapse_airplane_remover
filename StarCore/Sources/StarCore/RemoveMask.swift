@@ -11,7 +11,9 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
-// A square remove mask of opacity levels 
+// A square remove mask of opacity levels.
+// The centre pixel (the outlier pixel itself) is always 1, whatever the settings; negative and
+// non-finite settings are treated as 0.
 struct RemoveMask {
     let pixels: [Double]        // 0...1
     let size: Int               // both width and height, always square
@@ -24,6 +26,8 @@ struct RemoveMask {
     init(innerWallSize: Double, // from center, opacity 100% throughout
          radius: Double)        // total size, from center
     {
+        let innerWallSize = innerWallSize.isFinite ? max(0, innerWallSize) : 0
+        let radius = radius.isFinite ? max(0, radius) : 0
         self.innerWallSize = innerWallSize
         self.radius = radius
         self.center = Int(radius+1)
@@ -49,6 +53,7 @@ struct RemoveMask {
                 pixelArray[y*size+x] = pixelValue
             }
         }
+        pixelArray[center*size + center] = 1
         self.pixels = pixelArray
     }
 }

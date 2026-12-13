@@ -60,6 +60,10 @@ fun WorkingLocationSection(
     onFolder: (String?) -> Unit,
     inputBytes: Long?,
     frameBytes: Long? = null,
+    /** The sequence's frame count and pixel size, when known: the working files are sized by them. 0 is unknown. */
+    frameCount: Int = 0,
+    width: Int = 0,
+    height: Int = 0,
     /** What the daemon says is free on the volume holding a path; without it this machine's own count is shown. */
     freeSpace: suspend (String) -> Long? = { null },
     pollMs: Long = LocalFreeSpacePollMs.current,
@@ -70,7 +74,7 @@ fun WorkingLocationSection(
         pollFreeSpace(pollMs, { withContext(Dispatchers.IO) { WorkingLocation.freeBytesAsTheDaemonCountsThem(effective, freeSpace) ?: UNKNOWN_FREE } }) { value = it }
     }
     val free = freeOrUnknown?.takeIf { it != UNKNOWN_FREE }
-    val processing = inputBytes?.let(WorkingLocation::runBytes)
+    val processing = inputBytes?.let { WorkingLocation.runBytes(it, frameCount, width, height) }
     val total = processing?.let { it + (frameBytes ?: 0L) }
     val short = if (total != null) free?.let { total - it }?.takeIf { it > 0 } else null
 

@@ -1010,7 +1010,7 @@ private fun ExpertGroup(
             // What the box shows: what is being typed, else what was committed, else what the daemon sent.
             val shown = drafts[f.label] ?: textEdits[f.label] ?: when (f) {
                 is IntField -> f.get(cfg).toString()
-                is DoubleField -> f.get(cfg).toString()
+                is DoubleField -> FieldInput.plain(f.get(cfg))
                 is BoolField -> null
             }
             val commit = { drafts.remove(f.label)?.let { textEdits[f.label] = it }; Unit }
@@ -1028,13 +1028,13 @@ private fun ExpertGroup(
                         problem = if (f.isValid(shown.orEmpty(), frameCount)) null
                         else localized("ui.enter_a_whole_number_from_a_to_b", f.min, f.maxFor(frameCount)),
                         onCommit = commit, onRevert = revert,
-                    ) { drafts[f.label] = FieldInput.wholeNumberChars(it) }
+                    ) { drafts[f.label] = it }
                     is DoubleField -> NumberRow(
                         label, shown.orEmpty(), enabled,
                         problem = if (f.isValid(shown.orEmpty(), frameCount)) null
                         else localized("ui.enter_a_number_from_a_to_b", FieldInput.bound(f.min), FieldInput.bound(f.max)),
                         onCommit = commit, onRevert = revert,
-                    ) { drafts[f.label] = FieldInput.decimalChars(it) }
+                    ) { drafts[f.label] = it }
                 }
             }
         }

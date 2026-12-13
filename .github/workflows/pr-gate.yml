@@ -69,7 +69,7 @@ jobs:
       # Everything else the macOS jobs do, Linux does on the PR, and macOS runs post-merge on the push to develop.
       macos: ${{ steps.decide.outputs.macos }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 2
 
@@ -105,7 +105,7 @@ jobs:
     name: static checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -118,11 +118,11 @@ jobs:
           python3 i18n/tests/test_client_parity.py
 
       - name: Set up Swift (for the Gherkin generator)
-        uses: SwiftyLab/setup-swift@latest
+        uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
           swift-version: '6.0'
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '3.3'
 
@@ -139,27 +139,27 @@ jobs:
           fi
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
 
       # Read-only: build-test is the single Gradle cache writer (the repo's 10 GB Actions cache limit; one entry per SHA per job filled it).
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
           cache-read-only: true
           cache-cleanup: on-success
 
       # Maven Central rate-limits runners (429 on protoc); setup-gradle is read-only, so keep the protoc artifact in its own small writable cache.
       - name: Cache protoc
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
           key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
       # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting; retry with long waits before going red.
       - name: Proto is in sync with the daemon
-        uses: nick-fields/retry@v4
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 10
           max_attempts: 4
@@ -169,6 +169,9 @@ jobs:
 
       - name: MASON extensions lint
         run: pipx run ruff check --line-length 110 .mason/extensions
+
+      - name: Every action is pinned to a full SHA
+        run: python3 scripts/ci/pin-actions.py --check
 
   # ─── desktop client unit tests: the whole suite on both OSes (no OpenCV, no ffmpeg) ─────────
   desktop:
@@ -181,29 +184,29 @@ jobs:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
           cache-read-only: true
           cache-cleanup: on-success
 
       # Maven Central rate-limits runners (429 on protoc); setup-gradle is read-only, so keep the protoc artifact in its own small writable cache.
       - name: Cache protoc
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protoc
           key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
       # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting; retry with long waits before going red.
       - name: Desktop unit tests
-        uses: nick-fields/retry@v4
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 30
           max_attempts: 4
@@ -218,7 +221,7 @@ jobs:
     if: needs.changes.outputs.program == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Install apt prerequisites
         run: |
@@ -228,19 +231,19 @@ jobs:
             libcurl4-openssl-dev
 
       - name: Set up Swift
-        uses: SwiftyLab/setup-swift@latest
+        uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
           swift-version: '6.0'
 
       - name: Download OpenCV
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: opencv-linux
           path: opencv
 
       # ffmpeg/ffprobe for the video tests of StarCore and the daemon, which skip (or fail) without them.
       - name: Fetch ffmpeg/ffprobe
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: ffmpeg-linux-x64
           path: external_binaries/bin
@@ -254,7 +257,7 @@ jobs:
           echo "STAR_FFMPEG_DIR=$GITHUB_WORKSPACE/external_binaries/bin" >> "$GITHUB_ENV"
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/linux
@@ -317,7 +320,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pr-gate-linux-logs
           path: '*-test.log'
@@ -343,10 +346,10 @@ jobs:
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -354,13 +357,13 @@ jobs:
         run: brew install eigen
 
       - name: Download OpenCV
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: opencv-macos
           path: opencv
 
       - name: Cache StarDecisionTrees
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
@@ -390,7 +393,7 @@ jobs:
 
       - name: Keep the log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pr-gate-macos-log
           path: starcore-test.log
