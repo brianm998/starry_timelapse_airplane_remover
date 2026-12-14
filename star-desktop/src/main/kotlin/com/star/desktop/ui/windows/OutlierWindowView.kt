@@ -48,6 +48,7 @@ import com.star.desktop.domain.OutlierTable
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.sequence.edit.OutlierOverlay
+import com.star.proto.OutlierGroup
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.OutlierFeatureRow
 import com.star.proto.RemoveReason
@@ -58,6 +59,10 @@ fun outlierWindowTitle(listedFrame: Int?, looking: Int): String = localized("ui.
 private val DECISION_WIDTH = 80.dp
 private val SIZE_WIDTH = 80.dp
 private val COLUMN_WIDTH = 120.dp
+
+/** The ids the window lists: the ones an Information click named, else every large group of the frame it is showing (so a new frame re-lists). */
+internal fun outlierWindowGroupIds(named: List<Int>?, groups: List<OutlierGroup>): List<Int> =
+    named ?: groups.filter(OutlierOverlay::isLarge).map { it.id }
 
 /**
  * The outlier window (macOS `OutlierWindowView` / `OutlierGroupTable`): a table of outlier groups with the decision-tree values behind
@@ -83,7 +88,7 @@ fun OutlierWindowView(vm: SequenceViewModel) {
 
     // The groups listed: the ones named, or all the frame has that are a thing of their own on screen (the small ones are drawn in
     // masks, and tabulating thousands of specks tells nobody anything).
-    val wantedIds = remember(info, groups) { info?.groupIds ?: groups.filter(OutlierOverlay::isLarge).map { it.id } }
+    val wantedIds = remember(info, groups) { outlierWindowGroupIds(info?.groupIds, groups) }
     var features by remember(windowFrame) { mutableStateOf<Map<Int, OutlierFeatureRow>?>(null) }
     LaunchedEffect(windowFrame, wantedIds) {
         features = null
