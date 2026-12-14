@@ -3,30 +3,30 @@
  * author     : Fernandes, Leandro A. F.
  * e-mail     : laffernandes@ic.uff.br
  * home page  : http://www.ic.uff.br/~laffernandes
- * 
+ *
  * This file is part of the reference implementation of the Kernel-Based
  * Hough Transform (KHT). The complete description of the implemented
  * techinique can be found at:
- * 
+ *
  *     Leandro A. F. Fernandes, Manuel M. Oliveira
  *     Real-time line detection through an improved Hough transform
  *     voting scheme, Pattern Recognition (PR), Elsevier, 41:1, 2008,
  *     pp. 299-314.
- * 
+ *
  *     DOI.........: https://doi.org/10.1016/j.patcog.2007.04.003
  *     Project Page: http://www.ic.uff.br/~laffernandes/projects/kht
  *     Repository..: https://github.com/laffernandes/kht
- * 
+ *
  * KHT is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- * 
+ *
  * KHT is distributed in the hope that it will be useful, but WITHOUT
  * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
  * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public
  * License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with KHT. If not, see <https://www.gnu.org/licenses/>.
  */
@@ -51,12 +51,12 @@ namespace kht {
 
             Pixel const &first = chain[first_index];
             Pixel const &last = chain[last_index];
-            
+
             // Compute the length of the straight line segment defined by the endpoints of the cluster.
             std::int32_t x = first.x_index - last.x_index;
             std::int32_t y = first.y_index - last.y_index;
             std::double_t length = sqrt(static_cast<std::double_t>(x * x + y * y));
-            
+
             // Find the pixels with maximum deviation from the line segment in order to subdivide the cluster.
             std::size_t max_pixel_index = 0;
             std::double_t deviation, max_deviation = -1.0;
@@ -64,7 +64,7 @@ namespace kht {
             for (std::size_t i = first_index, count = chain.size(); i != last_index; i = (i + 1) % count)
             {
                 Pixel const &current = chain[i];
-                
+
                 deviation = static_cast<std::double_t>(abs((current.x_index - first.x_index) * (first.y_index - last.y_index) + (current.y_index - first.y_index) * (last.x_index - first.x_index)));
 
                 if (deviation > max_deviation) {

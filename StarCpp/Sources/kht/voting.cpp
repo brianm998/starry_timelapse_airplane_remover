@@ -3,30 +3,30 @@
  * author     : Fernandes, Leandro A. F.
  * e-mail     : laffernandes@ic.uff.br
  * home page  : http://www.ic.uff.br/~laffernandes
- * 
+ *
  * This file is part of the reference implementation of the Kernel-Based
  * Hough Transform (KHT). The complete description of the implemented
  * techinique can be found at:
- * 
+ *
  *     Leandro A. F. Fernandes, Manuel M. Oliveira
  *     Real-time line detection through an improved Hough transform
  *     voting scheme, Pattern Recognition (PR), Elsevier, 41:1, 2008,
  *     pp. 299-314.
- * 
+ *
  *     DOI.........: https://doi.org/10.1016/j.patcog.2007.04.003
  *     Project Page: http://www.ic.uff.br/~laffernandes/projects/kht
  *     Repository..: https://github.com/laffernandes/kht
- * 
+ *
  * KHT is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- * 
+ *
  * KHT is distributed in the hope that it will be useful, but WITHOUT
  * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
  * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public
  * License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with KHT. If not, see <https://www.gnu.org/licenses/>.
  */
@@ -139,11 +139,11 @@ namespace kht {
             */
 
             std::int32_t **bins = accumulator.bins();
-            
+
             std::size_t rho_size = accumulator.width(), theta_size = accumulator.height();
             std::double_t delta = accumulator.delta();
             std::double_t inc_rho = delta * inc_rho_index, inc_theta = delta * inc_theta_index;
-                
+
             std::double_t sigma_rho_sigma_theta = sqrt(sigma2_rho * sigma2_theta);
             std::double_t r = (sigma_rho_theta / sigma_rho_sigma_theta), two_r = 2.0 * r;
             std::double_t a = 1.0 / (2.0 * pi * sigma_rho_sigma_theta * sqrt(1.0 - r * r));
@@ -153,7 +153,7 @@ namespace kht {
             std::double_t rho, theta;
             std::int32_t votes, theta_not_voted = 0;
             std::size_t rho_index, theta_index, theta_count = 0;
-            
+
             // Loop for the theta coordinates of the parameter space.
             theta_index = theta_start_index;
             theta = theta_start;
@@ -228,12 +228,12 @@ namespace kht {
                 }
                 mean_x *= one_div_npixels;
                 mean_y *= one_div_npixels;
-                
+
                 Sxx = Syy = Sxy = 0.0;
                 for (auto pixel_itr = cluster.begin; pixel_itr < cluster.end; ++pixel_itr) {
                     std::double_t x = pixel_itr->x - mean_x;
                     std::double_t y = pixel_itr->y - mean_y;
-                
+
                     Sxx += (x * x);
                     Syy += (y * y);
                     Sxy += (x * y);
@@ -319,7 +319,7 @@ namespace kht {
             std::double_t kernels_scale = std::numeric_limits<std::double_t>::min();
             for (Kernel *kernel : used_kernels) {
                 eigen(V, S, kernel->lambda);
-                
+
                 std::double_t radius = sqrt(S[3]);
                 std::double_t scale = gauss(V[1] * radius, V[3] * radius, kernel->lambda[0], kernel->lambda[3], kernel->lambda[1]);
                 scale = scale < 1.0 ? (1.0 / scale) : 1.0;

@@ -3,30 +3,30 @@
  * author     : Fernandes, Leandro A. F.
  * e-mail     : laffernandes@ic.uff.br
  * home page  : http://www.ic.uff.br/~laffernandes
- * 
+ *
  * This file is part of the reference implementation of the Kernel-Based
  * Hough Transform (KHT). The complete description of the implemented
  * techinique can be found at:
- * 
+ *
  *     Leandro A. F. Fernandes, Manuel M. Oliveira
  *     Real-time line detection through an improved Hough transform
  *     voting scheme, Pattern Recognition (PR), Elsevier, 41:1, 2008,
  *     pp. 299-314.
- * 
+ *
  *     DOI.........: https://doi.org/10.1016/j.patcog.2007.04.003
  *     Project Page: http://www.ic.uff.br/~laffernandes/projects/kht
  *     Repository..: https://github.com/laffernandes/kht
- * 
+ *
  * KHT is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- * 
+ *
  * KHT is distributed in the hope that it will be useful, but WITHOUT
  * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
  * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public
  * License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with KHT. If not, see <https://www.gnu.org/licenses/>.
  */
@@ -171,7 +171,7 @@ namespace kht {
 
             inline Bounds(std::double_t _lower, std::double_t _upper) :
                 lower(_lower),
-                upper(_upper) {                    
+                upper(_upper) {
             };
 
             inline Bounds() :
@@ -208,7 +208,7 @@ namespace kht {
             Accumulator() :
                 Accumulator(0, 0, 0.0) {
             }
-        
+
             // Class destructor.
             ~Accumulator() {
                 free(m_bins);
@@ -295,7 +295,7 @@ namespace kht {
                     }
                     m_rho[0] = m_rho[m_width];
                     m_rho[m_width + 1] = m_rho[1];
-                    
+
                     m_rho_bounds.lower = -0.5 * r;
                     m_rho_bounds.upper =  0.5 * r;
 
@@ -320,7 +320,7 @@ namespace kht {
 
                 clear();
             }
-            
+
         private:
 
             // Expected image width.
@@ -331,7 +331,7 @@ namespace kht {
 
             // Discretization step.
             std::double_t m_delta;
-            
+
             // Accumulator bins ([1,height][1,width] range).
             std::int32_t **m_bins;
 
@@ -349,7 +349,7 @@ namespace kht {
 
             // Specifies the discretization of the theta dimention ([1,height] range).
             std::vector<std::double_t> m_theta;
-            
+
             // Parameters space limits (theta dimentions, in degrees).
             Bounds m_theta_bounds;
         };
@@ -421,7 +421,7 @@ namespace kht {
 
         // Creates a list of chains of neighboring edge pixels.
         void find_chains(ListOfChains &chains, std::uint8_t *binary_image, std::size_t image_width, std::size_t image_height, std::int32_t min_size);
-    
+
         // Identify the peaks of votes (most significant straight lines) in the accmulator.
         void peak_detection(ListOfLines &lines, Accumulator const &accumulator);
 

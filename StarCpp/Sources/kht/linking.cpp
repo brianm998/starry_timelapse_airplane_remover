@@ -3,30 +3,30 @@
  * author     : Fernandes, Leandro A. F.
  * e-mail     : laffernandes@ic.uff.br
  * home page  : http://www.ic.uff.br/~laffernandes
- * 
+ *
  * This file is part of the reference implementation of the Kernel-Based
  * Hough Transform (KHT). The complete description of the implemented
  * techinique can be found at:
- * 
+ *
  *     Leandro A. F. Fernandes, Manuel M. Oliveira
  *     Real-time line detection through an improved Hough transform
  *     voting scheme, Pattern Recognition (PR), Elsevier, 41:1, 2008,
  *     pp. 299-314.
- * 
+ *
  *     DOI.........: https://doi.org/10.1016/j.patcog.2007.04.003
  *     Project Page: http://www.ic.uff.br/~laffernandes/projects/kht
  *     Repository..: https://github.com/laffernandes/kht
- * 
+ *
  * KHT is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- * 
+ *
  * KHT is distributed in the hope that it will be useful, but WITHOUT
  * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
  * or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public
  * License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with KHT. If not, see <https://www.gnu.org/licenses/>.
  */
@@ -78,7 +78,7 @@ namespace kht {
             std::int32_t x, y;
 
             chain.clear();
-            
+
             // Find and add feature pixels to the end of the chain.
             x = x_ref;
             y = y_ref;

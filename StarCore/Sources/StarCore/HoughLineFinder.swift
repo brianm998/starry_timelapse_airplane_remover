@@ -20,11 +20,11 @@ public struct CombinedHoughLineFinder: Sendable {
     let finders: [HoughLineFinder]
 
     let bounds: BoundingBox
-    
+
     public init(pixels: [SortablePixel],
                 bounds: BoundingBox,
                 args: HoughLineFinder.Args,
-                frameIndex: Int) 
+                frameIndex: Int)
     {
         self.bounds = bounds
 
@@ -34,15 +34,15 @@ public struct CombinedHoughLineFinder: Sendable {
 
          */
 
-        
-        
+
+
         var _finders: [HoughLineFinder] = []
         _finders.append(.init(pixels: pixels,
                               bounds: bounds,
                               args: args,
                               frameIndex: frameIndex,
                               imageDataBorderSize: 0))
-        
+
         if bounds.width < 120 || bounds.height < 120 {
             // for some reason, sometimes we get better lines by padding the input data on the ends
             // this combination exists to find the best lines from all of them.
@@ -60,7 +60,7 @@ public struct CombinedHoughLineFinder: Sendable {
     public func originZeroLine(from line: Line) -> Line {
         self.finders[0].originZeroLine(from: line)
     }
-    
+
     public var lineData: [HoughLineFinder.LineInfo] {
         var base: [HoughLineFinder.LineInfo] = []
 
@@ -121,7 +121,7 @@ public struct CombinedHoughLineFinder: Sendable {
 public struct HoughLineFinder: Sendable {
 
     let data: [SortablePixel]
-    
+
     let bounds: BoundingBox
     let frameIndex: Int
     let args: Args
@@ -149,7 +149,7 @@ public struct HoughLineFinder: Sendable {
     }
 
     public struct Args: Sendable, Hashable, Equatable, Argable, Codable, Identifiable {
-        
+
         var imageDataBorderSize: Int
         var maxLineConstant: Int// max number of of hough lines to look at
 
@@ -189,7 +189,7 @@ public struct HoughLineFinder: Sendable {
         }
 
         public func isOptional(_ type: ArgType) -> Bool { false }
-        
+
         public func value(for type: ArgType) -> Double? {
             switch type {
             case .imageDataBorderSize:
@@ -198,7 +198,7 @@ public struct HoughLineFinder: Sendable {
                 return Double(maxLineConstant)
             }
         }
-        
+
         public func doubleUpdate(for type: ArgType, value: Double) -> Args? {
             switch type {
             case .imageDataBorderSize:
@@ -209,7 +209,7 @@ public struct HoughLineFinder: Sendable {
 
             }
         }
-        
+
         public func intUpdate(for type: ArgType, value: Int) -> Args? {
             switch type {
             case .imageDataBorderSize:
@@ -230,7 +230,7 @@ public struct HoughLineFinder: Sendable {
          othertimes we get the best line with imageDataBorderSize == 5000
 
          try a multi approach which does both, and chooses the best line score
-         
+
          */
         public init(imageDataBorderSize: Int = 4000,
                     maxLineConstant: Int = 500)
@@ -239,7 +239,7 @@ public struct HoughLineFinder: Sendable {
             self.maxLineConstant = maxLineConstant
         }
     }
-        
+
     public var imageDataWidth: Int {
         if self.bounds.width < self.bounds.height {
             return self.bounds.width+self.imageDataBorderSize
@@ -263,7 +263,7 @@ public struct HoughLineFinder: Sendable {
         )
 
         //Log.d("frame \(frameIndex) blob image data with \(pixels.count) pixels")
-        
+
         let minX = self.bounds.min.x
         let minY = self.bounds.min.y
 
@@ -304,7 +304,7 @@ public struct HoughLineFinder: Sendable {
             let distance = standardLine.distanceTo(x: pixel.x, y: pixel.y)
 
             let intensity = Double(pixel.intensity)/0xFFFF
-            
+
             if distance < 1 {
                 ret += intensity
             } else {
@@ -314,12 +314,12 @@ public struct HoughLineFinder: Sendable {
 
         return ret
     }
-    
+
     var pixelImage: PixelatedImage? { self.imageData().image }
 
     public struct LineInfo: Identifiable, Sendable {
         public let id = UUID()
-        
+
         public let line: Line
         public let intensityScore: Double
         public let pixelScore: Double
@@ -336,12 +336,12 @@ public struct HoughLineFinder: Sendable {
             self.border = border
         }
     }
-    
+
     public var lineData: [LineInfo] {
         var ret: [LineInfo] = []
 
         if let pixelImage {
-            let mat = pixelImage.mat 
+            let mat = pixelImage.mat
             let lines = kernelHoughTransform(
               image: mat,
               width: pixelImage.width,
@@ -351,7 +351,7 @@ public struct HoughLineFinder: Sendable {
 
             for i in 0..<lines.count {
                 let originZeroLine = self.originZeroLine(from: lines[i])
-                
+
                 ret.append(LineInfo(line: lines[i],
                                     intensityScore: intensityScore(for: originZeroLine),
                                     pixelScore: computePixelScore ? pixelScore(for: originZeroLine) : 0,
@@ -362,7 +362,7 @@ public struct HoughLineFinder: Sendable {
         }
         return ret
     }
-    
+
     public var imageDataBorderSize: Int {
         if let _imageDataBorderSize {
             return _imageDataBorderSize
@@ -370,12 +370,12 @@ public struct HoughLineFinder: Sendable {
             return args.imageDataBorderSize
         }
     }
-    
+
     public var line: LineInfo? {
-        
+
 
         if let pixelImage = self.pixelImage {
-            let mat = pixelImage.mat    
+            let mat = pixelImage.mat
             let lines = kernelHoughTransform(
               image: mat,
               width: pixelImage.width,
@@ -394,14 +394,14 @@ public struct HoughLineFinder: Sendable {
                 var bestPixelScore: Double = 0
                 var bestLineIndex = 0
                 var max = lines.count
-                if max > args.maxLineConstant { max = args.maxLineConstant } 
-                
+                if max > args.maxLineConstant { max = args.maxLineConstant }
+
                 for i in 0..<max {
                     let originZeroLine = self.originZeroLine(from: lines[i])
 
                     let intensityScore = intensityScore(for: originZeroLine)
                     let pixelScore = pixelScore(for: originZeroLine)
-                    
+
                     if intensityScore > bestIntensityScore {
                         //Log.d("line \(i) is best theta \(lines[i].theta) avg median max \(avg) \(median) \(max)")
                         bestIntensityScore = intensityScore
@@ -413,7 +413,7 @@ public struct HoughLineFinder: Sendable {
                 return LineInfo(line: lines[bestLineIndex],
                                 intensityScore: bestIntensityScore,
                                 pixelScore: bestPixelScore,
-                                border: 0)                
+                                border: 0)
             }
         }
         return nil
@@ -431,7 +431,7 @@ public struct HoughLineFinder: Sendable {
             let distance = standardLine.distanceTo(x: pixel.x, y: pixel.y)
             distanceSum += distance
             distances.append(distance)
-            if distance > max { max = distance }                
+            if distance > max { max = distance }
         }
         distances.sort { $0 > $1 }
         if numPixels == 0 {
@@ -453,5 +453,5 @@ public struct HoughLineFinder: Sendable {
                                         y: ap2.y+Double(minY)),
                     votes: 0)
     }
-    
+
 }

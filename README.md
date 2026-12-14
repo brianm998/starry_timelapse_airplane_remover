@@ -15,12 +15,12 @@ Star removes airplane and satellite trails from night-sky timelapse videos. It t
 
 ### Northern Esmeralda County, Nevada
 
-Original: https://vimeo.com/803304507  
+Original: https://vimeo.com/803304507
 Processed with Star: https://vimeo.com/803303679
 
 ### Smith Creek Valley, Nevada (with moonlight)
 
-Original: https://vimeo.com/988073522  
+Original: https://vimeo.com/988073522
 Processed with Star: https://vimeo.com/950955396
 
 ---
