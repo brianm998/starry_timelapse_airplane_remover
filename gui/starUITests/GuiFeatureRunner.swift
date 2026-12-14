@@ -484,7 +484,19 @@ final class GuiFeatureRunner {
         let scale = NSScreen.main.map { "\($0.backingScaleFactor)" } ?? "unknown"
         // a frame read on an element that is not in the tree raises XCTest's snapshot error and hides the runner's own message
         let there = e.exists
-        return "\n\(identifier): exists \(there), hittable \(there && e.isHittable), frame \(there ? "\(e.frame)" : "none"), window \(window.exists ? "\(window.frame)" : "none"), backingScaleFactor \(scale), screen \(NSScreen.main?.frame ?? .zero)\n\(app.debugDescription)"
+        // the elements whose frame holds the target's centre (the smallest first) name whatever covers it
+        var covering = "n/a"
+        if there {
+            let point = CGPoint(x: e.frame.midX, y: e.frame.midY)
+            let hits = app.descendants(matching: .any).allElementsBoundByIndex.prefix(120).compactMap { el -> (CGFloat, String)? in
+                guard el.exists else { return nil }
+                let f = el.frame
+                guard f.contains(point) else { return nil }
+                return (f.width * f.height, "\(el.elementType.rawValue) id '\(el.identifier)' \(f)")
+            }.sorted { $0.0 < $1.0 }.prefix(6).map { $0.1 }
+            covering = "\(hits)"
+        }
+        return "\n\(identifier): exists \(there), hittable \(there && e.isHittable), frame \(there ? "\(e.frame)" : "none"), elements at its centre \(covering), window \(window.exists ? "\(window.frame)" : "none"), backingScaleFactor \(scale), screen \(NSScreen.main?.frame ?? .zero)\n\(app.debugDescription)"
     }
 
     private func clickId(_ identifier: String, how: Click = .plain) throws {
