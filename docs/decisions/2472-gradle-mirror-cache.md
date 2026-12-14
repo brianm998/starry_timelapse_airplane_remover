@@ -1,0 +1,9 @@
+# 2472 — prefer the Maven Central mirror and warm the existing Gradle writers
+
+The build-test matrix previously ran proto sync and ordinary unit tests. This covered ordinary compile and test dependencies but omitted the Gherkin Kotlin compile and explicit resolution of both test runtimes. The gate's resolver uses those runtime classpaths as Gradle file inputs, which materializes their artifacts. Calling the same retry script from build-test gives the writers the gate's dependency coverage on both operating systems.
+
+The missing Gherkin coverage only explains part of the failure. The failing gate restored a Linux Gradle home keyed to `static` at 0a650509d (2,691,687 bytes) and a dependency file archive. The preceding Kotlin Client run saved separate Linux and Windows homes keyed to `build-test` at 897eb809cb. Its displayed restore sizes for those home keys were 12,279,416 and 12,156,584 bytes respectively. The post-job logs show both home saves, but no new modules file archive save in those jobs. The logs mask dependency keys and do not enumerate the archive's artifacts, so the restore message cannot establish that the gate received the writer's common jars. Those sizes are individual archives, not a repository cache total.
+
+Prefer the mirror before the existing repositories in both Gradle settings blocks. Gradle resolves module artifacts from the repository that supplied the module metadata, so repository order alone does not guarantee that an artifact failure falls through to Central. The mirror can require new repository metadata even when identical artifact bytes are available on disk.
+
+Keep the pinned setup-gradle action, its on-success cleanup, the develop-only build-test writers and the gate and Gherkin read-only policy. The protoc cache and retry behavior stay in place. This adds no per-SHA writer. The expanded dependency payload and cross-job cache reuse still require the hosted measurements in [stage s2697](../stages/s2697.md).

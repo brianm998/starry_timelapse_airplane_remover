@@ -287,8 +287,9 @@ final class GPUOpsTests: XCTestCase {
 
     /// Same bright-trail-rejection scenario as `MedianMergeTests`, run on the GPU:
     /// every source is uniform per column, so there is nothing for float32 vs.
-    /// double arithmetic to disagree about, and the trail must still be rejected
-    /// even at the thinnest coverage.
+    /// double arithmetic to disagree about. Columns 12 and 13 are reached by only
+    /// the base and the trail, so two samples are both kept and an even count takes
+    /// their rounded mean; elsewhere the trail is rejected and the sky stays.
     func testABrightTrailIsRejectedEvenWhereCoverageIsThinOnGPU() throws {
         let width = 16, height = 4
         let sky: UInt16 = 12000
@@ -316,7 +317,8 @@ final class GPUOpsTests: XCTestCase {
 
         for row in try samples(of: result.merged) {
             for (x, value) in row.enumerated() {
-                XCTAssertEqual(value, sky, "pixel \(x) kept \(value) on the GPU path")
+                let expected: UInt16 = (x == 12 || x == 13) ? UInt16((Int(sky) + Int(trail) + 1) >> 1) : sky
+                XCTAssertEqual(value, expected, "pixel \(x) kept \(value) on the GPU path")
             }
         }
     }

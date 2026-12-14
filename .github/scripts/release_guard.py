@@ -5,7 +5,7 @@
 Runs as the first job of cli.yml and kotlin-client.yml; every signing, TestFlight and release job needs it.
 Input (env): GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN, GITHUB_EVENT_NAME.
 
-On a tag `refs/tags/release/<version>[-<build>]` all four conditions are checked (every failure is reported, not just the first):
+On a tag `refs/tags/release/<version>` or `refs/tags/release/<version>-<build>` (MASON; build is all digits) all four conditions are checked (every failure is reported, not just the first):
   1. <version> equals the output of `perl version.pl` in StarCore/ (latestVersion in Config.swift);
   2. the gated commit is an ancestor of origin/develop or origin/main;
   3. a pr-gate run succeeded for the gated commit;
@@ -27,6 +27,13 @@ import sys
 CONFIG = "StarCore/Sources/StarCore/Config.swift"
 TAG_PREFIX = "refs/tags/release/"
 OK_JOB = {"success", "skipped", "neutral"}
+
+
+def split_tag(tag):
+    """`1.0.1-17` -> ('1.0.1', '17'); `1.0.1` -> ('1.0.1', None). Only an all-digit suffix is a build,
+    so a pre-release such as `1.0.1-rc1` stays part of the version."""
+    m = re.fullmatch(r"(.+?)(?:-(\d+))?", tag)
+    return m.group(1), m.group(2)
 
 
 def default_run(args, cwd=None):
@@ -119,13 +126,13 @@ def check(env, run=default_run, root="."):
             msgs.append(f"::warning::release-guard: signing runs from an unchecked ref ({ref})")
         return msgs, errs
     tag = ref[len(TAG_PREFIX):]
-    version = re.sub(r"-[0-9]+$", "", tag)
+    version, build = split_tag(tag)
 
     rc, out = run(["perl", "version.pl"], cwd=os.path.join(root, "StarCore"))
     found = out.strip()
     if rc != 0 or found != version:
-        errs.append(("version", f"tag says {version!r} but StarCore/version.pl says {found!r}",
-                     f"bump latestVersion in {CONFIG} or tag release/{found or '<version>'}"))
+        errs.append(("version", f"tag says {version!r}{f" (build {build} stripped from {tag!r})" if build else ""} but StarCore/version.pl says {found!r}",
+                     f"bump latestVersion in {CONFIG} or tag release/{found or '<version>'}{f'-{build}' if build else ''}"))
 
     gated = sha
     if is_bump_commit(run, sha):
