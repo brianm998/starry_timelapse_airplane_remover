@@ -64,32 +64,56 @@ struct OutlierGroupView: View {
         let size: UInt
     }
 
-    /// The group a UI test clicks (`outlier.first`). It must be one a click can hit: the smallest group is often under a point wide at the
-    /// size the frame is shown at (0.9 x 0.3 pt in the default window), and XCUITest never reports such an element hittable, so the run
-    /// waited out its 60 s on it. Among the groups with more than `minSize` pixels whose box is at least `minPoints` on screen both ways
-    /// (the desktop tags a fixed 6 dp box), this takes the smallest one whose centre no later-drawn group covers, because a click on the
-    /// centre would land on that group instead. When none qualifies it is the smallest group over `minSize`, as it used to be.
+    /// The group a UI test clicks (`outlier.first`). It must be one a click can hit: XCUITest never reports a sub-point or buried element
+    /// hittable, and the run waited out its 60 s on it. Among the groups with more than `minSize` pixels, a candidate is one whose box is at
+    /// least `minPoints` on screen both ways (the desktop's fix used 12) and whose centre no other such group's box covers, drawn earlier or
+    /// later (CI run 49174566796: a 22 x 6 pt box in a stack of 14 overlapping groups was reported there and never hittable). The candidate
+    /// with the most clearance (the distance from its centre to the nearest other box) wins, the smaller one on a tie. When none qualifies
+    /// the old rule applies (`fallbackPoints`, only later-drawn groups cover, smallest area), then the smallest group over `minSize`.
     /// - Parameters:
     ///   - groups: the candidates in drawing order
     ///   - pointsPerPixel: how many points a frame pixel takes up on screen
     static func probeGroupId(groups: [ProbeCandidate],
                              pointsPerPixel: CGFloat,
                              minSize: UInt = 40,
-                             minPoints: CGFloat = 6) -> UInt16?
+                             minPoints: CGFloat = 12,
+                             fallbackPoints: CGFloat = 6) -> UInt16?
     {
         let big = groups.indices.filter { groups[$0].size > minSize }
         func area(_ i: Int) -> Int { groups[i].bounds.size }
+        func bigEnough(_ i: Int, _ points: CGFloat) -> Bool {
+            let b = groups[i].bounds
+            return CGFloat(b.width) * pointsPerPixel >= points && CGFloat(b.height) * pointsPerPixel >= points
+        }
+        func covers(_ j: Int, _ c: (x: Double, y: Double)) -> Bool {
+            let o = groups[j].bounds
+            return c.x >= Double(o.min.x) && c.x <= Double(o.max.x + 1) && c.y >= Double(o.min.y) && c.y <= Double(o.max.y + 1)
+        }
+        /// the distance from the point to the nearest other box (infinite with none)
+        func clearance(_ i: Int, _ c: (x: Double, y: Double)) -> Double {
+            big.filter { $0 != i }.map { j -> Double in
+                let o = groups[j].bounds
+                let dx = max(Double(o.min.x) - c.x, 0, c.x - Double(o.max.x + 1))
+                let dy = max(Double(o.min.y) - c.y, 0, c.y - Double(o.max.y + 1))
+                return (dx * dx + dy * dy).squareRoot()
+            }.min() ?? .infinity
+        }
+
+        let clear = big.filter { i in
+            guard bigEnough(i, minPoints) else { return false }
+            let c = groups[i].bounds.centerDouble
+            return !big.contains { $0 != i && covers($0, (c.x, c.y)) }
+        }
+        if let best = clear.reversed().min(by: { a, b in
+            let ca = clearance(a, (groups[a].bounds.centerDouble.x, groups[a].bounds.centerDouble.y))
+            let cb = clearance(b, (groups[b].bounds.centerDouble.x, groups[b].bounds.centerDouble.y))
+            return ca != cb ? ca > cb : area(a) < area(b)
+        }) { return groups[best].id }
 
         let hittable = big.filter { i in
-            let b = groups[i].bounds
-            guard CGFloat(b.width) * pointsPerPixel >= minPoints,
-                  CGFloat(b.height) * pointsPerPixel >= minPoints else { return false }
-            let c = b.centerDouble
-            return !groups.indices.contains { j in
-                guard j > i else { return false }
-                let o = groups[j].bounds
-                return c.x >= Double(o.min.x) && c.x <= Double(o.max.x + 1) && c.y >= Double(o.min.y) && c.y <= Double(o.max.y + 1)
-            }
+            guard bigEnough(i, fallbackPoints) else { return false }
+            let c = groups[i].bounds.centerDouble
+            return !groups.indices.contains { $0 > i && covers($0, (c.x, c.y)) }
         }
         // `min(by:)` keeps the first of equals; the old rule kept the last one drawn, which is the one on top
         let pick = hittable.reversed().min { area($0) < area($1) } ?? big.reversed().min { area($0) < area($1) }

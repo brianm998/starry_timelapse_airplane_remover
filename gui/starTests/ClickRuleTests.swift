@@ -92,8 +92,30 @@ final class ClickRuleTests: XCTestCase {
         XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [cover, big, middle, tiny], pointsPerPixel: pointsPerPixel), 5,
                        "`big` is drawn over `cover`'s centre, and it is not the smaller one")
 
-        // zoomed in, the small one is big enough
-        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: drawn, pointsPerPixel: 1), 2)
+        // zoomed in, every group is big enough but `tiny` (10 pt tall) and `few`: the one with the most room is chosen
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: drawn, pointsPerPixel: 1), 3)
+
+        // a 22 x 6 pt box is too thin for a click, whatever is around it
+        let slim = C(id: 7, bounds: box(100, 100, 22, 6), size: 100)
+        let roomy = C(id: 8, bounds: box(500, 500, 14, 14), size: 150)
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [roomy, slim], pointsPerPixel: 1), 8)
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [slim], pointsPerPixel: 1), 7, "fallback: the smallest group over 40 pixels")
+
+        // a box whose centre an EARLIER-drawn bigger box covers is rejected too
+        let under = C(id: 9, bounds: box(0, 0, 20, 20), size: 100)
+        let over = C(id: 10, bounds: box(0, 0, 60, 60), size: 3000)
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [over, under, roomy], pointsPerPixel: 1), 8)
+
+        // clearance order: of two clear boxes the one farther from its neighbours wins
+        let near = C(id: 11, bounds: box(1000, 1000, 20, 20), size: 100)
+        let nearer = C(id: 12, bounds: box(1040, 1000, 20, 20), size: 100)
+        let far = C(id: 13, bounds: box(5000, 5000, 30, 30), size: 100)
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [near, nearer, far], pointsPerPixel: 1), 13)
+
+        // a stacked cluster as in the CI log: a thin 22 x 6 pt box buried among overlapping groups, one clear group off to the side
+        let cluster = (0..<14).map { C(id: UInt16(20 + $0), bounds: box(460 + $0 * 2, 215 + $0, 22 + $0 % 3, 20 + $0), size: 500) }
+        let lone = C(id: 40, bounds: box(900, 900, 15, 15), size: 100)
+        XCTAssertEqual(OutlierGroupView.probeGroupId(groups: cluster + [lone], pointsPerPixel: 1), 40)
 
         // nothing is big enough: the smallest group over 40 pixels, as before; nothing over 40 pixels: none
         XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [thin, tiny, few], pointsPerPixel: pointsPerPixel), 2)
