@@ -4,7 +4,7 @@
 import PackageDescription
 import Foundation
 
-// this package (StarCpp) exposes the OpenCV Hough line transform to swift, which needs the c++ opencv2 lib
+// this package (StarCpp) exposes the kernel hough transform to swift, which needs the c++ opencv2 lib
 
 // ---------------------------------------------------------------------------
 // Platform-specific settings
@@ -252,7 +252,7 @@ let wgpuLinkerSettings: [LinkerSetting] = []
 // How hot the C++ is compiled in a release build.  SwiftPM's own release configuration (the cli, the
 // daemon) is -O2, but the macOS gui is built by Xcode, whose Release configuration compiles a package's
 // C++ at -Os — optimise for size — and the loops that spend a run's CPU (the median merge's fallback
-// kernel, the cloud-aware stage, the SIFT and AKAZE tails, the Random Walker, the DP horizon) are
+// kernel, the cloud-aware stage, the SIFT and AKAZE tails, the Random Walker, the DP horizon, KHT) are
 // all in this package.  Measured on the median kernel, same source, same machine: 80 ns per
 // pixel-channel at -O2 against 135 at -Os, the sort inside it 3.4x slower.  Stating the level here makes
 // the two builds the same; clang takes the last -O it is given, and the check that this one is the last
@@ -266,11 +266,16 @@ let optimizationCXXSettings: [CXXSetting] = [
 // Each piece is declared and typed on its own: one big array literal with a closure in it was more than
 // the manifest's type-checker would take.
 let libraryTargets: [Target] = [
+    .target(name: "kht",             // C++ Hough Transform implementation
+            path: "Sources/kht",
+            cxxSettings: starcppCXXSettings + optimizationCXXSettings,
+            linkerSettings: platformLinkerSettings + wgpuLinkerSettings
+    ),
     .target(name: "StarCpp",         // C++ OpenCV / StarCpp bridge (all .cpp)
+            dependencies: ["kht"],
             path: "Sources/StarCpp",
             publicHeadersPath: "include",
-            cxxSettings: bridgeCXXSettings + wgpuCXXSettings + optimizationCXXSettings,
-            linkerSettings: platformLinkerSettings + wgpuLinkerSettings
+            cxxSettings: bridgeCXXSettings + wgpuCXXSettings + optimizationCXXSettings
     ),
     .target(name: "StarCppBridge",   // Swift wrapper
             dependencies: [
@@ -285,7 +290,7 @@ let libraryTargets: [Target] = [
 // The geometry in StarCppBridge (Line, StandardLine, DoubleCoord) is pure Swift
 // and every horizon/blob decision downstream is built on it, so it is worth
 // pinning independently of the OpenCV code it sits next to.  platformLinkerSettings
-// is repeated here because the test bundle links OpenCV itself: `StarCpp` carries
+// is repeated here because the test bundle links OpenCV itself: `kht` carries
 // those settings for the library link, but a test target gets its own link step.
 let bridgeTests: Target = .testTarget(
     name: "StarCppBridgeTests",
@@ -301,7 +306,7 @@ let bridgeTests: Target = .testTarget(
 #if os(macOS)
 let wgpuTestLinkerSettings: [LinkerSetting] = platformLinkerSettings + wgpuLinkerSettings
 #else
-// On Linux and Windows `StarCpp` already carries OpenCV's whole-archive link (and wgpu's), and a test bundle
+// On Linux and Windows `kht` already carries OpenCV's whole-archive link (and wgpu's), and a test bundle
 // inherits it through its dependencies; repeating it here made every OpenCV member defined twice
 // ("multiple definition of 'zlibVersion'" from ld.gold). macOS links archives lazily, so the repeat is harmless there.
 let wgpuTestLinkerSettings: [LinkerSetting] = []

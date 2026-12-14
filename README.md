@@ -15,12 +15,12 @@ Star removes airplane and satellite trails from night-sky timelapse videos. It t
 
 ### Northern Esmeralda County, Nevada
 
-Original: https://vimeo.com/803304507  
+Original: https://vimeo.com/803304507
 Processed with Star: https://vimeo.com/803303679
 
 ### Smith Creek Valley, Nevada (with moonlight)
 
-Original: https://vimeo.com/988073522  
+Original: https://vimeo.com/988073522
 Processed with Star: https://vimeo.com/950955396
 
 ---
@@ -44,7 +44,7 @@ The steps every mode runs:
 The extra steps the selective modes run (Selective, and Automatic with "Selective Auto Clean"):
 
 6. **Outlier subtraction** — original minus the clean reference, clipped to zero. What remains is a bright-on-black image of transient objects only.
-7. **Blob finding** — connected-component flood fill with adaptive thresholds finds each candidate trail fragment. A Hough line transform (OpenCV) pass reassembles fragments of the same trail into a single blob.
+7. **Blob finding** — connected-component flood fill with adaptive thresholds finds each candidate trail fragment. A Kernel Hough Transform pass reassembles fragments of the same trail into a single blob.
 8. **Classification** — a trained decision-tree forest scores each blob. Features include size, brightness, linearity, position relative to the horizon, and whether a similar blob appears in neighboring frames.
 9. **Pixel replacement** — in Selective, blobs classified as airplanes are painted over the original with pixels from the composite; in Automatic with preservation, blobs classified as worth keeping are copied back from the original onto the composite. Either way with a soft edge falloff so the seam is invisible.
 

@@ -435,30 +435,20 @@ will miss the dimmest trails; `excessive` finds far more candidates at
 the cost of much longer runtime and many more false positives that the
 classifier then has to throw out.
 
-After the initial blob set is found, the preset's step list runs these
-refinement passes, in this order
-([`AbstractBlobProcessor.swift`](StarCore/Sources/StarCore/AbstractBlobProcessor.swift),
-one `*BlobProcessor.swift` per detection level):
+After the initial blob set is found, several refinement passes run:
 
-- **Matrix Hough connector** (`HoughLineMatrixBlobConnector`,
-  `.houghLineMatrixBlobConnector`) is in every preset, but it gets zero
-  tiles in every one of them (the presets pass `overlapPercent: 20` and
-  `mat_wrapper_split` reads a fraction; see
-  [`docs/decisions/1921-gherkin-removal-red-tiling-reverted.md`](docs/decisions/1921-gherkin-removal-red-tiling-reverted.md)),
-  so today it does nothing.
-- **Linear blob connector** (`LinearBlobConnector`, `.linearBlobConnector`)
-  runs in every preset and uses the **Hough line
-  transform** (OpenCV's `cv::HoughLines` on the raw 8-bit blob mask), through
-  [`HoughLineFinder.swift`](StarCore/Sources/StarCore/HoughLineFinder.swift)
-  ([`LinearBlobConnector.swift`](StarCore/Sources/StarCore/LinearBlobConnector.swift))
+- **Linear blob extension/connection** uses the **Kernel Hough
+  Transform**<sup>[Fernandes & Oliveira 2008]</sup> via the `KHTSwift`
+  package
+  ([`LinearBlobConnector.swift`](StarCore/Sources/StarCore/LinearBlobConnector.swift),
+  [`HoughLineFinder.swift`](StarCore/Sources/StarCore/HoughLineFinder.swift))
   to find collinear blob fragments and merge them into a single trail.
   Airplane trails are usually broken into pieces by the brightness
-  threshold; the Hough line transform is what reassembles them. A `LinearBlobExtender` step
-  exists for custom step lists, but no preset uses it.
-- **Blob line trim** (`BlobLineTrim`, `.blobLineTrim`) runs in every preset.
-- **Small-blob removal** (`.smallBlobRemover`) discards specks too small to
-  be plausible trails. The mild, strong and stronger presets run it;
-  excessive does not.
+  threshold; KHT is what reassembles them.
+- **Small-blob removal** discards specks too small to be plausible
+  trails.
+- **Border-brightness removal** discards blobs hugging the image edge
+  (often vignetting artifacts).
 
 ### 3.6. Decision Tree Classification
 
@@ -471,12 +461,9 @@ Features used include:
 
 - Size (pixel count) and bounding-box aspect ratio.
 - Mean and peak brightness above the local reference.
-- Linearity score from the Hough line fit (`lineIntensityScore`,
+- Linearity score from the KHT line fit (`lineIntensityScore`,
   `linePixelScore`).
 - Position relative to the horizon.
-- Brightness along the image border (`borderBrightness`,
-  [`OutlierGroupFeature.swift`](StarCore/Sources/StarCore/OutlierGroupFeature.swift)),
-  which flags blobs hugging the image edge such as vignetting.
 - Whether a similar blob exists in neighboring frames (truly stationary
   objects like stars are filtered out earlier; airplane trails are
   short-lived but a meteor lasts only one frame, which is part of how
@@ -622,11 +609,13 @@ anywhere and behaves identically.
   `StarCpp`, `logging`, `Semaphore`. Contains all of `FrameAirplaneRemover`,
   the operation graph, blob/horizon code.
 - [`StarCpp/`](StarCpp/) — pure C++/Swift bridge to OpenCV. Internally
-  two targets: `StarCppBridge` (the OpenCV wrapper, including the Hough
-  line bridge) and `StarCpp` (a thin Swift façade).
+  three targets: `StarCppCore` (C++ KHT), `starcpp_bridge` (the OpenCV
+  wrapper), and `StarCpp` (a thin Swift façade).
 - [`StarDecisionTrees/`](StarDecisionTrees/) — generated C++/Swift
   code containing the trained classifiers, compiled to a static
   library per platform.
+- [`KHTSwift`](https://github.com/...) — external Swift package
+  wrapping a C++ implementation of the Kernel Hough Transform.
 - [`opencv/`](opencv/) — OpenCV is built locally as a static archive
   (`libopencv2.a`) for each target platform. Built in tree, not via
   a system package, so the binary is fully self-contained.
@@ -681,7 +670,8 @@ external runtime dependencies beyond the OS itself.
   (AKAZE). BMVC.
 - Fischler, M. A., Bolles, R. C. (1981). *Random Sample Consensus*
   (RANSAC). Comm. ACM, 24(6).
-- Duda, R. O., Hart, P. E. (1972). *Use of the Hough transformation to
-  detect lines and curves in pictures*. Comm. ACM, 15(1).
+- Fernandes, L. A. F., Oliveira, M. M. (2008). *Real-time line
+  detection through an improved Hough transform voting scheme*
+  (Kernel Hough Transform). Pattern Recognition, 41(1).
 - Howell, S. B. (2006). *Handbook of CCD Astronomy* (2nd ed.) —
   kappa-sigma clipping for astrophotographic stacking.
