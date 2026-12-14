@@ -48,6 +48,7 @@ import com.star.desktop.domain.OutlierTable
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.sequence.edit.OutlierOverlay
+import com.star.proto.OutlierGroup
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.OutlierFeatureRow
 import com.star.proto.RemoveReason
@@ -59,16 +60,16 @@ private val DECISION_WIDTH = 80.dp
 private val SIZE_WIDTH = 80.dp
 private val COLUMN_WIDTH = 120.dp
 
+/** The ids the window lists: the ones an Information click named, else every large group of the frame it is showing (so a new frame re-lists). */
+internal fun outlierWindowGroupIds(named: List<Int>?, groups: List<OutlierGroup>): List<Int> =
+    named ?: groups.filter(OutlierOverlay::isLarge).map { it.id }
+
 /**
  * The outlier window (macOS `OutlierWindowView` / `OutlierGroupTable`): a table of outlier groups with the decision-tree values behind
  * the classifier's choices. It lists the groups an Information click or box named (or, opened from the menu, those of the frame being
  * looked at); the headers sort it, rows select (one, several with Ctrl/Cmd or Shift) and the selected groups are drawn selected on the
  * frame, and a chooser picks which of the optional columns show.
  */
-/** The ids the window lists: the ones an Information click named, else every large group of the frame it is showing (so a new frame re-lists). */
-internal fun outlierWindowGroupIds(named: List<Int>?, groups: List<OutlierGroup>): List<Int> =
-    named ?: groups.filter(OutlierOverlay::isLarge).map { it.id }
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun OutlierWindowView(vm: SequenceViewModel) {
