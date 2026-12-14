@@ -17,27 +17,29 @@
 #   2. This script builds StarDecisionTrees then the CLI.
 #   3. Produces a .deb package at cli/.build/star_cli_<version>_<arch>.deb
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
+# shellcheck source=scripts/prebuilt-current.sh
+source "$REPO_ROOT/scripts/prebuilt-current.sh"
 
 STAR_VERSION=$(cd "$REPO_ROOT/StarCore" && perl version.pl)
 echo "==> Building star CLI v${STAR_VERSION} for Linux"
 
 # ── 1. OpenCV ─────────────────────────────────────────────────────────────────
 OPENCV_LIB="$REPO_ROOT/opencv/lib/linux/libopencv2.a"
-if [ -f "$OPENCV_LIB" ]; then
+if prebuilt_current "$OPENCV_LIB" "$REPO_ROOT/opencv/lib/linux/CACHE_KEY" "$REPO_ROOT/opencv/cache_key.sh"; then
     echo "==> OpenCV: already built, skipping"
 else
-    echo "==> OpenCV: not found, building now (this takes 15-30 min)..."
+    echo "==> OpenCV: not current, building now (this takes 15-30 min)..."
     cd "$REPO_ROOT/opencv"
     ./release.sh
 fi
 
 # ── 2. StarDecisionTrees release static library ───────────────────────────────
 DT_LIB="$REPO_ROOT/StarDecisionTrees/lib/release/linux/libStarDecisionTrees.a"
-if [ -f "$DT_LIB" ]; then
+if prebuilt_current "$DT_LIB" "$REPO_ROOT/StarDecisionTrees/lib/release/linux/CACHE_KEY" "$REPO_ROOT/StarDecisionTrees/cache_key.sh"; then
     echo "==> StarDecisionTrees: already built, skipping"
 else
     echo "==> Building StarDecisionTrees release lib..."
@@ -118,14 +120,15 @@ dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_FILE"
 rm -rf "$PKG_DIR"
 
 # The package must carry the resources: fail the build rather than ship a star that prints keys.
-if ! dpkg-deb -c "$DEB_FILE" | grep -q 'usr/local/share/star/StarCore_StarCore.resources/Localizations/en.json'; then
+DEB_LISTING="$(dpkg-deb -c "$DEB_FILE")"
+if ! grep -q 'usr/local/share/star/StarCore_StarCore.resources/Localizations/en.json' <<< "$DEB_LISTING"; then
     echo "ERROR: $DEB_FILE does not contain StarCore's localization tables." >&2
     dpkg-deb -c "$DEB_FILE" >&2
     exit 1
 fi
 
 for entry in usr/local/share/doc/star/COPYING usr/local/share/doc/star/THIRD-PARTY-NOTICES.txt; do
-    if ! dpkg-deb -c "$DEB_FILE" | grep -q "$entry\$"; then
+    if ! grep -q "$entry\$" <<< "$DEB_LISTING"; then
         echo "ERROR: $DEB_FILE does not contain $entry." >&2
         dpkg-deb -c "$DEB_FILE" >&2
         exit 1
