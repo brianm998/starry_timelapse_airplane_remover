@@ -4,21 +4,22 @@ name: Kotlin Client
 # This covers §8.2's "CI on Linux and Windows": proto generation, compile, and the transport unit
 # tests run on both OSes. The integration tests (InteropIntegrationTest) self-skip here because no
 # -Dstar.it.* fixture / stard binary is provided — they're for local runs against a real daemon.
+# Legacy release/X.Y.Z tag pushes run everything. MASON builds run by dispatch only.
 
 on:
   push:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
-    # release/* tags build the installers and attach them to the release (see release-upload).
+    # Legacy release tags build the installers and attach them to the release (see release-upload).
     # No paths filter applies to tag pushes.
-    tags: ['release/*']
+    tags: ['release/*', '!release/*-*']
   pull_request:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
   workflow_dispatch:
     inputs:
       version:
-        description: Marketing version (X.Y.Z), matching StarCore/version.pl
+        description: Marketing version (X.Y.Z), matching StarCore/version.pl for a real release
         required: true
         type: string
       build:
@@ -876,7 +877,8 @@ jobs:
   release-upload:
     name: Upload installers to MASON's draft
     runs-on: ubuntu-24.04
-    if: needs.resolve-release.outputs.tag != ''
+    # Dry runs package the checked-out tree's version and skip publication.
+    if: needs.resolve-release.outputs.tag != '' && needs.resolve-release.outputs.dry_run != 'true'
     needs: [resolve-release, release-guard, build-test, linux-package, windows-package, macos-signed, linux-e2e, windows-e2e, macos-e2e]
     permissions:
       contents: write
