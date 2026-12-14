@@ -85,7 +85,7 @@ jobs:
 
   resolve-release:
     needs: check-release-secrets
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.check-release-secrets.result) }}
+    if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -96,9 +96,7 @@ jobs:
       dry_run: ${{ steps.resolve.outputs.dry_run }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
       - id: resolve
-        if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
         env:
           IN_VERSION: ${{ inputs.version }}
           IN_BUILD: ${{ inputs.build }}
@@ -144,8 +142,12 @@ jobs:
 
   # ─── Linux ───────────────────────────────────────────────────────────────────
   # ─── OpenCV: built once per OS per key by opencv.yml (cache, then the opencv-prebuilt release, then a build) ───
+  # Branch CI skips release preflight. Release builds require a successful resolver.
   opencv-linux:
     needs: resolve-release
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')) }}
     name: OpenCV (linux)
     permissions:
       contents: write
@@ -156,7 +158,11 @@ jobs:
   opencv-macos:
     name: OpenCV (macos)
     needs: [resolve-release, changes]
-    if: needs.changes.outputs.macos == 'true'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && needs.changes.result == 'success'
+      && needs.changes.outputs.macos == 'true' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -167,7 +173,10 @@ jobs:
     needs: resolve-release
     name: OpenCV (windows)
     # the Windows jobs run on everything but a pull request (see the header of the Windows section)
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -177,6 +186,9 @@ jobs:
   linux:
     name: Linux (ubuntu-24.04)
     needs: [resolve-release, opencv-linux]
+    if: >-
+      ${{ !cancelled()
+      && needs.opencv-linux.result == 'success' }}
     runs-on: ubuntu-24.04
     env:
       STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
@@ -850,7 +862,10 @@ jobs:
   windows:
     name: Windows (windows-2022)
     needs: [resolve-release, opencv-windows]
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.opencv-windows.result == 'success' }}
     runs-on: windows-2022
     defaults:
       run:

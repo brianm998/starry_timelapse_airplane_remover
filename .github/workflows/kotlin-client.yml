@@ -67,7 +67,7 @@ jobs:
 
   resolve-release:
     needs: check-release-secrets
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.check-release-secrets.result) }}
+    if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -78,17 +78,19 @@ jobs:
       dry_run: ${{ steps.resolve.outputs.dry_run }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
       - id: resolve
-        if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
         env:
           IN_VERSION: ${{ inputs.version }}
           IN_BUILD: ${{ inputs.build }}
           IN_DRY: ${{ inputs.dry_run }}
         run: bash .github/scripts/resolve-release.sh
 
+  # Branch CI skips release preflight. Release builds require a successful resolver.
   build-test:
     needs: resolve-release
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')) }}
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -143,21 +145,30 @@ jobs:
   # installer wait for the slowest build, and a cold macOS or Windows cache is 20+ minutes.
   ffmpeg-linux:
     needs: resolve-release
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: linux
 
   ffmpeg-macos:
     needs: resolve-release
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: macos
 
   ffmpeg-windows:
     needs: resolve-release
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: windows
@@ -167,7 +178,10 @@ jobs:
   opencv-linux:
     needs: resolve-release
     name: OpenCV (linux)
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -177,7 +191,10 @@ jobs:
   opencv-windows:
     needs: resolve-release
     name: OpenCV (windows)
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -197,7 +214,11 @@ jobs:
     name: Linux installer (.deb)
     runs-on: ubuntu-24.04
     needs: [resolve-release, ffmpeg-linux, opencv-linux]
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.ffmpeg-linux.result == 'success'
+      && needs.opencv-linux.result == 'success' }}
     env:
       STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
     steps:
@@ -283,7 +304,11 @@ jobs:
     name: Windows installer (.exe)
     runs-on: windows-2022
     needs: [resolve-release, ffmpeg-windows, opencv-windows]
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.ffmpeg-windows.result == 'success'
+      && needs.opencv-windows.result == 'success' }}
     defaults:
       run:
         shell: bash  # Git Bash; matches cli.yml's `windows` job
@@ -489,7 +514,7 @@ jobs:
     environment: release-signing
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request'
-      && needs.resolve-release.result == 'success' && needs.release-guard.result == 'success'
+      && needs.release-guard.result == 'success'
       && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.check-release-secrets.result) }}
     env:
