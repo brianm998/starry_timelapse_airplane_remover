@@ -113,7 +113,15 @@ final class ClickRuleTests: XCTestCase {
         XCTAssertEqual(OutlierGroupView.probeGroupId(groups: [near, nearer, far], pointsPerPixel: 1), 13)
 
         // a stacked cluster as in the CI log: a thin 22 x 6 pt box buried among overlapping groups, one clear group off to the side
-        let cluster = (0..<14).map { C(id: UInt16(20 + $0), bounds: box(460 + $0 * 2, 215 + $0, 22 + $0 % 3, 20 + $0), size: 500) }
+        var cluster: [C] = []
+        for i in 0..<14 {
+            let id = UInt16(20 + i)
+            let x: Int = 460 + i * 2
+            let y: Int = 215 + i
+            let w: Int = 22 + i % 3
+            let h: Int = 20 + i
+            cluster.append(C(id: id, bounds: box(x, y, w, h), size: 500))
+        }
         let lone = C(id: 40, bounds: box(900, 900, 15, 15), size: 100)
         XCTAssertEqual(OutlierGroupView.probeGroupId(groups: cluster + [lone], pointsPerPixel: 1), 40)
 
