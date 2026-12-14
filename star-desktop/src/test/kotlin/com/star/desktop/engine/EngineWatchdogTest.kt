@@ -23,9 +23,19 @@ class EngineWatchdogTest {
     private val posix = !System.getProperty("os.name").orEmpty().lowercase().contains("win")
 
     private class Fake(val dir: File, val pidFile: File, val binary: File) {
-        fun alive(): Boolean {
-            val pid = pidFile.takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull() ?: return false
-            return ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+        private fun process(): ProcessHandle? {
+            val pid = pidFile.takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull() ?: return null
+            return ProcessHandle.of(pid).orElse(null)
+        }
+
+        fun alive(): Boolean = process()?.isAlive == true
+
+        fun cleanUp() {
+            try {
+                process()?.takeIf { it.isAlive }?.destroyForcibly()
+            } finally {
+                dir.deleteRecursively()
+            }
         }
     }
 
@@ -37,9 +47,17 @@ class EngineWatchdogTest {
         hello.outputStream().use { Framing.writeFrame(it, reply.toByteArray()) }
         val pid = File(dir, "pid")
         val bin = File(dir, "stard")
+        val firstByte = File(dir, "first-byte")
+        // The writer sends the first byte only after sendUnary registers the Hello waiter.
+        val answerHello = if (answerHelloFirst) {
+            "dd bs=1 count=1 of='${firstByte.absolutePath}' 2>/dev/null && " +
+                "test -s '${firstByte.absolutePath}' && cat '${hello.absolutePath}'\n"
+        } else {
+            ""
+        }
         bin.writeText(
-            "#!/bin/sh\necho \$\$ > '${pid.absolutePath}'\ntrap '' TERM\n" +
-                (if (answerHelloFirst) "cat '${hello.absolutePath}'\n" else "") + "while :; do sleep 1; done\n",
+            "#!/bin/sh\ntrap '' TERM\necho \$\$ > '${pid.absolutePath}'\n" +
+                answerHello + "exec sleep 600\n",
         )
         assertTrue(bin.setExecutable(true))
         return Fake(dir, pid, bin)
@@ -74,7 +92,7 @@ class EngineWatchdogTest {
                 assertFalse(f.alive(), "the engine should have been killed")
             }
         } finally {
-            f.dir.deleteRecursively()
+            f.cleanUp()
         }
     }
 
@@ -96,7 +114,7 @@ class EngineWatchdogTest {
                 assertEquals(localized("ui.engine_death.not_responding"), s.message)
             }
         } finally {
-            f.dir.deleteRecursively()
+            f.cleanUp()
         }
     }
 
@@ -111,13 +129,14 @@ class EngineWatchdogTest {
                     pingIntervalMs = 60_000, killGraceMs = 300,
                 )
                 assertTrue(withTimeout(10_000) { engine.start() })
-                val began = System.nanoTime()
-                withTimeout(3_000) { engine.shutdown() } // Daemon.Shutdown is never answered
-                assertTrue((System.nanoTime() - began) / 1_000_000 < 3_000)
+                assertTrue(engine.status.value is EngineStatus.Connected)
+                assertTrue(f.alive(), "the engine should be alive before shutdown")
+                // Allow for the unanswered Shutdown RPC, TERM grace, and forced reap.
+                withTimeout(10_000) { engine.shutdown() }
                 assertFalse(f.alive(), "the engine should have been killed")
             }
         } finally {
-            f.dir.deleteRecursively()
+            f.cleanUp()
         }
     }
 

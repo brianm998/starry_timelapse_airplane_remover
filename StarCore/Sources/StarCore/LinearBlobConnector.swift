@@ -26,7 +26,7 @@ public actor SetActor<T> where T: Hashable {
     }
 
     public var count: Int { internalSet.count }
-    
+
     public func insert(_ value: T) {
         internalSet.insert(value)
     }
@@ -47,12 +47,12 @@ public protocol Argable<Types> where Types: CaseIterable {
 }
 
 // recurse on finding nearby blobs to find groups of neighbors in a set
-// use the Hough line transform to try to combine some of them into a line (if we get a good enough line)
+// use the KHT to try to combine some of them into a line (if we get a good enough line)
 public actor LinearBlobConnector {
 
     let analyzer: BlobAnalyzer
     let frameIndex: Int
-    
+
     init(blobMap: [Int32: Blob],
          width: Int,
          height: Int,
@@ -66,7 +66,7 @@ public actor LinearBlobConnector {
     }
 
     private var internalBlobMap: [Int32:Blob] = [:]
-    
+
     public func blobMap() async -> [Int32:Blob] { internalBlobMap }
 
     public struct Args: Sendable, Hashable, Equatable, Argable, Codable, Identifiable {
@@ -77,7 +77,7 @@ public actor LinearBlobConnector {
         let minLineScore: Double // don't process full blobs with > average line dist
         let adjecentPixelsOnIteration: Int // how far to iterate on adject pixels
         let maxBlobsProcessed: Int         // don't process more blobs than this
-        
+
         public typealias Types = ArgType
         public var id: Self { self }
 
@@ -99,7 +99,7 @@ public actor LinearBlobConnector {
                 return "don't process more blobs than this"
             }
         }
-        
+
         public enum ArgType: CaseIterable, Hashable {
             case scanSize
             case blobsSmallerThan
@@ -119,7 +119,7 @@ public actor LinearBlobConnector {
             }
         }
         public func isOptional(_ type: ArgType) -> Bool { false }
-        
+
         public func value(for type: ArgType) -> Double? {
             switch type {
             case .scanSize:
@@ -137,7 +137,7 @@ public actor LinearBlobConnector {
             case .maxBlobsProcessed:
                 return Double(maxBlobsProcessed)
             }
-            
+
         }
 
         public func doubleUpdate(for type: ArgType, value: Double) -> Args? {
@@ -165,7 +165,7 @@ public actor LinearBlobConnector {
                 return nil
             }
         }
-        
+
         public func intUpdate(for type: ArgType, value: Int) -> Args? {
             switch type {
             case .scanSize:
@@ -226,9 +226,9 @@ public actor LinearBlobConnector {
                             maxBlobsProcessed: value)
             }
         }
-        
+
         public init(scanSize: Int = 28,
-                    blobsSmallerThan: Int = 24, 
+                    blobsSmallerThan: Int = 24,
                     blobsLargerThan: Int = 0,
                     lineBorder: Int = 0,
                     minLineScore: Double = 3,
@@ -275,7 +275,7 @@ public actor LinearBlobConnector {
 
 
         let processedBlobs = ProcessedBlobsSync()
-        
+
         let data = LinearBlobConnector.Data(args: args,
                                             blobMap: await analyzer.mapOfBlobs(),
                                             blobRefs: await analyzer.blobRefsObj,
@@ -295,14 +295,14 @@ public actor LinearBlobConnector {
         }
 
         let originalNumber = sortedBlobs.count
-        
+
         if sortedBlobs.count > args.maxBlobsProcessed {
             sortedBlobs = Array(sortedBlobs[0..<args.maxBlobsProcessed])
         }
-        
+
         let seedCount = sortedBlobs.count
         Log.d("frame \(frameIndex) processing \(seedCount) blobs out of a total of \(originalNumber)")
-        
+
         let mappings = await withTaskGroup(of: Set<BlobMapping>.self) { taskGroup in
             // Sliding window: at most `window` seeds in flight. Each seed builds a neighbour
             // cloud that can be most of the frame in a dense field, so one child per seed
@@ -321,11 +321,11 @@ public actor LinearBlobConnector {
 
                 if processedBlobs.contains(blob.id) { continue }
                 processedBlobs.insert(blob.id)
-    
+
                 // only deal with blobs in a certain size range
                 let blobSize = await blob.size()
-                
-                if blobSize >= data.args.blobsSmallerThan || 
+
+                if blobSize >= data.args.blobsSmallerThan ||
                    blobSize < data.args.blobsLargerThan
                 {
                     continue
@@ -346,8 +346,8 @@ public actor LinearBlobConnector {
                         scanSize: data.args.scanSize,
                         maxHops: neighborHops
                       )
-                    
-                    if neighborCloud.count != 0 { 
+
+                    if neighborCloud.count != 0 {
                         return await processBlob(
                           blob,
                           data: data,
@@ -365,7 +365,7 @@ public actor LinearBlobConnector {
         }
 
         Log.d("frame \(frameIndex) Constructing blob mapper")
-        
+
         let blobMapper = BlobMapper(mappings: mappings)
 
         // next produce a list of blob ids that are all part of a new combined blob
@@ -394,7 +394,7 @@ public actor LinearBlobConnector {
                 }
             }
         }
-        
+
         let endTime = Date().timeIntervalSince1970
         Log.d("frame \(frameIndex) processed in \(endTime-startTime) seconds")
     }
@@ -406,12 +406,12 @@ fileprivate func processBlob(
   neighborCloud: Set<Blob>
 ) async -> Set<BlobMapping> {
     let startTime = Date().timeIntervalSince1970
-    
+
     //Log.d("iterating over blob \(id)")
 
     // this appears to be blocking progress for some reason
-    
-    
+
+
     //Log.d("blob \(id) has \(neighborCloud.count) neighbors")
 
     // The cloud is a Set, so its iteration order differs from run to run. Absorbing in that
@@ -433,24 +433,24 @@ fileprivate func processBlob(
 
     //Log.d("blob \(id) fullBlob has \(await fullBlob.getPixels().count) pixels boundingBox \(await fullBlob.boundingBox()) line \(await fullBlob.line)")
 
-    
-    // render a Hough line transform on this full blob
+
+    // render a KHT on this full blob
     if let blobLine = await fullBlob.originZeroLine,
        await fullBlob.linePixelScore(for: blobLine) > data.args.minLineScore
     {
 
         //Log.d("iterating on blob \(id)")
         // only iterate on blob lines if they are a decent fit
-        
+
         // XXX for testing, write out this big blob as json
-        /* 
+        /*
            let blobJsonFilename = "/tmp/Blob_frame_\(frameIndex)_\(fullBlob).json"
            let encoder = JSONEncoder()
            encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-           
+
            do {
            let jsonData = try encoder.encode(fullBlob)
-           
+
            FileManager.default.createFile(atPath: blobJsonFilename,
            contents: jsonData,
            attributes: nil)
@@ -462,7 +462,7 @@ fileprivate func processBlob(
 
         let midTime = Date().timeIntervalSince1970
         Log.d("frame \(frameIndex) before iterating on \(blob) in \(midTime-startTime) seconds")
-        
+
         // first iterate on the best line for the full blob
         // maybe recurse on a better line from a smaller amount
         let mappings =
@@ -475,7 +475,7 @@ fileprivate func processBlob(
 
         let endTime = Date().timeIntervalSince1970
         Log.d("frame \(frameIndex) processed blob \(blob) in \(endTime-startTime) seconds")
-        
+
         return mappings
     }
     let endTime = Date().timeIntervalSince1970
@@ -499,9 +499,9 @@ fileprivate func iterate(on blobLine: Line,
     var end: DoubleCoord?
 
     let boundingBox = await fullBlob.boundingBox()
-    
+
     switch blobLine.iterationOrientation {
-        
+
     case .horizontal:
         var min = boundingBox.min.x - lineBorder
         var max = boundingBox.max.x + lineBorder
@@ -509,7 +509,7 @@ fileprivate func iterate(on blobLine: Line,
         if max >= data.analyzer.width { max = data.analyzer.width - 1 }
         start = DoubleCoord(x: Double(min), y: 0)
         end = DoubleCoord(x: Double(max), y: 0)
-        
+
     case .vertical:
         var min = boundingBox.min.y - lineBorder
         var max = boundingBox.max.y + lineBorder
@@ -518,7 +518,7 @@ fileprivate func iterate(on blobLine: Line,
         start = DoubleCoord(x: 0, y: Double(min))
         end = DoubleCoord(x: 0, y: Double(max))
     }
-        
+
     var ret = Set<BlobMapping>()
     if let start, let end {
 
@@ -529,7 +529,7 @@ fileprivate func iterate(on blobLine: Line,
 
         // this is the maximum distance allowed along the line between pixels
         let maxDistance: Double = 50    // XXX make a param
-        
+
         await blobLine.asyncIterate(
           between: start,
           and: end,
@@ -559,18 +559,18 @@ fileprivate func iterate(on blobLine: Line,
         }
 
         var linearBlobSet = await linearBlobIds.set.compactMap { data.blobMap[$0] }
-        
+
         if linearBlobSet.count > 1 {
 
             let firstBlob = linearBlobSet.removeFirst()
-            
+
             if Log.isEnabled(.debug) {
                 let linearCount = await linearBlobIds.count
                 Log.d("frame \(data.analyzer.frameIndex) blob \(fullBlob.id) found \(linearCount) linear blobs")
             }
-            
+
             // we found more than one blob along the line
-            // record a mapping between them 
+            // record a mapping between them
 
             for otherBlob in linearBlobSet {
                 ret.insert(BlobMapping(firstBlob.id, otherBlob.id))
@@ -580,7 +580,7 @@ fileprivate func iterate(on blobLine: Line,
                 let pixelCount = await fullBlob.pixels.count
                 Log.d("frame \(data.analyzer.frameIndex) fullBlob \(fullBlob.id) after absorb \(pixelCount)")
             }
-            
+
         } else {
             Log.d("frame \(data.analyzer.frameIndex) only found \(linearBlobSet.count) linear blobs")
         }

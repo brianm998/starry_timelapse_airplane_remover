@@ -6,7 +6,7 @@
 # 2. Reads release_config.json (gitignored) for remote hosts; SSHes to each,
 #    checks out the current git commit, runs its platform release script, and
 #    collects the produced artifacts back here.
-# All builds run in parallel. The git tag is pushed only after every build passes.
+# All builds run in parallel. Tagging is not done here: tag and publish with ./release_github.sh.
 #
 # Requires: jq, a running ssh-agent with your key loaded (SSH_AGENT_PID set).
 # Remote hosts must have this repo checked out at the configured path and have
@@ -173,22 +173,13 @@ done
 
 if [ "$FAILED" -gt 0 ]; then
     echo ""
-    echo "ERROR: ${FAILED} build(s) failed. Skipping git tag."
+    echo "ERROR: ${FAILED} build(s) failed."
     exit 1
 fi
 
-# ── Tag (only after all builds pass) ─────────────────────────────────────────
-TAG="release/${STAR_VERSION}"
 echo ""
-echo "==> Tagging ${GIT_HASH} as '${TAG}'..."
-
-# XXX commented out for testing without long term results
-#git tag -a "$TAG" "$GIT_HASH" -m "Release ${STAR_VERSION}"
-#git push origin "$TAG"
-# XXX commented out for testing without long term results
-
-echo ""
-echo "==> Release complete: v${STAR_VERSION}"
-echo "    Tag:       ${TAG}"
+echo "==> Builds complete: v${STAR_VERSION}"
 echo "    Artifacts: ${RELEASE_DIR}/"
 ls "$RELEASE_DIR"/ 2>/dev/null | sed 's/^/    /' || true
+echo ""
+echo "    Tag and publish with ./release_github.sh"

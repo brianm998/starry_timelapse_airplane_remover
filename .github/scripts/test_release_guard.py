@@ -126,6 +126,11 @@ class GuardTests(unittest.TestCase):
         msgs, errs = rg.check(env(self.base), runner(self.tmp, gh))
         self.assertEqual(errs, [])
 
+    def test_build_number_tag(self):
+        gh = Gh(runs=[full()])
+        _, errs = rg.check(env(self.base, "1.0.0-42"), runner(self.tmp, gh))
+        self.assertEqual(errs, [])
+
     def test_version_mismatch(self):
         gh = Gh(runs=[full()])
         _, errs = rg.check(env(self.base, "1.0.1"), runner(self.tmp, gh))

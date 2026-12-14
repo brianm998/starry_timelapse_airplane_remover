@@ -2,7 +2,7 @@ name: CLI Build
 
 # A change that only touches paths that cannot affect the star program does not start this workflow.
 # The same list is decided in pr-gate.yml's `changes` job: keep the two in step.
-# GitHub does not evaluate path filters for tag pushes, so release/* tags (and workflow_dispatch) run everything.
+# Legacy release/X.Y.Z tag pushes run everything. MASON builds run by dispatch only.
 # A pull request (the batch PR) skips the Windows jobs, `windows` and `windows-e2e`: they are the slowest legs and run post-merge on
 # the push to develop instead.
 on:
@@ -14,10 +14,10 @@ on:
       - '.claude/**'
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
-    # release/* tags also trigger the workflow so the macos-signed-release job
+    # Legacy release tags also trigger the workflow so the macos-signed-release job
     # (gated below with `if:`) runs. The standard per-platform smoke builds run
     # on tag pushes too, which is fine — they're cached and cheap.
-    tags: ['release/*']
+    tags: ['release/*', '!release/*-*']
   pull_request:
     branches: [main, develop]
     paths-ignore:
@@ -27,6 +27,19 @@ on:
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version (X.Y.Z), matching StarCore/version.pl for a real release
+        required: true
+        type: string
+      build:
+        description: MASON build number
+        required: true
+        type: string
+      dry_run:
+        description: Build and test without uploading a release or TestFlight build
+        type: boolean
+        default: true
 
 concurrency:
   group: cli-${{ github.workflow }}-${{ github.ref }}
@@ -37,6 +50,59 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  check-release-secrets:
+    if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    permissions:
+      contents: read
+    outputs:
+      developer_id: ${{ steps.check.outputs.developer_id }}
+      appstore_identity: ${{ steps.check.outputs.appstore_identity }}
+      appstore_profile: ${{ steps.check.outputs.appstore_profile }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Check release secrets before building
+        id: check
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPSTORE_CERTIFICATE_P12_BASE64: ${{ secrets.APPSTORE_CERTIFICATE_P12_BASE64 }}
+          APPSTORE_CERTIFICATE_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATE_PASSWORD }}
+          APPSTORE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPSTORE_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          bash .github/scripts/check-release-secrets.sh \
+            "developer_id:APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD APPLE_TEAM_ID" \
+            "notary_api:APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID" \
+            "appstore_identity:APPSTORE_CERTIFICATE_P12_BASE64 APPSTORE_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD" \
+            "appstore_profile:APPSTORE_PROVISIONING_PROFILE_BASE64"
+
+  resolve-release:
+    needs: check-release-secrets
+    if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      build: ${{ steps.resolve.outputs.build }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - id: resolve
+        env:
+          IN_VERSION: ${{ inputs.version }}
+          IN_BUILD: ${{ inputs.build }}
+          IN_DRY: ${{ inputs.dry_run }}
+        run: bash .github/scripts/resolve-release.sh
+
   # Refuses a release/* tag whose commit develop's checks did not pass (.github/scripts/release_guard.py); a no-op
   # on anything else. Every signing, TestFlight and release job needs it.
   release-guard:
@@ -76,7 +142,12 @@ jobs:
 
   # ─── Linux ───────────────────────────────────────────────────────────────────
   # ─── OpenCV: built once per OS per key by opencv.yml (cache, then the opencv-prebuilt release, then a build) ───
+  # Branch CI skips release preflight. Release builds require a successful resolver.
   opencv-linux:
+    needs: resolve-release
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')) }}
     name: OpenCV (linux)
     permissions:
       contents: write
@@ -86,8 +157,12 @@ jobs:
 
   opencv-macos:
     name: OpenCV (macos)
-    needs: changes
-    if: needs.changes.outputs.macos == 'true'
+    needs: [resolve-release, changes]
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && needs.changes.result == 'success'
+      && needs.changes.outputs.macos == 'true' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -95,9 +170,13 @@ jobs:
       platforms: macos
 
   opencv-windows:
+    needs: resolve-release
     name: OpenCV (windows)
     # the Windows jobs run on everything but a pull request (see the header of the Windows section)
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'))
+      && github.event_name != 'pull_request' }}
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -106,8 +185,13 @@ jobs:
 
   linux:
     name: Linux (ubuntu-24.04)
-    needs: opencv-linux
+    needs: [resolve-release, opencv-linux]
+    if: >-
+      ${{ !cancelled()
+      && needs.opencv-linux.result == 'success' }}
     runs-on: ubuntu-24.04
+    env:
+      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -143,6 +227,8 @@ jobs:
       - name: Smoke-test CLI
         run: |
           cli/.build/release/star -l info test_data/test_a7sii_10 star-smoke-output
+          # Count the visible directory entries as in the existing smoke test.
+          # shellcheck disable=SC2012
           ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
           if [ "$ACTUAL" -ne 19 ]; then
             echo "::error::Expected 19 output files, got $ACTUAL"
@@ -177,7 +263,7 @@ jobs:
   # red Linux job already fails the PR, so a PR that is red on Linux never joins the macOS queue.
   macos:
     name: macOS (macos-15)
-    needs: [changes, opencv-macos, linux]
+    needs: [resolve-release, changes, opencv-macos, linux]
     # `!cancelled()` stops a skipped `linux` (for example on a pull request) from skipping this job with it: a failed `linux` still does.
     if: >-
       ${{ !cancelled()
@@ -185,6 +271,8 @@ jobs:
       && needs.opencv-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
+    env:
+      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -242,6 +330,8 @@ jobs:
           STAR_SYSTEM_FLOOR_MB: 512
         run: |
           cli/.build/release/star -l info test_data/test_a7sii_10 star-smoke-output
+          # Count the visible directory entries as in the existing smoke test.
+          # shellcheck disable=SC2012
           ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
           if [ "$ACTUAL" -ne 19 ]; then
             echo "::error::Expected 19 output files, got $ACTUAL"
@@ -289,13 +379,14 @@ jobs:
   # directory is no longer in git: the universal (arm64 + x86_64) binaries are built by the shared
   # ffmpeg-gpu.yml (ffmpeg/build.sh), which kotlin-client.yml and gherkin.yml reuse for the desktop installers.
   ffmpeg:
+    needs: resolve-release
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: macos
 
   # ─── macOS (signed + notarized release) ──────────────────────────────────────
-  # Runs only on `release/*` tag pushes. Builds the CLI and GUI via the same
+  # On release tags and dispatches, builds the CLI and GUI via the same
   # release scripts used locally on Brian's Mac, signs them with the Developer
   # ID cert from the APPLE_CERTIFICATE_P12_BASE64 secret, notarizes via the App
   # Store Connect API key, and uploads the stapled .pkg artifacts.
@@ -322,11 +413,14 @@ jobs:
     # Bound to the `release-signing` environment: the Apple secrets are reachable only from refs that
     # environment allows (develop, main and release/* tags), including for workflow_dispatch.
     environment: release-signing
-    # Fires on release/* tag pushes, and on manual "Run workflow" button
-    # clicks from the Actions UI (workflow_dispatch). The dispatch path is
-    # how you test the signing flow without cutting a real release tag.
+    # Fires on legacy release tag pushes and on workflow dispatch.
+    # A dry-run dispatch tests the signing flow without cutting a release tag.
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
-    needs: [release-guard, macos, ffmpeg]  # don't burn notary quota if the smoke build already failed
+    needs: [resolve-release, check-release-secrets, release-guard, macos, ffmpeg]  # don't burn notary quota if the smoke build already failed
+    env:
+      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
+      STAR_SKIP_NOTARIZATION: ${{ needs.resolve-release.outputs.dry_run == 'true' }}
+      STAR_ADHOC_SIGNING: ${{ needs.check-release-secrets.outputs.developer_id == 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -368,6 +462,7 @@ jobs:
           key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Import Developer ID certificate into a temporary keychain
+        if: needs.check-release-secrets.outputs.developer_id == 'true'
         # We create a throwaway keychain rather than touching the runner's
         # login.keychain — cleaner teardown, and codesign/pkgbuild/productsign
         # are explicitly listed via -T so they can use the imported private
@@ -400,6 +495,8 @@ jobs:
 
           # Prepend our temp keychain to the user search list so codesign and
           # xcodebuild find the Developer ID identities.
+          # The existing keychains are separate arguments on the GitHub runner.
+          # shellcheck disable=SC2046
           security list-keychains -d user -s "$KC" \
               $(security list-keychains -d user | tr -d '"')
 
@@ -428,6 +525,7 @@ jobs:
           fi
 
       - name: Stage App Store Connect API key
+        if: needs.resolve-release.outputs.dry_run != 'true'
         env:
           KEY_B64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           KEY_ID:  ${{ secrets.APPLE_API_KEY_ID }}
@@ -454,7 +552,7 @@ jobs:
             echo "StarDecisionTrees: restored from cache"
           fi
 
-      - name: Build, sign, notarize, staple CLI
+      - name: Build and package CLI
         working-directory: cli
         env:
           SIGN_APP: "Developer ID Application: Brian Martin (${{ secrets.APPLE_TEAM_ID }})"
@@ -501,7 +599,7 @@ jobs:
             case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$t lacks an arm64 or x86_64 slice"; exit 1 ;; esac
           done
 
-      - name: Build, sign, notarize, staple GUI
+      - name: Build and package GUI
         working-directory: gui
         env:
           # SIGN_APP is required in CI: the GUI's Xcode project ships with
@@ -544,6 +642,7 @@ jobs:
 
   # The LGPL-only macOS ffmpeg/ffprobe (ffmpeg/build.sh --lgpl) that the Mac App Store build bundles instead of the GPL pair.
   ffmpeg-lgpl:
+    needs: resolve-release
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ffmpeg-lgpl.yml
 
@@ -567,9 +666,8 @@ jobs:
   # The upload goes through xcrun altool. It needs an App Store Connect app record for APPSTORE_BUNDLE_ID (create it
   # in App Store Connect first) and a key with role App Manager or Admin; otherwise altool says which is missing.
   # The team is read from the Apple Distribution identity (it need not be APPLE_TEAM_ID, which is the Developer ID team).
-  # Repository variable APPSTORE_BUNDLE_ID (optional) sets the store's bundle id; the default is com.star. The first step
-  # fails naming every secret that is not set.
-  # The build number is <run number>.<run attempt>, so every upload and every re-run of one rises (see appstore_release.sh).
+  # Repository variable APPSTORE_BUNDLE_ID (optional) sets the store's bundle id; the default is com.star.
+  # MASON tags supply CFBundleVersion. Legacy tags retain the run number and attempt fallback.
   macos-testflight:
     name: macOS App Store build -> TestFlight (macos-26)
     # macos-26 for the same reason as macos-signed-release: the archive's thinned actool pass over
@@ -578,29 +676,13 @@ jobs:
     # Bound to the `release-signing` environment (develop, main and release/* tags only).
     environment: release-signing
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
-    needs: [release-guard, ffmpeg-lgpl]
+    needs: [resolve-release, check-release-secrets, release-guard, ffmpeg-lgpl]
+    env:
+      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
+      DRY_RUN: ${{ needs.resolve-release.outputs.dry_run }}
+      APPSTORE_ADHOC_SIGNING: ${{ needs.check-release-secrets.outputs.appstore_identity == 'false' }}
+      APPSTORE_CAN_EXPORT: ${{ needs.check-release-secrets.outputs.appstore_identity == 'true' && needs.check-release-secrets.outputs.appstore_profile == 'true' }}
     steps:
-      - name: Check the secrets this job needs
-        env:
-          APPSTORE_CERTIFICATE_P12_BASE64: ${{ secrets.APPSTORE_CERTIFICATE_P12_BASE64 }}
-          APPSTORE_CERTIFICATE_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATE_PASSWORD }}
-          APPSTORE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPSTORE_PROVISIONING_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          missing=""
-          for name in APPSTORE_CERTIFICATE_P12_BASE64 APPSTORE_CERTIFICATE_PASSWORD \
-                      APPSTORE_PROVISIONING_PROFILE_BASE64 KEYCHAIN_PASSWORD \
-                      APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
-            [ -n "${!name}" ] || missing="${missing:+$missing, }$name"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::macos-testflight needs these repository secrets, which are not set: $missing"
-            exit 1
-          fi
-
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
@@ -639,6 +721,7 @@ jobs:
           key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Import the App Store certificates into a temporary keychain
+        if: needs.check-release-secrets.outputs.appstore_identity == 'true'
         # A throwaway keychain, as in macos-signed-release. xcodebuild signs the app with Apple Distribution and the
         # export signs the installer pkg with Mac Installer Distribution (productbuild/productsign).
         env:
@@ -663,6 +746,8 @@ jobs:
               -T /usr/bin/security
           security set-key-partition-list \
               -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC"
+          # The existing keychains are separate arguments on the GitHub runner.
+          # shellcheck disable=SC2046
           security list-keychains -d user -s "$KC" \
               $(security list-keychains -d user | tr -d '"')
 
@@ -691,9 +776,13 @@ jobs:
           KEY_ID:  ${{ secrets.APPLE_API_KEY_ID }}
         run: |
           set -e
-          echo "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/appstore.provisionprofile"
-          mkdir -p "$RUNNER_TEMP/private_keys"
-          echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${KEY_ID}.p8"
+          if [ "$APPSTORE_CAN_EXPORT" = true ]; then
+            echo "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/appstore.provisionprofile"
+          fi
+          if [ "$DRY_RUN" != true ]; then
+            mkdir -p "$RUNNER_TEMP/private_keys"
+            echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${KEY_ID}.p8"
+          fi
 
       - name: Build OpenCV (if not cached)
         run: |
@@ -738,7 +827,7 @@ jobs:
             case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$t lacks an arm64 or x86_64 slice"; exit 1 ;; esac
           done
 
-      - name: Build, check entitlements, export and upload the App Store GUI
+      - name: Build the App Store GUI and upload on a real release
         working-directory: gui
         env:
           APPSTORE_FFMPEG_DIR: ${{ github.workspace }}/external_binaries/bin
@@ -748,7 +837,15 @@ jobs:
           APPLE_API_KEY_PATH: ${{ runner.temp }}/private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: bash appstore_release.sh
+        run: |
+          if [ "$DRY_RUN" = true ]; then unset APPLE_API_KEY_PATH; fi
+          if [ "$APPSTORE_CAN_EXPORT" != true ]; then
+            bash appstore_release.sh --archive-only
+          elif [ "$DRY_RUN" = true ]; then
+            bash appstore_release.sh --export-only
+          else
+            bash appstore_release.sh
+          fi
 
       - name: Clean up keychain + secrets
         if: always()
@@ -763,12 +860,17 @@ jobs:
   # where a Windows break is found; the pipeline's post-merge watch files a ticket when the job is red on two runs.
   windows:
     name: Windows (windows-2022)
-    needs: opencv-windows
-    if: github.event_name != 'pull_request'
+    needs: [resolve-release, opencv-windows]
+    if: >-
+      ${{ !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.opencv-windows.result == 'success' }}
     runs-on: windows-2022
     defaults:
       run:
         shell: bash  # Git Bash; release_windows.sh requires it
+    env:
+      STAR_BUILD_NUMBER: ${{ needs.resolve-release.outputs.build }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -948,6 +1050,8 @@ jobs:
       - name: Smoke-test CLI
         run: |
           cli/.build/release/star.exe -l info test_data/test_a7sii_10 star-smoke-output
+          # Count the visible directory entries as in the existing smoke test.
+          # shellcheck disable=SC2012
           ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
           if [ "$ACTUAL" -ne 19 ]; then
             echo "::error::Expected 19 output files, got $ACTUAL"
@@ -1082,7 +1186,7 @@ jobs:
   macos-signed-e2e:
     name: macOS end-to-end (signed + notarized .pkg)
     runs-on: macos-15
-    needs: macos-signed-release
+    needs: [resolve-release, check-release-secrets, macos-signed-release]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -1095,10 +1199,13 @@ jobs:
           name: star-cli-macos-pkg
           path: e2e-pkg
 
-      - name: Check the signature and the notarization ticket
-        run: |
-          pkgutil --check-signature e2e-pkg/star_cli_*.pkg
-          xcrun stapler validate e2e-pkg/star_cli_*.pkg
+      - name: Check the package signature
+        if: needs.check-release-secrets.outputs.developer_id == 'true'
+        run: pkgutil --check-signature e2e-pkg/star_cli_*.pkg
+
+      - name: Check the notarization ticket
+        if: needs.resolve-release.outputs.dry_run != 'true'
+        run: xcrun stapler validate e2e-pkg/star_cli_*.pkg
 
       - name: Install the .pkg
         run: |
@@ -1197,33 +1304,19 @@ jobs:
           if ($left) { throw "the uninstaller left behind: $($left.Name -join ', ')" }
 
   # ─── Draft GitHub Release ────────────────────────────────────────────────────
-  # Fires only on release/* tag pushes. Creates a draft release with all
-  # platform artifacts attached so you can write release notes and click
-  # "Publish release" on GitHub when ready. Skipped on workflow_dispatch so
-  # you can test the signing pipeline without creating a release.
-  #
-  # Needs `release-guard` (.github/scripts/release_guard.py), like every signing and upload job in this file and
-  # kotlin-client.yml. On a tag it refuses unless: the tag's version equals StarCore/version.pl; the commit (or, for
-  # a commit that only bumps latestVersion, its parent) is an ancestor of origin/develop or origin/main; a pr-gate
-  # run succeeded for it; and a `Gherkin: full` run on it succeeded. Missing the last, dispatch one on the tag
-  # (gh workflow run gherkin.yml --ref release/<v>) or commit release-waivers/<v>.md: a `run: <run id>` line, and a
-  # `waive: <job name substring> -- <reason>` line per failed job it accepts (`run: none -- <reason>` accepts
-  # having no full run). Every failed job of that run must match a waive line.
-  release-publish:
-    name: Publish Release (draft)
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/release/')
-    # The end-to-end jobs too: a package whose installed star does not work is not worth a draft.
-    needs: [release-guard, linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, windows-e2e]
+  # Attach the tested installers to MASON's existing draft.
+  release-upload:
+    name: Upload installers to MASON's draft
+    runs-on: ubuntu-24.04
+    # Dry runs package the checked-out tree's version and skip publication.
+    if: needs.resolve-release.outputs.tag != '' && needs.resolve-release.outputs.dry_run != 'true'
+    needs: [resolve-release, release-guard, linux, macos-signed-release, windows, linux-e2e, macos-e2e, macos-signed-e2e, windows-e2e, macos-testflight]
     permissions:
       contents: write
-
     steps:
-      - name: Extract version from tag
-        id: ver
-        run: |
-          VERSION="${GITHUB_REF_NAME#release/}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -1250,13 +1343,20 @@ jobs:
           name: star-windows-setup
           path: release-artifacts/
 
-      - name: List release artifacts
-        run: find release-artifacts -type f | sort
-
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        with:
-          tag_name:               ${{ github.ref_name }}
-          name:                   "Star ${{ steps.ver.outputs.version }}"
-          draft:                  true
-          generate_release_notes: true
-          files:                  release-artifacts/*
+      - name: Check and upload the expected release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ needs.resolve-release.outputs.dry_run }}
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+          VERSION: ${{ needs.resolve-release.outputs.version }}
+        run: |
+          # EXPECTED-ASSETS-BEGIN
+          expected=(
+            star_cli_@VER@.pkg
+            star_cli_@VER@_amd64.deb
+            star_cli_@VER@_windows_x64.zip
+            star_cli_@VER@_windows_x64_setup.exe
+            star_app_@VER@.pkg
+          )
+          # EXPECTED-ASSETS-END
+          bash .github/scripts/upload-release-assets.sh "${expected[@]}"

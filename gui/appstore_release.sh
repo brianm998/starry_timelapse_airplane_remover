@@ -111,7 +111,7 @@ fi
 echo "ffmpeg for the store build: LGPL, from ${APPSTORE_FFMPEG_DIR}"
 
 # ── team and signing ─────────────────────────────────────────────────────────
-if [ -z "$APPSTORE_TEAM_ID" ]; then
+if [ "${APPSTORE_ADHOC_SIGNING:-}" != true ] && [ -z "$APPSTORE_TEAM_ID" ]; then
     # "Apple Distribution: Preffect, Inc. (ZPZ92MX278)" -> ZPZ92MX278
     TEAMS="$(security find-identity -v | sed -n "s/.*\"${SIGN_APP_NAME}: .*(\([A-Z0-9]*\))\".*/\1/p" | sort -u)"
     [ -n "$TEAMS" ] || die "no \"${SIGN_APP_NAME}\" identity in the keychain, and APPSTORE_TEAM_ID is not set"
@@ -134,7 +134,11 @@ fi
 
 XCODEBUILD_SIGNING_ARGS=("DEVELOPMENT_TEAM=${APPSTORE_TEAM_ID}")
 EXPORT_PROFILES=""
-if [ "$SIGNING" = manual ]; then
+if [ "${APPSTORE_ADHOC_SIGNING:-}" = true ]; then
+    [ "$MODE" = archive ] || die "ad-hoc signing requires --archive-only"
+    SIGNING=adhoc
+    XCODEBUILD_SIGNING_ARGS=("CODE_SIGN_STYLE=Manual" "CODE_SIGN_IDENTITY=-" "DEVELOPMENT_TEAM=")
+elif [ "$SIGNING" = manual ]; then
     # The archive is signed with the distribution identity and no profile: a sandboxed Mac app with these entitlements
     # needs none to build (the Developer ID build is the same). The export embeds the profile and signs with it.
     # A profile specifier on the archive command line would also reach the Swift package targets, which refuse one.
@@ -296,13 +300,19 @@ for f in LICENSE-ffmpeg.txt BUILDINFO.txt; do
     [ -f "$APPSTORE_FFMPEG_DIR/$f" ] || die "$APPSTORE_FFMPEG_DIR/$f is missing: $LGPL_FIX"
     cp -f "$APPSTORE_FFMPEG_DIR/$f" "$APP/Contents/Resources/ffmpeg/$f"
 done
-IDENTITY="$(codesign -d --verbose=2 "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
+timestamp=--timestamp
+if [ "$SIGNING" = adhoc ]; then
+    IDENTITY=-
+    timestamp=--timestamp=none
+else
+    IDENTITY="$(codesign -d --verbose=2 "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
+fi
 [ -n "$IDENTITY" ] || die "cannot tell which identity signed ${APP}"
 echo "re-signing ffmpeg and ffprobe with ${TOOL_ENTITLEMENTS} as ${IDENTITY}"
 for tool in ffmpeg ffprobe; do
-    codesign --force --timestamp --sign "$IDENTITY" --entitlements "$TOOL_ENTITLEMENTS" "$APP/Contents/MacOS/$tool"
+    codesign --force "$timestamp" --sign "$IDENTITY" --entitlements "$TOOL_ENTITLEMENTS" "$APP/Contents/MacOS/$tool"
 done
-codesign --force --timestamp --sign "$IDENTITY" --entitlements "$APP_ENTITLEMENTS" --preserve-metadata=requirements,flags,runtime "$APP"
+codesign --force "$timestamp" --sign "$IDENTITY" --entitlements "$APP_ENTITLEMENTS" --preserve-metadata=requirements,flags,runtime "$APP"
 codesign --verify --deep --strict "$APP"
 
 check_app_bundle "$APP" "archive"

@@ -1,0 +1,79 @@
+# Builds start manually until the nightly schedule is set on the star registration.
+schema = 1
+
+[[train]]
+name = "star"
+tag = "release/{version}-{build}"
+legacy_tags = ["release/{version}"]
+annotated = true
+branch_model = "bump-commit"
+provider = "github-actions"
+
+secrets = [
+  { name = "APPLE_CERTIFICATE_P12_BASE64", scope = "env:release-signing" },
+  { name = "APPLE_CERTIFICATE_PASSWORD", scope = "env:release-signing" },
+  { name = "KEYCHAIN_PASSWORD", scope = "env:release-signing" },
+  { name = "APPLE_TEAM_ID", scope = "env:release-signing" },
+  { name = "APPLE_API_KEY_P8_BASE64", scope = "env:release-signing" },
+  { name = "APPLE_API_KEY_ID", scope = "env:release-signing" },
+  { name = "APPLE_API_ISSUER_ID", scope = "env:release-signing" },
+  { name = "APPSTORE_CERTIFICATE_P12_BASE64", scope = "env:release-signing" },
+  { name = "APPSTORE_CERTIFICATE_PASSWORD", scope = "env:release-signing" },
+  { name = "APPSTORE_PROVISIONING_PROFILE_BASE64", scope = "env:release-signing" },
+  { name = "APPSTORE_BUNDLE_ID", scope = "var" },
+]
+
+[train.scope]
+paths = ["**"]
+exclude = [
+  ".mason/**",
+  "docs/**",
+  "plans/**",
+  "horizon_corpus/**",
+  "**/*.md",
+  "**/Tests/**",
+  "features/**",
+]
+
+[train.version]
+scheme = "semver"
+files = [
+  { path = "StarCore/Sources/StarCore/Config.swift", pattern = 'static let latestVersion = "(\d+\.\d+\.\d+)"' },
+]
+
+[train.build]
+input = "build"
+floor = 0
+
+[train.github]
+workflows = [
+  { file = ".github/workflows/cli.yml", required = true },
+  { file = ".github/workflows/kotlin-client.yml", required = true },
+]
+version = "version"
+build = "build"
+dry_run = "dry_run"
+
+[train.assets]
+patterns = [
+  "star_cli_{version}.pkg",
+  "star_cli_{version}_amd64.deb",
+  "star_cli_{version}_windows_x64.zip",
+  "star_cli_{version}_windows_x64_setup.exe",
+  "star_app_{version}.pkg",
+  "Star-Desktop_{version}.dmg",
+  "Star-Desktop_{version}_amd64.deb",
+  "Star-Desktop-{version}.exe",
+]
+
+[train.notes]
+style = "user-facing"
+
+[[train.destinations]]
+kind = "github-draft"
+
+[[train.destinations]]
+kind = "notarized"
+
+[[train.destinations]]
+kind = "testflight"

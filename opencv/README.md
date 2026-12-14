@@ -34,3 +34,5 @@ same command, kindof, but /usr/bin/libtool is the one that works.
 - To record a new hash: after the develop push uploads an asset, copy the `record in opencv/prebuilt-sha256.txt:`
   line from the job notice or step summary into `prebuilt-sha256.txt` and commit it.
 - Test: `bash opencv/tests/test_ci_release_asset.sh`.
+
+- A successful `build.sh` writes `lib/<os>/CACHE_KEY` (the `cache_key.sh` digest); the `release_*.sh` scripts rebuild a prebuilt library whose stamp is missing or differs.

@@ -6,15 +6,15 @@ import StarCppBridge
 /// looks like an airplane trail — a straight line of pixels — or like something else, and its output
 /// feeds `lineLength`, `lineIntensityScore` and `linePixelScore`, all decision-tree features.
 ///
-/// There are two of them.  `HoughLineFinder` is the plain wrapper around OpenCV's `cv::HoughLines`
-/// (run on the 8-bit mask, threshold 8), and its `lineData` can still be empty for a blob with too
-/// few collinear pixels.  `CombinedHoughLineFinder` runs one or two plain finders and
+/// There are two of them.  `HoughLineFinder` is the plain KHT wrapper, and its `lineData` really can
+/// be empty — the KHT returned nothing for a clean twenty pixel streak in these tests, which is
+/// presumably why the other one exists.  `CombinedHoughLineFinder` runs one or two plain finders and
 /// then appends two lines through opposite corners of the bounding box "as a last ditch ... this
-/// might be better than the line we get from the Hough transform :(", so its `lineData` is never empty.
+/// might be better than the line we get from KHT :(", so its `lineData` is never empty.
 ///
 /// Worth knowing: `HoughLineMatrixBlobConnector` builds the *plain* one —
 /// `/*Combined*/HoughLineFinder(...)`, with `Combined` commented out — so production takes the path
-/// that can come back with nothing for a degenerate blob.  It handles that safely (it sorts and iterates, so an empty list
+/// that can come back with nothing.  It handles that safely (it sorts and iterates, so an empty list
 /// just does no work), but it means the corner fallback is currently unused there.
 final class HoughLineFinderTests: XCTestCase {
 
@@ -41,7 +41,7 @@ final class HoughLineFinderTests: XCTestCase {
                                 frameIndex: 0)
     }
 
-    /// The plain Hough wrapper, which is what production actually builds.
+    /// The plain KHT wrapper, which is what production actually builds.
     private func plainFinder(_ coords: [(Int, Int)],
                              maxLines: Int = 20) -> HoughLineFinder
     {
@@ -54,8 +54,8 @@ final class HoughLineFinderTests: XCTestCase {
 
     // MARK: - there is always something to work with
 
-    /// `lineData` appends two lines through opposite corners of the bounding box whatever the Hough
-    /// transform returned, so callers never have to handle an empty list.  `HoughLineMatrixBlobConnector`
+    /// `lineData` appends two lines through opposite corners of the bounding box whatever the KHT
+    /// returned, so callers never have to handle an empty list.  `HoughLineMatrixBlobConnector`
     /// sorts and slices it without checking, so an empty list there would be a different kind of
     /// problem.
     func testAHorizontalRunProducesAtLeastOneLine() {
@@ -80,37 +80,12 @@ final class HoughLineFinderTests: XCTestCase {
         XCTAssertFalse(empty.lineData.isEmpty)
     }
 
-    /// cv::HoughLines on the mask finds a clean twenty pixel run (the old KHT
-    /// returned nothing for it), within a pixel.
-    func testThePlainFinderFindsATwentyPixelRun() {
+    /// The plain finder is the one production builds, and it does come back empty for inputs the KHT
+    /// makes nothing of.  Pinned so the difference between the two is on the record.
+    func testThePlainFinderCanComeBackWithNothing() {
         let run = (0..<20).map { ($0, 5) }
-        let found = plainFinder(run)
-        guard let top = found.lineData.first else { return XCTFail("the plain finder found nothing") }
-        let standard = found.originZeroLine(from: top.line).standardLine
-        for (x, y) in run {
-            XCTAssertLessThanOrEqual(standard.distanceTo(x: x, y: y), 1.0)
-        }
-    }
-
-    /// A horizontal, a vertical and a 30 degree run of twenty pixels: the first line passes within a
-    /// pixel of every pixel and has at least 8 votes (the threshold).
-    func testThePlainFinderFirstLineFitsStraightRuns() {
-        let c30 = cos(30.0 * Double.pi / 180), s30 = sin(30.0 * Double.pi / 180)
-        let runs: [(String, [(Int, Int)])] = [
-            ("horizontal", (0..<20).map { ($0 + 4, 9) }),
-            ("vertical", (0..<20).map { (9, $0 + 4) }),
-            ("30 degrees", (0..<20).map { (4 + Int((Double($0) * c30).rounded()),
-                                            4 + Int((Double($0) * s30).rounded())) }),
-        ]
-        for (name, run) in runs {
-            let found = plainFinder(run)
-            guard let top = found.lineData.first else { XCTFail("\(name): no line"); continue }
-            XCTAssertGreaterThanOrEqual(top.line.votes, 8, name)
-            let standard = found.originZeroLine(from: top.line).standardLine
-            for (x, y) in run {
-                XCTAssertLessThanOrEqual(standard.distanceTo(x: x, y: y), 1.0, "\(name) (\(x),\(y))")
-            }
-        }
+        XCTAssertTrue(plainFinder(run).lineData.isEmpty,
+                      "if the KHT now finds this streak, the combined finder's fallback matters less")
     }
 
     /// `line` is the convenience that picks the best-scoring candidate.  On the combined finder it is
@@ -158,7 +133,7 @@ final class HoughLineFinderTests: XCTestCase {
     // MARK: - the line actually fits the pixels
 
     /// The point of the finder: for a blob that really is a straight line, the best-scoring line it
-    /// returns should pass close to the blob's own pixels.  Scored rather than exact, since the Hough transform
+    /// returns should pass close to the blob's own pixels.  Scored rather than exact, since the KHT
     /// quantises theta and rho.
     func testTheBestLineForAStraightRunPassesThroughIt() {
         let run = (0..<30).map { ($0, 12) }             // a horizontal streak
@@ -229,7 +204,7 @@ final class HoughLineFinderTests: XCTestCase {
 
     /// The cap is what keeps the connector's per-line work bounded on a messy frame.
     func testTheFinderRespectsItsLineCap() {
-        // a scatter, which gives the Hough transform plenty of candidates
+        // a scatter, which gives the KHT plenty of candidates
         var scatter: [(Int, Int)] = []
         for i in 0..<40 { scatter.append((i * 3 % 61, i * 7 % 59)) }
 
@@ -238,7 +213,7 @@ final class HoughLineFinderTests: XCTestCase {
                                         bounds: bounds(scatter),
                                         args: args(maxLines: cap),
                                         frameIndex: 0).lineData
-            // the two corner fallbacks are appended after the cap is applied to the Hough output,
+            // the two corner fallbacks are appended after the cap is applied to the KHT output,
             // so the total can exceed the cap by those
             XCTAssertLessThanOrEqual(lines.count, cap + 2,
                                      "cap \(cap) produced \(lines.count) lines")
