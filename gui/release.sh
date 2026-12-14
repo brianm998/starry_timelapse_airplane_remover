@@ -38,7 +38,9 @@ APPLE_TEAM_ID="${APPLE_TEAM_ID:-G3L75S65V9}"
 # required for Developer ID distribution.
 XCODEBUILD_SIGNING_ARGS=()
 EXPORT_SIGNING_STYLE=automatic
-if [ -n "$APPLE_API_KEY_PATH" ]; then
+if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
+    XCODEBUILD_SIGNING_ARGS=("CODE_SIGN_STYLE=Manual" "CODE_SIGN_IDENTITY=-" "DEVELOPMENT_TEAM=")
+elif [ -n "$APPLE_API_KEY_PATH" ] || [ "${STAR_SKIP_NOTARIZATION:-}" = true ]; then
     XCODEBUILD_SIGNING_ARGS=(
         "CODE_SIGN_STYLE=Manual"
         "CODE_SIGN_IDENTITY=${SIGN_APP}"
@@ -86,10 +88,16 @@ xcodebuild \
     "${XCODEBUILD_SIGNING_ARGS[@]}" \
     archive
 
-# Under manual signing we have to name the cert explicitly; under automatic
-# signing Xcode picks it from the team's account. The signingCertificate key
-# is ignored when signingStyle=automatic, so it's safe to always include it.
-cat > "${BUILD_DIR}/ExportOptions.plist" <<EOF
+app_path="${BUILD_DIR}/AdHoc/${APP_NAME}.app"
+pkg_sign_args=(--sign "$SIGN_PKG")
+if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
+    app_path="${BUILD_DIR}/star.xcarchive/Products/Applications/${APP_NAME}.app"
+    pkg_sign_args=()
+else
+    # Under manual signing we have to name the cert explicitly; under automatic
+    # signing Xcode picks it from the team's account. The signingCertificate key
+    # is ignored when signingStyle=automatic, so it's safe to always include it.
+    cat > "${BUILD_DIR}/ExportOptions.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -108,66 +116,44 @@ cat > "${BUILD_DIR}/ExportOptions.plist" <<EOF
 </plist>
 EOF
 
-echo "exporting archive"
+    echo "exporting archive"
 
-# export the archive
-xcodebuild \
-    -exportArchive \
-    -archivePath "${BUILD_DIR}/star.xcarchive" \
-    -exportOptionsPlist "${BUILD_DIR}/ExportOptions.plist" \
-    -exportPath "${BUILD_DIR}/AdHoc"
+    # export the archive
+    xcodebuild \
+        -exportArchive \
+        -archivePath "${BUILD_DIR}/star.xcarchive" \
+        -exportOptionsPlist "${BUILD_DIR}/ExportOptions.plist" \
+        -exportPath "${BUILD_DIR}/AdHoc"
+fi
 
-# create zip file for notorization
-ditto \
-    -c -k --sequesterRsrc --keepParent \
-    "${BUILD_DIR}/AdHoc/${APP_NAME}.app" \
-    "${BUILD_DIR}/${APP_NAME}-for-notarization.zip"
+if [ "${STAR_SKIP_NOTARIZATION:-}" != true ]; then
+    zip_path="${BUILD_DIR}/${APP_NAME}-for-notarization.zip"
+    ditto -c -k --sequesterRsrc --keepParent "$app_path" "$zip_path"
+    notarize "$zip_path"
 
-
-
-# notarize it
-
-# run this again to get another keychain profile item with an app specific password, used by:
-#
-#   --keychain-profile "star" \
-#
-# Sign in to appleid.apple.com.
-# In the Sign-In and Security section, select App-Specific Passwords.
-# Select Generate an app-specific password or select the Add button. 
-# then follow the steps on your screen.
-# afterwards, run this:
-#
-# xcrun notarytool store-credentials --apple-id brian.beholden@gmail.com --team-id G3L75S65V9
-#
-# Be aware that this can fail due to updated developer account legal stuff, try logging into
-# developer.apple.com and clicking around before generating a new app specific password 
-#
-
-notarize "${BUILD_DIR}/${APP_NAME}-for-notarization.zip"
-
-WAIT_TIME=20
-
-# wait for notorization and staple the build
-until xcrun stapler staple "${BUILD_DIR}/AdHoc/${APP_NAME}.app"; do
-    echo "wait ${WAIT_TIME} seconds..."
-    sleep ${WAIT_TIME}
-done
+    until xcrun stapler staple "$app_path"; do
+        echo "wait 20 seconds..."
+        sleep 20
+    done
+fi
 
 # package it up for distribution
-pkgbuild --root "${BUILD_DIR}/AdHoc/${APP_NAME}.app" \
+pkgbuild --root "$app_path" \
 	 --identifier com.star \
 	 --version "${STAR_VERSION}" \
 	 --install-location /Applications/${APP_NAME}.app \
- 	 --sign "$SIGN_PKG" \
-	 $PKG_NAME
+	 "${pkg_sign_args[@]}" \
+	 "$PKG_NAME"
 
 # not sure if we need to notarize and staple both the app and the package,
 # seems to work now, adjust as if necessary later
-notarize "$PKG_NAME"
-xcrun stapler staple $PKG_NAME
+if [ "${STAR_SKIP_NOTARIZATION:-}" != true ]; then
+    notarize "$PKG_NAME"
+    xcrun stapler staple "$PKG_NAME"
+fi
 
 # set to build for active arch only for development (as it is in git)
 perl -pi -e 's/ONLY_ACTIVE_ARCH = NO/ONLY_ACTIVE_ARCH = YES/'  star.xcodeproj/project.pbxproj
 
 
-echo "signed, notarized and stapled results packaged up in ${PKG_NAME}"
+echo "Packaged $PKG_NAME"
