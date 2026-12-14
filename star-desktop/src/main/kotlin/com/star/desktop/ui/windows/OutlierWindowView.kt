@@ -65,6 +65,10 @@ private val COLUMN_WIDTH = 120.dp
  * looked at); the headers sort it, rows select (one, several with Ctrl/Cmd or Shift) and the selected groups are drawn selected on the
  * frame, and a chooser picks which of the optional columns show.
  */
+/** The ids the window lists: the ones an Information click named, else every large group of the frame it is showing (so a new frame re-lists). */
+internal fun outlierWindowGroupIds(named: List<Int>?, groups: List<OutlierGroup>): List<Int> =
+    named ?: groups.filter(OutlierOverlay::isLarge).map { it.id }
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun OutlierWindowView(vm: SequenceViewModel) {
@@ -83,7 +87,7 @@ fun OutlierWindowView(vm: SequenceViewModel) {
 
     // The groups listed: the ones named, or all the frame has that are a thing of their own on screen (the small ones are drawn in
     // masks, and tabulating thousands of specks tells nobody anything).
-    val wantedIds = remember(info, groups) { info?.groupIds ?: groups.filter(OutlierOverlay::isLarge).map { it.id } }
+    val wantedIds = remember(info, groups) { outlierWindowGroupIds(info?.groupIds, groups) }
     var features by remember(windowFrame) { mutableStateOf<Map<Int, OutlierFeatureRow>?>(null) }
     LaunchedEffect(windowFrame, wantedIds) {
         features = null
