@@ -47,7 +47,7 @@ public protocol Argable<Types> where Types: CaseIterable {
 }
 
 // recurse on finding nearby blobs to find groups of neighbors in a set
-// use the Hough line transform to try to combine some of them into a line (if we get a good enough line)
+// use the KHT to try to combine some of them into a line (if we get a good enough line)
 public actor LinearBlobConnector {
 
     let analyzer: BlobAnalyzer
@@ -434,7 +434,7 @@ fileprivate func processBlob(
     //Log.d("blob \(id) fullBlob has \(await fullBlob.getPixels().count) pixels boundingBox \(await fullBlob.boundingBox()) line \(await fullBlob.line)")
 
     
-    // render a Hough line transform on this full blob
+    // render a KHT on this full blob
     if let blobLine = await fullBlob.originZeroLine,
        await fullBlob.linePixelScore(for: blobLine) > data.args.minLineScore
     {
