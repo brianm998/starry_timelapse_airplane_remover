@@ -376,7 +376,7 @@ uses = { test-suite = 1 }
 # processes, JUnit out. A class named in no shard runs in the catch-all shard, so none is lost.
 [suite.test-StarCore]
 runs_on = "macos-15" # on GitHub; see "Suites on GitHub" (docs/decisions/1129)
-command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 python3 .mason/scripts/shards.py --package-path StarCore --junit .build/test-StarCore.xml --workers 8 --shard HorizonConsensusTests --shard VideoFrameSourceTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests 2>&1"
+command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 STAR_HEAP_HUNT_SCALE=4 python3 .mason/scripts/shards.py --package-path StarCore --junit .build/test-StarCore.xml --workers 8 --shard HorizonConsensusTests --shard VideoFrameSourceTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests 2>&1"
 parser = "junit"
 results_file = ".build/test-StarCore.xml"
 min_tests = 1550 # measured 1563 test cases on 2026-11-11; 1625 was unreachable
@@ -384,7 +384,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: pr-gate.yml:255 and :332 run the whole package.
-narrow_command = "bash .mason/scripts/link-artifacts.sh; mkdir -p .build && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
+narrow_command = "bash .mason/scripts/link-artifacts.sh; mkdir -p .build && env STAR_USE_GPU_FOR_MERGE=0 STAR_HEAP_HUNT_SCALE=4 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
 narrow_tests = "StarCore/Tests/StarCoreTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
 narrow_each = "--filter StarCoreTests.{}"
