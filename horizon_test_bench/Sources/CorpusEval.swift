@@ -699,7 +699,7 @@ struct CorpusEvaluator: Sendable {
 
     /// HEAD of the checkout this tool was built from, `-dirty` when tracked files differ.
     static func starSHA(
-        directory: String = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+        directory: String = EvalCache.sourceDirectory
     ) throws -> String {
         func git(_ args: [String]) throws -> String {
             guard let data = EvalCache.runGit(args, in: directory) else {

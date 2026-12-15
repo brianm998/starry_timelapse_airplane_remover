@@ -69,4 +69,4 @@ build=(swift build -c release --disable-build-manifest-caching --package-path "$
 "${build[@]}"
 bin="$("${build[@]}" --show-bin-path)"
 rm -rf "$out"
-"$bin/horizon_test_bench" corpus-eval --split "$split" --out "$out"
+STAR_BENCH_SOURCE_DIR="$repo/horizon_test_bench/Sources" "$bin/horizon_test_bench" corpus-eval --split "$split" --out "$out"

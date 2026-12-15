@@ -15,7 +15,7 @@ if [ -n "$pkg" ]; then
 fi
 touch "$STUB_STAMP"
 '''
-BENCH = '#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = "--out" ] && mkdir -p "$2"; shift; done\n'
+BENCH = '#!/bin/bash\necho "SRCDIR=$STAR_BENCH_SOURCE_DIR" >> "$STUB_LOG"\nwhile [ $# -gt 0 ]; do [ "$1" = "--out" ] && mkdir -p "$2"; shift; done\n'
 
 
 class RunEval(unittest.TestCase):
@@ -65,6 +65,10 @@ class RunEval(unittest.TestCase):
         self.run_eval()
         self.assertNotIn("compile", self.calls())
         self.assertTrue(any(str(self.tree()) in c for c in self.calls()))
+
+    def test_bench_asks_git_about_the_worktree(self):
+        self.run_eval()
+        self.assertIn("SRCDIR=%s" % (self.repo / "horizon_test_bench" / "Sources"), self.calls())
 
     def test_changed_source_is_synced(self):
         self.run_eval()
