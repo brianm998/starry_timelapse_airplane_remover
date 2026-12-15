@@ -14,6 +14,8 @@ afterwards, each alone.
 `--parse-only LOG` reads an xctest log, prints the counts and writes `--junit` from it, with no build:
 that is how this file is tested without a star build.
 
+After the run it prints `shards: slowest tests` and the `--slowest N` (default 15) longest cases.
+
 Exit status: 0 when every shard ran, said how many tests it executed and failed none; 1 otherwise
 (a build failure, an unknown class, a shard that crashed or printed no summary, a failed test).
 Only XCTest is run here. Tests written with swift-testing (`@Test`) are not seen by `xctest`.
@@ -73,6 +75,16 @@ def junit(results: list[dict], out: Path) -> None:
     )
 
 
+def print_slowest(results: list[dict], n: int) -> None:
+    """Print the `n` longest cases as `<secs> <class>.<name>`, longest first. Prints nothing when n <= 0."""
+    if n <= 0:
+        return
+    cases = sorted((c for r in results for c in r["cases"]), key=lambda c: (-c["secs"], c["cls"], c["name"]))
+    print("shards: slowest tests")
+    for c in cases[:n]:
+        print(f"{c['secs']:.1f} {c['cls']}.{c['name']}")
+
+
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
 
@@ -110,6 +122,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--shard", action="append", default=[], help="comma-separated classes run together")
     ap.add_argument("--serial-shard", action="append", default=[], help="one class, run alone afterwards")
     ap.add_argument("--parse-only", help="parse this xctest log instead of running anything")
+    ap.add_argument("--slowest", type=int, default=15, help="print this many slowest tests at the end (0: none)")
     a = ap.parse_args(argv)
     out = Path(a.junit)
 
@@ -117,6 +130,7 @@ def main(argv: list[str]) -> int:
         r = parse_log(Path(a.parse_only).read_text())
         junit([r], out)
         print(f"shards: parsed {len(r['cases'])} cases, banner {r['banner']}")
+        print_slowest([r], a.slowest)
         return 0 if r["banner"] and all(c["verdict"] != "failed" for c in r["cases"]) else 1
 
     if not a.package_path:
@@ -156,6 +170,7 @@ def main(argv: list[str]) -> int:
         results.append(one((len(concurrent) + i, [c])))
 
     junit(results, out)
+    print_slowest(results, a.slowest)
     bad = False
     for k, r in enumerate(results):
         if r["banner"] is None or r["crashed"]:
