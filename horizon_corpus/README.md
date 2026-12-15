@@ -7,7 +7,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 |---|---|
 | `gate.sh` | MASON suite `test-horizon-corpus`: evaluates every split, judged against `baseline.json` (docs/stages/s1425.md); prints the path and two inline records, `HORIZON-CORPUS-RESULTS-JSON` and `HORIZON-CORPUS-BASELINE-JSON`, so the parser reads no node-local file (docs/stages/s2058.md) |
 | `update_baseline.sh` | rewrites `baseline.json` |
-| `run_eval.sh <out> [split]` | builds `horizon_test_bench` and runs `corpus-eval` (default split `all`) |
+| `run_eval.sh <out> [split]` | builds `horizon_test_bench` (in a persistent tree under `${STAR_BUILD_CACHE:-$HOME/.cache/star-build}/horizon-corpus/<KEY>`, so unchanged local packages are not recompiled; falls back to the worktree on any cache problem) and runs `corpus-eval` (default split `all`) |
 | `nightly.py eval\|file` | the nightly run below (docs/stages/s1458.md, docs/stages/s2167.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
 | `review.py` | a local page to accept or reject the drained submissions, below |

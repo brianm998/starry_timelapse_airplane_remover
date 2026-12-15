@@ -27,6 +27,14 @@ enum EvalCache {
 
     /// Runs `git -C dir args`: Apple's git by absolute path (no PATH lookup), no stdin, no prompt, and a
     /// deadline, so a git that never answers gives nil instead of hanging the process (#1959).
+    /// Where git is asked about the code under test: the directory of this file, or the one named by
+    /// `STAR_BENCH_SOURCE_DIR` when the tool was built in a copy of the sources that is not a git checkout
+    /// (run_eval.sh's persistent build tree sets it to the worktree's `horizon_test_bench/Sources`).
+    static var sourceDirectory: String {
+        if let e = ProcessInfo.processInfo.environment["STAR_BENCH_SOURCE_DIR"], !e.isEmpty { return e }
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+    }
+
     static func runGit(_ args: [String], in dir: String) -> Data? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gitPath)
@@ -50,7 +58,7 @@ enum EvalCache {
     /// What the code under test is: git tree hashes of `codePaths` plus any uncommitted change to
     /// them, or nil when that cannot be told.
     static func codeFingerprint(
-        directory: String = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+        directory: String = EvalCache.sourceDirectory
     ) -> String? {
         func git(_ args: [String], in dir: String = directory) -> Data? { runGit(args, in: dir) }
         guard let top = git(["rev-parse", "--show-toplevel"]),
