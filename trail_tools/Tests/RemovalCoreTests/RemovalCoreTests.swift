@@ -237,6 +237,26 @@ final class VerifierTests: XCTestCase {
         XCTAssertEqual(r2.collateralFixed, ["f.tif"])
     }
 
+    func testCollateralCropMinAreaWritesACropPerLargeComponent() throws {
+        let (_, clean, labels) = setup()
+        var changed = clean
+        // blobs of 100, 400 and 900 px, all outside the labelled trail
+        for (x0, y0, n) in [(20, 200, 10), (120, 200, 20), (220, 200, 30)] {
+            for y in y0..<(y0 + n) { for x in x0..<(x0 + n) { changed.output.data[y * 400 + x] += 0.3 } }
+        }
+        var o = VerifyOptions(); o.unchangedOutside = true; o.reportOnly = true
+        o.cleanMethod = "selective"; o.inputIsLossless = true
+        let (r0, c0) = try Verifier.verify(frames: [changed], labels: labels, options: o, thresholds: Thresholds(), baseline: nil)
+        XCTAssertEqual(r0.collateral["f.tif"]?.count, 3)
+        XCTAssertEqual(c0.keys.filter { $0.contains("_changed") }.count, 3)   // default: up to 8
+        o.collateralCropMinArea = 300
+        let (r1, c1) = try Verifier.verify(frames: [changed], labels: labels, options: o, thresholds: Thresholds(), baseline: nil)
+        let comps = try XCTUnwrap(r1.collateral["f.tif"])
+        let big = comps.enumerated().filter { $0.element.area >= 300 }.map { "f_changed\($0.offset).png" }
+        XCTAssertEqual(big.count, 2)
+        XCTAssertEqual(Set(c1.keys.filter { $0.contains("_changed") }), Set(big))
+    }
+
     func testPassRuleUsesTheMedianStretchNotTheWorst() throws {
         // 6 stretches; only one is left in place (ratio ~1), the other five are gone
         var input = flatPlane(400, 250, noise: 0.001)

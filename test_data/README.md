@@ -44,3 +44,14 @@ dataset to a fresh temp dir first; the cache is read-only input. Plain paths kee
 
 `gui_splash_video` is not test data but a build input of `Star.app`; it uses the same manifest so CI can fetch it
 checksum-verified (the release path in `cli.yml` still uses the `ci-assets` release).
+
+## Finding trails the labels miss
+
+A label set marked `"complete": true` makes the verifier's unchanged-outside check count every changed pixel outside
+the labelled trails as damage, so a real trail that star correctly removes but nobody labelled counts against it.
+`gherkin/measure-unlabelled.sh <out-dir>` (on marmot or CI, CPU path) runs selective on `a7sii_10_16bit` with the
+generated forests and, given `TABLES_STAR`, with a cli built from a scratch copy that holds the table models, then
+writes `candidates.md`/`candidates.json` (every component of 300 px or more, merged across the two runs, with crop
+paths). Look at each crop: a real trail is straight, present in the input and moves between frames. Label those in both
+the `.tif` and `.jpg` label files (two points, width, class, `confirmed: true`, a note on how it was found), leave doubtful
+ones out, then build and upload new archives as above.

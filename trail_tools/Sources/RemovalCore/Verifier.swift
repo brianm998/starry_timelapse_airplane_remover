@@ -31,6 +31,9 @@ public struct VerifyOptions: Sendable {
     public var cleanMethod = ""
     /// For --unchanged-outside validity: whether the input is lossless and the method is selective.
     public var inputIsLossless = false
+    /// 0 (default): crops for the first 8 unchanged-outside components of a frame. N > 0: a crop for every component of
+    /// N px or more, named by its index in the report's component list.
+    public var collateralCropMinArea = 0
     public init() {}
 
     public enum Expectation: String, Sendable { case removed, kept }
@@ -244,7 +247,10 @@ public enum Verifier {
                 } else {
                     report.collateralArea += area
                 }
-                for (i, c) in comps.prefix(8).enumerated() {
+                let cropped: [(Int, ChangedComponent)] = options.collateralCropMinArea > 0
+                    ? comps.enumerated().filter { $0.element.area >= options.collateralCropMinArea }.map { ($0.offset, $0.element) }
+                    : Array(comps.prefix(8).enumerated()).map { ($0.offset, $0.element) }
+                for (i, c) in cropped {
                     let m = 12
                     let name = "\(LabelSet.baseName(f.name))_changed\(i).png"
                     crops[name] = Crops.sideBySide(input: inB, output: outB, x0: max(0, c.minX - m), y0: max(0, c.minY - m),
