@@ -31,6 +31,8 @@ struct StarRemovalVerify: AsyncParsableCommand {
     @Option(help: "gherkin/removal-baseline.json (real-data ratchet).") var baseline: String?
     @Option(help: "Dataset name, the baseline key.") var dataset: String = ""
     @Option(help: "Clean method used: selective | automatic:true | automatic:false.") var cleanMethod: String = ""
+    @Option(help: "With --unchanged-outside: write a crop for every unchanged-outside component of at least this many pixels (default 0: the first 8 per frame).")
+    var collateralCropsMinArea: Int = 0
     @Option(help: "Where to write report.json.") var report: String
     @Option(help: "Directory for failure crops.") var crops: String
     @Flag(help: "Always exit 0 and print the numbers. The only mode usable until thresholds are measured.")
@@ -46,6 +48,7 @@ struct StarRemovalVerify: AsyncParsableCommand {
         opts.expect = try VerifyOptions.parseExpect(expect)
         opts.stars = stars
         opts.unchangedOutside = unchangedOutside
+        opts.collateralCropMinArea = collateralCropsMinArea
         opts.differential = baseOutput != nil
         opts.reportOnly = reportOnly
         opts.aggregate = aggregate
