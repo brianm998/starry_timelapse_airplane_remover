@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+task = 2294
+project = "star"
+head = "9896569ae2348ece0d450957c24b01514657e4f6"
+step = "explore"
+title = "Gherkin/mac gui (macos-15) · ui red on develop: compile error in GuiFeatureRunner.swift, starUITests.GeneratedFeatureUITests.testUiPainterOpensFeature"
+body = """
+`Gherkin/mac gui (macos-15) · ui` is red on `develop`: it has stayed red past the long-red threshold.
+
+Failing: `error: gui/starUITests/GuiFeatureRunner.swift: -[starUITests.GeneratedFeatureUITests testUiPainterOpensFeature] : failed: caught error: "step "When I paint a band across "painter.canvas"" failed: the band painted across painter.canvas did not take. Tried:`, `error: gui/starUITests/GuiFeatureRunner.swift: -[starUITests.GeneratedFeatureUITests testUiPainterOpensFeature] : failed: caught error: "step "When I paint a band across "painter.canvas"" failed: the band painted across painter.canvas did not take. Tried: Test Case '-[starUITests.GeneratedFeatureUITests testUiPainterOpensFeature]' failed (81.406 seconds).`, `starUITests.GeneratedFeatureUITests.testUiPainterOpensFeature`
+
+Repeat failure: #2026 (landed 2d ago) changed error: gui/starUITests/GuiFeatureRunner.swift: -[starUITests.GeneratedFeatureUITests testUiPainterOpensFeature] : failed: caught error: "step "When I paint a band across "painter.canvas"" failed: the band painted across painter.canvas did not take. Tried:, starUITests.GeneratedFeatureUITests.testUiPainterOpensFeature and it still fails on `develop`; find why their fix did not hold.
+#2026 (landed 2d ago): Gherkin/mac gui (macos-15) · ui red on develop: compile error in GuiFeatureRunner.swift, starUITests.GeneratedFeatureUITests.testUiPainterOpensFeature
+
+Run: https://github.com/brianm998/starry_timelapse_airplane_remover/actions/runs/48676940561
+Commit: 1215aa02947026d97035f3fc639ad4c71f544bcf
+
+Error lines from the failed step:
+'''
+t =     8.53s Tear Down
+Test Case '-[starUITests.GeneratedFeatureUITests testUiViewPickerNeedsAnImageFeature]' passed (8.558 seconds).
+Test Suite 'GeneratedFeatureUITests' failed at 2026-12-11 02:01:25.586.
+Executed 69 tests, with 1 failure (1 unexpected) in 2912.561 (2912.637) seconds
+Test Suite 'starUITests.xctest' failed at 2026-12-11 02:01:25.595.
+Executed 69 tests, with 1 failure (1 unexpected) in 2912.561 ("""
+expect = ["The result takes the owner's correction into account: Land now was chosen on a diagnosis card."]
