@@ -86,7 +86,9 @@ if [ "$platform" = macos-universal ]; then
   [ -d "$tmp/arm64/wgpu-native-meta" ] && cp -R "$tmp/arm64/wgpu-native-meta" "$stage/"
   for lib in libwgpu_native.a libwgpu_native.dylib; do
     xcrun lipo -create "$tmp/x86_64/lib/$lib" "$tmp/arm64/lib/$lib" -output "$stage/lib/$lib"
-    xcrun lipo "$stage/lib/$lib" -verify_arch x86_64 arm64
+    # One arch per call: Xcode 27's lipo rejects a list of archs.
+    xcrun lipo "$stage/lib/$lib" -verify_arch x86_64
+    xcrun lipo "$stage/lib/$lib" -verify_arch arm64
   done
 else
   fetch_into "$platform" "$stage"
