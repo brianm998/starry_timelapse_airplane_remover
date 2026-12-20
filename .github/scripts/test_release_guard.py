@@ -58,7 +58,13 @@ class Gh:
         if "pr-gate.yml" in path:
             return json.dumps({"total_count": self.pr_gate})
         if "gherkin.yml" in path:
-            return json.dumps({"workflow_runs": self.runs})
+            runs = self.runs
+            if "head_sha=" in path:  # runs that name a sha only answer for that sha
+                want = path.split("head_sha=")[1].split("&")[0]
+                runs = [r for r in runs if r.get("head_sha", want) == want]
+            elif "branch=develop" in path:
+                runs = [r for r in runs if r.get("conclusion") == "success"] if "status=success" in path else runs
+            return json.dumps({"workflow_runs": runs})
         raise RuntimeError(path)
 
 
@@ -264,6 +270,90 @@ class GuardTests(unittest.TestCase):
         # a second changed line in Config.swift is not a bump either
         bump2 = commit(self.tmp, {CFG: 'let a = 9\nlet latestVersion = "1.0.2"\nlet b = 2\n'})
         self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), bump2))
+
+    def test_bump_commit_tolerates_eof_newline(self):
+        base_nl = 'let a = 1\nlet latestVersion = "1.0.0"\nlet b = 2\n'
+        # the failed release: bump plus a removed final newline
+        bump = commit(self.tmp, {CFG: 'let a = 1\nlet latestVersion = "1.0.1"\nlet b = 2'}, "bump, newline stripped")
+        self.assertTrue(rg.is_bump_commit(runner(self.tmp, Gh()), bump))
+        msgs, errs = rg.check(env(bump, "1.0.1"), runner(self.tmp, Gh(runs=[full()]), version="1.0.1"))
+        self.assertEqual(errs, [])
+        self.assertTrue(any(f"checking its parent {self.base}" in m for m in msgs))
+        # the other direction: the parent lacks the newline, the bump adds it
+        bump2 = commit(self.tmp, {CFG: 'let a = 1\nlet latestVersion = "1.0.2"\nlet b = 2\n'}, "bump, newline added")
+        self.assertTrue(rg.is_bump_commit(runner(self.tmp, Gh()), bump2))
+        # newline change alone, with no version change, is not a bump
+        self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), commit(self.tmp, {CFG: 'let a = 1\nlet latestVersion = "1.0.2"\nlet b = 2'})))
+        # a changed middle line, or an extra blank line at the end, still disqualifies
+        git(self.tmp, "reset", "-q", "--hard", self.base)
+        self.assertEqual(open(Path(self.tmp) / CFG).read(), base_nl)
+        other = commit(self.tmp, {CFG: 'let a = 9\nlet latestVersion = "1.0.1"\nlet b = 2'})
+        self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), other))
+        git(self.tmp, "reset", "-q", "--hard", self.base)
+        extra = commit(self.tmp, {CFG: 'let a = 1\nlet latestVersion = "1.0.1"\nlet b = 2\n\n'})
+        self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), extra))
+        git(self.tmp, "reset", "-q", "--hard", self.base)
+        ws = commit(self.tmp, {CFG: 'let a = 1 \nlet latestVersion = "1.0.1"\nlet b = 2'})
+        self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), ws))
+        git(self.tmp, "reset", "-q", "--hard", self.base)
+        another = commit(self.tmp, {CFG: 'let a = 1\nlet latestVersion = "1.0.1"\nlet b = 2', "other.txt": "x"})
+        self.assertFalse(rg.is_bump_commit(runner(self.tmp, Gh()), another))
+
+    SMOKE = "on:\n  pull_request:\n    paths:\n      - 'StarCore/**'\n      - '.github/workflows/gherkin-smoke.yml'\n"
+
+    def ancestor_setup(self, changed, smoke=None):
+        """base carries the smoke workflow; green full run on it; a later commit changes `changed`. Returns (green sha, tip)."""
+        green_sha = commit(self.tmp, {rg.gnd.PATHS_PATH: self.SMOKE if smoke is None else smoke})
+        tip = commit(self.tmp, {changed: "x"})
+        return green_sha, tip
+
+    def anc_run(self, sha, run_id=11):
+        return {"display_title": "Gherkin: full", "conclusion": "success", "id": run_id, "head_sha": sha}
+
+    def test_gherkin_green_ancestor_irrelevant_changes(self):
+        green_sha, tip = self.ancestor_setup("docs/x.md")
+        msgs, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=[self.anc_run(green_sha)])))
+        self.assertEqual(errs, [])
+        self.assertTrue(any("run 11" in m and green_sha in m for m in msgs))
+
+    def test_gherkin_green_ancestor_relevant_change_refused(self):
+        green_sha, tip = self.ancestor_setup("StarCore/Sources/x.swift")
+        _, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=[self.anc_run(green_sha)])))
+        self.assertEqual(self.conds(errs), ["gherkin"])
+        self.assertIn("release-waivers/1.0.0.md", errs[0][1])
+
+    def test_gherkin_green_non_ancestor_refused(self):
+        green_sha, tip = self.ancestor_setup("docs/x.md")
+        git(self.tmp, "checkout", "-q", "-b", "side", self.base)
+        other = commit(self.tmp, {"y.txt": "y"})
+        git(self.tmp, "checkout", "-q", "develop")
+        _, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=[self.anc_run(other)])))
+        self.assertEqual(self.conds(errs), ["gherkin"])
+
+    def test_gherkin_unreadable_globs_refused(self):
+        green_sha, tip = self.ancestor_setup("docs/x.md", smoke="on:\n  push:\n")
+        _, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=[self.anc_run(green_sha)])))
+        self.assertEqual(self.conds(errs), ["gherkin"])
+        self.assertIn("globs unreadable", errs[0][1])
+        # smoke workflow missing from the tree
+        git(self.tmp, "reset", "-q", "--hard", self.base)
+        tip2 = commit(self.tmp, {"docs/x.md": "x"})
+        _, errs = rg.check(env(tip2), runner(self.tmp, Gh(runs=[self.anc_run(self.base)])))
+        self.assertEqual(self.conds(errs), ["gherkin"])
+
+    def test_gherkin_ancestor_takes_newest_qualifying(self):
+        old_sha, mid = self.ancestor_setup("StarCore/a.swift")  # relevant between old_sha and mid
+        tip = commit(self.tmp, {"docs/x.md": "x"})
+        runs = [self.anc_run(old_sha, 5), self.anc_run(mid, 9)]
+        msgs, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=runs)))
+        self.assertEqual(errs, [])
+        self.assertTrue(any("run 9" in m for m in msgs))
+
+    def test_gherkin_ancestor_waiver_still_last(self):
+        green_sha, tip = self.ancestor_setup("StarCore/x.swift")
+        tip = commit(self.tmp, {"release-waivers/1.0.0.md": "run: none -- reason\n"})
+        _, errs = rg.check(env(tip), runner(self.tmp, Gh(runs=[self.anc_run(green_sha)])))
+        self.assertEqual(errs, [])
 
     def test_reports_every_failure(self):
         git(self.tmp, "checkout", "-q", "-b", "side")
