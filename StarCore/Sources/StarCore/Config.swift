@@ -2004,7 +2004,7 @@ public struct Config: Codable, Sendable {
 
     public var starVersion = Config.latestVersion
 
-    public static let latestVersion = "1.0.0"
+    public static let latestVersion = "1.0.1"
 
     // defaults to basename below if not set
     public var finalOutputDir: String? = nil
