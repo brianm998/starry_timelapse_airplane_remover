@@ -10,16 +10,16 @@ branch_model = "bump-commit"
 provider = "github-actions"
 
 secrets = [
-  { name = "APPLE_CERTIFICATE_P12_BASE64", scope = "env:release-signing" },
-  { name = "APPLE_CERTIFICATE_PASSWORD", scope = "env:release-signing" },
-  { name = "KEYCHAIN_PASSWORD", scope = "env:release-signing" },
-  { name = "APPLE_TEAM_ID", scope = "env:release-signing" },
-  { name = "APPLE_API_KEY_P8_BASE64", scope = "env:release-signing" },
-  { name = "APPLE_API_KEY_ID", scope = "env:release-signing" },
-  { name = "APPLE_API_ISSUER_ID", scope = "env:release-signing" },
-  { name = "APPSTORE_CERTIFICATE_P12_BASE64", scope = "env:release-signing" },
-  { name = "APPSTORE_CERTIFICATE_PASSWORD", scope = "env:release-signing" },
-  { name = "APPSTORE_PROVISIONING_PROFILE_BASE64", scope = "env:release-signing" },
+  { name = "APPLE_CERTIFICATE_P12_BASE64", scope = "repo" },
+  { name = "APPLE_CERTIFICATE_PASSWORD", scope = "repo" },
+  { name = "KEYCHAIN_PASSWORD", scope = "repo" },
+  { name = "APPLE_TEAM_ID", scope = "repo" },
+  { name = "APPLE_API_KEY_P8_BASE64", scope = "repo" },
+  { name = "APPLE_API_KEY_ID", scope = "repo" },
+  { name = "APPLE_API_ISSUER_ID", scope = "repo" },
+  { name = "APPSTORE_CERTIFICATE_P12_BASE64", scope = "repo" },
+  { name = "APPSTORE_CERTIFICATE_PASSWORD", scope = "repo" },
+  { name = "APPSTORE_PROVISIONING_PROFILE_BASE64", scope = "repo" },
   { name = "APPSTORE_BUNDLE_ID", scope = "var" },
 ]
 
