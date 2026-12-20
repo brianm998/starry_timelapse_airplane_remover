@@ -9,10 +9,19 @@ On a tag `refs/tags/release/<version>` or `refs/tags/release/<version>-<build>` 
   1. <version> equals the output of `perl version.pl` in StarCore/ (latestVersion in Config.swift);
   2. the gated commit is an ancestor of origin/develop or origin/main;
   3. a pr-gate run succeeded for the gated commit;
-  4. a `Gherkin: full` run on the gated commit (or the tagged one) succeeded, or release-waivers/<version>.md
-     in the tagged tree waives what failed (format in that file's reader, `parse_waiver`).
+  4. Gherkin passed, by the first of these that holds:
+     a. a `Gherkin: full` run on the gated commit (or the tagged one) succeeded;
+     b. a `Gherkin: full` run on develop succeeded on an ancestor of the gated commit, and no file changed between
+        that ancestor and the gated commit matches the `on.pull_request.paths` globs of gherkin-smoke.yml (read
+        from the gated commit). This is the nightly's own rule (gherkin_nightly_decide.py, whose
+        `relevant_globs` and `path_matches` are reused): the nightly skips a commit that changed nothing Gherkin
+        looks at, so demanding a run on that exact sha would demand one that is never made. The newest qualifying
+        run is taken. If the globs or the run list cannot be read, 4b does not apply;
+     c. release-waivers/<version>.md in the tagged tree waives what failed (format in that file's reader,
+        `parse_waiver`).
 The gated commit is the tagged one, or its first parent when the tagged commit is a version bump: it changes only
-the `latestVersion` line of StarCore/Sources/StarCore/Config.swift.
+the `latestVersion` line of StarCore/Sources/StarCore/Config.swift (adding or removing the file's final newline
+alongside it is tolerated, since MASON's release runner has done that).
 
 Anything else (a branch push, workflow_dispatch) is a no-op, so `needs: release-guard` is harmless there.
 Git and gh are called through one runner function, `run(args, cwd=None) -> (returncode, stdout)`, so tests swap it.
@@ -23,6 +32,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gherkin_nightly_decide as gnd  # noqa: E402
 
 CONFIG = "StarCore/Sources/StarCore/Config.swift"
 TAG_PREFIX = "refs/tags/release/"
@@ -49,16 +61,51 @@ def gh_json(run, path):
 
 
 def is_bump_commit(run, sha):
-    """True when sha changes, against its first parent, only the latestVersion line of Config.swift."""
+    """True when sha changes, against its first parent, only the latestVersion line of Config.swift
+    (and possibly the file's final newline, which is added or removed without counting as a change)."""
     rc, names = run(["git", "diff", "--name-only", f"{sha}^1", sha])
     if rc != 0 or names.split() != [CONFIG]:
         return False
-    rc, diff = run(["git", "diff", "-U0", f"{sha}^1", sha, "--", CONFIG])
-    if rc != 0:
+    rc_old, old = run(["git", "show", f"{sha}^1:{CONFIG}"])
+    rc_new, new = run(["git", "show", f"{sha}:{CONFIG}"])
+    if rc_old != 0 or rc_new != 0:
         return False
-    removed = [l for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")]
-    added = [l for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")]
-    return len(removed) == 1 and len(added) == 1 and "latestVersion" in removed[0] and "latestVersion" in added[0]
+    # drop exactly one final newline from each side, then compare line by line
+    old = old[:-1] if old.endswith("\n") else old
+    new = new[:-1] if new.endswith("\n") else new
+    old_lines, new_lines = old.split("\n"), new.split("\n")
+    if len(old_lines) != len(new_lines):
+        return False
+    changed = [(o, n) for o, n in zip(old_lines, new_lines) if o != n]
+    return len(changed) == 1 and "latestVersion" in changed[0][0] and "latestVersion" in changed[0][1]
+
+
+def full_run_on_ancestor(run, repo, gated):
+    """(run, reason): the newest green `Gherkin: full` run on develop whose sha is an ancestor of `gated` with no
+    gherkin-relevant file changed since (the nightly's rule). run is None, with the reason, when there is none."""
+    rc, yml = run(["git", "show", f"{gated}:{gnd.PATHS_PATH}"])
+    if rc != 0:
+        return None, f"{gnd.PATHS_PATH} not readable at {gated}"
+    try:
+        globs = gnd.relevant_globs(yml)
+    except ValueError as e:
+        return None, f"gherkin globs unreadable: {e}"
+    try:
+        runs = gh_json(run, f"repos/{repo}/actions/workflows/{gnd.WORKFLOW_FILE}/runs?branch=develop&status=success&per_page=50").get("workflow_runs", [])
+    except (RuntimeError, ValueError) as e:
+        return None, f"could not list green develop Gherkin runs: {e}"
+    greens = [r for r in runs if r.get("display_title") == gnd.FULL_TITLE and r.get("conclusion") == "success" and r.get("head_sha")]
+    greens.sort(key=lambda r: int(r.get("id", 0)), reverse=True)
+    for r in greens:
+        base = r["head_sha"]
+        if run(["git", "merge-base", "--is-ancestor", base, gated])[0] != 0:
+            continue
+        rc, out = run(["git", "diff", "--name-only", base, gated])
+        if rc != 0:
+            continue
+        if not any(gnd.path_matches(f, globs) for f in out.splitlines()):
+            return r, ""
+    return None, "no green full run on an ancestor with only gherkin-irrelevant changes since"
 
 
 def parse_waiver(text):
@@ -164,6 +211,14 @@ def check(env, run=default_run, root="."):
                 green = True
     except (RuntimeError, ValueError) as e:
         reason = f" (could not read Gherkin runs: {e})"
+    if not green and not reason:
+        anc, why_not = full_run_on_ancestor(run, repo, gated)
+        if anc is not None:
+            green = True
+            msgs.append(f"release-guard: no Gherkin: full run on {gated}, but run {anc.get('id')} on its ancestor {anc['head_sha']} "
+                        f"was green and nothing gherkin-relevant changed since")
+        else:
+            reason = f" ({why_not})"
     if not green:
         why = check_waiver(run, repo, sha, gated, version)
         if why is None:
