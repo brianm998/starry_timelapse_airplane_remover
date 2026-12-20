@@ -1,28 +1,28 @@
 # star: downloads and traffic
 
-Latest snapshot 2026-12-19. 48 snapshots since 2026-10-31.
+Latest snapshot 2026-12-20. 49 snapshots since 2026-10-31.
 
 ## Downloads
 
-**475** all time across 35 releases · new: 7d **+24** · 30d **+107**
+**475** all time across 35 releases · new: 7d **+6** · 30d **+107**
 
 | Platform | all time | +7d | +30d |
 |---|---:|---:|---:|
-| macOS | 312 | +20 | +76 |
+| macOS | 312 | +2 | +76 |
 | Windows | 129 | +4 | +26 |
 | Linux | 34 | +0 | +5 |
 
 | Product | all time | +7d | +30d |
 |---|---:|---:|---:|
-| cli | 202 | +10 | +44 |
-| app (SwiftUI) | 185 | +11 | +39 |
+| cli | 202 | +2 | +44 |
+| app (SwiftUI) | 185 | +1 | +39 |
 | desktop (Kotlin) | 88 | +3 | +24 |
 
 ### Latest releases
 
 | release | published | all time | +7d | +30d |
 |---|---:|---:|---:|---:|
-| 1.0.0 | 2026-12-03 | 31 | +8 | +31 |
+| 1.0.0 | 2026-12-03 | 31 | +6 | +31 |
 | 0.12.7 | 2026-11-21 | 19 | +0 | +19 |
 | 0.12.6 | 2026-11-07 | 13 | +0 | +0 |
 | 0.12.5 | 2026-10-25 | 21 | +0 | +0 |
@@ -35,11 +35,11 @@ Latest snapshot 2026-12-19. 48 snapshots since 2026-10-31.
 
 25 older releases: 280 downloads.
 
-Fixture releases (`test-data`, `ci-assets`): 10476 downloads, nearly all CI. Not counted above.
+Fixture releases (`test-data`, `ci-assets`): 10584 downloads, nearly all CI. Not counted above.
 
 ## Repository
 
-★ **9** stars · 0 forks · 1 watching · stars +0 since 2026-11-19
+★ **9** stars · 0 forks · 1 watching · stars +0 since 2026-11-20
 
 ## Traffic
 
