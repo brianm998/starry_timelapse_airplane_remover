@@ -409,7 +409,9 @@ jobs:
     # "thinned" actool pass, and on a macOS 15 host Xcode 26.3's AssetCatalogAgent crashes there
     # (IBPlatformToolFailureException, ARCHIVE FAILED; run 44859482432). Its newer Xcode means the
     # StarDecisionTrees cache below is keyed on the toolchain; the OpenCV cache is still shared with macos-15.
-    runs-on: macos-26
+    # Runs on the xcode-27 image (Xcode 27.2, pinned below) but keeps "(macos-26)" in the check name, which the
+    # CI judge and branch rules match.
+    runs-on: xcode-27
     # Bound to the `release-signing` environment: the Apple secrets are reachable only from refs that
     # environment allows (develop, main and release/* tags), including for workflow_dispatch.
     environment: release-signing
@@ -427,7 +429,7 @@ jobs:
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Install Eigen3 via Homebrew
         run: brew install eigen

@@ -117,7 +117,7 @@ jobs:
 
   measure-macos:
     name: removal measurements (macos-15)
-    runs-on: macos-15
+    runs-on: xcode-27
     needs: opencv-macos
     timeout-minutes: 300
     steps:
@@ -135,7 +135,7 @@ jobs:
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Toolchain id for the cache key
         id: toolchain

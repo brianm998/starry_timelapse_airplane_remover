@@ -38,14 +38,14 @@ jobs:
   gpu-merge:
     name: macOS · Metal GPU merge tests
     needs: opencv-macos
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Install Eigen3 via Homebrew
         run: brew install eigen

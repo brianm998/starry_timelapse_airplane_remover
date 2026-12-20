@@ -64,7 +64,7 @@ jobs:
   opencv:
     name: opencv
     if: ${{ startsWith(fromJSON(inputs.runs_on), 'macos-') }}
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: write
@@ -87,7 +87,7 @@ jobs:
         if: steps.have.outputs.have != 'true'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
       - name: Install Eigen3
         if: steps.have.outputs.have != 'true'
         run: brew install eigen
@@ -105,7 +105,7 @@ jobs:
     if: ${{ !cancelled() }}
     # MASON finds the job by this name: `run`, or `run (3)` for shard 3.
     name: ${{ inputs.sharded == 'true' && format('run ({0})', matrix.shard) || 'run' }}
-    runs-on: ${{ contains(fromJSON('["macos-15","macos-26","ubuntu-24.04","ubuntu-latest"]'), fromJSON(inputs.runs_on)) && fromJSON(inputs.runs_on) || 'ubuntu-24.04' }}
+    runs-on: ${{ contains(fromJSON('["macos-15","macos-26","xcode-27","ubuntu-24.04","ubuntu-latest"]'), fromJSON(inputs.runs_on)) && fromJSON(inputs.runs_on) || 'ubuntu-24.04' }}
     strategy:
       # A red shard must not cancel the others: every test still runs.
       fail-fast: false
@@ -117,7 +117,7 @@ jobs:
           RUNS_ON: ${{ inputs.runs_on }}
         run: |
           case "$(printf '%s' "$RUNS_ON" | tr -d '"')" in
-            macos-15|macos-26|ubuntu-24.04|ubuntu-latest) ;;
+            macos-15|macos-26|xcode-27|ubuntu-24.04|ubuntu-latest) ;;
             *) echo "runs_on $RUNS_ON is not allowed"; exit 1 ;;
           esac
 
@@ -159,7 +159,8 @@ jobs:
         if: runner.os == 'macOS'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          # xcode-27 images carry Xcode 27.x; pin the newest non-RC. The other macOS labels keep their newest stable.
+          xcode-version: ${{ fromJSON(inputs.runs_on) == 'xcode-27' && '27.2' || 'latest-stable' }}
       - name: Install Eigen3
         if: runner.os == 'macOS'
         run: brew install eigen
