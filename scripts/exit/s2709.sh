@@ -14,7 +14,7 @@ train, = config["train"]
 assert train["name"] == "star"
 assert train["legacy_tags"] == ["release/{version}"]
 assert train["tag"] == "release/{version}-{build}"
-assert "drafts" not in train and "schedule" not in train
+assert train["drafts"] == {"keep": 8} and "schedule" not in train
 
 rule, = train["version"]["files"]
 matches = [
@@ -44,7 +44,7 @@ for workflow in github["workflows"]:
     block = workflow_text.split("# EXPECTED-ASSETS-BEGIN", 1)[1].split("# EXPECTED-ASSETS-END", 1)[0]
     assets.extend(name.replace("@VER@", "{version}") for name in re.findall(r"\S+@VER@\S+", block))
     credentials.update(
-        (name, "env:release-signing")
+        (name, "repo")
         for name in re.findall(r"\bsecrets\.([A-Z_][A-Z_0-9]*)", workflow_text)
         if name != "GITHUB_TOKEN"  # GitHub provides this token to each run.
     )
