@@ -206,7 +206,7 @@ public enum VideoDownload {
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
-                        completionHandler: @escaping (URLRequest?) -> Void) {
+                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             redirects += 1
             if redirects > VideoDownload.maxRedirects {
                 fail(.tooManyRedirects)
@@ -228,7 +228,7 @@ public enum VideoDownload {
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                         didReceive response: URLResponse,
-                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+                        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
             guard failure == nil else { completionHandler(.cancel); return }
             guard let http = response as? HTTPURLResponse else {
                 fail(.network("no response"))
