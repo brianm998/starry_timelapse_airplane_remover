@@ -5,6 +5,15 @@ import XCTest
 /// Every path the cli is given becomes absolute at the top of `run()`.
 final class PathResolutionTests: XCTestCase {
 
+    func testURLInputIsNotResolved() throws {
+        let link = "https://example.com/x.mp4"
+        var cli = try StarCli.parse([link, "--download-to", "downloads"])
+        cli.resolvePaths(relativeTo: "/work")
+        XCTAssertEqual(cli.imageSequenceDirname, link)
+        XCTAssertEqual(cli.downloadTo, "/work/downloads")
+    }
+
+
     func testEveryPathBecomesAbsolute() throws {
         var cli = try StarCli.parse(["-o", "out/", "--render-video", "--video-path", "../v.mov", "seq", "final"])
         cli.resolvePaths(relativeTo: "/work/a")

@@ -29,7 +29,7 @@
   "cli.help.frame_format": "输入为视频时的帧格式:tiff16(默认)、tiff8 或 jpeg[:质量],质量为 1-100。",
   "cli.help.horizon_reservation_floor_mb": "为一次地平线操作预留的最小内存（兆字节）。\n地平线操作的开销大体固定，并不随帧尺寸成比例变化，因为检测器在固定的内部分辨率下\n工作；因此按帧尺寸的简单倍数计算，会在小帧上预留不足：在全新进程中实测，地平线\n乘数在 6 兆像素时仅覆盖单次操作所需的 57%，12 兆像素时为 76%，而 24 兆像素时为\n133%、42 兆像素时为 175%。此下限覆盖了小尺寸一端，又不会让大尺寸一端膨胀。\n默认值 900，在约 17 兆像素处不再起约束作用，此后由乘数接管。\n设为 0 表示只使用乘数。",
   "cli.help.ignore_lower_pixels": "设置后，比该值更靠近屏幕底部的离群组将被忽略。\n这有助于减少地面上的离群组数量。",
-  "cli.help.image_sequence_dirname": "要处理的图像序列目录名。\n其中应包含一组可按名称排序的 8 位或 16 位图像文件。",
+  "cli.help.image_sequence_dirname": "要处理的图像序列目录名。\n其中应包含一组可按名称排序的 8 位或 16 位图像文件。\n也可以提供视频文件的 HTTPS 链接。",
   "cli.help.keep_temp_files": "处理完成后不要删除临时文件。\n无论如何都会保留已保存的 config.json，因此已完成的运行可以用\n`star star_temp_<序列>/config.json` 继续；此选项还会保留离群数据以及地平线、\n关键点和对齐缓存，正是这些让继续运行从上次中断处接着做，而不是重新构建。\n但如果输入是视频且 --render-video 成功，输出帧和从视频中提取的帧也会被删除，\n该次运行便无法继续；此选项也会保留它们。",
   "cli.help.keypoint_divisor": "在检测关键点之前，先用该值去除每帧的尺寸。\n1 表示全分辨率检测，2 表示在一半大小的副本上检测，1.5 表示在三分之二大小的副本上检测。\n它取代了 --half-res-keypoints（相当于 2，且无法取中间值）。\n检测时间和峰值内存都按 1/除数² 下降，所以 2 时为 4 倍、1.5 时为 2.25 倍。代价是对齐\n精度：关键点只用于求解单应矩阵，而在更小的副本上检测会让它们的定位变粗，导致相邻帧\n被略微错误地变形，在合并结果中表现为发虚。误差大致随除数线性增长，因此 1.5 是值得\n一试的折中点。\n取 1 或更小表示全分辨率。特征文件以该值为键，因此更改后不会复用上一次运行的关键点。",
   "cli.help.language": "以此语言显示 star 的信息，例如 --language zh-Hans。\n默认使用本机设置的语言；若 star 没有对应翻译，则回退到英语。\n--list-languages 会列出 star 接受的全部标签。",
@@ -1345,5 +1345,10 @@
   "error.download_incomplete": "整个视频尚未到达，下载就结束了。请重试。",
   "error.download_not_a_video": "下载的文件不是 star 能读取的视频，因此已被删除。",
   "error.download_network": "下载失败：{0}",
-  "error.download_too_many_redirects": "该链接重定向次数过多，无法下载。"
+  "error.download_too_many_redirects": "该链接重定向次数过多，无法下载。",
+  "cli.help.download_to": "处理前保存从 HTTPS 链接下载的视频的文件夹（默认为当前文件夹）。帧将提取到视频旁的子文件夹中。",
+  "cli.errors.download_to_needs_url": "--download-to 仅适用于 HTTPS 链接输入。",
+  "cli.downloading_video": "正在将 {0} 下载到 {1}",
+  "cli.downloading_video_progress": "已下载 {0}，共 {1}",
+  "cli.downloaded_video": "已下载 {0}"
 }
