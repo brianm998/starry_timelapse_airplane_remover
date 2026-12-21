@@ -62,10 +62,10 @@ final class VideoDownloadTests: XCTestCase {
             "Content-Type": "video/mp4",
             "Content-Disposition": "attachment; filename=\"night sky.mp4\""], body: video))
         let path = try await fetch("/get")
-        XCTAssertEqual(path, out + "/night sky.mp4")
+        XCTAssertEqual(path, out + "/night_sky.mp4")
         XCTAssertTrue(isVideoFile(path: path))
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), video)
-        XCTAssertEqual(files(), ["night sky.mp4"])
+        XCTAssertEqual(files(), ["night_sky.mp4"])
     }
 
     func testExtensionFromProbe() async throws {
