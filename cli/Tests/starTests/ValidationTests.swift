@@ -14,6 +14,30 @@ import logging
 /// generally, had no coverage.
 final class ValidationTests: XCTestCase {
 
+    func testURLInput() throws {
+        let link = "https://example.com/x.mp4"
+        _ = try StarCli.parse([link, "--frame-format", "tiff16", "--extract-in-background",
+                               "--extraction-jump-workers", "1"])
+        let http = "http://example.com/x.mp4"
+        for (args, message) in [
+            (["https://youtu.be/x"], localized("error.download_youtube")),
+            ([http], localized("error.download_not_https", http)),
+            (["seq", "--download-to", "d"], localized("cli.errors.download_to_needs_url"))
+        ] {
+            XCTAssertThrowsError(try StarCli.parse(args)) {
+                XCTAssertTrue(StarCli.message(for: $0).contains(message))
+            }
+        }
+    }
+
+    func testDownloadHelp() {
+        let help = StarCli.helpMessage(columns: 1000)
+        XCTAssertTrue(help.contains("--download-to"))
+        XCTAssertTrue(help.contains(localized("cli.help.download_to")))
+        XCTAssertFalse(help.contains("--download-allow-loopback-http"))
+    }
+
+
     /// `parse` runs `validate()`, so a rejected value throws here.
     private func parseFails(_ arguments: [String],
                             file: StaticString = #filePath,

@@ -308,6 +308,13 @@ struct StarCli: AsyncParsableCommand {
           help: ArgumentHelp(localized("cli.help.cloud_aware_merge")))
     var cloudAwareMerge: Bool?
 
+    @Option(name: [.customLong("download-to")], help: ArgumentHelp(localized("cli.help.download_to")))
+    var downloadTo: String?
+
+    // Only for tests serving a fixture on loopback.
+    @Flag(name: [.customLong("download-allow-loopback-http")], help: .hidden)
+    var downloadAllowLoopbackHTTP = false
+
     @Argument(help: ArgumentHelp(localized("cli.help.image_sequence_dirname")))
     var imageSequenceDirname: String?
 
@@ -370,15 +377,27 @@ struct StarCli: AsyncParsableCommand {
 
     /// Makes every path argument absolute.
     mutating func resolvePaths(relativeTo cwd: String = FileManager.default.currentDirectoryPath) {
-        imageSequenceDirname = imageSequenceDirname.map { Self.absolutePath($0, relativeTo: cwd) }
+        if let input = imageSequenceDirname, !VideoDownloadPolicy.looksLikeURL(input) {
+            imageSequenceDirname = Self.absolutePath(input, relativeTo: cwd)
+        }
+        downloadTo = downloadTo.map { Self.absolutePath($0, relativeTo: cwd) }
         finalOutputDirname = finalOutputDirname.map { Self.absolutePath($0, relativeTo: cwd) }
         outputPath = outputPath.map { Self.absolutePath($0, relativeTo: cwd) }
         videoPath = videoPath.map { Self.absolutePath($0, relativeTo: cwd) }
     }
 
     func validate() throws {
+        let isURL = imageSequenceDirname.map(VideoDownloadPolicy.looksLikeURL) ?? false
+        if isURL, let input = imageSequenceDirname {
+            if case .failure(let refusal) = VideoDownloadPolicy.check(input, allowLoopbackHTTP: downloadAllowLoopbackHTTP) {
+                throw ValidationError(refusal.localizedDescription)
+            }
+        } else if downloadTo != nil {
+            throw ValidationError(localized("cli.errors.download_to_needs_url"))
+        }
+        let inputIsVideo = isURL || (imageSequenceDirname.map { isVideoFile(path: $0) } ?? false)
         if let input = imageSequenceDirname, let output = finalOutputDirname,
-           !input.hasSuffix("config.json"), !isVideoFile(path: input),
+           !input.hasSuffix("config.json"), !inputIsVideo,
            isSameFileSystemItem(output, input)
         {
             throw ValidationError(localized("error.output_folder_is_input", output))
@@ -386,15 +405,15 @@ struct StarCli: AsyncParsableCommand {
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }
-        if renderVideo, let target = videoPath, let input = imageSequenceDirname, isVideoFile(path: input),
+        if renderVideo, let target = videoPath, let input = imageSequenceDirname, !isURL, inputIsVideo,
            isSameFileSystemItem(target, input)
         {
             throw ValidationError(localized("error.render_target_is_input", target))
         }
-        if let input = imageSequenceDirname, frameFormat != nil, !isVideoFile(path: input) {
+        if imageSequenceDirname != nil, frameFormat != nil, !inputIsVideo {
             throw ValidationError(localized("cli.errors.frame_format_needs_video"))
         }
-        if let input = imageSequenceDirname, !isVideoFile(path: input),
+        if imageSequenceDirname != nil, !inputIsVideo,
            tiffCompression != nil || extractInBackground != nil
              || extractionJumpWorkers != nil || extractionLongGOPJumpWorkers != nil
         {
@@ -471,6 +490,38 @@ struct StarCli: AsyncParsableCommand {
             
             var inputImageSequencePath: String = ""
             var inputImageSequenceName: String = ""
+
+            if VideoDownloadPolicy.looksLikeURL(inputImageSequenceDirname) {
+                guard ToolPaths.isAvailable else {
+                    throw ValidationError(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
+                }
+                let directory = downloadTo ?? FileManager.default.currentDirectoryPath
+                FileHandle.standardError.write(Data(
+                  localized("cli.downloading_video", inputImageSequenceDirname, directory).appending("\n").utf8))
+                let tracker = DecileTracker()
+                do {
+                    inputImageSequenceDirname = try await VideoDownload.download(
+                      from: inputImageSequenceDirname, toDirectory: directory,
+                      allowLoopbackHTTP: downloadAllowLoopbackHTTP
+                    ) { received, total in
+                        let message: String
+                        if let total, total > 0 {
+                            guard tracker.advance(to: Int(Double(received) / Double(total) * 10)) else { return }
+                            message = localized("cli.downloading_video_progress", UInt64(received).humanReadableBytes,
+                                                UInt64(total).humanReadableBytes)
+                        } else {
+                            let step = Int(received / 100_000_000)
+                            guard step > 0, tracker.advance(to: step) else { return }
+                            message = localized("cli.downloaded_video", UInt64(received).humanReadableBytes)
+                        }
+                        FileHandle.standardError.write(Data(message.appending("\n").utf8))
+                    }
+                } catch {
+                    throw ValidationError(error.localizedDescription)
+                }
+                FileHandle.standardError.write(Data(
+                  localized("cli.downloaded_video", inputImageSequenceDirname).appending("\n").utf8))
+            }
 
             // A video is decoded to one image per frame next to itself (the same place and names the gui and
             // desktop use), and that directory is then processed like any other sequence.

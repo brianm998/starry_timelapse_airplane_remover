@@ -29,7 +29,7 @@
   "cli.help.frame_format": "Girdi bir videoysa kare biçimi: tiff16 (varsayılan), tiff8 veya jpeg[:kalite], kalite 1-100.",
   "cli.help.horizon_reservation_floor_mb": "Tek bir ufuk işlemi için ayrılacak en az bellek (megabayt).\nBir ufuk işleminin maliyeti büyük ölçüde sabittir, kare boyutuyla orantılı değildir;\nçünkü algılayıcı sabit bir iç çözünürlükte çalışır. Bu yüzden karenin basit bir katı\nküçük karelerde yetersiz ayırır: yeni bir süreçte ölçüldüğünde ufuk çarpanı 6 megapiksel\nde gereken miktarın yalnızca %57'sini, 12'de %76'sını karşılarken 24'te %133, 42'de %175\nolmuştur. Bu alt sınır, üst ucu şişirmeden alt ucu karşılar. Varsayılan 900'dür ve\nçarpanın öne geçtiği yaklaşık 17 megapiksel civarında belirleyici olmaktan çıkar.\nYalnızca çarpanı kullanmak için 0 verin.",
   "cli.help.ignore_lower_pixels": "Ayarlandığında ekranın altına bu değerden daha yakın olan aykırı gruplar yok sayılır.\nYerdeki aykırı grup sayısını azaltmaya yardımcı olabilir.",
-  "cli.help.image_sequence_dirname": "İşlenecek görüntü dizisinin dizin adı.\nAda göre sıralanabilen 8 veya 16 bitlik görüntü dosyalarından oluşan bir dizi içermelidir.",
+  "cli.help.image_sequence_dirname": "İşlenecek görüntü dizisinin dizin adı.\nAda göre sıralanabilen 8 veya 16 bitlik görüntü dosyalarından oluşan bir dizi içermelidir.\nBir video dosyasına HTTPS bağlantısı da verebilirsiniz.",
   "cli.help.keep_temp_files": "İşleme bittikten sonra geçici dosyaları silme.\nKaydedilen config.json her hâlükârda korunur, dolayısıyla tamamlanmış bir çalıştırma\n`star star_temp_<dizi>/config.json` ile sürdürülebilir; bu seçenek ek olarak aykırı\nveriyi ve ufuk, anahtar nokta ve hizalama önbelleklerini de saklar — böyle bir sürdürmenin\nher şeyi yeniden kurmak yerine kaldığı yerden devam etmesini sağlayan şey budur.\nAncak girdi bir video ise ve --render-video başarılı olursa, çıktı kareleri ile videodan\nçıkarılan kareler de silinir ve o çalıştırma sürdürülemez; bu seçenek onları da saklar.",
   "cli.help.keypoint_divisor": "Anahtar noktaları algılamadan önce her karenin boyutlarını bu değere bölün.\n1 tam çözünürlükte, 2 yarı boyutlu bir kopyada, 1,5 üçte iki boyutlu bir kopyada algılar.\nArada bir değer verilemeyen --half-res-keypoints'in (2'ye denk) yerini alır.\nAlgılama süresi ve tepe bellek 1/bölen² oranında azalır; yani 2'de 4 kat, 1,5'te yalnızca\n2,25 kat. Bedeli hizalama duyarlılığıdır: anahtar noktalar yalnızca homografiyi üretir ve\nbunları daha küçük bir kopyada algılamak konumlarını kabalaştırır; bu da komşu kareleri\nhafifçe yanlış deforme eder ve birleştirilmiş sonuçta yumuşaklık olarak görünür. Hata,\nbölenle kabaca doğrusal artar; bu yüzden 1,5 denemeye değer orta yoldur.\n1 ve altındaki değerler tam çözünürlük demektir. Öznitelik dosyaları bu değere göre\nindekslenir, dolayısıyla değeri değiştirmek önceki çalıştırmanın anahtar noktalarını yeniden\nkullanmaz.",
   "cli.help.language": "star'ın iletilerini bu dilde göster, örneğin --language tr.\nVarsayılan olarak bu bilgisayarda ayarlı dili kullanır; star'da o dilin çevirisi\nyoksa İngilizceye döner. --list-languages, star'ın kabul ettiği tüm etiketleri yazdırır.",
@@ -1345,5 +1345,10 @@
   "error.download_incomplete": "İndirme, videonun tamamı gelmeden sona erdi. Tekrar deneyin.",
   "error.download_not_a_video": "İndirilen dosya star'ın okuyabileceği bir video değil, bu yüzden silindi.",
   "error.download_network": "İndirme başarısız oldu: {0}",
-  "error.download_too_many_redirects": "Bağlantı, indirilemeyecek kadar çok kez yönlendirildi."
+  "error.download_too_many_redirects": "Bağlantı, indirilemeyecek kadar çok kez yönlendirildi.",
+  "cli.help.download_to": "HTTPS bağlantısındaki videonun işlenmeden önce kaydedileceği klasör (varsayılan: geçerli klasör). Kareler videonun yanına çıkarılır.",
+  "cli.errors.download_to_needs_url": "--download-to yalnızca HTTPS bağlantıları için geçerlidir.",
+  "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
+  "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
+  "cli.downloaded_video": "{0} indirildi"
 }

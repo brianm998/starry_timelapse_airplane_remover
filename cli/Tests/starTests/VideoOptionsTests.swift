@@ -62,3 +62,70 @@ final class VideoOptionsTests: XCTestCase {
         XCTAssertFalse(isVideoFile(path: dir.appendingPathComponent("missing.mp4").path))
     }
 }
+
+#if canImport(Darwin) || canImport(Glibc)
+extension VideoOptionsTests {
+    private func runDownload(html: Bool, verify: (URL, Int32, String) throws -> Void) throws {
+        try XCTSkipUnless(ToolPaths.isAvailable, "ffmpeg/ffprobe unavailable")
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        var body = Data("<html>Not a video</html>".utf8)
+        if !html {
+            let source = root.appendingPathComponent("fixture.mp4")
+            let make = Process()
+            make.executableURL = URL(fileURLWithPath: ToolPaths.ffmpeg)
+            make.arguments = ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x480:rate=10",
+                              "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", source.path]
+            try make.run()
+            make.waitUntilExit()
+            XCTAssertEqual(make.terminationStatus, 0)
+            body = try Data(contentsOf: source)
+        }
+        let server = try DownloadStubServer(body: body, contentType: html ? "text/html" : "video/mp4")
+        defer { server.stop() }
+        let process = Process()
+        #if os(macOS)
+        let products = Bundle(for: VideoOptionsTests.self).bundleURL.deletingLastPathComponent()
+        #else
+        let products = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        #endif
+        process.executableURL = products.appendingPathComponent("star")
+        let downloads = root.appendingPathComponent("downloads")
+        process.arguments = ["--language", "en", "--no-use-gpu", "--keep-temp-files", "--no-horizon",
+                             "--last-frame", "1", "--no-extract-in-background", "--download-allow-loopback-http",
+                             "--download-to", downloads.path, server.base + "/clip.mp4"]
+        let pipe = Pipe()
+        process.standardError = pipe
+        process.standardOutput = pipe
+        try process.run()
+        let log = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        try verify(downloads, process.terminationStatus, log)
+    }
+
+    func testURLInputDownloadsThenProcesses() throws {
+        try runDownload(html: false) { downloads, status, log in
+            XCTAssertEqual(status, 0, log)
+            let video = downloads.appendingPathComponent("clip.mp4")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: video.path), log)
+            let files = try FileManager.default.subpathsOfDirectory(atPath: downloads.path)
+            let path = try XCTUnwrap(files.first { $0.hasSuffix("/config.json") }, log)
+            let data = try Data(contentsOf: downloads.appendingPathComponent(path))
+            let config = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(config["sourceVideoPath"] as? String, video.path)
+            let folder = try XCTUnwrap(config["imageSequenceDirname"] as? String)
+            XCTAssertTrue(files.contains { $0.hasPrefix(folder + "/") && $0.hasSuffix(".tiff") })
+        }
+    }
+
+    func testURLInputWebPageFails() throws {
+        try runDownload(html: true) { downloads, status, log in
+            XCTAssertNotEqual(status, 0)
+            XCTAssertTrue(log.contains(localized("error.download_web_page")), log)
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: downloads.path).isEmpty)
+        }
+    }
+}
+#endif
