@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "El fotograma {0} tuvo {1} manchas separadas tras la detección, más de las que star puede seguir en un fotograma. Se conservaron las {2} más grandes; las más pequeñas se dejaron en la imagen.",
   "warning.too_many_blobs.suggestion": "Esto suele significar que el fotograma está mal alineado o lleno de nubes. Revise la alineación de ese fotograma o pruebe un tipo de detección más suave.",
   "ui.engine_badge.not_responding": "el motor no responde",
-  "ui.engine_death.not_responding": "El motor dejó de responder y se detuvo"
+  "ui.engine_death.not_responding": "El motor dejó de responder y se detuvo",
+  "error.download_not_a_link": "star no puede descargar desde este enlace: ${0}",
+  "error.download_not_https": "Solo se puede descargar desde enlaces https. Este enlace no usa https: ${0}",
+  "error.download_youtube": "star no puede descargar vídeos de YouTube. Las condiciones de YouTube solo permiten descargar a través del propio YouTube. Pide el archivo original a quien creó el vídeo."
 }

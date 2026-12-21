@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "Snímek {0} měl po detekci {1} samostatných skvrn, což je víc, než dokáže star v jednom snímku sledovat. Zachováno bylo {2} největších; menší zůstaly v obraze.",
   "warning.too_many_blobs.suggestion": "Obvykle to znamená, že snímek je špatně zarovnaný nebo plný mraků. Zkontrolujte zarovnání tohoto snímku nebo zkuste mírnější typ detekce.",
   "ui.engine_badge.not_responding": "modul neodpovídá",
-  "ui.engine_death.not_responding": "Modul přestal odpovídat a byl zastaven"
+  "ui.engine_death.not_responding": "Modul přestal odpovídat a byl zastaven",
+  "error.download_not_a_link": "Z tohoto odkazu nemůže star stahovat: ${0}",
+  "error.download_not_https": "Stahovat lze pouze z odkazů https. Tento odkaz nepoužívá https: ${0}",
+  "error.download_youtube": "star nemůže stahovat videa z YouTube. Podmínky YouTube povolují stahování pouze přes samotný YouTube. Požádejte autora videa o původní soubor."
 }

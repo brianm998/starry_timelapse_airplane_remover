@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "Klatka {0} miała po detekcji {1} oddzielnych plam, więcej niż star potrafi śledzić w jednej klatce. Zachowano {2} największych; mniejsze pozostawiono w obrazie.",
   "warning.too_many_blobs.suggestion": "Zwykle oznacza to, że klatka jest źle wyrównana lub pełna chmur. Sprawdź wyrównanie tej klatki albo spróbuj łagodniejszego typu detekcji.",
   "ui.engine_badge.not_responding": "silnik nie odpowiada",
-  "ui.engine_death.not_responding": "Silnik przestał odpowiadać i został zatrzymany"
+  "ui.engine_death.not_responding": "Silnik przestał odpowiadać i został zatrzymany",
+  "error.download_not_a_link": "star nie może pobrać pliku z tego linku: ${0}",
+  "error.download_not_https": "Pobieranie jest możliwe tylko z linków https. Ten link nie używa https: ${0}",
+  "error.download_youtube": "star nie może pobierać filmów z YouTube. Warunki korzystania z YouTube zezwalają na pobieranie wyłącznie za pośrednictwem samego serwisu YouTube. Poproś twórcę filmu o oryginalny plik."
 }

@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "O quadro {0} teve {1} manchas separadas após a detecção, mais do que o star consegue acompanhar em um quadro. As {2} maiores foram mantidas; as menores foram deixadas na imagem.",
   "warning.too_many_blobs.suggestion": "Isso geralmente significa que o quadro está mal alinhado ou cheio de nuvens. Verifique o alinhamento desse quadro ou tente um tipo de detecção mais suave.",
   "ui.engine_badge.not_responding": "o mecanismo não responde",
-  "ui.engine_death.not_responding": "O mecanismo parou de responder e foi interrompido"
+  "ui.engine_death.not_responding": "O mecanismo parou de responder e foi interrompido",
+  "error.download_not_a_link": "O star não pode baixar arquivos deste link: ${0}",
+  "error.download_not_https": "Só é possível baixar arquivos de links https. Este link não usa https: ${0}",
+  "error.download_youtube": "O star não pode baixar vídeos do YouTube. Os termos do YouTube só permitem downloads pelo próprio YouTube. Peça o arquivo original a quem criou o vídeo."
 }

@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "{0}. kare algılamadan sonra {1} ayrı leke içeriyordu; bu, star'ın tek karede izleyebileceğinden fazla. En büyük {2} tanesi tutuldu; küçük olanlar görüntüde bırakıldı.",
   "warning.too_many_blobs.suggestion": "Bu genellikle karenin kötü hizalandığı veya bulutla dolu olduğu anlamına gelir. O karenin hizalamasını kontrol edin ya da daha hafif bir algılama türü deneyin.",
   "ui.engine_badge.not_responding": "motor yanıt vermiyor",
-  "ui.engine_death.not_responding": "Motor yanıt vermeyi bıraktı ve durduruldu"
+  "ui.engine_death.not_responding": "Motor yanıt vermeyi bıraktı ve durduruldu",
+  "error.download_not_a_link": "star bu bağlantıdan indirme yapamıyor: ${0}",
+  "error.download_not_https": "Yalnızca https bağlantılarından indirme yapılabilir. Bu bağlantı https kullanmıyor: ${0}",
+  "error.download_youtube": "star YouTube’dan video indiremez. YouTube şartları yalnızca YouTube’un kendisi üzerinden indirmeye izin verir. Videoyu hazırlayan kişiden özgün dosyayı isteyin."
 }

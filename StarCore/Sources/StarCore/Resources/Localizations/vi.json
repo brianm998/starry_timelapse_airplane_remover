@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "Khung hình {0} có {1} đốm riêng biệt sau khi phát hiện, nhiều hơn mức star có thể theo dõi trong một khung hình. {2} đốm lớn nhất được giữ lại; các đốm nhỏ hơn được để nguyên trong ảnh.",
   "warning.too_many_blobs.suggestion": "Điều này thường có nghĩa là khung hình căn chỉnh kém hoặc đầy mây. Hãy kiểm tra căn chỉnh của khung hình đó, hoặc thử kiểu phát hiện nhẹ hơn.",
   "ui.engine_badge.not_responding": "công cụ không phản hồi",
-  "ui.engine_death.not_responding": "Công cụ đã ngừng phản hồi và đã bị dừng"
+  "ui.engine_death.not_responding": "Công cụ đã ngừng phản hồi và đã bị dừng",
+  "error.download_not_a_link": "star không thể tải xuống từ liên kết này: ${0}",
+  "error.download_not_https": "Chỉ có thể tải xuống từ liên kết https. Liên kết này không dùng https: ${0}",
+  "error.download_youtube": "star không thể tải video từ YouTube vì điều khoản của YouTube chỉ cho phép tải xuống qua chính YouTube. Hãy xin tệp gốc từ người tạo video."
 }

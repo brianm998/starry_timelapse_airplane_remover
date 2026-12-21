@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "フレーム {0} は検出後に {1} 個の独立した点があり、star が1フレームで追跡できる数を超えました。大きい方から {2} 個を残し、小さいものは画像に残しました。",
   "warning.too_many_blobs.suggestion": "通常は、フレームの位置合わせがずれているか、雲が多いことを意味します。そのフレームの位置合わせを確認するか、より穏やかな検出タイプを試してください。",
   "ui.engine_badge.not_responding": "エンジンが応答なし",
-  "ui.engine_death.not_responding": "エンジンが応答しなくなったため停止しました"
+  "ui.engine_death.not_responding": "エンジンが応答しなくなったため停止しました",
+  "error.download_not_a_link": "このリンクからは star でダウンロードできません：${0}",
+  "error.download_not_https": "ダウンロードできるのは https リンクのみです。このリンクは https を使用していません：${0}",
+  "error.download_youtube": "star では YouTube の動画をダウンロードできません。YouTube の利用規約では、YouTube 自体を介したダウンロードのみが許可されています。動画の作成者に元のファイルを依頼してください。"
 }
