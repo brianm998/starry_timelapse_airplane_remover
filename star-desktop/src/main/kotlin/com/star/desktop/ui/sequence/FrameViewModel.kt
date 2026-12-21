@@ -69,6 +69,14 @@ class FrameViewModel(
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
     private var loaded = false
+
+    /** Counts this client's own decision edits; a load that began before one must not undo it (see [load]). */
+    private var editGen = 0
+    private val recentEdits = mutableListOf<Triple<Int, Int, RemoveReason>>()
+
+    private fun editsAfter(gen: Int): Map<Int, RemoveReason> =
+        recentEdits.filter { it.first > gen }.associate { it.second to it.third }
+
     private var loadJob: Job? = null
 
     /**
@@ -83,10 +91,13 @@ class FrameViewModel(
             val me = coroutineContext[Job]
             _loading.value = true
             try {
-                runCatching { _info.value = frames.info(sessionId, frameIndex) }
+                // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
+                val startGen = editGen
+                runCatching { frames.info(sessionId, frameIndex) }.onSuccess { if (editGen == startGen) _info.value = it }
                 val gs = outliers.list(sessionId, frameIndex)
                 _groups.value = gs
-                _decisions.value = gs.associate { it.id to it.shouldRemove }
+                val fromDaemon = gs.associate { it.id to it.shouldRemove }
+                _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
                 val ref = frames.labelImage(sessionId, frameIndex)
                 _labelMap.value = ref?.let { outliers.loadLabelMap(it.path) }
             } finally {
@@ -300,12 +311,20 @@ class FrameViewModel(
     private fun apply(changes: List<Pair<Int, RemoveReason>>) {
         if (changes.isEmpty()) return
         _decisions.update { it + changes } // optimistic local tint
+        editGen++
+        val gen = editGen
+        changes.forEach { recentEdits.add(Triple(gen, it.first, it.second)) }
+        if (recentEdits.size > 500) recentEdits.subList(0, recentEdits.size - 500).clear()
         scope.launch {
             val protoDecisions = changes.map {
                 OutlierDecision.newBuilder().setGroupId(it.first).setDecision(it.second).build()
             }
             runCatching { outliers.setDecisions(sessionId, frameIndex, protoDecisions, rerender = false) }
-                .onSuccess { _info.value = it.frame }
+                .onSuccess {
+                    editGen++
+                    changes.forEach { c -> recentEdits.add(Triple(editGen, c.first, c.second)) }
+                    _info.value = it.frame
+                }
                 .onFailure {
                     // The optimistic tint above is now wrong; show what the daemon actually has.
                     reportFailure(it)
