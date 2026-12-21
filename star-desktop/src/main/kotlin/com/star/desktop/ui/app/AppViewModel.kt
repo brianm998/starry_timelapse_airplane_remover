@@ -1275,7 +1275,7 @@ class AppViewModel(
             scope, folder,
             downloader = { url, destination ->
                 val client = engine.client
-                if (client == null) kotlinx.coroutines.flow.flow { throw java.io.IOException("the engine is not running") }
+                if (client == null) kotlinx.coroutines.flow.flow<com.star.proto.DownloadVideoProgress> { throw java.io.IOException("the engine is not running") }
                 else client.downloadVideo(url, destination)
             },
             onDone = { path ->
