@@ -207,10 +207,15 @@ public enum VideoDownload {
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
                         completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            // Refuse by answering nil only: the task then ends with the redirect response, which
+            // `didReceive response` cancels because a failure is recorded.  Do not call
+            // `task.cancel()` here: in swift-corelibs-foundation it leaves the "waiting for the
+            // redirect handler" state, and the handler call that follows traps
+            // (HTTPURLProtocol.swift: "Received callback for HTTP redirection, but we're not
+            // waiting for it").
             redirects += 1
             if redirects > VideoDownload.maxRedirects {
                 fail(.tooManyRedirects)
-                task.cancel()
                 completionHandler(nil)
                 return
             }
@@ -219,7 +224,6 @@ public enum VideoDownload {
                                                             allowLoopbackHTTP: allowLoopbackHTTP)
             else {
                 fail(.network(request.url?.host ?? "redirect"))
-                task.cancel()
                 completionHandler(nil)
                 return
             }
