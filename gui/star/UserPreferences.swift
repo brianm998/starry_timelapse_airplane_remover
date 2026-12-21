@@ -479,6 +479,7 @@ extension UserPreferences {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.recentlyOpenedSequencelist = Self.lenient(c, .recentlyOpenedSequencelist) ?? [:]
         self.folderBookmarks = Self.lenient(c, .folderBookmarks)
+        self.lastDownloadFolder = Self.lenient(c, .lastDownloadFolder)
         self.processingType = Self.lenient(c, .processingType)
         self.frameRate = Self.lenient(c, .frameRate)
         self.codec = Self.lenient(c, .codec)
