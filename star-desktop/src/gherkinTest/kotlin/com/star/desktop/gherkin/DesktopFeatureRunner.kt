@@ -919,7 +919,9 @@ class DesktopFeatureRunner {
     private fun expectSays(t: ComposeUiTest, id: String, expected: String) {
         expectShown(t, id, shown = true)
         fun texts() = semanticsOf(t, id)?.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
-        waitFor(t, "\"$id\" to say \"$expected\"", UI_TIMEOUT_MS, { "(it says ${texts()})" }) { expected in texts() || texts().joinToString("") == expected }
+        fun others() = listOf("status.keep", "status.remove", "status.state").filter { it != id }
+            .joinToString(", ") { o -> "$o=${semanticsOf(t, o)?.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()}" }
+        waitFor(t, "\"$id\" to say \"$expected\"", UI_TIMEOUT_MS, { "(it says ${texts()}; $id's neighbours: ${others()})" }) { expected in texts() || texts().joinToString("") == expected }
     }
 
     /** The control says [expected] now, with no waiting for it to: for a state that must have been there all along. */
