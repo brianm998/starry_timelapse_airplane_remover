@@ -100,6 +100,27 @@ message ExtractionSettings {
   int32 max_long_gop_jump_workers = 2;   // on H.264, H.265 and the like, where only the frame the user is looking at starts one
 }
 
+// Session.DownloadVideo saves an HTTPS video into destination_folder.
+// Byte updates precede one done or refused item. Cancellation removes the partial file.
+message DownloadVideoRequest {
+  string url = 1;
+  string destination_folder = 2;
+}
+
+message DownloadProgressBytes {
+  uint64 received = 1;
+  uint64 total = 2;
+  bool total_known = 3;
+}
+
+message DownloadVideoProgress {
+  oneof kind {
+    DownloadProgressBytes progress = 1;
+    string done = 2;     // Absolute path ready for Session.OpenVideo.
+    string refused = 3;  // Localized explanation.
+  }
+}
+
 message OpenVideoRequest {
   string      video_path     = 1;
   Config      initial_config = 2;
