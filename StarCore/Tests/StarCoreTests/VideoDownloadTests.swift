@@ -127,19 +127,27 @@ final class VideoDownloadTests: XCTestCase {
         let url = server.base + "/slow"
         let directory = out
         let started = Date()
-        let task = startCancellableDownload(url: url, directory: directory)
-        // wait for the first bytes to be on disk
-        for _ in 0..<100 where !files().contains(where: { $0.hasSuffix(".partial") }) {
-            try await Task.sleep(nanoseconds: 50_000_000)
+        let outcome: Error? = await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask {
+                try await VideoDownload.download(
+                  from: url, toDirectory: directory, allowLoopbackHTTP: true,
+                  freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
+            }
+            // wait for the first bytes to be on disk
+            for _ in 0..<100 where !hasPartialFile(in: directory) {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            XCTAssertTrue(hasPartialFile(in: directory))
+            group.cancelAll()
+            do {
+                _ = try await group.next()
+                return nil
+            } catch {
+                return error
+            }
         }
-        XCTAssertTrue(files().contains(where: { $0.hasSuffix(".partial") }))
-        task.cancel()
-        do {
-            _ = try await task.value
-            XCTFail("expected cancellation")
-        } catch {
-            XCTAssertTrue(error is CancellationError, "\(error)")
-        }
+        XCTAssertNotNil(outcome, "expected cancellation")
+        XCTAssertTrue(outcome is CancellationError, "\(String(describing: outcome))")
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         XCTAssertEqual(files(), [])
     }
@@ -176,18 +184,9 @@ final class VideoDownloadTests: XCTestCase {
     }
 }
 
-/// Starts the cancel test's download in its own task. It is built here, in a nonisolated free
-/// function that captures only Sendable strings, and not inside the test method: Swift 6's
-/// region-based isolation checker rejects a `Task` closure formed in a non-Sendable
-/// `XCTestCase`'s async method ("task-isolated value ... passed as a strongly transferred
-/// parameter" on Linux, "pattern that the region based isolation checker does not understand"
-/// on macOS 15).
-private func startCancellableDownload(url: String, directory: String) -> Task<String, Error> {
-    Task {
-        try await VideoDownload.download(
-          from: url, toDirectory: directory, allowLoopbackHTTP: true,
-          freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
-    }
+private func hasPartialFile(in directory: String) -> Bool {
+    ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [])
+      .contains(where: { $0.hasSuffix(".partial") })
 }
 
 private final class ProgressLog: @unchecked Sendable {
