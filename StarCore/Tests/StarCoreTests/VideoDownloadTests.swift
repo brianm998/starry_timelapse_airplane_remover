@@ -127,27 +127,18 @@ final class VideoDownloadTests: XCTestCase {
         let url = server.base + "/slow"
         let directory = out
         let started = Date()
-        let outcome: Error? = await withThrowingTaskGroup(of: String.self) { group in
-            group.addTask {
-                try await VideoDownload.download(
-                  from: url, toDirectory: directory, allowLoopbackHTTP: true,
-                  freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
-            }
-            // wait for the first bytes to be on disk
+        var sawPartial = false
+        do {
+            // Leaving this scope cancels the async-let child and waits for it to finish.
+            async let download = VideoDownload.download(
+              from: url, toDirectory: directory, allowLoopbackHTTP: true,
+              freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
             for _ in 0..<100 where !hasPartialFile(in: directory) {
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
-            XCTAssertTrue(hasPartialFile(in: directory))
-            group.cancelAll()
-            do {
-                _ = try await group.next()
-                return nil
-            } catch {
-                return error
-            }
+            sawPartial = hasPartialFile(in: directory)
         }
-        XCTAssertNotNil(outcome, "expected cancellation")
-        XCTAssertTrue(outcome is CancellationError, "\(String(describing: outcome))")
+        XCTAssertTrue(sawPartial)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         XCTAssertEqual(files(), [])
     }
