@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Motor yanıt vermeyi bıraktı ve durduruldu",
   "error.download_not_a_link": "star bu bağlantıdan indirme yapamıyor: {0}",
   "error.download_not_https": "Yalnızca https bağlantılarından indirme yapılabilir. Bu bağlantı https kullanmıyor: {0}",
-  "error.download_youtube": "star YouTube’dan video indiremez. YouTube şartları yalnızca YouTube’un kendisi üzerinden indirmeye izin verir. Videoyu hazırlayan kişiden özgün dosyayı isteyin."
+  "error.download_youtube": "star YouTube’dan video indiremez. YouTube şartları yalnızca YouTube’un kendisi üzerinden indirmeye izin verir. Videoyu hazırlayan kişiden özgün dosyayı isteyin.",
+  "error.download_web_page": "Sunucu video değil, bir web sayfası gönderdi. Sitenin kendi indirme bağlantısını kullanın: video dosyasını kaydeden bağlantıyı.",
+  "error.download_vimeo_page": "Vimeo video değil, bir web sayfası gönderdi. Sahibi indirmeye izin veriyorsa videonun sayfasında bir Download düğmesi bulunur: sunduğu bağlantıyı star'a verin ya da kaydettiği dosyayı açın. Download düğmesi yoksa sahibi indirmeye izin vermemiştir ve star videoyu indiremez.",
+  "error.download_http_status": "Sunucu indirmeyi reddetti (HTTP {0}).",
+  "error.download_not_enough_space": "Bu indirme için yeterli boş alan yok: {0} gerekiyor, boş alan {1}.",
+  "error.download_incomplete": "İndirme, videonun tamamı gelmeden sona erdi. Tekrar deneyin.",
+  "error.download_not_a_video": "İndirilen dosya star'ın okuyabileceği bir video değil, bu yüzden silindi.",
+  "error.download_network": "İndirme başarısız oldu: {0}",
+  "error.download_too_many_redirects": "Bağlantı, indirilemeyecek kadar çok kez yönlendirildi."
 }

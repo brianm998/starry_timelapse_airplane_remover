@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Die Engine antwortete nicht mehr und wurde beendet",
   "error.download_not_a_link": "Über diesen Link kann star nichts herunterladen: {0}",
   "error.download_not_https": "Downloads sind nur über https-Links möglich. Dieser Link verwendet kein https: {0}",
-  "error.download_youtube": "star kann keine Videos von YouTube herunterladen. Die Nutzungsbedingungen von YouTube erlauben Downloads nur über YouTube selbst. Bitte die Person, die das Video erstellt hat, um die Originaldatei."
+  "error.download_youtube": "star kann keine Videos von YouTube herunterladen. Die Nutzungsbedingungen von YouTube erlauben Downloads nur über YouTube selbst. Bitte die Person, die das Video erstellt hat, um die Originaldatei.",
+  "error.download_web_page": "Der Server hat eine Webseite geschickt, kein Video. Verwende den eigenen Download-Link der Seite: den, der die Videodatei speichert.",
+  "error.download_vimeo_page": "Vimeo hat eine Webseite geschickt, kein Video. Wenn der Urheber Downloads erlaubt, hat die Seite des Videos eine Schaltfläche „Download“: Gib star den Link, den sie anbietet, oder öffne die Datei, die sie speichert. Gibt es keine Schaltfläche „Download“, hat der Urheber Downloads nicht erlaubt, und star kann das Video nicht herunterladen.",
+  "error.download_http_status": "Der Server hat den Download abgelehnt (HTTP {0}).",
+  "error.download_not_enough_space": "Für diesen Download ist nicht genug freier Speicherplatz vorhanden: Er braucht {0}, frei sind {1}.",
+  "error.download_incomplete": "Der Download wurde beendet, bevor das ganze Video angekommen war. Versuche es noch einmal.",
+  "error.download_not_a_video": "Die heruntergeladene Datei ist kein Video, das star lesen kann, und wurde deshalb gelöscht.",
+  "error.download_network": "Der Download ist fehlgeschlagen: {0}",
+  "error.download_too_many_redirects": "Der Link wurde zu oft weitergeleitet, um ihn herunterzuladen."
 }

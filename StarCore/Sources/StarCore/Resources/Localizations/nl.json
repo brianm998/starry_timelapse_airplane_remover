@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "De engine reageerde niet meer en is gestopt",
   "error.download_not_a_link": "star kan via deze link niets downloaden: {0}",
   "error.download_not_https": "Downloaden kan alleen via https-links. Deze link gebruikt geen https: {0}",
-  "error.download_youtube": "star kan geen video's van YouTube downloaden. De voorwaarden van YouTube staan downloaden alleen via YouTube zelf toe. Vraag de maker van de video om het originele bestand."
+  "error.download_youtube": "star kan geen video's van YouTube downloaden. De voorwaarden van YouTube staan downloaden alleen via YouTube zelf toe. Vraag de maker van de video om het originele bestand.",
+  "error.download_web_page": "De server stuurde een webpagina, geen video. Gebruik de eigen downloadlink van de site: die het videobestand opslaat.",
+  "error.download_vimeo_page": "Vimeo stuurde een webpagina, geen video. Als de maker downloads toestaat, heeft de pagina van de video een knop Download: geef star de link die deze biedt, of open het bestand dat deze opslaat. Als er geen knop Download is, heeft de maker downloads niet toegestaan en kan star de video niet downloaden.",
+  "error.download_http_status": "De server weigerde de download (HTTP {0}).",
+  "error.download_not_enough_space": "Er is niet genoeg vrije ruimte voor deze download: er is {0} nodig en {1} is vrij.",
+  "error.download_incomplete": "De download eindigde voordat de hele video binnen was. Probeer het opnieuw.",
+  "error.download_not_a_video": "Het gedownloade bestand is geen video die star kan lezen en is daarom verwijderd.",
+  "error.download_network": "De download is mislukt: {0}",
+  "error.download_too_many_redirects": "De link is te vaak doorverwezen om te kunnen downloaden."
 }

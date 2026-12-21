@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Mesin berhenti merespons dan dihentikan",
   "error.download_not_a_link": "star tidak dapat mengunduh dari tautan ini: {0}",
   "error.download_not_https": "Unduhan hanya dapat dilakukan melalui tautan https. Tautan ini tidak menggunakan https: {0}",
-  "error.download_youtube": "star tidak dapat mengunduh video dari YouTube. Ketentuan YouTube hanya mengizinkan pengunduhan melalui YouTube sendiri. Mintalah berkas asli dari pembuat video."
+  "error.download_youtube": "star tidak dapat mengunduh video dari YouTube. Ketentuan YouTube hanya mengizinkan pengunduhan melalui YouTube sendiri. Mintalah berkas asli dari pembuat video.",
+  "error.download_web_page": "Server mengirim halaman web, bukan video. Gunakan tautan unduhan milik situs itu sendiri: tautan yang menyimpan file video.",
+  "error.download_vimeo_page": "Vimeo mengirim halaman web, bukan video. Jika pemiliknya mengizinkan unduhan, halaman video memiliki tombol Download: berikan tautan yang ditawarkannya kepada star, atau buka file yang disimpannya. Jika tidak ada tombol Download, pemiliknya tidak mengizinkan unduhan dan star tidak dapat mengunduh video.",
+  "error.download_http_status": "Server menolak unduhan (HTTP {0}).",
+  "error.download_not_enough_space": "Ruang kosong tidak cukup untuk unduhan ini: dibutuhkan {0} dan yang kosong {1}.",
+  "error.download_incomplete": "Unduhan berhenti sebelum seluruh video diterima. Coba lagi.",
+  "error.download_not_a_video": "File yang diunduh bukan video yang dapat dibaca star, sehingga dihapus.",
+  "error.download_network": "Unduhan gagal: {0}",
+  "error.download_too_many_redirects": "Tautan dialihkan terlalu banyak kali untuk diunduh."
 }

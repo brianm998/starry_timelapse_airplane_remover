@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "El motor dejó de responder y se detuvo",
   "error.download_not_a_link": "star no puede descargar desde este enlace: {0}",
   "error.download_not_https": "Solo se puede descargar desde enlaces https. Este enlace no usa https: {0}",
-  "error.download_youtube": "star no puede descargar vídeos de YouTube. Las condiciones de YouTube solo permiten descargar a través del propio YouTube. Pide el archivo original a quien creó el vídeo."
+  "error.download_youtube": "star no puede descargar vídeos de YouTube. Las condiciones de YouTube solo permiten descargar a través del propio YouTube. Pide el archivo original a quien creó el vídeo.",
+  "error.download_web_page": "El servidor envió una página web, no un vídeo. Usa el enlace de descarga del propio sitio: el que guarda el archivo de vídeo.",
+  "error.download_vimeo_page": "Vimeo envió una página web, no un vídeo. Si el autor permite descargas, la página del vídeo tiene un botón Download: dale a star el enlace que ofrece, o abre el archivo que guarda. Si no hay botón Download, el autor no ha permitido las descargas y star no puede descargar el vídeo.",
+  "error.download_http_status": "El servidor rechazó la descarga (HTTP {0}).",
+  "error.download_not_enough_space": "No hay espacio libre suficiente para esta descarga: necesita {0} y hay {1} libres.",
+  "error.download_incomplete": "La descarga terminó antes de que llegara todo el vídeo. Inténtalo de nuevo.",
+  "error.download_not_a_video": "El archivo descargado no es un vídeo que star pueda leer, así que se eliminó.",
+  "error.download_network": "La descarga falló: {0}",
+  "error.download_too_many_redirects": "El enlace se redirigió demasiadas veces para poder descargarlo."
 }

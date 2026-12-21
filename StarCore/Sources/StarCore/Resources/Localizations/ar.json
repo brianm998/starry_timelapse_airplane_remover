@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "توقف المحرّك عن الاستجابة وتم إيقافه",
   "error.download_not_a_link": "لا يستطيع star التنزيل من هذا الرابط: {0}",
   "error.download_not_https": "لا يمكن التنزيل إلا من روابط https. هذا الرابط لا يستخدم https: {0}",
-  "error.download_youtube": "لا يستطيع star تنزيل مقاطع الفيديو من YouTube لأن شروط YouTube لا تسمح بالتنزيل إلا عبر YouTube نفسه. اطلب الملف الأصلي من منشئ الفيديو."
+  "error.download_youtube": "لا يستطيع star تنزيل مقاطع الفيديو من YouTube لأن شروط YouTube لا تسمح بالتنزيل إلا عبر YouTube نفسه. اطلب الملف الأصلي من منشئ الفيديو.",
+  "error.download_web_page": "أرسل الخادم صفحة ويب وليس فيديو. استخدم رابط التنزيل الخاص بالموقع، أي الرابط الذي يحفظ ملف الفيديو.",
+  "error.download_vimeo_page": "أرسل Vimeo صفحة ويب وليس فيديو. إذا كان المالك يسمح بالتنزيل، فستجد في صفحة الفيديو زر «Download»: أعطِ star الرابط الذي يوفره، أو افتح الملف الذي يحفظه. وإذا لم يكن هناك زر «Download»، فإن المالك لم يسمح بالتنزيل ولا يمكن لـ star تنزيل الفيديو.",
+  "error.download_http_status": "رفض الخادم التنزيل (HTTP {0}).",
+  "error.download_not_enough_space": "لا توجد مساحة فارغة كافية لهذا التنزيل: يحتاج إلى {0} والمتاح {1}.",
+  "error.download_incomplete": "انتهى التنزيل قبل وصول الفيديو بالكامل. حاول مرة أخرى.",
+  "error.download_not_a_video": "الملف الذي تم تنزيله ليس فيديو يمكن لـ star قراءته، لذلك تم حذفه.",
+  "error.download_network": "فشل التنزيل: {0}",
+  "error.download_too_many_redirects": "أعاد الرابط التوجيه مرات كثيرة جدًا للتنزيل."
 }

@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "引擎停止响应，已被停止",
   "error.download_not_a_link": "star 无法从此链接下载：{0}",
   "error.download_not_https": "只能通过 https 链接下载。此链接未使用 https：{0}",
-  "error.download_youtube": "star 无法从 YouTube 下载视频。YouTube 的条款仅允许通过 YouTube 本身下载。请向视频创作者索取原始文件。"
+  "error.download_youtube": "star 无法从 YouTube 下载视频。YouTube 的条款仅允许通过 YouTube 本身下载。请向视频创作者索取原始文件。",
+  "error.download_web_page": "服务器发回的是网页，不是视频。请使用该网站自己的下载链接，也就是能保存视频文件的那个链接。",
+  "error.download_vimeo_page": "Vimeo 发回的是网页，不是视频。如果作者允许下载，视频页面上会有 Download 按钮：请把它提供的链接交给 star，或打开它保存的文件。如果没有 Download 按钮，说明作者不允许下载，star 无法下载这个视频。",
+  "error.download_http_status": "服务器拒绝了下载（HTTP {0}）。",
+  "error.download_not_enough_space": "可用空间不足，无法完成此次下载：需要 {0}，可用 {1}。",
+  "error.download_incomplete": "整个视频尚未到达，下载就结束了。请重试。",
+  "error.download_not_a_video": "下载的文件不是 star 能读取的视频，因此已被删除。",
+  "error.download_network": "下载失败：{0}",
+  "error.download_too_many_redirects": "该链接重定向次数过多，无法下载。"
 }

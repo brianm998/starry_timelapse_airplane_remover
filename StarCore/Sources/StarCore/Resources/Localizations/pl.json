@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Silnik przestał odpowiadać i został zatrzymany",
   "error.download_not_a_link": "star nie może pobrać pliku z tego linku: {0}",
   "error.download_not_https": "Pobieranie jest możliwe tylko z linków https. Ten link nie używa https: {0}",
-  "error.download_youtube": "star nie może pobierać filmów z YouTube. Warunki korzystania z YouTube zezwalają na pobieranie wyłącznie za pośrednictwem samego serwisu YouTube. Poproś twórcę filmu o oryginalny plik."
+  "error.download_youtube": "star nie może pobierać filmów z YouTube. Warunki korzystania z YouTube zezwalają na pobieranie wyłącznie za pośrednictwem samego serwisu YouTube. Poproś twórcę filmu o oryginalny plik.",
+  "error.download_web_page": "Serwer wysłał stronę internetową, a nie wideo. Użyj własnego linku do pobrania z tej witryny: tego, który zapisuje plik wideo.",
+  "error.download_vimeo_page": "Vimeo wysłało stronę internetową, a nie wideo. Jeśli autor zezwala na pobieranie, na stronie wideo jest przycisk Download: podaj star link, który oferuje, albo otwórz plik, który zapisuje. Jeśli nie ma przycisku Download, autor nie zezwolił na pobieranie i star nie może pobrać wideo.",
+  "error.download_http_status": "Serwer odmówił pobrania (HTTP {0}).",
+  "error.download_not_enough_space": "Za mało wolnego miejsca na to pobieranie: potrzeba {0}, a wolne jest {1}.",
+  "error.download_incomplete": "Pobieranie zakończyło się, zanim dotarło całe wideo. Spróbuj ponownie.",
+  "error.download_not_a_video": "Pobrany plik nie jest wideo, które star potrafi odczytać, więc został usunięty.",
+  "error.download_network": "Pobieranie nie powiodło się: {0}",
+  "error.download_too_many_redirects": "Link był przekierowywany zbyt wiele razy, by można go pobrać."
 }
