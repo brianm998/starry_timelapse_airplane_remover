@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Modul přestal odpovídat a byl zastaven",
   "error.download_not_a_link": "Z tohoto odkazu nemůže star stahovat: {0}",
   "error.download_not_https": "Stahovat lze pouze z odkazů https. Tento odkaz nepoužívá https: {0}",
-  "error.download_youtube": "star nemůže stahovat videa z YouTube. Podmínky YouTube povolují stahování pouze přes samotný YouTube. Požádejte autora videa o původní soubor."
+  "error.download_youtube": "star nemůže stahovat videa z YouTube. Podmínky YouTube povolují stahování pouze přes samotný YouTube. Požádejte autora videa o původní soubor.",
+  "error.download_web_page": "Server poslal webovou stránku, ne video. Použijte vlastní odkaz webu ke stažení: ten, který uloží soubor videa.",
+  "error.download_vimeo_page": "Vimeo poslalo webovou stránku, ne video. Pokud autor stahování povolil, je na stránce videa tlačítko Download: dejte star odkaz, který nabízí, nebo otevřete soubor, který uloží. Pokud tlačítko Download chybí, autor stahování nepovolil a star video stáhnout nemůže.",
+  "error.download_http_status": "Server stažení odmítl (HTTP {0}).",
+  "error.download_not_enough_space": "Na toto stažení není dost volného místa: potřebuje {0}, volných je {1}.",
+  "error.download_incomplete": "Stahování skončilo dřív, než dorazilo celé video. Zkuste to znovu.",
+  "error.download_not_a_video": "Stažený soubor není video, které star umí přečíst, proto byl smazán.",
+  "error.download_network": "Stahování selhalo: {0}",
+  "error.download_too_many_redirects": "Odkaz byl přesměrován příliš mnohokrát, než aby šel stáhnout."
 }

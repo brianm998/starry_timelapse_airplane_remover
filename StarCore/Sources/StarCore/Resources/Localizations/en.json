@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "The engine stopped responding and was stopped",
   "error.download_not_a_link": "This isn't a link star can download: {0}",
   "error.download_not_https": "Only https links can be downloaded. This link is not https: {0}",
-  "error.download_youtube": "star can't download videos from YouTube: YouTube's terms allow downloading only through YouTube itself. Ask the person who made the video for the original file."
+  "error.download_youtube": "star can't download videos from YouTube: YouTube's terms allow downloading only through YouTube itself. Ask the person who made the video for the original file.",
+  "error.download_web_page": "The server sent a web page, not a video. Use the site's own download link: the one that saves the video file.",
+  "error.download_vimeo_page": "Vimeo sent a web page, not a video. If the owner allows downloads, the video's page has a Download button: give star the link it offers, or open the file it saves. If there is no Download button, the owner hasn't allowed downloads and star can't download the video.",
+  "error.download_http_status": "The server refused the download (HTTP {0}).",
+  "error.download_not_enough_space": "There isn't enough free space for this download: it needs {0} and {1} is free.",
+  "error.download_incomplete": "The download ended before the whole video arrived. Try again.",
+  "error.download_not_a_video": "The downloaded file isn't a video star can read, so it was deleted.",
+  "error.download_network": "The download failed: {0}",
+  "error.download_too_many_redirects": "The link redirected too many times to download."
 }

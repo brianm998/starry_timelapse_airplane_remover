@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "엔진이 응답하지 않아 중지되었습니다",
   "error.download_not_a_link": "star에서 이 링크로 다운로드할 수 없습니다: {0}",
   "error.download_not_https": "https 링크로만 다운로드할 수 있습니다. 이 링크는 https를 사용하지 않습니다: {0}",
-  "error.download_youtube": "star에서 YouTube 동영상을 다운로드할 수 없습니다. YouTube 약관에 따라 YouTube 자체를 통해서만 다운로드할 수 있습니다. 동영상 제작자에게 원본 파일을 요청하세요."
+  "error.download_youtube": "star에서 YouTube 동영상을 다운로드할 수 없습니다. YouTube 약관에 따라 YouTube 자체를 통해서만 다운로드할 수 있습니다. 동영상 제작자에게 원본 파일을 요청하세요.",
+  "error.download_web_page": "서버가 동영상이 아니라 웹 페이지를 보냈습니다. 사이트 자체의 다운로드 링크, 즉 동영상 파일을 저장하는 링크를 사용하세요.",
+  "error.download_vimeo_page": "Vimeo가 동영상이 아니라 웹 페이지를 보냈습니다. 소유자가 다운로드를 허용했다면 동영상 페이지에 Download 버튼이 있습니다. 그 버튼이 제공하는 링크를 star에 주거나, 저장된 파일을 여세요. Download 버튼이 없다면 소유자가 다운로드를 허용하지 않은 것이므로 star가 동영상을 다운로드할 수 없습니다.",
+  "error.download_http_status": "서버가 다운로드를 거부했습니다(HTTP {0}).",
+  "error.download_not_enough_space": "이 다운로드에 필요한 여유 공간이 부족합니다. {0}이(가) 필요하지만 남은 공간은 {1}입니다.",
+  "error.download_incomplete": "동영상 전체가 도착하기 전에 다운로드가 끝났습니다. 다시 시도하세요.",
+  "error.download_not_a_video": "다운로드한 파일은 star가 읽을 수 있는 동영상이 아니어서 삭제했습니다.",
+  "error.download_network": "다운로드에 실패했습니다: {0}",
+  "error.download_too_many_redirects": "링크가 너무 많이 리디렉션되어 다운로드할 수 없습니다."
 }

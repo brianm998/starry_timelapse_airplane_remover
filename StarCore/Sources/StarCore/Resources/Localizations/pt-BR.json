@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "O mecanismo parou de responder e foi interrompido",
   "error.download_not_a_link": "O star não pode baixar arquivos deste link: {0}",
   "error.download_not_https": "Só é possível baixar arquivos de links https. Este link não usa https: {0}",
-  "error.download_youtube": "O star não pode baixar vídeos do YouTube. Os termos do YouTube só permitem downloads pelo próprio YouTube. Peça o arquivo original a quem criou o vídeo."
+  "error.download_youtube": "O star não pode baixar vídeos do YouTube. Os termos do YouTube só permitem downloads pelo próprio YouTube. Peça o arquivo original a quem criou o vídeo.",
+  "error.download_web_page": "O servidor enviou uma página da web, não um vídeo. Use o link de download do próprio site: o que salva o arquivo de vídeo.",
+  "error.download_vimeo_page": "O Vimeo enviou uma página da web, não um vídeo. Se o autor permite downloads, a página do vídeo tem um botão Download: dê ao star o link que ele oferece, ou abra o arquivo que ele salva. Se não houver botão Download, o autor não permitiu downloads e o star não pode baixar o vídeo.",
+  "error.download_http_status": "O servidor recusou o download (HTTP {0}).",
+  "error.download_not_enough_space": "Não há espaço livre suficiente para este download: ele precisa de {0} e há {1} livres.",
+  "error.download_incomplete": "O download terminou antes de o vídeo inteiro chegar. Tente novamente.",
+  "error.download_not_a_video": "O arquivo baixado não é um vídeo que o star consiga ler, então foi excluído.",
+  "error.download_network": "O download falhou: {0}",
+  "error.download_too_many_redirects": "O link foi redirecionado vezes demais para ser baixado."
 }

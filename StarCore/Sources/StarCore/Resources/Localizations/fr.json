@@ -1337,5 +1337,13 @@
   "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté",
   "error.download_not_a_link": "star ne peut pas télécharger à partir de ce lien : {0}",
   "error.download_not_https": "Seuls les liens https permettent le téléchargement. Ce lien n’utilise pas https : {0}",
-  "error.download_youtube": "star ne peut pas télécharger de vidéos depuis YouTube. Les conditions de YouTube n’autorisent le téléchargement que via YouTube même. Demandez le fichier original à la personne qui a créé la vidéo."
+  "error.download_youtube": "star ne peut pas télécharger de vidéos depuis YouTube. Les conditions de YouTube n’autorisent le téléchargement que via YouTube même. Demandez le fichier original à la personne qui a créé la vidéo.",
+  "error.download_web_page": "Le serveur a envoyé une page web, pas une vidéo. Utilisez le lien de téléchargement du site lui-même : celui qui enregistre le fichier vidéo.",
+  "error.download_vimeo_page": "Vimeo a envoyé une page web, pas une vidéo. Si l'auteur autorise les téléchargements, la page de la vidéo comporte un bouton Download : donnez à star le lien qu'il propose, ou ouvrez le fichier qu'il enregistre. S'il n'y a pas de bouton Download, l'auteur n'a pas autorisé les téléchargements et star ne peut pas télécharger la vidéo.",
+  "error.download_http_status": "Le serveur a refusé le téléchargement (HTTP {0}).",
+  "error.download_not_enough_space": "Il n'y a pas assez d'espace libre pour ce téléchargement : il faut {0} et {1} sont libres.",
+  "error.download_incomplete": "Le téléchargement s'est arrêté avant l'arrivée de toute la vidéo. Réessayez.",
+  "error.download_not_a_video": "Le fichier téléchargé n'est pas une vidéo que star peut lire ; il a donc été supprimé.",
+  "error.download_network": "Le téléchargement a échoué : {0}",
+  "error.download_too_many_redirects": "Le lien a été redirigé trop de fois pour pouvoir être téléchargé."
 }
