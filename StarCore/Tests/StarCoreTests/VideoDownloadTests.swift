@@ -127,7 +127,7 @@ final class VideoDownloadTests: XCTestCase {
         let url = server.base + "/slow"
         let directory = out
         let started = Date()
-        let task = Task {
+        let task = Task.detached {
             try await VideoDownload.download(
               from: url, toDirectory: directory, allowLoopbackHTTP: true,
               freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
