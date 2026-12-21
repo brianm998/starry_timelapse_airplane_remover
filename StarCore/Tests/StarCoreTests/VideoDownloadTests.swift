@@ -174,7 +174,7 @@ final class VideoDownloadTests: XCTestCase {
         _ = try await fetch("/p", progress: { received, total in seen.add(received, total) })
         let values = seen.values
         XCTAssertFalse(values.isEmpty)
-        XCTAssertEqual(values, values.sorted { $0.0 < $1.0 })
+        XCTAssertEqual(values.map(\.0), values.map(\.0).sorted())
         XCTAssertEqual(values.last?.0, Int64(video.count))
         XCTAssertEqual(values.last?.1, Int64(video.count))
     }
