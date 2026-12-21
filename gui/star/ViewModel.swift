@@ -598,6 +598,8 @@ public final class ViewModel {
 
     var newRelease: GitHubRelease? = nil
     var newReleaseSheetShowing = false
+    /// The "Load Video from URL…" sheet on the start screen.
+    var downloadVideoModel: DownloadVideoModel? = nil
 
     /// "Get help with a problem": its dialog while it is open, a sheet on the window itself so it shows in every mode.
     var helpRequest: HelpRequestViewModel? = nil

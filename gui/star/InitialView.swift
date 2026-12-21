@@ -137,6 +137,14 @@ struct InitialView: View {
                   .help(localized("ui.load_a_video_to_process_make_sure_lots_of"))
                 
                 Spacer()
+                Button(action: self.loadVideoFromURL) {
+                    HStack {
+                        ArtImage(OpenKind.video.tileArt)
+                        Text(localized("ui.load_video_from_url")).font(.largeTitle)
+                    }
+                }.buttonStyle(ShrinkingButton(.clear))
+                  .help(localized("ui.load_video_from_url_help"))
+                Spacer()
                 Button(action: self.loadImageSequence) {
                     HStack {
                         ArtImage(OpenKind.sequence.tileArt)
@@ -171,6 +179,9 @@ struct InitialView: View {
                         startupWithSequenceDir(pending.path, outputDir: outputDir)
                     },
                     onCancel: { viewModel.pendingSequenceOpen = nil })
+              }
+              .sheet(item: $viewModel.downloadVideoModel) { model in
+                  DownloadVideoSheetView(model: model, onClose: { viewModel.downloadVideoModel = nil })
               }
               .sheet(isPresented: $viewModel.newReleaseSheetShowing) {
                   NewReleaseSheetView(isVisible: $viewModel.newReleaseSheetShowing,
@@ -317,6 +328,22 @@ struct InitialView: View {
         }
     }
     
+    /// Opens the download sheet; a finished download goes into the import flow as a chosen file would.
+    func loadVideoFromURL() {
+        let saved = viewModel.userPreferences.lastDownloadFolder
+        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory()
+        viewModel.downloadVideoModel = DownloadVideoModel(
+          folder: saved ?? movies,
+          downloader: { link, folder, progress in
+              try await VideoDownload.download(from: link, toDirectory: folder, progress: progress)
+          },
+          onFinished: { path in
+              viewModel.userPreferences.lastDownloadFolder = (path as NSString).deletingLastPathComponent
+              viewModel.downloadVideoModel = nil
+              startupWithVideoToProcess(path)
+          })
+    }
+
     func loadImageSequence() {
         Log.d("load image sequence")
         let openPanel = NSOpenPanel()

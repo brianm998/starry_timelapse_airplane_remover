@@ -79,6 +79,11 @@ struct UserPreferences: Codable, Sendable {
         didSet { self.save() }
     }
 
+    /// The folder "Load Video from URL…" last saved into; `~/Movies` until there is one.
+    var lastDownloadFolder: String? {
+        didSet { self.save() }
+    }
+
     var processingType: DetectionType? {
         didSet {
             self.save()
