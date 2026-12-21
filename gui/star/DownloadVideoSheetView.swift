@@ -53,25 +53,23 @@ final class DownloadVideoModel: Identifiable {
         received = 0
         total = nil
         isDownloading = true
-        task = Task { [weak self, downloader] in
+        task = Task { [model = self, downloader] in
             do {
                 let path = try await downloader(link, destination) { got, all in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.isDownloading else { return }
-                        self.received = got
-                        self.total = all
+                    Task { @MainActor in
+                        guard model.isDownloading else { return }
+                        model.received = got
+                        model.total = all
                     }
                 }
-                guard let self else { return }
-                self.isDownloading = false
-                self.onFinished(path)
+                model.isDownloading = false
+                model.onFinished(path)
             } catch is CancellationError {
-                self?.isDownloading = false
+                model.isDownloading = false
             } catch {
-                guard let self else { return }
-                self.isDownloading = false
+                model.isDownloading = false
                 if Task.isCancelled { return }
-                self.errorMessage = error.localizedDescription
+                model.errorMessage = error.localizedDescription
             }
         }
     }
