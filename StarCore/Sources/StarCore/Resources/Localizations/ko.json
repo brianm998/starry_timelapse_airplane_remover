@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "프레임 {0}에서 감지 후 {1}개의 개별 점이 나와, star가 한 프레임에서 추적할 수 있는 수를 넘었습니다. 가장 큰 {2}개만 유지했고 작은 것들은 이미지에 그대로 두었습니다.",
   "warning.too_many_blobs.suggestion": "보통 프레임 정렬이 잘못되었거나 구름이 가득하다는 뜻입니다. 해당 프레임의 정렬을 확인하거나 더 약한 감지 유형을 시도해 보세요.",
   "ui.engine_badge.not_responding": "엔진 응답 없음",
-  "ui.engine_death.not_responding": "엔진이 응답하지 않아 중지되었습니다"
+  "ui.engine_death.not_responding": "엔진이 응답하지 않아 중지되었습니다",
+  "error.download_not_a_link": "star에서 이 링크로 다운로드할 수 없습니다: {0}",
+  "error.download_not_https": "https 링크로만 다운로드할 수 있습니다. 이 링크는 https를 사용하지 않습니다: {0}",
+  "error.download_youtube": "star에서 YouTube 동영상을 다운로드할 수 없습니다. YouTube 약관에 따라 YouTube 자체를 통해서만 다운로드할 수 있습니다. 동영상 제작자에게 원본 파일을 요청하세요."
 }

@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "Frame {0} had na detectie {1} afzonderlijke vlekken, meer dan star in één frame kan volgen. De {2} grootste zijn behouden; de kleinere zijn in de afbeelding gelaten.",
   "warning.too_many_blobs.suggestion": "Meestal betekent dit dat het frame slecht is uitgelijnd of vol wolken zit. Controleer de uitlijning van dat frame of probeer een mildere detectiemethode.",
   "ui.engine_badge.not_responding": "engine reageert niet",
-  "ui.engine_death.not_responding": "De engine reageerde niet meer en is gestopt"
+  "ui.engine_death.not_responding": "De engine reageerde niet meer en is gestopt",
+  "error.download_not_a_link": "star kan via deze link niets downloaden: {0}",
+  "error.download_not_https": "Downloaden kan alleen via https-links. Deze link gebruikt geen https: {0}",
+  "error.download_youtube": "star kan geen video's van YouTube downloaden. De voorwaarden van YouTube staan downloaden alleen via YouTube zelf toe. Vraag de maker van de video om het originele bestand."
 }

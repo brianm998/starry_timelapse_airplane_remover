@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "Frame {0} had {1} separate spots after detection, more than star can track in one frame. The {2} largest were kept; the smaller ones were left in the image.",
   "warning.too_many_blobs.suggestion": "This usually means the frame is badly aligned or full of cloud. Check that frame's alignment, or try a milder detection type.",
   "ui.engine_badge.not_responding": "engine not responding",
-  "ui.engine_death.not_responding": "The engine stopped responding and was stopped"
+  "ui.engine_death.not_responding": "The engine stopped responding and was stopped",
+  "error.download_not_a_link": "This isn't a link star can download: {0}",
+  "error.download_not_https": "Only https links can be downloaded. This link is not https: {0}",
+  "error.download_youtube": "star can't download videos from YouTube: YouTube's terms allow downloading only through YouTube itself. Ask the person who made the video for the original file."
 }

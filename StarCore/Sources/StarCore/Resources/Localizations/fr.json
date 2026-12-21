@@ -1334,5 +1334,8 @@
   "warning.too_many_blobs.message": "L'image {0} comptait {1} taches distinctes après la détection, plus que star ne peut en suivre dans une image. Les {2} plus grandes ont été conservées ; les plus petites sont restées dans l'image.",
   "warning.too_many_blobs.suggestion": "Cela signifie en général que l'image est mal alignée ou pleine de nuages. Vérifiez l'alignement de cette image, ou essayez un type de détection plus doux.",
   "ui.engine_badge.not_responding": "le moteur ne répond pas",
-  "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté"
+  "ui.engine_death.not_responding": "Le moteur a cessé de répondre et a été arrêté",
+  "error.download_not_a_link": "star ne peut pas télécharger à partir de ce lien : {0}",
+  "error.download_not_https": "Seuls les liens https permettent le téléchargement. Ce lien n’utilise pas https : {0}",
+  "error.download_youtube": "star ne peut pas télécharger de vidéos depuis YouTube. Les conditions de YouTube n’autorisent le téléchargement que via YouTube même. Demandez le fichier original à la personne qui a créé la vidéo."
 }
