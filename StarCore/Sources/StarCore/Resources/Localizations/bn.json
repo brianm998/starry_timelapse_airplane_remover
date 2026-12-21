@@ -1335,7 +1335,7 @@
   "warning.too_many_blobs.suggestion": "এর অর্থ সাধারণত ফ্রেমটির অ্যালাইনমেন্ট খারাপ অথবা মেঘে ভরা। ওই ফ্রেমের অ্যালাইনমেন্ট পরীক্ষা করুন, অথবা কম কড়া শনাক্তকরণ ধরন চেষ্টা করুন।",
   "ui.engine_badge.not_responding": "ইঞ্জিন সাড়া দিচ্ছে না",
   "ui.engine_death.not_responding": "ইঞ্জিন সাড়া দেওয়া বন্ধ করেছিল এবং সেটি থামিয়ে দেওয়া হয়েছে",
-  "error.download_not_a_link": "এই লিঙ্ক থেকে star ডাউনলোড করতে পারে না: ${0}",
-  "error.download_not_https": "শুধু https লিঙ্ক থেকে ডাউনলোড করা যায়। এই লিঙ্কটি https নয়: ${0}",
+  "error.download_not_a_link": "এই লিঙ্ক থেকে star ডাউনলোড করতে পারে না: {0}",
+  "error.download_not_https": "শুধু https লিঙ্ক থেকে ডাউনলোড করা যায়। এই লিঙ্কটি https নয়: {0}",
   "error.download_youtube": "star YouTube থেকে ভিডিও ডাউনলোড করতে পারে না। YouTube-এর শর্ত অনুযায়ী কেবল YouTube-এর মাধ্যমেই ডাউনলোড করা যায়। ভিডিও নির্মাতার কাছে মূল ফাইলটি চান।"
 }

@@ -1335,7 +1335,7 @@
   "warning.too_many_blobs.suggestion": "يعني هذا عادةً أن محاذاة الإطار سيئة أو أنه مليء بالغيوم. تحقق من محاذاة ذلك الإطار، أو جرّب نوع كشف أخف.",
   "ui.engine_badge.not_responding": "المحرّك لا يستجيب",
   "ui.engine_death.not_responding": "توقف المحرّك عن الاستجابة وتم إيقافه",
-  "error.download_not_a_link": "لا يستطيع star التنزيل من هذا الرابط: ${0}",
-  "error.download_not_https": "لا يمكن التنزيل إلا من روابط https. هذا الرابط لا يستخدم https: ${0}",
+  "error.download_not_a_link": "لا يستطيع star التنزيل من هذا الرابط: {0}",
+  "error.download_not_https": "لا يمكن التنزيل إلا من روابط https. هذا الرابط لا يستخدم https: {0}",
   "error.download_youtube": "لا يستطيع star تنزيل مقاطع الفيديو من YouTube لأن شروط YouTube لا تسمح بالتنزيل إلا عبر YouTube نفسه. اطلب الملف الأصلي من منشئ الفيديو."
 }

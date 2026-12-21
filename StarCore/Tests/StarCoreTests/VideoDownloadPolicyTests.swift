@@ -4,6 +4,15 @@ import StarCore
 final class VideoDownloadPolicyTests: XCTestCase {
     private typealias Policy = VideoDownloadPolicy
 
+    func testRefusalDescriptionsInsertInputVerbatim() throws {
+        let input = "http://example.com/video.mov"
+        for refusal in [VideoDownloadRefusal.notALink(input), .notHTTPS(input)] {
+            let message = try XCTUnwrap(refusal.errorDescription)
+            XCTAssertTrue(message.contains(input))
+            XCTAssertFalse(message.contains("$" + input))
+        }
+    }
+
     func testSchemes() throws {
         let link = "https://example.com/a/b.mov"
         XCTAssertEqual(try Policy.check(" \(link)\n").get().absoluteString, link)

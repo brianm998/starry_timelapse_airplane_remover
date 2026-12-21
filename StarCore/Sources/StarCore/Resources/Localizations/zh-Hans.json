@@ -1335,7 +1335,7 @@
   "warning.too_many_blobs.suggestion": "这通常意味着该帧对齐不佳或云层很多。请检查该帧的对齐，或尝试更温和的检测类型。",
   "ui.engine_badge.not_responding": "引擎无响应",
   "ui.engine_death.not_responding": "引擎停止响应，已被停止",
-  "error.download_not_a_link": "star 无法从此链接下载：${0}",
-  "error.download_not_https": "只能通过 https 链接下载。此链接未使用 https：${0}",
+  "error.download_not_a_link": "star 无法从此链接下载：{0}",
+  "error.download_not_https": "只能通过 https 链接下载。此链接未使用 https：{0}",
   "error.download_youtube": "star 无法从 YouTube 下载视频。YouTube 的条款仅允许通过 YouTube 本身下载。请向视频创作者索取原始文件。"
 }

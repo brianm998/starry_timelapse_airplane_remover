@@ -1335,7 +1335,7 @@
   "warning.too_many_blobs.suggestion": "ปกติหมายความว่าเฟรมจัดแนวไม่ดีหรือเต็มไปด้วยเมฆ ตรวจสอบการจัดแนวของเฟรมนั้น หรือลองใช้ประเภทการตรวจจับที่เบาลง",
   "ui.engine_badge.not_responding": "เอนจินไม่ตอบสนอง",
   "ui.engine_death.not_responding": "เอนจินหยุดตอบสนองและถูกหยุดการทำงาน",
-  "error.download_not_a_link": "star ดาวน์โหลดจากลิงก์นี้ไม่ได้: ${0}",
-  "error.download_not_https": "ดาวน์โหลดได้จากลิงก์ https เท่านั้น ลิงก์นี้ไม่ได้ใช้ https: ${0}",
+  "error.download_not_a_link": "star ดาวน์โหลดจากลิงก์นี้ไม่ได้: {0}",
+  "error.download_not_https": "ดาวน์โหลดได้จากลิงก์ https เท่านั้น ลิงก์นี้ไม่ได้ใช้ https: {0}",
   "error.download_youtube": "star ดาวน์โหลดวิดีโอจาก YouTube ไม่ได้ เนื่องจากข้อกำหนดของ YouTube อนุญาตให้ดาวน์โหลดผ่าน YouTube เองเท่านั้น โปรดขอไฟล์ต้นฉบับจากผู้สร้างวิดีโอ"
 }

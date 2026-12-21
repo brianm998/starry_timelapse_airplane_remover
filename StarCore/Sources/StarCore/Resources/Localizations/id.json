@@ -1335,7 +1335,7 @@
   "warning.too_many_blobs.suggestion": "Ini biasanya berarti bingkai tidak sejajar dengan baik atau penuh awan. Periksa penyelarasan bingkai itu, atau coba jenis deteksi yang lebih ringan.",
   "ui.engine_badge.not_responding": "mesin tidak merespons",
   "ui.engine_death.not_responding": "Mesin berhenti merespons dan dihentikan",
-  "error.download_not_a_link": "star tidak dapat mengunduh dari tautan ini: ${0}",
-  "error.download_not_https": "Unduhan hanya dapat dilakukan melalui tautan https. Tautan ini tidak menggunakan https: ${0}",
+  "error.download_not_a_link": "star tidak dapat mengunduh dari tautan ini: {0}",
+  "error.download_not_https": "Unduhan hanya dapat dilakukan melalui tautan https. Tautan ini tidak menggunakan https: {0}",
   "error.download_youtube": "star tidak dapat mengunduh video dari YouTube. Ketentuan YouTube hanya mengizinkan pengunduhan melalui YouTube sendiri. Mintalah berkas asli dari pembuat video."
 }
