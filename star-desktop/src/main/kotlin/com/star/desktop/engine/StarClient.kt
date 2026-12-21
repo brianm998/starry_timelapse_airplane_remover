@@ -74,6 +74,8 @@ import com.star.proto.NeighborKind
 import com.star.proto.OpenConfigRequest
 import com.star.proto.OpenProgress
 import com.star.proto.OpenSequenceRequest
+import com.star.proto.DownloadVideoProgress
+import com.star.proto.DownloadVideoRequest
 import com.star.proto.OpenVideoRequest
 import com.star.proto.OutlierAreaTool
 import com.star.proto.OutlierDecision
@@ -136,6 +138,7 @@ import kotlinx.coroutines.flow.map
  *
  * Method shapes (verified against the daemon, not the design doc):
  *  - `Session.OpenSequence` / `Session.OpenConfig` are **unary** (return `SessionInfo`); only
+ *    `Session.DownloadVideo` streams `DownloadVideoProgress`.
  *    `Session.OpenVideo` streams `OpenProgress`.
  *  - `Processing.StreamProgress` is a **separate long-lived stream**, decoupled from `Processing.Start`
  *    (which is fire-and-forget). Subscribe to progress *before* calling Start.
@@ -194,6 +197,13 @@ class StarClient(private val conn: StdioConnection) {
         call("Daemon.Shutdown", ShutdownRequest.getDefaultInstance(), ShutdownResponse.parser())
 
     // ---- Session ----
+
+    fun downloadVideo(url: String, destinationFolder: String): Flow<DownloadVideoProgress> =
+        serverStream(
+            "Session.DownloadVideo",
+            DownloadVideoRequest.newBuilder().setUrl(url).setDestinationFolder(destinationFolder).build(),
+            DownloadVideoProgress.parser(),
+        )
 
     fun openVideo(
         videoPath: String,

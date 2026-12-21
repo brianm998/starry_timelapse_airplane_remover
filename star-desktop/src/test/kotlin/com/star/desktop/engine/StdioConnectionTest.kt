@@ -1,6 +1,7 @@
 package com.star.desktop.engine
 
 import com.google.protobuf.ByteString
+import com.star.proto.DownloadVideoRequest
 import com.star.proto.Envelope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,18 @@ class StdioConnectionTest {
         daemonThread?.interrupt()
         runCatching { clientToDaemonSink.close() }
         runCatching { daemonToClientSink.close() }
+    }
+
+    @Test
+    fun downloadVideoSendsUrlAndFolder() = runBlocking {
+        startDaemon { env -> daemonSend(streamEnd(env.id)) }
+        val url = "https://example.org/night.mp4"
+        withTimeout(5000) { client.downloadVideo(url, "/tmp/night sky").toList() }
+        val envelope = received.single()
+        assertEquals("Session.DownloadVideo", envelope.method)
+        val request = DownloadVideoRequest.parseFrom(envelope.payload)
+        assertEquals(url, request.url)
+        assertEquals("/tmp/night sky", request.destinationFolder)
     }
 
     @Test
