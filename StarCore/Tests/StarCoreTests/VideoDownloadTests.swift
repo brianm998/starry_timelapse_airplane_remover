@@ -127,11 +127,7 @@ final class VideoDownloadTests: XCTestCase {
         let url = server.base + "/slow"
         let directory = out
         let started = Date()
-        let task = Task.detached {
-            try await VideoDownload.download(
-              from: url, toDirectory: directory, allowLoopbackHTTP: true,
-              freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
-        }
+        let task = startCancellableDownload(url: url, directory: directory)
         // wait for the first bytes to be on disk
         for _ in 0..<100 where !files().contains(where: { $0.hasSuffix(".partial") }) {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -177,6 +173,20 @@ final class VideoDownloadTests: XCTestCase {
         XCTAssertEqual(values.map(\.0), values.map(\.0).sorted())
         XCTAssertEqual(values.last?.0, Int64(video.count))
         XCTAssertEqual(values.last?.1, Int64(video.count))
+    }
+}
+
+/// Starts the cancel test's download in its own task. It is built here, in a nonisolated free
+/// function that captures only Sendable strings, and not inside the test method: Swift 6's
+/// region-based isolation checker rejects a `Task` closure formed in a non-Sendable
+/// `XCTestCase`'s async method ("task-isolated value ... passed as a strongly transferred
+/// parameter" on Linux, "pattern that the region based isolation checker does not understand"
+/// on macOS 15).
+private func startCancellableDownload(url: String, directory: String) -> Task<String, Error> {
+    Task {
+        try await VideoDownload.download(
+          from: url, toDirectory: directory, allowLoopbackHTTP: true,
+          freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
     }
 }
 
