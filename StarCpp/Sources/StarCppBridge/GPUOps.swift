@@ -134,6 +134,38 @@ public enum GPUOps {
         stateLock.withLock { _readbackCopyOverride = copies }
     }
 
+    /// The widest or tallest 2D texture Metal takes on any Mac this runs on. Asking for more
+    /// does not return nil: Metal's descriptor validation aborts the process, so sizes are
+    /// checked against this before any descriptor reaches the device.
+    static let maxTextureDimension = 16384
+
+    static func fitsTexture(width: Int, height: Int) -> Bool {
+        width > 0 && height > 0 && width <= maxTextureDimension && height <= maxTextureDimension
+    }
+
+    nonisolated(unsafe) private static var _oversizeLogged = false
+
+    /// Says, once per process, why keypoint detection is on the CPU for this frame size.
+    static func logOversizedForGPU(width: Int, height: Int) {
+        let first = stateLock.withLock { () -> Bool in
+            defer { _oversizeLogged = true }
+            return !_oversizeLogged
+        }
+        if first {
+            Log.w("\(width)x\(height) is past the GPU's \(maxTextureDimension) pixel texture limit, "
+                  + "detecting keypoints on the CPU")
+        }
+    }
+
+    #if canImport(Metal) && os(macOS)
+    /// Test hook: the float texture the pyramid builders would get for this size.
+    static func debugMakeFloatTexture(width: Int, height: Int) -> MTLTexture? {
+        _ = didRegister
+        guard let device = activeBackend?.device else { return nil }
+        return MetalGPUBackend.makeFloatTexture(device: device, width: width, height: height)
+    }
+    #endif
+
     /// Test hooks: the pyramid builders on the registered backend, without the detector.
     static func debugBuildSiftPyramid(base: MatWrapperRef, doubleImageSize: Bool, sigma: Double,
                                       nOctaves: Int, nOctaveLayers: Int,
@@ -1200,6 +1232,12 @@ private final class MetalGPUBackend: @unchecked Sendable {
         let baseRows = Int(mat_wrapper_rows(base))
         let baseCols = Int(mat_wrapper_cols(base))
         guard baseRows > 0, baseCols > 0, let basePtr = mat_wrapper_data_ptr(base) else { return nil }
+        // The largest texture of the build is the first octave's, which is the doubled base.
+        let largestScale = doubleImageSize ? 2 : 1
+        guard GPUOps.fitsTexture(width: baseCols * largestScale, height: baseRows * largestScale) else {
+            GPUOps.logOversizedForGPU(width: baseCols * largestScale, height: baseRows * largestScale)
+            return nil
+        }
         let baseStepBytes = Int(mat_wrapper_step(base))
 
         // Every texture below is leased from the pool and handed back when this returns,
@@ -1465,6 +1503,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
         }
         let imgRows = Int(mat_wrapper_rows(img)), imgCols = Int(mat_wrapper_cols(img))
         guard imgRows > 0, imgCols > 0, let imgPtr = mat_wrapper_data_ptr(img) else { return nil }
+        // Level 0 is the image's own size and no later level is larger.
+        guard GPUOps.fitsTexture(width: imgCols, height: imgRows) else {
+            GPUOps.logOversizedForGPU(width: imgCols, height: imgRows)
+            return nil
+        }
         let imgStepBytes = Int(mat_wrapper_step(img))
 
         let lease = TextureLease(pool: texturePool, device: device)
@@ -1642,7 +1685,9 @@ private final class MetalGPUBackend: @unchecked Sendable {
     /// Pooled `.r32Float` `.managed` textures; see `FloatTexturePool`.
     let texturePool = FloatTexturePool()
 
+    /// nil, rather than Metal's abort, for a size the device cannot make.
     fileprivate static func makeFloatTexture(device: MTLDevice, width: Int, height: Int) -> MTLTexture? {
+        guard GPUOps.fitsTexture(width: width, height: height) else { return nil }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
           pixelFormat: .r32Float, width: width, height: height, mipmapped: false)
         descriptor.usage = [.shaderRead, .shaderWrite]
