@@ -16,6 +16,8 @@ final class PixelatedImageTests: XCTestCase {
         scratch = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("PixelatedImageTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        // the merges read their neighbours through this; without it they are unreadable
+        StarCppBridge.ImageCache.setLoader { MatWrapper.load(fromFilename: $0) }
     }
 
     override func tearDownWithError() throws {
