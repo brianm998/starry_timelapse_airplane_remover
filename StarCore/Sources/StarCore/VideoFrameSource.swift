@@ -305,7 +305,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
         try Task.checkCancellation()
         // so that whoever waited for the video has its warning, if it has one, by now
-        let post = await withCheckedContinuation { continuation in
+        let post = await withCheckedContinuation { (continuation: CheckedContinuation<Task<Void, Never>?, Never>) in
             queue.async { continuation.resume(returning: self.warningPost) }
         }
         await post?.value
