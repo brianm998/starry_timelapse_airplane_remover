@@ -100,6 +100,9 @@ class DownloadVideoModel(
     fun progressFraction(): Float? = _total.value?.takeIf { it > 0 }?.let { (_received.value.toFloat() / it).coerceIn(0f, 1f) }
 
     companion object {
+        /** `~/Movies`, or the home folder where there is none (Windows, Linux). */
+        fun defaultFolder(home: String): String = java.io.File(home, "Movies").takeIf { it.isDirectory }?.path ?: home
+
         /** The twin of StarCore's `VideoDownloadPolicy.looksLikeURL`: starts with http:// or https://, whatever the case. */
         fun looksLikeUrl(text: String): Boolean {
             val lower = text.take(8).lowercase()

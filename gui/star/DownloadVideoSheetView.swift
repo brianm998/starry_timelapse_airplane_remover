@@ -98,7 +98,7 @@ struct DownloadVideoSheetView: View {
             TextField("https://", text: $model.url)
               .textFieldStyle(.roundedBorder)
               .disabled(model.isDownloading)
-              .onSubmit(download)
+              .onSubmit { download() }
               .accessibilityIdentifier("downloadvideo.url")
 
             HStack {

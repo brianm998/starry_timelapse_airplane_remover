@@ -1268,9 +1268,8 @@ class AppViewModel(
 
     /** Open the dialog, defaulting to the folder the last download went to, or `~/Movies`. */
     fun openDownloadVideo() {
-        val home = System.getProperty("user.home").orEmpty()
-        val movies = java.io.File(home, "Movies").takeIf { it.isDirectory }?.path ?: home
-        val folder = prefs.string(LAST_DOWNLOAD_FOLDER_KEY)?.takeIf { it.isNotEmpty() } ?: movies
+        val folder = prefs.string(LAST_DOWNLOAD_FOLDER_KEY)?.takeIf { it.isNotEmpty() }
+            ?: com.star.desktop.domain.DownloadVideoModel.defaultFolder(System.getProperty("user.home").orEmpty())
         val model = com.star.desktop.domain.DownloadVideoModel(
             scope, folder,
             downloader = { url, destination ->
