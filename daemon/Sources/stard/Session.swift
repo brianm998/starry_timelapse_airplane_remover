@@ -1076,31 +1076,12 @@ actor Session {
     }
 
     /// Save every frame whose edits are still waiting (in purgatory, or already queued or being
-    /// saved) and return once they have all been written.  A frame is never saved twice: one
-    /// that is already past purgatory is only waited for.  Gives up after `timeout` rather than
-    /// holding a close or a shutdown hostage to a save that never ends.
+    /// saved) and return once they have all been written, including any edit made while its frame
+    /// was being saved (`FrameSaveQueue.flush`).  Gives up after `timeout` rather than holding a
+    /// close or a shutdown hostage to a save that never ends.
     func flushSaves(timeout: Duration = .seconds(120)) async {
-        var waiting: [FrameAirplaneRemover] = []
-        for frame in frames {
-            switch await frame.savingState() {
-            case .notSaving:
-                continue
-            case .inPurgatory:
-                _ = await beginSave(frame)
-            case .savePending, .saving:
-                break
-            }
-            waiting.append(frame)
-        }
-        guard !waiting.isEmpty else { return }
-        Log.i("stard: waiting for \(waiting.count) frame(s) to finish saving")
-        let deadline = ContinuousClock.now + timeout
-        for frame in waiting {
-            guard await waitForSave(of: frame, until: deadline) else {
-                Log.e("stard: gave up waiting for frame \(frame.frameIndex) to finish saving")
-                return
-            }
-        }
+        guard let saveQueue else { return }
+        await saveQueue.flush(frames: frames, timeout: timeout / .seconds(1))
     }
 
     /// Start saving `frame` at once, without waiting for it.  False if there is nothing to start: no
