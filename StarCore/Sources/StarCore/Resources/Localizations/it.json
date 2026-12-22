@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to si applica solo ai link HTTPS.",
   "cli.downloading_video": "Download di {0} in {1}",
   "cli.downloading_video_progress": "Scaricati {0} su {1}",
-  "cli.downloaded_video": "Scaricato {0}"
+  "cli.downloaded_video": "Scaricato {0}",
+  "warning.title.video_imported_short": "Video importato in modo incompleto",
+  "warning.video_imported_short.message": "{0} potrebbe essere danneggiato o incompleto: sono stati importati {1} fotogrammi su {2} previsti. Controllare il file o copiarlo di nuovo prima di usare il risultato."
 }

@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to lze použít jen pro odkazy HTTPS.",
   "cli.downloading_video": "Stahování {0} do {1}",
   "cli.downloading_video_progress": "Staženo {0} z {1}",
-  "cli.downloaded_video": "Staženo {0}"
+  "cli.downloaded_video": "Staženo {0}",
+  "warning.title.video_imported_short": "Video importováno neúplně",
+  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte."
 }

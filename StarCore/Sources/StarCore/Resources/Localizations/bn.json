@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "ইনপুট HTTPS লিঙ্ক হলেই --download-to প্রযোজ্য।",
   "cli.downloading_video": "{0} ডাউনলোড করা হচ্ছে {1} এ",
   "cli.downloading_video_progress": "{1} এর মধ্যে {0} ডাউনলোড হয়েছে",
-  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে"
+  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে",
+  "warning.title.video_imported_short": "ভিডিও অসম্পূর্ণভাবে আমদানি হয়েছে",
+  "warning.video_imported_short.message": "{0} ক্ষতিগ্রস্ত বা অসম্পূর্ণ হতে পারে: {2}টি ফ্রেম প্রত্যাশিত ছিল, কিন্তু {1}টি আমদানি হয়েছে। ফলাফল ব্যবহার করার আগে ফাইলটি পরীক্ষা করুন বা আবার কপি করুন।"
 }

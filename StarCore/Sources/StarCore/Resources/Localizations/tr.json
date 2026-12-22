@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to yalnızca HTTPS bağlantıları için geçerlidir.",
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
-  "cli.downloaded_video": "{0} indirildi"
+  "cli.downloaded_video": "{0} indirildi",
+  "warning.title.video_imported_short": "Video Eksik İçe Aktarıldı",
+  "warning.video_imported_short.message": "{0} hasarlı veya eksik olabilir: {2} kare beklenirken {1} kare içe aktarıldı. Sonucu kullanmadan önce dosyayı kontrol edin veya yeniden kopyalayın."
 }

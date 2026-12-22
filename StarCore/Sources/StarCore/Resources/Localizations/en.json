@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to only applies when the input is an https link.",
   "cli.downloading_video": "Downloading {0} to {1}",
   "cli.downloading_video_progress": "Downloaded {0} of {1}",
-  "cli.downloaded_video": "Downloaded {0}"
+  "cli.downloaded_video": "Downloaded {0}",
+  "warning.title.video_imported_short": "Video Imported Incomplete",
+  "warning.video_imported_short.message": "{0} may be damaged or incomplete: {1} frames were imported where {2} were expected. Check the file, or copy it again, before using the result."
 }

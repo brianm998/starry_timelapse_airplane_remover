@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to geldt alleen voor HTTPS-links.",
   "cli.downloading_video": "{0} downloaden naar {1}",
   "cli.downloading_video_progress": "{0} van {1} gedownload",
-  "cli.downloaded_video": "{0} gedownload"
+  "cli.downloaded_video": "{0} gedownload",
+  "warning.title.video_imported_short": "Video onvolledig geïmporteerd",
+  "warning.video_imported_short.message": "{0} is mogelijk beschadigd of onvolledig: er zijn {1} frames geïmporteerd terwijl er {2} werden verwacht. Controleer het bestand of kopieer het opnieuw voordat u het resultaat gebruikt."
 }

@@ -286,6 +286,11 @@ final class FFmpegRun: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private var handleOutput: @Sendable (Data) -> Void = { _ in }
+    private let errorLines = FFmpegErrorLines()
+
+    /// Whether ffmpeg has reported an error so far, whatever its exit status: it exits 0 after decoding what it can of a damaged
+    /// file.  Only a run given `-loglevel level+info` (which tags each line with its level) can say.
+    var reportedErrors: Bool { errorLines.seen }
 
     var wasCancelled: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -310,9 +315,11 @@ final class FFmpegRun: @unchecked Sendable {
         process.standardOutput = nil
 
         let collector = stderrCollector
+        let errors = errorLines
         // What ffmpeg prints on stderr: kept for the error message, and the frame count in it is the progress.
         let handle: @Sendable (Data) -> Void = { data in
             collector.append(data)
+            errors.append(data)
 
             if let line = String(data: data, encoding: .utf8) {
                 // Match "frame=   123"
@@ -437,6 +444,7 @@ final class FFmpegRun: @unchecked Sendable {
         // stop it, and take what is left in the pipe.
         stopListening()
         if let rest = try? pipe.fileHandleForReading.readToEnd(), !rest.isEmpty { handleOutput(rest) }
+        errorLines.finish()
 
         if process.terminationStatus != 0 {
             let stderrMessage = String(data: stderrCollector.collectedData(), encoding: .utf8) ?? "<unreadable stderr>"
@@ -471,13 +479,62 @@ private final class ResumeOnce: @unchecked Sendable {
     }
 }
 
+/// Watches ffmpeg's stderr, a chunk at a time, for lines tagged as errors.  Holds no more than the unfinished last line.
+final class FFmpegErrorLines: @unchecked Sendable {
+    private let lock = NSLock()
+    private var partial = Data()
+    private var found = false
+
+    /// Longest unfinished line kept.
+    private static let maxPartial = 4096
+
+    var seen: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return found
+    }
+
+    func append(_ data: Data) {
+        lock.lock(); defer { lock.unlock() }
+        for byte in data {
+            // the progress line ends in a carriage return alone
+            if byte == UInt8(ascii: "\n") || byte == UInt8(ascii: "\r") {
+                check()
+            } else if partial.count < Self.maxPartial {
+                partial.append(byte)
+            }
+        }
+    }
+
+    /// The end of the output: an unterminated last line is a line.
+    func finish() {
+        lock.lock(); defer { lock.unlock() }
+        check()
+    }
+
+    private func check() {
+        if !found, Self.isError(String(decoding: partial, as: UTF8.self)) { found = true }
+        partial.removeAll(keepingCapacity: true)
+    }
+
+    static func isError(_ line: String) -> Bool {
+        guard line.contains("[error]") || line.contains("[fatal]") || line.contains("[panic]") else { return false }
+        // a hardware decoder that is not there falls back to software, which decodes every picture
+        return !line.contains("hwaccel")
+    }
+}
+
+/// The last of what ffmpeg printed, for the message of a run that failed.
 final class StderrCollector: @unchecked Sendable {
+    /// Kept to between this and twice this, so that a long run's progress lines do not pile up.
+    static let limit = 64 * 1024
+
     private var data = Data()
     private let lock = NSLock()
 
     func append(_ newData: Data) {
         lock.lock()
         data.append(newData)
+        if data.count > 2 * Self.limit { data = Data(data.suffix(Self.limit)) }
         lock.unlock()
     }
 

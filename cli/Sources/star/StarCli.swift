@@ -534,6 +534,11 @@ struct StarCli: AsyncParsableCommand {
                 guard ToolPaths.isAvailable else {
                     throw ValidationError(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
                 }
+                // A damaged video is reported while it is decoded, before the warning handler below is installed (which
+                // replaces this one).  Straight to fd 2, as that one does.
+                await StarWarnings.shared.set { warning in
+                    FileHandle.standardError.write(Data("⚠️  \(warning.oneLineDescription)\n".utf8))
+                }
                 var format = frameFormat ?? .tiff16
                 if let tiffCompression { format.tiffCompression = tiffCompression }
                 let inBackground = extractInBackground

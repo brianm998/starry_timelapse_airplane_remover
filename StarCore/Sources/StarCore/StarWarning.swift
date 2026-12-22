@@ -105,6 +105,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// The user's keep/remove choices or painted slices for a frame could not be
         /// written.  They are still in memory and are retried on the next edit or save.
         case decisionsSaveFailed
+
+        /// Fewer frames came out of a video than it says it has, or ffmpeg reported errors
+        /// decoding it: a damaged or incomplete file.  The frames that did come out are kept.
+        case videoImportedShort
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -171,6 +175,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
+        case .videoImportedShort:    return localized("warning.title.video_imported_short")
         }
     }
 
@@ -191,7 +196,8 @@ public struct StarWarning: Sendable, Codable, Equatable {
             return true
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
-             .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed:
+             .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
+             .videoImportedShort:
             return false
         }
     }
@@ -206,6 +212,13 @@ public struct StarWarning: Sendable, Codable, Equatable {
 }
 
 extension StarWarning {
+    /// A video that came in short or with decode errors: see `Kind.videoImportedShort`.
+    static func videoImportedShort(video: String, imported: Int, expected: Int) -> StarWarning {
+        StarWarning(kind: .videoImportedShort,
+                    severity: .warning,
+                    message: localized("warning.video_imported_short.message", video, imported, expected))
+    }
+
     /// A frame with more blobs than outlier ids: see `Kind.tooManyBlobs`.
     static func tooManyBlobs(frameIndex: Int, found: Int, kept: Int) -> StarWarning {
         StarWarning(kind: .tooManyBlobs,

@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "لا ينطبق ‎--download-to إلا إذا كان الإدخال رابط HTTPS.",
   "cli.downloading_video": "جارٍ تنزيل {0} إلى {1}",
   "cli.downloading_video_progress": "تم تنزيل {0} من أصل {1}",
-  "cli.downloaded_video": "تم تنزيل {0}"
+  "cli.downloaded_video": "تم تنزيل {0}",
+  "warning.title.video_imported_short": "استيراد غير مكتمل للفيديو",
+  "warning.video_imported_short.message": "قد يكون {0} تالفًا أو غير مكتمل: تم استيراد {1} من الإطارات بينما كان المتوقع {2}. افحص الملف أو انسخه مرة أخرى قبل استخدام النتيجة."
 }

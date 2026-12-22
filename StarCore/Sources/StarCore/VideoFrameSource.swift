@@ -134,6 +134,14 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     private var completionRecorded = false
     /// Whether a sweep has run to the end of the video, which is what makes an estimated count the real one.
     private var endOfVideoSeen = false
+    /// The count this source started with, when it was the video's own: fewer frames than that is a damaged video.
+    private let exactCountExpected: Int?
+    private let startingCount: Int
+    /// Whether a sweep from the first frame reported decode errors.  (A sweep or jump that seeks can report errors about the
+    /// pictures before its starting point in a healthy video.)
+    private var decodeErrorsSeen = false
+    /// Posting the warning about a short or damaged video, for `waitUntilFinished` to wait for.
+    private var warningPost: Task<Void, Never>?
 
     /// How long a moving scrub is collapsed for before its next frame is acted on.
     static let userDebounce: TimeInterval = 0.15
@@ -169,6 +177,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         self.digits = digits
         self.createdOutputFolder = createdOutputFolder
         self.ffmpegPath = ffmpegPath
+        self.startingCount = frameCount
+        self.exactCountExpected = countIsExact ? frameCount : nil
         self.book = FrameAvailabilityBook(frameCount: frameCount, available: existingFrames)
     }
 
@@ -294,6 +304,11 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             self.stop()
         }
         try Task.checkCancellation()
+        // so that whoever waited for the video has its warning, if it has one, by now
+        let post = await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: self.warningPost) }
+        }
+        await post?.value
         if let message = book.error { throw FrameSourceError(message) }
     }
 
@@ -491,7 +506,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         let worker = Worker(id: id, kind: kind, start: start, limit: limit, priority: priority, stagingFolder: staging)
         try? FileManager.default.createDirectory(atPath: staging, withIntermediateDirectories: true)
 
-        var arguments = FFmpegHardware.decodeArguments()
+        // `level+info`: the default output, each line tagged with its level so that decode errors can be told (`reportedErrors`).
+        var arguments = ["-loglevel", "level+info"] + FFmpegHardware.decodeArguments()
         arguments += ["-stats_period", "0.1"]
         if start > 0, let seek {
             arguments += ["-ss", String(format: "%.6f", seek)]
@@ -651,6 +667,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
         try? FileManager.default.removeItem(atPath: worker.stagingFolder)
         if sweep === worker { sweep = nil }
+        if worker.kind == .sweep, worker.start == 0, worker.run?.reportedErrors == true { decodeErrorsSeen = true }
         jumps.removeAll { $0 === worker }
         publishEstimate()
         guard !stopped, !isQuitting else { return }
@@ -672,7 +689,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             if reachedEnd { endOfVideoSeen = true }
             if reachedEnd, worker.cursor != book.frameCount {
                 Log.i("video has \(worker.cursor) frames, not \(book.frameCount)")
-                countIsExact = true
+                // Short of the video's own count is not a count to trust as the video's.
+                countIsExact = !isShortOrDamaged(frameCount: worker.cursor)
                 book.settleCount(worker.cursor)
                 writeSidecar(complete: false)
             }
@@ -811,12 +829,26 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         // An estimated count is not known to be the whole video until a sweep has run off the end of it.
         guard countIsExact || endOfVideoSeen else { return }
         completionRecorded = true
+        // The last frames can be in before their ffmpeg has exited.
+        if let sweep, sweep.start == 0, sweep.run?.reportedErrors == true { decodeErrorsSeen = true }
+        if isShortOrDamaged(frameCount: book.frameCount) {
+            countIsExact = false
+            let warning = StarWarning.videoImportedShort(video: videoPath.pathLastComponent,
+                                                         imported: book.frameCount,
+                                                         expected: exactCountExpected ?? startingCount)
+            warningPost = Task { _ = await StarWarnings.shared.post(warning) }
+        }
         unregister()
         for worker in allWorkers { stop(worker) }
         clearStaging()
         writeSidecar(complete: true)
         book.finish()
         resumeFinishWaiters()
+    }
+
+    /// An estimated count that turns out wrong says nothing by itself; decode errors, or fewer frames than the video's own count, do.
+    private func isShortOrDamaged(frameCount: Int) -> Bool {
+        decodeErrorsSeen || exactCountExpected.map { frameCount < $0 } ?? false
     }
 
     private func resumeFinishWaiters() {

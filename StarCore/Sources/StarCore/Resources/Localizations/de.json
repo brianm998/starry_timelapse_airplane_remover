@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to gilt nur für HTTPS-Links.",
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
-  "cli.downloaded_video": "{0} heruntergeladen"
+  "cli.downloaded_video": "{0} heruntergeladen",
+  "warning.title.video_imported_short": "Video unvollständig importiert",
+  "warning.video_imported_short.message": "{0} ist möglicherweise beschädigt oder unvollständig: {1} Bilder wurden importiert, erwartet waren {2}. Prüfen Sie die Datei oder kopieren Sie sie erneut, bevor Sie das Ergebnis verwenden."
 }

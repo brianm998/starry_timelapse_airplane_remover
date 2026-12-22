@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to hanya berlaku untuk masukan berupa tautan HTTPS.",
   "cli.downloading_video": "Mengunduh {0} ke {1}",
   "cli.downloading_video_progress": "Sudah diunduh {0} dari {1}",
-  "cli.downloaded_video": "Selesai mengunduh {0}"
+  "cli.downloaded_video": "Selesai mengunduh {0}",
+  "warning.title.video_imported_short": "Video Diimpor Tidak Lengkap",
+  "warning.video_imported_short.message": "{0} mungkin rusak atau tidak lengkap: {1} frame diimpor, padahal diharapkan {2}. Periksa berkas tersebut, atau salin ulang, sebelum memakai hasilnya."
 }

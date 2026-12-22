@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to는 입력이 HTTPS 링크인 경우에만 적용됩니다.",
   "cli.downloading_video": "{0}을(를) {1}(으)로 다운로드하는 중",
   "cli.downloading_video_progress": "{1} 중 {0} 다운로드 완료",
-  "cli.downloaded_video": "{0} 다운로드 완료"
+  "cli.downloaded_video": "{0} 다운로드 완료",
+  "warning.title.video_imported_short": "동영상을 불완전하게 가져옴",
+  "warning.video_imported_short.message": "{0} 파일이 손상되었거나 불완전할 수 있습니다. 예상 프레임은 {2}개인데 {1}개를 가져왔습니다. 결과를 사용하기 전에 파일을 확인하거나 다시 복사하세요."
 }

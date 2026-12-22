@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to применяется только к HTTPS-ссылкам.",
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
-  "cli.downloaded_video": "Загружено {0}"
+  "cli.downloaded_video": "Загружено {0}",
+  "warning.title.video_imported_short": "Видео импортировано не полностью",
+  "warning.video_imported_short.message": "Файл {0} может быть повреждён или неполон: импортировано кадров: {1}, ожидалось: {2}. Прежде чем использовать результат, проверьте файл или скопируйте его заново."
 }

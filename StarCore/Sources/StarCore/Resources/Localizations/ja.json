@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to は入力が HTTPS リンクの場合にのみ使用できます。",
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
-  "cli.downloaded_video": "{0} をダウンロードしました"
+  "cli.downloaded_video": "{0} をダウンロードしました",
+  "warning.title.video_imported_short": "動画の読み込みが不完全です",
+  "warning.video_imported_short.message": "{0} は破損しているか不完全な可能性があります。{2} フレームの想定に対し、{1} フレームを読み込みました。結果を使う前に、ファイルを確認するか、もう一度コピーしてください。"
 }

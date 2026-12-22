@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to chỉ áp dụng khi đầu vào là liên kết HTTPS.",
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
-  "cli.downloaded_video": "Đã tải xuống {0}"
+  "cli.downloaded_video": "Đã tải xuống {0}",
+  "warning.title.video_imported_short": "Video được nhập không đầy đủ",
+  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả."
 }

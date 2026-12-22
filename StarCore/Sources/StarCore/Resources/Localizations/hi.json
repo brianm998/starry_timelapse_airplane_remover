@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to केवल तभी लागू होता है जब इनपुट HTTPS लिंक हो।",
   "cli.downloading_video": "{0} को {1} में डाउनलोड किया जा रहा है",
   "cli.downloading_video_progress": "{1} में से {0} डाउनलोड हुआ",
-  "cli.downloaded_video": "{0} डाउनलोड हुआ"
+  "cli.downloaded_video": "{0} डाउनलोड हुआ",
+  "warning.title.video_imported_short": "वीडियो अधूरा आयात हुआ",
+  "warning.video_imported_short.message": "{0} क्षतिग्रस्त या अधूरा हो सकता है: {2} फ़्रेम अपेक्षित थे, लेकिन {1} आयात हुए। परिणाम इस्तेमाल करने से पहले फ़ाइल जाँचें या उसे दोबारा कॉपी करें।"
 }
