@@ -46,6 +46,7 @@ extension VideoFrameSource {
         var accessKind = prepared.accessKind
         var count = prepared.frameCount
         var exact = prepared.countIsExact
+        var times = prepared.times
 
         if let sidecar = FrameExtractionSidecar.read(inFolder: folder) {
             // Frames of this video are already there (an extraction that was interrupted, or finished): carry on from them.
@@ -58,6 +59,44 @@ extension VideoFrameSource {
                 accessKind = sidecar.accessKind
                 if sidecar.countIsExact || !exact { count = sidecar.frameCount; exact = sidecar.countIsExact }
                 existing = existingFrames(inFolder: folder, count: count, digits: digits, fileExtension: usedFormat.fileExtension)
+                // Recorded complete with every frame still there: nothing is left to extract, so nothing to seek to either.
+                if sidecar.complete, existingFrames(inFolder: folder, count: sidecar.frameCount, digits: digits,
+                                                    fileExtension: usedFormat.fileExtension).count == sidecar.frameCount {
+                    count = sidecar.frameCount
+                    exact = true
+                    existing = IndexSet(0..<count)
+                }
+                // Carrying on means starting ffmpeg part way into the video, which only the timestamp table can do: without it
+                // the video's start would be written under later frame numbers.
+                if !existing.isEmpty, !(exact && existing.count >= count) {
+                    if let known = times, exact, known.count != count { times = nil }
+                    if times == nil {
+                        let expected = exact ? count : nil
+                        times = await Task.detached { timesReader(videoPath, expected) }.value
+                        try Task.checkCancellation()
+                    }
+                    if let times {
+                        if !exact {
+                            count = times.count
+                            exact = true
+                            existing = existingFrames(inFolder: folder, count: count, digits: digits,
+                                                      fileExtension: usedFormat.fileExtension)
+                        }
+                    } else {
+                        // These frames are star's own (the sidecar says so); any other file in the folder stays.
+                        Log.w("no timestamp table for \(videoPath): extracting \(folder) again from the first frame")
+                        for index in existing {
+                            let name = FrameNaming.fileName(forFrame: index, digits: digits, fileExtension: usedFormat.fileExtension)
+                            try fileManager.removeItem(atPath: "\(folder)/\(name)")
+                        }
+                        existing = IndexSet()
+                        digits = prepared.digits
+                        accessKind = prepared.accessKind
+                        count = prepared.frameCount
+                        exact = prepared.countIsExact
+                        times = prepared.times
+                    }
+                }
             } else {
                 // The caller asked for other frames than the ones there: they are star's own (the sidecar says so), so make them again.
                 Log.i("\(folder) holds frames extracted as \(sidecar.format.description); extracting again as \(format.description)")
@@ -81,7 +120,7 @@ extension VideoFrameSource {
           frameCount: count,
           countIsExact: exact,
           accessKind: accessKind,
-          times: prepared.times,
+          times: times,
           settings: settings,
           digits: digits,
           existingFrames: existing,
@@ -90,6 +129,11 @@ extension VideoFrameSource {
               "\(existing.count) already there) into \(folder)")
         source.start()
         return source
+    }
+
+    /// Reads the timestamp table; a seam so a test can make it unavailable.
+    nonisolated(unsafe) static var timesReader: @Sendable (String, Int?) -> VideoFrameTimes? = {
+        VideoFrameTimes.read(videoAt: $0, expectedFrames: $1)
     }
 
     private struct Prepared: Sendable {
@@ -112,7 +156,7 @@ extension VideoFrameSource {
         var times: VideoFrameTimes?
         // A table of when each frame is shown, for a jump to seek by.  It is also the exact count: one entry per frame.
         if wantsJumps || (requireExactCount && !exact) {
-            times = VideoFrameTimes.read(videoAt: videoPath, expectedFrames: exact ? count : nil)
+            times = timesReader(videoPath, exact ? count : nil)
             if let times, !exact {
                 count = times.count
                 exact = true
