@@ -137,6 +137,15 @@ struct InitialView: View {
                   .help(localized("ui.load_a_video_to_process_make_sure_lots_of"))
                 
                 Spacer()
+                Button(action: self.loadVideoFromURL) {
+                    HStack {
+                        ArtImage(OpenKind.video.tileArt)
+                        Text(localized("ui.load_video_from_url")).font(.largeTitle)
+                    }
+                }.buttonStyle(ShrinkingButton(.clear))
+                  .help(localized("ui.load_video_from_url_help"))
+                  .accessibilityIdentifier("startup.load_video_from_url")
+                Spacer()
                 Button(action: self.loadImageSequence) {
                     HStack {
                         ArtImage(OpenKind.sequence.tileArt)
@@ -171,6 +180,9 @@ struct InitialView: View {
                         startupWithSequenceDir(pending.path, outputDir: outputDir)
                     },
                     onCancel: { viewModel.pendingSequenceOpen = nil })
+              }
+              .sheet(item: $viewModel.downloadVideoModel) { model in
+                  DownloadVideoSheetView(model: model, onClose: { viewModel.downloadVideoModel = nil })
               }
               .sheet(isPresented: $viewModel.newReleaseSheetShowing) {
                   NewReleaseSheetView(isVisible: $viewModel.newReleaseSheetShowing,
@@ -317,6 +329,11 @@ struct InitialView: View {
         }
     }
     
+    /// Opens the download sheet; a finished download goes into the import flow as a chosen file would.
+    func loadVideoFromURL() {
+        viewModel.openVideoDownload()
+    }
+
     func loadImageSequence() {
         Log.d("load image sequence")
         let openPanel = NSOpenPanel()
@@ -338,7 +355,7 @@ struct InitialView: View {
 
     /// A video has been chosen: ask how its frames are to be written, then `startupWithVideoToProcess(_:format:)`.
     func startupWithVideoToProcess(_ path: String) {
-        viewModel.pendingVideoImport = PendingVideoImport(path: path)
+        viewModel.startupWithVideoToProcess(path)
     }
 
     func startupWithVideoToProcess(_ path: String, options: VideoImportOptions) {
