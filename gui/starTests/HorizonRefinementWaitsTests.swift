@@ -70,7 +70,8 @@ final class HorizonRefinementWaitsTests: XCTestCase {
         model.recordReferenceHorizonUpdated(frameIndex: 1)
 
         let hold = ActorHold()
-        await hold.take(try XCTUnwrap(model.frames[0].frame))
+        let heldFrame = try XCTUnwrap(model.frames[0].frame)
+        await hold.take(heldFrame)
         model.reprocessHorizonsForUpdatedReferences()
         XCTAssertTrue(model.isProcessingFrames)
         // long enough for the run to be waiting on the held frame
@@ -84,7 +85,8 @@ final class HorizonRefinementWaitsTests: XCTestCase {
         }
         XCTAssertFalse(model.isProcessingFrames)
         XCTAssertFalse(model.processingModalShowing)
-        XCTAssertTrue(model.frames[0].isPendingHorizonRefinement, "the dropped refinement gave nothing back")
+        // frame 2 had nothing to render, so claiming cleared its mark: only giving the claim back sets it again
+        XCTAssertTrue(model.frames[2].isPendingHorizonRefinement, "the dropped refinement gave nothing back")
     }
 }
 
