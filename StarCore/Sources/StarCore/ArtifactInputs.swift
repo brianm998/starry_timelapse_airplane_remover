@@ -840,8 +840,8 @@ public struct OutputDecisions: Sendable {
     /// Records what the image of `type` was made from; nil forgets it.
     func record(_ entry: Entry?, for type: FrameViewMode) {
         var all = entries()
-        if entry == nil, all["\(type)"] == nil { return }
-        all["\(type)"] = entry
+        if entry == nil, all[type.rawValue] == nil { return }
+        all[type.rawValue] = entry
         do {
             mkdir(frameDir)
             try JSONEncoder().encode(all).write(to: URL(fileURLWithPath: path), options: .atomic)
@@ -862,10 +862,10 @@ public struct OutputDecisions: Sendable {
         case .automatic(true):
             type = .autoSelectiveProcessed
             selection = .keep
-        case .automatic(false), .dirty:
+        case .automatic, .dirty:
             return false
         }
-        guard let recorded = entries()["\(type)"],
+        guard let recorded = entries()[type.rawValue],
               let outlierBytes = size(of: BlobBinarySaver.outlierBinaryFilename)
         else { return false }
 

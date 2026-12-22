@@ -332,6 +332,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
     /// A one frame sequence finished under `cleanMethod` from two stored groups, 1 and 2.
     private func finished(_ cleanMethod: CleanMethod,
                           willRemove: [UInt16: Bool]?,
+                          classifierRemoves: [UInt16] = [],
                           named name: String) async throws -> FrameHarness
     {
         let h = try await FrameHarness.make(frameCount: 1, named: name)
@@ -344,7 +345,18 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         try h.plantImage(image, ofType: cleanMethod == .selective ? .starAligned : .autoProcessed)
         _ = try await store(h, ids: [1, 2], willRemove: willRemove)
         try await h.frame.loadOutliers()
-        try await h.frame.finish()
+        // decisions a render holds in memory only
+        let loaded = await h.frame.getOutlierGroups()
+        for id in classifierRemoves {
+            let member = await loaded?.getMembers()[id]
+            _ = await member?.shouldRemove(.fromClassifier(1))
+        }
+        // not finish(), which follows the clean method the frame was opened with
+        if cleanMethod == .selective {
+            try await h.frame.finishSelective()
+        } else {
+            try await h.frame.finishAuto(useOutliers: true)
+        }
         let state = await h.frame.processingState()
         XCTAssertEqual(state, .complete)
         return h
@@ -400,7 +412,8 @@ final class FrameHarnessTests: FrameHarnessTestCase {
     /// With writeOutlierGroupFiles off a render writes no decisions; a client can store them,
     /// or an empty set of them, later.
     func testDecisionsFirstStoredAfterTheRenderLeaveItComplete() async throws {
-        let h = try await finished(.selective, willRemove: nil, named: "stale-nopaint")
+        let h = try await finished(.selective, willRemove: nil, classifierRemoves: [1],
+                                   named: "stale-nopaint")
         let paint = outlierFile(h, OutlierGroups.outlierGroupPaintJsonFilename)
         XCTAssertFalse(FileManager.default.fileExists(atPath: paint),
                        "a finish must not create the decision file")
@@ -408,8 +421,12 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         let unchanged = try await reopenedState(h)
         XCTAssertEqual(unchanged, .complete)
 
-        await h.frame.writeOutliersRemoveReasons()
+        _ = try await store(h, ids: [1, 2], willRemove: [:])
         XCTAssertTrue(FileManager.default.fileExists(atPath: paint))
+        let empty = try await reopenedState(h)
+        XCTAssertEqual(empty, .complete)
+
+        await h.frame.writeOutliersRemoveReasons()
         let stored = try await reopenedState(h)
         XCTAssertEqual(stored, .complete)
     }
