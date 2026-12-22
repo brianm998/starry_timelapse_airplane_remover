@@ -1692,6 +1692,11 @@ public struct Config: Codable, Sendable {
         self.ignoreLowerPixels = try c.decodeIfPresent(Int.self, forKey: .ignoreLowerPixels) ?? self.ignoreLowerPixels
 
         self.frameRate = try c.decodeIfPresent(FrameRate.self, forKey: .frameRate) ?? self.frameRate
+        let repairedFrameRate = self.frameRate.repairingDroppedDenominator
+        if repairedFrameRate != self.frameRate {
+            Log.w("the config's frame rate of \(self.frameRate.rawString) fps lost its /1001 on import; using \(repairedFrameRate.rawString)")
+            self.frameRate = repairedFrameRate
+        }
         // These four are names from the tables of the ffmpeg star shipped when the config was
         // written, and a later ffmpeg can lack one: a config saved with the previous build can
         // say libaom-av1, which the current one does not have.  A config that cannot be read

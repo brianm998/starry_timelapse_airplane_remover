@@ -231,6 +231,11 @@ final class UserPreferencesMergeTests: XCTestCase {
         XCTAssertEqual(raw["processingType"] as? String, "ultra")
     }
 
+    func testAFrameRateThatLostItsDenominatorIsRepaired() throws {
+        let saved = String(decoding: try JSONEncoder().encode(FrameRate.custom(30000)), as: UTF8.self)
+        XCTAssertEqual(try decode("{\"frameRate\":\(saved)}").frameRate, .fps_29_97)
+    }
+
     func testEveryPropertyRoundTrips() throws {
         let frameRate = String(decoding: try JSONEncoder().encode(FrameRate.fps_30), as: UTF8.self)
         let json = """
