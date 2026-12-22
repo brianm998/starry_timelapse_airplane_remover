@@ -1350,5 +1350,16 @@
   "cli.errors.download_to_needs_url": "--download-to only applies when the input is an https link.",
   "cli.downloading_video": "Downloading {0} to {1}",
   "cli.downloading_video_progress": "Downloaded {0} of {1}",
-  "cli.downloaded_video": "Downloaded {0}"
+  "cli.downloaded_video": "Downloaded {0}",
+  "ui.load_video_from_url": "Load Video from URL…",
+  "ui.load_video_from_url_help": "Download a video from an https link to its file, then process it",
+  "ui.download_video_title": "Download a Video",
+  "ui.download_video_link": "Link to the video file",
+  "ui.download_video_explainer": "Paste a link that downloads the video file itself. For Vimeo, use the Download button on the video's page: Vimeo shows it only when the owner allows downloads. YouTube videos can't be downloaded.",
+  "ui.download_video_folder": "Save in",
+  "ui.download_video_choose_folder": "Choose…",
+  "ui.download_video_start": "Download",
+  "ui.download_video_progress": "Downloaded {0} of {1}",
+  "ui.download_video_progress_unknown": "Downloaded {0}",
+  "warning.homography_save_failed.message": "star could not save the alignment of frame {0}: {1}. This run uses it anyway, but a later run will have to compute it again."
 }

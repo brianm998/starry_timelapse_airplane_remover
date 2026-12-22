@@ -1350,5 +1350,16 @@
   "cli.errors.download_to_needs_url": "--download-to yalnızca HTTPS bağlantıları için geçerlidir.",
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
-  "cli.downloaded_video": "{0} indirildi"
+  "cli.downloaded_video": "{0} indirildi",
+  "ui.load_video_from_url": "URL'den Video Yükle…",
+  "ui.load_video_from_url_help": "Bir videoyu dosyasına giden https bağlantısından indir, sonra işle",
+  "ui.download_video_title": "Video İndir",
+  "ui.download_video_link": "Video dosyasının bağlantısı",
+  "ui.download_video_explainer": "Video dosyasının kendisini indiren bir bağlantı yapıştırın. Vimeo için videonun sayfasındaki İndir düğmesini kullanın: Vimeo bunu yalnızca sahibi indirmelere izin verdiğinde gösterir. YouTube videoları indirilemez.",
+  "ui.download_video_folder": "Kaydedilecek yer",
+  "ui.download_video_choose_folder": "Seç…",
+  "ui.download_video_start": "İndir",
+  "ui.download_video_progress": "{1} içinden {0} indirildi",
+  "ui.download_video_progress_unknown": "{0} indirildi",
+  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek."
 }

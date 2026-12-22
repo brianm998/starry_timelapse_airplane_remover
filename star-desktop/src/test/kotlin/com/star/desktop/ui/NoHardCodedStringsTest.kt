@@ -17,6 +17,7 @@ import kotlin.test.assertTrue
 class NoHardCodedStringsTest {
     /** "file:literal" → why it may stay. */
     private val ALLOWED: Map<String, String> = mapOf(
+        "DownloadVideoDialog.kt:https://" to "a URL scheme, the hint in the empty link field, the same in every language (as in the gui)",
         "ProcessingSettingsDialog.kt:GPU" to "the acronym, the stand-in for a device name the engine did not give",
         "HorizonPainterView.kt:Ctrl+Z" to "a keyboard chord spliced into the translated ui.undo_the_last_stroke help ({0}), like ⌘Z on macOS",
         "HorizonPainterView.kt:Ctrl+Shift+Z" to "a keyboard chord spliced into the translated ui.redo_the_stroke_just_undone help ({0})",
