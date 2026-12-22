@@ -267,7 +267,7 @@ final class AbandonedVideoOpenTests: XCTestCase {
     }
 
     func testCancellingAfterExtractionStartedLeavesNoChildAndNoFolder() async throws {
-        let task = Task { [sessionDir, video = video!] in
+        let task = Task { [sessionDir = sessionDir, video = video!] in
             try await Session.openVideo(
               sessionID: "s", scratchSessionDir: sessionDir, videoPath: video, protoConfig: Star_V1_Config(),
               extractInBackground: true
