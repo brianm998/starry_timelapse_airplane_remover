@@ -122,6 +122,7 @@ enum OutlierHandlers {
             let a = CGPoint(x: req.startLocation.x, y: req.startLocation.y)
             let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
             var resp = Star_V1_MultiFrameDecisionsResponse()
+            var changed: [FrameAirplaneRemover] = []
             if start <= end {
                 for i in start...end {
                     guard let frame = await session.frame(at: i) else { continue }
@@ -137,10 +138,14 @@ enum OutlierHandlers {
                     }
                     await frame.markAsChanged()
                     await session.frameEdited(frame)
+                    changed.append(frame)
                     resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
-                    if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
-                        resp.previews.append(ref)
-                    }
+                }
+            }
+            // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+            if req.rerender {
+                for frame in changed {
+                    if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }
                 }
             }
             try await transport.respond(id: id, payload: resp.serializedData())
@@ -171,6 +176,7 @@ enum OutlierHandlers {
             let count = await session.frameCount
             let start = max(0, Int(req.startIndex)), end = min(count - 1, Int(req.endIndex))
             var resp = Star_V1_MultiFrameDecisionsResponse()
+            var changed: [FrameAirplaneRemover] = []
             if start <= end {
                 for i in start...end {
                     guard let frame = await session.frame(at: i) else { continue }
@@ -178,10 +184,14 @@ enum OutlierHandlers {
                     _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup)
                     await frame.markAsChanged()
                     await session.frameEdited(frame)
+                    changed.append(frame)
                     resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
-                    if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
-                        resp.previews.append(ref)
-                    }
+                }
+            }
+            // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+            if req.rerender {
+                for frame in changed {
+                    if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }
                 }
             }
             try await transport.respond(id: id, payload: resp.serializedData())
