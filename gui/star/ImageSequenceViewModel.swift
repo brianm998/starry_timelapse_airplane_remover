@@ -3705,7 +3705,7 @@ public final class ImageSequenceViewModel {
     /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
     private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
                                             renderImmediately: Bool,
-                                            _ select: @Sendable () async -> Void) async
+                                            _ select: @escaping @Sendable () async -> Void) async
     {
         await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
             await select()

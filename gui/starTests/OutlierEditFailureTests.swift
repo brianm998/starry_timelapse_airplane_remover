@@ -101,8 +101,8 @@ final class OutlierEditFailureTests: XCTestCase {
         }
         XCTAssertTrue(f.model.showErrorAlert, "no report", file: file, line: line)
         // the report names the file or folder that could not be written
-        XCTAssertTrue(f.model.errorMessage?.contains("permission") ?? false,
-                      "\(f.model.errorMessage ?? "nil")", file: file, line: line)
+        XCTAssertTrue(f.model.errorMessage.localizedCaseInsensitiveContains("permission"),
+                      f.model.errorMessage, file: file, line: line)
     }
 
     private let everything = BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 31, y: 23))
