@@ -52,6 +52,138 @@ final class OutlierFeaturesTests: XCTestCase {
         XCTAssertEqual(rows.map(\.groupID), [2, 7, 12, 30])
     }
 
+    // MARK: - the decision tree on a reopened sequence
+
+    /// Judges a group by whether it has a neighbour line in the frames either side.
+    private struct NeighbourLineClassifier: NamedOutlierGroupClassifier {
+        init() {}
+        var type: ClassifierType { .forest(DecisionForestParams(name: "neighbour", treeCount: 0, treeNames: [])) }
+        var name: String { "neighbour" }
+        func classification(of group: ClassifiableOutlierGroup) async -> Double {
+            await group.decisionTreeValueAsync(for: .neighborLineSizeScore) > 0 ? 1 : -1
+        }
+        func classification(of features: [OutlierGroupFeature], and values: [Double]) async -> Double { 0 }
+    }
+
+    /// Three 200 x 200 frames under `scratch`, each with one saved group that is a piece of the same diagonal line.
+    private func makeSavedSequence(in scratch: URL) async throws {
+        let dir = scratch.appendingPathComponent("seq")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for index in 0..<3 {
+            let side = 200
+            let samples = side * side * 3
+            let data = UnsafeMutablePointer<UInt16>.allocate(capacity: samples)
+            data.initialize(repeating: 1000, count: samples)
+            let mat = MatWrapper(width: side, height: side,
+                                 cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: 3),
+                                 bytesPerRow: side * 6, data: UnsafeMutableRawPointer(data), takeOwnership: true)
+            mat.write(to: dir.appendingPathComponent("frame\(index).tif").path)
+        }
+        let session = try await openSession(in: scratch)
+        let config = await session.config()
+        for index in 0..<3 {
+            let x0 = 20 + 40 * index, n = 30
+            let bounds = BoundingBox(min: Coord(x: x0, y: x0), max: Coord(x: x0 + n - 1, y: x0 + n - 1))
+            var pixelSet: Set<SortablePixel> = []
+            var pixels = [UInt16](repeating: 0, count: n * n)
+            for i in 0..<n {
+                for d in 0...1 where i + d < n {
+                    pixelSet.insert(SortablePixel(x: x0 + i + d, y: x0 + i, value: .sixteenBit(1000)))
+                    pixels[i * n + i + d] = 1000
+                }
+            }
+            let group = OutlierGroup(id: 1, size: UInt(pixelSet.count), brightness: 1000, bounds: bounds,
+                                     frameIndex: index, imageWidth: 200, imageHeight: 200,
+                                     pixels: pixels, pixelSet: pixelSet)
+            let saved = OutlierGroups(frameIndex: index, config: config)
+            await saved.add(group)
+            try await saved.writeOutliersBinary(to: "\(config.outlierOutputDirname)/\(index)")
+        }
+    }
+
+    /// A session over `scratch`'s frames with nothing loaded, as after reopening.
+    private func openSession(in scratch: URL) async throws -> Session {
+        let dir = scratch.appendingPathComponent("seq")
+        let sequence = try ImageSequence(dirname: dir.path, supportedImageFileTypes: [".tif"])
+        let info = try await sequence.getImageInfo()
+        var config = Config()
+        config.outputPath = scratch.appendingPathComponent("output").path
+        config.tempOutputPath = scratch.appendingPathComponent("temp").path
+        config.imageSequenceDirname = "seq"
+        config.imageSequencePath = scratch.path
+        config.useGPUForMerge = false
+        config.horizonDetectionEnabled = false
+        config.set(imageInfo: info)
+        let finalConfig = config
+        let configPath = scratch.appendingPathComponent("config.json").path
+        let configManager = await MainActor.run { ConfigManager(configFilename: configPath, config: finalConfig) }
+        let session = Session(sessionID: "s", scratchSessionDir: scratch.appendingPathComponent("session").path,
+                              configJsonPath: configPath, configManager: configManager,
+                              imageSequence: sequence, imageInfo: info)
+        try await session.buildFrameGraph()
+        return session
+    }
+
+    private func decision(_ session: Session, frame index: Int) async throws -> RemoveReason? {
+        let frame = await session.frame(at: index)
+        let groups = await frame?.getOutlierGroups()
+        let members = await groups?.getMembers()
+        let group = try XCTUnwrap(members?[1], "frame \(index) should have its group loaded")
+        return await group.shouldRemove()
+    }
+
+    /// The decisions the daemon saved for a frame, read from disk (the sweep releases its frames).
+    private func savedDecision(_ session: Session, frame index: Int) async throws -> RemoveReason? {
+        let dir = await session.config().outlierOutputDirname
+        let saved = try await OutlierGroups.loadOutlierGroupPaintData(
+          from: "\(dir)/\(index)/\(OutlierGroups.outlierGroupPaintJsonFilename)")
+        return saved?[1]
+    }
+
+    /// Both Decision Tree commands, on a reopened sequence, decide as with all three frames loaded.
+    func testAReopenedSequenceIsJudgedWithItsNeighbours() async throws {
+        await currentClassifier.set(for: .all) { NeighbourLineClassifier() }
+        for allFrames in [true, false] {
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-tree-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            try await makeSavedSequence(in: scratch)
+
+            let loaded = try await openSession(in: scratch)
+            for i in 0..<3 { try await loaded.frame(at: i)?.loadOutliers(loadOnly: true) }
+            var expected: [RemoveReason?] = []
+            for i in 0..<3 {
+                await loaded.frame(at: i)?.applyDecisionTreeToAllOutliers()
+                expected.append(try await decision(loaded, frame: i))
+            }
+            XCTAssertEqual(expected[1], .fromClassifier(1), "the middle frame's line has neighbours")
+
+            let session = try await openSession(in: scratch)
+            let sessions = SessionManager(scratchRoot: scratch.path)
+            await sessions.add(session: session)
+            if allFrames {
+                var req = Star_V1_ApplyDecisionTreeAllFramesRequest()
+                req.sessionID = "s"
+                req.overwrite = true
+                await OutlierHandlers.applyDecisionTreeAllFrames(id: 1, payload: try req.serializedData(),
+                                                                 transport: StdioTransport(), sessions: sessions)
+                for i in 0..<3 {
+                    let got = try await savedDecision(session, frame: i)
+                    XCTAssertEqual(got, expected[i], "all frames, frame \(i)")
+                }
+            } else {
+                var req = Star_V1_ApplyDecisionTreeRequest()
+                req.sessionID = "s"
+                req.frameIndex = 1
+                req.overwrite = true
+                await OutlierHandlers.applyDecisionTree(id: 1, payload: try req.serializedData(),
+                                                        transport: StdioTransport(), sessions: sessions)
+                let got = try await decision(session, frame: 1)
+                XCTAssertEqual(got, expected[1], "one frame")
+            }
+            await session.close()
+        }
+    }
+
     func testNoGroupsGivesNoRows() async {
         let rows = await OutlierHandlers.featureRows(for: [], classifier: nil)
         XCTAssertTrue(rows.isEmpty)
