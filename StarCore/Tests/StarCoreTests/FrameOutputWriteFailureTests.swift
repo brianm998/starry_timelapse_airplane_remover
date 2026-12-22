@@ -51,6 +51,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         try h.plantImage(FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
                          ofType: .starAligned)
         try breakFolder(h, for: .selectiveProcessed)
+        await h.frame.initializeEmptyOutlierGroups()
 
         do {
             try await h.frame.finishSelective()

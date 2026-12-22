@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "Choisir…",
   "ui.download_video_start": "Télécharger",
   "ui.download_video_progress": "{0} téléchargés sur {1}",
-  "ui.download_video_progress_unknown": "{0} téléchargés"
+  "ui.download_video_progress_unknown": "{0} téléchargés",
+  "warning.homography_save_failed.message": "star n'a pas pu enregistrer l'alignement de l'image {0} : {1}. Ce traitement l'utilise quand même, mais un traitement ultérieur devra le recalculer."
 }
