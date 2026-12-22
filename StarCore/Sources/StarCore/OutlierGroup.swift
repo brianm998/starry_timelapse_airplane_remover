@@ -219,11 +219,21 @@ public actor OutlierGroup: CustomStringConvertible,
         self.removeObserver = removeObserver
     }
 
-    // returns true if this new shouldRemove was different from before
+    // returns true if this new shouldRemove was different from before: the group was
+    // undecided, the decision moved between the classifier and the user, or what will
+    // happen to it flipped.  A classifier score that differs without flipping is the same.
     public func shouldRemove(_ shouldRemove: RemoveReason) async -> Bool {
         //Log.d("\(self) should remove \(shouldRemove) self.frame \(self.frame)")
 
-        let didChange = _shouldRemove?.willRemove ?? false != shouldRemove.willRemove
+        // not RemoveReason's ==, which calls two equal classifier keeps different
+        let didChange = switch (_shouldRemove, shouldRemove) {
+        case (.userSelected(let old), .userSelected(let new)):
+            old != new
+        case (.fromClassifier(let old), .fromClassifier(let new)):
+            (old > 0) != (new > 0)
+        default:
+            true
+        }
         
         self._shouldRemove = shouldRemove
 
