@@ -253,6 +253,31 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertEqual(data[18 * 20 + 18], 1, "the part inside the frame is still labelled")
     }
 
+    /// Outliers saved for a larger image: the ones outside this one are dropped on load, and lookups with them do not trap.
+    func testLoadingDropsOutliersOutsideTheImage() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("star-outside-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let size = config(width: 20, height: 20)
+        let saved = groups(size)
+        let atTheWidth = group(id: 2, x: 20, y: 19, width: 1, height: 1)
+        let below = group(id: 3, x: 5, y: 20, width: 2, height: 2)
+        await saved.add([group(id: 1, x: 2, y: 2), atTheWidth, below])
+        await saved.dumpInTrash(group(id: 4, x: 30, y: 30))
+        try await saved.writeOutliersBinary(to: dir)
+
+        let loaded = try await OutlierGroups(at: 0, fromOutlierDir: dir, config: size)
+        let members = await loaded.getMembers()
+        let trash = await loaded.getTrash()
+        XCTAssertEqual(Array(members.keys), [1])
+        XCTAssertTrue(trash.isEmpty)
+
+        // a group from another frame that is outside this image finds nothing
+        let overlapping = await loaded.groups(overlapping: atTheWidth)
+        XCTAssertTrue(overlapping.isEmpty)
+        let nearby = await loaded.groups(nearby: group(id: 9, x: 40, y: 5), within: 3)
+        XCTAssertTrue(nearby.isEmpty)
+    }
+
     func testReleasingTheIdImageFreesIt() async {
         let outliers = groups()
         await outliers.add([group(id: 1, x: 10, y: 10)])

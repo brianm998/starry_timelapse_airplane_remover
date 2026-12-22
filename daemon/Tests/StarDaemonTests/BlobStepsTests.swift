@@ -160,6 +160,22 @@ final class BlobStepsTests: XCTestCase {
         XCTAssertEqual(args.value(for: .minPixelIntensity), 1235)
     }
 
+    func testAValueTheCoreCannotHoldIsAnErrorAndChangesNothing() throws {
+        let processor = try custom()
+        let before = processor.steps
+        for value in [70_000, -1, 1e30, Double.nan, Double.infinity] {
+            XCTAssertThrowsError(try BlobSteps.apply(setArg(0, "minPixelIntensity", value), to: processor), "\(value)") {
+                XCTAssertEqual($0 as? BlobSteps.Failure, .badValue(step: 0, name: "minPixelIntensity"))
+            }
+        }
+        XCTAssertThrowsError(try BlobSteps.apply(setArg(0, "startMinContrast", .nan), to: processor))
+        let removerIndex = try index(of: "smallBlobRemover", in: steps(.strong))
+        for value in [70_000.0, -1] {
+            XCTAssertThrowsError(try BlobSteps.apply(setArg(removerIndex, "intensityFloor", value), to: processor), "\(value)")
+        }
+        XCTAssertEqual(processor.steps, before)
+    }
+
     func testARealParameterIsKeptAsGiven() throws {
         let processor = try custom()
         let response = try BlobSteps.apply(setArg(0, "startMinContrast", 71.25), to: processor)
