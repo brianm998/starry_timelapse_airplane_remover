@@ -439,4 +439,29 @@ final class OutlierGroupFeatureTests: XCTestCase {
         XCTAssertEqual(atSmall / atBig, 4, accuracy: 1e-9,
                        "quadrupling the frame area should quarter this feature")
     }
+
+    // MARK: - values that need the neighbouring frames
+
+    /// A frame judged before its neighbours are loaded gets zeros, and they must not outlive that.
+    func testZerosFromAMissingNeighbourAreNotCached() async throws {
+        let h = try await FrameHarness.make(frameCount: 3, width: 200, height: 200, named: "neighbourzeros")
+        defer { h.cleanUp() }
+        try await writeCrossingLine(h)
+
+        try await h.frames[1].loadOutliers(loadOnly: true)
+        let groups = await h.frames[1].getOutlierGroups()
+        let members = await groups?.getMembers()
+        let group = try XCTUnwrap(members?[1])
+
+        let alone = await group.decisionTreeValueAsync(for: .neighborLineSizeScore)
+        XCTAssertEqual(alone, 0)
+        let aloneDirect = await group.neighboringDistanceScore
+        XCTAssertEqual(aloneDirect, 0)
+
+        await h.frames[1].loadOutliersWithNeighbours()
+        let together = await group.decisionTreeValueAsync(for: .neighborLineSizeScore)
+        XCTAssertGreaterThan(together, 0)
+        let togetherDirect = await group.neighboringDistanceScore
+        XCTAssertGreaterThan(togetherDirect, 0)
+    }
 }

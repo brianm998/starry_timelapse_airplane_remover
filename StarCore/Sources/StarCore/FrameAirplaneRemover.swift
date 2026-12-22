@@ -96,6 +96,13 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
     
     public func set(state: FrameProcessingState) {
+        // An edit made since the running save began is not in the image that save is writing: its
+        // progress, and above all its `.complete`, do not describe this frame any more.
+        if hasEditsNewerThanRunningSave() {
+            Log.i("frame \(frameIndex) edited during its save, staying .userModified instead of \(state)")
+            self.state = .userModified
+            return
+        }
         Log.i("frame \(frameIndex) transitioning to state \(state)")
         self.state = state
         if state == .complete {
@@ -322,6 +329,39 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // that releases this frame's recomputable buffers actually fires.
     public func changesHandled() { self.set(state: .complete) }
 
+    // bumped by every `markAsChanged()`
+    private var editCount = 0
+    // `editCount` when the latest save read this frame's decisions
+    private var savedEditCount = 0
+    // the same, only while that save is running
+    private var savingEditCount: Int?
+
+    private func hasEditsNewerThanRunningSave() -> Bool {
+        if let savingEditCount { return savingEditCount != editCount }
+        return false
+    }
+
+    /// `FrameSaveQueue` calls this just before it reads the decisions it is going to save.
+    func saveWillReadEdits() {
+        savingEditCount = editCount
+        savedEditCount = editCount
+    }
+
+    /// The save announced by `saveWillReadEdits()` is over.  The frame is only handled if the save
+    /// `succeeded` and nothing was edited since it read the decisions.
+    func saveEnded(succeeded: Bool) {
+        let stale = hasEditsNewerThanRunningSave()
+        savingEditCount = nil
+        if stale {
+            self.state = .userModified
+        } else if succeeded {
+            changesHandled()
+        }
+    }
+
+    /// True when an edit has been made that no save, running or finished, has read.
+    func hasEditsSinceLastSave() -> Bool { editCount != savedEditCount }
+
     /// The frame's decision counts, or nil when its outlier groups are not loaded.
     public func decisionCounts() async -> (positive: Int, negative: Int, undecided: Int, trash: Int)? {
         guard let outlierGroups = await outlierProcessor.getOutlierGroups() else { return nil }
@@ -386,6 +426,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if let saveTimerTask { saveTimerTask.cancel() }
         
         //Log.d("mark as changed")
+        editCount += 1
         self.state = .userModified
         callbacks.frameEditedCallback?(self)
         //Task { await self.updateCombineSubjects() }

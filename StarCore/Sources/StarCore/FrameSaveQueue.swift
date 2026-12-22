@@ -20,6 +20,25 @@ public class FrameSaveQueue {
     /// Tests point this at a private monitor.
     var memoryMonitor: MemoryMonitor = .shared
 
+    /// What a save does with a frame.  Tests replace it to hold a save open.
+    var writeFrame: @Sendable (FrameAirplaneRemover) async throws -> Void = { frame in
+        try await frame.loadOutliers()
+        try await frame.finish()
+    }
+
+    /// The newest save started for each frame that has one under way, so that two saves of one
+    /// frame never write its files at once.
+    private var latestSaves: [ObjectIdentifier: (number: Int, task: Task<Void, Error>)] = [:]
+    private var saveNumber = 0
+
+    /// Save `number` of `frame` is over.  True if a later one is waiting behind it.
+    private func saveEnded(of frame: FrameAirplaneRemover, number: Int) -> Bool {
+        let key = ObjectIdentifier(frame)
+        guard latestSaves[key]?.number == number else { return true }
+        latestSaves[key] = nil
+        return false
+    }
+
     private func monitor(concurrency: Int) -> FileSystemMonitor {
         if let saveMonitor { return saveMonitor }
         let created = FileSystemMonitor(max: max(1, concurrency))
@@ -61,10 +80,17 @@ public class FrameSaveQueue {
         let saveMonitor = monitor(concurrency: config.frameConcurrency)
         let memoryMonitor = self.memoryMonitor
 
-        Task.detached(priority: .high) {
+        let writeFrame = self.writeFrame
+        let previous = latestSaves[ObjectIdentifier(frame)]?.task
+        saveNumber += 1
+        let number = saveNumber
+
+        let task = Task<Void, Error>.detached(priority: .high) {
             Log.d("frame \(frame.frameIndex) saveNow")
             try Task.checkCancellation()
             await frame.set(frameSavingState: .savePending)
+            // wait before taking a slot, which the earlier save may still need
+            _ = await previous?.result
             try await saveMonitor.save() {
                 await frame.set(frameSavingState: .saving)
                 Log.d("frame \(frame.frameIndex) saveNow for real")
@@ -88,14 +114,15 @@ public class FrameSaveQueue {
                            staticNeighbours: await frame.getStaticNeighborFrames().count))
 
                 var booked = false
+                var succeeded = false
+                await frame.saveWillReadEdits()
                 do {
                     if reservation > 0 {
                         try await memoryMonitor.reserveOrCancel(bytes: reservation)
                         booked = true
                     }
-                    try await frame.loadOutliers()
-                    try await frame.finish()
-                    await frame.changesHandled()
+                    try await writeFrame(frame)
+                    succeeded = true
                 } catch is CancellationError {
                     // Cancelled while parked for memory (nothing booked) or mid-save:
                     // skip the work, but the state is still reset below.
@@ -112,16 +139,25 @@ public class FrameSaveQueue {
                     await memoryMonitor.release(bytes: reservation)
                 }
 
-                await frame.set(frameSavingState: .notSaving)
+                await frame.saveEnded(succeeded: succeeded)
+
+                // An edit made during this save has queued the frame again (`.inPurgatory`, or
+                // `.savePending` once its timer fired): leave that in place.
+                let superseded = await self.saveEnded(of: frame, number: number)
+                if await frame.savingState() == .saving {
+                    await frame.set(frameSavingState: superseded ? .savePending : .notSaving)
+                }
                 await completionClosure()
             }
         }
+        latestSaves[ObjectIdentifier(frame)] = (number, task)
     }
 
     /// Save, at once, every frame in `frames` whose save is still waiting for its timer, and return when they have all
     /// been written, so a close does not drop what the user changed in the last few seconds.  A frame already being
-    /// saved is only waited for, and none is saved twice.  With `includeUnqueuedEdits`, a frame that is changed
-    /// but was never queued (an edit that closed the sequence before its save was queued) is saved too.
+    /// saved is waited for, and saved again only if it was edited after that save read it.  With
+    /// `includeUnqueuedEdits`, a frame that is changed but was never queued (an edit that closed the sequence before
+    /// its save was queued) is saved too.
     /// Gives up after `timeout` rather than hold a close hostage to a save that never ends.
     public func flush(frames: [FrameAirplaneRemover],
                       includeUnqueuedEdits: Bool = false,
@@ -146,16 +182,30 @@ public class FrameSaveQueue {
         guard !waiting.isEmpty else { return }
         Log.i("FrameSaveQueue: waiting for \(waiting.count) frame(s) to finish saving")
         let deadline = Date().addingTimeInterval(timeout)
-        for frame in waiting {
-            while true {
-                let state = await frame.savingState()
-                if state == .notSaving || state == .inPurgatory { break }
-                if Date() > deadline {
-                    Log.e("FrameSaveQueue: gave up waiting for frame \(frame.frameIndex) to finish saving")
-                    return
+        while true {
+            // every frame is looked at again on each pass: one may be edited while another is waited for
+            var unfinished: [Int] = []
+            for frame in waiting {
+                switch await frame.savingState() {
+                case .notSaving:
+                    // edited during the save, and not queued again yet
+                    guard await frame.hasEditsSinceLastSave() else { continue }
+                    await frame.set(frameSavingState: .savePending)
+                    await beginSave(of: frame)
+                case .inPurgatory:
+                    await frame.set(frameSavingState: .savePending)
+                    await beginSave(of: frame)
+                case .savePending, .saving:
+                    break
                 }
-                do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return }
+                unfinished.append(frame.frameIndex)
             }
+            if unfinished.isEmpty { return }
+            if Date() > deadline {
+                Log.e("FrameSaveQueue: gave up waiting for frame(s) \(unfinished) to finish saving")
+                return
+            }
+            do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return }
         }
     }
 
