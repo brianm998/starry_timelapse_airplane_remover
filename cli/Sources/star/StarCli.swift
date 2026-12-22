@@ -1,5 +1,10 @@
 import ArgumentParser
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import StarCore
 import logging
 import StarDecisionTrees
@@ -445,6 +450,10 @@ struct StarCli: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
+        // However this ends (a finished run, one cut short by --last-frame, a failure), no ffmpeg outlives it: a video still
+        // being extracted in the background would otherwise go on decoding to disk with nobody to collect the frames.
+        defer { FFmpegProcesses.terminateAllNow() }
+
         resolvePaths()
 
         var configManager: ConfigManager = await ConfigManager()
@@ -466,6 +475,12 @@ struct StarCli: AsyncParsableCommand {
         // — rather than dying instantly, losing whatever the gremlin had queued, and leaving a
         // marker behind for the next launch to report as a crash.
         StarShutdown.install(clientName: "star")
+
+        // `star ... | head` must not kill the run where it stands, with its marker and ffmpeg left behind; nor may it run on
+        // for hours with nobody reading it.  So SIGPIPE is ignored and a closed stdout stops the run in the same orderly way.
+        ignoreSIGPIPE()
+        let outputWatch = watchForClosedOutput { StarShutdown.stopForClosedOutput() }
+        defer { outputWatch?.cancel() }
 
         // gui has to do this too
         // No log handler exists yet, so its own log line is lost; it is logged again below.
@@ -496,8 +511,7 @@ struct StarCli: AsyncParsableCommand {
                     throw ValidationError(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
                 }
                 let directory = downloadTo ?? FileManager.default.currentDirectoryPath
-                FileHandle.standardError.write(Data(
-                  localized("cli.downloading_video", inputImageSequenceDirname, directory).appending("\n").utf8))
+                writeToStderr(localized("cli.downloading_video", inputImageSequenceDirname, directory).appending("\n"))
                 let tracker = DecileTracker()
                 do {
                     inputImageSequenceDirname = try await VideoDownload.download(
@@ -514,13 +528,12 @@ struct StarCli: AsyncParsableCommand {
                             guard step > 0, tracker.advance(to: step) else { return }
                             message = localized("cli.downloaded_video", UInt64(received).humanReadableBytes)
                         }
-                        FileHandle.standardError.write(Data(message.appending("\n").utf8))
+                        writeToStderr(message.appending("\n"))
                     }
                 } catch {
                     throw ValidationError(error.localizedDescription)
                 }
-                FileHandle.standardError.write(Data(
-                  localized("cli.downloaded_video", inputImageSequenceDirname).appending("\n").utf8))
+                writeToStderr(localized("cli.downloaded_video", inputImageSequenceDirname).appending("\n"))
             }
 
             // A video is decoded to one image per frame next to itself (the same place and names the gui and
@@ -554,8 +567,7 @@ struct StarCli: AsyncParsableCommand {
                             switch event {
                             case .snapshot(_, _, let state), .progress(let state):
                                 if state.total > 0, lastReported.advance(to: state.extracted * 10 / state.total) {
-                                    FileHandle.standardError.write(Data(
-                                      localized("cli.decoding_video_progress", state.extracted, state.total).appending("\n").utf8))
+                                    writeToStderr(localized("cli.decoding_video_progress", state.extracted, state.total).appending("\n"))
                                 }
                             case .finished: extractionFinishedAt.set(Date())
                             default: break
@@ -568,7 +580,7 @@ struct StarCli: AsyncParsableCommand {
                       format: format
                     ) { current, total, _ in
                         guard total > 0, lastReported.advance(to: current * 10 / total) else { return }
-                        FileHandle.standardError.write(Data(localized("cli.decoding_video_progress", current, total).appending("\n").utf8))
+                        writeToStderr(localized("cli.decoding_video_progress", current, total).appending("\n"))
                     }
                     inputImageSequenceDirname = dir
                     decodedVideoInfo = info
@@ -750,8 +762,7 @@ struct StarCli: AsyncParsableCommand {
                     // warning that only exists in a buffer is not a warning. Observed: a
                     // low-disk warning vanished entirely from a redirected run that was later
                     // signalled.
-                    FileHandle.standardError.write(
-                      Data("⚠️  \(warning.oneLineDescription)\n".utf8))
+                    writeToStderr("⚠️  \(warning.oneLineDescription)\n")
                 }
             }
             await callbacks.installWarningHandler()
@@ -849,7 +860,7 @@ struct StarCli: AsyncParsableCommand {
                     let line = localized("cli.waited_for_frames",
                                          Self.durationText(finished.timeIntervalSince(extractionStarted)),
                                          Self.durationText(max(0, Date().timeIntervalSince(finished))))
-                    FileHandle.standardError.write(Data((line + "\n").utf8))
+                    writeToStderr(line + "\n")
                     Log.i(line)
                 }
 
@@ -910,13 +921,15 @@ struct StarCli: AsyncParsableCommand {
             // could finish with the progress display still showing and nothing to say it had
             // gone wrong.
             if let thrownFailure {
-                FileHandle.standardError.write(Data("\nstar: failed: \(thrownFailure)\n".utf8))
+                writeToStderr("\nstar: failed: \(thrownFailure)\n")
             } else if !frameErrors.isEmpty {
                 let config = await configManager.config()
                 let resumePath = config.jsonPath(named: await configManager.jsonFilename())
-                FileHandle.standardError.write(
-                  Data(frameErrorSummary(frameErrors, resumePath: resumePath).utf8))
+                writeToStderr(frameErrorSummary(frameErrors, resumePath: resumePath))
             }
+
+            // Before the logs are drained, so that what stopping it logs is kept.
+            FFmpegProcesses.terminateAllNow()
 
             await TaskWaiter.shared.finish()
             await logging.gremlin.finishLogging() // XXX broken on swift6 :(
@@ -934,6 +947,39 @@ struct StarCli: AsyncParsableCommand {
             throw ValidationError("need to provide input")
         }
     }
+}
+
+/// Ignored as stard does: a write to a closed pipe then fails, rather than killing the process where it stands.
+func ignoreSIGPIPE() {
+    #if !os(Windows)
+    signal(SIGPIPE, SIG_IGN)
+    #endif
+}
+
+/// Calls `onClose`, once, when `descriptor` is a pipe that has lost its reader (`| head` has had its lines).  With SIGPIPE
+/// ignored nothing else says so.  Looked for rather than waited for from a write, so that it is noticed even when star has
+/// nothing to print.  nil for anything but a pipe: a closed terminal sends SIGHUP.
+func watchForClosedOutput(_ descriptor: Int32 = 1,
+                          onClose: @escaping @Sendable () -> Void) -> DispatchSourceTimer?
+{
+    #if os(Windows)
+    return nil
+    #else
+    var info = stat()
+    guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFIFO else { return nil }
+
+    let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+    timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
+    timer.setEventHandler { [weak timer] in
+        var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        // macOS says a reader is gone with POLLHUP, Linux with POLLERR
+        guard poll(&poller, 1, 0) > 0, poller.revents & Int16(POLLHUP | POLLERR) != 0 else { return }
+        timer?.cancel()
+        onClose()
+    }
+    timer.resume()
+    return timer
+    #endif
 }
 
 /// What a run that finished with per-frame errors tells the user.
