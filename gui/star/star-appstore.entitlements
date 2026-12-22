@@ -4,7 +4,8 @@
 <dict>
 	<!--
 	  The Mac App Store build (gui/appstore_release.sh). Nothing broader than this: App Review rejects
-	  temporary-exception and absolute-path entitlements, and the app has no use for network access.
+	  temporary-exception and absolute-path entitlements, and network access only where the app needs it: downloading
+	  an input video from a link the user gives, and the horizon submissions and help requests the user sends.
 	  Xcode adds com.apple.application-identifier and com.apple.developer.team-identifier from the
 	  provisioning profile when it exports the archive; those are not listed here.
 	-->
@@ -13,6 +14,8 @@
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
 	<true/>
 </dict>
 </plist>
