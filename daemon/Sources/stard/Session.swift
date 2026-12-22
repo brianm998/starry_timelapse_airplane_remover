@@ -307,6 +307,17 @@ actor Session {
         return out
     }
 
+    /// The extraction the open of this session started, kept until the client has the session (see `abandonOpen()`).
+    private var extractionStartedByOpen: VideoFrameSource?
+
+    func setExtractionStartedByOpen(_ source: VideoFrameSource) { extractionStartedByOpen = source }
+
+    /// The client gave up on an open that had already made this session: close it, and take back what the open made.
+    func abandonOpen() async {
+        await close()
+        if let source = extractionStartedByOpen { await Session.giveUpExtraction(source) }
+    }
+
     /// For tests: stand in for the survey `didOpen()` takes.
     func setOpened(untouched: Bool?) { openedSequenceWasUntouched = untouched }
 
@@ -1365,7 +1376,7 @@ extension Session {
         report(OpenEvents.stage(.examiningVideo, name: videoName))
         let sequenceDir: String
         let vi: VideoInfo
-        let frameSource: FrameSource?
+        let frameSource: VideoFrameSource?
         if extractInBackground {
             // Answer once the first frame is out: the rest arrive while the session is open, and extraction belongs to the session
             // (it outlives this call), which stops it when it closes.  Cancelling the open still stops it and takes the folder back.
@@ -1391,6 +1402,38 @@ extension Session {
             vi = info
             frameSource = nil
         }
+        // From here a background extraction is running and only this open knows about it: if the open fails or is cancelled, stop it.
+        do {
+            let session = try await openDecodedVideo(
+              sessionID: sessionID, scratchSessionDir: scratchSessionDir, sequenceDir: sequenceDir, videoInfo: vi,
+              frameSource: frameSource, protoConfig: protoConfig, report: report)
+            if let frameSource { await session.setExtractionStartedByOpen(frameSource) }
+            return session
+        } catch {
+            if let frameSource { await Session.giveUpExtraction(frameSource) }
+            throw error
+        }
+    }
+
+    /// Stop an extraction an open started and wait for its writers, then take back the frames folder if that open made it.  A folder
+    /// that was already there (a resumed extraction) keeps its frames.
+    private static func giveUpExtraction(_ source: VideoFrameSource) async {
+        // A finished extraction into a folder that stays has nothing to stop, and stopping would mark the folder incomplete.
+        guard source.createdOutputFolder || !source.progress.isComplete else { return }
+        await source.stopAndWaitForTheWriters()
+        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+    }
+
+    // The rest of `openVideo`, once the frames are decoded or on their way.
+    private static func openDecodedVideo(
+        sessionID: String,
+        scratchSessionDir: String,
+        sequenceDir: String,
+        videoInfo vi: VideoInfo,
+        frameSource: FrameSource?,
+        protoConfig: Star_V1_Config,
+        report: @escaping OpenReport
+    ) async throws -> Session {
         report(OpenEvents.stage(.loadingFrames))
 
         // Originals live in the decoded-frames directory, not next to the source video — derive the
