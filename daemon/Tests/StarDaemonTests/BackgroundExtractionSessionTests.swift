@@ -260,15 +260,18 @@ final class AbandonedVideoOpenTests: XCTestCase {
         }
     }
 
-    private func open(report: @escaping OpenReport = { _ in }) async throws -> Session {
+    private func open() async throws -> Session {
         try await Session.openVideo(
           sessionID: "s", scratchSessionDir: sessionDir, videoPath: video, protoConfig: Star_V1_Config(),
-          extractInBackground: true, report: report)
+          extractInBackground: true)
     }
 
     func testCancellingAfterExtractionStartedLeavesNoChildAndNoFolder() async throws {
-        let task = Task {
-            try await open { event in
+        let task = Task { [sessionDir, video = video!] in
+            try await Session.openVideo(
+              sessionID: "s", scratchSessionDir: sessionDir, videoPath: video, protoConfig: Star_V1_Config(),
+              extractInBackground: true
+            ) { event in
                 if case .stage(let stage) = event.kind, stage.stage == .loadingFrames {
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
