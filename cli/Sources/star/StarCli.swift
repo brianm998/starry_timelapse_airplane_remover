@@ -450,11 +450,11 @@ struct StarCli: AsyncParsableCommand {
     }
 
     mutating func run() async throws {
+        resolvePaths()
+
         // However this ends (a finished run, one cut short by --last-frame, a failure), no ffmpeg outlives it: a video still
         // being extracted in the background would otherwise go on decoding to disk with nobody to collect the frames.
         defer { FFmpegProcesses.terminateAllNow() }
-
-        resolvePaths()
 
         var configManager: ConfigManager = await ConfigManager()
 

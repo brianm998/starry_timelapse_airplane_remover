@@ -71,13 +71,30 @@ final class LingeringFFmpegRun {
         XCTAssertTrue(fm.createFile(atPath: log.path, contents: nil))
         let handle = try FileHandle(forWritingTo: log)
         defer { try? handle.close() }
-        process.arguments = arguments(more)
+        process.arguments = ["--console-log-level", "debug"] + arguments(more)
         process.standardOutput = handle
         process.standardError = handle
         try process.run()
-        XCTAssertTrue(waitUntil(180) { !process.isRunning }, "star did not finish")
-        let text = String(decoding: (try? Data(contentsOf: log)) ?? Data(), as: UTF8.self)
+        let finished = waitUntil(180) { !process.isRunning }
+        var text = String(decoding: (try? Data(contentsOf: log)) ?? Data(), as: UTF8.self)
+        // only the end of the debug log, which is what a failure needs
+        text = text.split(separator: "\n").suffix(150).joined(separator: "\n")
+        // a run that hangs says where before it is killed
+        if !finished { XCTFail("star did not finish\n\(text)\n\(sample())") }
         return (process.isRunning ? -1 : process.terminationStatus, text)
+    }
+
+    /// Where star's threads are, from `/usr/bin/sample`.
+    private func sample() -> String {
+        let file = root.appendingPathComponent("sample.txt")
+        let sampler = Process()
+        sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sampler.arguments = ["\(process.processIdentifier)", "2", "-file", file.path]
+        sampler.standardOutput = FileHandle.nullDevice
+        sampler.standardError = FileHandle.nullDevice
+        do { try sampler.run() } catch { return "no sample: \(error)" }
+        sampler.waitUntilExit()
+        return String(((try? String(contentsOf: file, encoding: .utf8)) ?? "no sample").prefix(30_000))
     }
 
     /// The fake extraction ffmpegs that have started.
