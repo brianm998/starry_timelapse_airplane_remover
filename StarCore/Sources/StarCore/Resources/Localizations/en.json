@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "Choose…",
   "ui.download_video_start": "Download",
   "ui.download_video_progress": "Downloaded {0} of {1}",
-  "ui.download_video_progress_unknown": "Downloaded {0}"
+  "ui.download_video_progress_unknown": "Downloaded {0}",
+  "warning.homography_save_failed.message": "star could not save the alignment of frame {0}: {1}. This run uses it anyway, but a later run will have to compute it again."
 }

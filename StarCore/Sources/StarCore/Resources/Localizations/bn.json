@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "বেছে নিন…",
   "ui.download_video_start": "ডাউনলোড করুন",
   "ui.download_video_progress": "{1}-এর মধ্যে {0} ডাউনলোড হয়েছে",
-  "ui.download_video_progress_unknown": "{0} ডাউনলোড হয়েছে"
+  "ui.download_video_progress_unknown": "{0} ডাউনলোড হয়েছে",
+  "warning.homography_save_failed.message": "star ফ্রেম {0}-এর অ্যালাইনমেন্ট সংরক্ষণ করতে পারেনি: {1}। এই রানে তবুও সেটি ব্যবহার করা হবে, কিন্তু পরের কোনো রানে তা আবার গণনা করতে হবে।"
 }
