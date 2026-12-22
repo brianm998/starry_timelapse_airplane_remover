@@ -1350,5 +1350,15 @@
   "cli.errors.download_to_needs_url": "--download-to применяется только к HTTPS-ссылкам.",
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
-  "cli.downloaded_video": "Загружено {0}"
+  "cli.downloaded_video": "Загружено {0}",
+  "ui.load_video_from_url": "Загрузить видео по ссылке…",
+  "ui.load_video_from_url_help": "Скачать видео по https-ссылке на файл, а затем обработать его",
+  "ui.download_video_title": "Скачать видео",
+  "ui.download_video_link": "Ссылка на видеофайл",
+  "ui.download_video_explainer": "Вставьте ссылку, по которой скачивается сам видеофайл. Для Vimeo используйте кнопку «Скачать» на странице видео: Vimeo показывает её, только если владелец разрешил скачивание. Видео с YouTube скачать нельзя.",
+  "ui.download_video_folder": "Сохранить в",
+  "ui.download_video_choose_folder": "Выбрать…",
+  "ui.download_video_start": "Скачать",
+  "ui.download_video_progress": "Скачано {0} из {1}",
+  "ui.download_video_progress_unknown": "Скачано {0}"
 }

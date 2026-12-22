@@ -1,6 +1,7 @@
 package com.star.desktop.ui.sequence.edit
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.star.desktop.data.OutlierRepository
 import com.star.desktop.domain.OutlierDecisions
@@ -85,7 +86,8 @@ object OutlierOverlay {
         fun toImageBitmap(): ImageBitmap {
             val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
             image.setRGB(0, 0, width, height, argb, 0, width)
-            return image.toComposeImageBitmap()
+            // Immutable, or Skia copies the whole overlay on every draw.
+            return image.toComposeImageBitmap().also { it.asSkiaBitmap().setImmutable() }
         }
     }
 }

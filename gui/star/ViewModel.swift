@@ -598,6 +598,30 @@ public final class ViewModel {
 
     var newRelease: GitHubRelease? = nil
     var newReleaseSheetShowing = false
+    /// The "Load Video from URL…" sheet on the start screen.
+    var downloadVideoModel: DownloadVideoModel? = nil
+
+    /// Raises the download sheet, on the folder last saved into or `~/Movies`.  A finished download closes it and goes into the import
+    /// flow as a chosen file would.  A test passes its own `downloader`, so no network is used.
+    func openVideoDownload(downloader: @escaping VideoDownloader = { link, folder, progress in
+        try await VideoDownload.download(from: link, toDirectory: folder, progress: progress)
+    }) {
+        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory()
+        downloadVideoModel = DownloadVideoModel(
+          folder: userPreferences.lastDownloadFolder ?? movies,
+          downloader: downloader,
+          onFinished: { [weak self] path in
+              guard let self else { return }
+              self.userPreferences.lastDownloadFolder = (path as NSString).deletingLastPathComponent
+              self.downloadVideoModel = nil
+              self.startupWithVideoToProcess(path)
+          })
+    }
+
+    /// A video has been chosen: raise the sheet that asks how its frames are to be written.
+    func startupWithVideoToProcess(_ path: String) {
+        pendingVideoImport = PendingVideoImport(path: path)
+    }
 
     /// "Get help with a problem": its dialog while it is open, a sheet on the window itself so it shows in every mode.
     var helpRequest: HelpRequestViewModel? = nil

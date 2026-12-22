@@ -7,14 +7,86 @@ import logging
 // It sends responses/items via the transport and returns when complete.
 typealias Handler = @Sendable (UInt64, Data, StdioTransport) async -> Void
 
+/// One queued request's place in line.  Requests that change the same thing run one after another, in the order they arrived: each waits
+/// for the gate of the one before it, which opens when that one's handler releases its turn (at the latest when it returns).  A handler
+/// releases early once its change is made and only long work that others need not wait for is left.
+final class RequestTurn: @unchecked Sendable {
+    @TaskLocal static var current: RequestTurn?
+
+    /// Whether a Stop has arrived since the current request did: it must start no run.
+    static var isStopped: Bool { current?.stopped ?? false }
+
+    let gate: Task<Void, Never>
+    private let open: AsyncStream<Void>.Continuation
+    private let lock = NSLock()
+    private var stopRequested = false
+
+    init() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        open = continuation
+        gate = Task.detached { for await _ in stream {} }
+    }
+
+    /// Safe to call more than once.
+    func release() { open.finish() }
+
+    var stopped: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopRequested
+    }
+
+    func stop() {
+        lock.lock(); defer { lock.unlock() }
+        stopRequested = true
+    }
+}
+
+/// Which line a method waits in.  Methods not named here (reads, streams, opens, exports and above all `Processing.Cancel`) never wait.
+enum RequestLane: Hashable {
+    /// Changes to one session.
+    case changes
+    /// Pause and resume of one session, which must not wait behind a long change.
+    case pause
+    /// Changes to settings of the whole daemon.
+    case process
+
+    init?(method: String) {
+        switch method {
+        case "Sequence.UpdateConfig",
+             "Frame.SetCleanMethod", "Frame.SetNeighborOverride", "Frame.FindOutliers",
+             "Outlier.SetDecisions", "Outlier.ApplyDecisionTree", "Outlier.ApplyDecisionTreeAllFrames", "Outlier.SetDecisionsInArea",
+             "Outlier.SetDecisionsOverlapping", "Outlier.SetAll", "Outlier.ApplyAreaTool", "Outlier.SetLine", "Outlier.RenderFrame",
+             "Horizon.SetReference", "Horizon.ClearReference", "Horizon.ReferenceUpdated", "Horizon.DeferRefinement",
+             "Horizon.RunRefinement", "Horizon.Reprocess", "Horizon.SetTunedParameters",
+             "Processing.Start", "Processing.Restart", "Processing.ReprocessFrames",
+             "Session.Close", "Cleanup.Run":
+            self = .changes
+        case "Processing.Pause", "Processing.Resume":
+            self = .pause
+        case "Blob.SetCustomSteps", "Debug.SetHoughLineFinderArgs", "Daemon.SetLogLevel":
+            self = .process
+        default:
+            return nil
+        }
+    }
+}
+
 // Dispatcher routes method strings to registered handlers and tracks active Tasks by id
 // for cancellation support (§5.4).
 actor Dispatcher {
     private var handlers: [String: Handler] = [:]
     private var activeTasks: [UInt64: Task<Void, Never>] = [:]
 
-    /// Cancels that arrived before their request. The reader hands requests and cancels to the
-    /// dispatcher as separate tasks, so a cancel can run first; with nothing registered under its
+    private struct Line: Hashable {
+        let session: String
+        let lane: RequestLane
+    }
+    /// The last turn taken in each line.
+    private var tails: [Line: RequestTurn] = [:]
+    /// The turns whose handlers have not returned, with their session.
+    private var unfinished: [ObjectIdentifier: (session: String, turn: RequestTurn)] = [:]
+
+    /// Cancels that arrived before their request. A cancel that reaches the dispatcher first with nothing registered under its
     /// id it used to do nothing, and the request then ran to completion. Remembered here and
     /// applied when the request shows up. Bounded: a cancel for a request that already finished
     /// also lands here, and ids are never reused, so the oldest are simply forgotten.
@@ -22,10 +94,13 @@ actor Dispatcher {
     private static let earlyCancelLimit = 256
     private let transport: StdioTransport
     private let sessions: SessionManager
+    private let recordStop: @Sendable () async -> Void
 
-    init(transport: StdioTransport, sessions: SessionManager) {
+    init(transport: StdioTransport, sessions: SessionManager,
+         recordStop: @escaping @Sendable () async -> Void = { await DeliberateStop.record() }) {
         self.transport = transport
         self.sessions = sessions
+        self.recordStop = recordStop
     }
 
     func register(method: String, handler: @escaping Handler) {
@@ -45,14 +120,73 @@ actor Dispatcher {
             return
         }
 
-        let t = Task { [transport] in
-            await handler(id, payload, transport)
+        // Every session request has its session_id in field 1, which is all SessionRef reads.
+        let sessionID = (try? Star_V1_SessionRef(serializedBytes: payload))?.sessionID ?? ""
+
+        // A Stop reaches the requests that came before it: what they have not started yet, they do not start.
+        if method == "Processing.Cancel" {
+            for entry in unfinished.values where entry.session == sessionID { entry.turn.stop() }
+        }
+
+        var previous: [Task<Void, Never>] = []
+        var turn: RequestTurn?
+        var first: (@Sendable () async -> Void)?
+        if let lane = RequestLane(method: method) {
+            let line = Line(session: lane == .process ? "" : sessionID, lane: lane)
+            if let tail = tails[line] { previous = [tail.gate] }
+            let mine = RequestTurn()
+            tails[line] = mine
+            unfinished[ObjectIdentifier(mine)] = (line.session, mine)
+            turn = mine
+        } else if method == "Daemon.Shutdown" {
+            previous = stopAndCollectGates()
+            // Shutdown waits for the changes queued before it, which the client may not: record it as deliberate before that wait.
+            first = recordStop
+        }
+
+        // A cancelled request keeps its place: waiting for the gate does not notice cancellation.
+        let t = Task { [transport, previous, turn, first] in
+            await first?()
+            for gate in previous { await gate.value }
+            await RequestTurn.$current.withValue(turn) { await handler(id, payload, transport) }
+            if let turn {
+                turn.release()
+                await self.turnFinished(turn)
+            }
         }
         activeTasks[id] = t
         if let early = earlyCancels.firstIndex(of: id) {
             earlyCancels.remove(at: early)
             t.cancel()
             activeTasks.removeValue(forKey: id)
+        }
+    }
+
+    private func turnFinished(_ turn: RequestTurn) {
+        unfinished.removeValue(forKey: ObjectIdentifier(turn))
+        for (line, tail) in tails where tail === turn { tails.removeValue(forKey: line) }
+    }
+
+    private func stopAndCollectGates() -> [Task<Void, Never>] {
+        for entry in unfinished.values { entry.turn.stop() }
+        return tails.values.map(\.gate)
+    }
+
+    /// The client is gone: let the changes already asked for be made, starting no run, before the sessions close.
+    func drainTurns() async {
+        for gate in stopAndCollectGates() { await gate.value }
+    }
+
+    /// One consumer for everything the reader hands over, so requests and cancels are taken in the order they arrived.
+    nonisolated func consume(_ envelopes: AsyncStream<Star_V1_Envelope>) -> Task<Void, Never> {
+        Task.detached {
+            for await envelope in envelopes {
+                switch envelope.kind {
+                case .request: await self.dispatch(envelope: envelope)
+                case .cancel:  await self.cancel(id: envelope.id)
+                default:       Log.w("stard: unexpected envelope kind from client — ignoring")
+                }
+            }
         }
     }
 
