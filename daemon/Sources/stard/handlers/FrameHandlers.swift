@@ -167,7 +167,8 @@ enum FrameHandlers {
             // CV_16UC1 = 2 in OpenCV type constants.
             // Atomically: the client reads this path as soon as the response arrives, and with
             // two requests for one frame in flight a plain write let it read a half-written file.
-            let written = buf.withUnsafeMutableBytes { raw -> Bool in
+            // A failed write is answered as an error, never with the image of the earlier groups.
+            try buf.withUnsafeMutableBytes { raw in
                 let mat = MatWrapper(
                     width: w, height: h,
                     cvType: 2, // CV_16UC1
@@ -175,9 +176,9 @@ enum FrameHandlers {
                     data: raw.baseAddress!,
                     takeOwnership: false
                 )
-                return LabelImageCache.writeAtomically(mat, to: labelPath)
+                try LabelImageCache.writeAtomically(mat, to: labelPath)
             }
-            if written { LabelImageCache.shared.record(key: cacheKey, version: version) }
+            LabelImageCache.shared.record(key: cacheKey, version: version)
 
             var ref = Star_V1_ImageRef()
             ref.path = labelPath
@@ -225,10 +226,10 @@ enum FrameHandlers {
                     }
                 }
             }
-            buf.withUnsafeMutableBytes { raw in
+            try buf.withUnsafeMutableBytes { raw in
                 let mat = MatWrapper(width: w, height: h, cvType: 0 /* CV_8UC1 */, bytesPerRow: w,
                                      data: raw.baseAddress!, takeOwnership: false)
-                mat.write(to: path)
+                try LabelImageCache.writeAtomically(mat, to: path)
             }
 
             var ref = Star_V1_ImageRef()
@@ -351,19 +352,23 @@ final class LabelImageCache: @unchecked Sendable {
         lock.lock(); versions[key] = version; lock.unlock()
     }
 
+    /// The image could not be encoded or written (a full disk, a folder that cannot be written).
+    struct WriteFailed: Error, CustomStringConvertible {
+        let path: String
+        var description: String { "could not write image \(path)" }
+    }
+
     /// Writes the image beside its destination, under a name the extension of which still says what
-    /// format it is (OpenCV picks the encoder from it), then renames it into place.
-    static func writeAtomically(_ mat: MatWrapper, to path: String) -> Bool {
+    /// format it is (OpenCV picks the encoder from it), then renames it into place, over whatever is
+    /// there (on Windows too).  Throws when the new image is not at `path`.
+    static func writeAtomically(_ mat: MatWrapper, to path: String) throws {
         let url = URL(fileURLWithPath: path)
         let temp = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.deletingPathExtension().lastPathComponent).tmp-\(UUID().uuidString).\(url.pathExtension)")
             .path
-        mat.write(to: temp)
-        guard FileManager.default.fileExists(atPath: temp) else { return false }
-        if rename(temp, path) != 0 {
-            try? FileManager.default.removeItem(atPath: temp)
-            return false
-        }
-        return true
+        // already gone after a rename that succeeded
+        defer { try? FileManager.default.removeItem(atPath: temp) }
+        guard mat.write(to: temp) else { throw WriteFailed(path: path) }
+        try renameReplacingDestination(from: temp, to: path)
     }
 }
