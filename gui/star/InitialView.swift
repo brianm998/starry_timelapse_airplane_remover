@@ -144,6 +144,7 @@ struct InitialView: View {
                     }
                 }.buttonStyle(ShrinkingButton(.clear))
                   .help(localized("ui.load_video_from_url_help"))
+                  .accessibilityIdentifier("startup.load_video_from_url")
                 Spacer()
                 Button(action: self.loadImageSequence) {
                     HStack {
@@ -330,18 +331,7 @@ struct InitialView: View {
     
     /// Opens the download sheet; a finished download goes into the import flow as a chosen file would.
     func loadVideoFromURL() {
-        let saved = viewModel.userPreferences.lastDownloadFolder
-        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first?.path ?? NSHomeDirectory()
-        viewModel.downloadVideoModel = DownloadVideoModel(
-          folder: saved ?? movies,
-          downloader: { link, folder, progress in
-              try await VideoDownload.download(from: link, toDirectory: folder, progress: progress)
-          },
-          onFinished: { path in
-              viewModel.userPreferences.lastDownloadFolder = (path as NSString).deletingLastPathComponent
-              viewModel.downloadVideoModel = nil
-              startupWithVideoToProcess(path)
-          })
+        viewModel.openVideoDownload()
     }
 
     func loadImageSequence() {
@@ -365,7 +355,7 @@ struct InitialView: View {
 
     /// A video has been chosen: ask how its frames are to be written, then `startupWithVideoToProcess(_:format:)`.
     func startupWithVideoToProcess(_ path: String) {
-        viewModel.pendingVideoImport = PendingVideoImport(path: path)
+        viewModel.startupWithVideoToProcess(path)
     }
 
     func startupWithVideoToProcess(_ path: String, options: VideoImportOptions) {

@@ -98,7 +98,7 @@ class StartScreenTest {
     /** A3: the gui's sizes and one clear button style: no accent-filled button on the start screen. */
     @Test fun theButtonsAreOneStyleAtTheGuisSize() {
         val source = read("star-desktop/src/main/kotlin/com/star/desktop/ui/initial/InitialView.kt")
-        for (key in listOf("ui.learn_about_star", "ui.load_video", "ui.load_image_sequence", "ui.load_config"))
+        for (key in listOf("ui.learn_about_star", "ui.load_video", "ui.load_video_from_url", "ui.load_image_sequence", "ui.load_config"))
             assertTrue("localized(\"$key\")" in source && ", localized(\"$key\"))" in source, "$key is not on a TiledLabel")
         assertTrue("Text(text, style = StarType.largeTitle)" in source, "the button label is not at largeTitle")
         assertTrue("ButtonDefaults" !in source && "containerColor" !in source, "a button is accent-filled")

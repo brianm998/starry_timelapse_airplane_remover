@@ -40,16 +40,23 @@ final class DownloadVideoSheetTests: XCTestCase {
         XCTAssertTrue(m.canDownload, "the link can be fixed and tried again")
     }
 
-    func testSuccessHandsOffToImport() async {
-        var finished: String? = nil
-        let m = model(downloader: { _, _, progress in
+    func testSuccessHandsOffToImport() async throws {
+        let original = UserPreferencesStore.shared.preferences
+        defer { UserPreferencesStore.shared.preferences = original }
+        let viewModel = ViewModel()
+        viewModel.openVideoDownload(downloader: { _, folder, progress in
             progress(10, 100)
-            return "/tmp/videos/sky.mp4"
-        }, onFinished: { finished = $0 })
+            return folder + "/sky.mp4"
+        })
+        let m = try XCTUnwrap(viewModel.downloadVideoModel)
+        XCTAssertFalse(m.folder.isEmpty, "the sheet starts on a folder")
+        m.folder = "/tmp/videos"
         m.url = "https://example.com/sky.mp4"
         m.start()
         await m.task?.value
-        XCTAssertEqual(finished, "/tmp/videos/sky.mp4")
+        XCTAssertEqual(viewModel.pendingVideoImport?.path, "/tmp/videos/sky.mp4")
+        XCTAssertNil(viewModel.downloadVideoModel, "the sheet stays up")
+        XCTAssertEqual(viewModel.userPreferences.lastDownloadFolder, "/tmp/videos")
         XCTAssertNil(m.errorMessage)
         XCTAssertFalse(m.isDownloading)
     }

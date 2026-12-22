@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,6 +66,27 @@ class DownloadVideoDialogTest {
         assertNull(handed)
         assertFalse(m.downloading.value)
         assertTrue(m.canDownload(), "the link can be fixed and tried again")
+    }
+
+    @Test fun aFailedCallShowsItsMessageAndKeepsTheDialogOpen() {
+        val m = model { _, _ -> flow { throw IllegalStateException("the call failed") } }
+        m.setUrl("https://example.com/sky.mp4")
+        m.start()
+        assertEquals("the call failed", m.error.value)
+        assertFalse(m.downloading.value)
+        assertTrue(m.canDownload())
+    }
+
+    /** The app's view model cannot be built in a test, so what it does with a finished and a closed download is read from its source. */
+    @Test fun theAppHandsAFinishedDownloadToTheImportDialogAndStopsAClosedOne() {
+        val path = "src/main/kotlin/com/star/desktop/ui/app/AppViewModel.kt"
+        val source = listOf(File(path), File("star-desktop/$path")).first { it.isFile }.readText().replace("\r\n", "\n")
+        val done = source.substringAfter("fun openDownloadVideo() {").substringAfter("onDone = { path ->").substringBefore("\n            },")
+        assertTrue("_downloadVideo.value = null" in done, "the dialog stays up")
+        assertTrue("openVideo(path)" in done, "the video does not reach the import dialog")
+        assertTrue("fun openVideo(path: String) { _pendingVideo.value = path }" in source)
+        val close = source.substringAfter("fun closeDownloadVideo() {").substringBefore("\n    }")
+        assertTrue("_downloadVideo.value?.cancel()" in close, "closing the dialog leaves the download running")
     }
 
     @Test fun cancelCancelsTheJob() = runBlocking {

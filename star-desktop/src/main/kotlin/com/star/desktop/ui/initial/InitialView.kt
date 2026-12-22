@@ -143,7 +143,7 @@ fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
                         OutlinedButton(onClick = { open(vm, OpenKind.VIDEO) }) { TiledLabel(tileArt(OpenKind.VIDEO), localized("ui.load_video")) }
                     }
                     HoverTip(localized("ui.load_video_from_url_help")) {
-                        OutlinedButton(onClick = vm::openDownloadVideo, modifier = Modifier.testTag("startup.loadVideoFromUrl")) {
+                        OutlinedButton(onClick = vm::openDownloadVideo, modifier = Modifier.testTag("startup.load_video_from_url")) {
                             TiledLabel(tileArt(OpenKind.VIDEO), localized("ui.load_video_from_url"))
                         }
                     }

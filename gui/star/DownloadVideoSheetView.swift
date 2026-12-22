@@ -63,6 +63,8 @@ final class DownloadVideoModel: Identifiable {
                     }
                 }
                 model.isDownloading = false
+                // cancelled just as it finished: the sheet is gone, and the import must not open after it
+                if Task.isCancelled { return }
                 model.onFinished(path)
             } catch is CancellationError {
                 model.isDownloading = false
@@ -96,7 +98,8 @@ struct DownloadVideoSheetView: View {
             TextField("https://", text: $model.url)
               .textFieldStyle(.roundedBorder)
               .disabled(model.isDownloading)
-              .onSubmit { model.start() }
+              .onSubmit(download)
+              .accessibilityIdentifier("downloadvideo.url")
 
             HStack {
                 Text(localized("ui.download_video_folder"))
@@ -104,6 +107,7 @@ struct DownloadVideoSheetView: View {
                 Spacer()
                 Button(localized("ui.download_video_choose_folder"), action: chooseFolder)
                   .disabled(model.isDownloading)
+                  .accessibilityIdentifier("downloadvideo.folder")
             }
 
             if model.isDownloading {
@@ -116,6 +120,7 @@ struct DownloadVideoSheetView: View {
             }
             if let message = model.errorMessage {
                 Text(message).foregroundColor(.red).fixedSize(horizontal: false, vertical: true)
+                  .accessibilityIdentifier("downloadvideo.error")
             }
 
             HStack {
@@ -124,13 +129,25 @@ struct DownloadVideoSheetView: View {
                     model.cancel()
                     onClose()
                 }.keyboardShortcut(.cancelAction)
-                Button(localized("ui.download_video_start")) { model.start() }
+                  .accessibilityIdentifier("downloadvideo.cancel")
+                Button(localized("ui.download_video_start"), action: download)
                   .keyboardShortcut(.defaultAction)
                   .disabled(!model.canDownload)
+                  .accessibilityIdentifier("downloadvideo.start")
             }
         }
           .padding(20)
           .frame(minWidth: 520)
+    }
+
+    /// Under the App Sandbox `~/Movies`, or a folder chosen in an earlier launch, has to be granted before the download writes there.
+    private func download() {
+        guard model.canDownload else { return }
+        guard FolderAccess.ensureAccess(to: model.folder, writable: true) else {
+            model.errorMessage = localized("ui.folder_access_denied", model.folder)
+            return
+        }
+        model.start()
     }
 
     private func chooseFolder() {

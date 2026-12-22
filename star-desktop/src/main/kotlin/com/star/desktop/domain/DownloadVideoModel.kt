@@ -76,7 +76,7 @@ class DownloadVideoModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = localized("error.download_network", e.message ?: e.toString())
+                _error.value = e.message ?: e.toString()
             } finally {
                 _downloading.value = false
             }
