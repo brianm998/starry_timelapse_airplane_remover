@@ -6,7 +6,7 @@ import Semaphore
 
 // Mirrors cli/Processor but lives in the daemon and stays resident.
 actor Session {
-    let sessionID: String
+    nonisolated let sessionID: String
     nonisolated let scratchSessionDir: String
 
     /// Where this session's config.json is, which is what a client hands back to
