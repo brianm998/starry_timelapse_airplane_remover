@@ -130,7 +130,7 @@ final class VideoDownloadTests: XCTestCase {
         var sawPartial = false
         do {
             // Leaving this scope cancels the async-let child and waits for it to finish.
-            async let download = VideoDownload.download(
+            async let _ = VideoDownload.download(
               from: url, toDirectory: directory, allowLoopbackHTTP: true,
               freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
             for _ in 0..<100 where !hasPartialFile(in: directory) {

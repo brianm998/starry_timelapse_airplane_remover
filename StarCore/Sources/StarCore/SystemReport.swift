@@ -173,7 +173,7 @@ public struct SystemReport: Sendable, Equatable {
         guard sysctlbyname(name, nil, &length, nil, 0) == 0, length > 0 else { return nil }
         var buffer = [CChar](repeating: 0, count: length)
         guard sysctlbyname(name, &buffer, &length, nil, 0) == 0 else { return nil }
-        return String(cString: buffer)
+        return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
     }
     #endif
 
