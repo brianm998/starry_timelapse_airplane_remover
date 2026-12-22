@@ -1,0 +1,29 @@
+# 3427: Linux builds with Swift 6.4.4
+
+## Context
+
+Linux CI and releases used Swift 6.0, so concurrency and Foundation fixes did not reach Linux users.
+
+## Decision
+
+- Every Linux `setup-swift` step uses 6.4.4. Windows (6.1, compnerd) and macOS (Xcode) are unchanged.
+- The `dt-linux-*` cache keys name the Swift version, and `StarDecisionTrees/cache_key.sh` hashes
+  `swift --version` on Linux, so no `.swiftmodule` from an older compiler is reused. Change the version in the
+  keys together with `swift-version`.
+- Swift 6.4 defaults to the swiftbuild build system. `release_linux.sh` asks `--show-bin-path` for the products,
+  accepts a `.resources` or `.bundle` resource directory (the .deb still installs `.resources`), and leaves
+  `cli/.build/release` pointing at the products.
+
+## Oldest supported Linux
+
+The release is built on ubuntu-24.04 (glibc 2.39) in no container, so that is the supported floor, as before.
+`release_linux.sh` prints the newest `GLIBC_x.y` the binary needs. The .deb's `Depends: libc6 (>= 2.17)`
+understates it and is left for its own change.
+
+## Seen only after landing
+
+MASON's CI runs the base branch's workflows, and the release jobs need the release-signing environment:
+
+- `cli.yml` Linux job: the .deb build, its smoke test and the `Needs glibc:` line.
+- `kotlin-client.yml` Linux job: the desktop .deb.
+- The full Gherkin matrix (nightly), and `wgpu.yml` and `removal-measure.yml` when next run.

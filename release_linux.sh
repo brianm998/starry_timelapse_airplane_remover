@@ -55,14 +55,30 @@ cd "$REPO_ROOT/cli"
 # target machine does not need a matching Swift toolchain installed.
 swift build -c release -Xswiftc -static-stdlib
 
-BINARY="$REPO_ROOT/cli/.build/release/star"
+# Ask where the products went rather than assume a layout: swiftbuild (the default from
+# Swift 6.4) uses .build/out/Products/..., the native build system .build/<triple>/release.
+BIN_PATH=$(swift build -c release -Xswiftc -static-stdlib --show-bin-path)
+# CI runs star from cli/.build/release, so make sure that path leads to these products.
+RELEASE_DIR="$REPO_ROOT/cli/.build/release"
+if [ ! "$RELEASE_DIR" -ef "$BIN_PATH" ]; then
+    rm -rf "$RELEASE_DIR"
+    ln -s "$BIN_PATH" "$RELEASE_DIR"
+fi
+BINARY="$BIN_PATH/star"
 
 # SwiftPM leaves StarCore's resources beside the binary. Without them star prints message keys
 # instead of text, and SwiftPM's own lookup only ever finds them on the machine that built it,
 # so the package has to carry them: see StarCore/Sources/StarCore/StarResources.swift.
-RESOURCES="$REPO_ROOT/cli/.build/release/StarCore_StarCore.resources"
-if [ ! -d "$RESOURCES/Localizations" ]; then
-    echo "ERROR: $RESOURCES/Localizations not found - swift build did not produce StarCore's resources." >&2
+# The directory is .resources or .bundle, depending on the build system.
+RESOURCES=
+for candidate in "$BIN_PATH/StarCore_StarCore.resources" "$BIN_PATH/StarCore_StarCore.bundle"; do
+    if [ -d "$candidate/Localizations" ]; then
+        RESOURCES="$candidate"
+        break
+    fi
+done
+if [ -z "$RESOURCES" ]; then
+    echo "ERROR: no StarCore_StarCore.resources or .bundle with Localizations/ in $BIN_PATH - swift build did not produce StarCore's resources." >&2
     exit 1
 fi
 
@@ -71,6 +87,9 @@ strip "$BINARY"
 
 echo ""
 echo "==> Build complete: $BINARY"
+# The newest glibc symbol version the binary needs: the oldest Linux it can run on. Report only.
+GLIBC_NEEDED=$(objdump -T "$BINARY" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1) || GLIBC_NEEDED=unknown
+echo "==> Needs glibc: ${GLIBC_NEEDED}"
 
 # ── 4. .deb package ───────────────────────────────────────────────────────────
 echo "==> Creating .deb package..."
