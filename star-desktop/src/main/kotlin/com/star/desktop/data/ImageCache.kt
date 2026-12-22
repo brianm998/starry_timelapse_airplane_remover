@@ -1,12 +1,23 @@
 package com.star.desktop.data
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.star.desktop.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Codec
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorSpace
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.ImageInfo
 import java.io.File
 import java.util.LinkedHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.imageio.ImageIO
 
 /**
@@ -116,13 +127,66 @@ class ImageCache internal constructor(
                 return null
             }
             return try {
-                ImageIO.read(file)?.toComposeImageBitmap()
+                decodeWithCodec(file.readBytes())
+                    ?: ImageIO.read(file)?.toComposeImageBitmap()?.also { it.asSkiaBitmap().setImmutable() }
                     ?: run { Log.w("ImageCache") { "unreadable image: $path" }; null }
             } catch (e: Exception) {
                 Log.e("ImageCache", e) { "failed to read $path" }
                 null
             }
         }
+
+        /**
+         * [bytes], an 8-bit JPEG or PNG, decoded by Skia straight into an immutable bitmap (a mutable one is copied whole on every
+         * draw). Null for anything else, and for what Skia would show in other colours than ImageIO does: the caller reads that with
+         * ImageIO. Those are grey pictures (ImageIO takes their values as linear light) and 16-bit PNGs.
+         */
+        internal fun decodeWithCodec(bytes: ByteArray): ImageBitmap? = try {
+            Data.makeFromBytes(bytes).use { data ->
+                Codec.makeFromData(data).use { codec -> decode(codec, bytes) }
+            }
+        } catch (e: Exception) {
+            Log.d("ImageCache") { "left to ImageIO: ${e.message}" }
+            null
+        }
+
+        private fun decode(codec: Codec, bytes: ByteArray): ImageBitmap? {
+            // An embedded profile is applied to a JPEG and ignored in a PNG, as ImageIO does. No colour space means no conversion.
+            val colorSpace = when (codec.encodedImageFormat) {
+                EncodedImageFormat.JPEG -> {
+                    if (codec.imageInfo.colorType == ColorType.GRAY_8) return null
+                    ColorSpace.sRGB
+                }
+                EncodedImageFormat.PNG -> {
+                    // IHDR's bit depth and colour type; 0 and 4 are grey, without and with alpha.
+                    val depth = bytes[24].toInt()
+                    val colorType = bytes[25].toInt()
+                    if (depth > 8 || colorType == 0 || colorType == 4) return null
+                    null
+                }
+                else -> return null
+            }
+            val alpha = if (codec.imageInfo.colorAlphaType == ColorAlphaType.OPAQUE) ColorAlphaType.OPAQUE else ColorAlphaType.UNPREMUL
+            val bitmap = Bitmap()
+            bitmap.allocPixels(ImageInfo(codec.width, codec.height, ColorType.N32, alpha, colorSpace))
+            codec.readPixels(bitmap)
+            bitmap.setImmutable()
+            collectIfDue(codec.width.toLong() * codec.height * 4)
+            return bitmap.asComposeImageBitmap()
+        }
+
+        /**
+         * A bitmap's pixels are native memory, freed only once the garbage collector finds its tiny Java wrapper dead, and decoding
+         * into them puts too little on the Java heap to make it look. So it is asked to after every [COLLECT_AFTER_BYTES] decoded.
+         */
+        private fun collectIfDue(bytes: Long) {
+            if (decodedSinceCollect.addAndGet(bytes) < COLLECT_AFTER_BYTES) return
+            decodedSinceCollect.set(0)
+            System.gc()
+        }
+
+        private val decodedSinceCollect = AtomicLong()
+        private const val COLLECT_AFTER_BYTES = 1024L * 1024 * 1024
 
         /** About 36 full-size previews. */
         const val DEFAULT_MAX_BYTES = 256L * 1024 * 1024
