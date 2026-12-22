@@ -106,6 +106,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// written.  They are still in memory and are retried on the next edit or save.
         case decisionsSaveFailed
 
+        /// A computed alignment could not be written to `homography.db`. The run uses it
+        /// anyway, but a later run has to compute it again.
+        case homographySaveFailed
+
         /// The settings (config.json) could not be written, so what the user changed will be gone
         /// the next time the sequence is opened.
         case settingsSaveFailed
@@ -176,6 +180,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         case .decisionsSaveFailed,
              .settingsSaveFailed:    return localized("warning.title.decisions_save_failed")
+        case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
     }
 
@@ -197,7 +202,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
-             .settingsSaveFailed:
+             .homographySaveFailed, .settingsSaveFailed:
             return false
         }
     }
@@ -226,6 +231,13 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.decisions_save_failed.message", frameIndex, reason),
                     suggestion: localized("warning.decisions_save_failed.suggestion"))
+    }
+
+    /// Alignment results are not being stored: see `Kind.homographySaveFailed`.
+    static func homographySaveFailed(frameIndex: Int, reason: String) -> StarWarning {
+        StarWarning(kind: .homographySaveFailed,
+                    severity: .warning,
+                    message: localized("warning.homography_save_failed.message", frameIndex, reason))
     }
 
     /// The settings were not saved: see `Kind.settingsSaveFailed`.

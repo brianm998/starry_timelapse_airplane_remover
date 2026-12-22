@@ -1361,5 +1361,6 @@
   "ui.download_video_choose_folder": "Вибрати…",
   "ui.download_video_start": "Завантажити",
   "ui.download_video_progress": "Завантажено {0} з {1}",
-  "ui.download_video_progress_unknown": "Завантажено {0}"
+  "ui.download_video_progress_unknown": "Завантажено {0}",
+  "warning.homography_save_failed.message": "star не вдалося зберегти вирівнювання кадру {0}: {1}. У цьому запуску воно все одно використовується, але під час наступного його доведеться обчислити заново."
 }

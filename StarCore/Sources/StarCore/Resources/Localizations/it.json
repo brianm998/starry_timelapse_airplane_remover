@@ -1361,5 +1361,6 @@
   "ui.download_video_choose_folder": "Scegli…",
   "ui.download_video_start": "Scarica",
   "ui.download_video_progress": "Scaricati {0} di {1}",
-  "ui.download_video_progress_unknown": "Scaricati {0}"
+  "ui.download_video_progress_unknown": "Scaricati {0}",
+  "warning.homography_save_failed.message": "star non è riuscito a salvare l'allineamento del fotogramma {0}: {1}. Questa esecuzione lo usa comunque, ma una successiva dovrà ricalcolarlo."
 }

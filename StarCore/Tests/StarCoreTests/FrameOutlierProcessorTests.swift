@@ -498,6 +498,41 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         }
     }
 
+    /// Clear Undecided only ever turns undecided into Keep. That was not counted as an edit, so the
+    /// frame was released without saving and its groups came back undecided.
+    func testKeepingUndecidedGroupsIsAnEditThatSurvivesReleaseAndReload() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "keepundecided")
+        harness = h
+        let frame = h.frames[0]
+        let outlier = await processor(h)
+
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        await saved.add(group(id: 1, x: 10, y: 10))
+        try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
+
+        let changed = await outlier.userSelectUndecidedOutliers(toShouldRemove: false, includingTrash: false)
+        XCTAssertTrue(changed)
+        // the frame is marked from a main actor task the call does not wait for
+        var edited = await frame.hasChanges()
+        for _ in 0..<200 where !edited {
+            try await Task.sleep(nanoseconds: 10_000_000)
+            edited = await frame.hasChanges()
+        }
+        XCTAssertTrue(edited, "keeping an undecided group must mark the frame edited")
+        let releasedUnsaved = await outlier.releaseOutlierGroups()
+        XCTAssertFalse(releasedUnsaved, "an unsaved decision must not be dropped")
+
+        // what the save queue does, then the frame leaving memory
+        await outlier.writeOutliersRemoveReasons()
+        await frame.changesHandled()
+        let released = await outlier.releaseOutlierGroups()
+        XCTAssertTrue(released)
+        try await outlier.loadOutliers(loadOnly: true)
+        let reloaded = await outlier.outlierGroup(named: 1)
+        let reason = await reloaded?.shouldRemove()
+        XCTAssertEqual(reason, .userSelected(false))
+    }
+
     /// While another load is running `loadOutliers` waits for it, so a bulk decision finds the groups.
     func testRemoveAllWaitsForALoadInFlight() async throws {
         let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "removeallwait")
@@ -819,6 +854,44 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: originalPath),
                            "the full-resolution save is commented out, so nothing is written there")
         }
+    }
+
+    // MARK: - a failed search
+
+    /// A search that failed left the empty groups it had started with, which the merge took for "no
+    /// outliers": the frame was written with its airplanes in and marked complete.
+    func testAFailedSearchLeavesNoGroupsAndARetryWorks() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "searchfail") { config, _ in
+            config.horizonDetectionEnabled = false
+            config.cleanMethod = .selective
+        }
+        harness = h
+        let outlier = await processor(h)
+
+        // no subtraction image on disk and no original to make one from
+        let aside = h.root.appendingPathComponent("aside")
+        try FileManager.default.moveItem(at: h.sequenceDir, to: aside)
+        do {
+            try await outlier.loadOutliers()
+            XCTFail("the search should fail")
+        } catch {}
+        let failed = await outlier.getOutlierGroups()
+        XCTAssertNil(failed, "empty groups would read as a finished search")
+        let state = await h.frame.processingState()
+        XCTAssertEqual(state, .unprocessed)
+
+        let errors = FrameErrorLog()
+        await MergeOp(frame: h.frame) { errors.append($0) }.asyncExecute()
+        XCTAssertFalse(errors.elements().isEmpty, "the merge must fail")
+        XCTAssertFalse(h.frame.outputFileExistsOnDisk())
+        let merged = await h.frame.processingState()
+        XCTAssertNotEqual(merged, .complete)
+
+        try FileManager.default.moveItem(at: aside, to: h.sequenceDir)
+        try h.plantImage(FrameHarness.grayImage(width: 128, height: 96, rows: [:]), ofType: .subtraction)
+        try await outlier.loadOutliers()
+        let retried = await outlier.getOutlierGroups()
+        XCTAssertNotNil(retried, "the retry searches again")
     }
 
     // MARK: - identity
