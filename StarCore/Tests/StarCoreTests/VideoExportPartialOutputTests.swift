@@ -17,12 +17,12 @@ final class VideoExportPartialOutputTests: XCTestCase {
 
     // MARK: - rendering over an existing video
 
-    /// A shell script standing in for ffmpeg: writes to its last argument, then runs `then`.
-    private func installFakeFFmpeg(then: String) throws {
+    /// A shell script standing in for ffmpeg: writes to its last argument, then runs `ending`.
+    private func installFakeFFmpeg(ending: String) throws {
         #if os(Windows)
         throw XCTSkip("the fake ffmpeg is a shell script")
         #else
-        let script = "#!/bin/sh\nfor out; do :; done\nprintf new > \"$out\"\n\(then)\n"
+        let script = "#!/bin/sh\nfor out; do :; done\nprintf new > \"$out\"\n\(ending)\n"
         for tool in ["ffmpeg", "ffprobe"] {
             let path = dir + "/" + tool
             try Data(script.utf8).write(to: URL(fileURLWithPath: path))
@@ -56,7 +56,7 @@ final class VideoExportPartialOutputTests: XCTestCase {
     }
 
     func testAFailedRenderKeepsTheExistingVideo() async throws {
-        try installFakeFFmpeg(then: "exit 1")
+        try installFakeFFmpeg(ending: "exit 1")
         let render = try existingRender()
         do {
             try await renderOutputVideo(config: render.config, sourceFilenames: render.sources, videoPath: render.target)
@@ -67,7 +67,7 @@ final class VideoExportPartialOutputTests: XCTestCase {
     }
 
     func testACancelledRenderKeepsTheExistingVideo() async throws {
-        try installFakeFFmpeg(then: "exec sleep 60")
+        try installFakeFFmpeg(ending: "exec sleep 60")
         let render = try existingRender()
         let task = Task {
             try await renderOutputVideo(config: render.config, sourceFilenames: render.sources, videoPath: render.target)
@@ -90,7 +90,7 @@ final class VideoExportPartialOutputTests: XCTestCase {
     }
 
     func testASuccessfulRenderReplacesTheVideoAndLeavesNoPartialFile() async throws {
-        try installFakeFFmpeg(then: "exit 0")
+        try installFakeFFmpeg(ending: "exit 0")
         let render = try existingRender()
         try await renderOutputVideo(config: render.config, sourceFilenames: render.sources, videoPath: render.target)
         XCTAssertEqual(try text(render.target), "new")
