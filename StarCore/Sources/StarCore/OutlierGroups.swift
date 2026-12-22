@@ -302,7 +302,7 @@ public actor OutlierGroups {
         var outsideImage = 0
 
         for (_, blob) in blobs {
-            guard await OutlierGroups.fits(blob, config: config) else { outsideImage += 1; continue }
+            guard await OutlierGroups.fits(blob, width: config.imageWidth, height: config.imageHeight) else { outsideImage += 1; continue }
             let outlierGroup = await blob.outlierGroup(at: frameIndex,
                                                        imageWidth: Double(config.imageWidth),
                                                        imageHeight: Double(config.imageHeight))
@@ -316,7 +316,7 @@ public actor OutlierGroups {
 
         if let trashBlobs {
             for (_, blob) in trashBlobs {
-                guard await OutlierGroups.fits(blob, config: config) else { outsideImage += 1; continue }
+                guard await OutlierGroups.fits(blob, width: config.imageWidth, height: config.imageHeight) else { outsideImage += 1; continue }
                 let outlierGroup = await blob.outlierGroup(at: frameIndex,
                                                        imageWidth: Double(config.imageWidth),
                                                        imageHeight: Double(config.imageHeight))
@@ -330,8 +330,7 @@ public actor OutlierGroups {
     }
 
     /// Whether every pixel of a loaded blob is inside the image. With the image size unknown there is nothing to check against.
-    private static func fits(_ blob: Blob, config: Config) async -> Bool {
-        let (width, height) = (config.imageWidth, config.imageHeight)
+    private static func fits(_ blob: Blob, width: Int, height: Int) async -> Bool {
         guard width > 0, height > 0 else { return true }
         return await blob.getPixels().allSatisfy { $0.x >= 0 && $0.x < width && $0.y >= 0 && $0.y < height }
     }
