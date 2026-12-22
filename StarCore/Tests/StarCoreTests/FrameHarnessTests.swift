@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// The harness is test infrastructure, so it needs its own tests: every later test that uses it
@@ -289,4 +290,120 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertEqual(loaded.height, 32)
         XCTAssertTrue(path.hasPrefix(h.root.path))
     }
+
+    // MARK: - the merge and released outlier groups
+
+    private static let mergeWidth = 128, mergeHeight = 96
+    /// The one outlier pixel of `saveTrail`.
+    private static let trailX = 64, trailY = 20
+
+    private func uniform(_ value: UInt16) -> PixelatedImage {
+        let count = Self.mergeWidth * Self.mergeHeight * 3
+        let data = UnsafeMutablePointer<UInt16>.allocate(capacity: count)
+        data.initialize(repeating: value, count: count)
+        return PixelatedImage(mat: MatWrapper(width: Self.mergeWidth, height: Self.mergeHeight,
+                                              cvType: MatWrapper.cvType(forBitsPerComponent: 16,
+                                                                        componentsPerPixel: 3),
+                                              bytesPerRow: Self.mergeWidth * 6,
+                                              data: UnsafeMutableRawPointer(data),
+                                              takeOwnership: true))!
+    }
+
+    /// Selective frames of flat 5000 whose star aligned images are flat 20000, each with one outlier
+    /// group, decided remove, saved on disk and not in memory.
+    private func selectiveHarness(frameCount: Int = 3, named name: String) async throws -> FrameHarness {
+        let original = uniform(5000)
+        let h = try await FrameHarness.make(frameCount: frameCount,
+                                            frameWriter: { _ in original },
+                                            named: name) { config, _ in
+            config.cleanMethod = .selective
+            config.horizonDetectionEnabled = false
+        }
+        harness = h
+        for index in 0..<frameCount {
+            try h.plantImage(uniform(20000), ofType: .starAligned, frameIndex: index)
+            try await saveTrail(h, frameIndex: index)
+        }
+        return h
+    }
+
+    private func saveTrail(_ h: FrameHarness, frameIndex: Int) async throws {
+        let x = Self.trailX, y = Self.trailY
+        let group = OutlierGroup(
+          id: 1, size: 1, brightness: 1000,
+          bounds: BoundingBox(min: Coord(x: x, y: y), max: Coord(x: x, y: y)),
+          frameIndex: frameIndex,
+          imageWidth: Double(Self.mergeWidth), imageHeight: Double(Self.mergeHeight),
+          pixels: [1000], pixelSet: [SortablePixel(x: x, y: y, value: .sixteenBit(1000))])
+        _ = await group.shouldRemove(.userSelected(true))
+        let groups = OutlierGroups(frameIndex: frameIndex, config: h.config)
+        await groups.add(group)
+        try await groups.writeOutliersBinary(to: await h.frames[frameIndex].outlierProcessor.outliersDirname)
+        try await groups.write(to: h.config.outlierOutputDirname)
+    }
+
+    /// Groups released between the outlier op and the merge op left the trail in a complete frame.
+    func testAMergeReloadsReleasedOutlierGroupsAndRemovesTheTrail() async throws {
+        let h = try await selectiveHarness(named: "merge-reload")
+        let frame = h.frames[1]
+        try await frame.loadOutliers(loadOnly: true)
+        let released = await frame.releaseOutlierGroups()
+        XCTAssertTrue(released)
+
+        await MergeOp(frame: frame) { XCTFail("the merge failed: \($0)") }.asyncExecute()
+
+        let state = await frame.processingState()
+        XCTAssertEqual(state, .complete)
+        let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: 1, ofType: .final,
+                                                              atSize: .original))
+        let output = try XCTUnwrap(PixelatedImage(filename: path))
+        XCTAssertEqual(output.intensity(atX: Self.trailX, andY: Self.trailY), 3 * 20000, "the trail is removed")
+        XCTAssertEqual(output.intensity(atX: 5, andY: 90), 3 * 5000, "and nothing else")
+        for neighbour in [h.frames[0], h.frames[2]] {
+            let groups = await neighbour.getOutlierGroups()
+            XCTAssertNotNil(groups, "the classifier's features read the neighbours' groups")
+        }
+    }
+
+    func testAMergeWithNoOutliersFileFailsAndWritesNothing() async throws {
+        let h = try await selectiveHarness(named: "merge-missing")
+        let frame = h.frames[1]
+        try OutlierGroups.removeOutliersBinary(from: await frame.outlierProcessor.outliersDirname)
+
+        let warnings = MergeWarnings()
+        await StarWarnings.shared.set(handler: { warnings.append($0) })
+        let errors = FrameErrorLog()
+        await MergeOp(frame: frame) { errors.append($0) }.asyncExecute()
+        await StarWarnings.shared.set(handler: nil)
+
+        XCTAssertEqual(errors.elements().count, 1)
+        XCTAssertEqual(warnings.values.filter { $0.kind == .frameFinishFailed }.count, 1)
+        XCTAssertFalse(frame.outputFileExistsOnDisk())
+        let state = await frame.processingState()
+        XCTAssertNotEqual(state, .complete)
+    }
+
+    func testGroupsAreKeptWhileAMergeThatReadsThemIsPending() async throws {
+        let h = try await selectiveHarness(frameCount: 4, named: "merge-hold")
+        for frame in h.frames { try await frame.loadOutliers(loadOnly: true) }
+        let op = MergeOp(frame: h.frames[1]) { _ in }
+
+        for index in 0...2 {
+            let released = await h.frames[index].releaseOutlierGroups()
+            XCTAssertFalse(released, "the merge of frame 1 reads frame \(index)")
+        }
+        let far = await h.frames[3].releaseOutlierGroups()
+        XCTAssertTrue(far)
+
+        op.cancel()   // a stopped run: the op will never start its work
+        let afterStop = await h.frames[1].releaseOutlierGroups()
+        XCTAssertTrue(afterStop)
+    }
+}
+
+private final class MergeWarnings: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [StarWarning] = []
+    func append(_ w: StarWarning) { lock.lock(); storage.append(w); lock.unlock() }
+    var values: [StarWarning] { lock.lock(); defer { lock.unlock() }; return storage }
 }

@@ -328,15 +328,15 @@ final public actor FrameOutlierProcessor {
                 // this can take a long time
                 do {
                     try await findOutliers()
-                } catch is CancellationError {
-                    // Stopped part way: leave the frame as if outliers had never been tried, so
-                    // a later run finds them again instead of taking the empty groups for a
-                    // finished result.
+                } catch {
+                    // Stopped or failed part way: leave the frame as if outliers had never been
+                    // tried, so a later run finds them again instead of taking the empty groups
+                    // for a finished result.
                     outlierGroups = nil
                     // findOutliers may already have moved the frame on to a classification
                     // stage it never finished; a frame that did not complete is unprocessed.
                     await frame?.set(state: .unprocessed)
-                    throw CancellationError()
+                    throw error
                 }
 
                 await frame?.updateCombineSubjects()
@@ -348,7 +348,8 @@ final public actor FrameOutlierProcessor {
     }
 
     /// Drop this frame's groups from memory, if nothing would be lost. Refuses (returns false) while
-    /// a load is in flight or the frame has an unsaved edit. Counts stay on the observer; the groups
+    /// a load is in flight, the frame has an unsaved edit, or a run still needs the groups: this
+    /// frame's merge or a neighbour's is queued or running. Counts stay on the observer; the groups
     /// reload from disk on demand.
     public func releaseOutlierGroups() async -> Bool {
         guard inFlightLoad == nil, outlierGroups != nil else { return false }
@@ -357,6 +358,10 @@ final public actor FrameOutlierProcessor {
             // computed in this session: make sure its decisions are on disk before they leave memory
             await writeOutliersRemoveReasons()
         }
+        let previous = await frame?.getPreviousFrame()
+        let next = await frame?.getNextFrame()
+        // no await from here on, so a merge cannot be built and find the groups in between
+        if [previous, frame, next].contains(where: { $0?.pendingMerges.isPending ?? false }) { return false }
         outlierGroups = nil
         outliersLoadedFromFile = false
         return true

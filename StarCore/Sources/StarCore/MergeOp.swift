@@ -15,6 +15,7 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         self.errorClosure = errorClosure
         super.init(for: .merge, rawImageBytes: rawImageBytes, memoryMultiplier: memoryMultiplier)
         self.name = "merge frame \(frame.frameIndex)"
+        frame.pendingMerges.add(self)
     }
 
     /// Nothing to merge for a frame whose output is already written.
@@ -80,6 +81,11 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
             guard !Task.isCancelled else {
                 Log.d("frame \(frame.frameIndex) merge cancelled while held")
                 return
+            }
+
+            // the groups may have been released since the outlier op, or have never been found
+            if await frame.usesOutliers {
+                try await frame.loadOutliersForMerge()
             }
 
             switch await frame.cleanMethod {
