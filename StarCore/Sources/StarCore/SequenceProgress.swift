@@ -135,7 +135,9 @@ public enum SequenceProgressSurvey {
             HorizonConsensusStore.exists(frameIndex: $0.frameIndex, config: config)
         }
         count(.outliers)       { $0.outliersExistOnDisk(config: config) }
-        count(.merge)          { $0.outputFileExistsOnDisk() }
+        count(.merge) {
+            $0.outputFileExistsOnDisk() && !$0.outputPredatesDecisions(config: config)
+        }
 
         // The two alignment steps keep their results in one database for the whole
         // sequence rather than a file per frame, so they are surveyed with a query each.

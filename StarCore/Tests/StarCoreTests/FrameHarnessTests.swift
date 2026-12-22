@@ -404,6 +404,158 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         let afterStop = await h.frames[1].releaseOutlierGroups()
         XCTAssertTrue(afterStop)
     }
+
+    // MARK: - decisions newer than the finished image
+
+    private func group(id: UInt16, x: Int, y: Int) -> OutlierGroup {
+        let size = 4
+        var pixelSet: Set<SortablePixel> = []
+        for localY in 0..<size {
+            for localX in 0..<size {
+                pixelSet.insert(SortablePixel(x: x + localX, y: y + localY,
+                                              value: .sixteenBit(1000)))
+            }
+        }
+        return OutlierGroup(id: id, size: UInt(size * size), brightness: 1000,
+                            bounds: BoundingBox(min: Coord(x: x, y: y),
+                                                max: Coord(x: x + size - 1, y: y + size - 1)),
+                            frameIndex: 0, imageWidth: 128, imageHeight: 96,
+                            pixels: [UInt16](repeating: 1000, count: size * size),
+                            pixelSet: pixelSet)
+    }
+
+    /// The stored state of the frame: the binaries, and the decisions when `willRemove` is given.
+    private func store(_ h: FrameHarness,
+                       ids: [UInt16],
+                       willRemove: [UInt16: Bool]?) async throws -> OutlierGroups
+    {
+        let groups = OutlierGroups(frameIndex: 0, config: h.config)
+        for id in ids {
+            let member = group(id: id, x: 10 * Int(id), y: 10)
+            if let decision = willRemove?[id] {
+                _ = await member.shouldRemove(.userSelected(decision))
+            }
+            await groups.add(member)
+        }
+        try await groups.writeOutliersBinary(to: await h.frame.outlierProcessor.outliersDirname)
+        if willRemove != nil {
+            try await groups.write(to: h.config.outlierOutputDirname)
+        }
+        return groups
+    }
+
+    /// A one frame sequence finished under `cleanMethod` from two stored groups, 1 and 2.
+    private func finished(_ cleanMethod: CleanMethod,
+                          willRemove: [UInt16: Bool]?,
+                          classifierRemoves: [UInt16] = [],
+                          named name: String) async throws -> FrameHarness
+    {
+        let h = try await FrameHarness.make(frameCount: 1, named: name)
+        harness = h
+        await h.updateConfig {
+            $0.cleanMethod = cleanMethod
+            $0.horizonDetectionEnabled = false
+        }
+        let image = FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48, seed: 3)
+        try h.plantImage(image, ofType: cleanMethod == .selective ? .starAligned : .autoProcessed)
+        _ = try await store(h, ids: [1, 2], willRemove: willRemove)
+        try await h.frame.loadOutliers()
+        // decisions a render holds in memory only
+        let loaded = await h.frame.getOutlierGroups()
+        for id in classifierRemoves {
+            let member = await loaded?.getMembers()[id]
+            _ = await member?.shouldRemove(.fromClassifier(1))
+        }
+        // not finish(), which follows the clean method the frame was opened with
+        if cleanMethod == .selective {
+            try await h.frame.finishSelective()
+        } else {
+            try await h.frame.finishAuto(useOutliers: true)
+        }
+        let state = await h.frame.processingState()
+        XCTAssertEqual(state, .complete)
+        return h
+    }
+
+    private func reopenedState(_ h: FrameHarness) async throws -> FrameProcessingState {
+        try await h.reopenFrame().processingState()
+    }
+
+    private func outlierFile(_ h: FrameHarness, _ name: String) -> String {
+        "\(h.config.outlierOutputDirname)/0/\(name)"
+    }
+
+    func testADecisionChangedAfterTheOutputWasWrittenLoadsAsUserModified() async throws {
+        let h = try await finished(.selective, willRemove: [1: true, 2: false], named: "stale-flip")
+        _ = try await store(h, ids: [1, 2], willRemove: [1: true, 2: true])
+
+        let reopened = try await reopenedState(h)
+        XCTAssertEqual(reopened, .userModified)
+
+        // and the same answer after an invalidation
+        let config = await h.configManager.config()
+        await h.frame.resetStateFromDisk(config: config)
+        let reset = await h.frame.processingState()
+        XCTAssertEqual(reset, .userModified)
+    }
+
+    func testAGroupDroppedAfterTheOutputWasWrittenLoadsAsUserModified() async throws {
+        let h = try await finished(.selective, willRemove: [1: true, 2: false], named: "stale-drop")
+        let groups = OutlierGroups(frameIndex: 0, config: h.config)
+        await groups.add(group(id: 1, x: 10, y: 10))
+        try await groups.writeOutliersBinary(to: await h.frame.outlierProcessor.outliersDirname)
+
+        let reopened = try await reopenedState(h)
+        XCTAssertEqual(reopened, .userModified)
+    }
+
+    func testAnOutputWithNoRecordLoadsAsComplete() async throws {
+        let h = try await finished(.selective, willRemove: [1: true, 2: false], named: "stale-norecord")
+        try FileManager.default.removeItem(atPath: outlierFile(h, "output_decisions.json"))
+        _ = try await store(h, ids: [1, 2], willRemove: [1: false, 2: true])
+
+        let reopened = try await reopenedState(h)
+        XCTAssertEqual(reopened, .complete)
+    }
+
+    func testASavedFrameReopensAsComplete() async throws {
+        let h = try await finished(.selective, willRemove: [1: true, 2: false], named: "stale-saved")
+        let reopened = try await reopenedState(h)
+        XCTAssertEqual(reopened, .complete)
+    }
+
+    /// With writeOutlierGroupFiles off a render writes no decisions; a client can store them,
+    /// or an empty set of them, later.
+    func testDecisionsFirstStoredAfterTheRenderLeaveItComplete() async throws {
+        let h = try await finished(.selective, willRemove: nil, classifierRemoves: [1],
+                                   named: "stale-nopaint")
+        let paint = outlierFile(h, OutlierGroups.outlierGroupPaintJsonFilename)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paint),
+                       "a finish must not create the decision file")
+
+        let unchanged = try await reopenedState(h)
+        XCTAssertEqual(unchanged, .complete)
+
+        _ = try await store(h, ids: [1, 2], willRemove: [:])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: paint))
+        let empty = try await reopenedState(h)
+        XCTAssertEqual(empty, .complete)
+
+        await h.frame.writeOutliersRemoveReasons()
+        let stored = try await reopenedState(h)
+        XCTAssertEqual(stored, .complete)
+    }
+
+    func testASavedAutomaticFrameReopensAsCompleteUntilADecisionChanges() async throws {
+        let h = try await finished(.automatic(true), willRemove: [1: false, 2: true],
+                                   named: "stale-auto")
+        let saved = try await reopenedState(h)
+        XCTAssertEqual(saved, .complete)
+
+        _ = try await store(h, ids: [1, 2], willRemove: [1: true, 2: true])
+        let changed = try await reopenedState(h)
+        XCTAssertEqual(changed, .userModified)
+    }
 }
 
 private final class MergeWarnings: @unchecked Sendable {
