@@ -70,7 +70,7 @@ public func applyDecisionTreeSweep(
     }
 
     // the frames still held around where the sweep ended
-    for left in max(0, position - 2)..<max(0, min(frames.count, position + 1)) {
+    for left in max(0, position - 2)..<max(0, min(frames.count, position + 2)) {
         await release(left)
     }
 }
