@@ -1,6 +1,7 @@
 import Foundation
 import ArgumentParser
 import StarCore
+import StarCppBridge
 import StarDaemonMessages
 import SwiftProtobuf
 import logging
@@ -54,6 +55,10 @@ struct Stard: AsyncParsableCommand {
         // evidence at all, which matters more here than anywhere: it is the process most
         // likely to be killed and the least likely to be watched.
         let diagnosticLogPath = DiagnosticLog.enable(level: logLevel)
+
+        // Without this the C++ code's messages (why an image write failed, say) are dropped.
+        // They go to the handlers above, so never to stdout.
+        setupKHTLogging()
 
         // Register decision-tree classifiers (same as CLI).
         await registerOutlierClassifiers(
