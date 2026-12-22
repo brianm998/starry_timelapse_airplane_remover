@@ -24,6 +24,8 @@ public final class StderrLogHandler: LogHandler, @unchecked Sendable {
     ) {
         let suffix = data.map { " | \($0.description)" } ?? ""
         let line = "\(logLevel) | \(fileLocation): \(message)\(suffix)\n"
-        FileHandle.standardError.write(Data(line.utf8))
+        // A line that cannot be written is dropped. `write(_:)` would instead raise an uncatchable
+        // Objective-C exception once the client has closed the pipe, ending the run with it.
+        try? FileHandle.standardError.write(contentsOf: Data(line.utf8))
     }
 }

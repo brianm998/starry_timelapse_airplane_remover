@@ -8,8 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.Writer
 
 /** How the engine ended, in the few words the badge has room for (see [EngineStatus.Failed]). */
 enum class EngineFailure { OUT_OF_MEMORY, CRASHED, EXITED, STOPPED, NOT_RESPONDING }
@@ -32,6 +34,8 @@ class DaemonProcess(
     private val binaryPath: String,
     private val scratchDir: String,
     private val logLevel: String = "info",
+    /** Opens [logFile] for writing; a parameter so a test can hand in one that fails, as on a full disk. */
+    private val openLogWriter: (File) -> Writer = { it.bufferedWriter() },
     private val onStderrLine: (String) -> Unit = { System.err.println("[stard] $it"); LogBuffer.addEngineLine(it) },
 ) {
     private var process: Process? = null
@@ -55,12 +59,12 @@ class DaemonProcess(
 
     fun start(logScope: CoroutineScope) {
         File(scratchDir).mkdirs()
-        val log = openLog()
+        val log = EngineLog(openLog())
         val proc = ProcessBuilder(binaryPath, "--scratch", scratchDir, "--log-level", logLevel)
             .redirectErrorStream(false) // keep stdout (frames) and stderr (logs) separate
             .start()
         process = proc
-        log?.apply { appendLine("# stard started: $binaryPath (pid ${proc.pid()})"); flush() }
+        log.line("# stard started: $binaryPath (pid ${proc.pid()})")
         // Insurance against an orphaned daemon if the JVM exits abnormally (stdin-EOF is the normal path).
         // Kept so destroy() can remove it: otherwise every restart leaves one more hook holding a dead Process.
         removeShutdownHook() // a start without a destroy in between must not stack a second hook
@@ -74,29 +78,52 @@ class DaemonProcess(
                         recentStderr.addLast(line)
                         while (recentStderr.size > STDERR_TAIL) recentStderr.removeFirst()
                     }
-                    log?.apply { appendLine(line); flush() }
+                    log.line(line)
                     onStderrLine(line)
                 }
                 // stderr closes when the process exits; record how, so the log stands on its own.
                 runCatching { proc.waitFor() }
                 // the status, not the sentence: the log is read by whoever gets the bug report, in whatever language the user reads
-                log?.appendLine("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
+                log.line("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
             } finally {
-                log?.let { runCatching { it.close() } }
+                log.close()
             }
         }
     }
 
     /** Open [logFile] for this run, keeping the previous run's as `stard.1.log` — a restart must not erase the crash it is recovering from. */
-    private fun openLog(): java.io.Writer? = runCatching {
+    private fun openLog(): Writer? = runCatching {
         logFile.parentFile.mkdirs()
         if (logFile.exists()) {
             val previous = File(logFile.parentFile, "stard.1.log")
             previous.delete()
             logFile.renameTo(previous)
         }
-        logFile.bufferedWriter()
+        openLogWriter(logFile)
     }.getOrNull()
+
+    /**
+     * The engine log as the stderr drain writes it. A write that fails (a full disk) ends the logging, never the drain: a stderr nobody
+     * reads closes the engine's pipe, and its next log line can take the whole run down with it.
+     */
+    private class EngineLog(private var writer: Writer?) {
+        fun line(text: String) {
+            val w = writer ?: return
+            try {
+                w.appendLine(text)
+                w.flush()
+            } catch (e: IOException) {
+                close()
+                Log.w("Daemon") { "the engine log can no longer be written, so it stops here: ${e.message}" }
+            }
+        }
+
+        fun close() {
+            val w = writer ?: return
+            writer = null
+            runCatching { w.close() } // close flushes, and so fails again on a full disk
+        }
+    }
 
     fun isAlive(): Boolean = process?.isAlive == true
 
