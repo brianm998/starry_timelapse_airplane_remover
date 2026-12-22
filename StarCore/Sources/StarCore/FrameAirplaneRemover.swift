@@ -318,6 +318,34 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     public func getOutlierGroups() async -> OutlierGroups? { await outlierProcessor.getOutlierGroups() }
     
+    /// The merges built for this frame: see `PendingMerges`.
+    nonisolated let pendingMerges = PendingMerges()
+
+    /// What a merge needs in memory before it classifies: this frame's saved outlier groups and both
+    /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
+    /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
+    func loadOutliersForMerge() async throws {
+        try await loadOutliers(loadOnly: true)
+        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
+        try await getNextFrame()?.loadOutliers(loadOnly: true)
+        do {
+            _ = try await requireOutlierGroups()
+        } catch {
+            set(state: .unprocessed)
+            throw error
+        }
+    }
+
+    /// This frame's outlier groups.  Without them nothing can be removed, so rather than let the frame
+    /// be written and marked complete with its airplanes in, this warns and throws.
+    private func requireOutlierGroups() async throws -> OutlierGroups {
+        if let groups = await outlierProcessor.getOutlierGroups() { return groups }
+        await StarWarnings.shared.post(
+          .frameFinishFailed(frameIndex: frameIndex,
+                             reason: "its outlier groups were not loaded, so no airplanes were removed"))
+        throw "frame \(frameIndex) cannot remove airplanes without outlier groups"
+    }
+
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
 
@@ -1420,13 +1448,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         // remove every outlier in the list with pixels from the adjecent frames
-        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            await StarWarnings.shared.post(
-              .frameFinishFailed(frameIndex: frameIndex,
-                                 reason: "its outlier groups were not loaded, so no airplanes were removed"))
-            return
-        }
+        let outlierGroups = try await requireOutlierGroups()
 
         guard await outlierGroups.getMembers().count > 0 else {
             Log.v("no outliers, not removing")

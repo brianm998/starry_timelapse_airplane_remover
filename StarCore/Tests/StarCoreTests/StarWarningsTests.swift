@@ -282,7 +282,8 @@ final class PassingConditionTests: XCTestCase {
     func testTheFactsAboutARunDoNot() {
         for kind in [StarWarning.Kind.outputWriteFailed, .lowDiskSpace, .previousRunDied, .gpuMergeTurnedOff,
                      .oversizedReservation, .memoryGatingDisabled, .artifactsInvalidated,
-                     .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs] {
+                     .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
+                     .homographySaveFailed] {
             XCTAssertFalse(warning(kind).describesAPassingCondition, "\(kind)")
         }
     }
@@ -295,7 +296,8 @@ final class PassingConditionTests: XCTestCase {
         let staying: Set<StarWarning.Kind> = [.outputWriteFailed, .lowDiskSpace, .previousRunDied,
                                              .gpuMergeTurnedOff, .oversizedReservation, .memoryGatingDisabled,
                                              .artifactsInvalidated, .groundAlignmentFailed,
-                                             .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs]
+                                             .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
+                                             .homographySaveFailed]
         XCTAssertTrue(passing.isDisjoint(with: staying))
         XCTAssertEqual(passing.count + staying.count, StarWarning.Kind.allCases.count,
                        "a new StarWarning.Kind needs classifying in describesAPassingCondition")

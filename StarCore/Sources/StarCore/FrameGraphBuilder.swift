@@ -1537,9 +1537,9 @@ public final actor FrameGraphBuilder {
             // frame index in the sequence.
             //
             // A neighbour outside the requested range has no outlier op, so nothing is
-            // waited on for it: the frames at the edge of a partial range see the same
-            // absent-neighbour decision tree features that the first and last frames of
-            // a full sequence already do.
+            // waited on for it: the merge loads whatever an earlier run left on disk for it,
+            // and otherwise sees the same absent-neighbour decision tree features that the
+            // first and last frames of a full sequence already do.
             var startOutlierFrameIndex = frame.frameIndex - numOutlierNeighbors
             var endOutlierFrameIndex = frame.frameIndex + numOutlierNeighbors
             if startOutlierFrameIndex < 0 { startOutlierFrameIndex = 0 }

@@ -1350,5 +1350,16 @@
   "cli.errors.download_to_needs_url": "--download-to 仅适用于 HTTPS 链接输入。",
   "cli.downloading_video": "正在将 {0} 下载到 {1}",
   "cli.downloading_video_progress": "已下载 {0}，共 {1}",
-  "cli.downloaded_video": "已下载 {0}"
+  "cli.downloaded_video": "已下载 {0}",
+  "ui.load_video_from_url": "从 URL 载入视频…",
+  "ui.load_video_from_url_help": "通过 https 链接下载视频文件，然后进行处理",
+  "ui.download_video_title": "下载视频",
+  "ui.download_video_link": "视频文件链接",
+  "ui.download_video_explainer": "请粘贴可直接下载视频文件的链接。对于 Vimeo，请使用视频页面上的“下载”按钮：只有所有者允许下载时，Vimeo 才会显示该按钮。无法下载 YouTube 视频。",
+  "ui.download_video_folder": "保存到",
+  "ui.download_video_choose_folder": "选择…",
+  "ui.download_video_start": "下载",
+  "ui.download_video_progress": "已下载 {0}，共 {1}",
+  "ui.download_video_progress_unknown": "已下载 {0}",
+  "warning.homography_save_failed.message": "star 无法保存帧 {0} 的对齐结果：{1}。本次运行仍会使用它，但以后的运行需要重新计算。"
 }
