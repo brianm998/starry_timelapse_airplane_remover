@@ -2596,8 +2596,8 @@ public final class ImageSequenceViewModel {
         }
 
         // finish setup off the main thread
-        await Task {
-            do {
+        do {
+            try await Task {
                 try await self.setup(
                   with: imageSequence,
                   and: callbacks,
@@ -2605,10 +2605,13 @@ public final class ImageSequenceViewModel {
                   config: config,
                   closure: closure
                 )
-            } catch {
-                Log.e("startup error: \(error)")
-            }
-        }.value
+            }.value
+        } catch {
+            // This sequence will not be opened: stop what it had started.
+            Log.e("startup error: \(error)")
+            self.disable()
+            throw error
+        }
         // Frames that are still arriving: say which are there, and mark the ones that are not.
         self.startWatchingExtraction()
     }
@@ -3401,7 +3404,11 @@ public final class ImageSequenceViewModel {
                     self.applyPauseToBuilder()
                 }
                 guard self.processingGeneration == capturedGen else { return }
-                guard let frame = self.frames.first?.frame else { return }
+                guard let frame = self.frames.first?.frame else {
+                    Log.e("no frames")
+                    self.leaveProcessingState(generation: capturedGen)
+                    return
+                }
                 // Before the graph is built, which surveys the disk: a horizon reference
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
@@ -3420,15 +3427,20 @@ public final class ImageSequenceViewModel {
                     // the build was dropped by a cancel: leave the processing state, for this
                     // run only.  A cancelled run sets no menu bar outcome.
                     Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
                         Log.i("processing run dropped by a cancel")
-                        self.isProcessingFrames = false
-                        self.processingModalShowing = false
-                        self.processingStatusText = nil
+                        self.leaveProcessingState(generation: capturedGen)
                     }
                 })
             }
         }
+    }
+
+    /// Takes down the run state of a run that built nothing, or had its build dropped.  Nothing for one since replaced.
+    private func leaveProcessingState(generation: Int) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        processingModalShowing = false
+        processingStatusText = nil
     }
 
     /// How every processing run ends: over the whole sequence, over part of it, or a horizon refinement.
@@ -3864,7 +3876,7 @@ public final class ImageSequenceViewModel {
                 return
             }
 
-            if let frame = await frames[0].frame {
+            if let frame = await frames.first?.frame {
                 await self.process(
                   frame: frame,
                   startIndex: startIndex,
@@ -3884,6 +3896,7 @@ public final class ImageSequenceViewModel {
                 })
             } else {
                 Log.e("no frames")
+                await self.leaveProcessingState(generation: runGeneration)
             }
         }
     }
