@@ -114,12 +114,7 @@ struct Stard: AsyncParsableCommand {
         // client quits. Handling it stops each of those normal shutdowns leaving a run marker
         // for the next daemon to report as a crash, and gives in-flight sessions a chance to
         // stop rather than being cut off mid-frame.
-        @Sendable func closeAllSessions() async {
-            for session in await sessions.all {
-                await session.close()   // stops the run and writes out pending edits
-            }
-        }
-        StarShutdown.install(clientName: "stard") { await closeAllSessions() }
+        StarShutdown.install(clientName: "stard") { await DeliberateStop.closing(sessions) }
 
         Log.i("stard: ready (scratch=\(scratchDir)) pid=\(ProcessInfo.processInfo.processIdentifier)")
 
@@ -147,14 +142,10 @@ struct Stard: AsyncParsableCommand {
             reader.start()
         }
 
-        // stdin EOF is the daemon's normal exit — the client closed the pipe. The same close
-        // `Daemon.Shutdown` and SIGTERM run: stop the run in flight and write out pending edits,
+        // stdin EOF is the daemon's normal exit — the client closed the pipe. The same stop
+        // `Daemon.Shutdown` and SIGTERM run: record it as deliberate, then stop the run in flight and write out pending edits,
         // rather than exiting with a session's last edits unsaved.
-        await closeAllSessions()
-        FFmpegProcesses.terminateAllNow()
-
-        // Clearing the marker here is what makes a *missing* clean exit meaningful.
-        await RunMarkerStore.shared.finish()
+        await DeliberateStop.closing(sessions)
 
         await TaskWaiter.shared.finish()
         await logging.gremlin.finishLogging()

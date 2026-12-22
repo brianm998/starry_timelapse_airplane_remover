@@ -122,6 +122,18 @@ class DaemonProcessTest {
         }
     }
 
+    /** A client that kills sooner than the daemon gives itself cuts off an orderly stop. */
+    @Test
+    fun theClientWaitsLongerThanTheDaemonsOwnGrace() {
+        // tests run in star-desktop/
+        val swift = File("../StarCore/Sources/StarCore/StarShutdown.swift").readText()
+        val seconds = Regex("""gracePeriod: TimeInterval = (\d+)""").find(swift)!!.groupValues[1].toLong()
+        assertEquals(5_000L, seconds * 1000)
+        assertEquals(seconds * 1000, DaemonProcess.DAEMON_GRACE_MS)
+        assertEquals(8_000L, DaemonProcess.KILL_GRACE_MS)
+        assertTrue(DaemonProcess.KILL_GRACE_MS > DaemonProcess.DAEMON_GRACE_MS)
+    }
+
     @Test
     fun everyKindOfEndHasItsOwnBadgeWordsInEveryLanguage() {
         for (code in com.star.desktop.i18n.Strings.languages.map { it.code }) {
