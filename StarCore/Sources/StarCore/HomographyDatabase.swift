@@ -9,10 +9,26 @@ import logging
 // SQLITE_TRANSIENT is not automatically bridged in Swift
 private let SQLITE_TRANSIENT_PTR = unsafeBitCast(-1 as Int, to: sqlite3_destructor_type.self)
 
+/// A failed SQLite call, with the result code that says why.
+private struct SQLiteFailure: Error, CustomStringConvertible {
+    let code: Int32
+    let description: String
+
+    /// The file itself is bad. A busy, full or read-only database is not: its rows are good.
+    var meansDamaged: Bool {
+        let primary = code & 0xff
+        return primary == SQLITE_CORRUPT || primary == SQLITE_NOTADB
+    }
+}
+
 /// Actor that persists neighbor homography results in a per-sequence SQLite database.
 ///
 /// Replaces per-frame JSON files under `aligned/{frameIndex}/neighbor_{star,earth}_homography.json`.
 /// WAL mode allows concurrent reads while the single actor serialises all writes.
+///
+/// A damaged file is renamed aside and replaced with an empty one, once per open. A result
+/// that could not be written is held here for the life of this object, so every reader still
+/// sees it, and the user is warned once.
 public actor HomographyDatabase {
 
     public enum HomographyType: String, Sendable {
@@ -24,6 +40,16 @@ public actor HomographyDatabase {
     private nonisolated(unsafe) var db: OpaquePointer?
     public let dbPath: String
 
+    private struct Key: Hashable {
+        let frameIndex: Int
+        let type: String
+    }
+
+    /// Results whose write failed. Each is newer than whatever row the file has.
+    private var unsaved: [Key: HomographyResultsCodable] = [:]
+    private var warnedUnsaved = false
+    private var replacedDamagedFile = false
+
     public init(tempOutputPath: String) {
         self.dbPath = "\(tempOutputPath)/homography.db"
     }
@@ -34,14 +60,35 @@ public actor HomographyDatabase {
         frameIndex: Int,
         type: HomographyType,
         results: HomographyResultsCodable
+    ) async throws {
+        let key = Key(frameIndex: frameIndex, type: type.rawValue)
+        do {
+            try recoveringIfDamaged {
+                try insert(frameIndex: frameIndex, type: type, results: results)
+            }
+            unsaved[key] = nil
+        } catch {
+            unsaved[key] = results
+            if !warnedUnsaved {
+                warnedUnsaved = true
+                await StarWarnings.shared.post(
+                  .homographySaveFailed(frameIndex: frameIndex, reason: "\(error)"))
+            }
+            throw error
+        }
+    }
+
+    private func insert(
+        frameIndex: Int,
+        type: HomographyType,
+        results: HomographyResultsCodable
     ) throws {
-        try ensureOpen()
         let data = try JSONEncoder().encode(results)
         let sql = "INSERT OR REPLACE INTO homographies (frame_index, type, data) VALUES (?, ?, ?)"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw "HomographyDatabase: prepare failed for write"
+            throw failure("prepare failed for write")
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
         sqlite3_bind_text(stmt, 2, type.rawValue, -1, SQLITE_TRANSIENT_PTR)
@@ -49,7 +96,7 @@ public actor HomographyDatabase {
             _ = sqlite3_bind_blob(stmt, 3, ptr.baseAddress, Int32(data.count), SQLITE_TRANSIENT_PTR)
         }
         guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw "HomographyDatabase: step failed for write frame \(frameIndex)/\(type.rawValue)"
+            throw failure("step failed for write frame \(frameIndex)/\(type.rawValue)")
         }
     }
 
@@ -57,16 +104,27 @@ public actor HomographyDatabase {
         frameIndex: Int,
         type: HomographyType
     ) throws -> HomographyResultsCodable? {
-        try ensureOpen()
+        if let held = unsaved[Key(frameIndex: frameIndex, type: type.rawValue)] { return held }
+        return try recoveringIfDamaged { try select(frameIndex: frameIndex, type: type) }
+    }
+
+    private func select(
+        frameIndex: Int,
+        type: HomographyType
+    ) throws -> HomographyResultsCodable? {
         let sql = "SELECT data FROM homographies WHERE frame_index = ? AND type = ?"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw "HomographyDatabase: prepare failed for read"
+            throw failure("prepare failed for read")
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
         sqlite3_bind_text(stmt, 2, type.rawValue, -1, SQLITE_TRANSIENT_PTR)
-        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        let step = sqlite3_step(stmt)
+        if step == SQLITE_DONE { return nil }
+        guard step == SQLITE_ROW else {
+            throw failure("step failed for read frame \(frameIndex)/\(type.rawValue)")
+        }
         guard let blob = sqlite3_column_blob(stmt, 0) else { return nil }
         let count = Int(sqlite3_column_bytes(stmt, 0))
         let data = Data(bytes: blob, count: count)
@@ -85,48 +143,62 @@ public actor HomographyDatabase {
     /// when a sequence is *opened*, and opening a sequence should leave nothing behind.
     public func storedFrameIndices(type: HomographyType) throws -> Set<Int> {
         guard db != nil || FileManager.default.fileExists(atPath: dbPath) else { return [] }
-        try ensureOpen()
+        return try recoveringIfDamaged { try selectFrameIndices(type: type) }
+    }
+
+    private func selectFrameIndices(type: HomographyType) throws -> Set<Int> {
         let sql = "SELECT frame_index FROM homographies WHERE type = ?"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw "HomographyDatabase: prepare failed for storedFrameIndices"
+            throw failure("prepare failed for storedFrameIndices")
         }
         sqlite3_bind_text(stmt, 1, type.rawValue, -1, SQLITE_TRANSIENT_PTR)
         var indices: Set<Int> = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var step = sqlite3_step(stmt)
+        while step == SQLITE_ROW {
             indices.insert(Int(sqlite3_column_int(stmt, 0)))
+            step = sqlite3_step(stmt)
         }
+        guard step == SQLITE_DONE else { throw failure("step failed for storedFrameIndices") }
         return indices
     }
 
     public func delete(frameIndex: Int, type: HomographyType) throws {
-        try ensureOpen()
+        unsaved[Key(frameIndex: frameIndex, type: type.rawValue)] = nil
+        try recoveringIfDamaged { try deleteRow(frameIndex: frameIndex, type: type) }
+    }
+
+    private func deleteRow(frameIndex: Int, type: HomographyType) throws {
         let sql = "DELETE FROM homographies WHERE frame_index = ? AND type = ?"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw "HomographyDatabase: prepare failed for delete"
+            throw failure("prepare failed for delete")
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
         sqlite3_bind_text(stmt, 2, type.rawValue, -1, SQLITE_TRANSIENT_PTR)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw "HomographyDatabase: step failed for delete frame \(frameIndex)/\(type.rawValue): \(String(cString: sqlite3_errmsg(db)))"
+            throw failure("step failed for delete frame \(frameIndex)/\(type.rawValue)")
         }
     }
 
     /// Deletes all homography rows for a frame (both star and earth).
     public func deleteAll(frameIndex: Int) throws {
-        try ensureOpen()
+        unsaved = unsaved.filter { $0.key.frameIndex != frameIndex }
+        try recoveringIfDamaged { try deleteRows(frameIndex: frameIndex) }
+    }
+
+    private func deleteRows(frameIndex: Int) throws {
         let sql = "DELETE FROM homographies WHERE frame_index = ?"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw "HomographyDatabase: prepare failed for deleteAll"
+            throw failure("prepare failed for deleteAll")
         }
         sqlite3_bind_int(stmt, 1, Int32(frameIndex))
         guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw "HomographyDatabase: step failed for deleteAll frame \(frameIndex): \(String(cString: sqlite3_errmsg(db)))"
+            throw failure("step failed for deleteAll frame \(frameIndex)")
         }
     }
 
@@ -140,6 +212,7 @@ public actor HomographyDatabase {
     /// The WAL is checkpointed first so the data is in the main file. A later call reopens
     /// through `ensureOpen`, so a straggler writing after the close is harmless.
     public func close() {
+        replacedDamagedFile = false
         guard let handle = db else { return }
         sqlite3_exec(handle, "PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil)
         sqlite3_close(handle)
@@ -151,6 +224,49 @@ public actor HomographyDatabase {
     }
 
     // MARK: - Private helpers
+
+    /// Runs `body` on an open database. If the file turns out to be damaged, sets it aside
+    /// and runs `body` again on a new one.
+    private func recoveringIfDamaged<T>(_ body: () throws -> T) throws -> T {
+        do {
+            try ensureOpen()
+            return try body()
+        } catch let error as SQLiteFailure where error.meansDamaged && !replacedDamagedFile {
+            replacedDamagedFile = true
+            try setAsideDamagedFile(because: error)
+            try ensureOpen()
+            return try body()
+        }
+    }
+
+    /// Renames `homography.db`, `-wal` and `-shm` to a dated name. The three keep matching
+    /// names, so SQLite tools can still open what was set aside.
+    private func setAsideDamagedFile(because error: SQLiteFailure) throws {
+        if let handle = db {
+            sqlite3_close(handle)
+            db = nil
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let manager = FileManager.default
+        let base = "\(dbPath).damaged-\(formatter.string(from: Date()))"
+        var aside = base
+        var attempt = 1
+        while manager.fileExists(atPath: aside) {
+            attempt += 1
+            aside = "\(base)-\(attempt)"
+        }
+        for suffix in ["", "-wal", "-shm"] where manager.fileExists(atPath: dbPath + suffix) {
+            try manager.moveItem(atPath: dbPath + suffix, toPath: aside + suffix)
+        }
+        Log.w("\(dbPath) is damaged (\(error)); kept it as \(aside) and started a new one")
+    }
+
+    private func failure(_ what: String) -> SQLiteFailure {
+        SQLiteFailure(code: sqlite3_errcode(db),
+                      description: "HomographyDatabase: \(what): \(String(cString: sqlite3_errmsg(db)))")
+    }
 
     private func ensureOpen() throws {
         guard db == nil else { return }
@@ -192,7 +308,8 @@ public actor HomographyDatabase {
         guard sqlite3_exec(db, sql, nil, nil, &errmsg) == SQLITE_OK else {
             let msg = errmsg.map { String(cString: $0) } ?? "unknown"
             sqlite3_free(errmsg)
-            throw "HomographyDatabase SQL error: \(msg)"
+            throw SQLiteFailure(code: sqlite3_errcode(db),
+                                description: "HomographyDatabase SQL error: \(msg)")
         }
     }
 }

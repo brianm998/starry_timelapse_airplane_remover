@@ -70,12 +70,22 @@ class FrameViewModel(
 
     private var loaded = false
 
-    /** Counts this client's own decision edits; a load that began before one must not undo it (see [load]). */
+    /**
+     * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
+     * the UI thread and loads read them on a background one, so both are touched only while holding [editLock].
+     */
     private var editGen = 0
     private val recentEdits = mutableListOf<Triple<Int, Int, RemoveReason>>()
+    private val editLock = Any()
 
     private fun editsAfter(gen: Int): Map<Int, RemoveReason> =
         recentEdits.filter { it.first > gen }.associate { it.second to it.third }
+
+    private fun recordEdits(changes: List<Pair<Int, RemoveReason>>) {
+        editGen++
+        changes.forEach { recentEdits.add(Triple(editGen, it.first, it.second)) }
+        if (recentEdits.size > 500) recentEdits.subList(0, recentEdits.size - 500).clear()
+    }
 
     private var loadJob: Job? = null
 
@@ -92,12 +102,15 @@ class FrameViewModel(
             _loading.value = true
             try {
                 // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
-                val startGen = editGen
-                runCatching { frames.info(sessionId, frameIndex) }.onSuccess { if (editGen == startGen) _info.value = it }
+                val startGen = synchronized(editLock) { editGen }
+                runCatching { frames.info(sessionId, frameIndex) }
+                    .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
                 val gs = outliers.list(sessionId, frameIndex)
                 _groups.value = gs
                 val fromDaemon = gs.associate { it.id to it.shouldRemove }
-                _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                synchronized(editLock) {
+                    _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                }
                 val ref = frames.labelImage(sessionId, frameIndex)
                 _labelMap.value = ref?.let { outliers.loadLabelMap(it.path) }
             } finally {
@@ -310,20 +323,20 @@ class FrameViewModel(
 
     private fun apply(changes: List<Pair<Int, RemoveReason>>) {
         if (changes.isEmpty()) return
-        _decisions.update { it + changes } // optimistic local tint
-        editGen++
-        val gen = editGen
-        changes.forEach { recentEdits.add(Triple(gen, it.first, it.second)) }
-        if (recentEdits.size > 500) recentEdits.subList(0, recentEdits.size - 500).clear()
+        synchronized(editLock) {
+            _decisions.update { it + changes } // optimistic local tint
+            recordEdits(changes)
+        }
         scope.launch {
             val protoDecisions = changes.map {
                 OutlierDecision.newBuilder().setGroupId(it.first).setDecision(it.second).build()
             }
             runCatching { outliers.setDecisions(sessionId, frameIndex, protoDecisions, rerender = false) }
                 .onSuccess {
-                    editGen++
-                    changes.forEach { c -> recentEdits.add(Triple(editGen, c.first, c.second)) }
-                    _info.value = it.frame
+                    synchronized(editLock) {
+                        recordEdits(changes)
+                        _info.value = it.frame
+                    }
                 }
                 .onFailure {
                     // The optimistic tint above is now wrong; show what the daemon actually has.

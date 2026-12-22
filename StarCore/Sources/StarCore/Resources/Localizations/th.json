@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "เลือก…",
   "ui.download_video_start": "ดาวน์โหลด",
   "ui.download_video_progress": "ดาวน์โหลดแล้ว {0} จาก {1}",
-  "ui.download_video_progress_unknown": "ดาวน์โหลดแล้ว {0}"
+  "ui.download_video_progress_unknown": "ดาวน์โหลดแล้ว {0}",
+  "warning.homography_save_failed.message": "star บันทึกการจัดแนวของเฟรม {0} ไม่ได้: {1} การทำงานครั้งนี้จะยังใช้ผลนั้น แต่การทำงานครั้งต่อไปจะต้องคำนวณใหม่"
 }

@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "Escolher…",
   "ui.download_video_start": "Baixar",
   "ui.download_video_progress": "{0} de {1} baixados",
-  "ui.download_video_progress_unknown": "{0} baixados"
+  "ui.download_video_progress_unknown": "{0} baixados",
+  "warning.homography_save_failed.message": "O star não conseguiu salvar o alinhamento do quadro {0}: {1}. Esta execução o usa mesmo assim, mas uma posterior terá que calculá-lo novamente."
 }

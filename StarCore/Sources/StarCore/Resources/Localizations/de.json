@@ -1360,5 +1360,6 @@
   "ui.download_video_choose_folder": "Auswählen…",
   "ui.download_video_start": "Herunterladen",
   "ui.download_video_progress": "{0} von {1} heruntergeladen",
-  "ui.download_video_progress_unknown": "{0} heruntergeladen"
+  "ui.download_video_progress_unknown": "{0} heruntergeladen",
+  "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen."
 }
