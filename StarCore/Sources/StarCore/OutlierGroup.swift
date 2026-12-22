@@ -227,9 +227,9 @@ public actor OutlierGroup: CustomStringConvertible,
 
         // not RemoveReason's ==, which calls two equal classifier keeps different
         let didChange = switch (_shouldRemove, shouldRemove) {
-        case (.userSelected(let old), .userSelected(let new)):
+        case (.userSelected(let old)?, .userSelected(let new)):
             old != new
-        case (.fromClassifier(let old), .fromClassifier(let new)):
+        case (.fromClassifier(let old)?, .fromClassifier(let new)):
             (old > 0) != (new > 0)
         default:
             true
