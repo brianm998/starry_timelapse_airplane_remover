@@ -529,7 +529,7 @@ final class DispatcherTests: XCTestCase {
         let dispatcher = Dispatcher(transport: transport(), sessions: sessions)
         await dispatcher.registerAll()
 
-        var frames: [Data] = try (1...1000).map { n in
+        var frames: [Data] = try (1...1000).map { n -> Data in
             var update = Star_V1_UpdateConfigRequest()
             update.sessionID = session.sessionID
             update.config = Mapping.protoConfig(Config())
