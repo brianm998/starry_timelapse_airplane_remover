@@ -1082,14 +1082,17 @@ class AppViewModel(
         val ticking = renderTickWrite
         renderTickWrite = null
         scope.launch {
-            writing?.join() // a tick still being written is the answer this run goes by
-            if (!configEdits.startIfStored(ticking) {} || currentSequence !== sequence) return@launch
-            val info = sessions.session.value
-            val end = com.star.desktop.domain.ResumedRun.finishingEnd(
-                com.star.desktop.domain.ResumedRun.storedAnswer(info?.config), prefs.skipRenderPromptAfterProcessing,
-            )
-            armRenderQuestion(render = end.render, ask = end.ask, settings = com.star.desktop.ui.dialogs.storedVideoSettings(info))
-            sequence.processAll()
+            writing?.join() // the run reads every setting asked for before it
+            ticking?.join() // a tick still being written is the answer this run goes by
+            configEdits.startIfStored(ticking) {
+                if (currentSequence !== sequence) return@startIfStored
+                val info = sessions.session.value
+                val end = com.star.desktop.domain.ResumedRun.finishingEnd(
+                    com.star.desktop.domain.ResumedRun.storedAnswer(info?.config), prefs.skipRenderPromptAfterProcessing,
+                )
+                armRenderQuestion(render = end.render, ask = end.ask, settings = com.star.desktop.ui.dialogs.storedVideoSettings(info))
+                sequence.processAll()
+            }
         }
     }
 
@@ -1140,10 +1143,10 @@ class AppViewModel(
     /** Removal prompt "Start Processing": apply the chosen clean method + answers, then process. */
     fun startupStartProcessing(cleanMethod: CleanMethod, allowEarthAlignment: Boolean) {
         val divisor = divisorWrite
-        divisorWrite = null
         val choices = applyRemovalChoices(cleanMethod, allowEarthAlignment)
         scope.launch {
             configEdits.startIfStored(divisor, choices) {
+                divisorWrite = null // kept after a failure, so that another Start does not run with the old one
                 _startupStep.value = null
                 requestProcessAll()
             }
