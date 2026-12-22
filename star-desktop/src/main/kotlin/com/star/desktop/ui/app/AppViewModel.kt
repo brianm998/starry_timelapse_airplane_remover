@@ -31,6 +31,7 @@ import com.star.proto.SequenceProgress
 import com.star.proto.SessionInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -376,11 +377,9 @@ class AppViewModel(
      * choice for the next one under the key the macOS app uses (`processingType`, the type's name).
      */
     fun setDetectionType(type: com.star.proto.DetectionType) {
+        val written = configEdits.edit { if (it.detectionType != type) it.toBuilder().setDetectionType(type).build() else null }
         scope.launch {
-            val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
-            if (current.detectionType != type) {
-                runCatching { updateSessionConfig(current.toBuilder().setDetectionType(type).build()) }.onFailure { report(it.message ?: it.toString()) }
-            }
+            written.join()
             rememberDetectionType(type)
         }
     }
@@ -398,19 +397,15 @@ class AppViewModel(
      * the session at once, which reaches a run in progress (the daemon moves its limits then and there).
      */
     fun setResourceProfile(profile: String) {
-        scope.launch {
-            val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
-            if (current.hasResourceProfile() && current.resourceProfile == profile) return@launch
-            runCatching { updateSessionConfig(com.star.desktop.domain.ResourceProfiles.switchTo(current, profile)) }.onFailure { report(it.message ?: it.toString()) }
+        configEdits.edit {
+            if (it.hasResourceProfile() && it.resourceProfile == profile) null
+            else com.star.desktop.domain.ResourceProfiles.switchTo(it, profile)
         }
     }
 
     /** The Custom limits, set as the popover edits them (macOS applies each as it changes, and a run in progress moves to it). */
     fun setCustomLimits(limits: com.star.desktop.domain.CustomLimits) {
-        scope.launch {
-            val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
-            runCatching { updateSessionConfig(limits.applyTo(current)) }.onFailure { report(it.message ?: it.toString()) }
-        }
+        configEdits.edit { limits.applyTo(it) }
     }
 
     // The Custom limits popover (macOS `ResourceCustomLimitsView`): up while the user is editing them.
@@ -697,8 +692,8 @@ class AppViewModel(
         val sequence = currentSequence ?: return
         val written = writeToConfig { RenderAnswer.answered(it, autoRender, settings) }
         scope.launch {
-            written.join()
-            if (currentSequence === sequence) sequence.processAll()
+            val started = configEdits.startIfStored(written) { if (currentSequence === sequence) sequence.processAll() }
+            if (!started) renderQuestion.disarm() // armed for a run that is not happening
         }
     }
 
@@ -887,20 +882,18 @@ class AppViewModel(
     private val startupHasHorizon: Boolean get() = sessions.session.value?.config?.horizonDetectionEnabled ?: false
     private val startupCameraMoving: Boolean get() = sessions.session.value?.config?.tripodHeadWasMoving ?: false
 
-    /** The latest answer being written, so the next one is written after it. */
-    private var configWrite: Job? = null
+    /** Every single-setting change to the session config goes through here: see [ConfigEdits]. */
+    private val configEdits = ConfigEdits(
+        scope, read = { sessions.getConfig() }, write = { updateSessionConfig(it) }, report = { report(it) },
+    )
+
+    /** The last "Speed vs. Sharpness" write and render-video tick that nothing has started processing on since. */
+    private var divisorWrite: Deferred<String?>? = null
+    private var renderTickWrite: Deferred<String?>? = null
 
     /** Write one answer (a startup prompt's, or the render prompt's) into the session config, after any still being written. */
-    private fun writeToConfig(change: (Config.Builder) -> Unit): Job {
-        val previous = configWrite
-        val job = scope.launch {
-            previous?.join()
-            val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
-            runCatching { sessions.updateConfig(current.toBuilder().also(change).build()) }
-        }
-        configWrite = job
-        return job
-    }
+    private fun writeToConfig(change: (Config.Builder) -> Unit): Deferred<String?> =
+        configEdits.edit { it.toBuilder().also(change).build() }
 
     /**
      * Whether this machine can detect on the open sequence at full resolution (the "Speed vs. Sharpness" advice on the removal prompt), or
@@ -917,21 +910,21 @@ class AppViewModel(
      * Sending it is also what marks it chosen, so the daemon's automatic default does not pick another over it.
      */
     fun setKeypointDivisor(divisor: Double) {
-        writeToConfig { it.setAlignmentKeypointDetectionDivisor(divisor) }
+        divisorWrite = writeToConfig { it.setAlignmentKeypointDetectionDivisor(divisor) }
     }
 
     /** Prompt 1 answer: does the sequence include a horizon? */
     fun startupAnswerHorizon(hasHorizon: Boolean) {
-        writeToConfig { it.setHorizonDetectionEnabled(hasHorizon) }
-        _startupStep.value = StartupStep.MOVING
+        val written = writeToConfig { it.setHorizonDetectionEnabled(hasHorizon) }
+        // An answer that was not stored leaves the question up, so nothing is processed with the old one.
+        scope.launch { if (written.await() == null) _startupStep.value = StartupStep.MOVING }
     }
 
     /** Prompt 2 answer: was the camera moving (false = static on a tripod)? */
     fun startupAnswerMoving(moving: Boolean) {
         val written = writeToConfig { it.setTripodHeadWasMoving(moving) }
         scope.launch {
-            written.join()
-            _startupStep.value = stepAfterCameraMotion(startupHasHorizon, moving)
+            if (written.await() == null) _startupStep.value = stepAfterCameraMotion(startupHasHorizon, moving)
         }
     }
 
@@ -953,7 +946,7 @@ class AppViewModel(
         val svm = currentSequence ?: return
         horizonSubmission.clear()
         scope.launch {
-            configWrite?.join() // the answers that led here are in the config before references are saved against it
+            configEdits.latest?.join() // the answers that led here are in the config before references are saved against it
             val indices = evenlySpacedFrameIndices(count, svm.frameCount)
             svm.beginStartupHorizon(indices)
             recordStartupHorizonProgress(indices, 0)
@@ -966,7 +959,7 @@ class AppViewModel(
         val svm = currentSequence ?: return
         horizonSubmission.clear()
         scope.launch {
-            configWrite?.join()
+            configEdits.latest?.join()
             // A one-frame list rather than the empty one this used to pass, so an interrupted
             // static selection resumes by the same route as a moving one. See
             // SequenceViewModel.beginStartupHorizon for why nothing downstream notices.
@@ -1017,15 +1010,14 @@ class AppViewModel(
      * to the automatic horizon detection they had just declined.
      */
     private suspend fun recordStartupHorizonProgress(indices: List<Int>, position: Int) {
-        val current = runCatching { sessions.getConfig() }.getOrNull() ?: return
-        val b = current.toBuilder()
-            .clearStartupHorizonFrameIndices()
-            .addAllStartupHorizonFrameIndices(indices)
-            // Set even when clearing: the daemon gates the pair on the position being
-            // *present*, since a repeated field cannot be optional and an empty list would
-            // otherwise be indistinguishable from a client that knows nothing about these.
-            .setStartupHorizonFramePosition(position)
-        runCatching { sessions.updateConfig(b.build()) }
+        writeToConfig {
+            it.clearStartupHorizonFrameIndices()
+                .addAllStartupHorizonFrameIndices(indices)
+                // Set even when clearing: the daemon gates the pair on the position being
+                // *present*, since a repeated field cannot be optional and an empty list would
+                // otherwise be indistinguishable from a client that knows nothing about these.
+                .setStartupHorizonFramePosition(position)
+        }.join()
     }
 
     /**
@@ -1073,7 +1065,7 @@ class AppViewModel(
 
     /** The panel's "Render video when processing finishes" checkbox: kept with the sequence, as the prompt's answer is. */
     fun setRenderVideoWhenProcessingFinishes(render: Boolean) {
-        writeToConfig { RenderAnswer.answered(it, render, null) }
+        renderTickWrite = writeToConfig { RenderAnswer.answered(it, render, null) }
     }
 
     /**
@@ -1086,10 +1078,12 @@ class AppViewModel(
         closeSequenceProgress()
         val sequence = currentSequence ?: return
         sequence.setMode(com.star.desktop.domain.InteractionMode.EDIT)
-        val ticking = configWrite
+        val writing = configEdits.latest
+        val ticking = renderTickWrite
+        renderTickWrite = null
         scope.launch {
-            ticking?.join() // a tick still being written is the answer this run goes by
-            if (currentSequence !== sequence) return@launch
+            writing?.join() // a tick still being written is the answer this run goes by
+            if (!configEdits.startIfStored(ticking) {} || currentSequence !== sequence) return@launch
             val info = sessions.session.value
             val end = com.star.desktop.domain.ResumedRun.finishingEnd(
                 com.star.desktop.domain.ResumedRun.storedAnswer(info?.config), prefs.skipRenderPromptAfterProcessing,
@@ -1137,7 +1131,7 @@ class AppViewModel(
     /** "Advanced" gear on a prompt: open the settings. The answers so far are already in the config the dialog shows. */
     fun startupOpenAdvanced() {
         scope.launch {
-            configWrite?.join()
+            configEdits.latest?.join()
             _startupStep.value = null
             openSettings()
         }
@@ -1145,11 +1139,14 @@ class AppViewModel(
 
     /** Removal prompt "Start Processing": apply the chosen clean method + answers, then process. */
     fun startupStartProcessing(cleanMethod: CleanMethod, allowEarthAlignment: Boolean) {
+        val divisor = divisorWrite
+        divisorWrite = null
+        val choices = applyRemovalChoices(cleanMethod, allowEarthAlignment)
         scope.launch {
-            configWrite?.join()
-            applyRemovalChoices(cleanMethod, allowEarthAlignment)
-            _startupStep.value = null
-            requestProcessAll()
+            configEdits.startIfStored(divisor, choices) {
+                _startupStep.value = null
+                requestProcessAll()
+            }
         }
     }
 
@@ -1161,10 +1158,8 @@ class AppViewModel(
      * session config. [allowEarthAlignment] defaults to true, matching the macOS behavior of earth alignment being
      * on by default.
      */
-    private suspend fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true) {
-        val current = runCatching { sessions.getConfig() }.getOrNull() ?: return
-        runCatching { updateSessionConfig(withRemovalChoices(current, cleanMethod, allowEarthAlignment)) }
-    }
+    private fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true): Deferred<String?> =
+        configEdits.edit { withRemovalChoices(it, cleanMethod, allowEarthAlignment) }
 
     init {
         scope.launch { engine.start() }
@@ -1544,6 +1539,8 @@ class AppViewModel(
         _showPreRenderPrompt.value = false
         _showPostRenderPrompt.value = false
         renderQuestion.disarm()
+        divisorWrite = null
+        renderTickWrite = null
         // A condition acknowledged about the sequence just closed is not acknowledged about the next, and a banner about it is not still up.
         bannerExpiry?.cancel()
         bannerExpiry = null
