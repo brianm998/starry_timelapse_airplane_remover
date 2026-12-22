@@ -189,6 +189,24 @@ final class SessionConfigPersistenceTests: XCTestCase {
                       "a finished selection must not come back on the next open")
     }
 
+    /// Each override is a read, a change and a write of the whole config: done with an await between, one frame's put back another's.
+    func testConcurrentPerFrameOverridesAreAllKept() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sequenceDir = try makeSequence(in: scratch, frames: 100)
+        let session = try await Session.openSequence(sessionID: "s1", scratchSessionDir: "\(scratch)/s1", sequenceDir: sequenceDir,
+                                                     protoConfig: Star_V1_Config())
+        let frames = await session.frames
+        await withTaskGroup(of: Void.self) { group in
+            for frame in frames {
+                group.addTask { await session.setCleanMethod(.selective, of: frame) }
+            }
+        }
+        let overrides = await session.config().pixelReplacementOverrides
+        XCTAssertEqual(overrides.count, 100)
+        await session.close()
+    }
+
     /// An open says where config.json is as soon as it is written, before any frame is loaded: a client lists it as recent then, so
     /// that a load which is cancelled or quit during is still on the list.  Opening a config says so too.
     func testAnOpenReportsItsConfigBeforeLoadingTheFrames() async throws {
@@ -338,37 +356,37 @@ final class SessionConfigPersistenceTests: XCTestCase {
         req.clientVersion = "startup-horizon-resume-tests"
         let _: Star_V1_HelloResponse = try await daemon.call(method: "Daemon.Hello", request: req)
     }
+}
 
-    private func makeScratchDir() throws -> String {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("stard-resume-\(UUID().uuidString)").path
-        try FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
-        return tmp
-    }
+func makeScratchDir() throws -> String {
+    let tmp = FileManager.default.temporaryDirectory
+        .appendingPathComponent("stard-resume-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
+    return tmp
+}
 
-    /// A real, tiny image sequence.  Written rather than checked in so the test carries its
-    /// own input: `Session.OpenSequence` reads every frame's header, so a stub will not do.
-    ///
-    /// Binary PPM (`P6`), which is in `Config.supportedImageFileTypes` and is the one format
-    /// that needs no encoder — a text header and big-endian samples.  Writing a TIFF here
-    /// would mean giving the test target a dependency on the OpenCV bridge for a fixture.
-    /// 16 bits per component, which is the shape a real frame has.
-    private func makeSequence(in root: String, frames: Int) throws -> String {
-        let dir = "\(root)/seq"
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let width = 32, height = 24
-        for index in 0..<frames {
-            var bytes = Data("P6\n\(width) \(height)\n65535\n".utf8)
-            let sample = UInt16(1000 + index * 100)
-            for _ in 0..<(width * height * 3) {
-                bytes.append(UInt8(sample >> 8))
-                bytes.append(UInt8(sample & 0xFF))
-            }
-            let name = "frame_" + String(format: "%03d", index) + ".ppm"
-            try bytes.write(to: URL(fileURLWithPath: "\(dir)/\(name)"))
+/// A real, tiny image sequence.  Written rather than checked in so the test carries its
+/// own input: `Session.OpenSequence` reads every frame's header, so a stub will not do.
+///
+/// Binary PPM (`P6`), which is in `Config.supportedImageFileTypes` and is the one format
+/// that needs no encoder — a text header and big-endian samples.  Writing a TIFF here
+/// would mean giving the test target a dependency on the OpenCV bridge for a fixture.
+/// 16 bits per component, which is the shape a real frame has.
+func makeSequence(in root: String, frames: Int) throws -> String {
+    let dir = "\(root)/seq"
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let width = 32, height = 24
+    for index in 0..<frames {
+        var bytes = Data("P6\n\(width) \(height)\n65535\n".utf8)
+        let sample = UInt16(1000 + index * 100)
+        for _ in 0..<(width * height * 3) {
+            bytes.append(UInt8(sample >> 8))
+            bytes.append(UInt8(sample & 0xFF))
         }
-        return dir
+        let name = "frame_" + String(format: "%03d", index) + ".ppm"
+        try bytes.write(to: URL(fileURLWithPath: "\(dir)/\(name)"))
     }
+    return dir
 }
 
 /// What an open reported, in order.

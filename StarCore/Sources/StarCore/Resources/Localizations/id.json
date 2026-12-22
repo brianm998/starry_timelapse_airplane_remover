@@ -1351,5 +1351,16 @@
   "cli.downloading_video": "Mengunduh {0} ke {1}",
   "cli.downloading_video_progress": "Sudah diunduh {0} dari {1}",
   "cli.downloaded_video": "Selesai mengunduh {0}",
+  "ui.load_video_from_url": "Muat Video dari URL…",
+  "ui.load_video_from_url_help": "Unduh video dari tautan https ke berkasnya, lalu proses",
+  "ui.download_video_title": "Unduh Video",
+  "ui.download_video_link": "Tautan ke berkas video",
+  "ui.download_video_explainer": "Tempel tautan yang mengunduh berkas video itu sendiri. Untuk Vimeo, gunakan tombol Unduh di halaman video: Vimeo hanya menampilkannya jika pemilik mengizinkan unduhan. Video YouTube tidak dapat diunduh.",
+  "ui.download_video_folder": "Simpan di",
+  "ui.download_video_choose_folder": "Pilih…",
+  "ui.download_video_start": "Unduh",
+  "ui.download_video_progress": "Terunduh {0} dari {1}",
+  "ui.download_video_progress_unknown": "Terunduh {0}",
+  "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi.",
   "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video"
 }

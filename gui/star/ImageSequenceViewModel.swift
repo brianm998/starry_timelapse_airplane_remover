@@ -199,7 +199,7 @@ public final class ImageSequenceViewModel {
     var frameStateMap: [FrameProcessingState: Set<FrameAirplaneRemover>] = [:]
 
     // bumped on Stop so in-flight processAll closures know to ignore their final state write
-    private var processingGeneration = 0
+    private(set) var processingGeneration = 0
 
     /// The highest-numbered frame index among `indexes`; nil when there are none.
     nonisolated static func newest(of indexes: some Sequence<Int>) -> Int? {
@@ -1766,21 +1766,29 @@ public final class ImageSequenceViewModel {
                   }
               },
               errorClosure: { errorString in Log.e(errorString) },
-              completion: { _ in
+              completion: { errors in
                 Task { @MainActor in
-                    for i in mergeIndices where i < self.frames.count {
-                        self.frames[i].isPendingHorizonRefinement = false
-                    }
-                    Log.i("horizon refinement finished")
-                    // This run finished, so it keeps what it claimed.  Only a stopped one
-                    // gives it back, and a stopped one never reaches here — the completion
-                    // op is cancelled with the rest.
-                    self.horizonRefinement.finishClaim()
-                    self.isProcessingFrames = false
+                    self.horizonRefinementEnded(generation: capturedGeneration, errors: errors, mergeIndices: mergeIndices)
                 }
               },
               resumingPause: false)
         }
+    }
+
+    /// The end of a horizon refinement that ran: `errors` are the failures of its operations.  The pending marks are cleared
+    /// either way; a failed frame is reported, not kept marked.
+    func horizonRefinementEnded(generation: Int, errors: [String], mergeIndices: [Int]) {
+        for i in mergeIndices where i < frames.count {
+            frames[i].isPendingHorizonRefinement = false
+        }
+        Log.i("horizon refinement finished with \(errors.count) error(s)")
+        // This run finished, so it keeps what it claimed.  Only a stopped one
+        // gives it back, and a stopped one never reaches here — the completion
+        // op is cancelled with the rest.
+        horizonRefinement.finishClaim()
+        endProcessingRun(generation: generation,
+                         state: errors.isEmpty ? .done : .error(errors.joined(separator: "\n")),
+                         wholeSequence: false)
     }
 
     public var alignmentMaxKeypoints: Int {
@@ -3408,19 +3416,7 @@ public final class ImageSequenceViewModel {
                   closure: { processingState in
                     Log.d("beginProcessing")
                     Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        self.isProcessingFrames = false
-                        switch processingState {
-                        case .done:
-                            self.topViewModel?.menuBarOutcome.runEnded(.finished)
-                            self.handleProcessingDone()
-                        case .error(let errorString):
-                            Log.e("Error: \(errorString)")
-                            self.topViewModel?.menuBarOutcome.runEnded(.failed)
-                            self.topViewModel?.report(error: errorString)
-                        default:
-                            break
-                        }
+                        self.endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)
                     }
                 }, cancelled: {
                     // the build was dropped by a cancel: leave the processing state, for this
@@ -3434,6 +3430,27 @@ public final class ImageSequenceViewModel {
                     }
                 })
             }
+        }
+    }
+
+    /// How every processing run ends: over the whole sequence, over part of it, or a horizon refinement.
+    ///
+    /// Nothing happens for a run that was stopped or replaced, whose `generation` is no longer the current one: the run state
+    /// is the newer run's (or `cancelProcessing`'s).  Only a `wholeSequence` run goes on to the video
+    /// (`handleProcessingDone`); one over some of the frames does not ask about rendering.
+    func endProcessingRun(generation: Int, state: SequenceProcessingState, wholeSequence: Bool) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        switch state {
+        case .done:
+            topViewModel?.menuBarOutcome.runEnded(.finished)
+            if wholeSequence { handleProcessingDone() }
+        case .error(let errorString):
+            Log.e("Error: \(errorString)")
+            topViewModel?.menuBarOutcome.runEnded(.failed)
+            topViewModel?.report(error: errorString)
+        default:
+            break
         }
     }
 
@@ -3858,9 +3875,7 @@ public final class ImageSequenceViewModel {
                     Task { @MainActor in
                         // only the current run's end ends the run state: a superseded run finishing
                         // (or being cancelled) must not clear it under the one that replaced it
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
+                        self.endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)
                     }
                 }, cancelled: {
                     Task { @MainActor in
@@ -4191,40 +4206,19 @@ public final class ImageSequenceViewModel {
         let minimumSize = minimumClassificationSize
         return Task.detached(priority: .userInitiated) { [self] in
             let all = await MainActor.run { self.frames.compactMap { $0.frame } }
-            for frame in all {
-                // features read the neighbours' groups: have them loaded around this frame
-                let index = frame.frameIndex
-                let views = await MainActor.run { self.frames.map { $0.frame } }
-                for near in max(0, index - 1)...min(views.count - 1, index + 1) {
-                    if let nearFrame = views[near], await nearFrame.getOutlierGroups() == nil {
-                        try? await nearFrame.loadOutliers(loadOnly: true)
-                    }
-                }
-                if let groups = await frame.getOutlierGroups() { // no outliers on disk: nothing to decide
-                    let before = await Self.decisions(of: groups)
-                    await frame.applyDecisionTreeToAllOutliers(overwrite: overwrite, minimumSize: minimumSize)
-                    if await Self.decisions(of: groups) != before { await frame.markAsChanged() }
-                }
-                // release the frames left behind (edited ones refuse), one frame at a time
-                let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
-                let behind = index - 2
-                if behind >= 0, abs(behind - center) > Self.outlierWindowRadius + 1, !selected.contains(behind) {
-                    _ = await views[behind]?.releaseOutlierGroups()
-                }
-            }
+            await applyDecisionTreeSweep(
+              over: all, overwrite: overwrite, minimumSize: minimumSize,
+              mayRelease: { frame, _ in
+                  // keep the frames around the current one, and the selected ones
+                  let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
+                  return abs(frame.frameIndex - center) > Self.outlierWindowRadius + 1
+                    && !selected.contains(frame.frameIndex)
+              },
+              visited: { _, _ in }) // a changed frame is marked, which queues its save
             await MainActor.run { self.updateOutlierWindow() }
             let current = await MainActor.run { self.currentFrameView }
             await current.setOutlierGroups(forced: true)
         }
-    }
-
-    /// Every group's decision, by id, to tell whether the decision tree changed a frame.
-    nonisolated private static func decisions(of groups: OutlierGroups) async -> [UInt16: String] {
-        var result: [UInt16: String] = [:]
-        for (id, group) in await groups.getMembers() {
-            result[id] = String(describing: await group.shouldRemove())
-        }
-        return result
     }
 
     /// Write out every edit still waiting for its save (the sequence is being closed), and return once they are on disk.

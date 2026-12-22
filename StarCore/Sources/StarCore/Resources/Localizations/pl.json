@@ -1351,5 +1351,16 @@
   "cli.downloading_video": "Pobieranie {0} do {1}",
   "cli.downloading_video_progress": "Pobrano {0} z {1}",
   "cli.downloaded_video": "Pobrano {0}",
+  "ui.load_video_from_url": "Wczytaj wideo z adresu URL…",
+  "ui.load_video_from_url_help": "Pobierz wideo z linku https do pliku, a następnie przetwórz je",
+  "ui.download_video_title": "Pobierz wideo",
+  "ui.download_video_link": "Link do pliku wideo",
+  "ui.download_video_explainer": "Wklej link, który pobiera sam plik wideo. W przypadku Vimeo użyj przycisku Pobierz na stronie wideo: Vimeo pokazuje go tylko wtedy, gdy właściciel zezwala na pobieranie. Filmów z YouTube nie można pobrać.",
+  "ui.download_video_folder": "Zapisz w",
+  "ui.download_video_choose_folder": "Wybierz…",
+  "ui.download_video_start": "Pobierz",
+  "ui.download_video_progress": "Pobrano {0} z {1}",
+  "ui.download_video_progress_unknown": "Pobrano {0}",
+  "warning.homography_save_failed.message": "star nie mógł zapisać wyrównania klatki {0}: {1}. To przetwarzanie i tak z niego korzysta, ale późniejsze będzie musiało obliczyć je ponownie.",
   "ui.render_video_frames_left_out": "Klatki pominięte w filmie: {0} z {1}"
 }

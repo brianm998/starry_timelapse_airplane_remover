@@ -42,7 +42,30 @@ final class OutlierGroupsTests: XCTestCase {
         OutlierGroups(frameIndex: 0, config: config ?? self.config())
     }
 
+    // MARK: - decision changes
+
+    /// The returned flag is what marks a frame edited, so it has to be true whenever the stored
+    /// decision changes, not only when what gets removed does.
+    func testAKeepIsAChangeUnlessTheUserAlreadyKeptIt() async {
+        let undecided = group(id: 1, x: 10, y: 10)
+        let fromUndecided = await undecided.shouldRemove(.userSelected(false))
+        XCTAssertTrue(fromUndecided, "undecided to keep")
+        let again = await undecided.shouldRemove(.userSelected(false))
+        XCTAssertFalse(again, "user keep to user keep")
+
+        let classified = group(id: 2, x: 20, y: 20)
+        let first = await classified.shouldRemove(.fromClassifier(-1))
+        XCTAssertTrue(first, "undecided to classifier keep")
+        let rescored = await classified.shouldRemove(.fromClassifier(-0.5))
+        XCTAssertFalse(rescored, "still the classifier's keep")
+        let taken = await classified.shouldRemove(.userSelected(false))
+        XCTAssertTrue(taken, "classifier keep to user keep")
+        let flipped = await classified.shouldRemove(.userSelected(true))
+        XCTAssertTrue(flipped, "user keep to user remove")
+    }
+
     // MARK: - membership
+
 
     func testAFreshCollectionIsEmpty() async {
         let outliers = groups()

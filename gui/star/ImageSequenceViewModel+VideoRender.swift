@@ -16,7 +16,7 @@ extension ImageSequenceViewModel {
         videoRenderFraction = 0
     }
 
-    /// Stops the render that is going, if any: ffmpeg is terminated, and the partial video is removed.
+    /// Stops the render that is going, if any: ffmpeg is terminated, and the partial video is removed; an earlier video is kept.
     func cancelVideoRender() {
         videoRenderTask?.cancel()
     }
@@ -73,8 +73,6 @@ extension ImageSequenceViewModel {
             let listPath = "\(NSTemporaryDirectory())/star-export-\(UUID().uuidString).ffconcat"
             defer { try? FileManager.default.removeItem(atPath: listPath) }
             var outcome: Result<Void, Error> = .success(())
-            var encodeBefore: VideoExport.OutputFileState?
-            var encodeStarted = false
             var missingFrames = 0
             do {
                 // A partly processed sequence still renders what it has, as it always did here.
@@ -98,19 +96,18 @@ extension ImageSequenceViewModel {
                   ? AudioSidecar.plan(in: audioDirectory, formatArguments: ["-f", muxer.rawValue], outputExtension: "")
                   : AudioPlan.none("this video has none")
 
-                encodeBefore = VideoExport.outputFileState(at: videoPath)
-                encodeStarted = true
-                try await runCancellableFFmpegWithProgress(
-                  arguments: VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: info, outputVideoPath: videoPath),
-                  totalFrames: found.files.count,
-                  outputFolder: outputPath,
-                  progress: progress)
+                let frameCount = found.files.count
+                try await VideoExport.encodeReplacing(videoPath, muxer: muxer) { partial in
+                    try await runCancellableFFmpegWithProgress(
+                      arguments: VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: info, outputVideoPath: partial),
+                      totalFrames: frameCount,
+                      outputFolder: outputPath,
+                      progress: progress)
+                }
             } catch {
                 outcome = .failure(error)
             }
             if case .failure(let error) = outcome {
-                // Any failed encode may leave a partial file where the video was going to be.
-                if encodeStarted { VideoExport.removePartialOutput(at: videoPath, before: encodeBefore) }
                 if error is CancellationError {
                     Log.i("video render cancelled")
                 } else {

@@ -96,6 +96,13 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
     
     public func set(state: FrameProcessingState) {
+        // An edit made since the running save began is not in the image that save is writing: its
+        // progress, and above all its `.complete`, do not describe this frame any more.
+        if hasEditsNewerThanRunningSave() {
+            Log.i("frame \(frameIndex) edited during its save, staying .userModified instead of \(state)")
+            self.state = .userModified
+            return
+        }
         Log.i("frame \(frameIndex) transitioning to state \(state)")
         self.state = state
         if state == .complete {
@@ -311,6 +318,34 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     public func getOutlierGroups() async -> OutlierGroups? { await outlierProcessor.getOutlierGroups() }
     
+    /// The merges built for this frame: see `PendingMerges`.
+    nonisolated let pendingMerges = PendingMerges()
+
+    /// What a merge needs in memory before it classifies: this frame's saved outlier groups and both
+    /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
+    /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
+    func loadOutliersForMerge() async throws {
+        try await loadOutliers(loadOnly: true)
+        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
+        try await getNextFrame()?.loadOutliers(loadOnly: true)
+        do {
+            _ = try await requireOutlierGroups()
+        } catch {
+            set(state: .unprocessed)
+            throw error
+        }
+    }
+
+    /// This frame's outlier groups.  Without them nothing can be removed, so rather than let the frame
+    /// be written and marked complete with its airplanes in, this warns and throws.
+    private func requireOutlierGroups() async throws -> OutlierGroups {
+        if let groups = await outlierProcessor.getOutlierGroups() { return groups }
+        await StarWarnings.shared.post(
+          .frameFinishFailed(frameIndex: frameIndex,
+                             reason: "its outlier groups were not loaded, so no airplanes were removed"))
+        throw "frame \(frameIndex) cannot remove airplanes without outlier groups"
+    }
+
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
 
@@ -321,6 +356,39 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // Goes through set(state:) rather than assigning directly so the completion hook
     // that releases this frame's recomputable buffers actually fires.
     public func changesHandled() { self.set(state: .complete) }
+
+    // bumped by every `markAsChanged()`
+    private var editCount = 0
+    // `editCount` when the latest save read this frame's decisions
+    private var savedEditCount = 0
+    // the same, only while that save is running
+    private var savingEditCount: Int?
+
+    private func hasEditsNewerThanRunningSave() -> Bool {
+        if let savingEditCount { return savingEditCount != editCount }
+        return false
+    }
+
+    /// `FrameSaveQueue` calls this just before it reads the decisions it is going to save.
+    func saveWillReadEdits() {
+        savingEditCount = editCount
+        savedEditCount = editCount
+    }
+
+    /// The save announced by `saveWillReadEdits()` is over.  The frame is only handled if the save
+    /// `succeeded` and nothing was edited since it read the decisions.
+    func saveEnded(succeeded: Bool) {
+        let stale = hasEditsNewerThanRunningSave()
+        savingEditCount = nil
+        if stale {
+            self.state = .userModified
+        } else if succeeded {
+            changesHandled()
+        }
+    }
+
+    /// True when an edit has been made that no save, running or finished, has read.
+    func hasEditsSinceLastSave() -> Bool { editCount != savedEditCount }
 
     /// The frame's decision counts, or nil when its outlier groups are not loaded.
     public func decisionCounts() async -> (positive: Int, negative: Int, undecided: Int, trash: Int)? {
@@ -386,6 +454,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if let saveTimerTask { saveTimerTask.cancel() }
         
         //Log.d("mark as changed")
+        editCount += 1
         self.state = .userModified
         callbacks.frameEditedCallback?(self)
         //Task { await self.updateCombineSubjects() }
@@ -1378,13 +1447,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         // remove every outlier in the list with pixels from the adjecent frames
-        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            await StarWarnings.shared.post(
-              .frameFinishFailed(frameIndex: frameIndex,
-                                 reason: "its outlier groups were not loaded, so no airplanes were removed"))
-            return
-        }
+        let outlierGroups = try await requireOutlierGroups()
 
         guard await outlierGroups.getMembers().count > 0 else {
             Log.v("no outliers, not removing")
