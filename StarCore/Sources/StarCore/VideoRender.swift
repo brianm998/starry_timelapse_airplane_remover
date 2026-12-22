@@ -47,14 +47,12 @@ public func renderOutputVideo(
         .write(toFile: listPath, atomically: true, encoding: .utf8)
     defer { try? FileManager.default.removeItem(atPath: listPath) }
 
-    let args = VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: videoInfo, outputVideoPath: target)
-    let before = VideoExport.outputFileState(at: target)
-    do {
-        try await runCancellableFFmpegWithProgress(arguments: args, totalFrames: found.files.count,
-                                                   outputFolder: config.outputPath, progress: progress)
-    } catch {
-        VideoExport.removePartialOutput(at: target, before: before)
-        throw error
+    let frameCount = found.files.count
+    let outputPath = config.outputPath
+    try await VideoExport.encodeReplacing(target, muxer: videoInfo.muxer) { partial in
+        try await runCancellableFFmpegWithProgress(
+            arguments: VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: videoInfo, outputVideoPath: partial),
+            totalFrames: frameCount, outputFolder: outputPath, progress: progress)
     }
     return target
 }

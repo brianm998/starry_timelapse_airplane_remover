@@ -146,6 +146,85 @@ public enum VideoExport {
         return args
     }
 
+    /// Muxers that write more files than the one named, or name other files after it.  Renaming only the named file
+    /// would leave the rest behind under the partial name, so these are written straight to the target.
+    static let multiFileMuxers: Set<FFmpegMuxer> = [
+        .dash, .hds, .hls, .image2, .segment, .smoothstreaming, .ssegment, .stream_segment, .tee, .webm_chunk,
+    ]
+
+    /// Runs `encode` so that a video already at `target` is replaced only by a finished one.
+    ///
+    /// `encode` is handed a hidden file beside the target (`partialPath`) to write, which is renamed over the target
+    /// when it returns.  When it throws, a cancel included, only that file is removed.  A `multiFileMuxers` encode is
+    /// handed the target itself.
+    public static func encodeReplacing(
+        _ target: String,
+        muxer: FFmpegMuxer,
+        encode: @Sendable (_ outputPath: String) async throws -> Void
+    ) async throws {
+        if multiFileMuxers.contains(muxer) {
+            let before = outputFileState(at: target)
+            do {
+                try await encode(target)
+            } catch {
+                removePartialOutput(at: target, before: before)
+                throw error
+            }
+            return
+        }
+        // a link is followed, as ffmpeg writing to it would: the video stays where the link points
+        let isLink = (try? FileManager.default.destinationOfSymbolicLink(atPath: target)) != nil
+        let destination = isLink ? URL(fileURLWithPath: target).resolvingSymlinksInPath().path : target
+        removeStalePartials(in: destination.pathDeletingLastComponent)
+        let partial = partialPath(for: destination)
+        // gone already after a rename
+        defer {
+            if FileManager.default.fileExists(atPath: partial) {
+                do {
+                    try FileManager.default.removeItem(atPath: partial)
+                    Log.i("removed the partial video \(partial)")
+                } catch {
+                    Log.w("could not remove the partial video \(partial): \(error)")
+                }
+            }
+        }
+        try await encode(partial)
+        try renameReplacingDestination(from: partial, to: destination)
+    }
+
+    /// `<dir>/.<name>.<uuid>.partial.<ext>`: hidden, unique, and with the target's extension.
+    static func partialPath(for target: String) -> String {
+        var name = target.pathLastComponent.pathDeletingExtension
+        // the whole file name has to fit in 255 bytes
+        while name.utf8.count > 150 { name.removeLast() }
+        let ext = target.pathFileExtension
+        let file = ".\(name).\(UUID().uuidString).partial" + (ext.isEmpty ? "" : ".\(ext)")
+        return (target.pathDeletingLastComponent as NSString).appendingPathComponent(file)
+    }
+
+    static func isPartialName(_ name: String) -> Bool {
+        name.range(of: #"^\..*\.[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\.partial(\.[^.]+)?$"#,
+                   options: .regularExpression) != nil
+    }
+
+    /// Removes the partial videos a killed render left in `directory`.  One written to in the last `minimumAge` is
+    /// kept: it may be another render's, still going.
+    static func removeStalePartials(in directory: String, minimumAge: TimeInterval = 15 * 60) {
+        let directory = directory.isEmpty ? "." : directory
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return }
+        let cutoff = Date().addingTimeInterval(-minimumAge)
+        for name in names where isPartialName(name) {
+            let path = (directory as NSString).appendingPathComponent(name)
+            guard let modified = outputFileState(at: path)?.modified, modified < cutoff else { continue }
+            do {
+                try FileManager.default.removeItem(atPath: path)
+                Log.i("removed a partial video left by an earlier render: \(path)")
+            } catch {
+                Log.w("could not remove the partial video \(path): \(error)")
+            }
+        }
+    }
+
     /// What was at an output path, so a failed encode can tell a file it wrote from one that was already there.
     public struct OutputFileState: Equatable {
         public let fileNumber: UInt64?
