@@ -177,7 +177,7 @@ private fun ArgRow(stepIndex: Int, arg: BlobStepArg, editable: Boolean, model: B
         Box(Modifier.width(valueWidth)) {
             val shown = if (arg.valuePresent) BlobStepFormat.show(arg.value, arg.isInteger) else ""
             if (editable) {
-                ValueField(shown, arg.isInteger) { model.setArg(stepIndex, arg.name, it) }
+                ValueField(shown, arg.isInteger, arg.name) { model.setArg(stepIndex, arg.name, it) }
             } else {
                 Text(shown, color = StarColors.textSecondary, fontSize = 12.sp)
             }
@@ -186,12 +186,12 @@ private fun ArgRow(stepIndex: Int, arg: BlobStepArg, editable: Boolean, model: B
     }
 }
 
-/** A number to edit: set on Return or on leaving the box; text that is not a number (or not a whole one, for an integer) is put back. */
+/** A number to edit: set on Return or on leaving the box; text that is not a number the parameter takes is put back. */
 @Composable
-private fun ValueField(shown: String, isInteger: Boolean, onSet: (Double) -> Unit) {
+private fun ValueField(shown: String, isInteger: Boolean, name: String, onSet: (Double) -> Unit) {
     var text by remember(shown) { mutableStateOf(shown) }
     fun commit() {
-        val value = BlobStepFormat.parse(text, isInteger)
+        val value = BlobStepFormat.parse(text, isInteger, name)
         if (value == null) text = shown else if (text != shown) onSet(value)
     }
     BasicTextField(

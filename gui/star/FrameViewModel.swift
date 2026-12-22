@@ -310,6 +310,18 @@ public class FrameViewModel {
     }
 
 
+    /// Draw [pixels] into a grey + alpha overlay of a [width] x [height] image, skipping any outside it
+    /// (saved outliers can come from a larger image than the current one).
+    nonisolated static func overlay(_ pixels: Set<SortablePixel>, into array: inout [UInt8], width: Int, height: Int) {
+        for pixel in pixels {
+            guard pixel.x >= 0, pixel.x < width, pixel.y >= 0, pixel.y < height else { continue }
+            let index = 2*(pixel.y*width+pixel.x)
+            guard index+1 < array.count else { continue }
+            array[index] = UInt8(min(pixel.uInt16Value/0xFF, UInt16(UInt8.max)))
+            array[index+1] = 0xFF // make it visible
+        }
+    }
+
     func computeSmallOutlierImage() {
         guard let frame else {
             Log.w("cannot compute small outlier image with no frame reference")
@@ -343,21 +355,9 @@ public class FrameViewModel {
                         if let shouldRemove = await group.shouldRemove(),
                            shouldRemove.willRemove
                       {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                positiveOutlierArray[index] = UInt8(value)
-                                positiveOutlierArray[index+1] = 0xFF // make it visible
-                            }
+                            FrameViewModel.overlay(group.pixelSet, into: &positiveOutlierArray, width: width, height: height)
                         } else {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                negativeOutlierArray[index] = UInt8(value)
-                                negativeOutlierArray[index+1] = 0xFF // make it visible
-                            }
+                            FrameViewModel.overlay(group.pixelSet, into: &negativeOutlierArray, width: width, height: height)
                         }
                     }
                 }
@@ -420,17 +420,7 @@ public class FrameViewModel {
             if let outlierGroups = await frame.outlierGroupTrashList() {
                 Log.d("frame \(frame.frameIndex) has \(outlierGroups.count) trash groups")
                 for group in outlierGroups {
-                    for pixel in group.pixelSet {
-                        let index = 2*(pixel.y*width+pixel.x)
-                        var value = pixel.uInt16Value/0xFF
-                        if value > UInt8.max { value = UInt16(UInt8.max) }
-                        if index < trashArray.count {
-                            trashArray[index] = UInt8(value)
-                            trashArray[index+1] = 0xFF // make it visible
-                        } else {
-                            Log.w("pixel \(pixel) has invalid index")
-                        }
-                    }
+                    FrameViewModel.overlay(group.pixelSet, into: &trashArray, width: width, height: height)
                 }
             } else {
                 Log.d("frame \(frame.frameIndex) has NO outliers :(")

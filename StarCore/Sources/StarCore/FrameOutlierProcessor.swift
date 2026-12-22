@@ -512,17 +512,21 @@ final public actor FrameOutlierProcessor {
                                                     type: .validation,
                                                     atSize: .original)
         {
-            switch image.imageData {
-            case .thirtyTwoBit(_):
-                throw "frame \(frameIndex) cannot load 32 bit validation image"
+            if image.width != width || image.height != height {
+                Log.w("frame \(frameIndex) ignoring a \(image.width)x\(image.height) validation image for a \(width)x\(height) frame")
+            } else {
+                switch image.imageData {
+                case .thirtyTwoBit(_):
+                    throw "frame \(frameIndex) cannot load 32 bit validation image"
                 
-            case .eightBit(let validationArr):
-                await classifyOutliers(with: validationArr)
-                shouldUseDecisionTree = false
-                await frame?.markAsChanged()
+                case .eightBit(let validationArr):
+                    await classifyOutliers(with: validationArr)
+                    shouldUseDecisionTree = false
+                    await frame?.markAsChanged()
                 
-            case .sixteenBit(_):
-                Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                case .sixteenBit(_):
+                    Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                }
             }
         } else {
             Log.i("frame \(frameIndex) couldn't load validation image from")
@@ -564,7 +568,10 @@ final public actor FrameOutlierProcessor {
                             let validationY = group.bounds.min.y + y
                             let validationIdx = validationY * width + validationX
 
-                            if validationData[validationIdx] != 0 {
+                            if validationX >= 0, validationX < width,
+                               validationIdx >= 0, validationIdx < validationData.count,
+                               validationData[validationIdx] != 0
+                            {
                                 //Log.d("frame \(frameIndex) group \(group.id) is valid based upon validation image data")
                                 groupIsValid = true
                                 break
