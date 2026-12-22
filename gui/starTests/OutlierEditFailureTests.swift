@@ -61,9 +61,14 @@ final class OutlierEditFailureTests: XCTestCase {
           outputFilename: "\(config.outputPath)/\(config.basename)",
           baseName: name, writeOutputFiles: false, imageAccessor: accessor)
 
-        // the shovel finds its blobs in the subtraction image: a stored one spares it the alignment
-        let original = try await accessor.load(frameIndex: 0, type: .original, atSize: .original)
-        try await accessor.save(try XCTUnwrap(original), frameIndex: 0, as: .subtraction,
+        // the shovel finds its blobs in the subtraction image, one channel of 16 bits: a stored one spares it the alignment
+        let samples = 32 * 24
+        let data = UnsafeMutablePointer<UInt16>.allocate(capacity: samples)
+        data.initialize(repeating: 0, count: samples)
+        let mat = MatWrapper(width: 32, height: 24,
+                             cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: 1),
+                             bytesPerRow: 32 * 2, data: UnsafeMutableRawPointer(data), takeOwnership: true)
+        try await accessor.save(try XCTUnwrap(PixelatedImage(mat: mat)), frameIndex: 0, as: .subtraction,
                                 atSize: .original, overwrite: true)
 
         let saved = OutlierGroups(frameIndex: 0, config: config)
