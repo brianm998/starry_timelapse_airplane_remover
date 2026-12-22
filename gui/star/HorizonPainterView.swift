@@ -543,7 +543,7 @@ private func triggerObjectSelection(
 
 extension ImageSequenceViewModel {
     /// Runs a horizon save that has no view of its own to say it failed in, and puts a failure in the app's alert.
-    func reportingHorizonSaveFailure(_ save: () async throws -> Void) async {
+    func reportingHorizonSaveFailure(_ save: @MainActor () async throws -> Void) async {
         do {
             try await save()
         } catch {
