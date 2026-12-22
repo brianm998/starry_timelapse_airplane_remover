@@ -44,7 +44,7 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
         return (queue, h.frame, writes)
     }
 
-    private func wait(_ what: String,
+    private func eventually(_ what: String,
                       file: StaticString = #filePath,
                       line: UInt = #line,
                       until condition: () async -> Bool) async throws
@@ -63,7 +63,7 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
                       writes: HeldWrites) async throws
     {
         try await queue.saveNow(frame: frame) { await writes.saveDone() }
-        try await wait("the first save to start") { await writes.started == 1 }
+        try await eventually("the first save to start") { await writes.started == 1 }
     }
 
     private func edit(_ frame: FrameAirplaneRemover, writes: HeldWrites) async {
@@ -94,7 +94,7 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
         await edit(frame, writes: writes)
         try await save(frame, on: queue, writes: writes)
         await writes.release(1)
-        try await wait("the save to end") { await writes.ended == 1 }
+        try await eventually("the save to end") { await writes.ended == 1 }
         await assertSaved(frame, writes: writes, image: "new")
     }
 
@@ -103,18 +103,18 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
         try await save(frame, on: queue, writes: writes)
         await edit(frame, writes: writes)
         await queue.readyToSave(frame: frame, waitTime: 1) { await writes.saveDone() }
-        try await wait("the edit to be queued") { await frame.savingState() == .inPurgatory }
+        try await eventually("the edit to be queued") { await frame.savingState() == .inPurgatory }
 
         await writes.release(1)
-        try await wait("the first save to end") { await writes.ended == 1 }
+        try await eventually("the first save to end") { await writes.ended == 1 }
         await assertStillModified(frame)
         let queued = await frame.savingState()
         XCTAssertEqual(queued, .inPurgatory)
 
-        try await wait("the second save to start") { await writes.started == 2 }
+        try await eventually("the second save to start") { await writes.started == 2 }
         await assertStillModified(frame)
         await writes.release(2)
-        try await wait("the second save to end") { await writes.ended == 2 }
+        try await eventually("the second save to end") { await writes.ended == 2 }
         await assertSaved(frame, writes: writes, image: "new")
     }
 
@@ -123,16 +123,16 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
         try await save(frame, on: queue, writes: writes)
         await edit(frame, writes: writes)
         await queue.readyToSave(frame: frame, waitTime: 0.1) { await writes.saveDone() }
-        try await wait("the second save to be pending") { await frame.savingState() == .savePending }
+        try await eventually("the second save to be pending") { await frame.savingState() == .savePending }
         try await Task.sleep(nanoseconds: 200_000_000)
         let concurrent = await writes.started
         XCTAssertEqual(concurrent, 1, "two saves of one frame must not run at once")
 
         await writes.release(1)
-        try await wait("the second save to start") { await writes.started == 2 }
+        try await eventually("the second save to start") { await writes.started == 2 }
         await assertStillModified(frame)
         await writes.release(2)
-        try await wait("the second save to end") { await writes.ended == 2 }
+        try await eventually("the second save to end") { await writes.ended == 2 }
         await assertSaved(frame, writes: writes, image: "new")
     }
 
@@ -141,7 +141,7 @@ final class FrameSaveQueueTests: FrameHarnessTestCase {
         try await save(frame, on: queue, writes: writes)
         await edit(frame, writes: writes)
         await queue.readyToSave(frame: frame, waitTime: 60) { }
-        try await wait("the edit to be queued") { await frame.savingState() == .inPurgatory }
+        try await eventually("the edit to be queued") { await frame.savingState() == .inPurgatory }
 
         let flush = Task { await queue.flush(frames: [frame], timeout: 30) }
         await writes.release(2)
