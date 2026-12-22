@@ -458,6 +458,9 @@ static MatWrapperRef createGradientMaskIntoSky(const cv::Mat &binaryMask, int gr
     } else {
         skyMask8u = skyMask;
     }
+    // No ramp means a hard edge.  The rescale below would divide by zero: every
+    // clamped distance becomes 0 * inf = NaN, which converts to an empty mask.
+    if (gradientDistance <= 0) return wrap(skyMask8u);
     cv::Mat dist;
     cv::distanceTransform(skyMask8u, dist, cv::DIST_L2, 3);
     // Clamp to the gradient distance and rescale to 0..255 in two passes rather
@@ -491,6 +494,7 @@ static MatWrapperRef createGradientMaskIntoGround(const cv::Mat &binaryMask, int
     } else {
         earthMask8u = earthMask;
     }
+    if (gradientDistance <= 0) return wrap(earthMask8u);   // no ramp: a hard edge
     cv::Mat inverted;
     cv::bitwise_not(earthMask8u, inverted);
     cv::Mat dist;
