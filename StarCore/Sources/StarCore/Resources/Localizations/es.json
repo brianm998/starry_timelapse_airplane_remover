@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to solo se aplica a enlaces HTTPS.",
   "cli.downloading_video": "Descargando {0} en {1}",
   "cli.downloading_video_progress": "Se han descargado {0} de {1}",
-  "cli.downloaded_video": "Se ha descargado {0}"
+  "cli.downloaded_video": "Se ha descargado {0}",
+  "warning.title.nothing_to_align": "Fotograma sin cambios",
+  "warning.nothing_to_align.message": "star no tenía ningún fotograma vecino que pudiera usar para limpiar el fotograma {0}, así que conservó sus propios píxeles, aviones incluidos. Los demás fotogramas en este caso solo se anotan en el registro."
 }

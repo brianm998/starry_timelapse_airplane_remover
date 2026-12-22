@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to применяется только к HTTPS-ссылкам.",
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
-  "cli.downloaded_video": "Загружено {0}"
+  "cli.downloaded_video": "Загружено {0}",
+  "warning.title.nothing_to_align": "Кадр оставлен без изменений",
+  "warning.nothing_to_align.message": "У star не было соседнего кадра, пригодного для очистки кадра {0}, поэтому сохранены собственные пиксели этого кадра вместе с самолётами. Остальные такие кадры только отмечаются в журнале."
 }

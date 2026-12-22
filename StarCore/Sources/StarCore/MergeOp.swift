@@ -82,7 +82,13 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
                 return
             }
 
-            switch await frame.cleanMethod {
+            let cleanMethod = await frame.cleanMethod
+            // The outlier op loads these first.  If it failed, this tries again and fails
+            // the frame with it, rather than finishing it with nothing removed.
+            if cleanMethod.usesOutliers {
+                try await frame.loadOutliers()
+            }
+            switch cleanMethod {
             case .automatic(let usesOutliers):
                 if usesOutliers {
                     await frame.set(state: .secondClassification)
@@ -119,6 +125,8 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         } catch {
             let str = "frame \(frame.frameIndex) error during merge: \(error)"
             Log.e(str)
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frame.frameIndex, reason: "\(error)"))
             errorClosure(str)
         }
     }

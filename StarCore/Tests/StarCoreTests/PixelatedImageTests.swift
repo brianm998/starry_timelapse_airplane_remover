@@ -662,7 +662,7 @@ final class PixelatedImageTests: XCTestCase {
     func testMergingWithNoNeighboursStillProducesAnImage() throws {
         let base = sixteenBitGray(width: 4, height: 2) { _, _ in 500 }
         // nothing to take a median over, so the result is the frame itself
-        let merged = base.medianMerge(with: [])
+        let merged = try base.medianMerge(with: [])
         if let merged {
             XCTAssertEqual(merged.width, 4)
             XCTAssertEqual(merged.height, 2)

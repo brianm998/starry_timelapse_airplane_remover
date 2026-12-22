@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "لا ينطبق ‎--download-to إلا إذا كان الإدخال رابط HTTPS.",
   "cli.downloading_video": "جارٍ تنزيل {0} إلى {1}",
   "cli.downloading_video_progress": "تم تنزيل {0} من أصل {1}",
-  "cli.downloaded_video": "تم تنزيل {0}"
+  "cli.downloaded_video": "تم تنزيل {0}",
+  "warning.title.nothing_to_align": "إطار تُرك دون تغيير",
+  "warning.nothing_to_align.message": "لم يجد star إطارًا مجاورًا يمكنه استخدامه لتنظيف الإطار {0}، لذا أبقى على بكسلات الإطار نفسه، بما فيها الطائرات. تُسجَّل الإطارات الأخرى المشابهة في السجل فقط."
 }

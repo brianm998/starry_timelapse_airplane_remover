@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to ne s’applique qu’aux liens HTTPS.",
   "cli.downloading_video": "Téléchargement de {0} vers {1}",
   "cli.downloading_video_progress": "{0} sur {1} téléchargés",
-  "cli.downloaded_video": "Téléchargement terminé pour {0}"
+  "cli.downloaded_video": "Téléchargement terminé pour {0}",
+  "warning.title.nothing_to_align": "Image laissée inchangée",
+  "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal."
 }

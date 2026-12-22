@@ -1973,6 +1973,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         } catch {
             Log.e("error frame \(frameIndex): \(error)")
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
     

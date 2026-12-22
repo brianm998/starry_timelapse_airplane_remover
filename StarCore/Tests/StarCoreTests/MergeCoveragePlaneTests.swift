@@ -99,7 +99,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         }
 
         withLoader(frames) {
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               dark,                                       // the base saw no car either
               withFilenames: (0..<16).map { "n\($0)" },
               outlierThreshold: 1.2,
@@ -128,7 +128,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         }
 
         withLoader(frames) {
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               plain,
               withFilenames: (0..<8).map { "n\($0)" },
               outlierThreshold: 1.2,
@@ -148,7 +148,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         let frames = ["n0": black, "n1": black]
 
         withLoader(frames) {
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               black, withFilenames: ["n0", "n1"],
               outlierThreshold: 1.2,
               includeAll: true

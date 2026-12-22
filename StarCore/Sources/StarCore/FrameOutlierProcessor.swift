@@ -337,6 +337,12 @@ final public actor FrameOutlierProcessor {
                     // stage it never finished; a frame that did not complete is unprocessed.
                     await frame?.set(state: .unprocessed)
                     throw CancellationError()
+                } catch {
+                    // Failed part way (the merge the detection reads broke, say).  The same
+                    // goes: empty groups left here would finish the frame with nothing removed.
+                    outlierGroups = nil
+                    await frame?.set(state: .unprocessed)
+                    throw error
                 }
 
                 await frame?.updateCombineSubjects()

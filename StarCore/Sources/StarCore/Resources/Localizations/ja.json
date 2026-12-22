@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to は入力が HTTPS リンクの場合にのみ使用できます。",
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
-  "cli.downloaded_video": "{0} をダウンロードしました"
+  "cli.downloaded_video": "{0} をダウンロードしました",
+  "warning.title.nothing_to_align": "フレームは変更されていません",
+  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。"
 }

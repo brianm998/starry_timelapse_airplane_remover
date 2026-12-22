@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to yalnızca HTTPS bağlantıları için geçerlidir.",
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
-  "cli.downloaded_video": "{0} indirildi"
+  "cli.downloaded_video": "{0} indirildi",
+  "warning.title.nothing_to_align": "Kare Değiştirilmeden Bırakıldı",
+  "warning.nothing_to_align.message": "star, {0} numaralı kareyi temizlemek için kullanabileceği bir komşu kare bulamadı; bu yüzden uçaklar dahil karenin kendi piksellerini korudu. Bunun gibi diğer kareler yalnızca günlüğe yazılır."
 }

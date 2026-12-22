@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to dotyczy tylko odnośników HTTPS.",
   "cli.downloading_video": "Pobieranie {0} do {1}",
   "cli.downloading_video_progress": "Pobrano {0} z {1}",
-  "cli.downloaded_video": "Pobrano {0}"
+  "cli.downloaded_video": "Pobrano {0}",
+  "warning.title.nothing_to_align": "Klatka pozostawiona bez zmian",
+  "warning.nothing_to_align.message": "star nie miał sąsiedniej klatki, której mógłby użyć do oczyszczenia klatki {0}, więc zachował jej własne piksele razem z samolotami. Kolejne takie klatki są tylko odnotowywane w dzienniku."
 }

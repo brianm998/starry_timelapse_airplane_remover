@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to ใช้ได้เมื่อข้อมูลเข้าเป็นลิงก์ HTTPS เท่านั้น",
   "cli.downloading_video": "กำลังดาวน์โหลด {0} ไปยัง {1}",
   "cli.downloading_video_progress": "ดาวน์โหลดแล้ว {0} จาก {1}",
-  "cli.downloaded_video": "ดาวน์โหลดแล้ว {0}"
+  "cli.downloaded_video": "ดาวน์โหลดแล้ว {0}",
+  "warning.title.nothing_to_align": "เฟรมถูกคงไว้โดยไม่เปลี่ยนแปลง",
+  "warning.nothing_to_align.message": "star ไม่มีเฟรมข้างเคียงที่ใช้ทำความสะอาดเฟรม {0} ได้ จึงคงพิกเซลเดิมของเฟรมนั้นไว้ รวมถึงเครื่องบินด้วย เฟรมอื่นที่เป็นแบบนี้จะบันทึกไว้ในล็อกเท่านั้น"
 }

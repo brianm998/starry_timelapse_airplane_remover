@@ -172,7 +172,7 @@ final class WGPUBenchmarkTests: XCTestCase {
 
         // CPU, once: it is the thing to beat and it is slow
         let cpu = seconds {
-            _ = ImageAligner.alignAndMedianMerge(baseImage: base, baseFrameIndex: 0, neighbors: infos,
+            _ = try ImageAligner.alignAndMedianMerge(baseImage: base, baseFrameIndex: 0, neighbors: infos,
                                                  homography: homography, outlierThreshold: 1.2,
                                                  includeAll: false, useGPU: false)
         }
@@ -183,7 +183,7 @@ final class WGPUBenchmarkTests: XCTestCase {
             GPUOps.registerIfAvailable()
             for run in 1...3 {
                 let t = seconds {
-                    _ = ImageAligner.alignAndMedianMerge(baseImage: base, baseFrameIndex: 0, neighbors: infos,
+                    _ = try ImageAligner.alignAndMedianMerge(baseImage: base, baseFrameIndex: 0, neighbors: infos,
                                                          homography: homography, outlierThreshold: 1.2,
                                                          includeAll: false, useGPU: true)
                 }

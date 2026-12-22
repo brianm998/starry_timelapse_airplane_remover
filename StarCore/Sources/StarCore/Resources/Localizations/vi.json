@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to chỉ áp dụng khi đầu vào là liên kết HTTPS.",
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
-  "cli.downloaded_video": "Đã tải xuống {0}"
+  "cli.downloaded_video": "Đã tải xuống {0}",
+  "warning.title.nothing_to_align": "Khung hình được giữ nguyên",
+  "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký."
 }

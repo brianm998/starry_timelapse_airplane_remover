@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to gilt nur für HTTPS-Links.",
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
-  "cli.downloaded_video": "{0} heruntergeladen"
+  "cli.downloaded_video": "{0} heruntergeladen",
+  "warning.title.nothing_to_align": "Bild unverändert gelassen",
+  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt."
 }

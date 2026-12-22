@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to 仅适用于 HTTPS 链接输入。",
   "cli.downloading_video": "正在将 {0} 下载到 {1}",
   "cli.downloading_video_progress": "已下载 {0}，共 {1}",
-  "cli.downloaded_video": "已下载 {0}"
+  "cli.downloaded_video": "已下载 {0}",
+  "warning.title.nothing_to_align": "帧保持原样",
+  "warning.nothing_to_align.message": "star 没有可用于清理第 {0} 帧的相邻帧，因此保留了该帧自身的像素（包括飞机）。其他类似的帧只记录在日志中。"
 }

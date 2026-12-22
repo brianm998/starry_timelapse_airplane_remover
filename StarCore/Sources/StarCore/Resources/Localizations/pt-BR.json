@@ -1350,5 +1350,7 @@
   "cli.errors.download_to_needs_url": "--download-to só se aplica a links HTTPS.",
   "cli.downloading_video": "Baixando {0} para {1}",
   "cli.downloading_video_progress": "Baixados {0} de {1}",
-  "cli.downloaded_video": "Download concluído de {0}"
+  "cli.downloaded_video": "Download concluído de {0}",
+  "warning.title.nothing_to_align": "Quadro mantido sem alterações",
+  "warning.nothing_to_align.message": "o star não tinha nenhum quadro vizinho que pudesse usar para limpar o quadro {0}, então manteve os pixels do próprio quadro, inclusive os aviões. Outros quadros assim são apenas anotados no log."
 }
