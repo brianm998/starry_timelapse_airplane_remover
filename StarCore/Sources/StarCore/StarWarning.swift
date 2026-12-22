@@ -202,7 +202,8 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
-             .homographySaveFailed, .settingsSaveFailed:
+             .settingsSaveFailed,
+             .homographySaveFailed:
             return false
         }
     }
