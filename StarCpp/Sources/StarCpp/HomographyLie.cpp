@@ -2,8 +2,17 @@
 #include "HomographyLie.h"
 #include "logging_impl.hpp"
 
+// Eigen still names std::float_denorm_style, which C++23 deprecates: MSVC's headers warn about
+// it from inside Eigen's. Silenced for these includes only.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
 #include <Eigen/Dense>
 #include <unsupported/Eigen/MatrixFunctions>
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 #include <cmath>
 
 using namespace Eigen;

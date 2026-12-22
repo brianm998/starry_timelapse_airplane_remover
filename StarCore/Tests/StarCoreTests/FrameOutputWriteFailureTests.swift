@@ -19,7 +19,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
     private func breakFolder(_ h: FrameHarness, for type: FrameViewMode) throws {
         let dir = try XCTUnwrap(h.config.dirForImage(ofType: type, atSize: .original))
         try? FileManager.default.removeItem(atPath: dir)
-        FileManager.default.createFile(atPath: dir, contents: Data([0]))
+        XCTAssertTrue(FileManager.default.createFile(atPath: dir, contents: Data([0])))
     }
 
     func testAutoSelectiveWriteFailureFailsTheFrame() async throws {
