@@ -110,6 +110,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// The user's keep/remove choices or painted slices for a frame could not be
         /// written.  They are still in memory and are retried on the next edit or save.
         case decisionsSaveFailed
+
+        /// A computed alignment could not be written to `homography.db`. The run uses it
+        /// anyway, but a later run has to compute it again.
+        case homographySaveFailed
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -177,6 +181,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
         case .nothingToAlign:        return localized("warning.title.nothing_to_align")
+        case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
     }
 
@@ -198,7 +203,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
-             .nothingToAlign:
+             .nothingToAlign, .homographySaveFailed:
             return false
         }
     }
@@ -234,6 +239,13 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.decisions_save_failed.message", frameIndex, reason),
                     suggestion: localized("warning.decisions_save_failed.suggestion"))
+    }
+
+    /// Alignment results are not being stored: see `Kind.homographySaveFailed`.
+    static func homographySaveFailed(frameIndex: Int, reason: String) -> StarWarning {
+        StarWarning(kind: .homographySaveFailed,
+                    severity: .warning,
+                    message: localized("warning.homography_save_failed.message", frameIndex, reason))
     }
 
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.

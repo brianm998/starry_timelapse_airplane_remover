@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
   "cli.downloaded_video": "{0} heruntergeladen",
+  "ui.load_video_from_url": "Video von URL laden…",
+  "ui.load_video_from_url_help": "Ein Video über einen https-Link zur Datei herunterladen und dann verarbeiten",
+  "ui.download_video_title": "Video herunterladen",
+  "ui.download_video_link": "Link zur Videodatei",
+  "ui.download_video_explainer": "Füge einen Link ein, der die Videodatei selbst herunterlädt. Bei Vimeo nutze die Schaltfläche „Herunterladen“ auf der Seite des Videos: Vimeo zeigt sie nur, wenn der Besitzer Downloads erlaubt. YouTube-Videos können nicht heruntergeladen werden.",
+  "ui.download_video_folder": "Speichern in",
+  "ui.download_video_choose_folder": "Auswählen…",
+  "ui.download_video_start": "Herunterladen",
+  "ui.download_video_progress": "{0} von {1} heruntergeladen",
+  "ui.download_video_progress_unknown": "{0} heruntergeladen",
+  "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen.",
   "warning.title.nothing_to_align": "Bild unverändert gelassen",
   "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt."
 }

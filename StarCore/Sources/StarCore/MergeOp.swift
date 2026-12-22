@@ -15,6 +15,7 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         self.errorClosure = errorClosure
         super.init(for: .merge, rawImageBytes: rawImageBytes, memoryMultiplier: memoryMultiplier)
         self.name = "merge frame \(frame.frameIndex)"
+        frame.pendingMerges.add(self)
     }
 
     /// Nothing to merge for a frame whose output is already written.
@@ -82,13 +83,12 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
                 return
             }
 
-            let cleanMethod = await frame.cleanMethod
-            // The outlier op loads these first.  If it failed, this tries again and fails
-            // the frame with it, rather than finishing it with nothing removed.
-            if cleanMethod.usesOutliers {
-                try await frame.loadOutliers()
+            // the groups may have been released since the outlier op, or have never been found
+            if await frame.usesOutliers {
+                try await frame.loadOutliersForMerge()
             }
-            switch cleanMethod {
+
+            switch await frame.cleanMethod {
             case .automatic(let usesOutliers):
                 if usesOutliers {
                     await frame.set(state: .secondClassification)

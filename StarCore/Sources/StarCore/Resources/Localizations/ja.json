@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
   "cli.downloaded_video": "{0} をダウンロードしました",
+  "ui.load_video_from_url": "URLから動画を読み込む…",
+  "ui.load_video_from_url_help": "https リンクから動画ファイルをダウンロードして処理します",
+  "ui.download_video_title": "動画をダウンロード",
+  "ui.download_video_link": "動画ファイルへのリンク",
+  "ui.download_video_explainer": "動画ファイルそのものをダウンロードするリンクを貼り付けてください。Vimeo では、動画ページの「ダウンロード」ボタンを使用してください。このボタンは、所有者がダウンロードを許可している場合にのみ表示されます。YouTube の動画はダウンロードできません。",
+  "ui.download_video_folder": "保存先",
+  "ui.download_video_choose_folder": "選択…",
+  "ui.download_video_start": "ダウンロード",
+  "ui.download_video_progress": "{1} 中 {0} をダウンロード済み",
+  "ui.download_video_progress_unknown": "{0} をダウンロード済み",
+  "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。",
   "warning.title.nothing_to_align": "フレームは変更されていません",
   "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。"
 }

@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "{0} ডাউনলোড করা হচ্ছে {1} এ",
   "cli.downloading_video_progress": "{1} এর মধ্যে {0} ডাউনলোড হয়েছে",
   "cli.downloaded_video": "{0} ডাউনলোড হয়েছে",
+  "ui.load_video_from_url": "URL থেকে ভিডিও লোড করুন…",
+  "ui.load_video_from_url_help": "https লিঙ্ক থেকে ভিডিও ফাইল ডাউনলোড করুন, তারপর প্রসেস করুন",
+  "ui.download_video_title": "ভিডিও ডাউনলোড করুন",
+  "ui.download_video_link": "ভিডিও ফাইলের লিঙ্ক",
+  "ui.download_video_explainer": "এমন একটি লিঙ্ক পেস্ট করুন যা সরাসরি ভিডিও ফাইলটি ডাউনলোড করে। Vimeo-র জন্য ভিডিওর পেজের ডাউনলোড বোতাম ব্যবহার করুন: মালিক ডাউনলোডের অনুমতি দিলেই Vimeo এটি দেখায়। YouTube ভিডিও ডাউনলোড করা যায় না।",
+  "ui.download_video_folder": "এখানে সংরক্ষণ করুন",
+  "ui.download_video_choose_folder": "বেছে নিন…",
+  "ui.download_video_start": "ডাউনলোড করুন",
+  "ui.download_video_progress": "{1}-এর মধ্যে {0} ডাউনলোড হয়েছে",
+  "ui.download_video_progress_unknown": "{0} ডাউনলোড হয়েছে",
+  "warning.homography_save_failed.message": "star ফ্রেম {0}-এর অ্যালাইনমেন্ট সংরক্ষণ করতে পারেনি: {1}। এই রানে তবুও সেটি ব্যবহার করা হবে, কিন্তু পরের কোনো রানে তা আবার গণনা করতে হবে।",
   "warning.title.nothing_to_align": "ফ্রেম অপরিবর্তিত রাখা হয়েছে",
   "warning.nothing_to_align.message": "ফ্রেম {0} পরিষ্কার করার জন্য star ব্যবহারযোগ্য কোনো প্রতিবেশী ফ্রেম পায়নি, তাই বিমানসহ ফ্রেমটির নিজস্ব পিক্সেলই রেখে দিয়েছে। এমন অন্য ফ্রেমগুলো শুধু লগে লেখা হয়।"
 }

@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "Téléchargement de {0} vers {1}",
   "cli.downloading_video_progress": "{0} sur {1} téléchargés",
   "cli.downloaded_video": "Téléchargement terminé pour {0}",
+  "ui.load_video_from_url": "Charger une vidéo depuis une URL…",
+  "ui.load_video_from_url_help": "Télécharger une vidéo depuis un lien https vers son fichier, puis la traiter",
+  "ui.download_video_title": "Télécharger une vidéo",
+  "ui.download_video_link": "Lien vers le fichier vidéo",
+  "ui.download_video_explainer": "Collez un lien qui télécharge le fichier vidéo lui-même. Pour Vimeo, utilisez le bouton Télécharger de la page de la vidéo : Vimeo ne l’affiche que si le propriétaire autorise les téléchargements. Les vidéos YouTube ne peuvent pas être téléchargées.",
+  "ui.download_video_folder": "Enregistrer dans",
+  "ui.download_video_choose_folder": "Choisir…",
+  "ui.download_video_start": "Télécharger",
+  "ui.download_video_progress": "{0} téléchargés sur {1}",
+  "ui.download_video_progress_unknown": "{0} téléchargés",
+  "warning.homography_save_failed.message": "star n'a pas pu enregistrer l'alignement de l'image {0} : {1}. Ce traitement l'utilise quand même, mais un traitement ultérieur devra le recalculer.",
   "warning.title.nothing_to_align": "Image laissée inchangée",
   "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal."
 }
