@@ -119,6 +119,31 @@ final class LogControlTests: XCTestCase {
         XCTAssertEqual(recorder.console, [])
     }
 
+#if !os(Windows)
+    /// The client may stop reading stderr (it did when its log disk filled). The next log line must
+    /// be dropped, not end the process: before the fix this test crashed the test runner.
+    func testTheStderrHandlerSurvivesAClosedStderr() throws {
+        signal(SIGPIPE, SIG_IGN) // as setupProtocolIO does in the daemon
+        var ends: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&ends), 0)
+        close(ends[0])           // nobody will ever read
+        let savedStderr = dup(2)
+        XCTAssertGreaterThanOrEqual(savedStderr, 0)
+        XCTAssertEqual(dup2(ends[1], 2), 2)
+        close(ends[1])
+        defer {
+            dup2(savedStderr, 2)
+            close(savedStderr)
+        }
+
+        let handler = StderrLogHandler(at: .info)
+        for _ in 0..<2 {
+            handler.log(message: "nobody is listening", at: "LogControlTests", with: nil,
+                        at: .error, logTime: 0)
+        }
+    }
+#endif
+
     func testTheLevelTheDaemonStartedAtIsAdopted() async throws {
         let recorder = Recorder()
         let log = control(recorder)

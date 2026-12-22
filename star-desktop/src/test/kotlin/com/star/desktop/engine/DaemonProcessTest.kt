@@ -93,6 +93,61 @@ class DaemonProcessTest {
         dir.deleteRecursively()
     }
 
+    /**
+     * A full disk makes every write of the engine log fail. The drain of stderr must go on: once it stops, the engine's pipe closes and its
+     * next log line can crash it in the middle of a run.
+     */
+    @Test
+    fun aLogThatCannotBeWrittenDoesNotStopTheDrain() {
+        if (isWindows) {
+            println("[skip] aLogThatCannotBeWrittenDoesNotStopTheDrain — needs a POSIX shell to fake the daemon")
+            return
+        }
+        // 0: the disk is already full at "# stard started"; 1: it fills while the engine runs.
+        for (goodFlushes in listOf(0, 1)) {
+            val dir = Files.createTempDirectory("star-full-disk").toFile()
+            try {
+                val fake = File(dir, "stard")
+                fake.writeText("#!/bin/sh\necho one >&2\necho two >&2\necho three >&2\n")
+                assertTrue(fake.setExecutable(true), "could not mark fake stard executable")
+                val writer = FullDiskWriter(goodFlushes)
+                val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+                val proc = DaemonProcess(
+                    fake.absolutePath,
+                    File(dir, "scratch").absolutePath,
+                    openLogWriter = { writer },
+                    onStderrLine = { lines.add(it) },
+                )
+                kotlinx.coroutines.runBlocking {
+                    proc.start(this) // runBlocking returns once the drain has ended
+                }
+                assertEquals(listOf("one", "two", "three"), lines.toList(), "after $goodFlushes good flushes")
+                assertEquals(goodFlushes + 1, writer.flushes, "the log was written to again after it failed")
+                assertTrue(writer.closed, "the failed log was left open")
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    /** Fails from flush number [goodFlushes] + 1 on, and on close, as a buffered writer on a full disk does. */
+    private class FullDiskWriter(private val goodFlushes: Int) : java.io.Writer() {
+        var flushes = 0
+        var closed = false
+
+        override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
+
+        override fun flush() {
+            flushes++
+            if (flushes > goodFlushes) throw java.io.IOException("No space left on device")
+        }
+
+        override fun close() {
+            closed = true
+            throw java.io.IOException("No space left on device")
+        }
+    }
+
     /** H6: how the engine ended is told apart by its exit status, and the badge says it in words that follow the language. */
     @Test
     fun theKindOfEndFollowsTheExitStatusAndIsWordedInTheLanguage() {
