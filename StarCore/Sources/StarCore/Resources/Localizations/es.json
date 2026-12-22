@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to solo se aplica a enlaces HTTPS.",
   "cli.downloading_video": "Descargando {0} en {1}",
   "cli.downloading_video_progress": "Se han descargado {0} de {1}",
-  "cli.downloaded_video": "Se ha descargado {0}"
+  "cli.downloaded_video": "Se ha descargado {0}",
+  "ui.horizon_save_failed": "No se pudo guardar el horizonte en {0}. Compruebe que el disco está conectado, que se puede escribir en él y que tiene espacio libre."
 }

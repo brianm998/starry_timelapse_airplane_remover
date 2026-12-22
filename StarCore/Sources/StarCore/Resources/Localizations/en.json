@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to only applies when the input is an https link.",
   "cli.downloading_video": "Downloading {0} to {1}",
   "cli.downloading_video_progress": "Downloaded {0} of {1}",
-  "cli.downloaded_video": "Downloaded {0}"
+  "cli.downloaded_video": "Downloaded {0}",
+  "ui.horizon_save_failed": "Could not save the horizon to {0}. Check that the disk is connected, writable and has free space."
 }

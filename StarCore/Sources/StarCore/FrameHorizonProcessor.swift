@@ -619,10 +619,14 @@ final public actor FrameHorizonProcessor {
                         )
                         let referencePath = referenceDir
                             .appendingPathComponent(StaticReferenceHorizon.computedName).path
-                        cleanedToSave.writeTIFFEncoding(toFilename: referencePath)
-                        await horizonReferenceMaskCache.invalidate(path: referencePath)
-                        await starAlignedHorizonMaskCache.invalidateAll()
-                        Log.i("frame \(frameIndex) saved median horizon as the computed reference \(referencePath)")
+                        // Only a cache of the merge: without it a later run merges again.
+                        if cleanedToSave.writeTIFFEncoding(toFilename: referencePath) {
+                            await horizonReferenceMaskCache.invalidate(path: referencePath)
+                            await starAlignedHorizonMaskCache.invalidateAll()
+                            Log.i("frame \(frameIndex) saved median horizon as the computed reference \(referencePath)")
+                        } else {
+                            Log.w("frame \(frameIndex) could not write the computed reference \(referencePath)")
+                        }
                     } catch {
                         Log.w("frame \(frameIndex) could not save global reference horizon: \(error)")
                     }
@@ -1650,7 +1654,12 @@ final public actor FrameHorizonProcessor {
         guard let dir = tunedParametersDirectory() else {
             throw "frame \(frameIndex): cannot determine tuned parameters directory"
         }
-        try params.save(toDirectory: dir)
+        do {
+            try params.save(toDirectory: dir)
+        } catch {
+            Log.w("frame \(frameIndex) cannot save tuned horizon parameters in \(dir.path): \(error)")
+            throw HorizonSaveError(path: dir.path)
+        }
     }
 
     /// Returns the URL of the `horizonReference/` directory for this sequence,
@@ -2686,11 +2695,16 @@ final public actor FrameHorizonProcessor {
             .deletingLastPathComponent()
             .appendingPathComponent("horizonReference")
 
-        try FileManager.default.createDirectory(
-            at: referenceDir,
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
+        do {
+            try FileManager.default.createDirectory(
+                at: referenceDir,
+                withIntermediateDirectories: true,
+                attributes: nil
+            )
+        } catch {
+            Log.w("frame \(frameIndex) saveHorizonReferenceMask: cannot create \(referenceDir.path): \(error)")
+            throw HorizonSaveError(path: referenceDir.path)
+        }
 
         let config = await configManager.config()
         let saveName = config.tripodHeadWasMoving ? frameFileName : "reference.tiff"
@@ -2702,7 +2716,7 @@ final public actor FrameHorizonProcessor {
           : HorizonAutomaticMask.staticReferenceIsPainted(config: config,
                                                           referenceDir: referenceDir)
 
-        maskPixelated.writeTIFFEncoding(toFilename: savePath)
+        try HorizonSaveError.write(maskPixelated, to: savePath)
         // A repaint must be visible on the next load.  The cache would notice via the
         // file stamp regardless; dropping it here means no frame can read the old mask
         // in the window before that check.
@@ -2728,7 +2742,7 @@ final public actor FrameHorizonProcessor {
         // can be identified as the painted reference (shown green; others show blue).
         if !config.tripodHeadWasMoving {
             let perFramePath = referenceDir.appendingPathComponent(frameFileName).path
-            maskPixelated.writeTIFFEncoding(toFilename: perFramePath)
+            try HorizonSaveError.write(maskPixelated, to: perFramePath)
             Log.i("frame \(frameIndex) saveHorizonReferenceMask: saved per-frame marker \(perFramePath)")
         }
     }

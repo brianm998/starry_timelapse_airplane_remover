@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to는 입력이 HTTPS 링크인 경우에만 적용됩니다.",
   "cli.downloading_video": "{0}을(를) {1}(으)로 다운로드하는 중",
   "cli.downloading_video_progress": "{1} 중 {0} 다운로드 완료",
-  "cli.downloaded_video": "{0} 다운로드 완료"
+  "cli.downloaded_video": "{0} 다운로드 완료",
+  "ui.horizon_save_failed": "지평선을 {0}에 저장할 수 없습니다. 디스크가 연결되어 있고 쓰기가 가능하며 여유 공간이 있는지 확인하세요."
 }

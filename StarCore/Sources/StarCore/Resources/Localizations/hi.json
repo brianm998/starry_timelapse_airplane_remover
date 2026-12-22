@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to केवल तभी लागू होता है जब इनपुट HTTPS लिंक हो।",
   "cli.downloading_video": "{0} को {1} में डाउनलोड किया जा रहा है",
   "cli.downloading_video_progress": "{1} में से {0} डाउनलोड हुआ",
-  "cli.downloaded_video": "{0} डाउनलोड हुआ"
+  "cli.downloaded_video": "{0} डाउनलोड हुआ",
+  "ui.horizon_save_failed": "क्षितिज को {0} में सहेजा नहीं जा सका। जाँचें कि डिस्क जुड़ी है, उस पर लिखा जा सकता है और उसमें खाली जगह है।"
 }

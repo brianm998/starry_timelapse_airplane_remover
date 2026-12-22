@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to 仅适用于 HTTPS 链接输入。",
   "cli.downloading_video": "正在将 {0} 下载到 {1}",
   "cli.downloading_video_progress": "已下载 {0}，共 {1}",
-  "cli.downloaded_video": "已下载 {0}"
+  "cli.downloaded_video": "已下载 {0}",
+  "ui.horizon_save_failed": "无法将地平线保存到 {0}。请检查磁盘是否已连接、可写入且有可用空间。"
 }

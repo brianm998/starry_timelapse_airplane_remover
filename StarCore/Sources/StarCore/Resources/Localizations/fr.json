@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to ne s’applique qu’aux liens HTTPS.",
   "cli.downloading_video": "Téléchargement de {0} vers {1}",
   "cli.downloading_video_progress": "{0} sur {1} téléchargés",
-  "cli.downloaded_video": "Téléchargement terminé pour {0}"
+  "cli.downloaded_video": "Téléchargement terminé pour {0}",
+  "ui.horizon_save_failed": "Impossible d’enregistrer l’horizon dans {0}. Vérifiez que le disque est connecté, accessible en écriture et dispose d’espace libre."
 }

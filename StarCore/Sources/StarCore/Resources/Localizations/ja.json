@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to は入力が HTTPS リンクの場合にのみ使用できます。",
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
-  "cli.downloaded_video": "{0} をダウンロードしました"
+  "cli.downloaded_video": "{0} をダウンロードしました",
+  "ui.horizon_save_failed": "地平線を {0} に保存できませんでした。ディスクが接続されていて、書き込み可能で、空き容量があることを確認してください。"
 }

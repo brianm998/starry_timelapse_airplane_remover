@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to применяется только к HTTPS-ссылкам.",
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
-  "cli.downloaded_video": "Загружено {0}"
+  "cli.downloaded_video": "Загружено {0}",
+  "ui.horizon_save_failed": "Не удалось сохранить горизонт в {0}. Проверьте, что диск подключён, доступен для записи и на нём есть свободное место."
 }

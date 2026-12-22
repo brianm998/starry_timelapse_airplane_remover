@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to chỉ áp dụng khi đầu vào là liên kết HTTPS.",
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
-  "cli.downloaded_video": "Đã tải xuống {0}"
+  "cli.downloaded_video": "Đã tải xuống {0}",
+  "ui.horizon_save_failed": "Không thể lưu đường chân trời vào {0}. Hãy kiểm tra xem ổ đĩa đã được kết nối, có thể ghi và còn dung lượng trống."
 }

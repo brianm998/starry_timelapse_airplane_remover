@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to ใช้ได้เมื่อข้อมูลเข้าเป็นลิงก์ HTTPS เท่านั้น",
   "cli.downloading_video": "กำลังดาวน์โหลด {0} ไปยัง {1}",
   "cli.downloading_video_progress": "ดาวน์โหลดแล้ว {0} จาก {1}",
-  "cli.downloaded_video": "ดาวน์โหลดแล้ว {0}"
+  "cli.downloaded_video": "ดาวน์โหลดแล้ว {0}",
+  "ui.horizon_save_failed": "บันทึกเส้นขอบฟ้าลงใน {0} ไม่ได้ ตรวจสอบว่าดิสก์เชื่อมต่ออยู่ เขียนได้ และมีพื้นที่ว่าง"
 }
