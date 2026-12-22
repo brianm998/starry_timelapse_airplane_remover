@@ -834,9 +834,8 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         let outlier = await processor(h)
 
         // no subtraction image on disk and no original to make one from
-        for file in try FileManager.default.contentsOfDirectory(atPath: h.sequenceDir.path) {
-            try FileManager.default.removeItem(at: h.sequenceDir.appendingPathComponent(file))
-        }
+        let aside = h.root.appendingPathComponent("aside")
+        try FileManager.default.moveItem(at: h.sequenceDir, to: aside)
         do {
             try await outlier.loadOutliers()
             XCTFail("the search should fail")
@@ -853,6 +852,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         let merged = await h.frame.processingState()
         XCTAssertNotEqual(merged, .complete)
 
+        try FileManager.default.moveItem(at: aside, to: h.sequenceDir)
         try h.plantImage(FrameHarness.grayImage(width: 128, height: 96, rows: [:]), ofType: .subtraction)
         try await outlier.loadOutliers()
         let retried = await outlier.getOutlierGroups()

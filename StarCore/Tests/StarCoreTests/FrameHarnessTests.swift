@@ -371,10 +371,15 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         try OutlierGroups.removeOutliersBinary(from: await frame.outlierProcessor.outliersDirname)
 
         let warnings = MergeWarnings()
+        // warnings of one kind are rate limited, and other tests post this one
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(0)
         await StarWarnings.shared.set(handler: { warnings.append($0) })
         let errors = FrameErrorLog()
         await MergeOp(frame: frame) { errors.append($0) }.asyncExecute()
         await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(30)
 
         XCTAssertEqual(errors.elements().count, 1)
         XCTAssertEqual(warnings.values.filter { $0.kind == .frameFinishFailed }.count, 1)
