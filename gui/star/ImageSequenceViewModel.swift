@@ -197,7 +197,7 @@ public final class ImageSequenceViewModel {
     var frameStateMap: [FrameProcessingState: Set<FrameAirplaneRemover>] = [:]
 
     // bumped on Stop so in-flight processAll closures know to ignore their final state write
-    private var processingGeneration = 0
+    private(set) var processingGeneration = 0
 
     /// The highest-numbered frame index among `indexes`; nil when there are none.
     nonisolated static func newest(of indexes: some Sequence<Int>) -> Int? {
@@ -1764,21 +1764,29 @@ public final class ImageSequenceViewModel {
                   }
               },
               errorClosure: { errorString in Log.e(errorString) },
-              completion: { _ in
+              completion: { errors in
                 Task { @MainActor in
-                    for i in mergeIndices where i < self.frames.count {
-                        self.frames[i].isPendingHorizonRefinement = false
-                    }
-                    Log.i("horizon refinement finished")
-                    // This run finished, so it keeps what it claimed.  Only a stopped one
-                    // gives it back, and a stopped one never reaches here — the completion
-                    // op is cancelled with the rest.
-                    self.horizonRefinement.finishClaim()
-                    self.isProcessingFrames = false
+                    self.horizonRefinementEnded(generation: capturedGeneration, errors: errors, mergeIndices: mergeIndices)
                 }
               },
               resumingPause: false)
         }
+    }
+
+    /// The end of a horizon refinement that ran: `errors` are the failures of its operations.  The pending marks are cleared
+    /// either way; a failed frame is reported, not kept marked.
+    func horizonRefinementEnded(generation: Int, errors: [String], mergeIndices: [Int]) {
+        for i in mergeIndices where i < frames.count {
+            frames[i].isPendingHorizonRefinement = false
+        }
+        Log.i("horizon refinement finished with \(errors.count) error(s)")
+        // This run finished, so it keeps what it claimed.  Only a stopped one
+        // gives it back, and a stopped one never reaches here — the completion
+        // op is cancelled with the rest.
+        horizonRefinement.finishClaim()
+        endProcessingRun(generation: generation,
+                         state: errors.isEmpty ? .done : .error(errors.joined(separator: "\n")),
+                         wholeSequence: false)
     }
 
     public var alignmentMaxKeypoints: Int {
@@ -3406,19 +3414,7 @@ public final class ImageSequenceViewModel {
                   closure: { processingState in
                     Log.d("beginProcessing")
                     Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        self.isProcessingFrames = false
-                        switch processingState {
-                        case .done:
-                            self.topViewModel?.menuBarOutcome.runEnded(.finished)
-                            self.handleProcessingDone()
-                        case .error(let errorString):
-                            Log.e("Error: \(errorString)")
-                            self.topViewModel?.menuBarOutcome.runEnded(.failed)
-                            self.topViewModel?.report(error: errorString)
-                        default:
-                            break
-                        }
+                        self.endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)
                     }
                 }, cancelled: {
                     // the build was dropped by a cancel: leave the processing state, for this
@@ -3432,6 +3428,27 @@ public final class ImageSequenceViewModel {
                     }
                 })
             }
+        }
+    }
+
+    /// How every processing run ends: over the whole sequence, over part of it, or a horizon refinement.
+    ///
+    /// Nothing happens for a run that was stopped or replaced, whose `generation` is no longer the current one: the run state
+    /// is the newer run's (or `cancelProcessing`'s).  Only a `wholeSequence` run goes on to the video
+    /// (`handleProcessingDone`); one over some of the frames does not ask about rendering.
+    func endProcessingRun(generation: Int, state: SequenceProcessingState, wholeSequence: Bool) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        switch state {
+        case .done:
+            topViewModel?.menuBarOutcome.runEnded(.finished)
+            if wholeSequence { handleProcessingDone() }
+        case .error(let errorString):
+            Log.e("Error: \(errorString)")
+            topViewModel?.menuBarOutcome.runEnded(.failed)
+            topViewModel?.report(error: errorString)
+        default:
+            break
         }
     }
 
@@ -3856,9 +3873,7 @@ public final class ImageSequenceViewModel {
                     Task { @MainActor in
                         // only the current run's end ends the run state: a superseded run finishing
                         // (or being cancelled) must not clear it under the one that replaced it
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
+                        self.endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)
                     }
                 }, cancelled: {
                     Task { @MainActor in

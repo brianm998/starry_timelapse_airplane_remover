@@ -131,15 +131,12 @@ struct Stard: AsyncParsableCommand {
         // `Task { @MainActor in … }` in StarCore, most importantly `GraphCompletionOp`'s completion:
         // processing finishes (all output written) but the graph never signals "done", so the client
         // waits forever. Reading on a dedicated thread keeps the MainActor free to service that work.
+        let (envelopes, received) = AsyncStream<Star_V1_Envelope>.makeStream()
+        let dispatching = dispatcher.consume(envelopes)
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let reader = Thread {
-                _ = readLoop(next: { readFrame() }) { envelope in
-                    switch envelope.kind {
-                    case .request: Task { await dispatcher.dispatch(envelope: envelope) }
-                    case .cancel:  Task { await dispatcher.cancel(id: envelope.id) }
-                    default:       Log.w("stard: unexpected envelope kind from client — ignoring")
-                    }
-                }
+                _ = readLoop(next: { readFrame() }) { envelope in received.yield(envelope) }
+                received.finish()
                 cont.resume()
             }
             reader.name = "stard-stdin-reader"
@@ -150,6 +147,8 @@ struct Stard: AsyncParsableCommand {
         // stdin EOF is the daemon's normal exit — the client closed the pipe. The same close
         // `Daemon.Shutdown` and SIGTERM run: stop the run in flight and write out pending edits,
         // rather than exiting with a session's last edits unsaved.
+        await dispatching.value
+        await dispatcher.drainTurns()
         await closeAllSessions()
         FFmpegProcesses.terminateAllNow()
 
