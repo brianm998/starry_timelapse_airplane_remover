@@ -16,11 +16,13 @@ final class GPUTextureLimitTests: XCTestCase {
         try XCTSkipUnless(gpu_ops_sift_pyramid_available(), "no GPU SIFT pyramid handler registered")
     }
 
+    #if canImport(Metal) && os(macOS)
     func testAnOversizedFloatTextureIsNil() {
         XCTAssertNil(GPUOps.debugMakeFloatTexture(width: GPUOps.maxTextureDimension + 1, height: 1))
         XCTAssertNil(GPUOps.debugMakeFloatTexture(width: 1, height: GPUOps.maxTextureDimension + 1))
         XCTAssertNotNil(GPUOps.debugMakeFloatTexture(width: GPUOps.maxTextureDimension, height: 1))
     }
+    #endif
 
     func testTheSiftPyramidOfAnOversizedImageReportsFailure() {
         let base = mat_wrapper_new(Int64(width), Int64(height), mat_wrapper_cv_type_for(32, 1))!
