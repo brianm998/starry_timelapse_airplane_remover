@@ -65,6 +65,16 @@ final class VideoConvertTests: XCTestCase {
 
     // MARK: -
 
+    /// NTSC rates are fractions; keeping only the numerator imported 29.97 fps as 30000 fps.
+    func testAnNTSCVideoIsReadAtItsRealFrameRate() async throws {
+        let path = scratch.appendingPathComponent("ntsc.mp4").path
+        try ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30000/1001",
+                    "-frames:v", "12", "-c:v", "libx264", "-pix_fmt", "yuv420p", path])
+
+        let info = try await readVideoInfo(named: path, outputFolder: scratch.path)
+        XCTAssertEqual(info.frameRate, .fps_29_97)
+    }
+
     /// The regression this whole directory exists for: the shipped tools can be started on
     /// this machine.  An x86_64-only ffmpeg on an Apple silicon Mac without Rosetta fails here
     /// with a message that says so.
@@ -369,5 +379,37 @@ private final class ProgressCounter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return maximum
+    }
+}
+
+/// Needs no ffmpeg, so it is apart from the tests above, which skip without one.
+final class FrameRateParsingTests: XCTestCase {
+
+    func testTheRatesFfprobePrints() {
+        let table: [(String, FrameRate?)] = [
+            ("24/1", .fps_24),
+            ("25/1", .fps_25),
+            ("30/1", .fps_30),
+            ("30000/1001", .fps_29_97),
+            ("24000/1001", .fps_23_976),
+            ("60000/1001", .fps_59_94),
+            ("30000/1001\n30000/1001", .fps_29_97),
+            ("15/1", .custom(15)),
+            ("12.5", .custom(12.5)),
+            ("0/0", nil),
+            ("30/0", nil),
+            ("0/1", nil),
+            ("N/A", nil),
+            ("", nil),
+        ]
+        for (text, expected) in table {
+            let rate = FrameRate.framesPerSecond(parsing: text).map { FrameRate(measured: $0) }
+            XCTAssertEqual(rate, expected, "\(text)")
+        }
+    }
+
+    func testAnUnknownRateFallsBackToTheAverageForTheFrameCount() {
+        let probe = VideoProbe.parse(ffprobeOutput: "width=640\nheight=360\nr_frame_rate=0/0\navg_frame_rate=30000/1001\nduration=10.0\n")
+        XCTAssertEqual(probe?.frameCount, 300)
     }
 }

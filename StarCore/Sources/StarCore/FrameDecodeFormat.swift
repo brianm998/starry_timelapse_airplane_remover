@@ -191,7 +191,7 @@ public struct VideoProbe: Sendable, Equatable {
           to: ToolPaths.ffprobe,
           arguments: [
             "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,nb_frames,duration,r_frame_rate,codec_name",
+            "-show_entries", "stream=width,height,nb_frames,duration,r_frame_rate,avg_frame_rate,codec_name",
             "-of", "default=noprint_wrappers=1",
             path
           ]) else { return nil }
@@ -218,10 +218,10 @@ public struct VideoProbe: Sendable, Equatable {
             frames = nil
             exact = false
             if let duration = values["duration"].flatMap({ Double($0) }),
-               let rateText = values["r_frame_rate"] {
-                let parts = rateText.split(separator: "/").compactMap { Double($0) }
-                let rate = parts.count == 2 ? (parts[1] != 0 ? parts[0] / parts[1] : 0) : (parts.first ?? 0)
-                if rate > 0, duration > 0 { frames = Int((duration * rate).rounded()) }
+               let rate = ["r_frame_rate", "avg_frame_rate"].lazy
+                 .compactMap({ values[$0].flatMap(FrameRate.framesPerSecond(parsing:)) }).first,
+               duration > 0 {
+                frames = Int((duration * rate).rounded())
             }
         }
         return VideoProbe(width: width, height: height, frameCount: frames, frameCountIsExact: exact && frames != nil,

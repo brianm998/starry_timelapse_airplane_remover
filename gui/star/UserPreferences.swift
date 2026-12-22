@@ -475,7 +475,8 @@ extension UserPreferences {
         self.recentlyOpenedSequencelist = Self.lenient(c, .recentlyOpenedSequencelist) ?? [:]
         self.folderBookmarks = Self.lenient(c, .folderBookmarks)
         self.processingType = Self.lenient(c, .processingType)
-        self.frameRate = Self.lenient(c, .frameRate)
+        // a rate saved while imports dropped the /1001 of the NTSC rates
+        self.frameRate = (Self.lenient(c, .frameRate) as FrameRate?)?.repairingDroppedDenominator
         self.codec = Self.lenient(c, .codec)
         self.encoder = Self.lenient(c, .encoder)
         self.pixelFormat = Self.lenient(c, .pixelFormat)

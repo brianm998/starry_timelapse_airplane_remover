@@ -381,13 +381,26 @@ final class VideoFrameSourceTests: XCTestCase {
 
     // MARK: resume and tiff compression
 
-    func testAStoppedExtractionResumesFromTheFramesThatAreThere() async throws {
-        let video = try h264("resume", frames: 360, size: "1280x720")
-        let first = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+    /// An extraction stopped part way, returning the frames folder it left behind.
+    private func stoppedExtraction(of video: String) async throws -> String {
+        let first = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly, requireExactCount: false)
         try await first.waitUntilAvailable(40)
-        first.stop()
-        try await Task.sleep(nanoseconds: 300_000_000)
-        let folder = first.outputFolder
+        await first.stopAndWaitForTheWriters()
+        return first.outputFolder
+    }
+
+    func testAStoppedExtractionResumesFromTheFramesThatAreThere() async throws {
+        try await checkResume("resume", settings: .default, requireExactCount: true)
+    }
+
+    /// What `decodeVideo` uses: no jumps and no exact count asked for, so the first probe reads no timestamp table.
+    func testAStoppedSweepOnlyExtractionResumesWithTheRightPictures() async throws {
+        try await checkResume("resume_sweep", settings: .sweepOnly, requireExactCount: false)
+    }
+
+    private func checkResume(_ name: String, settings: FrameExtractionSettings, requireExactCount: Bool) async throws {
+        let video = try h264(name, frames: 360, size: "1280x720")
+        let folder = try await stoppedExtraction(of: video)
         let before = files(in: folder)
         XCTAssertLessThan(before.count, 360)
         XCTAssertEqual(FrameExtractionSidecar.read(inFolder: folder)?.complete, false)
@@ -395,7 +408,7 @@ final class VideoFrameSourceTests: XCTestCase {
             (name, (try? FileManager.default.attributesOfItem(atPath: "\(folder)/\(name)")[.systemFileNumber] as? Int) ?? -1)
         })
 
-        let second = try await VideoFrameSource.make(videoPath: video, settings: .default)
+        let second = try await VideoFrameSource.make(videoPath: video, settings: settings, requireExactCount: requireExactCount)
         XCTAssertEqual(second.availableFrames.count, before.count, "what is on disk is trusted")
         try await second.waitUntilFinished()
         XCTAssertEqual(files(in: folder).count, 360)
@@ -403,13 +416,50 @@ final class VideoFrameSourceTests: XCTestCase {
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: "\(folder)/\(name)")[.systemFileNumber] as? Int, inode,
                            "\(name) was rewritten")
         }
-        let expected = try await reference(of: video, copyAs: "resume_reference")
+        let expected = try await reference(of: video, copyAs: "\(name)_reference")
+        XCTAssertEqual(expected.count, 360)
         for file in files(in: folder) {
             XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
         }
         // and the factory sees a complete folder as an ordinary image sequence
         let opened = try await FrameSourceFactory.open(directory: folder, supportedImageFileTypes: [".tiff"])
         XCTAssertTrue(opened is DirectoryFrameSource)
+    }
+
+    func testAResumeWithoutATimestampTableStartsOver() async throws {
+        let video = try h264("notable", frames: 360, size: "1280x720")
+        let folder = try await stoppedExtraction(of: video)
+        XCTAssertLessThan(files(in: folder).count, 360)
+        XCTAssertTrue(FileManager.default.createFile(atPath: "\(folder)/notes.txt", contents: Data([1, 2, 3])))
+
+        let original = VideoFrameSource.timesReader
+        defer { VideoFrameSource.timesReader = original }
+        VideoFrameSource.timesReader = { _, _ in nil }
+        let second = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly, requireExactCount: false)
+        XCTAssertEqual(second.availableFrames.count, 0, "frames that cannot be carried on from are made again")
+        try await second.waitUntilFinished()
+
+        let expected = try await reference(of: video, copyAs: "notable_reference")
+        XCTAssertEqual(expected.count, 360)
+        XCTAssertEqual(files(in: folder).count, 360)
+        for file in files(in: folder) {
+            XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
+        }
+        XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/notes.txt"), Data([1, 2, 3]))
+    }
+
+    func testAStartPartWayWithNoSeekTimeFailsInsteadOfSeekingToTheStart() async throws {
+        let video = try h264("noseek", frames: 24)
+        let folder = scratch.appendingPathComponent("noseek_frames").path
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let source = VideoFrameSource(videoPath: video, outputFolder: folder, format: .tiff16, frameCount: 24, countIsExact: true,
+                                      accessKind: .longGOP, times: nil, settings: .sweepOnly, digits: 4,
+                                      existingFrames: IndexSet(0..<12), createdOutputFolder: false)
+        source.start()
+        do { try await source.waitUntilAvailable(12); XCTFail("should have failed") } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
+        XCTAssertEqual(files(in: folder), [], "nothing is written under a later frame number")
     }
 
     func testAnotherFormatReExtractsInsteadOfReusingTheOldFrames() async throws {
