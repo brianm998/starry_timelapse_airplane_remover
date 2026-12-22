@@ -456,12 +456,22 @@ public actor OutlierGroup: CustomStringConvertible,
     public func decisionTreeValueAsync(for type: OutlierGroupFeature) async -> Double {
         if let value = featureValueCache[type] { return value }
 
+        var keep = true
+        switch type {
+        case .nearbyDirectOverlapScore, .boundingBoxOverlapScore,
+             .neighborLineThetaScore, .neighborLineRhoScore, .neighborLineSizeScore,
+             .neighborLineBrightnessScore, .neighborLineDistanceScore:
+            keep = await neighbourGroupsAreLoaded()
+        default:
+            break
+        }
+
         //let t0 = Date().timeIntervalSince1970
         let ret = await Task.detached(priority: .userInitiated) {
             await type.decisionTreeValue(of: self)
         }.value
 
-        featureValueCache[type] = ret
+        if keep { featureValueCache[type] = ret }
         return ret
     }
 
@@ -502,79 +512,72 @@ public actor OutlierGroup: CustomStringConvertible,
     }
     
     public var neighboringThetaScore: Double {
-        get async {
-            if let _neighborLineScores { return _neighborLineScores.thetaScore }
-            let scores = await self.neighborLineScores
-            _neighborLineScores = scores
-            return scores.thetaScore
-        }
+        get async { await neighborLineScores.thetaScore }
     }
 
     public var neighboringRhoScore: Double {
-        get async {
-            if let _neighborLineScores { return _neighborLineScores.rhoScore }
-            let scores = await self.neighborLineScores
-            _neighborLineScores = scores
-            return scores.rhoScore
-        }
+        get async { await neighborLineScores.rhoScore }
     }
 
     public var neighboringSizeScore: Double {
-        get async {
-            if let _neighborLineScores { return _neighborLineScores.sizeScore }
-            let scores = await self.neighborLineScores
-            _neighborLineScores = scores
-            return scores.sizeScore
-        }
+        get async { await neighborLineScores.sizeScore }
     }
 
     public var neighboringBrightnessScore: Double {
-        get async {
-            if let _neighborLineScores { return _neighborLineScores.brightnessScore }
-            let scores = await self.neighborLineScores
-            _neighborLineScores = scores
-            return scores.brightnessScore
-        }
+        get async { await neighborLineScores.brightnessScore }
     }
 
     public var neighboringDistanceScore: Double {
-        get async {
-            if let _neighborLineScores { return _neighborLineScores.distanceScore }
-            let scores = await self.neighborLineScores
-            _neighborLineScores = scores
-            return scores.distanceScore
-        }
+        get async { await neighborLineScores.distanceScore }
+    }
+
+    /// Whether every frame next to this group's frame has its outlier groups in memory.  A value
+    /// worked out while one does not is missing that side, so it is not kept.  The first and last
+    /// frames have only one neighbour, and nothing is missing on the other side.
+    private func neighbourGroupsAreLoaded() async -> Bool {
+        guard let frame = self.frame else { return false }
+        if let previous = await frame.getPreviousFrame(),
+           await previous.getOutlierGroups() == nil { return false }
+        if let next = await frame.getNextFrame(),
+           await next.getOutlierGroups() == nil { return false }
+        return true
     }
 
     // collect a bunch of scores related to nearby outliers in neighboring frames
     private var neighborLineScores: NeighborLineScores {
         get async {
-            if let _neighborLineScores {
-                return _neighborLineScores
-            } else if let frame = self.frame,
-                      let originalGroupLine = await self.originZeroLine,
-                      let previousFrame = await frame.getPreviousFrame(),
-                      let previousOutlierGroups = await previousFrame.getOutlierGroups(),
-                      let nextFrame = await frame.getNextFrame(),
-                      let nextOutlierGroups = await nextFrame.getOutlierGroups()
-            {
-                let previousOutlierImage = FrameHolder(await previousOutlierGroups.outlierImageDataFunc(),
-                                                       width: frame.width, height: frame.height)
-                let nextOutlierImage = FrameHolder(await nextOutlierGroups.outlierImageDataFunc(),
-                                                   width: frame.width, height: frame.height)
-                
-                return await StarCore.neighborLineScores(of: self,
-                                                         width: frame.width,
-                                                         height: frame.height,
-                                                         with: previousOutlierGroups,
-                                                         and: nextOutlierGroups,
-                                                         previousOutlierImage: previousOutlierImage,
-                                                         nextOutlierImage: nextOutlierImage,
-                                                         originalGroupLine: originalGroupLine)
-            } else {
-                return NeighborLineScores() // all zeros
-            }
+            if let _neighborLineScores { return _neighborLineScores }
+            // asked before the scores are worked out, which reads the neighbours
+            let complete = await neighbourGroupsAreLoaded()
+            let scores = await calculatedNeighborLineScores()
+            if complete { _neighborLineScores = scores }
+            return scores
         }
+    }
+
+    private func calculatedNeighborLineScores() async -> NeighborLineScores {
+        if let frame = self.frame,
+           let originalGroupLine = await self.originZeroLine,
+           let previousFrame = await frame.getPreviousFrame(),
+           let previousOutlierGroups = await previousFrame.getOutlierGroups(),
+           let nextFrame = await frame.getNextFrame(),
+           let nextOutlierGroups = await nextFrame.getOutlierGroups()
+        {
+            let previousOutlierImage = FrameHolder(await previousOutlierGroups.outlierImageDataFunc(),
+                                                   width: frame.width, height: frame.height)
+            let nextOutlierImage = FrameHolder(await nextOutlierGroups.outlierImageDataFunc(),
+                                               width: frame.width, height: frame.height)
+
+            return await StarCore.neighborLineScores(of: self,
+                                                     width: frame.width,
+                                                     height: frame.height,
+                                                     with: previousOutlierGroups,
+                                                     and: nextOutlierGroups,
+                                                     previousOutlierImage: previousOutlierImage,
+                                                     nextOutlierImage: nextOutlierImage,
+                                                     originalGroupLine: originalGroupLine)
+        }
+        return NeighborLineScores() // all zeros
     }
 }
 

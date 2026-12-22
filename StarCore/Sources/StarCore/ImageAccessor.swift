@@ -1278,7 +1278,7 @@ func uniqueTemporaryPath(beside destinationPath: String) -> String {
 /// POSIX rename(2) does that natively.  The Windows CRT's rename fails with EEXIST when
 /// the destination exists, so there it is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`
 /// — the same thing `std::filesystem::rename` does for `writeMatAtomically`.
-private func renameReplacingDestination(
+public func renameReplacingDestination(
   from sourcePath: String,
   to destinationPath: String
 ) throws {
