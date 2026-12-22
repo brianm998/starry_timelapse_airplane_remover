@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
   "cli.downloaded_video": "Загружено {0}",
+  "ui.load_video_from_url": "Загрузить видео по ссылке…",
+  "ui.load_video_from_url_help": "Скачать видео по https-ссылке на файл, а затем обработать его",
+  "ui.download_video_title": "Скачать видео",
+  "ui.download_video_link": "Ссылка на видеофайл",
+  "ui.download_video_explainer": "Вставьте ссылку, по которой скачивается сам видеофайл. Для Vimeo используйте кнопку «Скачать» на странице видео: Vimeo показывает её, только если владелец разрешил скачивание. Видео с YouTube скачать нельзя.",
+  "ui.download_video_folder": "Сохранить в",
+  "ui.download_video_choose_folder": "Выбрать…",
+  "ui.download_video_start": "Скачать",
+  "ui.download_video_progress": "Скачано {0} из {1}",
+  "ui.download_video_progress_unknown": "Скачано {0}",
+  "warning.homography_save_failed.message": "star не удалось сохранить выравнивание кадра {0}: {1}. В этом запуске оно всё равно используется, но при следующем его придётся вычислить заново.",
   "warning.title.video_imported_short": "Видео импортировано не полностью",
   "warning.video_imported_short.message": "Файл {0} может быть повреждён или неполон: импортировано кадров: {1}, ожидалось: {2}. Прежде чем использовать результат, проверьте файл или скопируйте его заново."
 }

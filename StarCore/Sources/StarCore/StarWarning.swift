@@ -109,6 +109,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// Fewer frames came out of a video than it says it has, or ffmpeg reported errors
         /// decoding it: a damaged or incomplete file.  The frames that did come out are kept.
         case videoImportedShort
+
+        /// A computed alignment could not be written to `homography.db`. The run uses it
+        /// anyway, but a later run has to compute it again.
+        case homographySaveFailed
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -176,6 +180,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
         case .videoImportedShort:    return localized("warning.title.video_imported_short")
+        case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
     }
 
@@ -197,7 +202,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
-             .videoImportedShort:
+             .videoImportedShort, .homographySaveFailed:
             return false
         }
     }
@@ -233,6 +238,13 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.decisions_save_failed.message", frameIndex, reason),
                     suggestion: localized("warning.decisions_save_failed.suggestion"))
+    }
+
+    /// Alignment results are not being stored: see `Kind.homographySaveFailed`.
+    static func homographySaveFailed(frameIndex: Int, reason: String) -> StarWarning {
+        StarWarning(kind: .homographySaveFailed,
+                    severity: .warning,
+                    message: localized("warning.homography_save_failed.message", frameIndex, reason))
     }
 
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.

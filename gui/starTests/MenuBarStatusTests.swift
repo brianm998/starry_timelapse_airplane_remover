@@ -140,3 +140,89 @@ final class MenuBarStatusTests: XCTestCase {
         XCTAssertEqual(localized("ui.menu_bar.rendering_video"), "Rendering video")
     }
 }
+
+
+/// The one end of a processing run (`endProcessingRun`): a run over part of the sequence and a horizon refinement report their
+/// failures as a whole-sequence run does.
+@MainActor
+final class ProcessingRunEndTests: XCTestCase {
+
+    private var directory: URL!
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("run-end-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// A model with a run going.  `top` is returned because the model holds it weakly.
+    private func running() -> (ImageSequenceViewModel, ViewModel) {
+        var config = Config()
+        config.useGPUForMerge = false
+        let manager = ConfigManager(configFilename: directory.appendingPathComponent("config.json").path, config: config)
+        let top = ViewModel()
+        let model = ImageSequenceViewModel(viewModel: top, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        model.isProcessingFrames = true
+        top.menuBarOutcome.runStarted()
+        return (model, top)
+    }
+
+    func testAFailedPartialRunRaisesTheAlertAndAFailedOutcome() {
+        let (model, top) = running()
+
+        model.endProcessingRun(generation: model.processingGeneration, state: .error("disk full"), wholeSequence: false)
+
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertTrue(top.showErrorAlert)
+        XCTAssertEqual(top.errorMessage, "disk full")
+        XCTAssertEqual(top.menuBarOutcome.outcome, .failed)
+        XCTAssertFalse(model.postProcessingRenderPromptShowing)
+    }
+
+    func testARefinementThatReturnsErrorsRaisesTheAlert() {
+        let (model, top) = running()
+
+        model.horizonRefinementEnded(generation: model.processingGeneration,
+                                     errors: ["frame 3 failed", "frame 4 failed"], mergeIndices: [])
+
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertTrue(top.showErrorAlert)
+        XCTAssertEqual(top.errorMessage, "frame 3 failed\nframe 4 failed")
+        XCTAssertEqual(top.menuBarOutcome.outcome, .failed)
+    }
+
+    func testASuccessfulPartialRunRaisesNeitherAlertNorRenderPrompt() {
+        let (model, top) = running()
+
+        model.endProcessingRun(generation: model.processingGeneration, state: .done, wholeSequence: false)
+
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertFalse(top.showErrorAlert)
+        XCTAssertEqual(top.menuBarOutcome.outcome, .finished)
+        XCTAssertFalse(model.postProcessingRenderPromptShowing)
+        XCTAssertFalse(model.renderVideoSheetShowing)
+    }
+
+    func testAStoppedRunEndsNothing() {
+        let (model, top) = running()
+
+        model.endProcessingRun(generation: model.processingGeneration - 1, state: .error("old"), wholeSequence: false)
+
+        XCTAssertTrue(model.isProcessingFrames)
+        XCTAssertFalse(top.showErrorAlert)
+        XCTAssertNil(top.menuBarOutcome.outcome)
+        model.isProcessingFrames = false
+    }
+
+    /// The runs themselves end through the handler, which the cases above call directly.
+    func testEveryRunEndsThroughTheHandler() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let model = try String(contentsOf: root.appendingPathComponent("gui/star/ImageSequenceViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(model.contains("endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)"))
+        XCTAssertTrue(model.contains("endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)"))
+        XCTAssertTrue(model.contains("horizonRefinementEnded(generation: capturedGeneration, errors: errors,"))
+    }
+}

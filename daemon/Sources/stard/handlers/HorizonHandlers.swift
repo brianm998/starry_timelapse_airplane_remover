@@ -410,6 +410,8 @@ enum HorizonHandlers {
                 _ = await session.horizonReferenceUpdated(frameIndex: Int(index), applyToNearby: true)
             }
             let started = await session.runHorizonRefinement()
+            // The run is queued; following it to its end must not hold up the next change.
+            RequestTurn.current?.release()
             if started {
                 do {
                     for await event in stream {

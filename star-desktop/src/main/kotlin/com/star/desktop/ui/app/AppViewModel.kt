@@ -201,6 +201,9 @@ internal fun initialConfigBeside(source: String, detection: com.star.proto.Detec
         .also { b -> detection?.let { b.setDetectionType(it) } }
         .build()
 
+/** The preference the macOS app stores under the same name: where "Load Video from URL…" last saved. */
+private const val LAST_DOWNLOAD_FOLDER_KEY = "lastDownloadFolder"
+
 /**
  * Root app state (macOS `ViewModel`): owns the engine, repositories, prefs, and the current screen.
  * Engine status is collected in its own coroutine; opening a source routes Initial → Loading →
@@ -1257,6 +1260,36 @@ class AppViewModel(
         svm.setMode(com.star.desktop.domain.InteractionMode.EDIT)
         armRenderQuestion(render = false, ask = com.star.desktop.domain.ResumedRun.asksAboutRenderingAtTheEnd(prefs.skipRenderPromptAfterProcessing))
         svm.processAll()
+    }
+
+    /** The "Load Video from URL…" dialog while it is open (macOS `DownloadVideoModel` in its sheet). */
+    private val _downloadVideo = MutableStateFlow<com.star.desktop.domain.DownloadVideoModel?>(null)
+    val downloadVideo: StateFlow<com.star.desktop.domain.DownloadVideoModel?> = _downloadVideo.asStateFlow()
+
+    /** Open the dialog, defaulting to the folder the last download went to, or `~/Movies`. */
+    fun openDownloadVideo() {
+        val folder = prefs.string(LAST_DOWNLOAD_FOLDER_KEY)?.takeIf { it.isNotEmpty() }
+            ?: com.star.desktop.domain.DownloadVideoModel.defaultFolder(System.getProperty("user.home").orEmpty())
+        val model = com.star.desktop.domain.DownloadVideoModel(
+            scope, folder,
+            downloader = { url, destination ->
+                val client = engine.client
+                if (client == null) kotlinx.coroutines.flow.flow<com.star.proto.DownloadVideoProgress> { throw com.star.desktop.engine.StarRpcException(-1, localized("ui.engine_not_connected")) }
+                else client.downloadVideo(url, destination)
+            },
+            onDone = { path ->
+                prefs.setString(LAST_DOWNLOAD_FOLDER_KEY, java.io.File(path).parent)
+                _downloadVideo.value = null
+                openVideo(path)
+            },
+        )
+        _downloadVideo.value = model
+    }
+
+    /** Close the dialog, stopping a download that is still going. */
+    fun closeDownloadVideo() {
+        _downloadVideo.value?.cancel()
+        _downloadVideo.value = null
     }
 
     /** Output goes beside the video, as macOS puts it (the parent of the extracted frames' folder is the video's own folder), not in the daemon's hidden per-session scratch fallback. */

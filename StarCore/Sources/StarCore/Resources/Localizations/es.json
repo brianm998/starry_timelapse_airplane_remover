@@ -1351,6 +1351,17 @@
   "cli.downloading_video": "Descargando {0} en {1}",
   "cli.downloading_video_progress": "Se han descargado {0} de {1}",
   "cli.downloaded_video": "Se ha descargado {0}",
+  "ui.load_video_from_url": "Cargar vídeo desde una URL…",
+  "ui.load_video_from_url_help": "Descargar un vídeo desde un enlace https a su archivo y luego procesarlo",
+  "ui.download_video_title": "Descargar un vídeo",
+  "ui.download_video_link": "Enlace al archivo de vídeo",
+  "ui.download_video_explainer": "Pega un enlace que descargue el propio archivo de vídeo. En Vimeo, usa el botón Descargar de la página del vídeo: Vimeo solo lo muestra cuando el propietario permite las descargas. Los vídeos de YouTube no se pueden descargar.",
+  "ui.download_video_folder": "Guardar en",
+  "ui.download_video_choose_folder": "Elegir…",
+  "ui.download_video_start": "Descargar",
+  "ui.download_video_progress": "Descargado {0} de {1}",
+  "ui.download_video_progress_unknown": "Descargado {0}",
+  "warning.homography_save_failed.message": "star no pudo guardar la alineación del fotograma {0}: {1}. Esta ejecución la usa de todos modos, pero una posterior tendrá que volver a calcularla.",
   "warning.title.video_imported_short": "Vídeo importado incompleto",
   "warning.video_imported_short.message": "{0} puede estar dañado o incompleto: se importaron {1} fotogramas y se esperaban {2}. Compruebe el archivo o cópielo de nuevo antes de usar el resultado."
 }
