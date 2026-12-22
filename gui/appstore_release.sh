@@ -219,7 +219,7 @@ check_entitlements() {
     done
 }
 
-APP_KEYS="com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.files.bookmarks.app-scope"
+APP_KEYS="com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.files.bookmarks.app-scope com.apple.security.network.client"
 TOOL_KEYS="com.apple.security.app-sandbox com.apple.security.inherit"
 # what Xcode adds to the app from the provisioning profile (and, for TestFlight, a crash-report flag)
 PROFILE_KEYS="com.apple.application-identifier com.apple.developer.team-identifier beta-reports-active"

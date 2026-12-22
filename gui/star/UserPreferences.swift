@@ -79,6 +79,11 @@ struct UserPreferences: Codable, Sendable {
         didSet { self.save() }
     }
 
+    /// The folder "Load Video from URL…" last saved into; `~/Movies` until there is one.
+    var lastDownloadFolder: String? {
+        didSet { self.save() }
+    }
+
     var processingType: DetectionType? {
         didSet {
             self.save()
@@ -474,6 +479,7 @@ extension UserPreferences {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.recentlyOpenedSequencelist = Self.lenient(c, .recentlyOpenedSequencelist) ?? [:]
         self.folderBookmarks = Self.lenient(c, .folderBookmarks)
+        self.lastDownloadFolder = Self.lenient(c, .lastDownloadFolder)
         self.processingType = Self.lenient(c, .processingType)
         // a rate saved while imports dropped the /1001 of the NTSC rates
         self.frameRate = (Self.lenient(c, .frameRate) as FrameRate?)?.repairingDroppedDenominator
