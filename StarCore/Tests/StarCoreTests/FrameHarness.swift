@@ -198,6 +198,28 @@ final class FrameHarness {
                             horizonRow: truthRow)
     }
 
+    /// A second `FrameAirplaneRemover` over the same tree and the current config, as reopening
+    /// the sequence builds it.  Not linked to the other frames.
+    func reopenFrame(_ index: Int = 0) async throws -> FrameAirplaneRemover {
+        let filename = await imageSequence.filenames[index]
+        let manager = configManager
+        let config = await MainActor.run { manager.config() }
+        return try await FrameAirplaneRemover(
+          with: configManager,
+          initialConfig: config,
+          width: config.imageWidth,
+          height: config.imageHeight,
+          componentsPerPixel: frames[index].componentsPerPixel,
+          callbacks: Callbacks(),
+          imageSequence: imageSequence,
+          atIndex: index,
+          outputFilename: "\(config.outputPath)/\(config.basename)",
+          baseName: removePath(fromString: filename),
+          writeOutputFiles: true,
+          imageAccessor: imageAccessor
+        )
+    }
+
     /// Remove the whole scratch tree.  Call from `tearDown`.
     func cleanUp() {
         try? FileManager.default.removeItem(at: root)
