@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to geldt alleen voor HTTPS-links.",
   "cli.downloading_video": "{0} downloaden naar {1}",
   "cli.downloading_video_progress": "{0} van {1} gedownload",
-  "cli.downloaded_video": "{0} gedownload"
+  "cli.downloaded_video": "{0} gedownload",
+  "ui.render_video_frames_left_out": "{0} van de {1} frames zaten niet in de video"
 }

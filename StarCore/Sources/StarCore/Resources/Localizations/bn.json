@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "ইনপুট HTTPS লিঙ্ক হলেই --download-to প্রযোজ্য।",
   "cli.downloading_video": "{0} ডাউনলোড করা হচ্ছে {1} এ",
   "cli.downloading_video_progress": "{1} এর মধ্যে {0} ডাউনলোড হয়েছে",
-  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে"
+  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে",
+  "ui.render_video_frames_left_out": "{1}টি ফ্রেমের মধ্যে {0}টি ভিডিওতে ছিল না"
 }

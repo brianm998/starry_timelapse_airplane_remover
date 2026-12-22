@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to chỉ áp dụng khi đầu vào là liên kết HTTPS.",
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
-  "cli.downloaded_video": "Đã tải xuống {0}"
+  "cli.downloaded_video": "Đã tải xuống {0}",
+  "ui.render_video_frames_left_out": "{0} trên {1} khung hình không có trong video"
 }

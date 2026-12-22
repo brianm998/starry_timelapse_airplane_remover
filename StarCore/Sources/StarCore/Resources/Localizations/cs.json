@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to lze použít jen pro odkazy HTTPS.",
   "cli.downloading_video": "Stahování {0} do {1}",
   "cli.downloading_video_progress": "Staženo {0} z {1}",
-  "cli.downloaded_video": "Staženo {0}"
+  "cli.downloaded_video": "Staženo {0}",
+  "ui.render_video_frames_left_out": "Snímky, které nejsou ve videu: {0} z {1}"
 }

@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to dotyczy tylko odnośników HTTPS.",
   "cli.downloading_video": "Pobieranie {0} do {1}",
   "cli.downloading_video_progress": "Pobrano {0} z {1}",
-  "cli.downloaded_video": "Pobrano {0}"
+  "cli.downloaded_video": "Pobrano {0}",
+  "ui.render_video_frames_left_out": "Klatki pominięte w filmie: {0} z {1}"
 }

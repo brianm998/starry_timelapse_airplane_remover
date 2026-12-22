@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to gilt nur für HTTPS-Links.",
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
-  "cli.downloaded_video": "{0} heruntergeladen"
+  "cli.downloaded_video": "{0} heruntergeladen",
+  "ui.render_video_frames_left_out": "{0} von {1} Bildern sind nicht im Video enthalten"
 }

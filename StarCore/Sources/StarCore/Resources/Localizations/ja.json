@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to は入力が HTTPS リンクの場合にのみ使用できます。",
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
-  "cli.downloaded_video": "{0} をダウンロードしました"
+  "cli.downloaded_video": "{0} をダウンロードしました",
+  "ui.render_video_frames_left_out": "{1} フレーム中 {0} フレームは動画に含まれていません"
 }

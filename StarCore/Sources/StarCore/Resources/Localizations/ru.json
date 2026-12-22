@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to применяется только к HTTPS-ссылкам.",
   "cli.downloading_video": "Загрузка {0} в {1}",
   "cli.downloading_video_progress": "Загружено {0} из {1}",
-  "cli.downloaded_video": "Загружено {0}"
+  "cli.downloaded_video": "Загружено {0}",
+  "ui.render_video_frames_left_out": "Кадров не вошло в видео: {0} из {1}"
 }

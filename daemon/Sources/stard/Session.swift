@@ -43,12 +43,17 @@ actor Session {
 
     /// The video this session last exported successfully (standardized path); the only one a cleanup may trust.
     private(set) var lastExportedVideoPath: String?
+    /// How many frames that video left out for want of a finished image.
+    private(set) var lastExportMissingFrames = 0
     /// Video exports in flight; a cleanup is refused while it is above zero.
     private(set) var exportsRunning = 0
     func exportStarted() { exportsRunning += 1 }
-    func exportEnded(writing path: String?) {
+    func exportEnded(writing path: String?, missingFrames: Int = 0) {
         exportsRunning = max(0, exportsRunning - 1)
-        if let path { lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path }
+        if let path {
+            lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path
+            lastExportMissingFrames = missingFrames
+        }
     }
 
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never

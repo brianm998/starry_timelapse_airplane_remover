@@ -51,6 +51,7 @@ extension ImageSequenceViewModel {
 
         videoRenderTask?.cancel()
         cleanupPrompt = nil
+        renderedLeftOut = nil
         cleanedUpAfterRender = false
         isRenderingVideo = true
         topViewModel?.menuBarOutcome.runStarted()
@@ -74,9 +75,11 @@ extension ImageSequenceViewModel {
             var outcome: Result<Void, Error> = .success(())
             var encodeBefore: VideoExport.OutputFileState?
             var encodeStarted = false
+            var missingFrames = 0
             do {
                 // A partly processed sequence still renders what it has, as it always did here.
                 let found = VideoExport.finalFrames(outputDir: frameDirectory, sourceFilenames: sourceFilenames)
+                missingFrames = found.missing.count
                 if !found.missing.isEmpty {
                     Log.w("video render: \(found.missing.count) of \(sourceFilenames.count) frames have no output in \(frameDirectory) and are left out")
                 }
@@ -116,7 +119,9 @@ extension ImageSequenceViewModel {
             }
             await self?.videoRenderEnded(token)
             await self?.noteRenderOutcome(outcome)
-            if case .success = outcome { await self?.offerCleanup(videoPath: videoPath) }
+            if case .success = outcome {
+                await self?.offerCleanup(videoPath: videoPath, missingFrames: missingFrames, totalFrames: sourceFilenames.count)
+            }
             switch outcome {
             case .success: completion()
             case .failure(let error): errorCallback(error)
@@ -127,8 +132,14 @@ extension ImageSequenceViewModel {
     // MARK: - deleting the intermediate files after a render
 
     /// Asks what deleting would free and puts the question up, unless "Don't ask me again" was chosen or there is nothing to free.
-    func offerCleanup(videoPath: String) async {
+    /// A video that left frames out asks nothing: the sheet says how many instead.
+    func offerCleanup(videoPath: String, missingFrames: Int = 0, totalFrames: Int = 0) async {
         renderedVideoPath = videoPath
+        renderedLeftOut = missingFrames > 0 ? FramesLeftOut(missing: missingFrames, total: totalFrames) : nil
+        guard renderedLeftOut == nil else {
+            cleanupPrompt = nil
+            return
+        }
         let skipped = userPreferences.skipCleanupPromptAfterRender == true
         guard !skipped else { return }
         let cleanup = cleanupInputs(videoPath: videoPath)

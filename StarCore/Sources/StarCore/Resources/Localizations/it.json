@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to si applica solo ai link HTTPS.",
   "cli.downloading_video": "Download di {0} in {1}",
   "cli.downloading_video_progress": "Scaricati {0} su {1}",
-  "cli.downloaded_video": "Scaricato {0}"
+  "cli.downloaded_video": "Scaricato {0}",
+  "ui.render_video_frames_left_out": "{0} fotogrammi su {1} non erano nel video"
 }

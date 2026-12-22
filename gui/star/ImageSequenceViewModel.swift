@@ -180,6 +180,8 @@ public final class ImageSequenceViewModel {
 
     /// The question put up after a video render that wrote its video: delete the intermediate files?  nil when none is up.
     var cleanupPrompt: CleanupPrompt?
+    /// What the last written video left out, for the render sheet to say; nil when it has every frame.
+    var renderedLeftOut: FramesLeftOut?
     /// True for the length of `deleteIntermediateData`: the render sheet says it is deleting, with no buttons.
     var cleanupInProgress = false
     /// A Delete finished (even with an error): the sequence is no longer usable, and closing the render sheet closes it too.
