@@ -821,6 +821,44 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         }
     }
 
+    // MARK: - a failed search
+
+    /// A search that failed left the empty groups it had started with, which the merge took for "no
+    /// outliers": the frame was written with its airplanes in and marked complete.
+    func testAFailedSearchLeavesNoGroupsAndARetryWorks() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "searchfail") { config, _ in
+            config.horizonDetectionEnabled = false
+            config.cleanMethod = .selective
+        }
+        harness = h
+        let outlier = await processor(h)
+
+        // no subtraction image on disk and no original to make one from
+        let aside = h.root.appendingPathComponent("aside")
+        try FileManager.default.moveItem(at: h.sequenceDir, to: aside)
+        do {
+            try await outlier.loadOutliers()
+            XCTFail("the search should fail")
+        } catch {}
+        let failed = await outlier.getOutlierGroups()
+        XCTAssertNil(failed, "empty groups would read as a finished search")
+        let state = await h.frame.processingState()
+        XCTAssertEqual(state, .unprocessed)
+
+        let errors = FrameErrorLog()
+        await MergeOp(frame: h.frame) { errors.append($0) }.asyncExecute()
+        XCTAssertFalse(errors.elements().isEmpty, "the merge must fail")
+        XCTAssertFalse(h.frame.outputFileExistsOnDisk())
+        let merged = await h.frame.processingState()
+        XCTAssertNotEqual(merged, .complete)
+
+        try FileManager.default.moveItem(at: aside, to: h.sequenceDir)
+        try h.plantImage(FrameHarness.grayImage(width: 128, height: 96, rows: [:]), ofType: .subtraction)
+        try await outlier.loadOutliers()
+        let retried = await outlier.getOutlierGroups()
+        XCTAssertNotNil(retried, "the retry searches again")
+    }
+
     // MARK: - identity
 
     func testTheProcessorCarriesItsDimensionsAndIndex() async throws {
