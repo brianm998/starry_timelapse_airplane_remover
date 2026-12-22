@@ -71,9 +71,50 @@ concurrency:
 
 jobs:
   # ─── macOS: one universal binary, both slices built on the arm64 runner ─────────
+  # A caller only wants the artifact, and the cache is saved only by a job that passed the smoke tests, so a hit is
+  # handed over from Linux and no macOS runner (scarce: a job can be cancelled never having got one) is needed.
+  # Not for this workflow's own runs (no inputs.platforms), which test changes to the scripts, nor for release tags.
+  macos-lookup:
+    name: ffmpeg (macOS lookup)
+    if: ${{ inputs.platforms && contains(inputs.platforms, 'macos') && !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      # for hashFiles
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # path and key must match the macos job's: together with the compression tool they make up the cache's identity.
+      # A miss is a normal success (the macos job then builds).
+      - name: Restore the built binaries
+        id: cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ffmpeg/dist/macos-universal
+          key: ffmpeg-macos-universal-${{ hashFiles('ffmpeg/versions.env', 'ffmpeg/build.sh', 'ffmpeg/lib/**') }}
+
+      - name: Check the cached binaries are there
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: |
+          test -f ffmpeg/dist/macos-universal/ffmpeg
+          test -f ffmpeg/dist/macos-universal/ffprobe
+          echo "::notice::ffmpeg (macos) from: cache (Linux lookup)"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.cache.outputs.cache-hit == 'true'
+        with:
+          name: ffmpeg-macos-universal
+          path: ffmpeg/dist/macos-universal
+          if-no-files-found: error
+
   macos:
     name: macOS universal (macos-14)
-    if: ${{ !inputs.platforms || contains(inputs.platforms, 'macos') }}
+    needs: macos-lookup
+    # !cancelled(): the lookup is skipped on this workflow's own runs and on tags, which must not skip this job too.
+    if: >-
+      ${{ !cancelled()
+      && (!inputs.platforms || contains(inputs.platforms, 'macos'))
+      && needs.macos-lookup.outputs.hit != 'true' }}
     # macos-15 (arm64), not macos-14: GitHub retired the macos-14 image on 2026-11-02 and cancels its jobs outright.
     # The check name keeps "(macos-14)" so references to it (the pipeline's CI judge, branch rules) still match.
     runs-on: macos-15
