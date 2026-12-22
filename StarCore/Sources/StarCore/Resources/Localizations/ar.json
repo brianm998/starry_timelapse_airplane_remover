@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "لا ينطبق ‎--download-to إلا إذا كان الإدخال رابط HTTPS.",
   "cli.downloading_video": "جارٍ تنزيل {0} إلى {1}",
   "cli.downloading_video_progress": "تم تنزيل {0} من أصل {1}",
-  "cli.downloaded_video": "تم تنزيل {0}"
+  "cli.downloaded_video": "تم تنزيل {0}",
+  "warning.homography_save_failed.message": "تعذّر على star حفظ محاذاة الإطار {0}: {1}. ستُستخدم في هذا التشغيل على أي حال، لكن سيتعين على تشغيل لاحق حسابها من جديد."
 }

@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "ইনপুট HTTPS লিঙ্ক হলেই --download-to প্রযোজ্য।",
   "cli.downloading_video": "{0} ডাউনলোড করা হচ্ছে {1} এ",
   "cli.downloading_video_progress": "{1} এর মধ্যে {0} ডাউনলোড হয়েছে",
-  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে"
+  "cli.downloaded_video": "{0} ডাউনলোড হয়েছে",
+  "warning.homography_save_failed.message": "star ফ্রেম {0}-এর অ্যালাইনমেন্ট সংরক্ষণ করতে পারেনি: {1}। এই রানে তবুও সেটি ব্যবহার করা হবে, কিন্তু পরের কোনো রানে তা আবার গণনা করতে হবে।"
 }

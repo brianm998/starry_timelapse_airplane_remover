@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to는 입력이 HTTPS 링크인 경우에만 적용됩니다.",
   "cli.downloading_video": "{0}을(를) {1}(으)로 다운로드하는 중",
   "cli.downloading_video_progress": "{1} 중 {0} 다운로드 완료",
-  "cli.downloaded_video": "{0} 다운로드 완료"
+  "cli.downloaded_video": "{0} 다운로드 완료",
+  "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다."
 }

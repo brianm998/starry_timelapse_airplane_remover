@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to は入力が HTTPS リンクの場合にのみ使用できます。",
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
-  "cli.downloaded_video": "{0} をダウンロードしました"
+  "cli.downloaded_video": "{0} をダウンロードしました",
+  "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。"
 }

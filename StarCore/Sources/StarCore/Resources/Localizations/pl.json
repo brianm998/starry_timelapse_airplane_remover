@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to dotyczy tylko odnośników HTTPS.",
   "cli.downloading_video": "Pobieranie {0} do {1}",
   "cli.downloading_video_progress": "Pobrano {0} z {1}",
-  "cli.downloaded_video": "Pobrano {0}"
+  "cli.downloaded_video": "Pobrano {0}",
+  "warning.homography_save_failed.message": "star nie mógł zapisać wyrównania klatki {0}: {1}. To przetwarzanie i tak z niego korzysta, ale późniejsze będzie musiało obliczyć je ponownie."
 }

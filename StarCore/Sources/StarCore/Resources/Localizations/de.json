@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to gilt nur für HTTPS-Links.",
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
-  "cli.downloaded_video": "{0} heruntergeladen"
+  "cli.downloaded_video": "{0} heruntergeladen",
+  "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen."
 }

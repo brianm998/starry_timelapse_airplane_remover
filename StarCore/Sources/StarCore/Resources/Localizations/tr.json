@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to yalnızca HTTPS bağlantıları için geçerlidir.",
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
-  "cli.downloaded_video": "{0} indirildi"
+  "cli.downloaded_video": "{0} indirildi",
+  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek."
 }

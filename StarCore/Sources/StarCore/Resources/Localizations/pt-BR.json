@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to só se aplica a links HTTPS.",
   "cli.downloading_video": "Baixando {0} para {1}",
   "cli.downloading_video_progress": "Baixados {0} de {1}",
-  "cli.downloaded_video": "Download concluído de {0}"
+  "cli.downloaded_video": "Download concluído de {0}",
+  "warning.homography_save_failed.message": "O star não conseguiu salvar o alinhamento do quadro {0}: {1}. Esta execução o usa mesmo assim, mas uma posterior terá que calculá-lo novamente."
 }

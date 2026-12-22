@@ -1350,5 +1350,6 @@
   "cli.errors.download_to_needs_url": "--download-to ne s’applique qu’aux liens HTTPS.",
   "cli.downloading_video": "Téléchargement de {0} vers {1}",
   "cli.downloading_video_progress": "{0} sur {1} téléchargés",
-  "cli.downloaded_video": "Téléchargement terminé pour {0}"
+  "cli.downloaded_video": "Téléchargement terminé pour {0}",
+  "warning.homography_save_failed.message": "star n'a pas pu enregistrer l'alignement de l'image {0} : {1}. Ce traitement l'utilise quand même, mais un traitement ultérieur devra le recalculer."
 }
