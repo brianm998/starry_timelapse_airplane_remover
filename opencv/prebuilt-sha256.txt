@@ -2,3 +2,6 @@
 #   <sha256>  <asset name>
 # An asset not listed here, or whose hash differs, is a miss and OpenCV is built from source.
 # A push to develop that uploads an asset prints the line to add (job notice and step summary).
+535dba99272c735182b4a5d8348a1bf30da8e4b03fc4aca6e652a6233e2895ad  opencv-linux-4e5b32816e79f0bc4585de828199c24aff2fe3f2.tar.gz
+53ee1075e3c990977d58233c77b761cc4456a3b49ace16eb7a75956f1dba90f9  opencv-macos15-4e5b32816e79f0bc4585de828199c24aff2fe3f2.tar.gz
+0f803585fbeb88ca126e9f9055f222ad45cfe443075d136978bf7f514b694a0a  opencv-windows-msvc14.40-sdk22621-4e5b32816e79f0bc4585de828199c24aff2fe3f2.tar.gz
