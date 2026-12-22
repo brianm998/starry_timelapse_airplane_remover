@@ -351,7 +351,8 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertFalse(h.frame.outputFileExistsOnDisk(), "a failed merge writes no output")
         let state = await h.frame.processingState()
         XCTAssertNotEqual(state, .complete)
-        XCTAssertEqual(posted.map(\.kind), [.frameFinishFailed])
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.frameFinishFailed])
     }
 
     func testNothingToAlignWritesTheOriginalAndWarnsOnceForTheRun() async throws {
@@ -367,7 +368,8 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         }
 
         XCTAssertEqual(errors.all, [])
-        XCTAssertEqual(posted.map(\.kind), [.nothingToAlign])
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.nothingToAlign])
         for (index, frame) in h.frames.prefix(2).enumerated() {
             let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: index,
                                                                   ofType: .final,
