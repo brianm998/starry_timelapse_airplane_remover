@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// The harness is test infrastructure, so it needs its own tests: every later test that uses it
