@@ -142,6 +142,11 @@ fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
                     HoverTip(localized("ui.load_a_video_to_process_make_sure_lots_of")) {
                         OutlinedButton(onClick = { open(vm, OpenKind.VIDEO) }) { TiledLabel(tileArt(OpenKind.VIDEO), localized("ui.load_video")) }
                     }
+                    HoverTip(localized("ui.load_video_from_url_help")) {
+                        OutlinedButton(onClick = vm::openDownloadVideo, modifier = Modifier.testTag("startup.load_video_from_url")) {
+                            TiledLabel(tileArt(OpenKind.VIDEO), localized("ui.load_video_from_url"))
+                        }
+                    }
                     HoverTip(localized("ui.load_an_image_sequence_yet_to_be_processed")) {
                         OutlinedButton(onClick = { open(vm, OpenKind.SEQUENCE) }) { TiledLabel(tileArt(OpenKind.SEQUENCE), localized("ui.load_image_sequence")) }
                     }

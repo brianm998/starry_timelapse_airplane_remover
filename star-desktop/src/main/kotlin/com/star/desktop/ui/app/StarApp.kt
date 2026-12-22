@@ -89,6 +89,8 @@ fun StarApp(vm: AppViewModel) {
                     freeSpace = { vm.sessions.freeSpace(it) },
                 )
             }
+            val downloadVideo by vm.downloadVideo.collectAsState()
+            downloadVideo?.let { com.star.desktop.ui.dialogs.DownloadVideoDialog(it, onClose = vm::closeDownloadVideo) }
             val pendingSequence by vm.pendingSequence.collectAsState()
             pendingSequence?.let { dir ->
                 com.star.desktop.ui.dialogs.SequenceLocationDialog(

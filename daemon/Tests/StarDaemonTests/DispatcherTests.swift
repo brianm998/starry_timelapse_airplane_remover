@@ -1,6 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
+import SwiftProtobuf
 @testable import stard
 
 /// `Dispatcher` is the daemon's routing table: it maps a method string to a handler, runs it in
@@ -450,5 +451,175 @@ final class DispatcherTests: XCTestCase {
         XCTAssertFalse(frameLengthIsAcceptable(maxFrameBytes + 1))
         XCTAssertFalse(frameLengthIsAcceptable(Int(UInt32.max)), "a 4 GB length prefix must not be honoured")
         XCTAssertFalse(frameLengthIsAcceptable(-1))
+    }
+
+    // MARK: - order
+
+    private func orderingSession(frames: Int, in scratch: String) async throws -> Session {
+        try await Session.openSequence(sessionID: "s1", scratchSessionDir: "\(scratch)/s1",
+                                       sequenceDir: try makeSequence(in: scratch, frames: frames),
+                                       protoConfig: Star_V1_Config())
+    }
+
+    private func payload(_ message: some SwiftProtobuf.Message) throws -> Data { try message.serializedData() }
+
+    private func ref(_ session: Session) throws -> Data {
+        var ref = Star_V1_SessionRef()
+        ref.sessionID = session.sessionID
+        return try payload(ref)
+    }
+
+    /// One task per callback let a later state overtake an earlier one (8,247 of 100,000 in the audit's sample).
+    func testFrameStatesArriveInTheOrderTheyWereReported() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let session = try await orderingSession(frames: 2, in: scratch)
+        await session.drainEvents()
+
+        let (stream, continuation) = AsyncStream<Star_V1_ProgressEvent>.makeStream()
+        _ = await session.addProgressSubscriber(continuation)
+        let callbacks = session.makeCallbacks()
+        let frames = await session.frames
+        let sent: [FrameProcessingState] = (0..<10_000).map { $0 % 2 == 0 ? .starKeypoints : .complete }
+        for state in sent { callbacks.frameStateChangeCallback?(frames[0], state) }
+        await session.drainEvents()
+        continuation.finish()
+
+        var received: [Star_V1_FrameProcessingState] = []
+        for await event in stream {
+            if case .frameState(let state) = event.kind, state.frameIndex == 0 { received.append(state.state) }
+        }
+        XCTAssertEqual(received, sent.map { Mapping.frameProcessingState($0) })
+        await session.close()
+    }
+
+    /// A run's end says where every frame is again, before the event that ends it.
+    func testTheEndOfARunResendsEveryFrameState() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let session = try await orderingSession(frames: 3, in: scratch)
+        await session.drainEvents()
+
+        let (stream, continuation) = AsyncStream<Star_V1_ProgressEvent>.makeStream()
+        _ = await session.addProgressSubscriber(continuation)
+        await session.cancelProcessing()
+        continuation.finish()
+
+        var resent: [Int32] = []
+        var ended = false
+        for await event in stream {
+            switch event.kind {
+            case .frameState(let state): XCTAssertFalse(ended); resent.append(state.frameIndex)
+            case .sequenceState(let state): XCTAssertEqual(state.state, "cancelled"); ended = true
+            default: break
+            }
+        }
+        XCTAssertEqual(resent, [0, 1, 2])
+        XCTAssertTrue(ended)
+        await session.close()
+    }
+
+    /// Requests are taken as the daemon takes them: the reader hands envelopes on without waiting for any.
+    func testOfManyQuickConfigUpdatesTheLastWins() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sessions = SessionManager(scratchRoot: scratch)
+        let session = try await orderingSession(frames: 2, in: scratch)
+        await sessions.add(session: session)
+        let dispatcher = Dispatcher(transport: transport(), sessions: sessions)
+        await dispatcher.registerAll()
+
+        var frames: [Data] = try (1...1000).map { n -> Data in
+            var update = Star_V1_UpdateConfigRequest()
+            update.sessionID = session.sessionID
+            update.config = Mapping.protoConfig(Config())
+            update.config.numberOfFramesToProcessConcurrently = Int32(n)
+            return try envelope(id: UInt64(n), method: "Sequence.UpdateConfig", payload: payload(update)).serializedData()
+        }.reversed()
+        let (envelopes, received) = AsyncStream<Star_V1_Envelope>.makeStream()
+        let dispatching = dispatcher.consume(envelopes)
+        _ = readLoop(next: { frames.popLast() }) { received.yield($0) }
+        received.finish()
+        await dispatching.value
+        await dispatcher.drainTurns()
+
+        let config = await session.config()
+        XCTAssertEqual(config.numberOfFramesToProcessConcurrently, 1000)
+        let onDisk = try Config.read(fromJsonFilename: session.configJsonPath)
+        XCTAssertEqual(onDisk.numberOfFramesToProcessConcurrently, 1000)
+        await session.close()
+    }
+
+    /// Stop does not wait in line, and the start that was waiting when it arrived begins nothing.
+    func testStopIsAnsweredWhileALongCommandAndQueuedChangesArePending() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sessions = SessionManager(scratchRoot: scratch)
+        let session = try await orderingSession(frames: 2, in: scratch)
+        await sessions.add(session: session)
+        let dispatcher = Dispatcher(transport: transport(), sessions: sessions)
+        let calls = Calls()
+        let (hold, release) = AsyncStream<Void>.makeStream()
+
+        await dispatcher.register(method: "Frame.FindOutliers") { id, payload, _ in
+            await calls.record("long began", id, payload)
+            for await _ in hold {}
+        }
+        await dispatcher.register(method: "Sequence.UpdateConfig") { id, payload, _ in
+            await calls.record("change", id, payload)
+        }
+        await dispatcher.register(method: "Processing.Start") { id, payload, transport in
+            await ProcessingHandlers.start(id: id, payload: payload, transport: transport, sessions: sessions)
+            await calls.record("start", id, payload)
+        }
+        await dispatcher.register(method: "Processing.Cancel") { id, payload, transport in
+            await ProcessingHandlers.cancel(id: id, payload: payload, transport: transport, sessions: sessions)
+            await calls.record("stop", id, payload)
+        }
+
+        var start = Star_V1_StartProcessingRequest()
+        start.sessionID = session.sessionID
+        start.endIndex = -1
+        await dispatcher.dispatch(envelope: envelope(id: 1, method: "Frame.FindOutliers", payload: try ref(session)))
+        await dispatcher.dispatch(envelope: envelope(id: 2, method: "Sequence.UpdateConfig", payload: try ref(session)))
+        await dispatcher.dispatch(envelope: envelope(id: 3, method: "Processing.Start", payload: try payload(start)))
+        await dispatcher.dispatch(envelope: envelope(id: 4, method: "Processing.Cancel", payload: try ref(session)))
+
+        try await waitForCalls(calls, toReach: 2)
+        var methods = await calls.methods
+        XCTAssertEqual(methods.sorted(), ["long began", "stop"])
+        let afterStop = await session.runNumber
+
+        release.finish()
+        try await waitForCalls(calls, toReach: 4)
+        methods = await calls.methods
+        XCTAssertEqual(Array(methods.suffix(2)), ["change", "start"])
+        let afterStart = await session.runNumber
+        XCTAssertEqual(afterStart, afterStop, "a start that the stop covered still ran")
+        await session.close()
+    }
+
+    /// A handler that has made its change and gives up its turn lets the next one in while it goes on.
+    func testAReleasedTurnLetsTheNextChangeRun() async throws {
+        let dispatcher = self.dispatcher()
+        let calls = Calls()
+        let (hold, release) = AsyncStream<Void>.makeStream()
+
+        await dispatcher.register(method: "Outlier.SetDecisions") { id, payload, _ in
+            RequestTurn.current?.release()
+            for await _ in hold {}
+            await calls.record("rendered", id, payload)
+        }
+        await dispatcher.register(method: "Outlier.SetAll") { id, payload, _ in
+            await calls.record("next", id, payload)
+        }
+        await dispatcher.dispatch(envelope: envelope(id: 1, method: "Outlier.SetDecisions"))
+        await dispatcher.dispatch(envelope: envelope(id: 2, method: "Outlier.SetAll"))
+
+        try await waitForCalls(calls, toReach: 1)
+        let methods = await calls.methods
+        XCTAssertEqual(methods, ["next"])
+        release.finish()
+        try await waitForCalls(calls, toReach: 2)
     }
 }

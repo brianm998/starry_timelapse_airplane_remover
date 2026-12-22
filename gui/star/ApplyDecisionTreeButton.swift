@@ -9,6 +9,7 @@ struct ApplyDecisionTreeButton: View {
             Task {
                 do {
                     if let frame = viewModel.currentFrame {
+                        await frame.loadOutliersWithNeighbours()
                         await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: viewModel.shouldShowTrash,
                                                                             overwrite: !viewModel.classifyOnlyUnclassified,
                                                                             minimumSize: viewModel.minimumClassificationSize)

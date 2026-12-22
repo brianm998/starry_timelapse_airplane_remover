@@ -1350,5 +1350,15 @@
   "cli.errors.download_to_needs_url": "لا ينطبق ‎--download-to إلا إذا كان الإدخال رابط HTTPS.",
   "cli.downloading_video": "جارٍ تنزيل {0} إلى {1}",
   "cli.downloading_video_progress": "تم تنزيل {0} من أصل {1}",
-  "cli.downloaded_video": "تم تنزيل {0}"
+  "cli.downloaded_video": "تم تنزيل {0}",
+  "ui.load_video_from_url": "تحميل فيديو من رابط URL…",
+  "ui.load_video_from_url_help": "نزِّل فيديو من رابط https إلى ملفه، ثم عالجه",
+  "ui.download_video_title": "تنزيل فيديو",
+  "ui.download_video_link": "رابط ملف الفيديو",
+  "ui.download_video_explainer": "الصق رابطًا ينزّل ملف الفيديو نفسه. بالنسبة إلى Vimeo، استخدم زر التنزيل في صفحة الفيديو: لا يعرضه Vimeo إلا عندما يسمح المالك بالتنزيل. لا يمكن تنزيل فيديوهات YouTube.",
+  "ui.download_video_folder": "الحفظ في",
+  "ui.download_video_choose_folder": "اختيار…",
+  "ui.download_video_start": "تنزيل",
+  "ui.download_video_progress": "تم تنزيل {0} من {1}",
+  "ui.download_video_progress_unknown": "تم تنزيل {0}"
 }
