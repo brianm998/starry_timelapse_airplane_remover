@@ -787,3 +787,100 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                 .joined(separator: ",") + "]"
     }
 }
+
+/// What each finished image of one frame was made from, so that decisions stored after it was
+/// written (an edit, then a forced quit before the delayed save) show the frame as edited.
+///
+/// Its own small file in the frame's outlier directory, not `artifact_inputs.json`: that one
+/// is per sequence, and frames render concurrently.  An output with no record was made by an
+/// older star and is taken as it is.
+///
+/// Synchronous, because `FrameAirplaneRemover.init` and the sequence survey both ask.
+public struct OutputDecisions: Sendable {
+
+    public struct Entry: Codable, Sendable, Equatable {
+        /// The groups the render treated specially: painted over for selective, restored
+        /// from the original for automatic with outliers.
+        public var ids: [UInt16]
+        /// Sizes of `outliers.bin` and `dust.bin`.  Sizes, not hashes: the blobs are written
+        /// in no particular order, and only adding, removing or cutting groups changes them.
+        public var outlierBytes: Int?
+        public var trashBytes: Int?
+    }
+
+    static let filename = "output_decisions.json"
+
+    let frameDir: String
+
+    public init(frameIndex: Int, config: Config) {
+        self.frameDir = "\(config.outlierOutputDirname)/\(frameIndex)"
+    }
+
+    private var path: String { "\(frameDir)/\(Self.filename)" }
+
+    var paintDataPath: String { "\(frameDir)/\(OutlierGroups.outlierGroupPaintJsonFilename)" }
+
+    /// An entry for a render that treats `ids` specially, made from the groups on disk now.
+    func entry(ids: [UInt16]) -> Entry {
+        Entry(ids: ids.sorted(),
+              outlierBytes: size(of: BlobBinarySaver.outlierBinaryFilename),
+              trashBytes: size(of: BlobBinarySaver.trashBinaryFilename))
+    }
+
+    private func size(of name: String) -> Int? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: "\(frameDir)/\(name)")
+        return (attributes?[.size] as? NSNumber)?.intValue
+    }
+
+    private func entries() -> [String: Entry] {
+        guard let data = FileManager.default.contents(atPath: path) else { return [:] }
+        return (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
+    }
+
+    /// Records what the image of `type` was made from; nil forgets it.
+    func record(_ entry: Entry?, for type: FrameViewMode) {
+        var all = entries()
+        if entry == nil, all["\(type)"] == nil { return }
+        all["\(type)"] = entry
+        do {
+            mkdir(frameDir)
+            try JSONEncoder().encode(all).write(to: URL(fileURLWithPath: path), options: .atomic)
+        } catch {
+            Log.w("could not record what \(type) was made from in \(path): \(error)")
+        }
+    }
+
+    /// True when the stored decisions or groups are no longer what the output of
+    /// `cleanMethod` was made from.  False whenever that cannot be told.
+    func isStale(cleanMethod: CleanMethod) -> Bool {
+        let type: FrameViewMode
+        let selection: FrameAirplaneRemover.RemovalMaskSelection
+        switch cleanMethod {
+        case .selective:
+            type = .selectiveProcessed
+            selection = .remove
+        case .automatic(true):
+            type = .autoSelectiveProcessed
+            selection = .keep
+        case .automatic(false), .dirty:
+            return false
+        }
+        guard let recorded = entries()["\(type)"],
+              let outlierBytes = size(of: BlobBinarySaver.outlierBinaryFilename)
+        else { return false }
+
+        if outlierBytes != recorded.outlierBytes ||
+             size(of: BlobBinarySaver.trashBinaryFilename) != recorded.trashBytes
+        {
+            return true
+        }
+
+        // Only decisions that are stored can disagree.  A render can use classifier decisions
+        // that are never saved (writeOutlierGroupFiles off), and a client that later loads the
+        // groups then writes a file without them.
+        guard let stored = try? OutlierGroups.decodeOutlierGroupPaintData(from: paintDataPath)
+        else { return false }
+        let used = Set(recorded.ids)
+        return stored.contains { id, reason in selection.covers(reason) != used.contains(id) }
+    }
+}

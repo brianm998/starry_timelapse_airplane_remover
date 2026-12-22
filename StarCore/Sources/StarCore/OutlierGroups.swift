@@ -255,6 +255,10 @@ public actor OutlierGroups {
     }
 
     public static func loadOutlierGroupPaintData(from filename: String) async throws -> [UInt16:RemoveReason]? {
+        try decodeOutlierGroupPaintData(from: filename)
+    }
+
+    static func decodeOutlierGroupPaintData(from filename: String) throws -> [UInt16:RemoveReason]? {
         if FileManager.default.fileExists(atPath: filename) {
 
             let decoder = JSONDecoder()
