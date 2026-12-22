@@ -851,6 +851,9 @@ struct StarCli: AsyncParsableCommand {
                 // config.json the way an override would.
                 frameErrors = try await processor.process(endIndex: lastFrameIndex)
 
+                // An interruption cancels the work, so process() comes back early: nothing below is for a stopped run.
+                await leaveTheExitToShutdown()
+
                 Log.i("done")
 
                 // Said so the gain from extracting in the background can be measured from the cli alone: how long the video took
@@ -907,6 +910,7 @@ struct StarCli: AsyncParsableCommand {
                 }
 
             } catch {
+                await leaveTheExitToShutdown()
                 Log.e("\(error)")
                 thrownFailure = error
             }
@@ -946,6 +950,14 @@ struct StarCli: AsyncParsableCommand {
         } else {
             throw ValidationError("need to provide input")
         }
+    }
+}
+
+/// Once a shutdown is under way it owns the exit: `run()` returning first would end the process before the marker is cleared
+/// and the logs are drained, and with the wrong status.  Never returns then; the shutdown ends in `exit`, watchdog included.
+func leaveTheExitToShutdown() async {
+    while StarShutdown.isShuttingDown {
+        try? await Task.sleep(nanoseconds: 100_000_000)
     }
 }
 
