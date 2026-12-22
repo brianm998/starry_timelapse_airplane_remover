@@ -152,10 +152,9 @@ enum BlobSteps {
         }
         guard change.value.isFinite else { throw Failure.badValue(step: index, name: change.argName) }
         if args.isInteger(type) {
-            guard let whole = Int(exactly: change.value.rounded()), args.intUpdate(for: type, value: whole) != nil else {
+            guard let whole = Int(exactly: change.value.rounded()), processor.intUpdate(args, type, whole, index) else {
                 throw Failure.badValue(step: index, name: change.argName)
             }
-            processor.intUpdate(args, type, whole, index)
         } else {
             processor.doubleUpdate(args, type, change.value, index)
         }

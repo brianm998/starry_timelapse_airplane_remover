@@ -459,10 +459,9 @@ struct StepRowView<T: Hashable>: View {
                       }
                       .onSubmit {
                           if let intValue = Int(stringValue),
-                             args.intUpdate(for: argType, value: intValue) != nil,
-                             let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor
+                             let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor,
+                             customProcessor.intUpdate(args, argType, intValue, stepIndex)
                           {
-                              customProcessor.intUpdate(args, argType, intValue, stepIndex)
                               acceptedValue = stringValue
                           } else {
                               stringValue = acceptedValue
