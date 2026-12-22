@@ -1274,6 +1274,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // File output
     public func writeOutlierValuesCSV() async throws { try await outlierProcessor.writeOutlierValuesCSV() }
     public func writeOutliersRemoveReasons() async { await outlierProcessor.writeOutliersRemoveReasons() }
+    public func saveOutliersRemoveReasons() async throws { try await outlierProcessor.saveOutliersRemoveReasons() }
 
     // MARK: - Alignment forwarding
     // All callers use `await` (actor isolation), so adding async here is a no-op for them.
