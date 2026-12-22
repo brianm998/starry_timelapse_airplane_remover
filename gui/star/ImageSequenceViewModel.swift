@@ -4189,40 +4189,19 @@ public final class ImageSequenceViewModel {
         let minimumSize = minimumClassificationSize
         return Task.detached(priority: .userInitiated) { [self] in
             let all = await MainActor.run { self.frames.compactMap { $0.frame } }
-            for frame in all {
-                // features read the neighbours' groups: have them loaded around this frame
-                let index = frame.frameIndex
-                let views = await MainActor.run { self.frames.map { $0.frame } }
-                for near in max(0, index - 1)...min(views.count - 1, index + 1) {
-                    if let nearFrame = views[near], await nearFrame.getOutlierGroups() == nil {
-                        try? await nearFrame.loadOutliers(loadOnly: true)
-                    }
-                }
-                if let groups = await frame.getOutlierGroups() { // no outliers on disk: nothing to decide
-                    let before = await Self.decisions(of: groups)
-                    await frame.applyDecisionTreeToAllOutliers(overwrite: overwrite, minimumSize: minimumSize)
-                    if await Self.decisions(of: groups) != before { await frame.markAsChanged() }
-                }
-                // release the frames left behind (edited ones refuse), one frame at a time
-                let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
-                let behind = index - 2
-                if behind >= 0, abs(behind - center) > Self.outlierWindowRadius + 1, !selected.contains(behind) {
-                    _ = await views[behind]?.releaseOutlierGroups()
-                }
-            }
+            await applyDecisionTreeSweep(
+              over: all, overwrite: overwrite, minimumSize: minimumSize,
+              mayRelease: { frame, _ in
+                  // keep the frames around the current one, and the selected ones
+                  let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
+                  return abs(frame.frameIndex - center) > Self.outlierWindowRadius + 1
+                    && !selected.contains(frame.frameIndex)
+              },
+              visited: { _, _ in }) // a changed frame is marked, which queues its save
             await MainActor.run { self.updateOutlierWindow() }
             let current = await MainActor.run { self.currentFrameView }
             await current.setOutlierGroups(forced: true)
         }
-    }
-
-    /// Every group's decision, by id, to tell whether the decision tree changed a frame.
-    nonisolated private static func decisions(of groups: OutlierGroups) async -> [UInt16: String] {
-        var result: [UInt16: String] = [:]
-        for (id, group) in await groups.getMembers() {
-            result[id] = String(describing: await group.shouldRemove())
-        }
-        return result
     }
 
     /// Write out every edit still waiting for its save (the sequence is being closed), and return once they are on disk.
