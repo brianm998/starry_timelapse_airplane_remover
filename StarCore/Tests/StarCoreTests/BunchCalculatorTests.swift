@@ -515,8 +515,9 @@ private typealias MallocLogger = @convention(c) (UInt32, UInt, UInt, UInt, UInt,
 nonisolated(unsafe) private var countedThread: pthread_t? = nil
 nonisolated(unsafe) private var countedBytes = 0
 
-/// Sums the sizes of every allocation `work` makes on the calling thread, freed or not,
-/// through the allocator's `malloc_logger` hook.
+/// Sums the sizes of the large (64KB and up) allocations `work` makes on the calling thread,
+/// freed or not, through the allocator's `malloc_logger` hook.  Small ones are left out: a
+/// debug build makes many transient ones that say nothing about the size of the box.
 private func bytesAllocatedOnThisThread(_ work: () -> Void) -> Int {
     let handle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
     guard let symbol = dlsym(handle, "malloc_logger") else { return -1 }
@@ -532,7 +533,8 @@ private func bytesAllocatedOnThisThread(_ work: () -> Void) -> Int {
         guard type & allocate != 0, let countedThread,
               pthread_equal(pthread_self(), countedThread) != 0 else { return }
         // realloc is (zone, old pointer, size), the others are (zone, size)
-        countedBytes += Int(bitPattern: type & deallocate != 0 ? third : second)
+        let size = Int(bitPattern: type & deallocate != 0 ? third : second)
+        if size >= 65_536 { countedBytes += size }
     }
     work()
     hook.pointee = previous
