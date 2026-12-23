@@ -157,7 +157,7 @@ private fun runApp(args: Array<String>) = application {
     if (showOutlier && svm != null) {
         // The window follows the frame: its title names the frame its table lists (the same function the Gherkin runner reads).
         val listed by svm.infoRows.collectAsState()
-        val looking by svm.currentIndex.collectAsState()
+        val looking by svm.restingIndex.collectAsState()
         Window(
             onCloseRequest = vm::closeOutlierWindow,
             title = com.star.desktop.ui.windows.outlierWindowTitle(listed?.frameIndex, looking),

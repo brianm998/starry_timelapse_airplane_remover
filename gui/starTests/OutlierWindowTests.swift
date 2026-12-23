@@ -268,6 +268,59 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertNil(dropped, "a frame dropped from the selection is released")
     }
 
+    // playback draws no outliers, so it loads none
+    func testPlayingOverFramesLoadsNoGroups() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+
+        f.model.updateOutlierWindow()   // still running when Play starts
+        f.model.togglePlay()
+        XCTAssertTrue(f.model.videoPlaying)
+        let updates = f.model.outlierWindowUpdates
+        for i in 1...8 { f.model.currentIndex = i }
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates, "no window update while playing")
+        await f.model.outlierWindowTask?.value
+        let loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, [], "nothing is loaded while playing")
+        f.model.stopVideo()
+        await f.model.outlierWindowTask?.value
+    }
+
+    func testStoppingUpdatesTheWindowOnceAroundTheFinalFrame() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        let r = ImageSequenceViewModel.outlierWindowRadius
+
+        // stopped by the play button
+        f.model.togglePlay()
+        f.model.currentIndex = 8
+        var updates = f.model.outlierWindowUpdates
+        f.model.togglePlay()
+        XCTAssertFalse(f.model.videoPlaying)
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+        await f.model.outlierWindowTask?.value
+        var loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, Set((8 - r)...11))
+
+        // stopping what is not playing starts nothing
+        f.model.stopVideo()
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+
+        // stopped by running off the last frame
+        f.model.currentIndex = 0
+        await f.model.outlierWindowTask?.value
+        f.model.currentIndex = 9
+        await f.model.outlierWindowTask?.value
+        updates = f.model.outlierWindowUpdates
+        f.model.togglePlay()
+        try await waitUntil("playback to reach the end") { !f.model.videoPlaying }
+        XCTAssertEqual(f.model.currentIndex, 11)
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+        await f.model.outlierWindowTask?.value
+        loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, Set((11 - r)...11))
+    }
+
     // Decision Tree, All Frames: loads each frame with its neighbours, releases the unedited ones behind
     // it, never releases an edited frame, and leaves every frame with its counts and its stored groups.
     func testApplyTreeToAllFramesReleasesBehindAndKeepsEdits() async throws {

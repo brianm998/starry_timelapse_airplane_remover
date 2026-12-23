@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import com.star.desktop.ui.components.HorizonLineKinds
 import com.star.proto.HorizonOverlayKind
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -320,6 +321,15 @@ class SequenceViewModel(
     // ---- playback ----
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    /**
+     * The current frame, held where it was while the video plays: what follows the current frame and loads its outliers
+     * (the outlier window) reads this, and catches up when playback stops.
+     */
+    val restingIndex: StateFlow<Int> = combine(_currentIndex, _isPlaying) { index, playing -> index to playing }
+        .filter { (_, playing) -> !playing }
+        .map { (index, _) -> index }
+        .stateIn(scope, SharingStarted.Eagerly, _currentIndex.value)
     private val _playbackFps = MutableStateFlow(30) // macOS videoPlaybackFramerate (distinct from export fps)
     val playbackFps: StateFlow<Int> = _playbackFps.asStateFlow()
     private val _playMode = MutableStateFlow(VideoPlayMode.FORWARD)
