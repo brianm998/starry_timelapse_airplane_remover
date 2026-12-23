@@ -811,12 +811,12 @@ actor Session {
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
         let state = await frame.processingState()
         let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
-        await frame.set(cleanMethod: method, process: atRest)
+        let madeFinal = await frame.set(cleanMethod: method, process: atRest)
         let index = frame.frameIndex
         await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // `ImageAccessor` announces a write only at preview size, and previews are an option.
-        if atRest { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
+        if madeFinal { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
     }
 
     /// "Find outliers for this frame" and "Re-process this frame from the start", inline, as the macOS gui does them (`findOutliersAndRender`, and
