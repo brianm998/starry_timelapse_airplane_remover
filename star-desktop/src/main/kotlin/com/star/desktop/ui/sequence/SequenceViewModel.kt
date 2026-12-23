@@ -1001,14 +1001,26 @@ class SequenceViewModel(
         )
     }
 
-    /** Run the decision tree across every frame, with the same settings as for one. */
-    fun applyDecisionTreeAll() = scope.launch {
-        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return@launch
-        runCatching {
-            outliers.applyDecisionTreeAllFrames(sessionId, overwrite = !_classifyOnlyUnclassified.value, minimumSize = MINIMUM_CLASSIFICATION_SIZE)
+    private val classifyingRuns = java.util.concurrent.atomic.AtomicInteger()
+    private val _classifying = MutableStateFlow(false)
+    /** "Decision Tree, All Frames" is running: closing and quitting ask first. */
+    val classifying: StateFlow<Boolean> = _classifying.asStateFlow()
+
+    /** Run the decision tree across every frame, with the same settings as for one. Closing the session cancels the call. */
+    fun applyDecisionTreeAll(): kotlinx.coroutines.Job {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return scope.launch {}
+        // said before the coroutine starts, so a close asked for at once is asked about
+        classifyingRuns.incrementAndGet()
+        _classifying.value = true
+        val job = scope.launch {
+            runCatching {
+                outliers.applyDecisionTreeAllFrames(sessionId, overwrite = !_classifyOnlyUnclassified.value, minimumSize = MINIMUM_CLASSIFICATION_SIZE)
+            }
+                .onSuccess { framesChanged(it.framesList) }
+                .onFailure { reportFailure(it) { localized("ui.decision_tree_render_failed", it.message ?: it) } }
         }
-            .onSuccess { framesChanged(it.framesList) }
-            .onFailure { reportFailure(it) { localized("ui.decision_tree_render_failed", it.message ?: it) } }
+        job.invokeOnCompletion { if (classifyingRuns.decrementAndGet() == 0) _classifying.value = false }
+        return job
     }
 
     /** Granular reprocess (grid context menu) of the selected frames, or the current frame if none. */

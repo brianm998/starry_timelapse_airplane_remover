@@ -22,6 +22,7 @@ class PendingWorkTest {
         assertTrue(PendingWork.NONE.copy(renderingFrames = true).isPending)
         assertTrue(PendingWork.NONE.copy(renderingVideo = true).isPending)
         assertTrue(PendingWork.NONE.copy(savingFrames = 1).isPending, "an edit still waiting to be written is work too")
+        assertTrue(PendingWork.NONE.copy(classifying = true).isPending, "Decision Tree, All Frames is work too")
     }
 
     @Test fun theWorkIsSaidInWordsTheMacAppUses() {
@@ -41,6 +42,7 @@ class PendingWorkTest {
     /** Rendering frames again has no words of its own, and is not said twice next to a run. */
     @Test fun renderingFramesReadsAsProcessingAndIsNotSaidTwice() {
         assertEquals("processing frames", PendingWork.NONE.copy(renderingFrames = true).description())
+        assertEquals("processing frames", PendingWork.NONE.copy(classifying = true).description())
         assertEquals("processing frames", PendingWork.NONE.copy(processing = true, renderingFrames = true).description())
     }
 

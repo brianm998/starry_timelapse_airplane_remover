@@ -397,6 +397,7 @@ public final class ImageSequenceViewModel {
     var hasPendingWork: Bool {
         isProcessingFrames ||
         isRenderingVideo ||
+        isApplyingDecisionTree ||
         frameSaveQueue.savingCount > 0 ||
         frameSaveQueue.pendingSavingCount > 0 ||
         frameSaveQueue.purgatoryCount > 0
@@ -404,7 +405,8 @@ public final class ImageSequenceViewModel {
 
     var pendingWorkDescription: String {
         var parts: [String] = []
-        if isProcessingFrames { parts.append(localized("ui.pending.processing_frames")) }
+        // classifying every frame is the same kind of work to the person closing, and has no words of its own
+        if isProcessingFrames || isApplyingDecisionTree { parts.append(localized("ui.pending.processing_frames")) }
         if isRenderingVideo { parts.append(localized("ui.pending.rendering_video")) }
         let saving = frameSaveQueue.savingCount + frameSaveQueue.pendingSavingCount + frameSaveQueue.purgatoryCount
         if saving > 0 {
@@ -987,8 +989,9 @@ public final class ImageSequenceViewModel {
     private func queueMissingPreviews(for indices: IndexSet) {
         let wanted = indices.filter { $0 < frames.count }.map { frames[$0] }
         guard !wanted.isEmpty else { return }
-        Task.detached(priority: .utility) { [wanted] in
+        let task = Task.detached(priority: .utility) { [wanted] in
             for frameView in wanted {
+                if Task.isCancelled { return }
                 guard let frame = await frameView.frame else { continue }
                 let imageAccessor = frame.imageAccessor
                 let previewUnit = await frame.configManager.config().workingFrameBytes
@@ -1011,6 +1014,11 @@ public final class ImageSequenceViewModel {
                 }
             }
         }
+        keepPreviewTask(task)
+    }
+
+    private func keepPreviewTask(_ task: Task<Void, Never>) {
+        if isDisabled { task.cancel() } else { previewTasks.append(task) }
     }
 
     // the frame number of the frame we're currently showing
@@ -2388,6 +2396,11 @@ public final class ImageSequenceViewModel {
     }
 
     public func disable() {
+        isDisabled = true
+        // the handle stays, so `flushSaves` can wait for the frame being classified
+        decisionTreeTask?.cancel()
+        for task in previewTasks { task.cancel() }
+        previewTasks = []
         sleepHold.release()
         // What is extracted stays, and the folder says it is not complete, so reopening carries on.
         extractionWatch?.cancel()
@@ -2405,6 +2418,29 @@ public final class ImageSequenceViewModel {
     }
     
     private var matInstancesTask: Task<Void,Never>? = nil
+
+    /// Set by `disable()`: the sequence is closed, and nothing more is started for it.
+    @ObservationIgnored private var isDisabled = false
+
+    /// The surveys that queue missing previews, cancelled by `disable()`.
+    @ObservationIgnored private var previewTasks: [Task<Void, Never>] = []
+
+    /// "Decision Tree, All Frames" while it runs.
+    private(set) var isApplyingDecisionTree = false
+    @ObservationIgnored private var decisionTreeTask: Task<Void, Never>?
+    /// Which run `decisionTreeTask` is, so a replaced one does not put the flag down under its successor.
+    @ObservationIgnored private var decisionTreeRun = 0
+
+    /// Calls `pass` until the task is cancelled, `pause` throws, or `pass` says there is nothing left to report to.
+    static func pollStatus(
+      pause: @Sendable () async throws -> Void = { try await Task.sleep(nanoseconds: 2_000_000_000) },
+      pass: () -> Bool) async
+    {
+        while !Task.isCancelled {
+            guard pass() else { return }
+            do { try await pause() } catch { return }
+        }
+    }
 
     /// Holds off system sleep while a run, a video render or a frame extraction is going, and not merely because a
     /// sequence is open.  Fed by the `didSet`s of `isProcessingFrames`, `isRenderingVideo`, `extractionProgress` and
@@ -2602,19 +2638,18 @@ public final class ImageSequenceViewModel {
         // The Light profile asks for the weaker, background activity; read each time work begins.
         sleepHold.light = { configManager.config().resourceProfile == .light }
         
-        self.matInstancesTask = Task { [weak self] in 
-            while(self != nil) { 
+        self.matInstancesTask = Task { [weak self] in
+            await ImageSequenceViewModel.pollStatus { [weak self] in
+                guard let self else { return false }
                 let instances = MatWrapper.totalInstances
                 let bytes = MatWrapper.totalBytes
-                Task { @MainActor in
-                    if instances < Int.max {
-                        self?.totalMatInstances = Int(instances)
-                    }
-                    if bytes < Int.max {
-                        self?.totalMatBytes = Int(bytes)
-                    }
+                if instances < Int.max {
+                    self.totalMatInstances = Int(instances)
                 }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if bytes < Int.max {
+                    self.totalMatBytes = Int(bytes)
+                }
+                return true
             }
         }
 
@@ -2815,9 +2850,10 @@ public final class ImageSequenceViewModel {
             }
         }
 
-        Task.detached(priority: .utility) { [separateFrames] in
+        let survey = Task.detached(priority: .utility) { [separateFrames] in
             // make sure we have all previews for all existing original images
             for frameView in separateFrames {
+                if Task.isCancelled { return }
                 Log.d("frame \(frameView.frameIndex) checking for missing images")
                 if let frame = await frameView.frame {
                     // Preview ops load a full-resolution image to downscale it, so they
@@ -2826,6 +2862,7 @@ public final class ImageSequenceViewModel {
                     // run concurrently on the preview queue, entirely ungated.
                     let previewUnit = await frame.configManager.config().workingFrameBytes
                     for mode in FrameViewMode.allCases {
+                        if Task.isCancelled { return }
                         // nameForImage does not log; urlForImage warns for a type with no
                         // original-size file (.blobs), which is not an error here.
                         if imageAccessor.nameForImage(
@@ -2879,6 +2916,7 @@ public final class ImageSequenceViewModel {
             }
             Log.d("done checking for missing images")
         }
+        await MainActor.run { self.keepPreviewTask(survey) }
     }
 
     func makeCallbacks() -> Callbacks {
@@ -4208,12 +4246,21 @@ public final class ImageSequenceViewModel {
     /// "Decision Tree, All Frames", which the gui now has too).  Each frame it changes is marked as changed, which queues its save and
     /// with it the new final image, as the daemon does for the same command.
     /// A frame the tree changed nothing on is not marked, so it is not saved again and can be released behind the sweep.
+    /// `disable()` cancels it, and it then ends after the frame it is on.  `visited` is told of each frame judged.
     @discardableResult
-    func applyDecisionTreeToAllFrames() -> Task<Void, Never> {
-        guard isAvailable(.decisionTree) else { return Task {} }
+    func applyDecisionTreeToAllFrames(
+      visited: @escaping @Sendable (_ frameIndex: Int) async -> Void = { _ in }) -> Task<Void, Never>
+    {
+        guard !isDisabled, isAvailable(.decisionTree) else { return Task {} }
         let overwrite = !classifyOnlyUnclassified
         let minimumSize = minimumClassificationSize
-        return Task.detached(priority: .userInitiated) { [self] in
+        let previous = decisionTreeTask
+        previous?.cancel()
+        decisionTreeRun += 1
+        let run = decisionTreeRun
+        isApplyingDecisionTree = true
+        let task = Task.detached(priority: .userInitiated) { [self] in
+            await previous?.value
             let all = await MainActor.run { self.frames.compactMap { $0.frame } }
             await applyDecisionTreeSweep(
               over: all, overwrite: overwrite, minimumSize: minimumSize,
@@ -4223,15 +4270,25 @@ public final class ImageSequenceViewModel {
                   return abs(frame.frameIndex - center) > Self.outlierWindowRadius + 1
                     && !selected.contains(frame.frameIndex)
               },
-              visited: { _, _ in }) // a changed frame is marked, which queues its save
-            await MainActor.run { self.updateOutlierWindow() }
-            let current = await MainActor.run { self.currentFrameView }
-            await current.setOutlierGroups(forced: true)
+              visited: { frame, _ in await visited(frame.frameIndex) }) // a changed frame is marked, which queues its save
+            // nothing of a closed sequence is loaded again
+            if !Task.isCancelled {
+                await MainActor.run { self.updateOutlierWindow() }
+                let current = await MainActor.run { self.currentFrameView }
+                await current.setOutlierGroups(forced: true)
+            }
+            await MainActor.run {
+                if self.decisionTreeRun == run { self.isApplyingDecisionTree = false }
+            }
         }
+        decisionTreeTask = task
+        return task
     }
 
     /// Write out every edit still waiting for its save (the sequence is being closed), and return once they are on disk.
     func flushSaves() async {
+        // a frame being classified may still be marked as changed
+        await decisionTreeTask?.value
         let edited = self.frames.compactMap { $0.frame }
         await frameSaveQueue.flush(frames: edited, includeUnqueuedEdits: true)
     }

@@ -85,6 +85,9 @@ actor Dispatcher {
     private var tails: [Line: RequestTurn] = [:]
     /// The turns whose handlers have not returned, with their session.
     private var unfinished: [ObjectIdentifier: (session: String, turn: RequestTurn)] = [:]
+    /// The all-frames classifications whose handlers have not returned, by turn.  Closing their session cancels them:
+    /// `Session.Close` waits in the same line, and would otherwise wait for every remaining frame.
+    private var sweeps: [ObjectIdentifier: (session: String, task: Task<Void, Never>)] = [:]
 
     /// Cancels that arrived before their request. A cancel that reaches the dispatcher first with nothing registered under its
     /// id it used to do nothing, and the request then ran to completion. Remembered here and
@@ -125,6 +128,10 @@ actor Dispatcher {
             for entry in unfinished.values where entry.session == sessionID { entry.turn.stop() }
         }
 
+        if method == "Session.Close" || method == "Daemon.Shutdown" {
+            for entry in sweeps.values where method == "Daemon.Shutdown" || entry.session == sessionID { entry.task.cancel() }
+        }
+
         var previous: [Task<Void, Never>] = []
         var turn: RequestTurn?
         if let lane = RequestLane(method: method) {
@@ -148,6 +155,10 @@ actor Dispatcher {
             }
         }
         activeTasks[id] = t
+        // recorded before the task can finish: its `turnFinished` waits for this actor
+        if method == "Outlier.ApplyDecisionTreeAllFrames", let turn {
+            sweeps[ObjectIdentifier(turn)] = (sessionID, t)
+        }
         if let early = earlyCancels.firstIndex(of: id) {
             earlyCancels.remove(at: early)
             t.cancel()
@@ -157,6 +168,7 @@ actor Dispatcher {
 
     private func turnFinished(_ turn: RequestTurn) {
         unfinished.removeValue(forKey: ObjectIdentifier(turn))
+        sweeps.removeValue(forKey: ObjectIdentifier(turn))
         for (line, tail) in tails where tail === turn { tails.removeValue(forKey: line) }
     }
 

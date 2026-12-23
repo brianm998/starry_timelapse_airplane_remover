@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import StarCore
+import StarCppBridge
 @testable import Star
 
 /// Closing a sequence must let its `ImageSequenceViewModel` deallocate: it holds every frame of the sequence.
@@ -43,6 +44,78 @@ final class ViewModelReleaseTests: XCTestCase {
             model.frames[i].frame = frame
         }
         return model
+    }
+
+    /// One stored outlier group on every frame, so the all-frames classification has something to judge on each.
+    private func storeOutliers(_ model: ImageSequenceViewModel) async throws {
+        for (i, view) in model.frames.enumerated() {
+            let frame = try XCTUnwrap(view.frame)
+            let config = await frame.configManager.config()
+            let bounds = BoundingBox(min: Coord(x: 2, y: 2), max: Coord(x: 5, y: 5))
+            var pixelSet: Set<SortablePixel> = []
+            for y in 2..<6 { for x in 2..<6 { pixelSet.insert(SortablePixel(x: x, y: y, value: .sixteenBit(1000))) } }
+            let saved = OutlierGroups(frameIndex: i, config: config)
+            await saved.add(OutlierGroup(id: 1, size: 16, brightness: 1000, bounds: bounds, frameIndex: i,
+                                         imageWidth: 32, imageHeight: 24,
+                                         pixels: [UInt16](repeating: 1000, count: 16), pixelSet: pixelSet))
+            try await saved.writeOutliersBinary(to: await frame.outliersDirname)
+            try await saved.write(to: config.outlierOutputDirname)
+        }
+    }
+
+    private actor Visits {
+        var frames: [Int] = []
+        func add(_ index: Int) { frames.append(index) }
+    }
+
+    func testDisableEndsTheClassificationOfAllFramesWithinOneFrame() async throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+          .appendingPathComponent("vmsweep-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try await makeModel(dir: dir)
+        try await storeOutliers(model)
+
+        let visits = Visits()
+        let task = model.applyDecisionTreeToAllFrames { index in
+            await visits.add(index)
+            await model.disable()
+        }
+        await task.value
+
+        let visited = await visits.frames
+        XCTAssertEqual(visited, [0], "the sweep went on after the sequence was closed")
+        XCTAssertFalse(model.hasPendingWork)
+    }
+
+    func testTheClassificationOfAllFramesIsPendingWork() async throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+          .appendingPathComponent("vmpending-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try await makeModel(dir: dir)
+        try await storeOutliers(model)
+        XCTAssertFalse(model.hasPendingWork)
+
+        let task = model.applyDecisionTreeToAllFrames()
+        XCTAssertTrue(model.hasPendingWork, "Close and Quit would not ask")
+        XCTAssertEqual(model.pendingWorkDescription, localized("ui.pending.processing_frames"))
+        await task.value
+        XCTAssertFalse(model.isApplyingDecisionTree)
+        model.disable()
+    }
+
+    func testTheStatusLoopStopsWhenCancelled() async throws {
+        var passes = 0
+        let task = Task { @MainActor in
+            await ImageSequenceViewModel.pollStatus(pause: { try await Task.sleep(nanoseconds: 60_000_000_000) }) {
+                passes += 1
+                return true
+            }
+        }
+        for _ in 0..<200 where passes == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(passes, 1)
+        task.cancel()
+        await task.value
+        XCTAssertEqual(passes, 1, "the loop ran again after it was cancelled")
     }
 
     func testClosedSequenceViewModelIsReleased() async throws {

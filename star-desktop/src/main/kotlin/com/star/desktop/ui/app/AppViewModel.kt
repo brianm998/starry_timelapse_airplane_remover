@@ -1417,6 +1417,7 @@ class AppViewModel(
         val svm = currentSequence ?: return PendingWork.NONE
         return PendingWork(
             processing = svm.isProcessing.value, renderingFrames = svm.rendering.value, renderingVideo = isRendering, savingFrames = svm.pendingSaves.value,
+            classifying = svm.classifying.value,
         )
     }
 
