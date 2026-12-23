@@ -384,8 +384,8 @@ MatWrapperRef mat_wrapper_load(const char *filename) {
         }
         Log_d("Loaded from filename %s", filename);
         return wrap(img);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
+    } catch (const std::exception &e) {
+        Log_e("C++ exception: %s", e.what());
     } catch (...) {
         Log_e("Unknown exception loading %s", filename);
     }
@@ -493,7 +493,8 @@ ExternalMatAllocator &externalAllocator() {
 MatWrapperRef mat_wrapper_create_external(int64_t width, int64_t height, int cvType,
                                           void *data, void (*release)(void *context), void *context) {
     if (!data || width <= 0 || height <= 0) { if (release) release(context); return nullptr; }
-    auto *owner = new ExternalOwner{release, context};
+    auto *owner = new (std::nothrow) ExternalOwner{release, context};
+    if (!owner) { if (release) release(context); return nullptr; }
     try {
         cv::Mat mat;
         g_pendingExternal = owner;
@@ -698,12 +699,12 @@ static bool writeToImpl(MatWrapperRef ref, const char *filename, int jpegQuality
         if (nameIsTiff(filename) && !lzwWorthIt(ref->mat))
             params = {cv::IMWRITE_TIFF_COMPRESSION, 1};     // as writeCacheTo
         return writeMatAtomically(ref->mat, std::string(filename), params, "writeTo");
-    } catch (const cv::Exception &e) {
+    } catch (const std::exception &e) {
         // Where a full disk usually lands: libtiff fails to write, OpenCV turns that into
         // a cv::Exception. Caught and logged here since it must not cross the extern "C"
         // boundary — but until this returned a value, that log line was the only trace and
         // the Swift caller carried on as though the frame had been written.
-        Log_e("writeTo: %s OpenCV Exception: %s", filename, e.what());
+        Log_e("writeTo: %s C++ exception: %s", filename, e.what());
     } catch (...) {
         Log_e("writeTo: %s unknown exception", filename);
     }
@@ -727,8 +728,8 @@ bool mat_wrapper_write_cache_to(MatWrapperRef ref, const char *filename) {
         std::vector<int> params = {cv::IMWRITE_TIFF_COMPRESSION, 1};
         return writeMatAtomically(ref->mat, std::string(filename), params,
                                   "writeCacheTo", /*durable=*/false);
-    } catch (const cv::Exception &e) {
-        Log_e("writeCacheTo: %s OpenCV Exception: %s", filename, e.what());
+    } catch (const std::exception &e) {
+        Log_e("writeCacheTo: %s C++ exception: %s", filename, e.what());
     } catch (...) {
         Log_e("writeCacheTo: %s unknown exception", filename);
     }
@@ -766,9 +767,7 @@ MatWrapperRef mat_wrapper_up_scale(MatWrapperRef ref, uint64_t width, uint64_t h
         cv::Mat output;
         cv::resize(ref->mat, output, cv::Size((int)width, (int)height), 0, 0, cv::INTER_CUBIC);
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("mat_wrapper_up_scale")
     return nullptr;
 }
 
@@ -778,9 +777,7 @@ MatWrapperRef mat_wrapper_down_scale(MatWrapperRef ref, uint64_t width, uint64_t
         cv::Mat output;
         cv::resize(ref->mat, output, cv::Size((int)width, (int)height), 0, 0, cv::INTER_AREA);
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("mat_wrapper_down_scale")
     return nullptr;
 }
 
@@ -923,6 +920,7 @@ int mat_wrapper_split(MatWrapperRef ref, int tileWidth, int tileHeight,
                 count++;
 
         auto *elems = (CImageMatrixElement *)malloc(sizeof(CImageMatrixElement) * count);
+        if (!elems) return 0;
         int idx = 0;
         for (int y = 0; y < ref->mat.rows; y += stepY) {
             for (int x = 0; x < ref->mat.cols; x += stepX) {

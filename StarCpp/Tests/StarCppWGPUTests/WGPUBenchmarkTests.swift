@@ -165,7 +165,7 @@ final class WGPUBenchmarkTests: XCTestCase {
             let values = [cos(theta), -sin(theta), cx - cos(theta) * cx + sin(theta) * cy - 3.7 * Double(offset),
                           sin(theta), cos(theta), cy - sin(theta) * cx - cos(theta) * cy + 1.3 * Double(offset),
                           0, 0, 1]
-            homography[offset] = MatWrapper(homographyValues: values)
+            homography[offset] = MatWrapper(homographyValues: values)!
             flat += values
         }
         ImageCache.setLoader { pool[$0] }

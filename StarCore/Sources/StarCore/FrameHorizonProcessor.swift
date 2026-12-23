@@ -1365,7 +1365,7 @@ final public actor FrameHorizonProcessor {
               data: base,
               takeOwnership: false
             )
-            guard let maskImage = PixelatedImage(mat: mat.clone()) else { return nil }
+            guard let maskImage = mat.clone().flatMap({ PixelatedImage(mat: $0) }) else { return nil }
             return HorizonMask(maskImage)
         }
     }

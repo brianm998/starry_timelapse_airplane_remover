@@ -23,7 +23,7 @@ final class BorderBrightnessTests: XCTestCase {
               bytesPerRow: width * 6,
               data: ptr.baseAddress!,
               takeOwnership: false
-            ).clone())!
+            ).clone()!)!
         }
     }
 
