@@ -414,10 +414,13 @@ final class FrameHarnessTests: FrameHarnessTestCase {
             try await saveTrail(h, frameIndex: frame.frameIndex, decided: false)
             try await frame.loadOutliers(loadOnly: true)
         }
-        return (h, h.frames.map { MergeOp(frame: $0) { XCTFail("the merge failed: \($0)") } })
+        let ops = h.frames.map { frame in
+            MergeOp(frame: frame) { message in XCTFail("the merge failed: \(message)") }
+        }
+        return (h, ops)
     }
 
-    private func run(_ op: AsyncOperation, on queue: OperationQueue) async {
+    private func runToEnd(_ op: AsyncOperation, on queue: OperationQueue) async {
         await withCheckedContinuation { continuation in
             op.completionBlock = { continuation.resume() }
             queue.addOperation(op)
@@ -426,7 +429,9 @@ final class FrameHarnessTests: FrameHarnessTestCase {
 
     private func framesWithGroups(_ h: FrameHarness) async -> [Int] {
         var held: [Int] = []
-        for frame in h.frames where await frame.getOutlierGroups() != nil { held.append(frame.frameIndex) }
+        for frame in h.frames {
+            if await frame.getOutlierGroups() != nil { held.append(frame.frameIndex) }
+        }
         return held
     }
 
@@ -436,7 +441,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         // what is still loaded after each merge: the last one done and its neighbour are read by the next
         let expected = [[0, 1, 2, 3], [1, 2, 3], [2, 3], []]
         for (op, stillLoaded) in zip(ops, expected) {
-            await run(op, on: queue)
+            await runToEnd(op, on: queue)
             let held = await framesWithGroups(h)
             XCTAssertEqual(held, stillLoaded, "after the merge of frame \(op.frame.frameIndex)")
         }
@@ -450,7 +455,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
             let (h, ops) = try await builtMerges(named: "run-same-\(held)")
             for frame in h.frames { frame.setHoldsOutlierGroups(held) }
             let queue = OperationQueue()
-            for op in ops { await run(op, on: queue) }
+            for op in ops { await runToEnd(op, on: queue) }
             let loaded = await framesWithGroups(h)
             XCTAssertEqual(loaded, held ? [0, 1, 2, 3] : [])
 
@@ -479,7 +484,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         let (h, ops) = try await builtMerges(named: "run-held")
         h.frames[1].setHoldsOutlierGroups(true)
         let queue = OperationQueue()
-        for op in ops { await run(op, on: queue) }
+        for op in ops { await runToEnd(op, on: queue) }
         let loaded = await framesWithGroups(h)
         XCTAssertEqual(loaded, [1])
     }
@@ -487,7 +492,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
     /// A frame already written gets no merge, so the outlier op is all that can release it.
     func testAnOutlierOpWithNoMergeToComeReleasesWhatItLoaded() async throws {
         let h = try await selectiveHarness(named: "run-outlier-only")
-        await run(OutlierOp(frame: h.frames[1]) { XCTFail("outliers failed: \($0)") }, on: OperationQueue())
+        await runToEnd(OutlierOp(frame: h.frames[1]) { XCTFail("outliers failed: \($0)") }, on: OperationQueue())
         let loaded = await framesWithGroups(h)
         XCTAssertEqual(loaded, [])
     }
