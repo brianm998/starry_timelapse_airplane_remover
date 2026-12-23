@@ -10,19 +10,22 @@ enum SessionHandlers {
             let req = try Star_V1_OpenSequenceRequest(serializedBytes: payload)
             let sessionID = await sessions.newSessionID()
             let scratchDir = await sessions.scratchDir(for: sessionID)
-            let session = try await Session.openSequence(
-                sessionID: sessionID,
-                scratchSessionDir: scratchDir,
-                sequenceDir: req.sequenceDir,
-                protoConfig: req.initialConfig
-            )
-            await sessions.add(session: session)
-            await session.didOpen()
-            let config = await session.configManager.config()
-            let imageInfo = await session.imageInfo
-            let frameCount = await session.frameCount
-            let info = Mapping.sessionInfo(session: session, config: config, imageInfo: imageInfo, frameCount: frameCount,
-                                           sourceJPEGQuality: await session.sourceJPEGQuality)
+            let session: Session
+            do {
+                session = try await Session.openSequence(
+                    sessionID: sessionID,
+                    scratchSessionDir: scratchDir,
+                    sequenceDir: req.sequenceDir,
+                    protoConfig: req.initialConfig
+                )
+            } catch {
+                try? FileManager.default.removeItem(atPath: scratchDir)
+                throw error
+            }
+            guard let info = await publish(session, sessions: sessions) else {
+                try? FileManager.default.removeItem(atPath: scratchDir)
+                return
+            }
             try await transport.respond(id: id, payload: info.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
@@ -34,18 +37,21 @@ enum SessionHandlers {
             let req = try Star_V1_OpenConfigRequest(serializedBytes: payload)
             let sessionID = await sessions.newSessionID()
             let scratchDir = await sessions.scratchDir(for: sessionID)
-            let session = try await Session.openConfig(
-                sessionID: sessionID,
-                scratchSessionDir: scratchDir,
-                configPath: req.configJsonPath
-            )
-            await sessions.add(session: session)
-            await session.didOpen()
-            let config = await session.configManager.config()
-            let imageInfo = await session.imageInfo
-            let frameCount = await session.frameCount
-            let info = Mapping.sessionInfo(session: session, config: config, imageInfo: imageInfo, frameCount: frameCount,
-                                           sourceJPEGQuality: await session.sourceJPEGQuality)
+            let session: Session
+            do {
+                session = try await Session.openConfig(
+                    sessionID: sessionID,
+                    scratchSessionDir: scratchDir,
+                    configPath: req.configJsonPath
+                )
+            } catch {
+                try? FileManager.default.removeItem(atPath: scratchDir)
+                throw error
+            }
+            guard let info = await publish(session, sessions: sessions) else {
+                try? FileManager.default.removeItem(atPath: scratchDir)
+                return
+            }
             try await transport.respond(id: id, payload: info.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
@@ -180,7 +186,8 @@ enum SessionHandlers {
     /// Run an open and answer as a stream: its stage and progress events as it works, then the new session's info as the last item.
     ///
     /// Cancelling the call cancels the work (which stops ffmpeg if it was decoding, and otherwise stops between frames), and whatever session
-    /// the work had already made is closed and its scratch directory removed: the client has gone, and nothing else knows about it.  The work
+    /// the work had already made is closed and its scratch directory removed: the client has gone, and nothing else knows about it.  A
+    /// failed open removes its scratch directory too.  The work
     /// is its own task, not a child of this one, because the events have to be forwarded from here while it runs.
     private static func streamOpen(
         id: UInt64, transport: StdioTransport, sessions: SessionManager, scratchDir: String,
@@ -206,7 +213,7 @@ enum SessionHandlers {
         }
 
         if Task.isCancelled {
-            if case .success(let session) = outcome { await session.close() }
+            if case .success(let session) = outcome { await session.abandonOpen() }
             try? FileManager.default.removeItem(atPath: scratchDir)
             Log.i("stard: an open was cancelled by its client")
             return
@@ -214,16 +221,13 @@ enum SessionHandlers {
 
         switch outcome {
         case .failure(let error):
+            try? FileManager.default.removeItem(atPath: scratchDir)
             await transport.sendError(id: id, message: "\(error)")
         case .success(let session):
-            await sessions.add(session: session)
-            await session.didOpen()
-            let config     = await session.configManager.config()
-            let imageInfo  = await session.imageInfo
-            let frameCount = await session.frameCount
-            let info = Mapping.sessionInfo(session: session, config: config, imageInfo: imageInfo,
-                                           frameCount: frameCount, sourceJPEGQuality: await session.sourceJPEGQuality,
-                                           videoInfo: await session.videoInfo)
+            guard let info = await publish(session, sessions: sessions) else {
+                try? FileManager.default.removeItem(atPath: scratchDir)
+                return
+            }
             var done = Star_V1_OpenProgress()
             done.kind = .done(info)
             if let data = try? done.serializedData() {
@@ -231,6 +235,28 @@ enum SessionHandlers {
             }
             await transport.sendStreamEnd(id: id)
         }
+    }
+
+    /// Make a newly opened session available to its client and describe it.  Getting it ready takes a while (`didOpen()` surveys every
+    /// frame), and a client that cancels in that time never hears of the session and so never closes it: then it is taken back here, and
+    /// the result is nil.  `didOpen` is a parameter so a test can cancel from inside it.
+    static func publish(
+        _ session: Session, sessions: SessionManager,
+        didOpen: @Sendable (Session) async -> Void = { await $0.didOpen() }
+    ) async -> Star_V1_SessionInfo? {
+        await sessions.add(session: session)
+        await didOpen(session)
+        let config     = await session.configManager.config()
+        let imageInfo  = await session.imageInfo
+        let frameCount = await session.frameCount
+        let info = Mapping.sessionInfo(session: session, config: config, imageInfo: imageInfo,
+                                       frameCount: frameCount, sourceJPEGQuality: await session.sourceJPEGQuality,
+                                       videoInfo: await session.videoInfo)
+        guard Task.isCancelled else { return info }
+        await session.abandonOpen()
+        await sessions.remove(id: session.sessionID)
+        Log.i("stard: an open was cancelled by its client")
+        return nil
     }
 
     static func close(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
