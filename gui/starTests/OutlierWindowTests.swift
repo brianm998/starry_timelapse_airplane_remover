@@ -338,7 +338,8 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
         await f.model.outlierWindowTask?.value
         loaded = await loadedFrames(f)
-        XCTAssertEqual(loaded, Set((11 - r)...11))
+        // the window, and the loaded frame just outside it that is not released yet
+        XCTAssertEqual(loaded, Set((11 - r - 1)...11))
     }
 
     // Decision Tree, All Frames: loads each frame with its neighbours, releases the unedited ones behind

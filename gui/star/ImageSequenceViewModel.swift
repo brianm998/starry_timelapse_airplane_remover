@@ -2426,6 +2426,8 @@ public final class ImageSequenceViewModel {
         matInstancesTask = nil
         fastAdvanceTask?.cancel()
         fastAdvanceTask = nil
+        // closing a playing sequence stops the video first, which starts a window update
+        outlierWindowTask?.cancel()
     }
     
     deinit {
