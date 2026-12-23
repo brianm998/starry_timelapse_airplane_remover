@@ -22,8 +22,9 @@ final class OutlierEditFailureTests: XCTestCase {
         try? FileManager.default.removeItem(at: scratch)
     }
 
-    /// A session over one 200 x 200 frame with one stored outlier group, whose outliers folder is then read-only.
-    private func session() async throws -> SessionManager {
+    /// A session over one 200 x 200 frame with one stored outlier group (and, asked for, a second one in the trash),
+    /// whose outliers folder is then, unless `readOnly` is false, read-only.
+    private func session(trashedGroup: Bool = false, readOnly: Bool = true) async throws -> SessionManager {
         let dir = scratch.appendingPathComponent("seq")
         let side = 200
         let samples = side * side * 3
@@ -60,10 +61,20 @@ final class OutlierEditFailureTests: XCTestCase {
                                  pixels: [UInt16](repeating: 1000, count: 100), pixelSet: pixelSet)
         let saved = OutlierGroups(frameIndex: 0, config: finalConfig)
         await saved.add(group)
+        if trashedGroup {
+            var trashedPixels: Set<SortablePixel> = []
+            for y in 60..<70 { for x in 60..<70 { trashedPixels.insert(SortablePixel(x: x, y: y, value: .sixteenBit(1000))) } }
+            await saved.dumpInTrash(OutlierGroup(id: 2, size: 100, brightness: 1000,
+                                                 bounds: BoundingBox(min: Coord(x: 60, y: 60), max: Coord(x: 69, y: 69)),
+                                                 frameIndex: 0, imageWidth: 200, imageHeight: 200,
+                                                 pixels: [UInt16](repeating: 1000, count: 100), pixelSet: trashedPixels))
+        }
         outliersDir = "\(finalConfig.outlierOutputDirname)/0"
         try await saved.writeOutliersBinary(to: outliersDir)
         try await session.frame(at: 0)?.loadOutliers(loadOnly: true)
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: outliersDir)
+        if readOnly {
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: outliersDir)
+        }
 
         let sessions = SessionManager(scratchRoot: scratch.path)
         await sessions.add(session: session)
@@ -98,6 +109,63 @@ final class OutlierEditFailureTests: XCTestCase {
 
     func testAFailedRazorIsAnError() async throws {
         try await areaTool(.areaToolRazor, from: 24, to: 25)
+    }
+
+    /// Only the binaries cannot be written: the decisions beside them still can, unlike in a read-only folder.
+    private func blockTheTrashFile() throws {
+        let trashFile = "\(outliersDir)/\(BlobBinarySaver.trashBinaryFilename)"
+        try FileManager.default.removeItem(atPath: trashFile)
+        try FileManager.default.createDirectory(atPath: trashFile + "/block", withIntermediateDirectories: true)
+    }
+
+    private func setAll(_ sessions: SessionManager) async throws -> StdioTransport {
+        var req = Star_V1_SetAllOutliersRequest()
+        req.sessionID = "s"
+        req.shouldRemove = true
+        req.includingTrash = true
+        let transport = StdioTransport()
+        await OutlierHandlers.setAll(id: 1, payload: try req.serializedData(), transport: transport, sessions: sessions)
+        return transport
+    }
+
+    func testSetAllWithTheTrashPersistsThePromotion() async throws {
+        let sessions = try await session(trashedGroup: true, readOnly: false)
+        let reply = await setAll(sessions).firstQueuedEnvelope()
+        XCTAssertNotNil(reply)
+        XCTAssertNotEqual(reply?.kind, .error, reply?.error ?? "")
+
+        let stored = await sessions.get(id: "s")
+        let session = try XCTUnwrap(stored)
+        let reloaded = try await OutlierGroups(at: 0, fromOutlierDir: outliersDir, config: await session.config())
+        let members = Set(await reloaded.getMembers().keys)
+        let trash = Set(await reloaded.getTrash().keys)
+        XCTAssertEqual(members, [1, 2])
+        XCTAssertEqual(trash, [])
+    }
+
+    func testAFailedPromotionWriteFromSetAllIsAnError() async throws {
+        let sessions = try await session(trashedGroup: true, readOnly: false)
+        try blockTheTrashFile()
+        let reply = await setAll(sessions).firstQueuedEnvelope()
+        XCTAssertEqual(reply?.kind, .error)
+    }
+
+    func testAFailedPromotionWriteFromADraggedAreaIsAnError() async throws {
+        let sessions = try await session(trashedGroup: true, readOnly: false)
+        try blockTheTrashFile()
+        var req = Star_V1_SetOutlierDecisionsInAreaRequest()
+        req.sessionID = "s"
+        req.shouldRemove = true
+        req.includingTrash = true
+        req.startIndex = 0
+        req.endIndex = 0
+        req.endLocation.x = 100
+        req.endLocation.y = 100
+        let transport = StdioTransport()
+        await OutlierHandlers.setDecisionsInArea(id: 1, payload: try req.serializedData(),
+                                                 transport: transport, sessions: sessions)
+        let reply = await transport.firstQueuedEnvelope()
+        XCTAssertEqual(reply?.kind, .error)
     }
 
     func testAFailedSetAllIsAnError() async throws {

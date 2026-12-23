@@ -3759,8 +3759,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                                includingTrash: includingTrash)
+                    _ = try await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                    includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3779,8 +3779,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                          includingTrash: includingTrash)
+                    _ = try await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                              includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3791,10 +3791,10 @@ public final class ImageSequenceViewModel {
     /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
     private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
                                             renderImmediately: Bool,
-                                            _ select: @escaping @Sendable () async -> Void) async
+                                            _ select: @escaping @Sendable () async throws -> Void) async
     {
         await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
-            await select()
+            try await select()
             // the frame's own save of the decisions only warns in the banner when it cannot write
             try await frame.saveOutliersRemoveReasons()
             if renderImmediately {

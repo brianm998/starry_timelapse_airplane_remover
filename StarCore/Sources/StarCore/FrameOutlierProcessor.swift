@@ -780,7 +780,7 @@ final public actor FrameOutlierProcessor {
     
     public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool,
                                                         overwrite: Bool = false,
-                                                        minimumSize: Int? = nil) async {
+                                                        minimumSize: Int? = nil) async throws {
         if let classifier = await currentClassifier.get(for: .all) {
             _ = await foreachOutlierGroupMulti(includingTrash: includingTrash) { group, isInTrash in
                 if let minimumSize,
@@ -808,9 +808,16 @@ final public actor FrameOutlierProcessor {
                 }
                 return didChange
             }
+            try await writePromotions()
         } else {
             Log.w("no classifier")
         }
+    }
+
+    /// A bulk edit that took groups out of the trash has to rewrite both binaries, or they are
+    /// back in the trash on reopen.
+    private func writePromotions() async throws {
+        try await outlierGroups?.writePromotions(to: await outliersDirname)
     }
 
     public func clearOutlierGroupValueCaches(includingTrash: Bool) async {
@@ -870,7 +877,7 @@ final public actor FrameOutlierProcessor {
     }
 
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
-                                      includingTrash: Bool) async -> Bool
+                                      includingTrash: Bool) async throws -> Bool
     {
         await ensureOutliersLoaded()
         let didChange = await Task.detached(priority: .userInitiated) {
@@ -890,11 +897,13 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        // after the frame is marked, so that a failed write still leaves its decisions to be saved
+        try await writePromotions()
         return didChange
     }
 
     public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool,
-                                            includingTrash: Bool) async -> Bool
+                                            includingTrash: Bool) async throws -> Bool
     {
         await ensureOutliersLoaded()
         let didChange = await Task.detached(priority: .userInitiated) {
@@ -916,6 +925,7 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        try await writePromotions()
         return didChange
     }
 
@@ -947,7 +957,7 @@ final public actor FrameOutlierProcessor {
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
                                       between startLocation: CGPoint,
                                       and endLocation: CGPoint,
-                                      includingTrash: Bool) async
+                                      includingTrash: Bool) async throws
     {
         let didChange = await foreachOutlierGroupMulti(
           between: startLocation,
@@ -968,6 +978,7 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        try await writePromotions()
     }
     // Mark - File output
 

@@ -554,11 +554,15 @@ struct FrameEditView: View {
     {
         if let frame = frameView.frame {
             let new_value = shouldRemove
+            let includingTrash = viewModel.shouldShowTrash
+            let sequence = viewModel
             Task.detached(priority: .userInitiated) {
-                await frame.userSelectAllOutliers(toShouldRemove: new_value,
-                                                  between: selectionStart,
-                                                  and: end_location,
-                                                  includingTrash: viewModel.shouldShowTrash)
+                await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
+                    try await frame.userSelectAllOutliers(toShouldRemove: new_value,
+                                                          between: selectionStart,
+                                                          and: end_location,
+                                                          includingTrash: includingTrash)
+                }
                 await frameView.setOutlierGroups()
                 
                 await frameView.computeSmallOutlierImage()

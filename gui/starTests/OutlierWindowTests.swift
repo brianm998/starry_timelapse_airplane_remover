@@ -152,7 +152,7 @@ final class OutlierWindowTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: f.dir) }
         let frame = f.frames[0]
         let stale = group(id: 3, at: 18, frameIndex: 0)   // the view's copy: undecided
-        let changed = await frame.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        let changed = try await frame.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
         XCTAssertTrue(changed)
         var reason = await OutlierGroupView.tapDecision(frame: frame, group: stale)
         XCTAssertEqual(reason?.willRemove, true)

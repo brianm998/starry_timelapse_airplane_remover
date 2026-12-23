@@ -3,6 +3,14 @@ import Foundation
 import StarCppBridge
 @testable import StarCore
 
+/// Stands in for the decision tree the clients install: calls every group a keeper.
+private struct KeepingClassifier: NamedOutlierGroupClassifier {
+    var type: ClassifierType { .tree(DecisionTreeParams(name: "keeping", inputSequences: [], positiveTrainingSize: 0, negativeTrainingSize: 0, decisionTypes: [], decisionSplitTypes: [], maxDepth: nil)) }
+    var name: String { "keeping" }
+    func classification(of group: ClassifiableOutlierGroup) async -> Double { -1 }
+    func classification(of features: [OutlierGroupFeature], and values: [Double]) async -> Double { -1 }
+}
+
 /// `FrameOutlierProcessor` owns a frame's outlier groups: finding them, persisting them, iterating
 /// them for the gui, and the destructive user edits — razor, dust promotion, deletion.
 ///
@@ -433,7 +441,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         let before = await outlier.getOutlierGroups()
         XCTAssertNil(before, "the groups are on disk only")
 
-        let changed = await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        let changed = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
         XCTAssertTrue(changed, "Remove All must act on the saved groups")
 
         let loadedOptional = await outlier.getOutlierGroups()
@@ -461,7 +469,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
 
         let first = await outlier.outlierGroupLoading(named: 1)
         XCTAssertNotNil(first, "loaded on demand")
-        let changed = await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        let changed = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
         XCTAssertTrue(changed)
         let again = await outlier.outlierGroupLoading(named: 1)
         let reason = await again?.shouldRemove()
@@ -482,7 +490,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         await saved.add(group(id: 2, x: 40, y: 40))
         try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
 
-        let changed = await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+        let changed = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
         XCTAssertTrue(changed)
         await outlier.writeOutliersRemoveReasons()
 
@@ -510,7 +518,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         await saved.add(group(id: 1, x: 10, y: 10))
         try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
 
-        let changed = await outlier.userSelectUndecidedOutliers(toShouldRemove: false, includingTrash: false)
+        let changed = try await outlier.userSelectUndecidedOutliers(toShouldRemove: false, includingTrash: false)
         XCTAssertTrue(changed)
         // the frame is marked from a main actor task the call does not wait for
         var edited = await frame.hasChanges()
@@ -541,7 +549,7 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         await outlier.holdLoading(true)
 
         let removal = Task {
-            await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
+            try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: false)
         }
         // the "load" finishes a little later and publishes its groups
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -549,10 +557,108 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
         await late.add(group(id: 7, x: 10, y: 10))
         await outlier.finishLoading(with: late)
 
-        let changed = await removal.value
+        let changed = try await removal.value
         XCTAssertTrue(changed, "Remove All must wait for the load in flight, then act on its groups")
         let reason = await late.getMembers()[7]?.shouldRemove()
         XCTAssertEqual(reason?.willRemove, true)
+    }
+
+    // MARK: - bulk edits that take groups out of the trash
+
+    /// A frame whose saved groups are 1 (member) and 2 (trash), loaded.
+    private func frameWithTrash(_ name: String) async throws -> (FrameHarness, FrameOutlierProcessor) {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: name)
+        harness = h
+        let outlier = await processor(h)
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        await saved.add(group(id: 1, x: 10, y: 10))
+        await saved.dumpInTrash(group(id: 2, x: 40, y: 40))
+        try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
+        try await outlier.loadOutliers(loadOnly: true)
+        return (h, outlier)
+    }
+
+    /// What reopening the sequence reads: the ids in the members and in the trash.
+    private func reloadedIds(_ h: FrameHarness) async throws -> (members: Set<UInt16>, trash: Set<UInt16>) {
+        let reloaded = try await OutlierGroups(at: 0,
+                                               fromOutlierDir: h.config.outlierOutputDirname + "/0",
+                                               config: h.config)
+        return (Set(await reloaded.getMembers().keys), Set(await reloaded.getTrash().keys))
+    }
+
+    private func assertPromotionPersisted(_ h: FrameHarness,
+                                          file: StaticString = #filePath, line: UInt = #line) async throws {
+        let ids = try await reloadedIds(h)
+        XCTAssertEqual(ids.members, [1, 2], file: file, line: line)
+        XCTAssertEqual(ids.trash, [], file: file, line: line)
+    }
+
+    func testRemoveAllWithTheTrashPersistsThePromotion() async throws {
+        let (h, outlier) = try await frameWithTrash("removealltrash")
+        _ = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: true)
+        try await assertPromotionPersisted(h)
+    }
+
+    func testClearUndecidedWithTheTrashPersistsThePromotion() async throws {
+        let (h, outlier) = try await frameWithTrash("undecidedtrash")
+        _ = try await outlier.userSelectUndecidedOutliers(toShouldRemove: false, includingTrash: true)
+        try await assertPromotionPersisted(h)
+    }
+
+    func testADraggedBoxWithTheTrashPersistsThePromotion() async throws {
+        let (h, outlier) = try await frameWithTrash("boxtrash")
+        try await outlier.userSelectAllOutliers(toShouldRemove: true,
+                                                between: CGPoint(x: 0, y: 0),
+                                                and: CGPoint(x: 100, y: 100),
+                                                includingTrash: true)
+        try await assertPromotionPersisted(h)
+    }
+
+    func testTheAutoSelectedDecisionTreeWithTheTrashPersistsThePromotion() async throws {
+        await currentClassifier.set(for: .all) { KeepingClassifier() }
+        let (h, outlier) = try await frameWithTrash("treetrash")
+        try await outlier.applyDecisionTreeToAutoSelectedOutliers(includingTrash: true)
+        try await assertPromotionPersisted(h)
+    }
+
+    /// The edit reports a write that failed, and making it again once the disk is writable persists it,
+    /// although by then nothing is left in the trash in memory.
+    func testAFailedPromotionWriteIsThrownAndRetried() async throws {
+        let (h, outlier) = try await frameWithTrash("trashwritefail")
+        // a non-empty directory in the file's place cannot be replaced, even by root
+        let trashFile = await outlier.trashBinaryFilename
+        try FileManager.default.removeItem(atPath: trashFile)
+        try FileManager.default.createDirectory(atPath: trashFile + "/block", withIntermediateDirectories: true)
+
+        do {
+            _ = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: true)
+            XCTFail("a failed write must be thrown")
+        } catch {}
+
+        try FileManager.default.removeItem(atPath: trashFile)
+        _ = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: trashFile), "the trash file is written again")
+        try await assertPromotionPersisted(h)
+    }
+
+    func testAnEditThatPromotesNothingDoesNotRewriteTheBinaries() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "nopromotion")
+        harness = h
+        let outlier = await processor(h)
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        await saved.add(group(id: 1, x: 10, y: 10))
+        try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
+
+        let path = await outlier.blobBinaryFilename
+        let old = Date(timeIntervalSince1970: 1_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: path)
+        let contents = try Data(contentsOf: URL(fileURLWithPath: path))
+
+        _ = try await outlier.userSelectAllOutliers(toShouldRemove: true, includingTrash: true)
+
+        let modified = try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
+        XCTAssertEqual(modified, old)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), contents)
     }
 
     /// The concurrent variant has to visit the same set as the serial one — it exists for speed, not
