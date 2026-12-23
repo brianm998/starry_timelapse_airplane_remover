@@ -3943,9 +3943,7 @@ public final class ImageSequenceViewModel {
 
             Task { @MainActor in
                 let frameView = self.frames[frameToClear.frameIndex]
-                frameView.trashImage = nil
-                frameView.positiveOutlierImage = nil
-                frameView.negativeOutlierImage = nil
+                frameView.dropOverlayImages()
                 frameView.outlierViews = nil
             }
         }.value

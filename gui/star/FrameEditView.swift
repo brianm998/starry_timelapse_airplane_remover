@@ -416,13 +416,14 @@ struct FrameEditView: View {
                           if let frame = frameView.frame {
                               // recompute small outlier images after the shovel
                               Task { 
-                                  frameView.computeSmallOutlierImage()
+                                  // mark first: an unmarked frame may be released meanwhile
                                   await frame.markAsChanged()
-                              }
-                              
-                              // if we are showing the trash, recompute the image after the shovel
-                              if viewModel.shouldShowTrash {
-                                  frameView.computeTrashImage()
+                                  await frameView.computeSmallOutlierImage()
+                                  
+                                  // if we are showing the trash, recompute the image after the shovel
+                                  if viewModel.shouldShowTrash {
+                                      await frameView.computeTrashImage()
+                                  }
                               }
                           }
                       }
@@ -432,16 +433,7 @@ struct FrameEditView: View {
                                  between: selectionStart,
                                  and: end_location)
 
-                     
-                          // recompute small outlier images after the razor
-                          frameView.computeSmallOutlierImage()
-                          
-                          // if we are showing the trash, recompute the image after the razor
-                          if viewModel.shouldShowTrash {
-                              frameView.computeTrashImage()
-                          }
-                      
-                      
+
                   case .trash:
                       dumpInTrash(from: frameView,
                                     between: selectionStart,
@@ -531,6 +523,11 @@ struct FrameEditView: View {
                     viewModel.selectionStart = nil
                     viewModel.selectionEnd = nil
                 }
+                // recompute the overlay images after the razor
+                await frameView.computeSmallOutlierImage()
+                if await viewModel.shouldShowTrash {
+                    await frameView.computeTrashImage()
+                }
             }
         } else {
             viewModel.selectionStart = nil
@@ -572,16 +569,16 @@ struct FrameEditView: View {
                                                   includingTrash: viewModel.shouldShowTrash)
                 await frameView.setOutlierGroups()
                 
+                await MainActor.run {
+                    viewModel.selectionStart = nil
+                    viewModel.selectionEnd = nil
+                }
+
                 await frameView.computeSmallOutlierImage()
                 
                 // if we are showing the trash, recompute the image
                 if await viewModel.shouldShowTrash {
                     await frameView.computeTrashImage()
-                }
-                
-                await MainActor.run {
-                    viewModel.selectionStart = nil
-                    viewModel.selectionEnd = nil
                 }
             }
         } else {
