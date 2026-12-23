@@ -67,28 +67,27 @@ private func calculateBunchData(from pixelSet: Set<SortablePixel>,
 public class BunchCalculator {
     let pixelSet: Set<SortablePixel>
     let bounds: BoundingBox
-    let pixels: [SortablePixel?] // row major indexed two dimentional array 
     let maxPixelDistance: Int
 
-    var bunches: [Set<UInt16>] = []
-    var handledPixels: Set<SortablePixel> = []
-    
     public init(from pixelSet: Set<SortablePixel>,
                 with bounds: BoundingBox,
                 maxPixelDistance: Int = 0)
     {
-        var _pixels = [SortablePixel?](repeating: nil, count: bounds.width*bounds.height)
-        for pixel in pixelSet {
-            let index = (pixel.y-bounds.min.y)*bounds.width+(pixel.x-bounds.min.x)
-            _pixels[index] = pixel
-        }
-        self.pixels = _pixels
         self.pixelSet = pixelSet
         self.bounds = bounds
         self.maxPixelDistance = maxPixelDistance
     }
 
     public func calculateBunches() -> [Set<SortablePixel>] {
+        // One byte per pixel of the bounding box, not a `SortablePixel?` (24 bytes): a long
+        // diagonal trail has a huge box holding very few pixels.  A byte is 1 while there is
+        // a pixel there that no bunch has claimed yet.  The pixels themselves, values and
+        // all, stay in `pixelSet`.
+        var unclaimed = [UInt8](repeating: 0, count: bounds.width*bounds.height)
+        for pixel in pixelSet {
+            unclaimed[(pixel.y-bounds.min.y)*bounds.width+(pixel.x-bounds.min.x)] = 1
+        }
+
         var ret: [Set<SortablePixel>] = []
 
         // Seed the flood fills in row major order rather than in `pixelSet`'s hash order.
@@ -100,8 +99,9 @@ public class BunchCalculator {
         let seeds = pixelSet.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
 
         for pixel in seeds {
-            if !handledPixels.contains(pixel) {
-                handledPixels.update(with: pixel)
+            let seedIndex = (pixel.y-bounds.min.y)*bounds.width+(pixel.x-bounds.min.x)
+            if unclaimed[seedIndex] != 0 {
+                unclaimed[seedIndex] = 0
 
                 var newBunch: Set<SortablePixel> = []
 
@@ -109,7 +109,7 @@ public class BunchCalculator {
 
                 while nearbyPixels.count > 0 {
                     // Pop from the end: removeFirst() shifts the whole array, which made a
-                    // bunch of n pixels cost O(n^2).  Pixels are marked handled when they are
+                    // bunch of n pixels cost O(n^2).  Pixels are claimed when they are
                     // discovered and bunches are only a Set, so the order they are visited in
                     // cannot change the partition.
                     let nextPixel = nearbyPixels.removeLast()
@@ -143,11 +143,16 @@ public class BunchCalculator {
                     for x in minX..<maxX {
                         for y in minY..<maxY {
                             let index = y*bounds.width+x
-                            if let newPixel = pixels[index],
-                               !handledPixels.contains(newPixel)
-                            {
-                                nearbyPixels.append(newPixel)
-                                handledPixels.update(with: newPixel)
+                            if unclaimed[index] != 0 {
+                                unclaimed[index] = 0
+                                // equality and hashing are by position only, so the value
+                                // of the probe does not matter
+                                let probe = SortablePixel(x: x + bounds.min.x,
+                                                          y: y + bounds.min.y,
+                                                          value: pixel.value)
+                                if let found = pixelSet.firstIndex(of: probe) {
+                                    nearbyPixels.append(pixelSet[found])
+                                }
                             }
                         }
                     }
