@@ -169,18 +169,19 @@ final class CleanupPromptTests: XCTestCase {
         let tree = try makeTree(fromVideo: false)
         let (model, _) = loadedModel(tree: tree)
         XCTAssertFalse(model.cleanupInProgress)
-        let gate = Gate()
-        defer { gate.release() }   // a failure must not leave the shared preview queue occupied
-        await frameGraphBuilder.add(operation: HeldWriteOp(path: "\(tree.tempDir)/late.tiff", gate: gate))
-        try await waitUntil("the held operation is running") { gate.started }
+        let op = GatedWriteOp(path: "\(tree.tempDir)/late.tiff")
+        defer { op.release() }
+        await frameGraphBuilder.add(operation: op)
+        let running = await waitUntil { op.isRunning }
+        XCTAssertTrue(running)
 
+        // the delete cannot finish while the gate is closed: it waits for the preview queue
         let deleting = Task { await model.deleteIntermediateData() }
-        // the delete cannot finish while the gate is closed, so this stays true once it is
-        try await waitUntil("the delete has started") { model.cleanupInProgress }
+        let inProgress = await waitUntil { model.cleanupInProgress }
 
-        XCTAssertTrue(model.cleanupInProgress, "the sheet shows the deleting view, not the success view")
+        XCTAssertTrue(inProgress, "the sheet shows the deleting view, not the success view")
         XCTAssertNil(model.cleanupPrompt)
-        gate.release()
+        op.release()
         let outcome = await deleting.value
         XCTAssertNotNil(outcome)
         XCTAssertNil(outcome?.error)
@@ -235,82 +236,71 @@ final class CleanupPromptTests: XCTestCase {
 
     // MARK: - nothing writes into the folders being emptied
 
-    /// Holds a `HeldWriteOp` until the test releases it.  A checked continuation ignores Task cancellation, so the cancel
-    /// the delete issues cannot open it (`Task.sleep` would return at once).
-    private final class Gate: @unchecked Sendable {
+    /// An operation that writes a file into the temp folder, as a preview does, but only once the test releases it.
+    /// It ignores the cancel the delete issues and finishes its write: the gate is a plain continuation, which a
+    /// cancelled task does not leave.
+    private final class GatedWriteOp: AsyncOperation, @unchecked Sendable {
+        let path: String
         private let lock = NSLock()
-        private var isStarted = false
-        private var isReleased = false
+        private var running = false
+        private var released = false
         private var waiter: CheckedContinuation<Void, Never>?
 
-        var started: Bool { lock.withLock { isStarted } }
+        init(path: String) { self.path = path; super.init(for: .preview) }
 
-        func wait() async {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let open = lock.withLock {
-                    isStarted = true
-                    if !isReleased { waiter = continuation }
-                    return isReleased
-                }
-                if open { continuation.resume() }
-            }
-        }
+        var isRunning: Bool { lock.withLock { running } }
 
         func release() {
-            let continuation = lock.withLock {
-                isReleased = true
+            let waiting = lock.withLock {
+                released = true
                 defer { waiter = nil }
                 return waiter
             }
-            continuation?.resume()
+            waiting?.resume()
         }
-    }
 
-    /// An operation that writes a file into the temp folder when released, as a preview does when it finishes.
-    private final class HeldWriteOp: AsyncOperation, @unchecked Sendable {
-        let path: String
-        let gate: Gate
-        init(path: String, gate: Gate) {
-            self.path = path
-            self.gate = gate
-            super.init(for: .preview)
-        }
         override func asyncExecute() async {
-            await gate.wait()
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let alreadyReleased = lock.withLock {
+                    running = true
+                    if !released { waiter = continuation }
+                    return released
+                }
+                if alreadyReleased { continuation.resume() }
+            }
             try? Data("late".utf8).write(to: URL(fileURLWithPath: path))
         }
     }
 
-    /// Waits for a condition, however slow the machine; the deadline only stops a broken test hanging.
-    private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-        while !condition() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("timed out waiting until \(what)")
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+    /// Waits (up to 10 s) until `condition` holds, so that no fixed sleep decides the outcome on a loaded machine.
+    private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
         }
+        return false
     }
 
     func testDeleteWaitsForRunningOperationsBeforeDeleting() async throws {
         let tree = try makeTree(fromVideo: false)
         let (model, _) = model(for: tree)
         model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
-        let gate = Gate()
-        defer { gate.release() }
-        // still running after the cancel the delete issues: it writes only once released
-        await frameGraphBuilder.add(operation: HeldWriteOp(path: "\(tree.tempDir)/late.tiff", gate: gate))
-        try await waitUntil("the held operation is running") { gate.started }
+        let op = GatedWriteOp(path: "\(tree.tempDir)/late.tiff")
+        defer { op.release() }
+        await frameGraphBuilder.add(operation: op)
+        let running = await waitUntil { op.isRunning }
+        XCTAssertTrue(running)
 
         let deleting = Task { await model.deleteIntermediateData() }
-        try await waitUntil("the delete has started") { model.cleanupInProgress }
-        // time for a delete that does not wait to remove something; one that does is blocked on the gate
-        try await Task.sleep(nanoseconds: 300_000_000)
+        let cancelled = await waitUntil { op.isCancelled }
+        XCTAssertTrue(cancelled)
+        // time for a delete that does not wait to finish; a slow machine cannot make this fail
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(model.cleanupInProgress, "the delete waits for the running operation")
+        XCTAssertTrue(fm.fileExists(atPath: "\(tree.tempDir)/keypoints/0"), "nothing is deleted while it runs")
 
-        XCTAssertTrue(fm.fileExists(atPath: "\(tree.tempDir)/keypoints/0"), "nothing is deleted while an operation runs")
-        XCTAssertTrue(model.cleanupInProgress)
-        gate.release()
+        op.release()
         _ = await deleting.value
 
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
