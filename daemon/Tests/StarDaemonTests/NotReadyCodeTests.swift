@@ -31,8 +31,9 @@ final class NotReadyCodeTests: XCTestCase {
 
         var ref = Star_V1_FrameRef()
         ref.sessionID = info.sessionID
-        for method in ["Outlier.List", "Frame.GetOutlierLabelImage", "Frame.GetOutlierTrashImage"] {
-            let reply = await daemon.rawCall(id: daemon.nextRequestID(), method: method, payload: try ref.serializedData())
+        // `rawCall` takes the request id itself; high ones stay clear of those `call` counts up from 1.
+        for (id, method) in zip(UInt64(1000)..., ["Outlier.List", "Frame.GetOutlierLabelImage", "Frame.GetOutlierTrashImage"]) {
+            let reply = await daemon.rawCall(id: id, method: method, payload: try ref.serializedData())
             guard case .error(let message, let code) = reply else { XCTFail("\(method): \(reply)"); continue }
             XCTAssertEqual(code, StdioTransport.notReadyCode, "\(method): \(message)")
         }
