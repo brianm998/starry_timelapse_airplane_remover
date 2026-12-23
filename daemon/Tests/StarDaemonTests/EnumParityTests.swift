@@ -65,7 +65,7 @@ final class EnumParityTests: XCTestCase {
             XCTAssertEqual(Mapping.protoRemoveReason(swift), proto, "forward failed for \(swift)")
         }
 
-        // Reverse: Proto → Swift → Proto (avoids RemoveReason's score-sign Equatable).
+        // Reverse: Proto → Swift → Proto.
         let reverseCases: [Star_V1_RemoveReason] = [
             .rrUserRemove, .rrUserKeep, .rrClassifierRemove, .rrClassifierKeep,
         ]

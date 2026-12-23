@@ -283,7 +283,7 @@ final class CaptureCadenceTests: XCTestCase {
               data: ptr.baseAddress!,
               takeOwnership: false
             )
-            return PixelatedImage(mat: mat.clone())!
+            return PixelatedImage(mat: mat.clone()!)!
         }
     }
 

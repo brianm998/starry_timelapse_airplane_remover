@@ -260,6 +260,86 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertEqual(max, 3, "if this is now 99, maxID was made to include the trash")
     }
 
+    // MARK: - the razor
+
+    /// The right half of a 4x4 group at x 10, y 10.
+    private let rightHalf = BoundingBox(min: Coord(x: 12, y: 0), max: Coord(x: 40, y: 40))
+
+    func testTheRazorDoesNotReuseATrashedId() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 10, y: 10))
+        let trashed = group(id: 2, x: 60, y: 60)
+        await outliers.dumpInTrash([trashed])
+
+        let cut = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+        XCTAssertTrue(cut)
+        await outliers.promoteFromTrash(trashed)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 3, "the remainder, the piece and the promoted group")
+        XCTAssertEqual(members[2]?.bounds.min, Coord(x: 60, y: 60))
+        XCTAssertEqual(members[3]?.bounds.min, Coord(x: 12, y: 10))
+    }
+
+    func testTheRazorKeepsTheDecisionOnBothPieces() async {
+        let reasons: [RemoveReason?] = [.userSelected(true), .userSelected(false), .fromClassifier(-0.5), nil]
+        for reason in reasons {
+            let outliers = groups()
+            let original = group(id: 1, x: 10, y: 10)
+            if let reason { _ = await original.shouldRemove(reason) }
+            await outliers.add(original)
+
+            _ = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+
+            let members = await outliers.getMembers()
+            XCTAssertEqual(members.count, 2)
+            for piece in members.values {
+                let decision = await piece.shouldRemove()
+                XCTAssertEqual(decision?.name, reason?.name, "group \(piece.id)")
+            }
+        }
+    }
+
+    func testTheRazorKeepsDifferingDecisionsApart() async {
+        let outliers = groups()
+        let removed = group(id: 1, x: 10, y: 10)
+        let kept = group(id: 2, x: 10, y: 20)
+        _ = await removed.shouldRemove(.userSelected(true))
+        _ = await kept.shouldRemove(.userSelected(false))
+        await outliers.add([removed, kept])
+
+        _ = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 4)
+        for piece in members.values {
+            let decision = await piece.shouldRemove()
+            XCTAssertEqual(decision?.willRemove, piece.bounds.min.y == 10, "group \(piece.id)")
+        }
+    }
+
+    func testAGroupWhollyInsideTheRazorLeavesNoEmptyMember() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 20, y: 10))
+
+        let cut = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+        XCTAssertTrue(cut)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 1)
+        XCTAssertEqual(members.values.first?.size, 16)
+    }
+
+    func testTheRazorUsesTheFirstFreeIdAtTheCap() async {
+        let outliers = groups()
+        await outliers.add([group(id: 65_534, x: 10, y: 10), group(id: 1, x: 60, y: 60)])
+
+        _ = await outliers.applyRazor(in: BoundingBox(min: Coord(x: 12, y: 0), max: Coord(x: 20, y: 20)), includingTrash: false)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(Set(members.keys), [1, 2, 65_534])
+    }
+
     // MARK: - the id image
 
     /// The id image is row-major and holds each pixel's outlier id, which is what the overlap

@@ -23,6 +23,45 @@ let dtLib     = "\(dtRoot)/lib/release/macos"
 let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
 #endif
 
+// SwiftPM on Windows does not rename an executable target's `main` for the test bundle, so `@testable import stard` fails to
+// link with "duplicate symbol: main" (see cli/Package.swift). With STARD_TEST_LIBRARY set, only for running the tests there
+// (cli.yml's `windows` job), stard is a library without `@main`, and the test target compiles only the files listed below:
+// much of the rest is POSIX-only. Unset, which every build of the stard program is, nothing changes.
+// A new test of Windows-only behaviour has to be added to the list.
+let stardAsLibrary = Context.environment["STARD_TEST_LIBRARY"] != nil
+let libraryTestSources: [String]? = stardAsLibrary
+    ? ["FramingTests.swift", "LabelImageCacheTests.swift", "StdioTransportTests.swift"]
+    : nil
+
+let stardDependencies: [Target.Dependency] = [
+    "StarDaemonMessages",
+    .product(name: "StarCore",     package: "StarCore"),
+    .product(name: "ArgumentParser", package: "swift-argument-parser"),
+    .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+]
+let stardSwiftSettings: [SwiftSetting] = [
+    .unsafeFlags(["-l", "StarDecisionTrees", "-I", dtInclude]),
+]
+let stardLinkerSettings: [LinkerSetting] = [
+    .unsafeFlags(["-L\(dtLib)", "-Xlinker", dtLibFile]),
+    .linkedLibrary("StarDecisionTrees"),
+]
+let stardTarget: Target = stardAsLibrary
+    ? .target(
+        name: "stard",
+        dependencies: stardDependencies,
+        path: "Sources/stard",
+        swiftSettings: stardSwiftSettings + [.define("STARD_AS_LIBRARY")],
+        linkerSettings: stardLinkerSettings
+    )
+    : .executableTarget(
+        name: "stard",
+        dependencies: stardDependencies,
+        path: "Sources/stard",
+        swiftSettings: stardSwiftSettings,
+        linkerSettings: stardLinkerSettings
+    )
+
 let package = Package(
     name: "StarDaemon",
     platforms: [.macOS("15.0")],
@@ -41,23 +80,7 @@ let package = Package(
             ],
             path: "Sources/StarDaemonMessages"
         ),
-        .executableTarget(
-            name: "stard",
-            dependencies: [
-                "StarDaemonMessages",
-                .product(name: "StarCore",     package: "StarCore"),
-                .product(name: "ArgumentParser", package: "swift-argument-parser"),
-                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
-            ],
-            path: "Sources/stard",
-            swiftSettings: [
-                .unsafeFlags(["-l", "StarDecisionTrees", "-I", dtInclude]),
-            ],
-            linkerSettings: [
-                .unsafeFlags(["-L\(dtLib)", "-Xlinker", dtLibFile]),
-                .linkedLibrary("StarDecisionTrees"),
-            ]
-        ),
+        stardTarget,
         .testTarget(
             name: "StarDaemonTests",
             dependencies: [
@@ -71,6 +94,7 @@ let package = Package(
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
             path: "Tests/StarDaemonTests",
+            sources: libraryTestSources,
             // `@testable import stard` pulls in stard's own `import StarDecisionTrees`, so
             // the test bundle needs the same include path and archive the executable does.
             // Joined `-I<path>`, not `-I <path>`: SwiftPM appends `-plugin-path` for the
