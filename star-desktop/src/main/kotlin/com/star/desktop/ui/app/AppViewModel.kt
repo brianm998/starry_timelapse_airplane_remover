@@ -1548,6 +1548,9 @@ class AppViewModel(
         horizonSubmission.close()
         sessionScope?.cancel()
         sessionScope = null
+        // The pictures are cached by path, and the sequence may be processed again before it is reopened. After the cancel:
+        // a load still running began under the old clear count, so it cannot put one back.
+        imageCache.clear()
 
         preRenderFlow.reset()
         _showPreRenderPrompt.value = false
