@@ -479,8 +479,11 @@ final class VideoFrameSourceTests: XCTestCase {
             FFmpegRun.resetAfterTerminateForTesting()
             ChildCancellation.resetAfterTerminateForTesting()
         }
-        for (name, end) in [("stop", { (source: VideoFrameSource) in source.stop() }),
-                            ("quit", { (_: VideoFrameSource) in FFmpegProcesses.terminateAllNow() })] {
+        let ends: [(String, (VideoFrameSource) -> Void)] = [
+          ("stop", { $0.stop() }),
+          ("quit", { _ in FFmpegProcesses.terminateAllNow() }),
+        ]
+        for (name, end) in ends {
             try? FileManager.default.removeItem(atPath: fake.pidFile)
             let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
             let ffprobe = try await pid(in: fake.pidFile)

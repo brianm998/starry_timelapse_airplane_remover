@@ -28,7 +28,7 @@ final class ChildCancellation: @unchecked Sendable {
         cancelled = true
         let running = children
         lock.unlock()
-        for process in running { Self.kill(process) }
+        for process in running { Self.end(process) }
     }
 
     /// Call before starting a child.
@@ -72,12 +72,12 @@ final class ChildCancellation: @unchecked Sendable {
         live.withValue { $0.killed = false }
     }
 
-    private static func kill(_ process: Process) {
+    private static func end(_ process: Process) {
         guard process.isRunning else { return }
         #if os(Windows)
         process.terminate()
         #else
-        _ = Foundation.kill(process.processIdentifier, SIGKILL)
+        kill(process.processIdentifier, SIGKILL)
         #endif
     }
 }
