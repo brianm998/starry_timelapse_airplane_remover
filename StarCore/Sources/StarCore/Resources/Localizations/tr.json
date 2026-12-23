@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "İndir",
   "ui.download_video_progress": "{1} içinden {0} indirildi",
   "ui.download_video_progress_unknown": "{0} indirildi",
-  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek."
+  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek.",
+  "ui.render_video_frames_left_out": "{1} karenin {0} tanesi videoda yer almadı"
 }

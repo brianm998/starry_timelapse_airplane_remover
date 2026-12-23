@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "내려받기",
   "ui.download_video_progress": "{1} 중 {0} 내려받음",
   "ui.download_video_progress_unknown": "{0} 내려받음",
-  "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다."
+  "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다.",
+  "ui.render_video_frames_left_out": "전체 {1}개 프레임 중 {0}개가 동영상에 포함되지 않았습니다"
 }

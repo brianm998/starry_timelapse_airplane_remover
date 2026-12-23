@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "ダウンロード",
   "ui.download_video_progress": "{1} 中 {0} をダウンロード済み",
   "ui.download_video_progress_unknown": "{0} をダウンロード済み",
-  "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。"
+  "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。",
+  "ui.render_video_frames_left_out": "{1} フレーム中 {0} フレームは動画に含まれていません"
 }

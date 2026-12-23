@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "Скачать",
   "ui.download_video_progress": "Скачано {0} из {1}",
   "ui.download_video_progress_unknown": "Скачано {0}",
-  "warning.homography_save_failed.message": "star не удалось сохранить выравнивание кадра {0}: {1}. В этом запуске оно всё равно используется, но при следующем его придётся вычислить заново."
+  "warning.homography_save_failed.message": "star не удалось сохранить выравнивание кадра {0}: {1}. В этом запуске оно всё равно используется, но при следующем его придётся вычислить заново.",
+  "ui.render_video_frames_left_out": "Кадров не вошло в видео: {0} из {1}"
 }

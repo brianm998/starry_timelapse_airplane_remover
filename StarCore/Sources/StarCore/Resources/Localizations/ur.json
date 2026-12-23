@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "ڈاؤن لوڈ کریں",
   "ui.download_video_progress": "{1} میں سے {0} ڈاؤن لوڈ ہوا",
   "ui.download_video_progress_unknown": "{0} ڈاؤن لوڈ ہوا",
-  "warning.homography_save_failed.message": "star فریم {0} کی سیدھ محفوظ نہیں کر سکا: {1}۔ اس رن میں پھر بھی اسے استعمال کیا جائے گا، لیکن بعد کے کسی رن کو اسے دوبارہ حساب کرنا ہوگا۔"
+  "warning.homography_save_failed.message": "star فریم {0} کی سیدھ محفوظ نہیں کر سکا: {1}۔ اس رن میں پھر بھی اسے استعمال کیا جائے گا، لیکن بعد کے کسی رن کو اسے دوبارہ حساب کرنا ہوگا۔",
+  "ui.render_video_frames_left_out": "{1} میں سے {0} فریم ویڈیو میں شامل نہیں تھے"
 }

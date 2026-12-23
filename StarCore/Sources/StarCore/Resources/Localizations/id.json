@@ -1361,5 +1361,6 @@
   "ui.download_video_start": "Unduh",
   "ui.download_video_progress": "Terunduh {0} dari {1}",
   "ui.download_video_progress_unknown": "Terunduh {0}",
-  "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi."
+  "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi.",
+  "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video"
 }
