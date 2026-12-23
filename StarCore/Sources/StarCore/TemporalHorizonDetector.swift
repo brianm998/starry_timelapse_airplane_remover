@@ -144,7 +144,7 @@ public enum TemporalHorizonDetector {
                                  bytesPerRow: rowLength * MemoryLayout<UInt16>.stride,
                                  data: base,
                                  takeOwnership: false)
-            return PixelatedImage(mat: mat.clone())
+            return mat.clone().flatMap { PixelatedImage(mat: $0) }
         }
     }
 

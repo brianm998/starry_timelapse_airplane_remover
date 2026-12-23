@@ -6,9 +6,13 @@
 # cannot start the engine at all, and every Linux user gets "engine stopped". Compose exposes no
 # jpackage --resource-dir (where a postinst or modes could be set), so fix the finished package.
 #
+# jpackage also writes Depends without versions, so dpkg would install the package on a system whose
+# glibc is too old for stard. Set the libc6 floor from the binaries the package ships.
+#
 # Usage: packaging/fix-deb-modes.sh <file.deb>     (rewrites it in place)
 set -euo pipefail
 
+FLOOR_SCRIPT="$(cd "$(dirname "$0")/../../scripts" && pwd)/deb-glibc-floor.sh"
 DEB="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 command -v dpkg-deb >/dev/null || { echo "fix-deb-modes: dpkg-deb not found, leaving $DEB unchanged" >&2; exit 0; }
 
@@ -25,6 +29,10 @@ while IFS= read -r res; do
 done < <(find "$TMP/pkg" -type d -path '*/lib/app/resources')
 
 [ "$fixed" -gt 0 ] || { echo "fix-deb-modes: no bundled binaries found in $DEB" >&2; exit 1; }
+
+floor="$(bash "$FLOOR_SCRIPT" "$TMP/pkg")"
+bash "$FLOOR_SCRIPT" --set-control "$TMP/pkg/DEBIAN/control" "$floor"
+echo "fix-deb-modes: $(grep '^Depends:' "$TMP/pkg/DEBIAN/control")"
 
 # xz rather than the build host's default (zstd): readable by every dpkg a user might have.
 dpkg-deb --build --root-owner-group -Zxz "$TMP/pkg" "$TMP/fixed.deb" >/dev/null
