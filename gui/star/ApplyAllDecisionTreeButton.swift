@@ -10,9 +10,7 @@ struct ApplyAllDecisionTreeButton: View {
         let action: () -> Void = {
             Log.d("applyAllDecisionTreeButton action")
             Task.detached(priority: .userInitiated) {
-                Log.d("doh")
                 do {
-                    //Log.d("doh index \(viewModel.currentIndex) frame \(viewModel.frames[0].frame) have_all_frames \(viewModel.have_all_frames)")
                     if let frame = await viewModel.currentFrame {
                         let frameView = await viewModel.currentFrameView
                         await frame.loadOutliersWithNeighbours()
@@ -25,7 +23,7 @@ struct ApplyAllDecisionTreeButton: View {
                             }
                         }
                     } else {
-                        Log.w("FUCK")
+                        Log.w("no current frame to apply the decision tree to")
                     }
                 } catch {
                     await viewModel.report(error: localized("ui.decision_tree_render_failed", error))

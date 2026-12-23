@@ -133,7 +133,6 @@
   "operation.star_keypoints": "tienen puntos clave de las estrellas",
   "progress.frames_complete": "{0} / {1} fotogramas completados",
   "progress.frames_in_operation": "{0} fotogramas {1}",
-  "progress.frames_in_state": "{0} fotogramas {1}",
   "run_marker.advice.crashed": "star recibió {0} y se detuvo. Esto es un fallo de star, no un problema de tus imágenes — por favor, comunícalo.",
   "run_marker.advice.crashed.memory_too": "La memoria también estaba muy alta cuando ocurrió ({0} % de esta máquina), así que el fallo pudo deberse a una reserva de memoria fallida. Merece la pena reintentar con --keypoint-divisor 1.5 además de comunicarlo.",
   "run_marker.advice.crashed.os_report": "El sistema operativo también escribió su propio informe de fallo, que contiene la traza. En macOS es el archivo más reciente para este programa en:",

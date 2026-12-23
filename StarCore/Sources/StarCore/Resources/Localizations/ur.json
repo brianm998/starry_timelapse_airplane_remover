@@ -133,7 +133,6 @@
   "operation.star_keypoints": "ستاروں کے کلیدی نکات رکھتے ہیں",
   "progress.frames_complete": "{0} / {1} فریم مکمل",
   "progress.frames_in_operation": "{0} فریم — {1}",
-  "progress.frames_in_state": "{0} فریم — {1}",
   "run_marker.advice.crashed": "star کو {0} ملا اور وہ رک گیا۔ یہ star میں خرابی ہے، آپ کی تصویروں کا مسئلہ نہیں — براہِ کرم اس کی اطلاع دیں۔",
   "run_marker.advice.crashed.memory_too": "اس وقت میموری کا استعمال بھی بہت زیادہ تھا (اس کمپیوٹر کا {0}٪)، اس لیے یہ ناکامی میموری مختص نہ ہو سکنے کی وجہ سے بھی ہو سکتی ہے۔ اطلاع دینے کے علاوہ --keypoint-divisor 1.5 کے ساتھ دوبارہ آزمانا مفید رہے گا۔",
   "run_marker.advice.crashed.os_report": "آپریٹنگ سسٹم نے بھی اپنی الگ رپورٹ لکھی ہے جس میں اسٹیک ٹریس شامل ہے۔ macOS پر یہ اس پروگرام کی سب سے تازہ فائل ہوگی، یہاں:",

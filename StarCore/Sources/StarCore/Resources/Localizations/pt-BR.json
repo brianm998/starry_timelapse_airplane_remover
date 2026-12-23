@@ -133,7 +133,6 @@
   "operation.star_keypoints": "têm pontos-chave das estrelas",
   "progress.frames_complete": "{0} / {1} quadros concluídos",
   "progress.frames_in_operation": "{0} quadros {1}",
-  "progress.frames_in_state": "{0} quadros {1}",
   "run_marker.advice.crashed": "O star recebeu {0} e parou. Isso é um bug do star, não um problema com as suas imagens — por favor, relate.",
   "run_marker.advice.crashed.memory_too": "A memória também estava muito alta quando isso aconteceu ({0} % desta máquina), então a falha pode ter sido uma alocação malsucedida. Vale tentar de novo com --keypoint-divisor 1.5, além de relatar.",
   "run_marker.advice.crashed.os_report": "O sistema operacional também gravou o próprio relatório de falha, com o backtrace. No macOS, é o arquivo mais recente deste programa em:",

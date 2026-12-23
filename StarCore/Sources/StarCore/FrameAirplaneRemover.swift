@@ -490,6 +490,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             try? await Task.sleep(nanoseconds: UInt64(waitTime*1_000_000_000))
             try Task.checkCancellation()
             try await closure()
+          } catch is CancellationError {
+            // a later edit superseded this one
           } catch {
             Log.e("error: \(error)")
           }

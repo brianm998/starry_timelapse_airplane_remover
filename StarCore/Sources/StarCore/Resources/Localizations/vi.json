@@ -133,7 +133,6 @@
   "operation.star_keypoints": "đã có điểm đặc trưng sao",
   "progress.frames_complete": "{0} / {1} khung hoàn tất",
   "progress.frames_in_operation": "{0} khung {1}",
-  "progress.frames_in_state": "{0} khung {1}",
   "run_marker.advice.crashed": "star nhận {0} rồi dừng. Đây là lỗi của star, không phải vấn đề ở ảnh của bạn — xin hãy báo lại.",
   "run_marker.advice.crashed.memory_too": "Lúc đó bộ nhớ cũng rất cao ({0} % máy này), nên sự cố có thể là do một lần cấp phát bộ nhớ thất bại. Ngoài việc báo lỗi, cũng nên thử lại với --keypoint-divisor 1.5.",
   "run_marker.advice.crashed.os_report": "Hệ điều hành cũng đã ghi báo cáo sự cố riêng, trong đó có vết gọi hàm. Trên macOS đó là tệp mới nhất của chương trình này trong:",

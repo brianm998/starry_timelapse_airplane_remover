@@ -133,7 +133,6 @@
   "operation.star_keypoints": "má klíčové body hvězd",
   "progress.frames_complete": "hotových snímků: {0} / {1}",
   "progress.frames_in_operation": "snímků: {0} — {1}",
-  "progress.frames_in_state": "snímků: {0} — {1}",
   "run_marker.advice.crashed": "star obdržel {0} a zastavil se. Je to chyba ve star, nikoli problém s vašimi obrázky — nahlaste ji prosím.",
   "run_marker.advice.crashed.memory_too": "Spotřeba paměti byla tehdy také velmi vysoká ({0} % tohoto počítače), takže pád mohl být neúspěšnou alokací paměti. Kromě nahlášení stojí za to zkusit to znovu s --keypoint-divisor 1.5.",
   "run_marker.advice.crashed.os_report": "Také operační systém zapsal vlastní zprávu o pádu, která obsahuje výpis zásobníku. V macOS je to nejnovější soubor pro tento program v:",

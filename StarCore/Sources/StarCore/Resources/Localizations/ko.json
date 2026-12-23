@@ -133,7 +133,6 @@
   "operation.star_keypoints": "별 키포인트 보유",
   "progress.frames_complete": "{0} / {1} 프레임 완료",
   "progress.frames_in_operation": "{0} 프레임 {1}",
-  "progress.frames_in_state": "{0} 프레임 {1}",
   "run_marker.advice.crashed": "star가 {0}을(를) 받고 멈췄습니다. 이미지 문제가 아니라 star의 결함이니 신고해 주세요.",
   "run_marker.advice.crashed.memory_too": "그때 메모리 사용량도 매우 높았습니다(이 컴퓨터의 {0} %). 따라서 이 충돌은 메모리 할당 실패였을 수도 있습니다. 신고와 함께 --keypoint-divisor 1.5로 다시 시도해 볼 만합니다.",
   "run_marker.advice.crashed.os_report": "운영체제도 백트레이스가 담긴 자체 충돌 보고서를 기록했습니다. macOS에서는 다음 위치에 있는 이 프로그램의 가장 최근 파일입니다:",
