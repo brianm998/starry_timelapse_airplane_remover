@@ -340,6 +340,7 @@ final class OutlierWindowTests: XCTestCase {
         await settle(f.model)
         try await waitUntil("views on frame 1") { f.model.frames[1].outlierViews != nil }
         for i in [0, 2] {
+            f.frames[i].setHoldsOutlierGroups(false)   // as once the window has moved away from it
             _ = await f.model.frames[i].unloadFullOutliers()
         }
         let released = await loadedFrames(f)
