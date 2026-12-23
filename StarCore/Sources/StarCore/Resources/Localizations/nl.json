@@ -1350,5 +1350,16 @@
   "cli.errors.download_to_needs_url": "--download-to geldt alleen voor HTTPS-links.",
   "cli.downloading_video": "{0} downloaden naar {1}",
   "cli.downloading_video_progress": "{0} van {1} gedownload",
-  "cli.downloaded_video": "{0} gedownload"
+  "cli.downloaded_video": "{0} gedownload",
+  "ui.load_video_from_url": "Video laden vanaf URL…",
+  "ui.load_video_from_url_help": "Download een video via een https-link naar het bestand en verwerk die daarna",
+  "ui.download_video_title": "Een video downloaden",
+  "ui.download_video_link": "Link naar het videobestand",
+  "ui.download_video_explainer": "Plak een link die het videobestand zelf downloadt. Gebruik bij Vimeo de knop Downloaden op de pagina van de video: Vimeo toont die alleen als de eigenaar downloads toestaat. YouTube-video's kunnen niet worden gedownload.",
+  "ui.download_video_folder": "Bewaren in",
+  "ui.download_video_choose_folder": "Kies…",
+  "ui.download_video_start": "Downloaden",
+  "ui.download_video_progress": "{0} van {1} gedownload",
+  "ui.download_video_progress_unknown": "{0} gedownload",
+  "warning.homography_save_failed.message": "star kon de uitlijning van beeld {0} niet opslaan: {1}. Deze uitvoering gebruikt die toch, maar een latere moet die opnieuw berekenen."
 }

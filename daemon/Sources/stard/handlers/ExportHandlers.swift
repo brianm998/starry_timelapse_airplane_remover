@@ -323,16 +323,8 @@ enum ExportHandlers {
                 .write(toFile: listPath, atomically: true, encoding: .utf8)
             defer { try? FileManager.default.removeItem(atPath: listPath) }
 
-            let ffmpegArgs = VideoExport.arguments(
-                listPath: listPath,
-                audio: audio,
-                videoInfo: vi,
-                outputVideoPath: videoPath
-            )
-
             let (stream, cont) = AsyncStream<Star_V1_ProgressEvent>.makeStream()
 
-            let before = VideoExport.outputFileState(at: videoPath)
             await session.exportStarted()   // nothing below throws before the switch calls exportEnded
 
             let encodeTask = Task {
@@ -341,18 +333,22 @@ enum ExportHandlers {
                     var prog = Star_V1_ProgressEvent(); prog.kind = .sequenceState(ev)
                     cont.yield(prog); cont.finish()
                 }
-                try await runCancellableFFmpegWithProgress(
-                    arguments: ffmpegArgs,
-                    totalFrames: totalFrames,
-                    outputFolder: outputPath
-                ) { current, total, dir in
-                    var io = Star_V1_IoProgress()
-                    io.current   = Int32(current)
-                    io.total     = Int32(total)
-                    io.outputDir = dir
-                    var prog = Star_V1_ProgressEvent()
-                    prog.kind = .ioProgress(io)
-                    cont.yield(prog)
+                // an earlier video at this path is replaced only by a finished one
+                try await VideoExport.encodeReplacing(videoPath, muxer: vi.muxer) { partial in
+                    try await runCancellableFFmpegWithProgress(
+                        arguments: VideoExport.arguments(
+                            listPath: listPath, audio: audio, videoInfo: vi, outputVideoPath: partial),
+                        totalFrames: totalFrames,
+                        outputFolder: outputPath
+                    ) { current, total, dir in
+                        var io = Star_V1_IoProgress()
+                        io.current   = Int32(current)
+                        io.total     = Int32(total)
+                        io.outputDir = dir
+                        var prog = Star_V1_ProgressEvent()
+                        prog.kind = .ioProgress(io)
+                        cont.yield(prog)
+                    }
                 }
             }
 
@@ -373,14 +369,11 @@ enum ExportHandlers {
 
             switch await encodeTask.result {
             case .failure(let err) where err is CancellationError:
-                // A cancelled encode leaves a partial file at the path the user chose; do not leave it there.
-                VideoExport.removePartialOutput(at: videoPath, before: before)
                 await session.exportEnded(writing: nil)
                 await transport.sendError(id: id, message: "cancelled", code: 499)
                 return
             case .failure(let err):
-                // Surface any ffmpeg error to the client; the truncated file is no video.
-                VideoExport.removePartialOutput(at: videoPath, before: before)
+                // Surface any ffmpeg error to the client.
                 await session.exportEnded(writing: nil)
                 await transport.sendError(id: id, message: "\(err)")
                 return

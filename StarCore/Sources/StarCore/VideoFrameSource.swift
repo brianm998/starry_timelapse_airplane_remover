@@ -472,6 +472,19 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
     private func launch(kind: WorkerKind, start: Int, limit: Int?, priority: FramePriorityReason) {
         guard !isQuitting else { return }
+        // Seeking to 0 for a later frame would write the video's start under that frame's number, so without a seek time
+        // there is no launch at all.
+        let seek = times.flatMap { start < $0.count ? $0.seekTime(forFrame: start) : nil }
+        if start > 0, (seek ?? 0) <= 0 {
+            let message = "no timestamp to seek to frame \(start) of \(videoPath.pathLastComponent)"
+            Log.e(message)
+            if kind == .sweep {
+                fail(message)
+            } else {
+                failedJumpFrames.insert(integersIn: start..<(start + (limit ?? 1)))
+            }
+            return
+        }
         let id = nextWorkerID
         nextWorkerID += 1
         let staging = "\(stagingRoot)/\(runToken)-\(id)"
@@ -480,8 +493,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
         var arguments = FFmpegHardware.decodeArguments()
         arguments += ["-stats_period", "0.1"]
-        if start > 0 {
-            let seek = times?.seekTime(forFrame: start) ?? 0
+        if start > 0, let seek {
             arguments += ["-ss", String(format: "%.6f", seek)]
         }
         arguments += ["-i", videoPath]

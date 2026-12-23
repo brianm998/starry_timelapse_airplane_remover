@@ -18,6 +18,12 @@ func ensureOutliersLoaded(_ frame: FrameAirplaneRemover) async {
     }
 }
 
+/// The decision tree sweep's answer, gathered frame by frame.
+private actor FrameInfos {
+    var frames: [Star_V1_FrameInfo] = []
+    func append(_ info: Star_V1_FrameInfo) { frames.append(info) }
+}
+
 enum OutlierHandlers {
 
     // Write the frame's finished image from its current decisions (the macOS "Render this frame") and
@@ -38,7 +44,7 @@ enum OutlierHandlers {
             guard let frame = await session.frame(at: Int(req.frameIndex)) else {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
-            await ensureOutliersLoaded(frame)
+            await frame.loadOutliersWithNeighbours() // the features read them
             let minSize = req.minimumSize > 0 ? Int(req.minimumSize) : nil
             if req.autoOnly {
                 await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: req.includingTrash, overwrite: req.overwrite, minimumSize: minSize)
@@ -94,16 +100,20 @@ enum OutlierHandlers {
             }
             let minSize = req.minimumSize > 0 ? Int(req.minimumSize) : nil
             let count = await session.frameCount
-            var resp = Star_V1_ApplyDecisionTreeAllFramesResponse()
+            var frames: [FrameAirplaneRemover] = []
             for i in 0..<count {
-                guard let frame = await session.frame(at: i) else { continue }
-                await ensureOutliersLoaded(frame)
-                guard await frame.getOutlierGroups() != nil else { continue } // skip frames with no outliers on disk
-                await frame.applyDecisionTreeToAllOutliers(overwrite: req.overwrite, minimumSize: minSize)
-                await frame.markAsChanged()
-                await session.frameEdited(frame)
-                resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
+                if let frame = await session.frame(at: i) { frames.append(frame) }
             }
+            let collected = FrameInfos()
+            await applyDecisionTreeSweep(
+              over: frames, overwrite: req.overwrite, minimumSize: minSize,
+              mayRelease: { _, loadedHere in loadedHere }, // what the client already had in memory stays
+              visited: { frame, changed in
+                  if changed { await session.frameEdited(frame) }
+                  await collected.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
+              })
+            var resp = Star_V1_ApplyDecisionTreeAllFramesResponse()
+            resp.frames = await collected.frames
             try await transport.respond(id: id, payload: resp.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
@@ -122,6 +132,7 @@ enum OutlierHandlers {
             let a = CGPoint(x: req.startLocation.x, y: req.startLocation.y)
             let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
             var resp = Star_V1_MultiFrameDecisionsResponse()
+            var changed: [FrameAirplaneRemover] = []
             if start <= end {
                 for i in start...end {
                     guard let frame = await session.frame(at: i) else { continue }
@@ -137,10 +148,14 @@ enum OutlierHandlers {
                     }
                     await frame.markAsChanged()
                     await session.frameEdited(frame)
+                    changed.append(frame)
                     resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
-                    if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
-                        resp.previews.append(ref)
-                    }
+                }
+            }
+            // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+            if req.rerender {
+                for frame in changed {
+                    if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }
                 }
             }
             try await transport.respond(id: id, payload: resp.serializedData())
@@ -171,6 +186,7 @@ enum OutlierHandlers {
             let count = await session.frameCount
             let start = max(0, Int(req.startIndex)), end = min(count - 1, Int(req.endIndex))
             var resp = Star_V1_MultiFrameDecisionsResponse()
+            var changed: [FrameAirplaneRemover] = []
             if start <= end {
                 for i in start...end {
                     guard let frame = await session.frame(at: i) else { continue }
@@ -178,10 +194,14 @@ enum OutlierHandlers {
                     _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup)
                     await frame.markAsChanged()
                     await session.frameEdited(frame)
+                    changed.append(frame)
                     resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
-                    if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
-                        resp.previews.append(ref)
-                    }
+                }
+            }
+            // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+            if req.rerender {
+                for frame in changed {
+                    if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }
                 }
             }
             try await transport.respond(id: id, payload: resp.serializedData())

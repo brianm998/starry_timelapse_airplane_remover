@@ -231,10 +231,15 @@ final class UserPreferencesMergeTests: XCTestCase {
         XCTAssertEqual(raw["processingType"] as? String, "ultra")
     }
 
+    func testAFrameRateThatLostItsDenominatorIsRepaired() throws {
+        let saved = String(decoding: try JSONEncoder().encode(FrameRate.custom(30000)), as: UTF8.self)
+        XCTAssertEqual(try decode("{\"frameRate\":\(saved)}").frameRate, .fps_29_97)
+    }
+
     func testEveryPropertyRoundTrips() throws {
         let frameRate = String(decoding: try JSONEncoder().encode(FrameRate.fps_30), as: UTF8.self)
         let json = """
-        {"recentlyOpenedSequencelist":{"/a":2.5},"folderBookmarks":{"/b":"AQID"},"processingType":"mild",
+        {"recentlyOpenedSequencelist":{"/a":2.5},"folderBookmarks":{"/b":"AQID"},"lastDownloadFolder":"/c","processingType":"mild",
          "frameRate":\(frameRate),"codec":"aac","encoder":"\(FFmpegEncoder.allCases[0].rawValue)",
          "pixelFormat":"\(FFmpegPixelFormat.allCases[0].rawValue)","muxer":"\(FFmpegMuxer.allCases[0].rawValue)",
          "showHorizonOnMainView":true,"hiddenHorizonLineKinds":["x"],"outlierTableColumns":["rank"],

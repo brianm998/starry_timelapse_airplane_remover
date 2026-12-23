@@ -1350,5 +1350,16 @@
   "cli.errors.download_to_needs_url": "--download-to는 입력이 HTTPS 링크인 경우에만 적용됩니다.",
   "cli.downloading_video": "{0}을(를) {1}(으)로 다운로드하는 중",
   "cli.downloading_video_progress": "{1} 중 {0} 다운로드 완료",
-  "cli.downloaded_video": "{0} 다운로드 완료"
+  "cli.downloaded_video": "{0} 다운로드 완료",
+  "ui.load_video_from_url": "URL에서 동영상 불러오기…",
+  "ui.load_video_from_url_help": "https 링크로 동영상 파일을 내려받은 다음 처리합니다",
+  "ui.download_video_title": "동영상 내려받기",
+  "ui.download_video_link": "동영상 파일 링크",
+  "ui.download_video_explainer": "동영상 파일 자체를 내려받는 링크를 붙여넣으세요. Vimeo는 동영상 페이지의 다운로드 버튼을 사용하세요. 이 버튼은 소유자가 다운로드를 허용한 경우에만 표시됩니다. YouTube 동영상은 내려받을 수 없습니다.",
+  "ui.download_video_folder": "저장 위치",
+  "ui.download_video_choose_folder": "선택…",
+  "ui.download_video_start": "내려받기",
+  "ui.download_video_progress": "{1} 중 {0} 내려받음",
+  "ui.download_video_progress_unknown": "{0} 내려받음",
+  "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다."
 }

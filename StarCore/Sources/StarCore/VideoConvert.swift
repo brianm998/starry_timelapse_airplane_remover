@@ -76,12 +76,11 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
     if sourceHasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
     let hasAudio = keptAudio != nil
 
-    let frameRateRaw = try await frameRateTask.value
-    var frameRate: FrameRate = .fps_24
-    let strValue = frameRateRaw.components(separatedBy: "/")[0]
-    if let doubleValue = Double(strValue) {
-        frameRate = FrameRate(rawValue: doubleValue)
+    var framesPerSecond = FrameRate.framesPerSecond(parsing: try await frameRateTask.value)
+    if framesPerSecond == nil {
+        framesPerSecond = FrameRate.framesPerSecond(parsing: try await probe("stream=avg_frame_rate").value)
     }
+    let frameRate = framesPerSecond.map { FrameRate(measured: $0) } ?? .fps_24
 
     var codec: FFmpegCodec = .prores
     if let value = FFmpegCodec(rawValue: try await codecTask.value) {

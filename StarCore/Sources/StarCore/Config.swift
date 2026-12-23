@@ -188,13 +188,20 @@ public class ConfigManager {
         }
     }
 
-    /// Sets one frame's clean-method override. The read, the edit and the write happen in one
-    /// main-actor step: doing them as read / `await` / write let two frames' changes
-    /// interleave, and the second write put back the first frame's old overrides.
-    public func setPixelReplacementOverride(_ cleanMethod: CleanMethod, forFrame frameIndex: Int) {
+    /// Change the config and return it as it now stands.  The read, the edit and the write happen in
+    /// one main-actor step: doing them as read / `await` / write let two changes interleave, and the
+    /// second write put back what the first had changed.
+    @discardableResult
+    public func mutate(save shouldSave: Bool = true, _ change: @Sendable (inout Config) -> Void) -> Config {
         var config = self._config
-        config.pixelReplacementOverrides[frameIndex] = cleanMethod
-        update(config)
+        change(&config)
+        update(config, save: shouldSave)
+        return self._config
+    }
+
+    /// Sets one frame's clean-method override.
+    public func setPixelReplacementOverride(_ cleanMethod: CleanMethod, forFrame frameIndex: Int) {
+        mutate { $0.pixelReplacementOverrides[frameIndex] = cleanMethod }
     }
 }
 
@@ -1692,6 +1699,11 @@ public struct Config: Codable, Sendable {
         self.ignoreLowerPixels = try c.decodeIfPresent(Int.self, forKey: .ignoreLowerPixels) ?? self.ignoreLowerPixels
 
         self.frameRate = try c.decodeIfPresent(FrameRate.self, forKey: .frameRate) ?? self.frameRate
+        let repairedFrameRate = self.frameRate.repairingDroppedDenominator
+        if repairedFrameRate != self.frameRate {
+            Log.w("the config's frame rate of \(self.frameRate.rawString) fps lost its /1001 on import; using \(repairedFrameRate.rawString)")
+            self.frameRate = repairedFrameRate
+        }
         // These four are names from the tables of the ffmpeg star shipped when the config was
         // written, and a later ffmpeg can lack one: a config saved with the previous build can
         // say libaom-av1, which the current one does not have.  A config that cannot be read
