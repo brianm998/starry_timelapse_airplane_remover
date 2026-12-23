@@ -1230,11 +1230,13 @@ class SequenceViewModel(
 
     /**
      * A small picture of frame [index]; the daemon's thumbnail size when [thumbnail] (the filmstrip's cells are about a hundred pixels
-     * wide, and a full preview of each is many times the bytes), else the preview.
+     * wide, and a full preview of each is many times the bytes), else the preview, decoded for showing [width] pixels wide.
      */
-    suspend fun loadThumb(index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL, thumbnail: Boolean = false): ImageBitmap? =
+    suspend fun loadThumb(
+        index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL, thumbnail: Boolean = false, width: Int = ImageCache.FULL_SIZE,
+    ): ImageBitmap? =
         previewRefPath(index, mode, if (thumbnail) com.star.proto.PreviewSize.PREVIEW_SIZE_THUMBNAIL else com.star.proto.PreviewSize.PREVIEW_SIZE_PREVIEW)
-            ?.let { imageCache.load(it, index) }
+            ?.let { imageCache.load(it, index, width) }
 
     /** Per-frame status/counts/clean-method for the grid header & right panel (`Frame.Get`). */
     suspend fun frameInfo(index: Int): com.star.proto.FrameInfo? =

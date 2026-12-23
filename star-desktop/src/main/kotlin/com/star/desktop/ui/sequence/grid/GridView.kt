@@ -47,8 +47,10 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.star.desktop.data.ImageCache
 import com.star.desktop.domain.FrameState
 import com.star.desktop.domain.InteractionMode
 import com.star.desktop.ui.sequence.SequenceViewModel
@@ -129,14 +131,17 @@ private fun GridCell(
     horizonVersion: Int,
 ) {
     var thumb by remember(index) { mutableStateOf<ImageBitmap?>(null) }
+    // The size step of the picture's box in pixels, 0 until it is laid out. The last picture stays up while a new size is read.
+    var sizeStep by remember(index) { mutableStateOf(0) }
     // True once the daemon has been asked for this mode's picture and has none: the cell says so rather than showing another mode (Q1).
     var missing by remember(index, viewMode) { mutableStateOf(false) }
     // The frame's counts as the view model has them, which an edit made anywhere changes (Q11); fetched when the frame's data goes stale.
     val info by vm.frameInfoFlow(index).collectAsState()
     var overlay by remember(index) { mutableStateOf<GetHorizonOverlayResponse?>(null) }
     val visibleHorizonKinds by vm.visibleHorizonLineKinds.collectAsState()
-    LaunchedEffect(index, viewMode, state, revision) {
-        thumb = vm.loadThumb(index, viewMode)
+    LaunchedEffect(index, viewMode, state, revision, sizeStep) {
+        if (sizeStep == 0) return@LaunchedEffect
+        thumb = vm.loadThumb(index, viewMode, width = sizeStep)
         missing = thumb == null
     }
     LaunchedEffect(index, state, dataVersion, horizonVersion) { vm.refreshFrameInfo(index) }
@@ -187,7 +192,11 @@ private fun GridCell(
             }
         }
 
-        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(StarShapes.gridCell), contentAlignment = Alignment.BottomStart) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(aspect).clip(StarShapes.gridCell)
+                .onSizeChanged { if (it.width > 0) sizeStep = ImageCache.sizeStep(it.width) },
+            contentAlignment = Alignment.BottomStart,
+        ) {
             val t = thumb
             if (t != null) {
                 Image(bitmap = t, contentDescription = localized("ui.frame_n", index), modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
