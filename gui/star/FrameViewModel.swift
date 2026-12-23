@@ -555,7 +555,7 @@ public class FrameViewModel {
         guard let frame else { return false }
         if await frame.getOutlierGroups() == nil {
             // groups already gone (released elsewhere): drop the views that outlived them
-            if outlierViews != nil, !(await frame.hasChanges()) { outlierViews = nil }
+            if outlierViews != nil, !(await frame.hasUnsavedEdits()) { outlierViews = nil }
             return false
         }
         guard await frame.releaseOutlierGroups() else { return false }

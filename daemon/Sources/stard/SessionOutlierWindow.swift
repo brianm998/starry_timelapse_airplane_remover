@@ -30,7 +30,8 @@ extension Session {
 
     func beginOutlierUse(at index: Int?) async {
         outlierWindow.users += 1
-        if let index { outlierWindow.center = index }
+        // an index out of range is refused by the request, and must not move the window
+        if let index, frames.indices.contains(index) { outlierWindow.center = index }
         // a release already under way may be about to take the groups this request is after
         await outlierWindow.releasing?.value
     }
@@ -41,6 +42,12 @@ extension Session {
         let pass = Task { await self.releaseOutliersOutsideWindow() }
         outlierWindow.releasing = pass
         await pass.value
+    }
+
+    /// Keep this frame's decision counts, for its `FrameInfo` once something else releases its groups.
+    func rememberOutlierCounts(of frame: FrameAirplaneRemover) async {
+        guard let groups = await frame.getOutlierGroups() else { return }
+        outlierWindow.releasedCounts[frame.frameIndex] = await groups.currentCounts()
     }
 
     /// Drop the outlier groups of every frame outside the window, as the macOS app does while browsing.  They
