@@ -95,7 +95,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     public private(set) var countIsExact: Bool
 
     private let ffmpegPath: String
-    private let times: VideoFrameTimes?
+    /// Cancels the background read of the timestamp table.
+    private let tableRead = ChildCancellation()
     private let book: FrameAvailabilityBook
 
     /// The ffmpeg's own pace, in frames per second, is measured; before there is a measurement the estimate is unknown.
@@ -116,6 +117,10 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     // MARK: scheduler state, confined to `queue`
 
     private let queue = DispatchQueue(label: "VideoFrameSource", qos: .utility)
+    /// What a jump seeks by.  nil until it has been read (see `loadTimes`), or when the video has no usable one.
+    private var times: VideoFrameTimes?
+    /// Whether `start()` is to read `times` in the background.
+    private let loadsTimes: Bool
     private var requests: [Int: FramePriorityReason] = [:]
     private var sweep: Worker?
     private var jumps: [Worker] = []
@@ -157,7 +162,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
          digits: Int,
          existingFrames: IndexSet,
          createdOutputFolder: Bool,
-         ffmpegPath: String = ToolPaths.ffmpeg)
+         ffmpegPath: String = ToolPaths.ffmpeg,
+         loadsTimes: Bool = false)
     {
         self.videoPath = videoPath
         self.outputFolder = outputFolder
@@ -165,6 +171,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         self.countIsExact = countIsExact
         self.accessKind = accessKind
         self.times = times
+        self.loadsTimes = loadsTimes
         self.settings = settings
         self.digits = digits
         self.createdOutputFolder = createdOutputFolder
@@ -182,7 +189,31 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             self.writeSidecar(complete: false)
             self.clearStaging()
             self.reschedule()
+            if self.loadsTimes, !self.completionRecorded, self.book.error == nil { self.loadTimes() }
         }
+    }
+
+    /// Reads the timestamp table while the sweep runs: it takes a read of the whole file.
+    private func loadTimes() {
+        let expected = countIsExact ? book.frameCount : nil
+        let videoPath = videoPath, tableRead = tableRead, queue = queue
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let table = ChildCancellation.$current.withValue(tableRead) { VideoFrameSource.timesReader(videoPath, expected) }
+            queue.async { [weak self] in self?.adopt(table) }
+        }
+    }
+
+    /// The sweep decodes from the first frame and needs no table, so it is never restarted.  A table that disagrees with the count
+    /// it is working to is of something else: the video then goes without jumps.
+    private func adopt(_ table: VideoFrameTimes?) {
+        guard !stopped, !completionRecorded, book.error == nil else { return }
+        guard let table, table.count == book.frameCount else {
+            Log.w("no timestamp table for \(videoPath) matching its \(book.frameCount) frames: extracting in order only")
+            return
+        }
+        times = table
+        // The frames already asked for can be jumped to now.
+        reschedule()
     }
 
     // MARK: FrameSource
@@ -251,6 +282,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         queue.async {
             guard !self.stopped else { return }
             self.stopped = true
+            self.tableRead.cancel()
             self.unregister()
             self.pendingUserWork?.cancel()
             for worker in self.allWorkers { self.stop(worker) }
@@ -450,6 +482,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             return Array(state.runs.values)
         }
         for run in runs { run.killNow() }
+        tableRead.cancel()
         // The queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on the queue, not here.
         stop()
     }
@@ -673,6 +706,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             if reachedEnd, worker.cursor != book.frameCount {
                 Log.i("video has \(worker.cursor) frames, not \(book.frameCount)")
                 countIsExact = true
+                // Made for another number of frames, so not to be seeked by.
+                times = nil
                 book.settleCount(worker.cursor)
                 writeSidecar(complete: false)
             }
@@ -690,6 +725,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     }
 
     private func fail(_ message: String) {
+        tableRead.cancel()
         for worker in allWorkers { stop(worker) }
         writeSidecar(complete: false)
         book.failEverything(message)
@@ -811,6 +847,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         // An estimated count is not known to be the whole video until a sweep has run off the end of it.
         guard countIsExact || endOfVideoSeen else { return }
         completionRecorded = true
+        tableRead.cancel()
         unregister()
         for worker in allWorkers { stop(worker) }
         clearStaging()

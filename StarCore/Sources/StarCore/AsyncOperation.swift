@@ -132,6 +132,7 @@ open class AsyncOperation: Operation, @unchecked Sendable {
             // reservation.  See `hasWorkToDo()` for why the order matters.
             guard await self.hasWorkToDo() else {
                 Log.d("\(self.name ?? "\(self.type)") has nothing to do, skipping")
+                await self.willFinish()
                 self.finish()
                 return
             }
@@ -188,6 +189,7 @@ open class AsyncOperation: Operation, @unchecked Sendable {
                 await MemoryMonitor.shared.release(bytes: memBytes)
             }
             await self.releaseExecutionSlot()
+            await self.willFinish()
             self.finish()
         }
         storeTask(newTask)
@@ -230,6 +232,10 @@ open class AsyncOperation: Operation, @unchecked Sendable {
 
     /// Balances `acquireExecutionSlot()`.  Default: nothing to release.
     open func releaseExecutionSlot() async {}
+
+    /// Awaited before an op that ran, or had nothing to do, is marked finished, so anything waiting
+    /// on it sees what this did.  Not called for a cancelled op that never started its work.
+    open func willFinish() async {}
 
     public func finish() {
         state = .finished
