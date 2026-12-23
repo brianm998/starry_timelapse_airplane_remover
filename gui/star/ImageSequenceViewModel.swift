@@ -4025,9 +4025,8 @@ public final class ImageSequenceViewModel {
     }
 
     /// Frames within this many of the current one (and the grid selection) hold their full outlier
-    /// groups. At least 2, so the neighbours that a loaded frame's decision tree features read stay
-    /// loaded: groups are released only outside radius + 1.
-    nonisolated static let outlierWindowRadius = 3
+    /// groups; they are released only outside `OutlierMemoryWindow.keepRadius`.
+    nonisolated static let outlierWindowRadius = OutlierMemoryWindow.radius
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
@@ -4063,7 +4062,7 @@ public final class ImageSequenceViewModel {
                 }
             }
             let keep = self.currentIndex
-            let keepRadius = Self.outlierWindowRadius + 1
+            let keepRadius = OutlierMemoryWindow.keepRadius
             for (index, view) in self.frames.enumerated() {
                 if Task.isCancelled { return }
                 if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index) { continue }
@@ -4209,7 +4208,7 @@ public final class ImageSequenceViewModel {
               mayRelease: { frame, _ in
                   // keep the frames around the current one, and the selected ones
                   let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
-                  return abs(frame.frameIndex - center) > Self.outlierWindowRadius + 1
+                  return abs(frame.frameIndex - center) > OutlierMemoryWindow.keepRadius
                     && !selected.contains(frame.frameIndex)
               },
               visited: { _, _ in }) // a changed frame is marked, which queues its save

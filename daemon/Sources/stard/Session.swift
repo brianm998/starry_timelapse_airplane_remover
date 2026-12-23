@@ -83,6 +83,9 @@ actor Session {
     /// is main-actor isolated.
     private var saveQueue: FrameSaveQueue?
 
+    /// Which frames' outlier groups stay in memory (`SessionOutlierWindow.swift`).
+    var outlierWindow = OutlierWindowState()
+
     /// What StarCore's callbacks report, in the order they were called.  The callbacks only yield here, and one consumer hands the events to
     /// this actor one at a time: a task per callback let a later state overtake an earlier one, leaving a finished frame "not complete".
     private enum SessionEvent: Sendable {
@@ -679,6 +682,7 @@ actor Session {
     func resetFrames(indices: [Int], type: FrameReprocessingType) async {
         for i in indices {
             guard let frame = frame(at: i) else { continue }
+            outlierWindow.releasedCounts[i] = nil
             await frame.resetForReprocessing(type)
         }
     }
@@ -793,6 +797,16 @@ actor Session {
         info.refinementPending = refinementMarks.contains(frame.frameIndex)
         let config = await configManager.config()
         let index = frame.frameIndex
+        if outlierGroups != nil {
+            outlierWindow.releasedCounts[index] = nil
+        } else if let counts = outlierWindow.releasedCounts[index] {
+            // released to save memory, not gone: the client keeps its badges
+            info.numPositiveOutliers = Int32(counts.positive)
+            info.numNegativeOutliers = Int32(counts.negative)
+            info.numUndecidedOutliers = Int32(counts.undecided)
+            info.numTrashOutliers = Int32(counts.trash)
+            info.outliersLoaded = true
+        }
         info.cleanMethodOverridden = config.pixelReplacementOverrides[index] != nil
         info.alignedNeighborCount = Int32(config.numberAlignedNeighborFrames(for: index))
         info.alignedNeighborOverridden = config.alignedNeighborFrameOverrides[index] != nil
@@ -811,7 +825,11 @@ actor Session {
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
         let state = await frame.processingState()
         let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
+        // The image of the new method may need the groups, which browsing elsewhere released.
+        await beginOutlierUse(at: nil)
+        if atRest { await ensureOutliersLoaded(frame) }
         await frame.set(cleanMethod: method, process: atRest)
+        await endOutlierUse()
         let index = frame.frameIndex
         await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
@@ -827,6 +845,7 @@ actor Session {
     func findOutliers(of frame: FrameAirplaneRemover, startOver: Bool, type: FrameReprocessingType) async throws {
         guard !closed else { return }
         if activeRun != nil { throw SessionError.runInProgress }
+        outlierWindow.releasedCounts[frame.frameIndex] = nil
         if startOver {
             frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: type)
             try? await frame.deleteOutliers()

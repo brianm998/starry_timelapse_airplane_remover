@@ -65,11 +65,11 @@ final class OutlierFeaturesTests: XCTestCase {
         func classification(of features: [OutlierGroupFeature], and values: [Double]) async -> Double { 0 }
     }
 
-    /// Three 200 x 200 frames under `scratch`, each with one saved group that is a piece of the same diagonal line.
-    private func makeSavedSequence(in scratch: URL) async throws {
+    /// 200 x 200 frames under `scratch`, each with one saved group that is a piece of the same diagonal line.
+    private func makeSavedSequence(in scratch: URL, frameCount: Int = 3) async throws {
         let dir = scratch.appendingPathComponent("seq")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for index in 0..<3 {
+        for index in 0..<frameCount {
             let side = 200
             let samples = side * side * 3
             let data = UnsafeMutablePointer<UInt16>.allocate(capacity: samples)
@@ -77,12 +77,13 @@ final class OutlierFeaturesTests: XCTestCase {
             let mat = MatWrapper(width: side, height: side,
                                  cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: 3),
                                  bytesPerRow: side * 6, data: UnsafeMutableRawPointer(data), takeOwnership: true)
-            mat.write(to: dir.appendingPathComponent("frame\(index).tif").path)
+            // zero padded, so that the file order is the frame order
+            mat.write(to: dir.appendingPathComponent(String(format: "frame%03d.tif", index)).path)
         }
         let session = try await openSession(in: scratch)
         let config = await session.config()
-        for index in 0..<3 {
-            let x0 = 20 + 40 * index, n = 30
+        for index in 0..<frameCount {
+            let x0 = 20 + 40 * (index % 3), n = 30
             let bounds = BoundingBox(min: Coord(x: x0, y: x0), max: Coord(x: x0 + n - 1, y: x0 + n - 1))
             var pixelSet: Set<SortablePixel> = []
             var pixels = [UInt16](repeating: 0, count: n * n)
@@ -184,6 +185,82 @@ final class OutlierFeaturesTests: XCTestCase {
             }
             await session.close()
         }
+    }
+
+    // MARK: - the window of frames that keep their groups
+
+    private func list(_ index: Int, _ sessions: SessionManager) async throws {
+        var req = Star_V1_FrameRef()
+        req.sessionID = "s"
+        req.frameIndex = Int32(index)
+        await OutlierHandlers.list(id: 1, payload: try req.serializedData(), transport: StdioTransport(), sessions: sessions)
+    }
+
+    private func loadedFrames(_ session: Session) async -> Set<Int> {
+        var loaded: Set<Int> = []
+        for index in 0..<(await session.frameCount) {
+            if await session.frame(at: index)?.getOutlierGroups() != nil { loaded.insert(index) }
+        }
+        return loaded
+    }
+
+    func testOnlyTheFramesAroundTheOneAskedForKeepTheirGroups() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-window-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try await makeSavedSequence(in: scratch, frameCount: 50)
+        let session = try await openSession(in: scratch)
+        let sessions = SessionManager(scratchRoot: scratch.path)
+        await sessions.add(session: session)
+        let keep = OutlierMemoryWindow.keepRadius
+
+        for index in 0..<50 { try await list(index, sessions) }
+        var loaded = await loadedFrames(session)
+        XCTAssertEqual(loaded, Set((49 - keep)...49))
+
+        try await list(10, sessions)
+        loaded = await loadedFrames(session)
+        XCTAssertEqual(loaded, [10])
+        await session.close()
+    }
+
+    func testDecisionsSurviveReleaseAndReload() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-window-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try await makeSavedSequence(in: scratch, frameCount: 12)
+        let session = try await openSession(in: scratch)
+        let sessions = SessionManager(scratchRoot: scratch.path)
+        await sessions.add(session: session)
+
+        var decisions = Star_V1_OutlierDecision()
+        decisions.groupID = 1
+        decisions.decision = .rrUserKeep
+        var req = Star_V1_SetOutlierDecisionsRequest()
+        req.sessionID = "s"
+        req.frameIndex = 0
+        req.decisions = [decisions]
+        await OutlierHandlers.setDecisions(id: 1, payload: try req.serializedData(),
+                                           transport: StdioTransport(), sessions: sessions)
+
+        // the edit is not saved yet, so the frame keeps its groups
+        try await list(11, sessions)
+        var loaded = await loadedFrames(session)
+        XCTAssertTrue(loaded.contains(0), "an edited frame must not be released")
+
+        let first = await session.frame(at: 0)
+        let frame = try XCTUnwrap(first)
+        await frame.changesHandled() // what a save does once the edit is written
+        try await list(11, sessions)
+        loaded = await loadedFrames(session)
+        XCTAssertFalse(loaded.contains(0))
+
+        let info = await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups())
+        XCTAssertTrue(info.outliersLoaded, "a released frame still reports its counts")
+        XCTAssertEqual(info.numNegativeOutliers, 1)
+
+        try await list(0, sessions)
+        let reloaded = try await decision(session, frame: 0)
+        XCTAssertEqual(reloaded?.name, RemoveReason.userSelected(false).name)
+        await session.close()
     }
 
     func testNoGroupsGivesNoRows() async {
