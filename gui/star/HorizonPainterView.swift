@@ -539,6 +539,20 @@ private func triggerObjectSelection(
     paintState.endExpanding()
 }
 
+// MARK: - Saving with nobody waiting
+
+extension ImageSequenceViewModel {
+    /// Runs a horizon save that has no view of its own to say it failed in, and puts a failure in the app's alert.
+    func reportingHorizonSaveFailure(_ save: @MainActor () async throws -> Void) async {
+        do {
+            try await save()
+        } catch {
+            Log.w("horizon save failed: \(error)")
+            report(error: error.localizedDescription)
+        }
+    }
+}
+
 // MARK: - Toolbar (lives outside ZoomableView, always screen-sized)
 
 /// Toolbar for the horizon painter.
@@ -589,14 +603,18 @@ struct HorizonPainterToolbarView: View {
                 let w = Int(paintState.viewWidth)
                 let h = Int(paintState.viewHeight)
                 let interaction = paintState.interaction
+                // The painter is gone by the time the save ends, so a failure goes to the app's alert.
+                let model = viewModel
                 Task {
                     guard let frame else { return }
-                    try? await frame.saveHorizonReferenceMask(
-                        paintedYPerColumn: rawY,
-                        viewWidth:  w,
-                        viewHeight: h,
-                        interaction: interaction
-                    )
+                    await model.reportingHorizonSaveFailure {
+                        try await frame.saveHorizonReferenceMask(
+                            paintedYPerColumn: rawY,
+                            viewWidth:  w,
+                            viewHeight: h,
+                            interaction: interaction
+                        )
+                    }
                 }
             }
             .background(actionKeyboardHandlers)
@@ -941,7 +959,10 @@ struct HorizonPainterToolbarView: View {
         tunedParams.maxDownwardExtension = max(0, base + delta)
         Task {
             guard let frame = viewModel.currentFrameView.frame else { return }
-            try? await frame.saveTunedHorizonParameters(tunedParams)
+            let params = tunedParams
+            await viewModel.reportingHorizonSaveFailure {
+                try await frame.saveTunedHorizonParameters(params)
+            }
         }
     }
 

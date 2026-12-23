@@ -73,8 +73,10 @@ public actor SmallBlobRemover {
                             intensityFloor: self.intensityFloor)
 
             case .intensityFloor:
+                // a value that is not a pixel intensity is refused
+                guard let intensity = UInt16(exactly: value) else { return nil }
                 return Args(minBlobSize: self.minBlobSize,
-                            intensityFloor: UInt16(value))
+                            intensityFloor: intensity)
             }
         }
 

@@ -32,6 +32,7 @@ final class VideoRenderWiringTests: XCTestCase {
         XCTAssertTrue(body.contains("VideoExport.concatList"))
         XCTAssertTrue(body.contains("VideoExport.arguments"))
         XCTAssertTrue(body.contains("runCancellableFFmpegWithProgress"), "a cancel has to terminate ffmpeg")
+        XCTAssertTrue(body.contains("VideoExport.encodeReplacing"), "a failed render keeps the previous video")
         XCTAssertFalse(body.contains("pattern_type"), "ffmpeg's glob is what VideoExport replaced")
     }
 

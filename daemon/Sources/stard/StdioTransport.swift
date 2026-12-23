@@ -45,7 +45,8 @@ func setupProtocolIO() {
     _ = _setmode(outFD, O_BINARY)
     _ = _dup2(_fileno(stderr), _fileno(stdout))           // stray stdout writes → stderr
     // stray stdin reads → EOF. freopen rather than _open: _open is variadic, which Swift can't import.
-    _ = freopen("NUL", "r", stdin)
+    var reopened: UnsafeMutablePointer<FILE>?
+    _ = freopen_s(&reopened, "NUL", "r", stdin)
     inHandle  = FileHandle(fileDescriptor: inFD,  closeOnDealloc: false)
     outHandle = FileHandle(fileDescriptor: outFD, closeOnDealloc: false)
 #else
@@ -145,6 +146,12 @@ actor StdioTransport {
                 await self.didWrite()
             }
         }
+    }
+
+    /// The oldest envelope still queued, waiting for one if there is none. Only for tests, which never start the writer.
+    nonisolated func firstQueuedEnvelope() async -> Star_V1_Envelope? {
+        var queue = outStream.makeAsyncIterator()
+        return await queue.next()
     }
 
     // Enqueue one envelope onto the serialized writer.

@@ -6,7 +6,7 @@ import Foundation
 /// The temp working files always go, apart from the saved config.  When the sequence came from a video
 /// (`Config.sourceVideoPath`) and its output video was rendered, the output frames and the frames extracted from the video go
 /// too: the video that went in and the video that came out are what is left.  An image sequence the user brought keeps its
-/// images, input and output.
+/// images, input and output.  A video that left frames out takes no frames with it.
 ///
 /// The output and extracted-frame folders are never removed wholesale, since either can be a folder the user chose or already
 /// had: only the files star writes there are deleted, and a folder goes once it is empty.  In the frames folder those are the
@@ -20,9 +20,13 @@ public enum RunCleanup {
         /// The sequence's input file names or paths; the output frames carry the same names.
         public let sourceFilenames: [String]
 
-        public init(videoPath: String, sourceFilenames: [String]) {
+        /// How many of the sequence's frames had no finished image, and so are not in the video.
+        public let missingFrames: Int
+
+        public init(videoPath: String, sourceFilenames: [String], missingFrames: Int = 0) {
             self.videoPath = videoPath
             self.sourceFilenames = sourceFilenames
+            self.missingFrames = missingFrames
         }
     }
 
@@ -111,7 +115,8 @@ public enum RunCleanup {
 
     /// Whether a successful render of this sequence takes the output and extracted frames with it.
     public static func removesFrames(_ config: Config, rendered: Rendered?) -> Bool {
-        guard config.sourceVideoPath != nil, let rendered else { return false }
+        // a video that left frames out does not stand in for them, nor for the work done on them
+        guard config.sourceVideoPath != nil, let rendered, rendered.missingFrames == 0 else { return false }
         // nothing is given up for a video that is not there
         return FileManager.default.fileExists(atPath: rendered.videoPath)
     }

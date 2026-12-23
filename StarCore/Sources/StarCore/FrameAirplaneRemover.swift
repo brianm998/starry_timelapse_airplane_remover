@@ -288,13 +288,44 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     /// True when this frame's finished output image is already on disk.
     ///
-    /// The test `init` makes to start a frame off `.complete`, and the one `MergeOp` skips
-    /// on.  Existence only, like the rest of these: what makes a written output *stale* is
-    /// a user edit or a reprocess, and both of those delete it.
+    /// With `outputPredatesDecisions`, the test `init` makes to start a frame off
+    /// `.complete`.  Existence only, like the rest of these: a reprocess deletes the output,
+    /// but a user edit leaves it until the frame is saved again, which a forced quit can
+    /// prevent.
     nonisolated public func outputFileExistsOnDisk() -> Bool {
         imageAccessor.imageExists(frameIndex: frameIndex,
                                   ofType: .final,
                                   atSize: .original)
+    }
+
+    /// True when the outlier decisions stored for this frame changed after its output image
+    /// was made from them.  See `OutputDecisions`.
+    nonisolated public func outputPredatesDecisions(config: Config) -> Bool {
+        OutputDecisions(frameIndex: frameIndex, config: config)
+          .isStale(cleanMethod: config.cleanMethod(for: frameIndex))
+    }
+
+    /// Whether a render should save the decisions it is about to use: always with
+    /// `writeOutlierGroupFiles`, and otherwise only over a file that is already there, so
+    /// that the image and the stored decisions agree without creating one (#458).
+    private func savesDecisionsOnFinish(config: Config) -> Bool {
+        config.writeOutlierGroupFiles ||
+          FileManager.default.fileExists(
+            atPath: OutputDecisions(frameIndex: frameIndex, config: config).paintDataPath)
+    }
+
+    /// What a render about to use the loaded groups is made from, nil without groups.
+    private func outputDecisionsEntry(selecting selection: RemovalMaskSelection,
+                                      config: Config) async -> OutputDecisions.Entry?
+    {
+        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else { return nil }
+        var ids: [UInt16] = []
+        for (id, group) in await outlierGroups.getMembers() {
+            if let reason = await group.shouldRemove(), selection.covers(reason) {
+                ids.append(id)
+            }
+        }
+        return OutputDecisions(frameIndex: frameIndex, config: config).entry(ids: ids)
     }
 
     /// True when anything `deleteMergeOutput` deletes is on disk: the output image, or any
@@ -318,6 +349,32 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     public func getOutlierGroups() async -> OutlierGroups? { await outlierProcessor.getOutlierGroups() }
     
+    /// The merges built for this frame: see `PendingMerges`.
+    nonisolated let pendingMerges = PendingMerges()
+
+    /// What a merge needs in memory before it classifies: this frame's saved outlier groups and both
+    /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
+    /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
+    func loadOutliersForMerge() async throws {
+        try await loadOutliers(loadOnly: true)
+        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
+        try await getNextFrame()?.loadOutliers(loadOnly: true)
+        do {
+            _ = try await requireOutlierGroups()
+        } catch {
+            set(state: .unprocessed)
+            throw error
+        }
+    }
+
+    /// This frame's outlier groups.  Without them nothing can be removed, so rather than let the frame
+    /// be written and marked complete with its airplanes in, this throws.  Whoever runs the finish posts
+    /// `frameFinishFailed` with the reason: `MergeOp`, `FrameSaveQueue` and `set(cleanMethod:)`.
+    private func requireOutlierGroups() async throws -> OutlierGroups {
+        if let groups = await outlierProcessor.getOutlierGroups() { return groups }
+        throw "its outlier groups were not loaded, so no airplanes were removed"
+    }
+
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
 
@@ -550,7 +607,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // apart.  Also drops an actor hop per frame: `outlierProcessor.outliersDirname` is
         // `async`, and this is on the path every frame of every sequence takes.
         if outputFileExistsOnDisk() {
-            self.state = .complete
+            self.state = outputPredatesDecisions(config: initialConfig) ? .userModified : .complete
         } else if outliersExistOnDisk(config: initialConfig) {
             // if we have outliers, mark it as userModified (classified),
             // even if some are not classified
@@ -671,7 +728,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// after an invalidation and its state on the next open cannot disagree.
     public func resetStateFromDisk(config: Config) {
         if outputFileExistsOnDisk() {
-            self.set(state: .complete)
+            self.set(state: outputPredatesDecisions(config: config) ? .userModified : .complete)
         } else if outliersExistOnDisk(config: config) {
             self.set(state: .userModified)
         } else {
@@ -878,7 +935,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // edits always save (testADecisionIsSavedWithoutWriteOutlierGroupFiles). The gherkin
         // features uiFindOutliersInline, uiOutlierClickUndecided and uiOutlierInformationClick
         // open a cli-made sequence and expect '0 will keep'.
-        if config.writeOutlierGroupFiles {
+        if savesDecisionsOnFinish(config: config) {
             await outlierProcessor.writeOutliersRemoveReasons()
         }
 
@@ -976,6 +1033,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
         let format = image.imageData
 
+        // read before the removal, so an edit made during it reads as newer than the image
+        let decisions = await outputDecisionsEntry(selecting: .remove, config: config)
+
         switch format {
         case .thirtyTwoBit(_):
             throw "frame \(self.frameIndex) cannot load 32 bit image here now"
@@ -1051,6 +1111,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 throw "frame \(self.frameIndex): unable to make new processed image buffer"
             }
         }
+        OutputDecisions(frameIndex: frameIndex, config: config)
+          .record(decisions, for: .selectiveProcessed)
         self.set(state: .complete)
         await MemoryMonitor.shared.memoryFreed()
         if let completion { await completion() }
@@ -1274,6 +1336,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // File output
     public func writeOutlierValuesCSV() async throws { try await outlierProcessor.writeOutlierValuesCSV() }
     public func writeOutliersRemoveReasons() async { await outlierProcessor.writeOutliersRemoveReasons() }
+    public func saveOutliersRemoveReasons() async throws { try await outlierProcessor.saveOutliersRemoveReasons() }
 
     // MARK: - Alignment forwarding
     // All callers use `await` (actor isolation), so adding async here is a no-op for them.
@@ -1419,13 +1482,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         // remove every outlier in the list with pixels from the adjecent frames
-        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            await StarWarnings.shared.post(
-              .frameFinishFailed(frameIndex: frameIndex,
-                                 reason: "its outlier groups were not loaded, so no airplanes were removed"))
-            return
-        }
+        let outlierGroups = try await requireOutlierGroups()
 
         guard await outlierGroups.getMembers().count > 0 else {
             Log.v("no outliers, not removing")
@@ -2014,6 +2071,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         } catch {
             Log.e("error frame \(frameIndex): \(error)")
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
     
@@ -2082,7 +2141,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             mkdir(await outlierProcessor.outliersDirname)
             
             let config = await configManager.config()
-            if config.writeOutlierGroupFiles {
+            if savesDecisionsOnFinish(config: config) {
                 await outlierProcessor.writeOutliersRemoveReasons()
             }
 
@@ -2112,6 +2171,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // outlives the copy below; the auto image of an 8-bit sequence is itself 8-bit
             let autoImage16 = autoProcessedImage.ensure16Bits
             let format = autoImage16.imageData
+
+            // read before the replacement, as finishSelective does
+            let decisions = await outputDecisionsEntry(selecting: .keep, config: config)
 
             switch format {
             case .thirtyTwoBit(_):
@@ -2177,6 +2239,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     throw "frame \(self.frameIndex): unable to make new processed image buffer"
                 }
             }
+            OutputDecisions(frameIndex: frameIndex, config: config)
+              .record(decisions, for: .autoSelectiveProcessed)
+
             // As finishSelective ends: the frame is finished.  This branch used to stop at the last state it had set
             // (.creatingRemovalMask) with the final image written, so an auto selective run left every frame short of
             // .complete: the desktop read 0/N complete and the gui's progress line never read N/N (L5), while a

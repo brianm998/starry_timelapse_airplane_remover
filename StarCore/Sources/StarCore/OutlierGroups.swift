@@ -217,24 +217,25 @@ public actor OutlierGroups {
         self.outlierImageData = outlierImageData
     }
 
+    /// Where [pixel] is in the outlier id image, nil if it is outside the image.
+    private func imageIndex(of pixel: SortablePixel) -> Int? {
+        guard pixel.x >= 0, pixel.x < config.imageWidth, pixel.y >= 0, pixel.y < config.imageHeight else { return nil }
+        let index = pixel.y*config.imageWidth+pixel.x
+        return index < outlierImageData.count ? index : nil
+    }
+
     public func calculateOutlierImageData() {
         self.outlierImageData = [UInt16](repeating: 0, count: config.imageWidth*config.imageHeight)
         for (id, group) in members {
             for pixel in group.pixelSet {
-                let index = pixel.y*config.imageWidth+pixel.x
-                if index >= 0,
-                   index < outlierImageData.count
-                {
+                if let index = imageIndex(of: pixel) {
                     outlierImageData[index] = id
                 }
             }
         }
         for (id, group) in trash {
             for pixel in group.pixelSet {
-                let index = pixel.y*config.imageWidth+pixel.x
-                if index >= 0,
-                   index < outlierImageData.count
-                {
+                if let index = imageIndex(of: pixel) {
                     outlierImageData[index] = id
                 }
             }
@@ -255,6 +256,10 @@ public actor OutlierGroups {
     }
 
     public static func loadOutlierGroupPaintData(from filename: String) async throws -> [UInt16:RemoveReason]? {
+        try decodeOutlierGroupPaintData(from: filename)
+    }
+
+    static func decodeOutlierGroupPaintData(from filename: String) throws -> [UInt16:RemoveReason]? {
         if FileManager.default.fileExists(atPath: filename) {
 
             let decoder = JSONDecoder()
@@ -297,7 +302,11 @@ public actor OutlierGroups {
         self.members = [:]
         self.trash = [:]
         
+        // outliers saved for an image of another size may lie outside this one
+        var outsideImage = 0
+
         for (_, blob) in blobs {
+            guard await OutlierGroups.fits(blob, width: config.imageWidth, height: config.imageHeight) else { outsideImage += 1; continue }
             let outlierGroup = await blob.outlierGroup(at: frameIndex,
                                                        imageWidth: Double(config.imageWidth),
                                                        imageHeight: Double(config.imageHeight))
@@ -311,12 +320,23 @@ public actor OutlierGroups {
 
         if let trashBlobs {
             for (_, blob) in trashBlobs {
+                guard await OutlierGroups.fits(blob, width: config.imageWidth, height: config.imageHeight) else { outsideImage += 1; continue }
                 let outlierGroup = await blob.outlierGroup(at: frameIndex,
                                                        imageWidth: Double(config.imageWidth),
                                                        imageHeight: Double(config.imageHeight))
                 self.trash[outlierGroup.id] = outlierGroup
             }
         }
+
+        if outsideImage > 0 {
+            Log.w("frame \(frameIndex) dropped \(outsideImage) outliers outside the \(config.imageWidth)x\(config.imageHeight) image")
+        }
+    }
+
+    /// Whether every pixel of a loaded blob is inside the image. With the image size unknown there is nothing to check against.
+    private static func fits(_ blob: Blob, width: Int, height: Int) async -> Bool {
+        guard width > 0, height > 0 else { return true }
+        return await blob.getPixels().allSatisfy { $0.x >= 0 && $0.x < width && $0.y >= 0 && $0.y < height }
     }
 
     // returns outlier groups from this frame that overlap with the given group from another frame
@@ -326,7 +346,7 @@ public actor OutlierGroups {
         var ret: [UInt16: OutlierGroup] = [:]
 
         for pixel in group.pixelSet {
-            let index = pixel.y * config.imageWidth + pixel.x
+            guard let index = imageIndex(of: pixel) else { continue }
             let outlierId = outlierImageData[index]
             if outlierId != 0 {
                 ret[outlierId] = members[outlierId]
@@ -355,10 +375,11 @@ public actor OutlierGroups {
         if maxX >= config.imageWidth { maxX = config.imageWidth - 1 }
         if maxY >= config.imageHeight { maxY = config.imageHeight - 1 }
 
-        if minY <= maxY {
+        if minX <= maxX, minY <= maxY {
             for y in minY...maxY {
                 for x in minX...maxX {
                     let index = y * config.imageWidth + x
+                    guard index < outlierImageData.count else { continue }
                     let outlierId = outlierImageData[index]
                     if outlierId != 0,
                        outlierId != group.id,

@@ -124,7 +124,8 @@ x86_64 targets (without it the codecs fall back to C and encode several times sl
 `versions.env`, `build.sh` and `lib/`, and runs whenever `ffmpeg/` changes. `cli.yml` (the signed macOS
 release), `kotlin-client.yml` (the desktop installers) and `gherkin.yml` (the scenario runs) call it and download
 the artifact for their platform, so the binaries the scenarios run against are the ones that ship. Linux arm64
-is built only when asked for (`include-arm64`).
+is built only when asked for (`include-arm64`). When one of those workflows calls it and the macOS binaries are
+already cached, an Ubuntu job hands them over and no macOS runner is used (release tags excepted).
 
 ### Verification status
 

@@ -20,7 +20,7 @@ public struct InputFrame: Codable, Sendable, Equatable {
 public enum InputFrames {
     /// One entry per frame of `sequence`, in frame order.
     public static func read(_ sequence: ImageSequence) async -> [InputFrame] {
-        let filenames = await sequence.filenames
+        let filenames = sequence.filenames
         let source = sequence.source
         return await NativeWork.run {
             var ret: [InputFrame] = []

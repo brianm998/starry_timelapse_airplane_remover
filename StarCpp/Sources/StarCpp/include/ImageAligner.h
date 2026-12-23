@@ -56,6 +56,9 @@ typedef struct {
 // merge from the horizon down): each row inside is exactly the row the whole merge gives and the
 // rest of the frame is the base's own.  Honoured on the all-resident CPU path when every source
 // matches the base's geometry; anywhere else the whole frame is merged.
+//
+// Returns NULL with errorMsg set when the merge failed, and NULL with errorMsg left
+// alone when count > 0 but none of the files is a source that can be merged.
 MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                                                     const char **filenames, int count,
                                                     double outlierThreshold, bool includeAll,
@@ -63,7 +66,8 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                                                     int64_t streamingThresholdBytes,
                                                     int loadConcurrency,
                                                     bool useGPU,
-                                                    int rowStart, int rowEnd);
+                                                    int rowStart, int rowEnd,
+                                                    const char **errorMsg);
 
 // --- Feature detection ---
 

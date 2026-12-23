@@ -9,6 +9,7 @@ enum BlobSteps {
         case noSuchStep(Int)
         case noSuchParameter(step: Int, name: String)
         case copyFromItself
+        case badValue(step: Int, name: String)
 
         var description: String {
             switch self {
@@ -18,6 +19,8 @@ enum BlobSteps {
                 return "step \(step) has no parameter '\(name)'"
             case .copyFromItself:
                 return "the custom detection type cannot be copied from itself"
+            case .badValue(let step, let name):
+                return "step \(step) parameter '\(name)' cannot be set to that value"
             }
         }
     }
@@ -147,8 +150,11 @@ enum BlobSteps {
         guard let type = A.Types.allCases.first(where: { "\($0)" == change.argName }) else {
             throw Failure.noSuchParameter(step: index, name: change.argName)
         }
+        guard change.value.isFinite else { throw Failure.badValue(step: index, name: change.argName) }
         if args.isInteger(type) {
-            processor.intUpdate(args, type, Int(change.value.rounded()), index)
+            guard let whole = Int(exactly: change.value.rounded()), processor.intUpdate(args, type, whole, index) else {
+                throw Failure.badValue(step: index, name: change.argName)
+            }
         } else {
             processor.doubleUpdate(args, type, change.value, index)
         }

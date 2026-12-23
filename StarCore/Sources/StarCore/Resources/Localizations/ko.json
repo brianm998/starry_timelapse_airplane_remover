@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "{0}을(를) {1}(으)로 다운로드하는 중",
   "cli.downloading_video_progress": "{1} 중 {0} 다운로드 완료",
   "cli.downloaded_video": "{0} 다운로드 완료",
+  "ui.horizon_save_failed": "지평선을 {0}에 저장할 수 없습니다. 디스크가 연결되어 있고 쓰기가 가능하며 여유 공간이 있는지 확인하세요.",
   "ui.load_video_from_url": "URL에서 동영상 불러오기…",
   "ui.load_video_from_url_help": "https 링크로 동영상 파일을 내려받은 다음 처리합니다",
   "ui.download_video_title": "동영상 내려받기",
@@ -1360,5 +1361,9 @@
   "ui.download_video_choose_folder": "선택…",
   "ui.download_video_start": "내려받기",
   "ui.download_video_progress": "{1} 중 {0} 내려받음",
-  "ui.download_video_progress_unknown": "{0} 내려받음"
+  "ui.download_video_progress_unknown": "{0} 내려받음",
+  "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다.",
+  "ui.render_video_frames_left_out": "전체 {1}개 프레임 중 {0}개가 동영상에 포함되지 않았습니다",
+  "warning.title.nothing_to_align": "프레임을 변경하지 않음",
+  "warning.nothing_to_align.message": "star에 프레임 {0}을(를) 정리하는 데 사용할 수 있는 이웃 프레임이 없어, 비행기를 포함해 해당 프레임의 원래 픽셀을 그대로 두었습니다. 이런 다른 프레임은 로그에만 기록됩니다."
 }
