@@ -62,17 +62,17 @@ dependencies {
     implementation(compose.material3)
 
     // Proto messages only — NO gRPC plugin (transport is hand-rolled stdio framing).
-    implementation("com.google.protobuf:protobuf-kotlin-lite:4.28.3")
+    implementation("com.google.protobuf:protobuf-kotlin-lite:4.37.1")
 
     // Coroutines: core + Swing dispatcher (Compose Desktop runs on the AWT/Swing EDT).
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
     // JSON for client-local prefs (~/.star.userprefs.json) — the ONLY file the client serializes.
-    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     testImplementation(kotlin("test"))
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Headless Compose tests of stateless dialogs (SpeedSharpnessDialogTest); the gherkinTest source set already uses it.
     testImplementation(compose.desktop.uiTestJUnit4)
 }
@@ -80,7 +80,7 @@ dependencies {
 // Generate protobuf-java-lite + protobuf-kotlin-lite extensions. No gRPC.
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:4.28.3"
+        artifact = "com.google.protobuf:protoc:4.37.1"
     }
     generateProtoTasks {
         all().forEach { task ->
