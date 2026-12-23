@@ -1365,5 +1365,8 @@
   "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen.",
   "ui.render_video_frames_left_out": "{0} von {1} Bildern sind nicht im Video enthalten",
   "warning.title.nothing_to_align": "Bild unverändert gelassen",
-  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt."
+  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt.",
+  "cli.success": "Die Verarbeitung mit star war erfolgreich",
+  "cli.success_output_folder": "Die Verarbeitung mit star war erfolgreich, die Ausgabesequenz liegt in {0}",
+  "cli.success_output_video": "Die Verarbeitung mit star war erfolgreich, das Ausgabevideo ist {0}"
 }

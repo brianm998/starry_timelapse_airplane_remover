@@ -1365,5 +1365,8 @@
   "warning.homography_save_failed.message": "star n'a pas pu enregistrer l'alignement de l'image {0} : {1}. Ce traitement l'utilise quand même, mais un traitement ultérieur devra le recalculer.",
   "ui.render_video_frames_left_out": "{0} images sur {1} ne figurent pas dans la vidéo",
   "warning.title.nothing_to_align": "Image laissée inchangée",
-  "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal."
+  "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal.",
+  "cli.success": "Le traitement par star a réussi",
+  "cli.success_output_folder": "Le traitement par star a réussi, la séquence de sortie se trouve dans {0}",
+  "cli.success_output_video": "Le traitement par star a réussi, la vidéo de sortie est {0}"
 }

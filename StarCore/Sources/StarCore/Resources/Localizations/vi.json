@@ -1365,5 +1365,8 @@
   "warning.homography_save_failed.message": "star không thể lưu kết quả căn chỉnh của khung {0}: {1}. Lần chạy này vẫn dùng nó, nhưng lần chạy sau sẽ phải tính lại.",
   "ui.render_video_frames_left_out": "{0} trên {1} khung hình không có trong video",
   "warning.title.nothing_to_align": "Khung hình được giữ nguyên",
-  "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký."
+  "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký.",
+  "cli.success": "star đã xử lý thành công",
+  "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
+  "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}"
 }
