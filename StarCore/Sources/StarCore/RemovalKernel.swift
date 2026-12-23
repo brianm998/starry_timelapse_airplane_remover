@@ -1,4 +1,5 @@
 import Foundation
+import logging
 /*
 
 This file is part of the Starry Timelapse Airplane Remover (star).

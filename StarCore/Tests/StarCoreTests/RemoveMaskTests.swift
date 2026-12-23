@@ -204,11 +204,11 @@ final class RemoveMaskTests: FrameHarnessTestCase {
                 try RemovalKernel.blend(levels: levels, rows: rows, width: width, height: height,
                                         image: image, source: source, components: components, data: actual)
                 let count = width * height * components
-                XCTAssertEqual(Array(UnsafeBufferPointer(start: actual.pointer, count: count)),
-                               Array(UnsafeBufferPointer(start: expected.pointer, count: count)), label)
-                XCTAssertNotEqual(Array(UnsafeBufferPointer(start: actual.pointer, count: count)),
-                                  Array(UnsafeBufferPointer(start: try copy(of: image).pointer, count: count)),
-                                  "nothing was blended: \(label)")
+                let untouched = try copy(of: image)
+                // read through the buffers, which keeps each one alive while it is read
+                let blended = (0 ..< count).map { actual[$0] }
+                XCTAssertEqual(blended, (0 ..< count).map { expected[$0] }, label)
+                XCTAssertNotEqual(blended, (0 ..< count).map { untouched[$0] }, "nothing was blended: \(label)")
             }
         }
     }
