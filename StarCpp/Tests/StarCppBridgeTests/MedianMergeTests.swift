@@ -191,7 +191,7 @@ final class MedianMergeTests: XCTestCase {
         let filenames = try (0..<3).map { try write(makeMat { _, _ in 0 }, named: "empty-\($0)") }
 
         try assertSourcesLoad(filenames)
-        let merged = ImageAligner.medianMergeImage(base, withFilenames: filenames,
+        let merged = try ImageAligner.medianMergeImage(base, withFilenames: filenames,
                                                    outlierThreshold: Self.defaultPixelThreshold,
                                                    includeAll: false)!
         XCTAssertEqual(Set(try samples(of: merged).flatMap { $0 }), [0])
@@ -321,7 +321,7 @@ final class MedianMergeTests: XCTestCase {
             }
 
             try assertSourcesLoad(filenames)
-            let merged = ImageAligner.medianMergeImage(base, withFilenames: filenames,
+            let merged = try ImageAligner.medianMergeImage(base, withFilenames: filenames,
                                                        outlierThreshold: Self.defaultPixelThreshold,
                                                        includeAll: false)!
             XCTAssertEqual(Set(try samples(of: merged).flatMap { $0 }), [10150],
@@ -360,7 +360,7 @@ final class MedianMergeTests: XCTestCase {
                 try write(makeMat(width: width, height: height) { x, _ in level(x, source) },
                           named: "boundary-\(width)-\(source)")
             }
-            let merged = ImageAligner.medianMergeImage(base, withFilenames: filenames,
+            let merged = try ImageAligner.medianMergeImage(base, withFilenames: filenames,
                                                        outlierThreshold: Self.defaultPixelThreshold,
                                                        includeAll: false)!
             let rows = try samples(of: merged)
@@ -443,7 +443,7 @@ final class MedianMergeTests: XCTestCase {
         try assertSourcesLoad(filenames)
 
         for concurrency in [1, 2, 3, 4, 8, 32] {
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               concurrencyBase(), withFilenames: filenames,
               outlierThreshold: Self.defaultPixelThreshold,
               includeAll: false,
@@ -462,7 +462,7 @@ final class MedianMergeTests: XCTestCase {
         let filenames = try writeConcurrencySources(prefix: "sensitivity")
         try assertSourcesLoad(filenames)
 
-        let complete = ImageAligner.medianMergeImage(
+        let complete = try ImageAligner.medianMergeImage(
           concurrencyBase(), withFilenames: filenames,
           outlierThreshold: Self.defaultPixelThreshold, includeAll: false,
           loadConcurrency: 4)!
@@ -471,7 +471,7 @@ final class MedianMergeTests: XCTestCase {
         for dropped in filenames.indices {
             var short = filenames
             short.remove(at: dropped)
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               concurrencyBase(), withFilenames: short,
               outlierThreshold: Self.defaultPixelThreshold, includeAll: false,
               loadConcurrency: 4)!
@@ -483,7 +483,7 @@ final class MedianMergeTests: XCTestCase {
 
         for repeated in filenames.indices {
             let long = filenames + [filenames[repeated]]
-            let merged = ImageAligner.medianMergeImage(
+            let merged = try ImageAligner.medianMergeImage(
               concurrencyBase(), withFilenames: long,
               outlierThreshold: Self.defaultPixelThreshold, includeAll: false,
               loadConcurrency: 4)!

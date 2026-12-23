@@ -15,6 +15,9 @@ data class CleanupPrompt(val videoPath: String, val bytes: Long, val removesFram
     companion object {
         fun of(videoPath: String, estimate: CleanupEstimateResponse) = CleanupPrompt(videoPath, estimate.bytes, estimate.removesFrames)
 
+        /** Whether a written video may be followed by the question: not when the user said not to, nor when it left frames out. */
+        fun mayFollow(missingFrames: Int, skipped: Boolean): Boolean = !skipped && missingFrames == 0
+
         /** Whether to ask at all: not when the user said not to, and not when there is nothing to free. */
         fun shouldAsk(skipped: Boolean, estimate: CleanupEstimateResponse): Boolean = !skipped && estimate.bytes > 0
     }

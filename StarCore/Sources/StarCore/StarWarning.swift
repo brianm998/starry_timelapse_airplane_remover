@@ -97,6 +97,11 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// would tell the user: a failed save used to reach only the log.
         case frameFinishFailed
 
+        /// A frame had no neighbouring frame it could be aligned and merged with, so its own
+        /// pixels were kept, airplanes and all, and it was saved as finished.  Posted once a
+        /// run (`UnalignedFrames`).  A merge that *broke* is `frameFinishFailed` instead.
+        case nothingToAlign
+
         /// A frame had more separate blobs after detection than outlier-group ids can hold
         /// (`BlobIdLimit.maxGroups`), so only the largest were kept.  About the footage
         /// (bad alignment, heavy cloud), not the machine.
@@ -175,6 +180,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
         case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
+        case .nothingToAlign:        return localized("warning.title.nothing_to_align")
         case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
     }
@@ -197,7 +203,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
-             .homographySaveFailed:
+             .nothingToAlign, .homographySaveFailed:
             return false
         }
     }
@@ -218,6 +224,13 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.too_many_blobs.message", frameIndex, found, kept),
                     suggestion: localized("warning.too_many_blobs.suggestion"))
+    }
+
+    /// A frame kept its own pixels for want of a usable neighbour: see `Kind.nothingToAlign`.
+    static func nothingToAlign(frameIndex: Int) -> StarWarning {
+        StarWarning(kind: .nothingToAlign,
+                    severity: .warning,
+                    message: localized("warning.nothing_to_align.message", frameIndex))
     }
 
     /// The user's decisions or slices for a frame were not saved: see `Kind.decisionsSaveFailed`.
@@ -241,6 +254,26 @@ extension StarWarning {
                     severity: .warning,
                     message: localized("warning.frame_finish_failed.message", frameIndex, reason),
                     suggestion: localized("warning.frame_finish_failed.suggestion"))
+    }
+}
+
+/// Posts `Kind.nothingToAlign` for the first frame of a run that needs it, and no other: a
+/// sequence with no usable neighbours has that for every frame.  The clients `reset()` it
+/// where a run starts, beside `OutputWriteFailures`.
+public actor UnalignedFrames {
+
+    public static let shared = UnalignedFrames()
+
+    private var warned = false
+
+    public func report(frameIndex: Int) async {
+        guard !warned else { return }
+        warned = true
+        await StarWarnings.shared.post(.nothingToAlign(frameIndex: frameIndex))
+    }
+
+    public func reset() {
+        warned = false
     }
 }
 

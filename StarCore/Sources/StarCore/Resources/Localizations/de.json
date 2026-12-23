@@ -1361,5 +1361,8 @@
   "ui.download_video_start": "Herunterladen",
   "ui.download_video_progress": "{0} von {1} heruntergeladen",
   "ui.download_video_progress_unknown": "{0} heruntergeladen",
-  "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen."
+  "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen.",
+  "ui.render_video_frames_left_out": "{0} von {1} Bildern sind nicht im Video enthalten",
+  "warning.title.nothing_to_align": "Bild unverändert gelassen",
+  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt."
 }

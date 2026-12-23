@@ -14,6 +14,8 @@
 #include <cstring>
 #include <cctype>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <filesystem>
 #include <system_error>
 #include <fcntl.h>
@@ -603,8 +605,20 @@ static bool writeMatAtomically(const cv::Mat &mat, const std::string &fname,
     // POSIX rename(3) would also replace, but Windows' CRT rename(3) fails
     // with EEXIST if the destination already exists — which is why we don't
     // use the plain C call here.
+    //
+    // On Windows the rename fails while something else (a reader, a virus scanner) holds the
+    // destination open, which usually passes in moments.  So a failed rename — never the encode —
+    // is retried with a doubling delay, the same schedule as Config.retryingSharingViolation:
+    // from 25ms, sleeping 2s at most in total.  Every error is retried, not just the Windows ones.
     std::error_code ec;
     std::filesystem::rename(tmp, fname, ec);
+    int delayMs = 25;
+    for (int sleptMs = 0; ec && sleptMs + delayMs <= 2000; sleptMs += delayMs, delayMs *= 2) {
+        Log_w("%s: rename failed for %s, retrying in %dms: %s",
+              logLabel, fname.c_str(), delayMs, ec.message().c_str());
+        std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+        std::filesystem::rename(tmp, fname, ec);
+    }
     if (ec) {
         Log_e("%s: rename failed for %s: %s", logLabel, fname.c_str(), ec.message().c_str());
         std::error_code ignored;

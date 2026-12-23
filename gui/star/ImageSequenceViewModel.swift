@@ -180,6 +180,8 @@ public final class ImageSequenceViewModel {
 
     /// The question put up after a video render that wrote its video: delete the intermediate files?  nil when none is up.
     var cleanupPrompt: CleanupPrompt?
+    /// What the last written video left out, for the render sheet to say; nil when it has every frame.
+    var renderedLeftOut: FramesLeftOut?
     /// True for the length of `deleteIntermediateData`: the render sheet says it is deleting, with no buttons.
     var cleanupInProgress = false
     /// A Delete finished (even with an error): the sequence is no longer usable, and closing the render sheet closes it too.
@@ -1726,7 +1728,12 @@ public final class ImageSequenceViewModel {
         // `mergeIndices` by value: captured as the variable, Swift 6.4 refuses to let the
         // main-actor task at the end read it ("sending 'mergeIndices' risks causing data
         // races"), though nothing changes it once the loop above is done.
+        let stop = pendingStop
+        pendingStop = nil
         Task.detached(priority: .userInitiated) { [self, mergeIndices] in
+            // An earlier Stop's cancel has to have landed before the mark is read, or it would drop this run.
+            await stop?.value
+            let cancelMark = await frameGraphBuilder.cancelMark
             // The only part that touches the disk: delete the output the old horizon went
             // into so each frame is re-composited with the new one.  Alignment output is
             // preserved.  The frames do not have to wait for each other to do it.
@@ -1769,8 +1776,23 @@ public final class ImageSequenceViewModel {
                     self.horizonRefinementEnded(generation: capturedGeneration, errors: errors, mergeIndices: mergeIndices)
                 }
               },
+              cancelledClosure: {
+                  Task { @MainActor in self.processingRunDropped(generation: capturedGeneration) }
+              },
+              cancelledSince: cancelMark,
               resumingPause: false)
         }
+    }
+
+    /// The operations of the run `generation` were dropped by a cancel before they were queued, so no completion is coming:
+    /// leave the processing state, for this run only.  A cancelled run sets no menu bar outcome.
+    func processingRunDropped(generation: Int) {
+        guard processingGeneration == generation else { return }
+        Log.i("processing run dropped by a cancel")
+        isProcessingFrames = false
+        processingModalShowing = false
+        processingStatusText = nil
+        returnInFlightHorizonRefinement()
     }
 
     /// The end of a horizon refinement that ran: `errors` are the failures of its operations.  The pending marks are cleared
@@ -2559,6 +2581,7 @@ public final class ImageSequenceViewModel {
         // this the "could not write output" warning fires once ever, so a failure on the
         // second sequence a user opens would be recorded silently.
         await OutputWriteFailures.shared.reset()
+        await UnalignedFrames.shared.reset()
 
         let markerConfig = self.config.config()
         await RunMarkerStore.shared.describe(
@@ -3073,6 +3096,7 @@ public final class ImageSequenceViewModel {
             i in FrameViewModel(config, i)
         }
         for frame in frames {
+            frame.sequence = self
             frame.onImageAvailabilityChange = { [weak self] added, removed in
                 guard let self else { return }
                 if removed { self.recomputeAvailableModes() } else { self.availableModes.formUnion(added) }
@@ -3417,15 +3441,7 @@ public final class ImageSequenceViewModel {
                         self.endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)
                     }
                 }, cancelled: {
-                    // the build was dropped by a cancel: leave the processing state, for this
-                    // run only.  A cancelled run sets no menu bar outcome.
-                    Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        Log.i("processing run dropped by a cancel")
-                        self.isProcessingFrames = false
-                        self.processingModalShowing = false
-                        self.processingStatusText = nil
-                    }
+                    Task { @MainActor in self.processingRunDropped(generation: capturedGen) }
                 })
             }
         }
@@ -3685,15 +3701,12 @@ public final class ImageSequenceViewModel {
     //    let reason = RemoveReason.userSelected(shouldRemove)
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
-                _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                        includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3708,19 +3721,47 @@ public final class ImageSequenceViewModel {
         Log.d("setAllFrameOutliers in frame \(frameView.frameIndex) to should remove \(shouldRemove)")
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached {
-                _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                  includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                          includingTrash: includingTrash)
                 }
             }
         } else {
             Log.w("frame \(frameView.frameIndex) has no frame")
+        }
+    }
+
+    /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
+    private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
+                                            renderImmediately: Bool,
+                                            _ select: @escaping @Sendable () async -> Void) async
+    {
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            await select()
+            // the frame's own save of the decisions only warns in the banner when it cannot write
+            try await frame.saveOutliersRemoveReasons()
+            if renderImmediately {
+                // XXX make render here an option in settings
+                try await self.render(frame: frame) {
+                }
+            }
+        }
+    }
+
+    /// The razor tool on `frameView`: cuts the outliers at `bounds`, then drops the selection box, whether or not it worked.
+    func razor(_ frameView: FrameViewModel, in bounds: BoundingBox) async {
+        defer {
+            selectionStart = nil
+            selectionEnd = nil
+        }
+        guard let frame = frameView.frame else { return }
+        let includingTrash = shouldShowTrash
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            try await frame.applyRazor(in: bounds, includingTrash: includingTrash)
+            await frameView.setOutlierGroups()
         }
     }
 
@@ -3876,11 +3917,7 @@ public final class ImageSequenceViewModel {
                         self.endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)
                     }
                 }, cancelled: {
-                    Task { @MainActor in
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
-                    }
+                    Task { @MainActor in self.processingRunDropped(generation: runGeneration) }
                 })
             } else {
                 Log.e("no frames")
@@ -4555,5 +4592,19 @@ actor IndexDistributor {
         guard next < max else { return nil }
         defer { next += 1 }
         return next
+    }
+}
+
+/// Runs an outlier edit of a frame. A failure is logged and reported, so that an edit which could not be written does not
+/// look done (it would be back, or missing, when the sequence is reopened).
+func runOutlierEdit(frameIndex: Int,
+                    reportingTo sequence: ImageSequenceViewModel?,
+                    _ edit: @Sendable () async throws -> Void) async
+{
+    do {
+        try await edit()
+    } catch {
+        Log.e("error editing outliers of frame \(frameIndex): \(error)")
+        await sequence?.report(error: localized("ui.error_processing_frame", frameIndex, error))
     }
 }

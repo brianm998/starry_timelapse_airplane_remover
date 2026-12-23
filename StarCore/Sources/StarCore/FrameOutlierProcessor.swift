@@ -994,15 +994,20 @@ final public actor FrameOutlierProcessor {
     /// not `writeOutlierGroupFiles` is on. Gating this on that debug-ish option lost every decision
     /// on a sequence made by the cli without -w, which showed as "0 will remove" after Close and reopen.
     public func writeOutliersRemoveReasons() async {
-        let config = await configManager.config()
         do {
-            try await fileSystemMonitor.save() {
-                try await outlierGroups?.write(to: config.outlierOutputDirname)
-            }
+            try await saveOutliersRemoveReasons()
         } catch {
             Log.e("error \(error)")
             await StarWarnings.shared.post(
               .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
+        }
+    }
+
+    /// `writeOutliersRemoveReasons` for a caller that reports the failure itself.
+    public func saveOutliersRemoveReasons() async throws {
+        let config = await configManager.config()
+        try await fileSystemMonitor.save() {
+            try await outlierGroups?.write(to: config.outlierOutputDirname)
         }
     }
 
