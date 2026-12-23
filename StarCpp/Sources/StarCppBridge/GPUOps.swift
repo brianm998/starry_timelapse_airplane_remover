@@ -316,14 +316,13 @@ private nonisolated(unsafe) var activeBackend: MetalGPUBackend?
 /// textures read back as zeros on the discrete Vega this runs on (see `buildSiftPyramid`).
 /// Apple Silicon has no `.managed` and wants `.shared` here.
 ///
-/// Bounded: the free list never holds more than twice the size of the last build's textures
-/// (and never more than half the device's recommended working set), and is emptied outright on
-/// memory pressure via `GPUOps.trimTexturePool()`.
+/// Bounded: the free list never holds more than twice the size of the returning build's textures
+/// (and never more than half the device's recommended working set), letting go of other sizes to
+/// make room (`SizedFreeList`). It is emptied outright, via `GPUOps.trimTexturePool()`, on memory
+/// pressure and when a run is over (`FrameGraphBuilder.trimGPUPoolsWhenIdle`).
 final class FloatTexturePool: @unchecked Sendable {
     private let lock = NSLock()
-    private var free: [Int: [MTLTexture]] = [:]
-    private var freeBytes = 0
-    private var lastBuildBytes = 0
+    private var free = SizedFreeList<MTLTexture>()
     private(set) var hits = 0
     private(set) var misses = 0
 
@@ -332,9 +331,7 @@ final class FloatTexturePool: @unchecked Sendable {
 
     func take(device: MTLDevice, width: Int, height: Int) -> MTLTexture? {
         lock.lock()
-        if var list = free[Self.key(width, height)], let texture = list.popLast() {
-            free[Self.key(width, height)] = list
-            freeBytes -= Self.bytes(width, height)
+        if let texture = free.take(Self.key(width, height)) {
             hits += 1
             lock.unlock()
             return texture
@@ -347,26 +344,25 @@ final class FloatTexturePool: @unchecked Sendable {
     /// Returns a build's textures. `buildBytes` is what that build used, which sets the cap.
     func give(_ textures: [MTLTexture], buildBytes: Int, device: MTLDevice) {
         guard GPUOps.poolingAllowed else { return }  // released with their last reference
+        let cap = min(2 * buildBytes, Int(device.recommendedMaxWorkingSetSize / 2))
+        let building = Set(textures.map { Self.key($0.width, $0.height) })
         lock.lock()
         defer { lock.unlock() }
-        lastBuildBytes = buildBytes
-        let cap = min(2 * buildBytes, Int(device.recommendedMaxWorkingSetSize / 2))
         for texture in textures {
-            let size = Self.bytes(texture.width, texture.height)
-            if freeBytes + size > cap { continue }  // dropped: released with its last reference
-            free[Self.key(texture.width, texture.height), default: []].append(texture)
-            freeBytes += size
+            // what does not fit is released with its last reference
+            free.give(texture, key: Self.key(texture.width, texture.height),
+                      bytes: Self.bytes(texture.width, texture.height),
+                      building: building, cap: cap)
         }
     }
 
     func trim() {
         lock.lock()
         free.removeAll()
-        freeBytes = 0
         lock.unlock()
     }
 
-    var heldBytes: Int { lock.lock(); defer { lock.unlock() }; return freeBytes }
+    var heldBytes: Int { lock.lock(); defer { lock.unlock() }; return free.heldBytes }
     var counts: (hits: Int, misses: Int) { lock.lock(); defer { lock.unlock() }; return (hits, misses) }
 }
 
@@ -488,18 +484,13 @@ private final class MetalGPUBackend: @unchecked Sendable {
     /// `.storageModeManaged` merge outputs kept between merges, by length. A discrete GPU
     /// writes its result into one of these and it is copied out afterwards; allocating a
     /// frame-sized managed buffer for every merge was most of what that path cost besides
-    /// the copy itself. Two per size is enough: merges in flight each hold one.
+    /// the copy itself. Two is enough: merges in flight each hold one. A new size displaces
+    /// the old one.
     private let outputPoolLock = NSLock()
-    private var outputPool: [Int: [MTLBuffer]] = [:]
+    private var outputPool = SizedFreeList<MTLBuffer>()
 
     private func takeManagedOutput(length: Int) -> MTLBuffer? {
-        outputPoolLock.lock()
-        if var list = outputPool[length], let buffer = list.popLast() {
-            outputPool[length] = list
-            outputPoolLock.unlock()
-            return buffer
-        }
-        outputPoolLock.unlock()
+        if let buffer = outputPoolLock.withLock({ outputPool.take(length) }) { return buffer }
         return device.makeBuffer(length: length, options: .storageModeManaged)
     }
 
@@ -507,9 +498,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard GPUOps.poolingAllowed else { return }
         outputPoolLock.lock()
         defer { outputPoolLock.unlock() }
-        var list = outputPool[buffer.length, default: []]
-        if list.count < 2 { list.append(buffer) }
-        outputPool[buffer.length] = list
+        outputPool.give(buffer, key: buffer.length, bytes: buffer.length,
+                        building: [buffer.length], cap: 2 * buffer.length, perKey: 2)
     }
 
     func trimOutputPool() {
@@ -1704,8 +1694,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
 
     /// Linear `.shared` readback buffers kept between builds, by length (two per size). Making a
     /// frame-sized buffer per pyramid level was a large share of the time spent in a slot.
+    /// Held to twice the bytes of the latest build, whose sizes displace any others.
     private static let readbackPoolLock = NSLock()
-    nonisolated(unsafe) private static var readbackPool: [Int: [MTLBuffer]] = [:]
+    nonisolated(unsafe) private static var readbackPool = SizedFreeList<MTLBuffer>()
+    nonisolated(unsafe) private static var readbackBuildLengths: Set<Int> = []
+    nonisolated(unsafe) private static var readbackCap = 0
 
     func trimReadbackPool() {
         Self.readbackPoolLock.withLock { Self.readbackPool.removeAll() }
@@ -1713,9 +1706,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
 
     private func takeReadbackBuffer(length: Int) -> MTLBuffer? {
         let reused: MTLBuffer? = Self.readbackPoolLock.withLock {
-            var list = Self.readbackPool[length] ?? []
-            let buffer = list.popLast()
-            Self.readbackPool[length] = list
+            let buffer = Self.readbackPool.take(length)
             if buffer == nil { Self.readbackMade += 1 } else { Self.readbackReused += 1 }
             return buffer
         }
@@ -1726,8 +1717,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
         for readback in readbacks { Self.giveReadbackBuffer(readback.buffer) }
     }
 
-    /// Hands one buffer back: to the pool, or nowhere when pooling is off or the pool already
-    /// holds two of that size. Runs on whichever thread drops the last reference to a Mat made
+    /// Hands one buffer back: to the pool, or nowhere when pooling is off, the pool already
+    /// holds two of that size or there is no room for it. Runs on whichever thread drops the last reference to a Mat made
     /// over the buffer, so it takes only the pool's lock and never touches the GPU.
     fileprivate static func giveReadbackBuffer(_ buffer: MTLBuffer) {
         guard GPUOps.poolingAllowed else {
@@ -1735,9 +1726,12 @@ private final class MetalGPUBackend: @unchecked Sendable {
             return
         }
         readbackPoolLock.withLock {
-            var list = readbackPool[buffer.length] ?? []
-            if list.count < 2 { list.append(buffer); readbackReturned += 1 } else { readbackDropped += 1 }
-            readbackPool[buffer.length] = list
+            if readbackPool.give(buffer, key: buffer.length, bytes: buffer.length,
+                                 building: readbackBuildLengths, cap: readbackCap, perKey: 2) {
+                readbackReturned += 1
+            } else {
+                readbackDropped += 1
+            }
         }
     }
 
@@ -1755,6 +1749,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard let blit = cmdBuf.makeBlitCommandEncoder() else { return nil }
         var readbacks: [PendingReadback] = []
         readbacks.reserveCapacity(textures.count)
+        let lengths = textures.map { $0.width * MemoryLayout<Float>.size * $0.height }
+        Self.readbackPoolLock.withLock {
+            Self.readbackBuildLengths = Set(lengths)
+            Self.readbackCap = 2 * lengths.reduce(0, +)
+        }
         for texture in textures {
             let rowBytes = texture.width * MemoryLayout<Float>.size
             let length = rowBytes * texture.height

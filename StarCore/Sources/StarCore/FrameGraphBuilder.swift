@@ -1,5 +1,6 @@
 import Foundation
 import logging
+import StarCppBridge
 
 public let frameGraphBuilder = FrameGraphBuilder()
 
@@ -95,7 +96,8 @@ public final actor FrameGraphBuilder {
 
     let keypointLimiter = KeypointLimiter(max: max(1, ProcessInfo.processInfo.processorCount / 2))
 
-    public init() {
+    public init(trimGPUPools: @escaping @Sendable () -> Void = { GPUOps.trimTexturePool() }) {
+        self.trimGPUPools = trimGPUPools
         queue.name = "operations"
         previewQueue.name = "previews"
         previewQueue.maxConcurrentOperationCount = 3
@@ -103,6 +105,35 @@ public final actor FrameGraphBuilder {
     }
 
     var configManager: ConfigManager? = nil
+
+    // MARK: - GPU pools
+
+    /// Empties the GPU resource pools. Replaced by tests.
+    private let trimGPUPools: @Sendable () -> Void
+    private var idleTrimPending = false
+
+    /// Empty the GPU pools now if no run is using them, else as soon as none is. Called when a run
+    /// ends however it ends, and by a client closing a sequence: what the pools hold between
+    /// frames of a run is memory an idle app has no use for.
+    public func trimGPUPoolsWhenIdle() {
+        if trimGPUPoolsIfIdle() || idleTrimPending { return }
+        idleTrimPending = true
+        Task {
+            // polled, like `cancelAllOperationsAndWait`: a cancelled operation runs on for a while
+            while !trimGPUPoolsIfIdle() { try? await Task.sleep(for: .milliseconds(200)) }
+            idleTrimPending = false
+        }
+    }
+
+    @discardableResult
+    private func trimGPUPoolsIfIdle() -> Bool {
+        // a completion op only reports, and may still be on the queue while it does
+        guard buildsInProgress == 0,
+              !queue.operations.contains(where: { !$0.isFinished && !($0 is GraphCompletionOp) })
+        else { return false }
+        trimGPUPools()
+        return true
+    }
 
     public func set(configManager: ConfigManager) async {
         // Called again for every session opened, run started and sequence loaded, usually with the
@@ -1381,6 +1412,7 @@ public final actor FrameGraphBuilder {
         // `queue.cancelAllOperations()` skips every op still on that one.
         let abortCompletionOp = GraphCompletionOp {
             Log.i("Frame graph aborted")
+            await self.trimGPUPoolsWhenIdle()
             closure(errors.elements())
         }
         let abortCompletionQueue = OperationQueue()
@@ -1576,6 +1608,7 @@ public final actor FrameGraphBuilder {
                 Log.i(memoryStats)
             }
             Log.i(DecodedFrameStore.shared.statsLine(frames: outputFrameCount))
+            await self.trimGPUPoolsWhenIdle()
             closure(errors.elements())
         }
         Log.d("\(mergeOps.count) mergeOps")
@@ -1800,6 +1833,7 @@ public final actor FrameGraphBuilder {
         }
 
         let completionOp = GraphCompletionOp {
+            await self.trimGPUPoolsWhenIdle()
             completion(errors.elements())
         }
         refinementOps.values.forEach { completionOp.addDependency($0) }
@@ -1860,6 +1894,7 @@ public final actor FrameGraphBuilder {
         // never lets go of its cancelled operations, and the next run is not paused.
         resume()
         Log.i("FrameGraphBuilder: all operations cancelled")
+        trimGPUPoolsWhenIdle()
     }
 
     /// Cancel everything, and wait until what was already running has stopped.
@@ -1899,6 +1934,7 @@ public final actor FrameGraphBuilder {
         }
         Log.i("FrameGraphBuilder: the operation queue has drained")
         cancelledOperations.purge()
+        trimGPUPoolsIfIdle()
         return true
     }
 
