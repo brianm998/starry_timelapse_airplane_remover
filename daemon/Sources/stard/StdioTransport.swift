@@ -60,6 +60,19 @@ func setupProtocolIO() {
 #endif
 }
 
+// MARK: - Autorelease pools
+
+/// Runs `body` in its own autorelease pool. Foundation autoreleases buffers as it reads and writes,
+/// and nothing drains them on a thread that never returns, so each request would leak a few KB.
+/// Linux and Windows have no autorelease pools.
+private func drainingPool<T>(_ body: () -> T) -> T {
+#if canImport(ObjectiveC)
+    return autoreleasepool(invoking: body)
+#else
+    return body()
+#endif
+}
+
 // MARK: - Framing primitives (validated per §6.3)
 
 private func readExactly(_ n: Int, from handle: FileHandle) -> Data? {
@@ -81,14 +94,16 @@ func frameLengthIsAcceptable(_ length: Int) -> Bool { length >= 0 && length <= m
 func readFrame() -> Data? { readFrame(from: inHandle) }
 
 func readFrame(from handle: FileHandle) -> Data? {
-    guard let lenBytes = readExactly(4, from: handle) else { return nil }
-    let len = lenBytes.reduce(0) { ($0 << 8) | Int($1) }
-    guard frameLengthIsAcceptable(len) else {
-        // Treated like the pipe closing: after a bad length the stream cannot be re-synchronised.
-        Log.e("stard: frame length \(len) exceeds the \(maxFrameBytes) byte limit — closing the protocol stream")
-        return nil
+    drainingPool {
+        guard let lenBytes = readExactly(4, from: handle) else { return nil }
+        let len = lenBytes.reduce(0) { ($0 << 8) | Int($1) }
+        guard frameLengthIsAcceptable(len) else {
+            // Treated like the pipe closing: after a bad length the stream cannot be re-synchronised.
+            Log.e("stard: frame length \(len) exceeds the \(maxFrameBytes) byte limit — closing the protocol stream")
+            return nil
+        }
+        return readExactly(len, from: handle)
     }
-    return readExactly(len, from: handle)
 }
 
 /// Set once a write to the client has failed (it closed the pipe); nothing further is written.
@@ -139,11 +154,14 @@ actor StdioTransport {
     func startWriter() {
         Task.detached(priority: .high) { [outStream] in
             for await envelope in outStream {
-                do {
-                    let data = try envelope.serializedData()
-                    writeFrame(data)
-                } catch {
-                    Log.e("stard: failed to serialize envelope: \(error)")
+                // A busy writer may not leave its thread for a long time, so it drains as it goes.
+                drainingPool {
+                    do {
+                        let data = try envelope.serializedData()
+                        writeFrame(data)
+                    } catch {
+                        Log.e("stard: failed to serialize envelope: \(error)")
+                    }
                 }
                 await self.didWrite()
             }
