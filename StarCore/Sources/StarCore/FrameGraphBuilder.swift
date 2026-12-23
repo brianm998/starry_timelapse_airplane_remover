@@ -125,6 +125,12 @@ public final actor FrameGraphBuilder {
         }
     }
 
+    /// For a completion op. A `@Sendable` closure so that capturing it does not tie the completion,
+    /// and the caller's closure it runs, to this actor.
+    private var trimAfterRun: @Sendable () async -> Void {
+        { await self.trimGPUPoolsWhenIdle() }
+    }
+
     @discardableResult
     private func trimGPUPoolsIfIdle() -> Bool {
         // a completion op only reports, and may still be on the queue while it does
@@ -1410,9 +1416,10 @@ public final actor FrameGraphBuilder {
         // without it.
         // Same report as the normal completion op below, run on its own queue because
         // `queue.cancelAllOperations()` skips every op still on that one.
+        let trimAfterRun = self.trimAfterRun
         let abortCompletionOp = GraphCompletionOp {
             Log.i("Frame graph aborted")
-            await self.trimGPUPoolsWhenIdle()
+            await trimAfterRun()
             closure(errors.elements())
         }
         let abortCompletionQueue = OperationQueue()
@@ -1608,7 +1615,7 @@ public final actor FrameGraphBuilder {
                 Log.i(memoryStats)
             }
             Log.i(DecodedFrameStore.shared.statsLine(frames: outputFrameCount))
-            await self.trimGPUPoolsWhenIdle()
+            await trimAfterRun()
             closure(errors.elements())
         }
         Log.d("\(mergeOps.count) mergeOps")
@@ -1832,8 +1839,9 @@ public final actor FrameGraphBuilder {
             }
         }
 
+        let trimAfterRun = self.trimAfterRun
         let completionOp = GraphCompletionOp {
-            await self.trimGPUPoolsWhenIdle()
+            await trimAfterRun()
             completion(errors.elements())
         }
         refinementOps.values.forEach { completionOp.addDependency($0) }

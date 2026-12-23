@@ -18,7 +18,10 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         let started = Counter()
         let release = Counter()
 
-        init() { super.init(for: .merge) }
+        init(name: String) {
+            super.init(for: .merge)
+            self.name = name
+        }
 
         override func asyncExecute() async {
             started.bump()
@@ -67,7 +70,7 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
     func testACancelledRunEmptiesThePoolsOnceItsOperationsStop() async throws {
         let trims = Counter()
         let builder = FrameGraphBuilder(trimGPUPools: { trims.bump() })
-        let op = StubOp()
+        let op = StubOp(name: "held")
         await builder.add(operation: op)
         try await waitUntil("the operation to start") { op.started.value == 1 }
 
@@ -82,7 +85,7 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
     func testThePoolsAreNotTrimmedWhileARunIsActive() async throws {
         let trims = Counter()
         let builder = FrameGraphBuilder(trimGPUPools: { trims.bump() })
-        let op = StubOp()
+        let op = StubOp(name: "held")
         await builder.add(operation: op)
         try await waitUntil("the operation to start") { op.started.value == 1 }
 
