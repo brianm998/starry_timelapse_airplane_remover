@@ -331,7 +331,7 @@ public enum VideoDownload {
         }
 
         private func spaceCheckDue(at received: Int64) -> Bool {
-            locked {
+            locked { () -> Bool in
                 guard received - spaceCheckedAt >= spaceCheckInterval else { return false }
                 spaceCheckedAt = received
                 return true
