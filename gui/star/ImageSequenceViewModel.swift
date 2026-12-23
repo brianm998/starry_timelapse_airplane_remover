@@ -3096,6 +3096,7 @@ public final class ImageSequenceViewModel {
             i in FrameViewModel(config, i)
         }
         for frame in frames {
+            frame.sequence = self
             frame.onImageAvailabilityChange = { [weak self] added, removed in
                 guard let self else { return }
                 if removed { self.recomputeAvailableModes() } else { self.availableModes.formUnion(added) }
@@ -3700,15 +3701,12 @@ public final class ImageSequenceViewModel {
     //    let reason = RemoveReason.userSelected(shouldRemove)
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
-                _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                        includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3723,19 +3721,47 @@ public final class ImageSequenceViewModel {
         Log.d("setAllFrameOutliers in frame \(frameView.frameIndex) to should remove \(shouldRemove)")
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached {
-                _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                  includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                          includingTrash: includingTrash)
                 }
             }
         } else {
             Log.w("frame \(frameView.frameIndex) has no frame")
+        }
+    }
+
+    /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
+    private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
+                                            renderImmediately: Bool,
+                                            _ select: @escaping @Sendable () async -> Void) async
+    {
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            await select()
+            // the frame's own save of the decisions only warns in the banner when it cannot write
+            try await frame.saveOutliersRemoveReasons()
+            if renderImmediately {
+                // XXX make render here an option in settings
+                try await self.render(frame: frame) {
+                }
+            }
+        }
+    }
+
+    /// The razor tool on `frameView`: cuts the outliers at `bounds`, then drops the selection box, whether or not it worked.
+    func razor(_ frameView: FrameViewModel, in bounds: BoundingBox) async {
+        defer {
+            selectionStart = nil
+            selectionEnd = nil
+        }
+        guard let frame = frameView.frame else { return }
+        let includingTrash = shouldShowTrash
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            try await frame.applyRazor(in: bounds, includingTrash: includingTrash)
+            await frameView.setOutlierGroups()
         }
     }
 
@@ -4566,5 +4592,19 @@ actor IndexDistributor {
         guard next < max else { return nil }
         defer { next += 1 }
         return next
+    }
+}
+
+/// Runs an outlier edit of a frame. A failure is logged and reported, so that an edit which could not be written does not
+/// look done (it would be back, or missing, when the sequence is reopened).
+func runOutlierEdit(frameIndex: Int,
+                    reportingTo sequence: ImageSequenceViewModel?,
+                    _ edit: @Sendable () async throws -> Void) async
+{
+    do {
+        try await edit()
+    } catch {
+        Log.e("error editing outliers of frame \(frameIndex): \(error)")
+        await sequence?.report(error: localized("ui.error_processing_frame", frameIndex, error))
     }
 }

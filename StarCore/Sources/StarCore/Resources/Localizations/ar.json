@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "جارٍ تنزيل {0} إلى {1}",
   "cli.downloading_video_progress": "تم تنزيل {0} من أصل {1}",
   "cli.downloaded_video": "تم تنزيل {0}",
+  "ui.horizon_save_failed": "تعذّر حفظ الأفق في {0}. تأكد من أن القرص متصل وقابل للكتابة وبه مساحة خالية.",
   "ui.load_video_from_url": "تحميل فيديو من رابط URL…",
   "ui.load_video_from_url_help": "نزِّل فيديو من رابط https إلى ملفه، ثم عالجه",
   "ui.download_video_title": "تنزيل فيديو",

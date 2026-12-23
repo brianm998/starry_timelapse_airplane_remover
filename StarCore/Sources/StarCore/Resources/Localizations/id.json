@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Mengunduh {0} ke {1}",
   "cli.downloading_video_progress": "Sudah diunduh {0} dari {1}",
   "cli.downloaded_video": "Selesai mengunduh {0}",
+  "ui.horizon_save_failed": "Tidak dapat menyimpan cakrawala ke {0}. Periksa apakah disk terhubung, dapat ditulisi, dan memiliki ruang kosong.",
   "ui.load_video_from_url": "Muat Video dari URL…",
   "ui.load_video_from_url_help": "Unduh video dari tautan https ke berkasnya, lalu proses",
   "ui.download_video_title": "Unduh Video",
