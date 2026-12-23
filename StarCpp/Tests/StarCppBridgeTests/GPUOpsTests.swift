@@ -342,7 +342,7 @@ final class GPUOpsTests: XCTestCase {
         }
 
         func merged(useGPU: Bool) throws -> [[UInt16]] {
-            let m = ImageAligner.medianMergeImage(base, withFilenames: filenames,
+            let m = try ImageAligner.medianMergeImage(base, withFilenames: filenames,
                                                   outlierThreshold: 1.2, includeAll: false,
                                                   useGPU: useGPU)!
             return try samples(of: m)

@@ -94,6 +94,45 @@ final class OutputWriteFailureTests: XCTestCase {
         XCTAssertTrue(try image(width: 32, height: 32).writeTIFFEncoding(toFilename: path))
     }
 
+    // MARK: - Retrying the rename
+
+    private func tempFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: directory.path)
+          .filter { $0.contains(".tmp.") }
+    }
+
+    /// A rename that fails for a moment (on Windows, something holding the destination open)
+    /// is retried. A directory in the way stands in for that here.
+    func testAWriteSucceedsOnceABlockedDestinationClears() throws {
+        let path = directory.appendingPathComponent("busy.tif").path
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+        let image = try image()
+
+        let cleared = expectation(description: "destination cleared")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.15) {
+            // the write cannot have landed yet: the directory was in its way
+            try? FileManager.default.removeItem(atPath: path)
+            cleared.fulfill()
+        }
+        XCTAssertTrue(image.writeTIFFEncoding(toFilename: path))
+        wait(for: [cleared], timeout: 5)
+
+        XCTAssertEqual(MatWrapper.load(fromFilename: path)?.cols, 16)
+        XCTAssertEqual(try tempFiles(), [])
+    }
+
+    /// The retrying is bounded: a destination that stays blocked is still a failure, and the
+    /// temp file goes.
+    func testAWriteToAPermanentlyBlockedDestinationFailsInBoundedTime() throws {
+        let path = directory.appendingPathComponent("blocked.tif").path
+        try FileManager.default.createDirectory(atPath: path + "/occupant",
+                                                withIntermediateDirectories: true)
+        let started = Date()
+        XCTAssertFalse(try image().writeTIFFEncoding(toFilename: path))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 30)
+        XCTAssertEqual(try tempFiles(), [])
+    }
+
     // MARK: - Turning a failure into a run error
 
     func testAFreshRunHasNoFailures() async {

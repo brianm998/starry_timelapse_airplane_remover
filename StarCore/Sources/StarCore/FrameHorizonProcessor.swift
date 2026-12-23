@@ -494,12 +494,13 @@ final public actor FrameHorizonProcessor {
             let mergeMask = mask.image
             let mergeNeighbors = neighboringHorizons
             let mergeConfig = config
-            mergedHorizonImage = await NativeWork.run {
-                mergeMask.medianMerge(
+            mergedHorizonImage = try await NativeWork.run {
+                // no neighbouring mask to merge with leaves this frame's own
+                try mergeMask.medianMerge(
                   with: mergeNeighbors,
                   outlierThreshold: mergeThreshold,
                   includeAll: true,
-                  config: mergeConfig)
+                  config: mergeConfig) ?? mergeMask
             }
         } else if temporalStatic {
             let temporal = try await temporalStaticHorizonImage(config: config)

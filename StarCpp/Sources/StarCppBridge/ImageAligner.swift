@@ -2,6 +2,14 @@
 import Foundation
 import StarCpp
 
+/// A median merge that broke: out of memory, an unreadable neighbour, a scratch disk that
+/// cannot be written.  Never thrown for a merge that simply had nothing to merge.
+public struct MergeFailure: Error, CustomStringConvertible, LocalizedError {
+    public let reason: String
+    public var description: String { "median merge failed: \(reason)" }
+    public var errorDescription: String? { description }
+}
+
 public enum ImageAligner {
 
     /// Merge `image` with the frames named by `filenames`.
@@ -27,16 +35,20 @@ public enum ImageAligner {
     /// is exactly the row the whole merge gives, the rest is `image`'s own, and where the merge
     /// cannot say (the GPU, the streaming path, sources of another size) the whole frame is
     /// merged, so the rows asked for are right either way.
+    ///
+    /// Throws `MergeFailure` when the merge broke. Returns nil when there were `filenames` and
+    /// none of them is a source that can be merged, which is the caller's cue to keep `image`.
     public static func medianMergeImage(_ image: MatWrapper, withFilenames filenames: [String],
                                          outlierThreshold: Double, includeAll: Bool,
                                          scratchDir: String? = nil,
                                          streamingThresholdBytes: Int64 = 0,
                                          loadConcurrency: Int = 1,
                                          useGPU: Bool = true,
-                                         rows: Range<Int>? = nil) -> MatWrapper? {
+                                         rows: Range<Int>? = nil) throws -> MatWrapper? {
         let cStrs = filenames.map { cStringCopy($0) }
         defer { cStrs.forEach { free($0) } }
         var ptrs = cStrs.map { UnsafePointer($0) as UnsafePointer<CChar>? }
+        var errMsg: UnsafePointer<CChar>?
         let r = ptrs.withUnsafeMutableBufferPointer { buf in
             ia_median_merge_image_with_filenames(image.ref,
                                                   buf.baseAddress,
@@ -47,9 +59,10 @@ public enum ImageAligner {
                                                   Int32(loadConcurrency),
                                                   GPUCapability.effectiveUseGPU(useGPU),
                                                   Int32(rows?.lowerBound ?? -1),
-                                                  Int32(rows?.upperBound ?? -1))
+                                                  Int32(rows?.upperBound ?? -1),
+                                                  &errMsg)
         }
-        // nil when the C++ merge could not produce an image (unreadable source, allocation)
+        if let errMsg { throw MergeFailure(reason: String(cString: errMsg)) }
         return r.map { MatWrapper(ref: $0) }
     }
 
@@ -215,7 +228,7 @@ public enum ImageAligner {
     /// asked for are right either way and a caller must not read the rest.
     ///
     /// Returns nil when no neighbour could be warped, which is the caller's cue to
-    /// fall back to the unaligned frame.
+    /// fall back to the unaligned frame.  Throws `MergeFailure` when the merge broke.
     public static func alignAndMedianMerge(baseImage: MatWrapper,
                                             baseFrameIndex: Int32,
                                             neighbors: [AlignmentNeighborInfo],
@@ -230,7 +243,7 @@ public enum ImageAligner {
                                             skyMask: MatWrapper? = nil,
                                             cloudDebugDir: String? = nil,
                                             rows: Range<Int>? = nil)
-      -> (merged: MatWrapper, warpCount: Int)?
+      throws -> (merged: MatWrapper, warpCount: Int)?
     {
         let cNeighbors = neighbors.map { n in
             AlignmentNeighborData(filename: cStringCopy(n.filename),
@@ -274,6 +287,7 @@ public enum ImageAligner {
             }
         }
 
+        if let errMsg { throw MergeFailure(reason: String(cString: errMsg)) }
         guard let merged else { return nil }
         return (MatWrapper(ref: merged), Int(warpCount))
     }
