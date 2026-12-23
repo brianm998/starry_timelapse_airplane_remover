@@ -24,7 +24,7 @@ class FullSizeDecodeTest {
         val most = AtomicInteger()
         val read = CopyOnWriteArrayList<String>()
         val cache = ImageCache(ImageCache.DEFAULT_MAX_BYTES) { path ->
-            most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+            most.accumulateAndGet(running.incrementAndGet()) { a, b -> maxOf(a, b) }
             read += path
             entered.countDown()
             release.tryAcquire(5, TimeUnit.SECONDS)
