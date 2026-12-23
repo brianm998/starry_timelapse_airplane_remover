@@ -291,6 +291,102 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertTrue(path.hasPrefix(h.root.path))
     }
 
+    // MARK: - a merge that failed, and a merge with nothing to merge
+
+    private final class Collected<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T] = []
+        func append(_ item: T) { lock.lock(); items.append(item); lock.unlock() }
+        var all: [T] { lock.lock(); defer { lock.unlock() }; return items }
+    }
+
+    /// Runs `body` with a fresh warning relay, returning what was delivered.
+    private func warnings(during body: () async throws -> Void) async throws -> [StarWarning] {
+        let seen = Collected<StarWarning>()
+        await UnalignedFrames.shared.reset()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(0)
+        await StarWarnings.shared.set { seen.append($0) }
+        do {
+            try await body()
+        } catch {
+            await StarWarnings.shared.set(handler: nil)
+            await StarWarnings.shared.setMinimumInterval(30)
+            throw error
+        }
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.setMinimumInterval(30)
+        await StarWarnings.shared.reset()
+        return seen.all
+    }
+
+    private func mergeHarness(named name: String) async throws -> FrameHarness {
+        try await FrameHarness.make(frameCount: 3, named: name) { config, _ in
+            config.horizonDetectionEnabled = false
+            config.useGPUForMerge = false
+        }
+    }
+
+    func testAMergeThatThrowsWritesNoOutputAndRecordsAnError() async throws {
+        let h = try await mergeHarness(named: "merge-throws")
+        harness = h
+        let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        await h.frame.set(neighborStarHomography: HomographyResultsCodable(
+          for: 0,
+          with: [1, 2].map {
+              AlignmentWarpInfoCodable(homography: identity,
+                                       alignmentState: .homographySuccess,
+                                       frameIndex: $0)
+          }))
+        // the neighbours are there and will not decode
+        for name in await h.imageSequence.filenames.dropFirst() {
+            try Data("not an image".utf8).write(to: URL(fileURLWithPath: name))
+        }
+
+        let errors = Collected<String>()
+        let posted = try await warnings {
+            await MergeOp(frame: h.frame) { errors.append($0) }.asyncExecute()
+        }
+
+        XCTAssertEqual(errors.all.count, 1, "\(errors.all)")
+        XCTAssertFalse(h.frame.outputFileExistsOnDisk(), "a failed merge writes no output")
+        let state = await h.frame.processingState()
+        XCTAssertNotEqual(state, .complete)
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.frameFinishFailed])
+    }
+
+    func testNothingToAlignWritesTheOriginalAndWarnsOnceForTheRun() async throws {
+        let h = try await mergeHarness(named: "nothing-to-align")
+        harness = h
+
+        let errors = Collected<String>()
+        let posted = try await warnings {
+            // no homography at all, so no neighbour can be used
+            for frame in h.frames.prefix(2) {
+                await MergeOp(frame: frame) { errors.append($0) }.asyncExecute()
+            }
+        }
+
+        XCTAssertEqual(errors.all, [])
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.nothingToAlign])
+        for (index, frame) in h.frames.prefix(2).enumerated() {
+            let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: index,
+                                                                  ofType: .final,
+                                                                  atSize: .original))
+            let output = try XCTUnwrap(PixelatedImage(filename: path))
+            let filenames = await h.imageSequence.filenames
+            let original = try XCTUnwrap(PixelatedImage(filename: filenames[index]))
+            for x in stride(from: 0, to: original.width, by: 7) {
+                XCTAssertEqual(output.intensity(atX: x, andY: 20),
+                               original.intensity(atX: x, andY: 20))
+            }
+            let state = await frame.processingState()
+            XCTAssertEqual(state, .complete)
+        }
+    }
+
     // MARK: - the merge and released outlier groups
 
     private static let mergeWidth = 128, mergeHeight = 96
@@ -327,7 +423,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         return h
     }
 
-    private func saveTrail(_ h: FrameHarness, frameIndex: Int) async throws {
+    private func saveTrail(_ h: FrameHarness, frameIndex: Int, decided: Bool = true) async throws {
         let x = Self.trailX, y = Self.trailY
         let group = OutlierGroup(
           id: 1, size: 1, brightness: 1000,
@@ -335,7 +431,7 @@ final class FrameHarnessTests: FrameHarnessTestCase {
           frameIndex: frameIndex,
           imageWidth: Double(Self.mergeWidth), imageHeight: Double(Self.mergeHeight),
           pixels: [1000], pixelSet: [SortablePixel(x: x, y: y, value: .sixteenBit(1000))])
-        _ = await group.shouldRemove(.userSelected(true))
+        if decided { _ = await group.shouldRemove(.userSelected(true)) }
         let groups = OutlierGroups(frameIndex: frameIndex, config: h.config)
         await groups.add(group)
         try await groups.writeOutliersBinary(to: await h.frames[frameIndex].outlierProcessor.outliersDirname)
@@ -403,6 +499,98 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         op.cancel()   // a stopped run: the op will never start its work
         let afterStop = await h.frames[1].releaseOutlierGroups()
         XCTAssertTrue(afterStop)
+    }
+
+    // MARK: - a run releases what no merge still needs
+
+    /// Every frame's groups in memory and undecided, as after the outlier ops, with every merge built.
+    private func builtMerges(named name: String) async throws -> (FrameHarness, [MergeOp]) {
+        let h = try await selectiveHarness(frameCount: 4, named: name)
+        for frame in h.frames {
+            try await saveTrail(h, frameIndex: frame.frameIndex, decided: false)
+            try await frame.loadOutliers(loadOnly: true)
+        }
+        let ops = h.frames.map { frame in
+            MergeOp(frame: frame) { message in XCTFail("the merge failed: \(message)") }
+        }
+        return (h, ops)
+    }
+
+    private func runToEnd(_ op: AsyncOperation, on queue: OperationQueue) async {
+        await withCheckedContinuation { continuation in
+            op.completionBlock = { continuation.resume() }
+            queue.addOperation(op)
+        }
+    }
+
+    private func framesWithGroups(_ h: FrameHarness) async -> [Int] {
+        var held: [Int] = []
+        for frame in h.frames {
+            if await frame.getOutlierGroups() != nil { held.append(frame.frameIndex) }
+        }
+        return held
+    }
+
+    func testARunReleasesGroupsTwoFramesBehindTheLastCompletedMerge() async throws {
+        let (h, ops) = try await builtMerges(named: "run-release")
+        let queue = OperationQueue()
+        // what is still loaded after each merge: the last one done and its neighbour are read by the next
+        let expected = [[0, 1, 2, 3], [1, 2, 3], [2, 3], []]
+        for (op, stillLoaded) in zip(ops, expected) {
+            await runToEnd(op, on: queue)
+            let held = await framesWithGroups(h)
+            XCTAssertEqual(held, stillLoaded, "after the merge of frame \(op.frame.frameIndex)")
+        }
+        let counts = await h.frames[0].releasedOutlierCounts()
+        XCTAssertNotNil(counts, "a client can still show what was decided")
+    }
+
+    func testDecisionsAndOutputAreTheSameWithAndWithoutRelease() async throws {
+        var results: [(decisions: [String], pixels: [Int])] = []
+        for held in [true, false] {
+            let (h, ops) = try await builtMerges(named: "run-same-\(held)")
+            for frame in h.frames { frame.setHoldsOutlierGroups(held) }
+            let queue = OperationQueue()
+            for op in ops { await runToEnd(op, on: queue) }
+            let loaded = await framesWithGroups(h)
+            XCTAssertEqual(loaded, held ? [0, 1, 2, 3] : [])
+
+            var decisions: [String] = []
+            var pixels: [Int] = []
+            for frame in h.frames {
+                // the held run answers from memory, the released one from what was written to disk
+                try await frame.loadOutliers(loadOnly: true)
+                let groups = await frame.getOutlierGroups()
+                let group = await groups?.getMembers()[1]
+                decisions.append(String(describing: await group?.shouldRemove()))
+                let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: frame.frameIndex,
+                                                                      ofType: .final, atSize: .original))
+                let output = try XCTUnwrap(PixelatedImage(filename: path))
+                pixels.append(Int(output.intensity(atX: Self.trailX, andY: Self.trailY)))
+                pixels.append(Int(output.intensity(atX: 5, andY: 90)))
+            }
+            results.append((decisions, pixels))
+            h.cleanUp()
+        }
+        XCTAssertEqual(results[0].decisions, results[1].decisions)
+        XCTAssertEqual(results[0].pixels, results[1].pixels)
+    }
+
+    func testARunKeepsTheGroupsAClientHolds() async throws {
+        let (h, ops) = try await builtMerges(named: "run-held")
+        h.frames[1].setHoldsOutlierGroups(true)
+        let queue = OperationQueue()
+        for op in ops { await runToEnd(op, on: queue) }
+        let loaded = await framesWithGroups(h)
+        XCTAssertEqual(loaded, [1])
+    }
+
+    /// A frame already written gets no merge, so the outlier op is all that can release it.
+    func testAnOutlierOpWithNoMergeToComeReleasesWhatItLoaded() async throws {
+        let h = try await selectiveHarness(named: "run-outlier-only")
+        await runToEnd(OutlierOp(frame: h.frames[1]) { XCTFail("outliers failed: \($0)") }, on: OperationQueue())
+        let loaded = await framesWithGroups(h)
+        XCTAssertEqual(loaded, [])
     }
 
     // MARK: - decisions newer than the finished image

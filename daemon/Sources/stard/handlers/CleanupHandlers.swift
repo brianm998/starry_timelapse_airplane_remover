@@ -27,7 +27,8 @@ enum CleanupHandlers {
 
     /// nil unless `videoPath` is the video this session last exported successfully: only then may the frames go.
     /// Anything else plans just the working files, as an empty path does.
-    static func rendered(videoPath: String, filenames: [String], lastExport: String?) -> RunCleanup.Rendered? {
+    static func rendered(videoPath: String, filenames: [String], lastExport: String?,
+                         missingFrames: Int = 0) -> RunCleanup.Rendered? {
         guard !videoPath.isEmpty else { return nil }
         let standardized = URL(fileURLWithPath: videoPath).standardizedFileURL.path
         guard let lastExport, standardized == lastExport else {
@@ -35,7 +36,7 @@ enum CleanupHandlers {
             return nil
         }
         // the checked spelling, not the client's: `a/missing/../b.mov` fails the file system's own existence check
-        return RunCleanup.Rendered(videoPath: standardized, sourceFilenames: filenames)
+        return RunCleanup.Rendered(videoPath: standardized, sourceFilenames: filenames, missingFrames: missingFrames)
     }
 
     /// The error to answer a cleanup with while a video export is running, else nil.
@@ -89,7 +90,8 @@ enum CleanupHandlers {
             let filenames = await session.imageSequence.filenames
             let response = estimate(config: config, configPath: session.configJsonPath,
                                     rendered: rendered(videoPath: req.videoPath, filenames: filenames,
-                                                       lastExport: await session.lastExportedVideoPath))
+                                                       lastExport: await session.lastExportedVideoPath,
+                                                       missingFrames: await session.lastExportMissingFrames))
             try await transport.respond(id: id, payload: response.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
@@ -112,7 +114,8 @@ enum CleanupHandlers {
             let configPath = session.configJsonPath
             let filenames = await session.imageSequence.filenames
             let plannedRender = Self.rendered(videoPath: req.videoPath, filenames: filenames,
-                                              lastExport: await session.lastExportedVideoPath)
+                                              lastExport: await session.lastExportedVideoPath,
+                                              missingFrames: await session.lastExportMissingFrames)
 
             // nothing may write into the folders being emptied
             if RunCleanup.removesFrames(config, rendered: plannedRender),

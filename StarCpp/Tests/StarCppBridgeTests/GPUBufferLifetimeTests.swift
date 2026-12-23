@@ -77,6 +77,20 @@ final class GPUBufferLifetimeTests: XCTestCase {
         XCTAssertGreaterThan(GPUOps.texturePoolStats.heldBytes, 0)
     }
 
+    /// What a larger frame size left in the texture pool makes way for a smaller one.
+    func testASmallerFrameSizeGetsThePoolAfterALargerOne() throws {
+        try XCTSkipUnless(gpu_ops_sift_pyramid_available(), "no GPU SIFT pyramid handler registered")
+        GPUOps.trimTexturePool()
+        let large = pattern(width: 1536, height: 1024, channels: 1)
+        let small = pattern(width: 512, height: 384, channels: 1)
+
+        _ = try XCTUnwrap(ImageAligner.debugSiftGPU(large, mask: nil, nfeatures: 500))
+        _ = try XCTUnwrap(ImageAligner.debugSiftGPU(small, mask: nil, nfeatures: 500))
+        let misses = GPUOps.texturePoolStats.misses
+        _ = try XCTUnwrap(ImageAligner.debugSiftGPU(small, mask: nil, nfeatures: 500))
+        XCTAssertEqual(GPUOps.texturePoolStats.misses, misses, "the second small build made textures")
+    }
+
     // MARK: - helpers
 
     /// An 8-bit image with structure SIFT can find: a gradient and a grid of bright spots.

@@ -15,6 +15,7 @@ final class FrameFinishAutoSelectiveTests: FrameHarnessTestCase {
         // what the run has made before the merge stage: the automatic image
         let image = FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48)
         try h.plantImage(image, ofType: .autoProcessed)
+        await h.frame.initializeEmptyOutlierGroups()
 
         try await h.frame.finishAuto(useOutliers: true)
 

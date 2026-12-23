@@ -1007,6 +1007,70 @@ final class MemoryMonitorTests: XCTestCase {
         await m.release(bytes: big)
     }
 
+    // MARK: - the polling task
+
+    /// Emptying the queue cancels the polling task, and a reservation parking in the same actor
+    /// turn starts another. The cancelled one must end there: its sleeps return at once, so a
+    /// loop that carried on drained flat out for as long as anything waited.
+    func testACancelledPollingTaskStopsAtOnce() async {
+        let m = await monitor()
+        await m.configure(budgetFraction: 0.1, maxWaitTime: 600)
+        let budget = await m.snapshot().admissionBudgetBytes
+        let big = budget * 6 / 10
+
+        _ = await m.reserve(bytes: big)
+        let b = Task { await m.reserve(bytes: big) }
+        while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
+
+        let c = Task { await m.releaseThenReserve(big) }
+        _ = await b.value   // only resumes once that whole turn has run, so C is parked
+
+        let before = await m.drainCount
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        let drains = await m.drainCount - before
+        XCTAssertLessThanOrEqual(drains, 3, "a cancelled polling task is still draining")
+        let waiting = await m.snapshot().waiting
+        XCTAssertEqual(waiting, 1)
+
+        await m.release(bytes: big)
+        let granted = await c.value
+        XCTAssertTrue(granted)
+        await m.release(bytes: big)
+    }
+
+    /// The replacement task still serves its waiter.  The memory comes back with no release to
+    /// drain the queue, so only polling can notice.
+    func testTheWaiterParkedAsTheQueueEmptiedIsServedWhenMemoryFreesUp() async {
+        let available = Counter()
+        available.set(64 * 1024 * mb)
+        let m = MemoryMonitor()
+        await m.setRealityProbe(.init(processFootprint: { 0 },
+                                      systemAvailable: { available.value }))
+        await m.setSystemFloor(bytes: 1024 * mb)   // whatever STAR_SYSTEM_FLOOR_MB says
+        await m.configure(budgetFraction: 0.1, maxWaitTime: 600)
+        let budget = await m.snapshot().admissionBudgetBytes
+        let big = budget * 6 / 10
+
+        _ = await m.reserve(bytes: big)
+        let b = Task { await m.reserve(bytes: big) }
+        while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
+
+        let c = Task { await m.releaseThenReserve(big) }
+        _ = await b.value
+
+        available.set(1)                 // below the floor: the release cannot admit C
+        await m.release(bytes: big)
+        let waiting = await m.snapshot().waiting
+        XCTAssertEqual(waiting, 1)
+
+        available.set(64 * 1024 * mb)
+        let served = await withTimeout(seconds: 5) { await c.value }
+        XCTAssertTrue(served, "nothing is polling for the new waiter")
+        let reserved = await m.snapshot().reservedBytes
+        XCTAssertEqual(reserved, big)
+        await m.release(bytes: big)
+    }
+
     private actor Peak {
         var value: UInt64 = 0
         func note(_ v: UInt64) { value = max(value, v) }
@@ -1035,6 +1099,15 @@ final class MemoryMonitorTests: XCTestCase {
     }
 }
 
+
+private extension MemoryMonitor {
+    /// Empties the queue and parks a new reservation with nothing else running in between:
+    /// both calls are on the actor, so there is no suspension until the reservation parks.
+    func releaseThenReserve(_ bytes: UInt64) async -> Bool {
+        release(bytes: bytes)
+        return await reserve(bytes: bytes)
+    }
+}
 
 /// Collects warnings from the relay's handler, which is `@Sendable` and called from whatever
 /// context posted.

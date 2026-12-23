@@ -522,19 +522,8 @@ struct FrameEditView: View {
     {
         let gestureBounds = BoundingBox(between: selectionStart, and: end_location)
 
-        if let frame = frameView.frame {
-            Task.detached(priority: .userInitiated) {
-                try await frame.applyRazor(in: gestureBounds,
-                                           includingTrash: viewModel.shouldShowTrash)
-                await frameView.setOutlierGroups()
-                await MainActor.run {
-                    viewModel.selectionStart = nil
-                    viewModel.selectionEnd = nil
-                }
-            }
-        } else {
-            viewModel.selectionStart = nil
-            viewModel.selectionEnd = nil
+        Task(priority: .userInitiated) {
+            await viewModel.razor(frameView, in: gestureBounds)
         }
     }
 
@@ -666,7 +655,7 @@ func shovelFrame(to frame: FrameAirplaneRemover,
                  with viewModel: ImageSequenceViewModel) async
 {
     Log.d("shovel frame \(frame.frameIndex)")
-    do {
+    await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
         // discards any existing outlier pixels that are within the given bounds
         try await frame.findOutliers(within: gestureBounds)
         await Task { @MainActor in
@@ -676,8 +665,5 @@ func shovelFrame(to frame: FrameAirplaneRemover,
             await frameView.setOutlierGroups()
         }.value
         await frame.set(state: .complete)
-    } catch {
-        Log.e("error finding outliers for frame \(frame.frameIndex): \(error)")
     }
-
 }

@@ -468,6 +468,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                 scope.launch {
                     runCatching { app.horizonRepo.setMaxDownwardExtension(vm.sessionId, next) }
                         .onSuccess { maxDownward = MaxDownward(it.maxDownwardExtension, it.effectiveMaxDownwardExtension) }
+                        .onFailure { if (it !is kotlinx.coroutines.CancellationException) app.report(it.message ?: it.toString()) }
                 }
             },
             onReset = doReset,

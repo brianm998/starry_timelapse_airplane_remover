@@ -29,6 +29,12 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         await frame.processingState() != .complete
     }
 
+    /// This merge no longer needs any outlier groups: release those no other merge needs either.
+    public override func willFinish() async {
+        frame.pendingMerges.remove(self)
+        await frame.releaseOutlierGroupsNoLongerMerged()
+    }
+
     /// Test seam: while the file `<tempOutputPath>/merge.hold` exists, the merge of every frame from the index it holds (its text; the first
     /// frame when empty) on waits, so a UI test can keep a run going for as long as its steps take and then let it finish (delete the file).
     /// Alignment and outliers go on meanwhile, and the run is reported as in progress.  Nil when there is no such file, which is all a real run
@@ -125,6 +131,8 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         } catch {
             let str = "frame \(frame.frameIndex) error during merge: \(error)"
             Log.e(str)
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frame.frameIndex, reason: "\(error)"))
             errorClosure(str)
         }
     }
