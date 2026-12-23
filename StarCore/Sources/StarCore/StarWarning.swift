@@ -114,6 +114,10 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// A computed alignment could not be written to `homography.db`. The run uses it
         /// anyway, but a later run has to compute it again.
         case homographySaveFailed
+
+        /// The settings (config.json) could not be written, so what the user changed will be gone
+        /// the next time the sequence is opened.
+        case settingsSaveFailed
     }
 
     /// How bad it is.  `critical` means "this run is in real danger of being killed";
@@ -179,7 +183,8 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .groundAlignmentFailed: return localized("warning.title.ground_alignment_failed")
         case .frameFinishFailed:     return localized("warning.title.frame_finish_failed")
         case .tooManyBlobs:          return localized("warning.title.too_many_blobs")
-        case .decisionsSaveFailed:   return localized("warning.title.decisions_save_failed")
+        case .decisionsSaveFailed,
+             .settingsSaveFailed:    return localized("warning.title.decisions_save_failed")
         case .nothingToAlign:        return localized("warning.title.nothing_to_align")
         case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
@@ -203,6 +208,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
              .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
+             .settingsSaveFailed,
              .nothingToAlign, .homographySaveFailed:
             return false
         }
@@ -246,6 +252,13 @@ extension StarWarning {
         StarWarning(kind: .homographySaveFailed,
                     severity: .warning,
                     message: localized("warning.homography_save_failed.message", frameIndex, reason))
+    }
+
+    /// The settings were not saved: see `Kind.settingsSaveFailed`.
+    static func settingsSaveFailed(reason: String) -> StarWarning {
+        StarWarning(kind: .settingsSaveFailed,
+                    severity: .warning,
+                    message: localized("warning.settings_save_failed.message", reason))
     }
 
     /// A frame whose finishing failed or was skipped: see `Kind.frameFinishFailed`.
