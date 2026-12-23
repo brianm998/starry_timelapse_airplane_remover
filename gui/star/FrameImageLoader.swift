@@ -126,6 +126,8 @@ final class FrameImageLoader {
         e.retryTask?.cancel()
         e.task?.cancel()
         entries[path] = nil
+        cachedBytes -= e.bytes
+        e.bytes = 0
     }
 
     /// A new picture was written at `path`: load it, keeping the old one on screen meanwhile.
@@ -196,6 +198,8 @@ final class FrameImageLoader {
 
     private func finish(_ e: Entry, _ outcome: Outcome) {
         e.task = nil
+        // forgotten or evicted while it loaded (cancel does not stop the decode): nothing to count
+        guard entries[e.path] === e else { return }
         switch outcome {
         case .unchanged:
             e.retried = false
