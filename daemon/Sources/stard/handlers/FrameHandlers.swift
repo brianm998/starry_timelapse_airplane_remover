@@ -56,8 +56,7 @@ enum FrameHandlers {
             let ref: Star_V1_ImageRef?
             switch req.size {
             case .original:
-                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode,
-                                                     directory: "\(session.scratchSessionDir)/fullres")
+                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode, copies: session.fullSizeCopies)
             case .thumbnail:
                 ref = await PreviewFiles.ref(for: frame, mode: starViewMode, size: .thumbnail)
             default:

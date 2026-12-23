@@ -119,7 +119,6 @@ enum OutlierHandlers {
                   visited: { frame, changed in
                       if changed { await session.frameEdited(frame) }
                       await collected.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
-                      await session.rememberOutlierCounts(of: frame) // the sweep may release it next
                   })
                 var resp = Star_V1_ApplyDecisionTreeAllFramesResponse()
                 resp.frames = await collected.frames

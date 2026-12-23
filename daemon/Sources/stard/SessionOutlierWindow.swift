@@ -9,8 +9,6 @@ struct OutlierWindowState {
     var users = 0
     /// The release pass under way, which a new request waits for.
     var releasing: Task<Void, Never>?
-    /// The decision counts of the frames released, which their `FrameInfo` still reports.
-    var releasedCounts: [Int: OutlierCounts] = [:]
 }
 
 extension Session {
@@ -44,12 +42,6 @@ extension Session {
         await pass.value
     }
 
-    /// Keep this frame's decision counts, for its `FrameInfo` once something else releases its groups.
-    func rememberOutlierCounts(of frame: FrameAirplaneRemover) async {
-        guard let groups = await frame.getOutlierGroups() else { return }
-        outlierWindow.releasedCounts[frame.frameIndex] = await groups.currentCounts()
-    }
-
     /// Drop the outlier groups of every frame outside the window, as the macOS app does while browsing.  They
     /// reload from disk when next asked for.  A frame with an unsaved edit refuses, as does one a run still
     /// needs (`FrameAirplaneRemover.releaseOutlierGroups`), and one being saved is left alone.
@@ -58,17 +50,13 @@ extension Session {
         for frame in frames {
             // another request has come in: it makes its own pass when it is done
             guard outlierWindow.users == 0 else { return }
-            let index = frame.frameIndex
-            if let center = outlierWindow.center, abs(index - center) <= OutlierMemoryWindow.keepRadius { continue }
-            guard let groups = await frame.getOutlierGroups() else { continue }
+            if let center = outlierWindow.center, abs(frame.frameIndex - center) <= OutlierMemoryWindow.keepRadius { continue }
+            guard await frame.getOutlierGroups() != nil else { continue }
             switch await frame.savingState() {
             case .savePending, .saving: continue
             case .notSaving, .inPurgatory: break
             }
-            let counts = await groups.currentCounts()
-            if await frame.releaseOutlierGroups() {
-                outlierWindow.releasedCounts[index] = counts
-            }
+            _ = await frame.releaseOutlierGroups()
         }
     }
 }

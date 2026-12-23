@@ -9,6 +9,9 @@ actor Session {
     nonisolated let sessionID: String
     nonisolated let scratchSessionDir: String
 
+    /// The full-size JPEG copies made for a zoomed-in client, in `fullres/` under `scratchSessionDir`.
+    nonisolated let fullSizeCopies: FullSizeCopies
+
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
@@ -123,6 +126,7 @@ actor Session {
     ) {
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
+        self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
         self.configJsonPath = configJsonPath
         self.configManager = configManager
         self.imageSequence = imageSequence
@@ -702,7 +706,6 @@ actor Session {
     func resetFrames(indices: [Int], type: FrameReprocessingType) async {
         for i in indices {
             guard let frame = frame(at: i) else { continue }
-            outlierWindow.releasedCounts[i] = nil
             await frame.resetForReprocessing(type)
         }
     }
@@ -820,16 +823,6 @@ actor Session {
         info.refinementPending = refinementMarks.contains(frame.frameIndex)
         let config = await configManager.config()
         let index = frame.frameIndex
-        if outlierGroups != nil {
-            outlierWindow.releasedCounts[index] = nil
-        } else if let counts = outlierWindow.releasedCounts[index] {
-            // released to save memory, not gone: the client keeps its badges
-            info.numPositiveOutliers = Int32(counts.positive)
-            info.numNegativeOutliers = Int32(counts.negative)
-            info.numUndecidedOutliers = Int32(counts.undecided)
-            info.numTrashOutliers = Int32(counts.trash)
-            info.outliersLoaded = true
-        }
         info.cleanMethodOverridden = config.pixelReplacementOverrides[index] != nil
         info.alignedNeighborCount = Int32(config.numberAlignedNeighborFrames(for: index))
         info.alignedNeighborOverridden = config.alignedNeighborFrameOverrides[index] != nil
@@ -848,16 +841,15 @@ actor Session {
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
         let state = await frame.processingState()
         let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
-        // The image of the new method may need the groups, which browsing elsewhere released.
+        // A render that needs the groups loads them itself; none may be released while it works with them.
         await beginOutlierUse(at: nil)
-        if atRest { await ensureOutliersLoaded(frame) }
-        await frame.set(cleanMethod: method, process: atRest)
+        let madeFinal = await frame.set(cleanMethod: method, process: atRest)
         await endOutlierUse()
         let index = frame.frameIndex
         await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // `ImageAccessor` announces a write only at preview size, and previews are an option.
-        if atRest { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
+        if madeFinal { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
     }
 
     /// "Find outliers for this frame" and "Re-process this frame from the start", inline, as the macOS gui does them (`findOutliersAndRender`, and
@@ -868,7 +860,6 @@ actor Session {
     func findOutliers(of frame: FrameAirplaneRemover, startOver: Bool, type: FrameReprocessingType) async throws {
         guard !closed else { return }
         if activeRun != nil { throw SessionError.runInProgress }
-        outlierWindow.releasedCounts[frame.frameIndex] = nil
         if startOver {
             frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: type)
             try? await frame.deleteOutliers()
@@ -1128,6 +1119,9 @@ actor Session {
         if activeRun != nil || stopTask != nil {
             await stopRun(announce: false)
         }
+        // A closed sequence's GPU pools are not the next one's. Left to another session's run
+        // to do, if one is going.
+        await frameGraphBuilder.trimGPUPoolsWhenIdle()
         await flushSaves()
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
