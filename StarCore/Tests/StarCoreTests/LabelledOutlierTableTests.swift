@@ -86,7 +86,7 @@ final class LabelledOutlierTableTests: XCTestCase {
         try make("notes", id: 6)
 
         let out = "\(tmp)/out.csv"
-        fm.createFile(atPath: out, contents: nil)
+        XCTAssertTrue(fm.createFile(atPath: out, contents: nil))
         let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: out))
         let counts = try LabelledOutlierTable.append(sequenceDirectory: seq, lastFrame: 20, to: handle)
         try handle.close()
