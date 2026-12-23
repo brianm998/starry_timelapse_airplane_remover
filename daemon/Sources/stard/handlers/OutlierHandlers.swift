@@ -8,11 +8,11 @@ import SwiftProtobuf
 import logging
 
 // Ensure a frame's outlier groups are in memory before an outlier op. They are not there on a frame of a
-// reopened sequence, nor on one the session released because browsing moved away from it
-// (`SessionOutlierWindow.swift`; StarCore does not purge them itself); this reloads them from the persisted
-// binary (no-op when already loaded, or when the frame has no outliers on disk). Mirrors the macOS app
-// reloading outliers via FrameViewModel.setOutlierGroups when entering a frame. Call it inside
-// `Session.usingOutliers`, so they are not released while in use.
+// reopened sequence, nor on one a run or the session's window (`SessionOutlierWindow.swift`) released; this
+// reloads them from the persisted binary (no-op when already loaded, or when the frame has no outliers on
+// disk). Mirrors the macOS app reloading outliers via FrameViewModel.setOutlierGroups when entering a frame.
+// Shared by the Outlier.* and Frame.GetOutlierLabelImage handlers. Call it inside `Session.usingOutliers`,
+// so they are not released while in use.
 func ensureOutliersLoaded(_ frame: FrameAirplaneRemover) async {
     if await frame.getOutlierGroups() == nil {
         try? await frame.loadOutliers(loadOnly: true)
