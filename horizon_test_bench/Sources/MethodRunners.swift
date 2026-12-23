@@ -367,7 +367,7 @@ enum SIOXRunner {
         let intensityWeight: Float = 100.0
 
         // Ensure 8-bit image for SIOX processing
-        let img8 = PixelatedImage(mat: image.mat.ensureEightBit()) ?? image
+        let img8 = image.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? image
         let pixelData: [UInt8]
         switch img8.imageData {
         case .eightBit(let buf):
@@ -604,7 +604,7 @@ enum GradProfileRunner {
         let searchBot = min(sH - 1, Int(Double(sH) * searchBottomFraction))
 
         // Ensure 8-bit grayscale for gradient computation
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let grayData: [UInt8]
         let cpp: Int
         switch img8.imageData {
@@ -760,7 +760,7 @@ enum TextureRunner {
         let searchBot = min(sH - 1, Int(Double(sH) * searchBottomFraction))
 
         // Ensure 8-bit
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let pixelData: [UInt8]
         let cpp: Int
         switch img8.imageData {
@@ -910,7 +910,7 @@ enum GrabCutRunner {
         let sH = scaled.height
 
         // Simple fast SIOX-like initial estimate: Otsu threshold on grayscale
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         var initY = [Int?](repeating: nil, count: sW)
 
         // Use brightness threshold as rough initial guess
@@ -1025,7 +1025,7 @@ enum FFTRunner {
         let searchTop = max(0, Int(Double(sH) * searchTopFraction))
         let searchBot = min(sH - 1, Int(Double(sH) * searchBottomFraction))
 
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let pixelData: [UInt8]
         let cpp: Int
         switch img8.imageData {

@@ -17,6 +17,12 @@ public final class OutlierOp: AsyncOperation, @unchecked Sendable {
         self.name = "outliers for frame \(frame.frameIndex)"
     }
 
+    /// Refused while a merge still needs these groups.  A frame already written gets no merge, and
+    /// neither may its neighbours, so this is all that releases what was just loaded for it.
+    public override func willFinish() async {
+        _ = await frame.releaseOutlierGroups()
+    }
+
     public override func asyncExecute() async {
         guard !Task.isCancelled else {
             Log.d("frame \(frame.frameIndex) outlier loading cancelled")

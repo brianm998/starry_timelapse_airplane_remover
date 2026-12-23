@@ -248,7 +248,8 @@ final class GroundAlignmentTests: XCTestCase {
         )
         XCTAssertEqual(try pixels8(of: intoSky), expected)
 
-        let intoGround = ImageAligner.createGradientMaskIntoGround(image, gradientDistance: 0)
+        let intoGround = try XCTUnwrap(
+          ImageAligner.createGradientMaskIntoGround(image, gradientDistance: 0))
         XCTAssertEqual(try pixels8(of: intoGround), expected)
     }
 

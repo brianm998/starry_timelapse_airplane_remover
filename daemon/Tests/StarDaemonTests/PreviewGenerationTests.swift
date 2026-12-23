@@ -153,6 +153,77 @@ final class PreviewGenerationTests: XCTestCase {
         _ = try await boundedValue(of: task, seconds: 20, what: "a cancelled preview request to finish")
     }
 
+    // MARK: - full-size copies
+
+    private func fullSizeCopy(of index: Int, in session: Session) async throws -> String {
+        let frame = try await frame(index, of: session)
+        let ref = await PreviewFiles.fullSizeRef(for: frame, mode: .original, copies: session.fullSizeCopies)
+        return try XCTUnwrap(ref).path
+    }
+
+    private func filesKept(by session: Session) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: session.fullSizeCopies.directory)
+    }
+
+    func testOnlyTheNewestFullSizeCopiesAreKept() async throws {
+        let session = try await makeSession(frames: 30)
+        var paths: [String] = []
+        for n in 0..<30 {
+            paths.append(try await fullSizeCopy(of: n, in: session))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: paths[n]), "the one just answered is there")
+        }
+
+        XCTAssertEqual(try filesKept(by: session).count, FullSizeCopies.limit)
+        XCTAssertEqual(paths.map { FileManager.default.fileExists(atPath: $0) },
+                       (0..<30).map { $0 >= 30 - FullSizeCopies.limit }, "the oldest went")
+    }
+
+    func testAskingAgainForADeletedFullSizeCopyWritesItAgain() async throws {
+        let session = try await makeSession(frames: 30)
+        var first = ""
+        for n in 0..<30 {
+            let path = try await fullSizeCopy(of: n, in: session)
+            if n == 0 { first = path }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first))
+
+        let again = try await fullSizeCopy(of: 0, in: session)
+
+        XCTAssertEqual(again, first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: again))
+        XCTAssertEqual(try filesKept(by: session).count, FullSizeCopies.limit)
+    }
+
+    /// A copy another request is still on is not deleted, however old; one answered again counts as new.
+    func testAHeldFullSizeCopyOutlivesTheLimitAndAReanswerRenewsOne() async throws {
+        let copies = FullSizeCopies(directory: scratch.path)
+        func path(_ n: Int) -> String { "\(scratch.path)/copy\(n)" }
+        func answer(_ n: Int) async {
+            await copies.hold(path(n))
+            if !FileManager.default.fileExists(atPath: path(n)) {
+                FileManager.default.createFile(atPath: path(n), contents: Data())
+            }
+            await copies.release(path(n), answered: true)
+        }
+        func exists(_ n: Int) -> Bool { FileManager.default.fileExists(atPath: path(n)) }
+
+        await answer(0)
+        await copies.hold(path(0))
+        await answer(1)
+        await answer(2)
+        for n in 3..<FullSizeCopies.limit { await answer(n) }
+        await answer(1)
+        await answer(100)
+
+        XCTAssertTrue(exists(0), "held, so kept though oldest")
+        XCTAssertTrue(exists(1), "answered again, so no longer old")
+        XCTAssertFalse(exists(2), "the oldest that was free to go")
+
+        await copies.release(path(0), answered: false)
+        await answer(101)
+        XCTAssertFalse(exists(0), "goes once nothing holds it")
+    }
+
     // MARK: - the pre-warm
 
     func testThePrewarmListsThumbnailsBeforePreviews() async throws {
