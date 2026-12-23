@@ -316,6 +316,12 @@ internal fun SucceededView(state: RenderState.Succeeded, cleanedUp: Boolean = fa
     renderStateArt(state)?.let { ArtImage(it, fitting = 96) }
     Text(renderedStatus(state.path, state.fileName), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.semantics(mergeDescendants = true) { testTag = "render.done" })
     state.path?.let { Text(it, color = StarColors.textSecondary, fontSize = 11.sp) }
+    if (state.missingFrames > 0) {
+        Text(
+            localized("ui.render_video_frames_left_out", state.missingFrames, state.totalFrames),
+            color = StarColors.textPrimary, fontSize = 13.sp, modifier = Modifier.semantics(mergeDescendants = true) { testTag = "render.left_out" },
+        )
+    }
     problem?.let { Text(it, color = StarColors.red, fontSize = 12.sp) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
         state.path?.let { path ->

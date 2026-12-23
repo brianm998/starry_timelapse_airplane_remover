@@ -22,7 +22,7 @@ sealed interface RenderState {
     }
 
     /** The video is written: [fileName] is what it is called, and [path] is where, as the daemon said (null from an engine that does not say). */
-    data class Succeeded(val fileName: String, val path: String?) : RenderState
+    data class Succeeded(val fileName: String, val path: String?, val missingFrames: Int = 0, val totalFrames: Int = 0) : RenderState
 
     data class Failed(val message: String) : RenderState
 }

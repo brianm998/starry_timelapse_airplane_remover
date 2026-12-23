@@ -148,6 +148,12 @@ actor StdioTransport {
         }
     }
 
+    /// The oldest envelope still queued, waiting for one if there is none. Only for tests, which never start the writer.
+    nonisolated func firstQueuedEnvelope() async -> Star_V1_Envelope? {
+        var queue = outStream.makeAsyncIterator()
+        return await queue.next()
+    }
+
     // Enqueue one envelope onto the serialized writer.
     func send(_ envelope: Star_V1_Envelope) {
         queued += 1

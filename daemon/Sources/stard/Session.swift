@@ -43,12 +43,17 @@ actor Session {
 
     /// The video this session last exported successfully (standardized path); the only one a cleanup may trust.
     private(set) var lastExportedVideoPath: String?
+    /// How many frames that video left out for want of a finished image.
+    private(set) var lastExportMissingFrames = 0
     /// Video exports in flight; a cleanup is refused while it is above zero.
     private(set) var exportsRunning = 0
     func exportStarted() { exportsRunning += 1 }
-    func exportEnded(writing path: String?) {
+    func exportEnded(writing path: String?, missingFrames: Int = 0) {
         exportsRunning = max(0, exportsRunning - 1)
-        if let path { lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path }
+        if let path {
+            lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path
+            lastExportMissingFrames = missingFrames
+        }
     }
 
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never
@@ -385,6 +390,17 @@ actor Session {
         return out
     }
 
+    /// The extraction the open of this session started, kept until the client has the session (see `abandonOpen()`).
+    private var extractionStartedByOpen: VideoFrameSource?
+
+    func setExtractionStartedByOpen(_ source: VideoFrameSource) { extractionStartedByOpen = source }
+
+    /// The client gave up on an open that had already made this session: close it, and take back what the open made.
+    func abandonOpen() async {
+        await close()
+        if let source = extractionStartedByOpen { await Session.giveUpExtraction(source) }
+    }
+
     /// For tests: stand in for the survey `didOpen()` takes.
     func setOpened(untouched: Bool?) { openedSequenceWasUntouched = untouched }
 
@@ -537,7 +553,7 @@ actor Session {
         }
     }
 
-    /// The build was dropped by a cancel before it enqueued.  If it is still this session's
+    /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
     /// current run nothing announced the end, so do that; a stale drop was announced by stopRun.
     private func runDropped(generation: Int) async {
         guard activeRun == generation else {
@@ -548,6 +564,10 @@ actor Session {
         await resendFrameStates()
         // A stop that came in while those were awaited has announced the end itself.
         guard activeRun == generation else { return }
+        // A dropped horizon refinement gives back what it claimed, as a stopped one does.
+        if let affected = horizonRefinement.returnInFlight() {
+            refinementMarks.formUnion(affected)
+        }
         activeRun = nil
         buildTask = nil
         endPause()
@@ -782,6 +802,9 @@ actor Session {
         stepReportTask = nil
         stepReports = nil
     }
+
+    /// Whether a run is going (read by the tests).
+    var isRunInProgress: Bool { activeRun != nil }
 
     /// Whether `frameIndex` is waiting for horizon refinement.
     func isRefinementPending(_ frameIndex: Int) -> Bool { refinementMarks.contains(frameIndex) }
@@ -1035,6 +1058,7 @@ actor Session {
         let refining = refinementFrames
         let merged = mergeIndices
         let build = Task {
+            let cancelMark = await frameGraphBuilder.cancelMark
             await HorizonRefinementEffects.prepareRerun(references: toInvalidate, mergeFrames: merging)
             guard !Task.isCancelled else { return }
             Log.i("stard: horizon refinement: \(refining.count) horizons and \(merging.count) merges to queue")
@@ -1049,6 +1073,10 @@ actor Session {
               completion: { errors in
                   Task { await weakSelf.session?.refinementCompleted(generation: generation, errors: errors, mergedFrames: merged) }
               },
+              cancelledClosure: {
+                  Task { await weakSelf.session?.runDropped(generation: generation) }
+              },
+              cancelledSince: cancelMark,
               // A pause that arrived while the run was being prepared must hold.
               resumingPause: false)
             await weakSelf.session?.stepsQueued(generation: generation)
@@ -1474,7 +1502,7 @@ extension Session {
         report(OpenEvents.stage(.examiningVideo, name: videoName))
         let sequenceDir: String
         let vi: VideoInfo
-        let frameSource: FrameSource?
+        let frameSource: VideoFrameSource?
         if extractInBackground {
             // Answer once the first frame is out: the rest arrive while the session is open, and extraction belongs to the session
             // (it outlives this call), which stops it when it closes.  Cancelling the open still stops it and takes the folder back.
@@ -1500,6 +1528,38 @@ extension Session {
             vi = info
             frameSource = nil
         }
+        // From here a background extraction is running and only this open knows about it: if the open fails or is cancelled, stop it.
+        do {
+            let session = try await openDecodedVideo(
+              sessionID: sessionID, scratchSessionDir: scratchSessionDir, sequenceDir: sequenceDir, videoInfo: vi,
+              frameSource: frameSource, protoConfig: protoConfig, report: report)
+            if let frameSource { await session.setExtractionStartedByOpen(frameSource) }
+            return session
+        } catch {
+            if let frameSource { await Session.giveUpExtraction(frameSource) }
+            throw error
+        }
+    }
+
+    /// Stop an extraction an open started and wait for its writers, then take back the frames folder if that open made it.  A folder
+    /// that was already there (a resumed extraction) keeps its frames.
+    private static func giveUpExtraction(_ source: VideoFrameSource) async {
+        // A finished extraction into a folder that stays has nothing to stop, and stopping would mark the folder incomplete.
+        guard source.createdOutputFolder || !source.progress.isComplete else { return }
+        await source.stopAndWaitForTheWriters()
+        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+    }
+
+    // The rest of `openVideo`, once the frames are decoded or on their way.
+    private static func openDecodedVideo(
+        sessionID: String,
+        scratchSessionDir: String,
+        sequenceDir: String,
+        videoInfo vi: VideoInfo,
+        frameSource: FrameSource?,
+        protoConfig: Star_V1_Config,
+        report: @escaping OpenReport
+    ) async throws -> Session {
         report(OpenEvents.stage(.loadingFrames))
 
         // Originals live in the decoded-frames directory, not next to the source video — derive the

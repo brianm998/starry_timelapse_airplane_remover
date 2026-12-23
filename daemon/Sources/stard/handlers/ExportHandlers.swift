@@ -247,9 +247,11 @@ enum ExportHandlers {
     // The event that tells a client where an export's video went.  The client may not have named
     // the file (the desktop's dialog never does), so the daemon says, and as an absolute path: a
     // relative one is relative to the daemon's working directory, which nobody else can see.
-    static func videoExportedEvent(path: String) -> Star_V1_ProgressEvent {
+    static func videoExportedEvent(path: String, missingFrames: Int = 0, totalFrames: Int = 0) -> Star_V1_ProgressEvent {
         var exported = Star_V1_VideoExportedEvent()
         exported.outputVideoPath = URL(fileURLWithPath: path).path
+        exported.missingFrames = Int32(missingFrames)
+        exported.totalFrames = Int32(totalFrames)
         var event = Star_V1_ProgressEvent()
         event.kind = .videoExported(exported)
         return event
@@ -380,11 +382,12 @@ enum ExportHandlers {
                 await transport.sendError(id: id, message: "\(err)")
                 return
             case .success:
-                await session.exportEnded(writing: videoPath)
+                await session.exportEnded(writing: videoPath, missingFrames: found.missing.count)
             }
 
             // The video is written; say where.
-            if let data = try? videoExportedEvent(path: videoPath).serializedData() {
+            if let data = try? videoExportedEvent(path: videoPath, missingFrames: found.missing.count,
+                                                   totalFrames: filenames.count).serializedData() {
                 await transport.sendStreamItem(id: id, payload: data)
             }
 

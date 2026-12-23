@@ -87,6 +87,8 @@ enum OutlierHandlers {
                 }
                 await frame.markAsChanged()
                 await session.frameEdited(frame)
+                // frameEdited only warns when the decisions cannot be written: tell the client the edit failed
+                try await frame.saveOutliersRemoveReasons()
                 var resp = Star_V1_SetOutlierDecisionsResponse()
                 resp.frame = await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups())
                 try await transport.respond(id: id, payload: resp.serializedData())
@@ -266,8 +268,9 @@ enum OutlierHandlers {
                             await groups.dumpInTrash(Array(inside))
                         }
                         await frame.updateCombineSubjects()
-                        try? await groups.writeOutliersBinary(to: await frame.outliersDirname)
                         await frame.markAsChanged()
+                        // a write that fails goes back to the client, or the group is silently back on reopen
+                        try await groups.writeOutliersBinary(to: await frame.outliersDirname)
                     }
                 case .areaToolExtractTrash:
                     // promoteDust writes the binary, markAsChanged, and updateCombineSubjects internally.

@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "{0} को {1} में डाउनलोड किया जा रहा है",
   "cli.downloading_video_progress": "{1} में से {0} डाउनलोड हुआ",
   "cli.downloaded_video": "{0} डाउनलोड हुआ",
+  "ui.horizon_save_failed": "क्षितिज को {0} में सहेजा नहीं जा सका। जाँचें कि डिस्क जुड़ी है, उस पर लिखा जा सकता है और उसमें खाली जगह है।",
   "ui.load_video_from_url": "URL से वीडियो लोड करें…",
   "ui.load_video_from_url_help": "https लिंक से वीडियो फ़ाइल डाउनलोड करें, फिर उसे प्रोसेस करें",
   "ui.download_video_title": "वीडियो डाउनलोड करें",
@@ -1361,5 +1362,8 @@
   "ui.download_video_start": "डाउनलोड करें",
   "ui.download_video_progress": "{1} में से {0} डाउनलोड हुआ",
   "ui.download_video_progress_unknown": "{0} डाउनलोड हुआ",
-  "warning.homography_save_failed.message": "star फ़्रेम {0} का अलाइनमेंट सहेज नहीं सका: {1}। यह रन फिर भी उसका उपयोग करेगा, लेकिन बाद के रन को उसकी दोबारा गणना करनी होगी।"
+  "warning.homography_save_failed.message": "star फ़्रेम {0} का अलाइनमेंट सहेज नहीं सका: {1}। यह रन फिर भी उसका उपयोग करेगा, लेकिन बाद के रन को उसकी दोबारा गणना करनी होगी।",
+  "ui.render_video_frames_left_out": "{1} में से {0} फ़्रेम वीडियो में नहीं थे",
+  "warning.title.nothing_to_align": "फ़्रेम बिना बदलाव के छोड़ा गया",
+  "warning.nothing_to_align.message": "फ़्रेम {0} को साफ़ करने के लिए star के पास कोई उपयोगी पड़ोसी फ़्रेम नहीं था, इसलिए उसने उस फ़्रेम के अपने पिक्सेल रखे, हवाई जहाज़ों सहित। ऐसे अन्य फ़्रेम केवल लॉग में दर्ज होते हैं।"
 }

@@ -309,6 +309,22 @@ final class CleanupPromptTests: XCTestCase {
         XCTAssertFalse(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
     }
 
+    // MARK: - a render that left frames out
+
+    func testAVideoWithFramesLeftOutAsksNothingAndSaysHowMany() async throws {
+        let tree = try makeTree(fromVideo: true)
+        let (model, _) = model(for: tree)
+        model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 8, removesFrames: true)
+
+        await model.offerCleanup(videoPath: tree.rendered.videoPath, missingFrames: 1, totalFrames: 3)
+
+        XCTAssertNil(model.cleanupPrompt)
+        XCTAssertEqual(model.renderedLeftOut, FramesLeftOut(missing: 1, total: 3))
+        XCTAssertEqual(model.renderedLeftOut?.message, localized("ui.render_video_frames_left_out", 1, 3))
+        XCTAssertEqual(model.renderedVideoPath, tree.rendered.videoPath, "Reveal still has its video")
+        XCTAssertTrue(fm.fileExists(atPath: tree.outputDir))
+    }
+
     // MARK: - A2: reopening a cleaned-up sequence
 
     func testAVideoSequenceWhoseFramesWentIsNotOpenedButShownAsCleanedUp() async throws {
