@@ -183,6 +183,11 @@ struct RenderVideoSheetView: View {
                 Text(localized("ui.successfully_rendered", videoFilename))
                   .font(.title)
                   .accessibilityIdentifier("render.done")
+                if let leftOut = viewModel.renderedLeftOut {
+                    Text(leftOut.message)
+                      .fixedSize(horizontal: false, vertical: true)
+                      .accessibilityIdentifier("render.left_out")
+                }
                 Button(localized("ui.reveal_in_finder")) {
                     if viewModel.renderedVideoPath == nil {
                         viewModel.renderedVideoPath = "\(viewModel.config.config().outputPath)/\(videoFilename)"

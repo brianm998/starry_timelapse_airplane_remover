@@ -730,12 +730,21 @@ public final actor FrameGraphBuilder {
         }
     }
 
-    /// Bumped by every cancel. `build` is long and suspends many times before it enqueues
-    /// anything, so a cancel that lands in the middle finds nothing in the queue to cancel;
-    /// the build compares this against the value it saw on entry before it enqueues.
-    private var cancelGeneration = 0
-    /// Builds currently between entry and enqueue, so a cancel-and-wait can wait for them.
+    /// Bumped by every cancel. `build` and `enqueueHorizonRefinement` suspend before they
+    /// enqueue anything, so a cancel that lands in the middle finds nothing in the queue to
+    /// cancel; each compares this against the value it saw on entry before it enqueues.
+    private(set) var cancelGeneration = 0
+    /// Builds and refinements currently between entry and enqueue, so a cancel-and-wait can wait for them.
     var buildsInProgress = 0
+
+    /// Where the cancels have got to.  A caller with work of its own to do before it calls
+    /// `enqueueHorizonRefinement` reads this first and passes it as `cancelledSince`, so that a
+    /// cancel landing during that work drops the refinement too.
+    public var cancelMark: Int { cancelGeneration }
+
+    /// Test hook: awaited by `build` before its last pass over the frames.
+    private var beforeFrameGates: (@Sendable () async -> Void)?
+    func set(beforeFrameGates hook: (@Sendable () async -> Void)?) { beforeFrameGates = hook }
 
     public func build(
       frames: [FrameAirplaneRemover],
@@ -1537,9 +1546,9 @@ public final actor FrameGraphBuilder {
             // frame index in the sequence.
             //
             // A neighbour outside the requested range has no outlier op, so nothing is
-            // waited on for it: the frames at the edge of a partial range see the same
-            // absent-neighbour decision tree features that the first and last frames of
-            // a full sequence already do.
+            // waited on for it: the merge loads whatever an earlier run left on disk for it,
+            // and otherwise sees the same absent-neighbour decision tree features that the
+            // first and last frames of a full sequence already do.
             var startOutlierFrameIndex = frame.frameIndex - numOutlierNeighbors
             var endOutlierFrameIndex = frame.frameIndex + numOutlierNeighbors
             if startOutlierFrameIndex < 0 { startOutlierFrameIndex = 0 }
@@ -1585,6 +1594,17 @@ public final actor FrameGraphBuilder {
         outlierOps.values.forEach { completionOp.addDependency($0) }
         allOps.append(completionOp)
 
+        // What the frame gates below are made from.  Gathered before the cancel check: each is a
+        // hop into a frame actor, and nothing may suspend between that check and the enqueue.
+        let source = frames.first?.imageAccessor.imageSequence.source
+        var gateNeighbours = alignmentNeighbours
+        if source != nil {
+            await beforeFrameGates?()
+            for frame in frames {
+                gateNeighbours[frame.frameIndex, default: []] += await frame.getStaticNeighborFrames()
+            }
+        }
+
         // A cancel arrived while this build was still constructing its graph. There was
         // nothing queued for it to cancel, so enqueueing now would run the very work the
         // caller asked to stop.
@@ -1597,16 +1617,12 @@ public final actor FrameGraphBuilder {
 
         // Ops that read a frame of a video that is still being extracted wait for it.  Nothing is added for an image sequence.
         var frameGates: [FrameAvailableOp] = []
-        if let source = frames.first?.imageAccessor.imageSequence.source {
-            var neighbours = alignmentNeighbours
-            for frame in frames {
-                neighbours[frame.frameIndex, default: []] += await frame.getStaticNeighborFrames()
-            }
+        if let source {
             let sampled = temporalStaticHorizon
               ? TemporalHorizonDetector.sampleIndices(frameCount: source.frameCount, count: config.temporalHorizonSampleCount)
               : []
             frameGates = addFrameAvailabilityDependencies(
-              to: allOps, source: source, neighbours: neighbours,
+              to: allOps, source: source, neighbours: gateNeighbours,
               sampledFrames: sampled, sampledBy: staticMergedHorizonOp)
             // The frames the static horizon samples are spread over the whole video, so they are what a seekable one extracts
             // first: it is the one step every keypoint op waits on.
@@ -1654,6 +1670,10 @@ public final actor FrameGraphBuilder {
     /// `numberOfFramesToProcessConcurrently` and the `MemoryMonitor` budget,
     /// and shows up in the operations panel rather than spawning unbounded
     /// concurrent tasks.
+    ///
+    /// A cancel that lands before the operations are queued drops them all: `cancelledClosure`
+    /// is called instead of `completion`.  `cancelledSince` is a `cancelMark` the caller read
+    /// earlier; without it, only a cancel after entry counts.
     public func enqueueHorizonRefinement(
       refinementFrames: [FrameAirplaneRemover],
       mergeFrames: [FrameAirplaneRemover],
@@ -1661,11 +1681,16 @@ public final actor FrameGraphBuilder {
       refinementCompletion: @escaping @Sendable (FrameAirplaneRemover) async -> Void = { _ in },
       errorClosure: @escaping @Sendable (String) -> Void,
       completion: @escaping @Sendable ([String]) -> Void,
+      cancelledClosure: (@Sendable () -> Void)? = nil,
+      cancelledSince: Int? = nil,
       resumingPause: Bool = true
     ) async {
         // A pause left over with nothing to hold does not carry into this run.  One that is holding
         // another run's operations stays: these join them.
         if resumingPause && queue.operationCount == 0 { resume() }
+        let generationOnEntry = cancelledSince ?? cancelGeneration
+        buildsInProgress += 1
+        defer { buildsInProgress -= 1 }
         guard let configManager else {
             completion(["cannot enqueue horizon refinement without config manager"])
             return
@@ -1784,6 +1809,12 @@ public final actor FrameGraphBuilder {
         let sortedRefinements = refinementOps.values
             .sorted { $0.frame.frameIndex < $1.frame.frameIndex }
         let allOps: [Operation] = sortedRefinements + consensusOps + mergeOps + [completionOp]
+        // Cancelled while this was being set up: see `build`.  Nothing suspends from here to the enqueue.
+        guard cancelGeneration == generationOnEntry else {
+            Log.i("FrameGraphBuilder: horizon refinement cancelled before it enqueued; dropping its \(allOps.count) operations")
+            cancelledClosure?()
+            return
+        }
         await withCheckedContinuation { continuation in
             queue.addOperations(allOps, waitUntilFinished: false)
             continuation.resume()
@@ -1819,7 +1850,7 @@ public final actor FrameGraphBuilder {
     /// Queued operations are skipped immediately.  Running operations finish
     /// their current async step and then mark themselves finished.  The
     /// `GraphCompletionOp` will be cancelled and its closure will not fire
-    /// (a build dropped before it enqueued calls its `cancelledClosure` instead),
+    /// (a build or refinement dropped before it enqueued calls its `cancelledClosure` instead),
     /// so callers that track processing state (e.g. `isProcessingFrames`)
     /// must reset that state themselves after calling this method.
     public func cancelAllOperations() {

@@ -1360,5 +1360,9 @@
   "ui.download_video_choose_folder": "เลือก…",
   "ui.download_video_start": "ดาวน์โหลด",
   "ui.download_video_progress": "ดาวน์โหลดแล้ว {0} จาก {1}",
-  "ui.download_video_progress_unknown": "ดาวน์โหลดแล้ว {0}"
+  "ui.download_video_progress_unknown": "ดาวน์โหลดแล้ว {0}",
+  "warning.homography_save_failed.message": "star บันทึกการจัดแนวของเฟรม {0} ไม่ได้: {1} การทำงานครั้งนี้จะยังใช้ผลนั้น แต่การทำงานครั้งต่อไปจะต้องคำนวณใหม่",
+  "ui.render_video_frames_left_out": "{0} จาก {1} เฟรมไม่ได้อยู่ในวิดีโอ",
+  "warning.title.nothing_to_align": "เฟรมถูกคงไว้โดยไม่เปลี่ยนแปลง",
+  "warning.nothing_to_align.message": "star ไม่มีเฟรมข้างเคียงที่ใช้ทำความสะอาดเฟรม {0} ได้ จึงคงพิกเซลเดิมของเฟรมนั้นไว้ รวมถึงเครื่องบินด้วย เฟรมอื่นที่เป็นแบบนี้จะบันทึกไว้ในล็อกเท่านั้น"
 }

@@ -59,7 +59,7 @@ final class SessionCloseTests: XCTestCase {
         let d = session.scratchSessionDir
         for sub in ["fullres", "labels", "trash"] {
             try FileManager.default.createDirectory(atPath: "\(d)/\(sub)", withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: "\(d)/\(sub)/x.jpg", contents: Data([1]))
+            XCTAssertTrue(FileManager.default.createFile(atPath: "\(d)/\(sub)/x.jpg", contents: Data([1])))
         }
     }
 
@@ -81,7 +81,7 @@ final class SessionCloseTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
         let outputDir = "\(dir)/output"
         try FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: "\(outputDir)/final.tif", contents: Data([1]))
+        XCTAssertTrue(FileManager.default.createFile(atPath: "\(outputDir)/final.tif", contents: Data([1])))
         await session.close()
         XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(outputDir)/final.tif"))

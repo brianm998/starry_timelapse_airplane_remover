@@ -104,6 +104,28 @@ class RenderVideoDialogTest {
         onNodeWithText(localized("ui.dismiss")).assertExists()
     }
 
+    /** A video that left frames out says how many, and is followed by no question about deleting anything. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aVideoWithFramesLeftOutSaysHowManyAndOffersNoCleanup() = androidx.compose.ui.test.runDesktopComposeUiTest {
+        val state = com.star.desktop.domain.RenderState.Succeeded("v.mov", "/out/v.mov", missingFrames = 2, totalFrames = 30)
+        setContent { androidx.compose.foundation.layout.Column { AfterRenderView(state, false, false, {}, {}) } }
+
+        onNodeWithTag("render.left_out").assertExists()
+        onNodeWithText(localized("ui.render_video_frames_left_out", 2, 30)).assertExists()
+        assertTrue(!com.star.desktop.domain.CleanupPrompt.mayFollow(missingFrames = 2, skipped = false))
+        assertTrue(com.star.desktop.domain.CleanupPrompt.mayFollow(missingFrames = 0, skipped = false))
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aCompleteVideoSaysNothingAboutFrames() = androidx.compose.ui.test.runDesktopComposeUiTest {
+        val state = com.star.desktop.domain.RenderState.Succeeded("v.mov", "/out/v.mov", missingFrames = 0, totalFrames = 30)
+        setContent { androidx.compose.foundation.layout.Column { AfterRenderView(state, false, false, {}, {}) } }
+
+        onNodeWithTag("render.left_out").assertDoesNotExist()
+    }
+
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
     fun revealAfterADeleteClosesFirstAndPassesTheVideo() = androidx.compose.ui.test.runDesktopComposeUiTest {

@@ -42,7 +42,73 @@ final class OutlierGroupsTests: XCTestCase {
         OutlierGroups(frameIndex: 0, config: config ?? self.config())
     }
 
+    // MARK: - decision changes
+
+    /// The returned flag is what marks a frame edited, so it has to be true whenever the stored
+    /// decision changes, not only when what gets removed does.
+    func testAKeepIsAChangeUnlessTheUserAlreadyKeptIt() async {
+        let undecided = group(id: 1, x: 10, y: 10)
+        let fromUndecided = await undecided.shouldRemove(.userSelected(false))
+        XCTAssertTrue(fromUndecided, "undecided to keep")
+        let again = await undecided.shouldRemove(.userSelected(false))
+        XCTAssertFalse(again, "user keep to user keep")
+
+        let classified = group(id: 2, x: 20, y: 20)
+        let first = await classified.shouldRemove(.fromClassifier(-1))
+        XCTAssertTrue(first, "undecided to classifier keep")
+        let rescored = await classified.shouldRemove(.fromClassifier(-0.5))
+        XCTAssertFalse(rescored, "still the classifier's keep")
+        let taken = await classified.shouldRemove(.userSelected(false))
+        XCTAssertTrue(taken, "classifier keep to user keep")
+        let flipped = await classified.shouldRemove(.userSelected(true))
+        XCTAssertTrue(flipped, "user keep to user remove")
+    }
+
+    // MARK: - lines
+
+    /// Every caller gets the line, however many ask at once: a second caller used to be told
+    /// there was none while the first was still finding it.  Many fresh groups, since a group
+    /// only races on its first answer.
+    func testConcurrentCallersAllGetTheLine() async {
+        for round in 0..<50 {
+            let asked = group(id: 1, x: 10, y: 10, width: 40, height: 2)
+            let missing = await withTaskGroup(of: Bool.self) { tasks in
+                for caller in 0..<20 {
+                    // every way of asking for something that depends on the line
+                    tasks.addTask {
+                        switch caller % 4 {
+                        case 0: return await asked.line() == nil
+                        case 1: return await asked.originZeroLine == nil
+                        case 2: return await asked.getLineIntensityScore() == nil
+                        default: return await asked.averageLineVariance() == 0xFFFFFFFF
+                        }
+                    }
+                }
+                return await tasks.reduce(0) { $0 + ($1 ? 1 : 0) }
+            }
+            XCTAssertEqual(missing, 0, "round \(round)")
+            let searches = await asked.lineSearches
+            XCTAssertEqual(searches, 1, "round \(round)")
+            if missing != 0 || searches != 1 { return }
+        }
+    }
+
+    func testAGroupWithNoLineAnswersNilAndOnlyLooksOnce() async {
+        let dust = group(id: 1, x: 10, y: 10, width: 3, height: 3) // too small to have a line
+        for _ in 0..<3 {
+            let line = await dust.line()
+            XCTAssertNil(line)
+            let originZeroLine = await dust.originZeroLine
+            XCTAssertNil(originZeroLine)
+            let score = await dust.getLineIntensityScore()
+            XCTAssertNil(score)
+        }
+        let searches = await dust.lineSearches
+        XCTAssertEqual(searches, 1)
+    }
+
     // MARK: - membership
+
 
     func testAFreshCollectionIsEmpty() async {
         let outliers = groups()
@@ -251,6 +317,31 @@ final class OutlierGroupsTests: XCTestCase {
         let data = await outliers.outlierImageDataFunc()
         XCTAssertEqual(data.count, 400)
         XCTAssertEqual(data[18 * 20 + 18], 1, "the part inside the frame is still labelled")
+    }
+
+    /// Outliers saved for a larger image: the ones outside this one are dropped on load, and lookups with them do not trap.
+    func testLoadingDropsOutliersOutsideTheImage() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("star-outside-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let size = config(width: 20, height: 20)
+        let saved = groups(size)
+        let atTheWidth = group(id: 2, x: 20, y: 19, width: 1, height: 1)
+        let below = group(id: 3, x: 5, y: 20, width: 2, height: 2)
+        await saved.add([group(id: 1, x: 2, y: 2), atTheWidth, below])
+        await saved.dumpInTrash(group(id: 4, x: 30, y: 30))
+        try await saved.writeOutliersBinary(to: dir)
+
+        let loaded = try await OutlierGroups(at: 0, fromOutlierDir: dir, config: size)
+        let members = await loaded.getMembers()
+        let trash = await loaded.getTrash()
+        XCTAssertEqual(Array(members.keys), [1])
+        XCTAssertTrue(trash.isEmpty)
+
+        // a group from another frame that is outside this image finds nothing
+        let overlapping = await loaded.groups(overlapping: atTheWidth)
+        XCTAssertTrue(overlapping.isEmpty)
+        let nearby = await loaded.groups(nearby: group(id: 9, x: 40, y: 5), within: 3)
+        XCTAssertTrue(nearby.isEmpty)
     }
 
     func testReleasingTheIdImageFreesIt() async {

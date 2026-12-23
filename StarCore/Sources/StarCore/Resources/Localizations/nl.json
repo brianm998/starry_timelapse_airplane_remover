@@ -1360,5 +1360,9 @@
   "ui.download_video_choose_folder": "Kies…",
   "ui.download_video_start": "Downloaden",
   "ui.download_video_progress": "{0} van {1} gedownload",
-  "ui.download_video_progress_unknown": "{0} gedownload"
+  "ui.download_video_progress_unknown": "{0} gedownload",
+  "warning.homography_save_failed.message": "star kon de uitlijning van beeld {0} niet opslaan: {1}. Deze uitvoering gebruikt die toch, maar een latere moet die opnieuw berekenen.",
+  "ui.render_video_frames_left_out": "{0} van de {1} frames zaten niet in de video",
+  "warning.title.nothing_to_align": "Frame ongewijzigd gelaten",
+  "warning.nothing_to_align.message": "star had geen aangrenzend frame dat bruikbaar was om frame {0} op te schonen en heeft daarom de eigen pixels van dat frame behouden, inclusief vliegtuigen. Andere zulke frames worden alleen in het logboek vermeld."
 }

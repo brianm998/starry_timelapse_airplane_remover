@@ -1360,5 +1360,9 @@
   "ui.download_video_choose_folder": "Vybrat…",
   "ui.download_video_start": "Stáhnout",
   "ui.download_video_progress": "Staženo {0} z {1}",
-  "ui.download_video_progress_unknown": "Staženo {0}"
+  "ui.download_video_progress_unknown": "Staženo {0}",
+  "warning.homography_save_failed.message": "star nemohl uložit zarovnání snímku {0}: {1}. Toto zpracování ho přesto použije, ale pozdější ho bude muset spočítat znovu.",
+  "ui.render_video_frames_left_out": "Snímky, které nejsou ve videu: {0} z {1}",
+  "warning.title.nothing_to_align": "Snímek ponechán beze změny",
+  "warning.nothing_to_align.message": "star neměl k vyčištění snímku {0} žádný použitelný sousední snímek, a proto ponechal jeho vlastní pixely včetně letadel. Další takové snímky se zaznamenávají jen do protokolu."
 }
