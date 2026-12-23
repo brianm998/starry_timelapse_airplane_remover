@@ -5,6 +5,7 @@ import StarCppBridge
 
 /// Stands in for the decision tree the clients install: calls every group a keeper.
 private struct KeepingClassifier: NamedOutlierGroupClassifier {
+    init() {}
     var type: ClassifierType { .tree(DecisionTreeParams(name: "keeping", inputSequences: [], positiveTrainingSize: 0, negativeTrainingSize: 0, decisionTypes: [], decisionSplitTypes: [], maxDepth: nil)) }
     var name: String { "keeping" }
     func classification(of group: ClassifiableOutlierGroup) async -> Double { -1 }

@@ -130,13 +130,13 @@ final class OutlierEditFailureTests: XCTestCase {
 
     func testSetAllWithTheTrashPersistsThePromotion() async throws {
         let sessions = try await session(trashedGroup: true, readOnly: false)
-        let reply = await setAll(sessions).firstQueuedEnvelope()
+        let reply = try await setAll(sessions).firstQueuedEnvelope()
         XCTAssertNotNil(reply)
         XCTAssertNotEqual(reply?.kind, .error, reply?.error ?? "")
 
         let stored = await sessions.get(id: "s")
-        let session = try XCTUnwrap(stored)
-        let reloaded = try await OutlierGroups(at: 0, fromOutlierDir: outliersDir, config: await session.config())
+        let opened = try XCTUnwrap(stored)
+        let reloaded = try await OutlierGroups(at: 0, fromOutlierDir: outliersDir, config: await opened.config())
         let members = Set(await reloaded.getMembers().keys)
         let trash = Set(await reloaded.getTrash().keys)
         XCTAssertEqual(members, [1, 2])
@@ -146,7 +146,7 @@ final class OutlierEditFailureTests: XCTestCase {
     func testAFailedPromotionWriteFromSetAllIsAnError() async throws {
         let sessions = try await session(trashedGroup: true, readOnly: false)
         try blockTheTrashFile()
-        let reply = await setAll(sessions).firstQueuedEnvelope()
+        let reply = try await setAll(sessions).firstQueuedEnvelope()
         XCTAssertEqual(reply?.kind, .error)
     }
 
