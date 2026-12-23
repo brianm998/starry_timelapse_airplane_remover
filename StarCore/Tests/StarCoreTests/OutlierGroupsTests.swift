@@ -448,6 +448,88 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertGreaterThan(previous, 1)
     }
 
+    // MARK: - the nearby search against the plain scan
+
+    /// A sparse group of random pixels in a random box, which may hang over the frame's edges; its bounds are its pixels'.
+    private func scattered(id: UInt16, width: Int, height: Int, random: inout Seeded) -> OutlierGroup {
+        let left = Int.random(in: -6 ..< width, using: &random)
+        let top = Int.random(in: -6 ..< height, using: &random)
+        let across = Int.random(in: 1...40, using: &random)
+        let down = Int.random(in: 1...40, using: &random)
+        var pixelSet: Set<SortablePixel> = []
+        for _ in 0 ..< Int.random(in: 1...30, using: &random) {
+            pixelSet.insert(SortablePixel(x: left + Int.random(in: 0 ..< across, using: &random),
+                                          y: top + Int.random(in: 0 ..< down, using: &random),
+                                          value: .sixteenBit(1000)))
+        }
+        let xs = pixelSet.map(\.x), ys = pixelSet.map(\.y)
+        let bounds = BoundingBox(min: Coord(x: xs.min()!, y: ys.min()!), max: Coord(x: xs.max()!, y: ys.max()!))
+        return OutlierGroup(id: id, size: UInt(pixelSet.count), brightness: 1000,
+                            bounds: bounds, frameIndex: 0, imageWidth: Double(width), imageHeight: Double(height),
+                            pixels: [UInt16](repeating: 1000, count: bounds.size), pixelSet: pixelSet)
+    }
+
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private func assertSearchMatchesScan(_ outliers: OutlierGroups, _ probes: [OutlierGroup], _ stage: String,
+                                         file: StaticString = #filePath, line: UInt = #line) async -> Int
+    {
+        var found = 0
+        for probe in probes {
+            for distance in [-1.0, 0, 0.5, 1, 7.5, 33, 80, 250, 10_000] {
+                let search = await outliers.groups(nearby: probe, within: distance)
+                let scan = await outliers.nearbyByScan(probe, within: distance)
+                XCTAssertEqual(search.map(\.id).sorted(), scan.map(\.id).sorted(),
+                               "\(stage): group \(probe.id) within \(distance)", file: file, line: line)
+                found += search.count
+            }
+        }
+        return found
+    }
+
+    func testNearbyMatchesAScanOfTheIdImage() async {
+        let width = 640, height = 480
+        for seed in 1...4 {
+            var random = Seeded(state: UInt64(seed))
+            // enough groups for the centre grid to be used, and overlapping, so members hide each other
+            let members = (1...300).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            let trashed = (301...380).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            let outliers = groups(config(width: width, height: height))
+            await outliers.add(members)
+            await outliers.dumpInTrash(trashed)
+            // probes of this frame, and one that is not in it
+            let probes = Array(members.prefix(40)) + [group(id: 999, x: width - 3, y: height - 3)]
+
+            let found = await assertSearchMatchesScan(outliers, probes, "seed \(seed)")
+            XCTAssertGreaterThan(found, 100, "the fixture finds too little to compare anything")
+
+            // the id image is not rebuilt for these: both sides must read the same out of date one
+            let late = (381...420).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            await outliers.add(late)
+            await outliers.dumpInTrash(Array(members[40 ..< 90]))
+            await outliers.promoteFromTrash(trashed[0])
+            await outliers.add([scattered(id: 100, width: width, height: height, random: &random)])
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), changed")
+
+            await outliers.releaseOutlierImageData()
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), rebuilt")
+
+            // an image supplied from outside has no known extents
+            let supplied = await outliers.outlierImageDataFunc()
+            await outliers.set(outlierImageData: supplied.reversed())
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), supplied")
+        }
+    }
+
     // MARK: - clear
 
     func testClearingEmptiesBothCollections() async {
