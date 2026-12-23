@@ -2010,13 +2010,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                                                        atSizes: outputSizes)
                 } else {
                     // no file exists
-                    try await withMergeReservation {
-                        if usesOutliers {
-                            try await self.finishAutoPreserving()
-                        } else {
-                            try await self.finishAuto(useOutliers: false)
-                        }
-                    }
+                    try await renderAutoWithReservation(preserving: usesOutliers)
                 }
             case .dirty:
                 // finishDirty links the cached processed image when it is on disk, and makes it
@@ -2083,7 +2077,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     /// A render outside the frame graph, charged to the memory gate as `FrameSaveQueue.saveNow`
     /// charges its own.
-    private func withMergeReservation(_ render: () async throws -> Void) async throws {
+    private func renderAutoWithReservation(preserving: Bool) async throws {
         await setNumberOfAlignedFrames()
         let config = await configManager.config()
         let monitor = memoryMonitor
@@ -2093,7 +2087,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                    staticNeighbours: await getStaticNeighborFrames().count))
         try await monitor.reserveOrCancel(bytes: reservation)
         do {
-            try await render()
+            if preserving {
+                try await finishAutoPreserving()
+            } else {
+                try await finishAuto(useOutliers: false)
+            }
         } catch {
             await monitor.release(bytes: reservation)
             throw error
