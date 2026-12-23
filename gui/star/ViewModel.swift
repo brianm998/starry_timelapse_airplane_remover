@@ -413,7 +413,8 @@ public final class ViewModel {
         eraserTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
-                try await self.startup(withConfigFile: path)
+                // false: something else was opened meanwhile, and it is not the run to restart
+                guard try await self.startup(withConfigFile: path) else { return }
                 await MainActor.run {
                     guard let sequence = self.imageSequence else { return }
                     // A run stopped part way through hand painting horizons resumes there
@@ -498,10 +499,10 @@ public final class ViewModel {
         openChosen(kind, path: url.path)
     }
 
-    private func openChosen(_ kind: OpenKind, path: String) {
+    func openChosen(_ kind: OpenKind, path: String) {
         // What is chosen replaces the open sequence: close it the way File ▸ Close does, back to the start screen, which is
-        // where the sheets that ask about a video or a sequence are shown.
-        if imageSequence != nil { unloadSequence() }
+        // where the sheets that ask about a video or a sequence are shown.  So does giving up on one still loading.
+        abandonOpenSource()
         switch kind {
         case .imageSequence:
             pendingSequenceOpen = PendingSequenceOpen(path: path)
@@ -546,6 +547,8 @@ public final class ViewModel {
     /// takes: without it the decode ran on to the end and left the folder behind (the daemon behind the Kotlin client
     /// has always cancelled it).
     private var cancelVideoImport: (() -> Void)?
+    /// Counts the video imports begun, so that one that has been replaced leaves the newer one's state alone.
+    private var videoImportNumber = 0
 
     /// The Cancel button of the loading view.
     func cancelLoading() {
@@ -553,8 +556,25 @@ public final class ViewModel {
         cancelVideoImport?()
         cancelVideoImport = nil
         isLoadingImageSequence = false
+        isProbingImageSequence = false
+        isExtractingImageSequence = false
         loadingImageSequenceFilename = nil
         imageSequence = nil
+    }
+
+    /// Another source replaces the one that is open or still loading: close the first, and Cancel the second.
+    private func abandonOpenSource() {
+        if imageSequence != nil { unloadSequence() }
+        if isLoadingImageSequence { cancelLoading() }
+    }
+
+    /// A load that has been cancelled or replaced has nothing to report: its error is only logged.  Any other is thrown on.
+    private func throwIfCurrent(_ error: Error, loadedAs generation: Int) throws {
+        guard generation == loadGeneration else {
+            Log.i("a cancelled sequence load failed; ignoring it: \(error)")
+            return
+        }
+        throw error
     }
 
     /// Whether a load that began as `generation` has been cancelled or superseded; if so, what it
@@ -661,10 +681,8 @@ public final class ViewModel {
     private func showCleanedUpPanel(ifConfigAt path: String) -> Bool {
         guard let config = try? Config.read(fromJsonFilename: path),
               let cleaned = CleanedUpSequence.of(config: config, configPath: path) else { return false }
-        if imageSequence != nil { unloadSequence() }
+        abandonOpenSource()
         cleanedUpSequence = cleaned
-        isLoadingImageSequence = false
-        loadingImageSequenceFilename = nil
         return true
     }
 
@@ -758,8 +776,10 @@ public final class ViewModel {
     /// selection that was never finished, which comes first.
     /// `startup(withNewImageSequence:)` deliberately does neither — it builds a fresh
     /// config, so it has the questionnaire's questions to ask instead.
-    func startup(withConfigFile jsonConfigFilename: String) async throws {
-        if showCleanedUpPanel(ifConfigAt: jsonConfigFilename) { return }
+    /// - Returns: whether this config's sequence became the open one (false for a cleaned-up sequence, or a load cancelled or replaced).
+    @discardableResult
+    func startup(withConfigFile jsonConfigFilename: String) async throws -> Bool {
+        if showCleanedUpPanel(ifConfigAt: jsonConfigFilename) { return false }
         isLoadingImageSequence = true
         loadingImageSequenceFilename = jsonConfigFilename
         let generation = beginLoad()
@@ -771,31 +791,39 @@ public final class ViewModel {
         numberLoaded = 0
         amountLoaded = 0.0
 
-        let imageSequenceViewModel = try await ImageSequenceViewModel(
-          viewModel: self, 
-          withConfig: jsonConfigFilename
-        ) { [weak self]
-            numberLoaded,
-            amountLoaded in
-            
-            guard let self else { return }
-            
-            Task { @MainActor in
-                if amountLoaded != 0 {
-                    self.amountLoaded = amountLoaded
-                }
-                if numberLoaded != 0 {
-                    self.numberLoaded = numberLoaded
+        let imageSequenceViewModel: ImageSequenceViewModel
+        do {
+            imageSequenceViewModel = try await ImageSequenceViewModel(
+              viewModel: self,
+              withConfig: jsonConfigFilename
+            ) { [weak self]
+                numberLoaded,
+                amountLoaded in
+
+                guard let self else { return }
+
+                Task { @MainActor in
+                    guard generation == self.loadGeneration else { return }
+                    if amountLoaded != 0 {
+                        self.amountLoaded = amountLoaded
+                    }
+                    if numberLoaded != 0 {
+                        self.numberLoaded = numberLoaded
+                    }
                 }
             }
+        } catch {
+            try throwIfCurrent(error, loadedAs: generation)
+            return false
         }
-        if discardIfCancelled(generation, imageSequenceViewModel) { return }
+        if discardIfCancelled(generation, imageSequenceViewModel) { return false }
         imageSequence = imageSequenceViewModel
         imageSequenceViewModel.applyUserPreferences()
         raiseReopenStep(for: imageSequenceViewModel)
         isLoadingImageSequence = false
         loadingImageSequenceFilename = nil
         self.userPreferences.justOpened(filename: jsonConfigFilename)
+        return true
     }
 
     /// What a re-opened sequence shows first.
@@ -815,7 +843,7 @@ public final class ViewModel {
     /// `startup(withConfigFile:)` for why this takes the same re-open step too.
     func startup(withConfig config: ConfigManager) async throws {
         if let cleaned = CleanedUpSequence.of(config: config.config(), configPath: config.config().jsonPath(named: config.jsonFilename())) {
-            if imageSequence != nil { unloadSequence() }
+            abandonOpenSource()
             cleanedUpSequence = cleaned
             return
         }
@@ -826,19 +854,26 @@ public final class ViewModel {
         numberLoaded = 0
         amountLoaded = 0.0
         
-        let imageSequenceViewModel = try await ImageSequenceViewModel(
-          viewModel: self, 
-          with: config
-        ) { [weak self] numberLoaded, amountLoaded in
-            guard let self else { return }
-            Task { @MainActor in
-                if amountLoaded != 0 {
-                    self.amountLoaded = amountLoaded
-                }
-                if numberLoaded != 0 {
-                    self.numberLoaded = numberLoaded
+        let imageSequenceViewModel: ImageSequenceViewModel
+        do {
+            imageSequenceViewModel = try await ImageSequenceViewModel(
+              viewModel: self,
+              with: config
+            ) { [weak self] numberLoaded, amountLoaded in
+                guard let self else { return }
+                Task { @MainActor in
+                    guard generation == self.loadGeneration else { return }
+                    if amountLoaded != 0 {
+                        self.amountLoaded = amountLoaded
+                    }
+                    if numberLoaded != 0 {
+                        self.numberLoaded = numberLoaded
+                    }
                 }
             }
+        } catch {
+            try throwIfCurrent(error, loadedAs: generation)
+            return
         }
         if discardIfCancelled(generation, imageSequenceViewModel) { return }
         imageSequence = imageSequenceViewModel
@@ -873,22 +908,28 @@ public final class ViewModel {
         numberLoaded = 0
         amountLoaded = 0.0
         
-        let imageSequenceViewModel =
-          try await ImageSequenceViewModel(
-            viewModel: self, 
-            withNewImageSequence: imageSequenceDirname,
-            and: videoInfo,
-            frameSource: frameSource,
-            outputDir: outputDir
-          ) { numberLoaded, amountLoaded in
-            Task { @MainActor in
-                if amountLoaded != 0 {
-                    self.amountLoaded = amountLoaded
-                }
-                if numberLoaded != 0 {
-                    self.numberLoaded = numberLoaded
+        let imageSequenceViewModel: ImageSequenceViewModel
+        do {
+            imageSequenceViewModel = try await ImageSequenceViewModel(
+              viewModel: self,
+              withNewImageSequence: imageSequenceDirname,
+              and: videoInfo,
+              frameSource: frameSource,
+              outputDir: outputDir
+            ) { numberLoaded, amountLoaded in
+                Task { @MainActor in
+                    guard generation == self.loadGeneration else { return }
+                    if amountLoaded != 0 {
+                        self.amountLoaded = amountLoaded
+                    }
+                    if numberLoaded != 0 {
+                        self.numberLoaded = numberLoaded
+                    }
                 }
             }
+        } catch {
+            try throwIfCurrent(error, loadedAs: generation)
+            return
         }
         if discardIfCancelled(generation, imageSequenceViewModel) { return }
         imageSequence = imageSequenceViewModel
@@ -907,13 +948,17 @@ public final class ViewModel {
                  outputDir: String? = nil) async throws {
         isLoadingImageSequence = true
         let generation = beginLoad()
+        videoImportNumber += 1
+        let importNumber = videoImportNumber
 
         isProbingImageSequence = true
         // A failed or cancelled import leaves neither "Examining video" nor the extraction ring up for the next load to show.
         defer {
-            isProbingImageSequence = false
-            isExtractingImageSequence = false
-            cancelVideoImport = nil
+            if importNumber == videoImportNumber {
+                isProbingImageSequence = false
+                isExtractingImageSequence = false
+                cancelVideoImport = nil
+            }
         }
 
         do {
@@ -924,9 +969,14 @@ public final class ViewModel {
                     try await startVideoExtraction(named: path, format: format, framesParentFolder: outputDir)
                 }
                 cancelVideoImport = { extraction.cancel() }
-                let (source, videoInfo) = try await extraction.value
-                isProbingImageSequence = false
+                let extracted = await extraction.result
+                if case .failure(let error) = extracted {
+                    try throwIfCurrent(error, loadedAs: generation)
+                    return
+                }
+                let (source, videoInfo) = try extracted.get()
                 guard generation == loadGeneration else { source.stop(); return }
+                isProbingImageSequence = false
                 try await startup(withNewImageSequence: source.outputFolder, and: videoInfo, frameSource: source, outputDir: outputDir)
                 return
             }
@@ -934,6 +984,7 @@ public final class ViewModel {
             let decoding = Task.detached() {
                 try await decodeVideo(named: path, format: format, framesParentFolder: outputDir) { currentFrame, totalFrames, outputDir in
                     Task { @MainActor in
+                        guard generation == self.loadGeneration else { return }
                         self.isExtractingImageSequence = true
                         self.isProbingImageSequence = false
                         self.numberExtracted = currentFrame
@@ -950,14 +1001,18 @@ public final class ViewModel {
                 }
             }
             cancelVideoImport = { decoding.cancel() }
-            let (frames, videoInfo) = try await decoding.value
-
-            isExtractingImageSequence = false
+            let decoded = await decoding.result
+            if case .failure(let error) = decoded {
+                try throwIfCurrent(error, loadedAs: generation)
+                return
+            }
+            let (frames, videoInfo) = try decoded.get()
 
             Log.d("frames in \(frames)")
 
             // Cancelled while the video was being taken apart: do not go on to open what came out.
             guard generation == loadGeneration else { return }
+            isExtractingImageSequence = false
             try await startup(withNewImageSequence: frames, and: videoInfo, outputDir: outputDir)
         } catch is CancellationError {
             // The user pressed Cancel (`cancelLoading`); the decode took back what it had made.
