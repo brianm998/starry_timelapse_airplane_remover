@@ -207,7 +207,7 @@ public enum VideoDownload {
         /// is no task to start.
         func start(_ continuation: CheckedContinuation<Void, Error>) -> Bool {
             let now = locked { () -> Result<Void, Error>? in
-                if let completion { return completion }
+                if let ended = completion { return ended }
                 if cancelled { return .failure(CancellationError()) }
                 done = continuation
                 return nil

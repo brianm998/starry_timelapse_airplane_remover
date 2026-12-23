@@ -212,14 +212,17 @@ final class VideoDownloadTests: XCTestCase {
             XCTFail("expected a cancellation")
         } catch is CancellationError {}
 
+        server.set("/never", .slow(headers: ["Content-Type": "video/mp4"], body: Data(count: 1_000_000)))
         let url = server.base + "/never"
         let directory = out
         let task = Task {
-            withUnsafeCurrentTask { $0?.cancel() }
+            // returns as soon as the task is cancelled, so the download starts already cancelled
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
             return try await VideoDownload.download(
               from: url, toDirectory: directory, allowLoopbackHTTP: true,
               freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
         }
+        task.cancel()
         do {
             _ = try await task.value
             XCTFail("expected a cancellation")

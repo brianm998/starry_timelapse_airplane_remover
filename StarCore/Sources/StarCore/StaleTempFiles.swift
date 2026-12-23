@@ -78,7 +78,6 @@ public enum StaleTempFiles {
     private static func remove(_ path: String, ifUntouchedSince cutoff: Date) -> Bool {
         let fm = FileManager.default
         guard let attributes = try? fm.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType == .typeRegular,
               let modified = attributes[.modificationDate] as? Date,
               modified < cutoff else { return false }
         do {
@@ -116,7 +115,11 @@ public enum StaleTempFiles {
             } else if !name.hasSuffix(".download.partial") {
                 continue
             }
-            if remove((directory as NSString).appendingPathComponent(name), ifUntouchedSince: cutoff) {
+            let path = (directory as NSString).appendingPathComponent(name)
+            // a folder of the user's with such a name is not ours
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue { continue }
+            if remove(path, ifUntouchedSince: cutoff) {
                 removed += 1
             }
         }
