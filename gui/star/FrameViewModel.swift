@@ -25,6 +25,9 @@ public class FrameViewModel {
         }
     }
 
+    /// The sequence this frame belongs to, told when an edit of the frame fails. Set by `ImageSequenceViewModel`.
+    @ObservationIgnored weak var sequence: ImageSequenceViewModel?
+
     /// False while this frame's original has not been extracted from its video yet.
     var isExtracted = true
 
@@ -261,13 +264,7 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
-                await frame.getOutlierGroups()?.dumpInTrash(trash)
-                await frame.updateCombineSubjects()
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
-                await self.computeSmallOutlierImage()
-                await self.computeTrashImage()
-            }
+            writeTrash(trash, of: frame)
         }
     }
 
@@ -286,13 +283,22 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
+            writeTrash(trash, of: frame)
+        }
+    }
+
+    private func writeTrash(_ trash: [OutlierGroup], of frame: FrameAirplaneRemover) {
+        let sequence = self.sequence
+        Task.detached(priority: .userInitiated) {
+            await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
                 await frame.getOutlierGroups()?.dumpInTrash(trash)
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
                 await frame.updateCombineSubjects()
-                await self.computeSmallOutlierImage()
-                await self.computeTrashImage()
+                // saved before anything is drawn, as the groups may be released while drawing
+                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
             }
+            // redrawn whether or not the save worked, as the groups have changed either way
+            await self.computeSmallOutlierImage()
+            await self.computeTrashImage()
         }
     }
 
@@ -303,14 +309,17 @@ public class FrameViewModel {
         let gestureBounds = BoundingBox(between: selectionStart, and: end_location)
 
         if let frame {
+            let sequence = self.sequence
             Task.detached(priority: .userInitiated) {
-                let _ = try await frame.promoteDust(in: gestureBounds)
+                await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
+                    let _ = try await frame.promoteDust(in: gestureBounds)
 
-                await self.setOutlierGroups()
-                await frame.updateCombineSubjects()
-                await self.computeSmallOutlierImage()
-                // update the trash image
-                await self.computeTrashImage()
+                    await self.setOutlierGroups()
+                    await frame.updateCombineSubjects()
+                    await self.computeSmallOutlierImage()
+                    // update the trash image
+                    await self.computeTrashImage()
+                }
             }
         }
     }

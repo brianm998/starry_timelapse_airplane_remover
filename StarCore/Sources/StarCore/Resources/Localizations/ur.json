@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "{0} کو {1} میں ڈاؤن لوڈ کیا جا رہا ہے",
   "cli.downloading_video_progress": "{1} میں سے {0} ڈاؤن لوڈ ہو گیا",
   "cli.downloaded_video": "{0} ڈاؤن لوڈ ہو گیا",
+  "ui.horizon_save_failed": "افق کو {0} میں محفوظ نہیں کیا جا سکا۔ دیکھیں کہ ڈسک منسلک ہے، اس پر لکھا جا سکتا ہے اور اس میں خالی جگہ ہے۔",
   "ui.load_video_from_url": "URL سے ویڈیو لوڈ کریں…",
   "ui.load_video_from_url_help": "https لنک سے ویڈیو فائل ڈاؤن لوڈ کریں، پھر اسے پروسیس کریں",
   "ui.download_video_title": "ویڈیو ڈاؤن لوڈ کریں",

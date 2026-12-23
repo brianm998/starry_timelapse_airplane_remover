@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "正在将 {0} 下载到 {1}",
   "cli.downloading_video_progress": "已下载 {0}，共 {1}",
   "cli.downloaded_video": "已下载 {0}",
+  "ui.horizon_save_failed": "无法将地平线保存到 {0}。请检查磁盘是否已连接、可写入且有可用空间。",
   "ui.load_video_from_url": "从 URL 载入视频…",
   "ui.load_video_from_url_help": "通过 https 链接下载视频文件，然后进行处理",
   "ui.download_video_title": "下载视频",
