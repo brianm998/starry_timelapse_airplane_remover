@@ -31,7 +31,7 @@ class FrameRepository(private val clientProvider: () -> StarClient?) {
 
     /** Ask for [viewing] and the frames in [nearby] to be extracted first; a failure is not worth telling anyone (the frames come in order anyway). */
     suspend fun prioritize(sessionId: String, viewing: Int, nearby: List<IntRange>) {
-        runCatching { c().prioritizeFrames(sessionId, viewing, nearby) }
+        val _ = runCatching { c().prioritizeFrames(sessionId, viewing, nearby) }
     }
 
     /** How long until [frameIndex] is extracted; null when the engine could not say. */

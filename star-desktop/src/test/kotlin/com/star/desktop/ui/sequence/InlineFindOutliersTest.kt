@@ -57,8 +57,8 @@ class InlineFindOutliersTest {
     @AfterTest fun tearDown() {
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     private fun startDaemon() {

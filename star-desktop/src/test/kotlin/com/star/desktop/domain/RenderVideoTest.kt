@@ -69,7 +69,7 @@ class RenderVideoTest {
     @Test fun anyOtherRateIsCustom() {
         val entry = RenderVideo.rateEntry(caps, 12.5)
         assertTrue(entry?.custom == true)
-        assertEquals("any", entry?.description)
+        assertEquals("any", entry.description)
     }
 
     @Test fun customStaysPickedAtAStandardRate() {

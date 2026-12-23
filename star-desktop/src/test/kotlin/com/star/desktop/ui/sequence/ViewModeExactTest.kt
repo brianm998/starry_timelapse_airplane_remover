@@ -55,8 +55,8 @@ class ViewModeExactTest {
         Strings.setOverride(null)
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     /** A daemon that has no picture of anything: every request is an error, and the previews asked for are kept. */

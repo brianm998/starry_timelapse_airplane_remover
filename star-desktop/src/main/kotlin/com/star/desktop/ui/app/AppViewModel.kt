@@ -906,7 +906,7 @@ class AppViewModel(
         val job = scope.launch {
             previous?.join()
             val current = runCatching { sessions.getConfig() }.getOrNull() ?: return@launch
-            runCatching { sessions.updateConfig(current.toBuilder().also(change).build()) }
+            val _ = runCatching { sessions.updateConfig(current.toBuilder().also(change).build()) }
         }
         configWrite = job
         return job
@@ -1035,7 +1035,7 @@ class AppViewModel(
             // *present*, since a repeated field cannot be optional and an empty list would
             // otherwise be indistinguishable from a client that knows nothing about these.
             .setStartupHorizonFramePosition(position)
-        runCatching { sessions.updateConfig(b.build()) }
+        val _ = runCatching { sessions.updateConfig(b.build()) }
     }
 
     /**
@@ -1173,7 +1173,7 @@ class AppViewModel(
      */
     private suspend fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true) {
         val current = runCatching { sessions.getConfig() }.getOrNull() ?: return
-        runCatching { updateSessionConfig(withRemovalChoices(current, cleanMethod, allowEarthAlignment)) }
+        val _ = runCatching { updateSessionConfig(withRemovalChoices(current, cleanMethod, allowEarthAlignment)) }
     }
 
     init {
@@ -1535,7 +1535,7 @@ class AppViewModel(
      */
     private suspend fun closeOpenSession() {
         teardownSequence()
-        runCatching { sessions.close() }
+        val _ = runCatching { sessions.close() }
     }
 
     /**
@@ -1620,7 +1620,7 @@ class AppViewModel(
         _engineDown.value = null
         teardownSequence()
         lastResumePath = null
-        runCatching { sessions.clearLocal() }
+        val _ = runCatching { sessions.clearLocal() }
         _screen.value = AppScreen.Initial
     }
 

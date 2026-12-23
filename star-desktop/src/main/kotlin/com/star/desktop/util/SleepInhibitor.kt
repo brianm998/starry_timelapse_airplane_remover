@@ -77,7 +77,7 @@ class SleepInhibitor(
     /** Let the system sleep when it would. */
     @Synchronized override fun release() {
         holder?.let {
-            runCatching { it.destroy() }
+            val _ = runCatching { it.destroy() }
             Log.d("Sleep") { "idle sleep is allowed again" }
         }
         holder = null

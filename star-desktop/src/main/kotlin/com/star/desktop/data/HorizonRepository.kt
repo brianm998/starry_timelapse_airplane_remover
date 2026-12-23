@@ -71,7 +71,7 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
         }
 
     suspend fun clearReference(sessionId: String, frameIndex: Int, clearGlobal: Boolean) {
-        runCatching { c().clearReferenceHorizon(sessionId, frameIndex, clearGlobal) }
+        val _ = runCatching { c().clearReferenceHorizon(sessionId, frameIndex, clearGlobal) }
     }
 
     /** Tell the daemon the reference of [frameIndex] was saved. Null on an RPC error. */

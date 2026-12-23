@@ -85,6 +85,7 @@ import com.star.desktop.ui.components.StarArt
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.HorizonBandMethod
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
@@ -145,6 +146,8 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // All daemon compute for the current frame is parented to this job, cancelled when the frame
     // changes (or the painter closes) so a late detect/refine never mutates the next frame's state.
     val frameJob = remember(current) { SupervisorJob() }
+    // The painter's own context with that job in place of its Job, so a solve is a child of the frame it was started for.
+    val frameScope = remember(current) { CoroutineScope(scope.coroutineContext + frameJob) }
     DisposableEffect(current) { onDispose { frameJob.cancel() } }
 
     // Closing the painter any way but Cancel keeps the work (macOS saves in `onDisappear`): H, leaving edit mode, the
@@ -323,7 +326,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // keys are heard without a click first; the menu's own accelerators for these letters are disabled while painting
     // (Compose delivers an accelerator before it delivers the key to the view).
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { keyFocus.requestFocus() } }
     val keyHandler = Modifier.onPreviewKeyEvent { event ->
         val action = painterKeyAction(event) ?: return@onPreviewKeyEvent false
         when (action) {
@@ -394,7 +397,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                     // Flip to COMPUTING synchronously (macOS HorizonPainterView.swift:211) so a
                                     // re-entrant gesture can't keep painting the band or launch a second detect.
                                     state.phase = HorizonPhase.COMPUTING
-                                    scope.launch(frameJob) { runBandDetection(current) }
+                                    frameScope.launch { runBandDetection(current) }
                                 }
                             }
                             HorizonPhase.REFINEMENT -> {
@@ -406,7 +409,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                     // A stroke that agrees with the line moves nothing and starts no solve.
                                     val columns = state.contradictedColumns(erasing)
                                     state.commitRefinementGesture(erasing)
-                                    if (columns.isNotEmpty()) scope.launch(frameJob, start = CoroutineStart.UNDISPATCHED) { runRefine(current, columns, erasing, baseline) }
+                                    if (columns.isNotEmpty()) frameScope.launch(start = CoroutineStart.UNDISPATCHED) { runRefine(current, columns, erasing, baseline) }
                                 }
                             }
                             HorizonPhase.COMPUTING -> state.endStroke()
