@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Pobieranie {0} do {1}",
   "cli.downloading_video_progress": "Pobrano {0} z {1}",
   "cli.downloaded_video": "Pobrano {0}",
+  "ui.horizon_save_failed": "Nie udało się zapisać horyzontu w {0}. Sprawdź, czy dysk jest podłączony, można na nim zapisywać i ma wolne miejsce.",
   "ui.load_video_from_url": "Wczytaj wideo z adresu URL…",
   "ui.load_video_from_url_help": "Pobierz wideo z linku https do pliku, a następnie przetwórz je",
   "ui.download_video_title": "Pobierz wideo",

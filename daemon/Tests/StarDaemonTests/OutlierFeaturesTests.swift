@@ -140,6 +140,34 @@ final class OutlierFeaturesTests: XCTestCase {
         return saved?[1]
     }
 
+    /// A run releases a frame's groups once no merge needs them; the frame info still carries the counts.
+    func testAReleasedFramesInfoKeepsItsCounts() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-released-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try await makeSavedSequence(in: scratch)
+        let session = try await openSession(in: scratch)
+        let found = await session.frame(at: 1)
+        let frame = try XCTUnwrap(found)
+        try await frame.loadOutliers(loadOnly: true)
+        let groups = await frame.getOutlierGroups()
+        let group = await groups?.getMembers()[1]
+        _ = await group?.shouldRemove(.userSelected(true))
+        // saved outliers with no output open as unsaved, which is never released: a run's merge handles that first
+        await frame.changesHandled()
+
+        let didRelease = await frame.releaseOutlierGroups()
+        XCTAssertTrue(didRelease)
+        let released = await frame.getOutlierGroups()
+        XCTAssertNil(released)
+
+        let info = await Mapping.frameInfo(frame: frame, outlierGroups: released)
+        XCTAssertTrue(info.outliersLoaded)
+        XCTAssertEqual(info.numPositiveOutliers, 1)
+        XCTAssertEqual(info.numNegativeOutliers, 0)
+        XCTAssertEqual(info.numUndecidedOutliers, 0)
+        XCTAssertEqual(info.numTrashOutliers, 0)
+    }
+
     // Decisions are compared by `name`: `RemoveReason`'s `==` is false for two "keep" classifier decisions.
 
     /// Both Decision Tree commands, on a reopened sequence, decide as with all three frames loaded.

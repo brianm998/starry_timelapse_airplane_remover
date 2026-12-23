@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Завантаження {0} до {1}",
   "cli.downloading_video_progress": "Завантажено {0} із {1}",
   "cli.downloaded_video": "Завантажено {0}",
+  "ui.horizon_save_failed": "Не вдалося зберегти горизонт у {0}. Перевірте, чи диск під’єднаний, доступний для запису та має вільне місце.",
   "ui.load_video_from_url": "Завантажити відео за посиланням…",
   "ui.load_video_from_url_help": "Завантажити відео за https-посиланням на файл, а потім обробити його",
   "ui.download_video_title": "Завантажити відео",

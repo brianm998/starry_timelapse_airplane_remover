@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
   "cli.downloaded_video": "{0} indirildi",
+  "ui.horizon_save_failed": "Ufuk {0} konumuna kaydedilemedi. Diskin bağlı, yazılabilir olduğunu ve boş alanı bulunduğunu kontrol edin.",
   "ui.load_video_from_url": "URL'den Video Yükle…",
   "ui.load_video_from_url_help": "Bir videoyu dosyasına giden https bağlantısından indir, sonra işle",
   "ui.download_video_title": "Video İndir",

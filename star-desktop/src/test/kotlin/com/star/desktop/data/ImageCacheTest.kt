@@ -1,5 +1,6 @@
 package com.star.desktop.data
 
+import androidx.compose.ui.graphics.toPixelMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.awt.image.BufferedImage
@@ -119,6 +120,57 @@ class ImageCacheTest {
         assertSame(bmp, cache.peek(preview.path), "200 thumbnails evicted the preview")
     }
 
+    private fun picture(format: String, width: Int, height: Int): File {
+        val f = File.createTempFile("scaled", ".$format")
+        f.deleteOnExit()
+        val img = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().apply { color = java.awt.Color(200, 100, 40); fillRect(0, 0, width, height); dispose() }
+        ImageIO.write(img, format, f)
+        return f
+    }
+
+    @Test
+    fun aSmallTargetGivesABitmapOfTheNextSizeStepCountedAtItsRealBytes() = runBlocking {
+        for (format in listOf("jpg", "png")) {
+            val cache = ImageCache()
+            val f = picture(format, 1617, 1080)
+            val small = assertNotNull(cache.load(f.path, 1, width = 100))
+            assertEquals(160, small.width, format)
+            assertEquals(106, small.height, format)
+            assertEquals(160L * 106 * 4, cache.cachedBytes, format)
+            assertSame(small, cache.load(f.path, 1, width = 150), "$format: the same step was decoded again")
+
+            // The colours are the full decode's (JPEG rounding aside).
+            val full = assertNotNull(cache.load(f.path, 1))
+            assertEquals(1617, full.width, format)
+            val expected = full.toPixelMap()[800, 500]
+            val actual = small.toPixelMap()[80, 50]
+            assertEquals(expected.red, actual.red, 0.02f, format)
+            assertEquals(expected.green, actual.green, 0.02f, format)
+            assertEquals(expected.blue, actual.blue, 0.02f, format)
+        }
+    }
+
+    @Test
+    fun aPictureSmallerThanTheTargetIsNotEnlarged() = runBlocking {
+        val cache = ImageCache()
+        assertEquals(80, assertNotNull(cache.load(picture("jpg", 80, 60).path, width = 600)).width)
+    }
+
+    @Test
+    fun invalidatingAPathDropsAllItsSizes() = runBlocking {
+        val cache = ImageCache()
+        val f = picture("jpg", 1617, 1080)
+        val widths = listOf(100, 300, 600, 1200, ImageCache.FULL_SIZE)
+        for (drop in listOf<() -> Unit>({ cache.invalidate(f.path) }, { cache.invalidateFrame(2) })) {
+            widths.forEach { cache.load(f.path, 2, it) }
+            widths.forEach { assertNotNull(cache.peek(f.path, it)) }
+            drop()
+            widths.forEach { assertNull(cache.peek(f.path, it), "width $it survived invalidation") }
+            assertEquals(0L, cache.cachedBytes)
+        }
+    }
+
     @Test
     fun byteTotalFollowsInvalidation() = runBlocking {
         val cache = ImageCache()
@@ -156,7 +208,7 @@ class ImageCacheRaceTest {
         val entered = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         val calls = java.util.concurrent.atomic.AtomicInteger()
-        val cache = ImageCache(ImageCache.DEFAULT_MAX_BYTES) { _ ->
+        val cache = ImageCache(ImageCache.DEFAULT_MAX_BYTES) { _, _ ->
             if (calls.incrementAndGet() == 1) { entered.countDown(); release.await() }
             bitmap()
         }

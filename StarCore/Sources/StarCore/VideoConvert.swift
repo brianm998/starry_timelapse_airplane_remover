@@ -493,11 +493,24 @@ final class StderrCollector: @unchecked Sendable {
 /// and `shellOut` blocks its thread until the child exits; a few of those at once on a 3-CPU machine take the whole pool, so nothing
 /// that has to be resumed on it (the end of an ffmpeg run, say) can run, and a probe that is waiting for that blocks for ever.
 func shellOutOffPool(to executable: String, arguments: [String]) async throws -> String {
-    try await withCheckedThrowingContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
-            do { continuation.resume(returning: try shellOut(to: executable, arguments: arguments)) }
-            catch { continuation.resume(throwing: error) }
+    try await offPoolCancellable { try shellOut(to: executable, arguments: arguments) }
+}
+
+/// Runs blocking work that shells out, off the cooperative pool.  Cancelling the caller kills the child that is running and starts
+/// no more, and the call throws `CancellationError`, as it does when the process is quitting: work that swallows a child's failure
+/// must not have its answer taken for one.
+func offPoolCancellable<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    let cancellation = ChildCancellation()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try ChildCancellation.$current.withValue(cancellation) { try work() } }
+                if cancellation.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { continuation.resume(with: result) }
+            }
         }
+    } onCancel: {
+        cancellation.cancel()
     }
 }
 
@@ -532,12 +545,13 @@ func videoPacketCount(of path: String, ffprobePath: String) -> Int? {
 }
 
 
-/// Every ffmpeg star started, killed at once: for a process that is exiting.
+/// Every ffmpeg star started, and every cancellable ffprobe, killed at once: for a process that is exiting.
 public enum FFmpegProcesses {
     /// Kills the ffmpegs of live `VideoFrameSource`s first (so a source reads the kill as a stop,
-    /// not a failure), then every other live `FFmpegRun`.  Callable from any thread.
+    /// not a failure), then every other live `FFmpegRun` and `ChildCancellation` child.  Callable from any thread.
     public static func terminateAllNow() {
         VideoFrameSource.terminateAllNow()
         FFmpegRun.killAllLive()
+        ChildCancellation.killAllLive()
     }
 }

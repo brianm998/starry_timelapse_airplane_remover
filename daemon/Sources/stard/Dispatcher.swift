@@ -85,6 +85,9 @@ actor Dispatcher {
     private var tails: [Line: RequestTurn] = [:]
     /// The turns whose handlers have not returned, with their session.
     private var unfinished: [ObjectIdentifier: (session: String, turn: RequestTurn)] = [:]
+    /// The all-frames classifications whose handlers have not returned, by turn.  Closing their session cancels them:
+    /// `Session.Close` waits in the same line, and would otherwise wait for every remaining frame.
+    private var sweeps: [ObjectIdentifier: (session: String, task: Task<Void, Never>)] = [:]
 
     /// Cancels that arrived before their request. A cancel that reaches the dispatcher first with nothing registered under its
     /// id it used to do nothing, and the request then ran to completion. Remembered here and
@@ -94,10 +97,13 @@ actor Dispatcher {
     private static let earlyCancelLimit = 256
     private let transport: StdioTransport
     private let sessions: SessionManager
+    private let recordStop: @Sendable () async -> Void
 
-    init(transport: StdioTransport, sessions: SessionManager) {
+    init(transport: StdioTransport, sessions: SessionManager,
+         recordStop: @escaping @Sendable () async -> Void = { await DeliberateStop.record() }) {
         self.transport = transport
         self.sessions = sessions
+        self.recordStop = recordStop
     }
 
     func register(method: String, handler: @escaping Handler) {
@@ -125,8 +131,13 @@ actor Dispatcher {
             for entry in unfinished.values where entry.session == sessionID { entry.turn.stop() }
         }
 
+        if method == "Session.Close" || method == "Daemon.Shutdown" {
+            for entry in sweeps.values where method == "Daemon.Shutdown" || entry.session == sessionID { entry.task.cancel() }
+        }
+
         var previous: [Task<Void, Never>] = []
         var turn: RequestTurn?
+        var first: (@Sendable () async -> Void)?
         if let lane = RequestLane(method: method) {
             let line = Line(session: lane == .process ? "" : sessionID, lane: lane)
             if let tail = tails[line] { previous = [tail.gate] }
@@ -136,10 +147,13 @@ actor Dispatcher {
             turn = mine
         } else if method == "Daemon.Shutdown" {
             previous = stopAndCollectGates()
+            // Shutdown waits for the changes queued before it, which the client may not: record it as deliberate before that wait.
+            first = recordStop
         }
 
         // A cancelled request keeps its place: waiting for the gate does not notice cancellation.
-        let t = Task { [transport, previous, turn] in
+        let t = Task { [transport, previous, turn, first] in
+            await first?()
             for gate in previous { await gate.value }
             await RequestTurn.$current.withValue(turn) { await handler(id, payload, transport) }
             if let turn {
@@ -148,6 +162,10 @@ actor Dispatcher {
             }
         }
         activeTasks[id] = t
+        // recorded before the task can finish: its `turnFinished` waits for this actor
+        if method == "Outlier.ApplyDecisionTreeAllFrames", let turn {
+            sweeps[ObjectIdentifier(turn)] = (sessionID, t)
+        }
         if let early = earlyCancels.firstIndex(of: id) {
             earlyCancels.remove(at: early)
             t.cancel()
@@ -157,6 +175,7 @@ actor Dispatcher {
 
     private func turnFinished(_ turn: RequestTurn) {
         unfinished.removeValue(forKey: ObjectIdentifier(turn))
+        sweeps.removeValue(forKey: ObjectIdentifier(turn))
         for (line, tail) in tails where tail === turn { tails.removeValue(forKey: line) }
     }
 

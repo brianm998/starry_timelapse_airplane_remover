@@ -29,6 +29,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         try h.plantImage(FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
                          ofType: .autoProcessed)
         try breakFolder(h, for: .autoSelectiveProcessed)
+        await h.frame.initializeEmptyOutlierGroups()
 
         do {
             try await h.frame.finishAuto(useOutliers: true)
@@ -72,6 +73,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         for f in try FileManager.default.contentsOfDirectory(atPath: h.sequenceDir.path) {
             try FileManager.default.removeItem(atPath: h.sequenceDir.appendingPathComponent(f).path)
         }
+        await h.frame.initializeEmptyOutlierGroups()
         do {
             try await h.frame.finishAuto(useOutliers: true)
             XCTFail("finishAuto should throw")
