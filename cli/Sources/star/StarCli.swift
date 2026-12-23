@@ -536,12 +536,12 @@ struct StarCli: AsyncParsableCommand {
                 }
                 var format = frameFormat ?? .tiff16
                 if let tiffCompression { format.tiffCompression = tiffCompression }
-                let inBackground = extractInBackground
-                  ?? (VideoProbe.probe(videoAt: inputImageSequenceDirname)?.extractInBackgroundByDefault ?? false)
+                let probe = VideoProbe.probe(videoAt: inputImageSequenceDirname)
+                let inBackground = extractInBackground ?? (probe?.extractInBackgroundByDefault ?? false)
                 let lastReported = DecileTracker()
                 // Before a frame is written. A warning, not a refusal, like the run's own check.
                 if let warning = videoExtractionDiskWarning(
-                     probe: VideoProbe.probe(videoAt: inputImageSequenceDirname),
+                     probe: probe,
                      format: format,
                      videoPath: inputImageSequenceDirname)
                 {
