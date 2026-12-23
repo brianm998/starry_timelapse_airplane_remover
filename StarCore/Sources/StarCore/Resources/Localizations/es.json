@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Descargando {0} en {1}",
   "cli.downloading_video_progress": "Se han descargado {0} de {1}",
   "cli.downloaded_video": "Se ha descargado {0}",
+  "ui.horizon_save_failed": "No se pudo guardar el horizonte en {0}. Compruebe que el disco está conectado, que se puede escribir en él y que tiene espacio libre.",
   "ui.load_video_from_url": "Cargar vídeo desde una URL…",
   "ui.load_video_from_url_help": "Descargar un vídeo desde un enlace https a su archivo y luego procesarlo",
   "ui.download_video_title": "Descargar un vídeo",

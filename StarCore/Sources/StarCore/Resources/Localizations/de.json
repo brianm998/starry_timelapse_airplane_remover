@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Lade {0} nach {1} herunter",
   "cli.downloading_video_progress": "{0} von {1} heruntergeladen",
   "cli.downloaded_video": "{0} heruntergeladen",
+  "ui.horizon_save_failed": "Der Horizont konnte nicht unter {0} gespeichert werden. Prüfen Sie, ob das Laufwerk angeschlossen und beschreibbar ist und freien Speicherplatz hat.",
   "ui.load_video_from_url": "Video von URL laden…",
   "ui.load_video_from_url_help": "Ein Video über einen https-Link zur Datei herunterladen und dann verarbeiten",
   "ui.download_video_title": "Video herunterladen",

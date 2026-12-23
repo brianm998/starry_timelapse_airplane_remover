@@ -1,5 +1,6 @@
 package com.star.desktop.ui.app
 
+import com.star.desktop.engine.DaemonProcess
 import com.star.desktop.data.FrameRepository
 import com.star.desktop.data.ImageCache
 import com.star.desktop.data.LocalPreferences
@@ -51,7 +52,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** How long quitting waits for the engine to shut down before it goes without it. */
-private const val QUIT_WAIT_MS = 5_000L
+private const val QUIT_WAIT_MS = EngineState.SHUTDOWN_ANSWER_MS + DaemonProcess.KILL_GRACE_MS + DaemonProcess.FORCE_WAIT_MS
 
 /** What the root window is showing. */
 sealed interface AppScreen {
@@ -1417,6 +1418,7 @@ class AppViewModel(
         val svm = currentSequence ?: return PendingWork.NONE
         return PendingWork(
             processing = svm.isProcessing.value, renderingFrames = svm.rendering.value, renderingVideo = isRendering, savingFrames = svm.pendingSaves.value,
+            classifying = svm.classifying.value,
         )
     }
 

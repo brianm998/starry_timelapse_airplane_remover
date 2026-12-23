@@ -171,6 +171,7 @@ final class OutlierWindowTests: XCTestCase {
         await frame.changesHandled()
         let stillEdited = await frame.hasChanges()
         XCTAssertFalse(stillEdited)
+        frame.setHoldsOutlierGroups(false)   // as once the window has moved away from it
         let didRelease = await frame.releaseOutlierGroups()
         XCTAssertTrue(didRelease)
         let released = await frame.getOutlierGroups()
@@ -244,6 +245,25 @@ final class OutlierWindowTests: XCTestCase {
         await f.model.outlierWindowTask?.value
         let back = await snapshot(f.frames[0])
         XCTAssertEqual(back, edited)
+    }
+
+    // a run releases groups no client holds, so the window and the selection are said to be held
+    func testTheWindowAndSelectionHoldTheirGroupsAgainstARun() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        let keep = ImageSequenceViewModel.outlierWindowRadius + 1
+        func held() -> Set<Int> { Set(f.frames.indices.filter { f.frames[$0].holdsOutlierGroups }) }
+
+        f.model.currentIndex = 5
+        f.model.selectedFrameIndices = [5, 11]
+        f.model.updateOutlierWindow()
+        // at once, without waiting for the window to load: a run does not wait either
+        XCTAssertEqual(held(), Set((5 - keep)...(5 + keep)).union([11]))
+
+        f.model.selectedFrameIndices = [0]
+        f.model.currentIndex = 0
+        XCTAssertEqual(held(), Set(0...keep), "frames the window left are let go")
+        await f.model.outlierWindowTask?.value
     }
 
     // the selection is part of the window: selecting a far frame loads it, deselecting releases it

@@ -378,6 +378,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
 
+    nonisolated private let outlierGroupsHold = OutlierGroupsHold()
+
+    /// A client says whether it holds this frame's groups (the mac gui, for the frames its window shows).
+    /// `releaseOutlierGroups()` refuses while it does.
+    nonisolated public func setHoldsOutlierGroups(_ held: Bool) { outlierGroupsHold.isHeld = held }
+    nonisolated public var holdsOutlierGroups: Bool { outlierGroupsHold.isHeld }
+
+    /// A run's merge of this frame is done: release whichever of this frame and its neighbours no
+    /// merge still has to read, so a run's memory does not grow with every frame.
+    func releaseOutlierGroupsNoLongerMerged() async {
+        for frame in [previousFrame, self, nextFrame].compactMap({ $0 }) {
+            _ = await frame.releaseOutlierGroups()
+        }
+    }
+
+    /// The decision counts this frame had when its groups were released, nil while they are loaded or
+    /// if they never were.
+    public func releasedOutlierCounts() async -> OutlierCounts? { await outlierProcessor.releasedCounts }
+
     /// See `FrameOutlierProcessor.loadCountsFromSummary()`.
     @discardableResult
     public func loadOutlierCountsFromSummary() async -> Bool { await outlierProcessor.loadCountsFromSummary() }
@@ -392,6 +411,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     private var savedEditCount = 0
     // the same, only while that save is running
     private var savingEditCount: Int?
+
+    /// True while a save is reading this frame's decisions and groups.
+    func isSaving() -> Bool { savingEditCount != nil }
 
     private func hasEditsNewerThanRunningSave() -> Bool {
         if let savingEditCount { return savingEditCount != editCount }
@@ -1567,8 +1589,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         // remove every outlier in the list with pixels from the adjecent frames
         guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            return (false, RemovalAlphaLevels(), [])
+            // released since the caller looked: an image made without them is not the one asked for
+            throw "frame \(frameIndex) cannot remove pixels without outlier groups"
         }
         
         // the alpha level to apply to each pixel in the image
@@ -1963,11 +1985,14 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
     }
 
+    /// Returns true when the frame's final image is now the one `cleanMethod` makes, so the caller
+    /// has a new final to announce.  False with `process: false`, or when it failed (which warns).
+    @discardableResult
     public func set(
       cleanMethod: CleanMethod,
       process: Bool = true,
       update: Bool = true
-    ) async {
+    ) async -> Bool {
 
         if update {
             let frameIndex = self.frameIndex
@@ -1982,7 +2007,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // observer (every frame the daemon holds) never got its new final linked.  Neither the
         // config nor the observer can say what the method was before this call (the gui writes
         // the override first), so asking again costs one hard link and is the same for both.
-        if !process { return }
+        if !process { return false }
 
         // after setting the clean mode on a frame, we need to
         // 1. check to see if there is a processed type for this method
@@ -1994,92 +2019,118 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         do {
             switch cleanMethod {
             case .automatic(let usesOutliers):
-                if usesOutliers {
-                    if let filename = imageAccessor.nameForImage(
-                         frameIndex: frameIndex,
-                         ofType: .autoSelectiveProcessed,
-                         atSize: .original
-                       )
-                    {
-                        if FileManager.default.fileExists(atPath: filename) {
-                            try await imageAccessor.linkFinals(
-                              frameIndex: frameIndex,
-                              as: .autoSelectiveProcessed,
-                              atSizes: outputSizes
-                            )
-                        } else {
-                            // no file exists
-                            try await self.finishAuto(
-                              useOutliers: true
-                            )
-                        }
-                    }
+                let type: FrameViewMode = usesOutliers ? .autoSelectiveProcessed : .autoProcessed
+                guard let filename = imageAccessor.nameForImage(frameIndex: frameIndex,
+                                                                ofType: type,
+                                                                atSize: .original)
+                else { throw "frame \(frameIndex) has no filename for \(type)" }
+
+                if FileManager.default.fileExists(atPath: filename) {
+                    try await imageAccessor.linkFinals(frameIndex: frameIndex,
+                                                       as: type,
+                                                       atSizes: outputSizes)
                 } else {
-                    // doesn't use outliers
-                    if let filename = imageAccessor.nameForImage(
-                         frameIndex: frameIndex,
-                         ofType: .autoProcessed,
-                         atSize: .original
-                       )
-                    {
-                        if FileManager.default.fileExists(atPath: filename) {
-                            try await imageAccessor.linkFinals(
-                              frameIndex: frameIndex,
-                              as: .autoProcessed,
-                              atSizes: outputSizes 
-                            )
-                        } else {
-                            // no file exists
-                            try await self.finishAuto(
-                              useOutliers: false
-                            )
-                        }
-                    }
+                    // no file exists
+                    try await renderAutoWithReservation(preserving: usesOutliers)
                 }
             case .dirty:
                 // finishDirty links the cached processed image when it is on disk, and makes it
                 // when it is not
                 try await self.finishDirty()
             case .selective:
-                if let filename = imageAccessor.nameForImage(
-                     frameIndex: frameIndex,
-                     ofType: .selectiveProcessed,
-                     atSize: .original
-                   )
-                {
-                    if FileManager.default.fileExists(atPath: filename) {
-                        try await imageAccessor.linkFinals(
-                          frameIndex: frameIndex,
-                          as: .selectiveProcessed,
-                          atSizes: outputSizes
-                        )
-                    } else {
-                        // no file exists
+                guard let filename = imageAccessor.nameForImage(
+                        frameIndex: frameIndex,
+                        ofType: .selectiveProcessed,
+                        atSize: .original
+                      )
+                else { throw "frame \(frameIndex) has no filename for selectiveProcessed" }
 
-                        try await self.loadOutliers()
+                if FileManager.default.fileExists(atPath: filename) {
+                    try await imageAccessor.linkFinals(
+                      frameIndex: frameIndex,
+                      as: .selectiveProcessed,
+                      atSizes: outputSizes
+                    )
+                } else {
+                    // no file exists
 
-                        self.set(state: .secondClassification)
+                    try await self.loadOutliers()
 
-                        // 3. classify outliers
-                        await self.applyDecisionTreeToAllOutliers()
+                    self.set(state: .secondClassification)
 
-                        try await self.finishSelective()
+                    // 3. classify outliers
+                    await self.applyDecisionTreeToAllOutliers()
 
-                        await self.updateCombineSubjects()
-                    }
+                    try await self.finishSelective()
+
+                    await self.updateCombineSubjects()
                 }
             }
+            return true
         } catch {
             Log.e("error frame \(frameIndex): \(error)")
-            await StarWarnings.shared.post(
-              .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
+            // Not complete, so a run processes it again, and at rest, so switching again does too.
+            self.set(state: .outlierProcessingComplete)
+            if !(error is CancellationError) {
+                await StarWarnings.shared.post(
+                  .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
+            }
+            return false
         }
+    }
+
+    /// An automatic-with-preservation render of a frame that may have no groups in memory: without
+    /// them there is nothing to put back.  Keeps the user's own Keep/Remove, as the merge does.
+    private func finishAutoPreserving() async throws {
+        try await loadOutliers()
+        // the classifier's features also read the neighbours' groups
+        try await loadOutliersForMerge()
+        set(state: .secondClassification)
+        await applyDecisionTreeToAllOutliers(keepingUserDecisions: true)
+        try await finishAuto(useOutliers: true)
+        await updateCombineSubjects()
+    }
+
+    /// Where `set(cleanMethod:)` books its renders.  Tests use a private monitor.
+    private var memoryMonitor: MemoryMonitor = .shared
+
+    func setMemoryMonitor(_ monitor: MemoryMonitor) { memoryMonitor = monitor }
+
+    /// A render outside the frame graph, charged to the memory gate as `FrameSaveQueue.saveNow`
+    /// charges its own.
+    private func renderAutoWithReservation(preserving: Bool) async throws {
+        await setNumberOfAlignedFrames()
+        let config = await configManager.config()
+        let monitor = memoryMonitor
+        let reservation = config.workingFrameBytes *
+          UInt64(config.effectiveMergeMemoryMultiplier(
+                   alignedNeighbours: await numberOfAlignedFrames,
+                   staticNeighbours: await getStaticNeighborFrames().count))
+        try await monitor.reserveOrCancel(bytes: reservation)
+        do {
+            if preserving {
+                try await finishAutoPreserving()
+            } else {
+                try await finishAuto(useOutliers: false)
+            }
+        } catch {
+            await monitor.release(bytes: reservation)
+            throw error
+        }
+        await monitor.release(bytes: reservation)
     }
     
     // used by PixelReplacementMode.automatic
     public func finishAuto(
       useOutliers: Bool
     ) async throws {
+
+        // nothing to restore from: fail before anything is written
+        if useOutliers,
+           await outlierProcessor.getOutlierGroups() == nil
+        {
+            throw "frame \(frameIndex) cannot preserve anything without outlier groups"
+        }
 
         var autoProcessedImage: PixelatedImage? = nil
 
