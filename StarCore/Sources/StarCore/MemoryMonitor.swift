@@ -349,6 +349,11 @@ public actor MemoryMonitor {
     private var waiters: [Waiter] = []
     private var nextWaiterId = 0
     private var pollTask: Task<Void, Never>?
+    /// Which polling task `pollTask` is, so one that is finishing cannot clear its replacement.
+    private var pollGeneration = 0
+
+    /// Drain passes made so far.  Read by tests, to catch a polling loop that spins.
+    private(set) var drainCount = 0
 
     // MARK: - Reservation tracking
 
@@ -906,23 +911,30 @@ public actor MemoryMonitor {
 
     private func startPollingIfNeeded() {
         guard pollTask == nil, !waiters.isEmpty else { return }
+        pollGeneration += 1
+        let generation = pollGeneration
         pollTask = Task { [weak self] in
             while true {
                 guard let self else { break }
                 let hasWaiters = await self.hasWaiters()
                 guard hasWaiters else { break }
-                try? await Task.sleep(nanoseconds: UInt64(0.5 * 1_000_000_000))
+                // A cancelled task's sleep throws at once: carrying on would spin.
+                do { try await Task.sleep(nanoseconds: UInt64(0.5 * 1_000_000_000)) }
+                catch { return }
                 await self.drainReadyWaiters()
             }
-            await self?.stopPolling()
+            await self?.stopPolling(generation: generation)
         }
     }
 
     private func hasWaiters() -> Bool { !waiters.isEmpty }
 
-    private func stopPolling() { pollTask = nil }
+    private func stopPolling(generation: Int) {
+        if generation == pollGeneration { pollTask = nil }
+    }
 
     private func drainReadyWaiters() {
+        drainCount += 1
         let now = Date()
         // Use speculative accounting so a single release() doesn't unblock all
         // waiters simultaneously — each granted waiter reduces available headroom
