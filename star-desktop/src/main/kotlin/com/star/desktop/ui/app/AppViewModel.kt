@@ -1,5 +1,6 @@
 package com.star.desktop.ui.app
 
+import com.star.desktop.engine.DaemonProcess
 import com.star.desktop.data.FrameRepository
 import com.star.desktop.data.ImageCache
 import com.star.desktop.data.LocalPreferences
@@ -52,7 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** How long quitting waits for the engine to shut down before it goes without it. */
-private const val QUIT_WAIT_MS = 5_000L
+private const val QUIT_WAIT_MS = EngineState.SHUTDOWN_ANSWER_MS + DaemonProcess.KILL_GRACE_MS + DaemonProcess.FORCE_WAIT_MS
 
 /** What the root window is showing. */
 sealed interface AppScreen {
@@ -532,18 +533,24 @@ class AppViewModel(
         renderJob = scope.launch {
             try {
                 var writtenTo: String? = null
+                var missing = 0
+                var total = 0
                 export.exportVideo(sessionId, "", settings).collect { ev ->
                     when (ev.kindCase) {
                         ProgressEvent.KindCase.IO_PROGRESS ->
                             _renderState.value = RenderState.Rendering(fileName, ev.ioProgress.current, ev.ioProgress.total)
-                        ProgressEvent.KindCase.VIDEO_EXPORTED -> writtenTo = ev.videoExported.outputVideoPath
+                        ProgressEvent.KindCase.VIDEO_EXPORTED -> {
+                            writtenTo = ev.videoExported.outputVideoPath
+                            missing = ev.videoExported.missingFrames
+                            total = ev.videoExported.totalFrames
+                        }
                         else -> Unit
                     }
                 }
                 val path = writtenTo?.takeIf { it.isNotEmpty() }
-                _renderState.value = RenderState.Succeeded(path?.let { RenderVideo.fileName(it) } ?: fileName, path)
+                _renderState.value = RenderState.Succeeded(path?.let { RenderVideo.fileName(it) } ?: fileName, path, missing, total)
                 endRun(RunOutcome.FINISHED)
-                offerCleanup(path)
+                offerCleanup(path, missing)
             } catch (e: CancellationException) {
                 // The user stopped it: put the dialog away, as the macOS sheet does, and not back at the choices. The state is no longer
                 // Rendering, so the close goes through.
@@ -569,9 +576,12 @@ class AppViewModel(
     /** The question that follows a render that wrote its video, with what deleting would free; null when none is up. */
     val cleanupPrompt: StateFlow<com.star.desktop.domain.CleanupPrompt?> = _cleanupPrompt.asStateFlow()
 
-    /** Ask what deleting would free and put the question up, unless "Don't ask again" was ticked or there is nothing to free. A failed estimate asks nothing. */
-    private fun offerCleanup(videoPath: String?) {
-        if (videoPath.isNullOrEmpty() || prefs.skipCleanupPromptAfterRender) return
+    /**
+     * Ask what deleting would free and put the question up, unless "Don't ask again" was ticked, there is nothing to free, or the video left
+     * frames out. A failed estimate asks nothing.
+     */
+    private fun offerCleanup(videoPath: String?, missingFrames: Int) {
+        if (videoPath.isNullOrEmpty() || !com.star.desktop.domain.CleanupPrompt.mayFollow(missingFrames, prefs.skipCleanupPromptAfterRender)) return
         scope.launch {
             runCatching { sessions.cleanupEstimate(videoPath) }
                 .onSuccess { estimate ->

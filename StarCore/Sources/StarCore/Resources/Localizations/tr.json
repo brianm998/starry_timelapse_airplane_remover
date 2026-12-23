@@ -1352,6 +1352,7 @@
   "cli.downloading_video": "{0} şu konuma indiriliyor: {1}",
   "cli.downloading_video_progress": "Toplam {1} verinin {0} kadarı indirildi",
   "cli.downloaded_video": "{0} indirildi",
+  "ui.horizon_save_failed": "Ufuk {0} konumuna kaydedilemedi. Diskin bağlı, yazılabilir olduğunu ve boş alanı bulunduğunu kontrol edin.",
   "ui.load_video_from_url": "URL'den Video Yükle…",
   "ui.load_video_from_url_help": "Bir videoyu dosyasına giden https bağlantısından indir, sonra işle",
   "ui.download_video_title": "Video İndir",
@@ -1362,5 +1363,8 @@
   "ui.download_video_start": "İndir",
   "ui.download_video_progress": "{1} içinden {0} indirildi",
   "ui.download_video_progress_unknown": "{0} indirildi",
-  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek."
+  "warning.homography_save_failed.message": "star {0}. karenin hizalamasını kaydedemedi: {1}. Bu çalıştırma yine de onu kullanıyor, ancak sonraki bir çalıştırmanın onu yeniden hesaplaması gerekecek.",
+  "ui.render_video_frames_left_out": "{1} karenin {0} tanesi videoda yer almadı",
+  "warning.title.nothing_to_align": "Kare Değiştirilmeden Bırakıldı",
+  "warning.nothing_to_align.message": "star, {0} numaralı kareyi temizlemek için kullanabileceği bir komşu kare bulamadı; bu yüzden uçaklar dahil karenin kendi piksellerini korudu. Bunun gibi diğer kareler yalnızca günlüğe yazılır."
 }

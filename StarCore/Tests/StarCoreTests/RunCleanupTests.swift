@@ -96,6 +96,23 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"], file: file, line: line)
     }
 
+    // MARK: - a video that left frames out
+
+    func testAVideoWithMissingFramesPlansNoFrameDeletion() throws {
+        let tree = try makeTree()
+        let partial = RunCleanup.Rendered(videoPath: tree.rendered.videoPath,
+                                          sourceFilenames: tree.rendered.sourceFilenames, missingFrames: 1)
+
+        XCTAssertFalse(RunCleanup.removesFrames(tree.config, rendered: partial))
+        let plan = RunCleanup.plan(config: tree.config, configPath: tree.configPath, rendered: partial)
+
+        XCTAssertEqual(plan.outputFrames, [])
+        XCTAssertEqual(plan.extractedFiles, [])
+        XCTAssertEqual(plan.workingDirectories, [])
+        XCTAssertEqual(plan.directoriesIfEmpty, [])
+        XCTAssertTrue(plan.spared.contains(partial.videoPath), "the video stays")
+    }
+
     // MARK: - estimate, markDeleted and State
 
     /// The estimate is what `perform` frees: the volume's files before minus after, counted by name.
@@ -350,7 +367,7 @@ final class RunCleanupTests: XCTestCase {
     func testARelativeSparedPathStillMatchesAnAbsoluteTempDir() throws {
         let tree = try makeTree()
         let cwd = fm.currentDirectoryPath
-        defer { fm.changeCurrentDirectoryPath(cwd) }
+        defer { _ = fm.changeCurrentDirectoryPath(cwd) }
         XCTAssertTrue(fm.changeCurrentDirectoryPath(scratch))
 
         try RunCleanup.removeTempFiles(at: tree.tempDir, sparing: ["star_temp_clip/config.json"])

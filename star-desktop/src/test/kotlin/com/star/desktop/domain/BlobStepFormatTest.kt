@@ -28,4 +28,15 @@ class BlobStepFormatTest {
         assertNull(BlobStepFormat.parse("NaN", isInteger = false), "a number that is not one")
         assertNull(BlobStepFormat.parse("Infinity", isInteger = false))
     }
+
+    @Test
+    fun `an intensity outside 16 bits is refused`() {
+        for (name in listOf("minPixelIntensity", "intensityFloor")) {
+            assertNull(BlobStepFormat.parse("70000", isInteger = true, name = name))
+            assertNull(BlobStepFormat.parse("-1", isInteger = true, name = name))
+            assertEquals(0.0, BlobStepFormat.parse("0", isInteger = true, name = name))
+            assertEquals(65535.0, BlobStepFormat.parse("65535", isInteger = true, name = name))
+        }
+        assertEquals(70000.0, BlobStepFormat.parse("70000", isInteger = true, name = "minBlobSize"))
+    }
 }

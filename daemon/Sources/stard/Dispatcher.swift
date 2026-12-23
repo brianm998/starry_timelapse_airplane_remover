@@ -94,10 +94,13 @@ actor Dispatcher {
     private static let earlyCancelLimit = 256
     private let transport: StdioTransport
     private let sessions: SessionManager
+    private let recordStop: @Sendable () async -> Void
 
-    init(transport: StdioTransport, sessions: SessionManager) {
+    init(transport: StdioTransport, sessions: SessionManager,
+         recordStop: @escaping @Sendable () async -> Void = { await DeliberateStop.record() }) {
         self.transport = transport
         self.sessions = sessions
+        self.recordStop = recordStop
     }
 
     func register(method: String, handler: @escaping Handler) {
@@ -127,6 +130,7 @@ actor Dispatcher {
 
         var previous: [Task<Void, Never>] = []
         var turn: RequestTurn?
+        var first: (@Sendable () async -> Void)?
         if let lane = RequestLane(method: method) {
             let line = Line(session: lane == .process ? "" : sessionID, lane: lane)
             if let tail = tails[line] { previous = [tail.gate] }
@@ -136,10 +140,13 @@ actor Dispatcher {
             turn = mine
         } else if method == "Daemon.Shutdown" {
             previous = stopAndCollectGates()
+            // Shutdown waits for the changes queued before it, which the client may not: record it as deliberate before that wait.
+            first = recordStop
         }
 
         // A cancelled request keeps its place: waiting for the gate does not notice cancellation.
-        let t = Task { [transport, previous, turn] in
+        let t = Task { [transport, previous, turn, first] in
+            await first?()
             for gate in previous { await gate.value }
             await RequestTurn.$current.withValue(turn) { await handler(id, payload, transport) }
             if let turn {

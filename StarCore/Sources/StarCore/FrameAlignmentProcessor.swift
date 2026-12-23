@@ -1034,8 +1034,10 @@ final public actor FrameAlignmentProcessor {
             let staticThreshold = pixelThreshold
             let staticConfig = config
             let staticRows = rows
-            let mergedImage = await NativeWork.run {
-                staticBase.medianMerge(
+            // A merge that broke throws and fails the frame.  Nil, or no neighbour at all,
+            // is nothing to merge: the fallback below, and its warning.
+            let mergedImage = try await NativeWork.run {
+                try staticNeighbors.isEmpty ? nil : staticBase.medianMerge(
                   with: staticNeighbors,
                   outlierThreshold: staticThreshold,
                   config: staticConfig,
@@ -1116,8 +1118,10 @@ final public actor FrameAlignmentProcessor {
                 let mergeCloudDebugDir: String? =
                   mergeCloudAware && mergeConfig.alignmentWriteDebugImages
                   ? mergeConfig.tempOutputPath + "/cloud-debug" : nil
-                let result = await NativeWork.run {
-                    ImageAligner.alignAndMedianMerge(
+                // Throws when the merge broke, which fails the frame: no output, and a
+                // resume tries it again.  Nil is only "nothing to align".
+                let result = try await NativeWork.run {
+                    try ImageAligner.alignAndMedianMerge(
                       baseImage: mergeBase,
                       baseFrameIndex: Int32(mergeIndex),
                       neighbors: mergeNeighbors,
@@ -1156,13 +1160,14 @@ final public actor FrameAlignmentProcessor {
         }
         Log.i("frame \(frameIndex) got alignment result \(warpedResult as Any) for type \(type)")
         guard let warpedResult else {
-            // Returning the original is the safe answer — it is what the pipeline does
-            // with this alignment turned off — but it is not the answer that was asked
-            // for, and it is indistinguishable downstream from a merge that found
-            // nothing to remove.  Say so at error level so a run that quietly stopped
-            // aligning is visible in the log rather than only in the output.
+            // Only "nothing to align" gets here: a merge that broke has thrown.  Returning
+            // the original is the safe answer — it is what the pipeline does with this
+            // alignment turned off — but it is not the answer that was asked for, and it
+            // is indistinguishable downstream from a merge that found nothing to remove.
+            // So say it in the log, and once per run to the user.
             Log.e("frame \(frameIndex) got no \(type) alignment result, " +
                   "falling back to the unaligned original frame")
+            await UnalignedFrames.shared.report(frameIndex: frameIndex)
             return WarpedImageResult(
               warpedFrame: originalFrame.mat,
               warpedHorizon: nil

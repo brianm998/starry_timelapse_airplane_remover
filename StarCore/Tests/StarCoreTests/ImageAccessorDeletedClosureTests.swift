@@ -42,7 +42,7 @@ final class ImageAccessorDeletedClosureTests: XCTestCase {
         try FileManager.default.createDirectory(
           atPath: URL(fileURLWithPath: path).deletingLastPathComponent().path,
           withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: path, contents: Data([1, 2, 3]))
+        XCTAssertTrue(FileManager.default.createFile(atPath: path, contents: Data([1, 2, 3])))
 
         try accessor.deleteImage(frameIndex: 4, ofType: .final, atSize: .original)
         XCTAssertEqual(log.all, ["4 final original"])

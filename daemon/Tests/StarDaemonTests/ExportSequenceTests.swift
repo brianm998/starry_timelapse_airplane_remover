@@ -186,6 +186,24 @@ final class ExportSequenceTests: ExportEndToEndTestCase {
         try assertVideo(output, showsFramesAt: [0, 1, 2, 4, 5, 7, 8, 9])
     }
 
+    /// The client is told how many frames are not in the video, so it can say so and offer no cleanup.
+    func testTheEventCarriesHowManyFramesWereLeftOut() async throws {
+        let names = (1...4).map { String(format: "shot_%02d.tif", $0) }
+        try makeSequence(names)
+        let daemon = try launchDaemon()
+        let info = try await openSequence(daemon, sequenceDirectory)
+        try renderFrames(of: info, names: names, skipping: [2])
+
+        let result = try await export(daemon, info, to: "\(scratch)/out.mp4")
+
+        let exported = try XCTUnwrap(try events(of: result).compactMap { event -> Star_V1_VideoExportedEvent? in
+            if case .videoExported(let exported)? = event.kind { return exported }
+            return nil
+        }.first)
+        XCTAssertEqual(exported.missingFrames, 1)
+        XCTAssertEqual(exported.totalFrames, 4)
+    }
+
     func testASequenceWithNothingRenderedSaysSo() async throws {
         let names = (1...4).map { String(format: "shot_%02d.tif", $0) }
         try makeSequence(names)

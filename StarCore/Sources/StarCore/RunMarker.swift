@@ -217,7 +217,8 @@ public struct RunMarker: Codable, Sendable, Equatable {
         // otherwise have every later kill of it blamed on memory.
         case .outputWriteFailed, .lowDiskSpace, .previousRunDied,
              .artifactsInvalidated, .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed,
-             .gpuMergeTurnedOff, .tooManyBlobs, .homographySaveFailed, .settingsSaveFailed, .none:
+             .gpuMergeTurnedOff, .tooManyBlobs, .nothingToAlign, .homographySaveFailed,
+             .settingsSaveFailed, .none:
             memoryWarning = false
         }
 

@@ -20,7 +20,7 @@ final class HomographyDatabaseCloseTests: XCTestCase {
             var found: String?
             #if canImport(Darwin)
             var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
-            if fcntl(fd, F_GETPATH, &buf) == 0 { found = String(cString: buf) }
+            if fcntl(fd, F_GETPATH, &buf) == 0 { found = buf.withUnsafeBufferPointer { String(cString: $0.baseAddress!) } }
             #else
             found = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(fd)")
             #endif
