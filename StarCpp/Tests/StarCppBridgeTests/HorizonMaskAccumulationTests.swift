@@ -39,8 +39,8 @@ final class HorizonMaskAccumulationTests: XCTestCase {
         let total = try XCTUnwrap(outcome.total, file: file, line: line)
         let vote = try XCTUnwrap(ImageAligner.finalizeHorizonAccumulation(total, totalCount: 2),
                                  file: file, line: line)
-        XCTAssertEqual(vote.width, 8, file: file, line: line)
-        XCTAssertEqual(vote.height, 4, file: file, line: line)
+        XCTAssertEqual(vote.cols, 8, file: file, line: line)
+        XCTAssertEqual(vote.rows, 4, file: file, line: line)
         // Two of two is sky and one of two is not, so only the columns both call sky survive.
         let pixels = try XCTUnwrap(vote.dataPtr, file: file, line: line).assumingMemoryBound(to: UInt8.self)
         XCTAssertEqual((0..<8).map { pixels[$0] }, [255, 255, 255, 0, 0, 0, 0, 0],
@@ -61,6 +61,6 @@ final class HorizonMaskAccumulationTests: XCTestCase {
         let odd = [mask("o1", width: 6, skyColumns: 6), mask("o2", width: 6, skyColumns: 6)]
         let outcome = ImageAligner.accumulateFromFiles(first.total, filenames: odd)
         XCTAssertEqual(outcome.loaded, [false, false])
-        XCTAssertEqual(outcome.total?.width, 8)
+        XCTAssertEqual(outcome.total?.cols, 8)
     }
 }
