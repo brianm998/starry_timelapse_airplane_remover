@@ -92,7 +92,7 @@ class InlineFindOutliersTest {
         val info = SessionInfo.newBuilder().setSessionId("s").setFrameCount(5).setImageWidth(100).setImageHeight(100).build()
         val v = SequenceViewModel(
             scope, info, FrameRepository { StarClient(conn) }, ProcessingRepository(scope) { null },
-            OutlierRepository { null }, ImageCache(), ExportRepository { null }, HorizonRepository { null },
+            OutlierRepository { StarClient(conn) }, ImageCache(), ExportRepository { null }, HorizonRepository { null },
             onError = { errors += it },
         )
         v.setCurrentIndex(2)
