@@ -68,6 +68,11 @@ class FrameViewModel(
     private val _loadingTrash = MutableStateFlow(false)
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
+    /**
+     * UI clicks and collectors on background threads both load and release, so [loaded] and [loadJob] are touched only while
+     * holding this. Never held across a suspension point, and never nested with [editLock].
+     */
+    private val loadLock = Any()
     private var loaded = false
 
     /**
@@ -94,31 +99,36 @@ class FrameViewModel(
      * running replaces it. Returns the load in flight (null if there was nothing to do).
      */
     fun load(force: Boolean = false): Job? {
-        if (loaded && !force) return loadJob
-        loaded = true
-        loadJob?.cancel()
-        val job = scope.launch {
-            val me = coroutineContext[Job]
+        synchronized(loadLock) {
+            if (loaded && !force) return loadJob
+            loaded = true
+            loadJob?.cancel()
             _loading.value = true
-            try {
-                // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
-                val startGen = synchronized(editLock) { editGen }
-                runCatching { frames.info(sessionId, frameIndex) }
-                    .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
-                val gs = outliers.list(sessionId, frameIndex)
-                _groups.value = gs
-                val fromDaemon = gs.associate { it.id to it.shouldRemove }
-                synchronized(editLock) {
-                    _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+            // Launched under the lock, so that another thread cannot come between the launch and the assignment of [loadJob].
+            val job = scope.launch {
+                val me = coroutineContext[Job]
+                try {
+                    // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
+                    val startGen = synchronized(editLock) { editGen }
+                    runCatching { frames.info(sessionId, frameIndex) }
+                        .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
+                    val gs = outliers.list(sessionId, frameIndex)
+                    _groups.value = gs
+                    val fromDaemon = gs.associate { it.id to it.shouldRemove }
+                    synchronized(editLock) {
+                        _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                    }
+                    val ref = frames.labelImage(sessionId, frameIndex)
+                    val map = ref?.let { outliers.loadLabelMap(it.path) }
+                    // A load that was replaced or released meanwhile is cancelled, and must not bring its map back.
+                    synchronized(loadLock) { if (me?.isActive == true) _labelMap.value = map }
+                } finally {
+                    synchronized(loadLock) { if (loadJob === me) _loading.value = false }
                 }
-                val ref = frames.labelImage(sessionId, frameIndex)
-                _labelMap.value = ref?.let { outliers.loadLabelMap(it.path) }
-            } finally {
-                if (loadJob === me) _loading.value = false
             }
+            loadJob = job
+            return job
         }
-        loadJob = job
-        return job
     }
 
     /**
@@ -126,16 +136,20 @@ class FrameViewModel(
      * loaded): the next [ensureLoaded] fetches it again. The caller reloads right away for a frame
      * that is on screen.
      */
-    fun invalidate() { loaded = false }
+    fun invalidate() { synchronized(loadLock) { loaded = false } }
 
     /**
      * Let go of the hit-testing label map (tens of MB per frame at full resolution) once this frame is far from
      * the one being looked at. The next [load] fetches everything again, so this also marks it not loaded.
      */
     fun releaseLabels() {
-        loadJob?.cancel()
-        loaded = false
-        _labelMap.value = null
+        synchronized(loadLock) {
+            loadJob?.cancel()
+            loaded = false
+            _labelMap.value = null
+            // A load cancelled before it was ever dispatched never reaches its `finally`.
+            _loading.value = false
+        }
     }
 
     /** Return once the groups are loaded, loading them if need be: for callers that must not act on an empty list. */
