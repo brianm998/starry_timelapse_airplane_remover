@@ -12,14 +12,16 @@ data class PendingWork(
     val renderingVideo: Boolean,
     /** Frames whose edits are being saved, or waiting their turn to be. */
     val savingFrames: Int,
+    /** "Decision Tree, All Frames" is running. */
+    val classifying: Boolean = false,
 ) {
-    val isPending: Boolean get() = processing || renderingFrames || renderingVideo || savingFrames > 0
+    val isPending: Boolean get() = processing || renderingFrames || renderingVideo || savingFrames > 0 || classifying
 
     /** The work in words, for "Currently {0}. Closing now will interrupt this work.": "processing frames, rendering video, saving 3 frames". */
     fun description(): String {
         val parts = ArrayList<String>()
-        // Re-rendering frames is the same kind of work to the person closing the window, and has no words of its own.
-        if (processing || renderingFrames) parts += localized("ui.pending.processing_frames")
+        // Re-rendering and classifying frames are the same kind of work to the person closing the window, with no words of their own.
+        if (processing || renderingFrames || classifying) parts += localized("ui.pending.processing_frames")
         if (renderingVideo) parts += localized("ui.pending.rendering_video")
         if (savingFrames > 0) {
             parts += if (savingFrames == 1) localized("ui.pending.saving_frame_one") else localized("ui.pending.saving_frames_many", savingFrames)

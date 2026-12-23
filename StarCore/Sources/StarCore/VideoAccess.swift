@@ -19,7 +19,7 @@ public enum VideoAccess {
     }
 
     /// Whether the first packets of the video stream are all keyframes: true for ProRes, DNxHD/HR, MJPEG, intra HEVC/H.264,
-    /// CineForm and so on, without a codec list.  Reads the packet headers only, so it is quick even for a long file.  nil when
+    /// CineForm and so on, without a codec list.  Reads the first few packets only, so it is quick even for a long file.  nil when
     /// ffprobe could not say.
     public static func isIntraOnly(videoAt path: String) -> Bool? {
         guard let output = try? shellOut(
@@ -34,8 +34,9 @@ public enum VideoAccess {
         return intraOnly(packetFlagsOutput: output)
     }
 
-    /// Packets the check reads: enough to see a GOP (a long-GOP video has a P frame in the first few).
-    static let packetsToExamine = 300
+    /// Packets the check reads.  They are read whole (hundreds of MB of 4K ProRes at 300 of them), and few are needed: a long-GOP
+    /// stream has a non-keyframe packet right after its first keyframe, so this covers the start of a group of pictures.
+    static let packetsToExamine = 48
 
     static func intraOnly(packetFlagsOutput output: String) -> Bool? {
         let lines = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

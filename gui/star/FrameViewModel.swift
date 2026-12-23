@@ -57,7 +57,8 @@ public class FrameViewModel {
     var horizonOverlays: [HorizonThumbnailOverlay] = []
 
     /// The same lines for the main frame edit view, in full frame pixel space
-    /// (yPerColumn.count == frame.width).  Empty until `refreshFrameHorizonOverlay()` completes.
+    /// (yPerColumn.count == frame.width).  Only the current frame holds them (`isCurrentFrame`):
+    /// empty on every other one, and until `refreshFrameHorizonOverlay()` completes.
     var frameHorizonOverlays: [HorizonThumbnailOverlay] = []
 
     /// The same lines sized to the current grid cell dimensions.  The grid falls back to
@@ -91,7 +92,25 @@ public class FrameViewModel {
     
     private var cancelBag = Set<AnyCancellable>()
 
-    var isCurrentFrame: Bool = false
+    /// Set on the one frame the edit view is showing (`ImageSequenceViewModel.updateFullSizeLinesFrame`).
+    /// Its full-size horizon lines are made when it becomes current and dropped when it stops being:
+    /// eight bytes a column per line, too much to hold for every frame of a long sequence.
+    var isCurrentFrame: Bool = false {
+        didSet {
+            guard isCurrentFrame != oldValue else { return }
+            if isCurrentFrame {
+                refreshFrameHorizonOverlay()
+            } else {
+                frameHorizonOverlayVersion &+= 1   // a load still in flight is for nobody now
+                if !frameHorizonOverlays.isEmpty { frameHorizonOverlays = [] }
+            }
+        }
+    }
+
+    /// Whether this frame's image file is on disk.  Replaceable so a test can see which thread asks.
+    @ObservationIgnored var imageExists: @Sendable (ImageAccessor, Int, FrameViewMode) -> Bool = {
+        $0.imageExists(frameIndex: $1, ofType: $2, atSize: .original)
+    }
 
     var isPendingHorizonRefinement: Bool = false
 
@@ -111,19 +130,7 @@ public class FrameViewModel {
     }
 
     func hasImage(type: FrameViewMode) -> Bool {
-        if existingImages.contains(type) { return true }
-        if producibleImages.contains(type) { return true }
-        // userHorizon files (reference.tiff or per-frame) may be added after initial load
-        // without updating existingImages for every frame, so do a lazy live check
-        if type == .userHorizon,
-           let exists = frame?.imageAccessor.imageExists(
-             frameIndex: frameIndex, ofType: .userHorizon, atSize: .original
-           )
-        {
-            if exists { existingImages.insert(.userHorizon) }
-            return exists
-        }
-        return false
+        existingImages.contains(type) || producibleImages.contains(type)
     }
     
     let frameIndex: Int
@@ -151,17 +158,9 @@ public class FrameViewModel {
             // the frame check closure); the second set has nothing new to do.
             if let old = oldValue, let frame, old === frame { return }
             cancelBag.removeAll()
+            // What is on disk is surveyed off the main actor by `ImageSequenceViewModel.refresh(frame:)`,
+            // which `append(frame:)` runs for every frame.
             if let frame {
-                for type in FrameViewMode.allCases {
-                    if frame.imageAccessor.imageExists(
-                         frameIndex: frame.frameIndex,
-                         ofType: type,
-                         atSize: .original
-                       )
-                    {
-                        existingImages.insert(type)
-                    }
-                }
                 Task { await self.refreshProducibleImages() }
                 Task.detached {
                     await frame.set(observer: self.frameObserver)
@@ -170,7 +169,7 @@ public class FrameViewModel {
                     await frame.loadOutlierCountsFromSummary()
                     Task { @MainActor in
                         self.refreshHorizonOverlay()
-                        self.refreshFrameHorizonOverlay()
+                        self.refreshFrameHorizonOverlay()   // only if current
                     }
                 }
             }
@@ -458,13 +457,18 @@ public class FrameViewModel {
         let th = config.config().thumbnailHeight
         horizonOverlayVersion &+= 1
         let version = horizonOverlayVersion
+        let imageExists = self.imageExists
         Task.detached(priority: .utility) {
+            // A painted reference (the sequence's reference.tiff, or this frame's own) can be saved
+            // long after the frame was surveyed, and every such save comes through here.
+            let hasUserHorizon = imageExists(frame.imageAccessor, frame.frameIndex, .userHorizon)
             let overlays = await frame.loadHorizonThumbnailOverlays(
                 thumbnailWidth:  tw,
                 thumbnailHeight: th
             )
             await MainActor.run {
                 guard self.horizonOverlayVersion == version else { return }
+                if hasUserHorizon { self.existingImages.insert(.userHorizon) }
                 // lines are drawn by HorizonLinesCanvas; the picture underneath did not change
                 self.horizonOverlays = overlays
                 self.appliedHorizonOverlayVersion = version
@@ -475,7 +479,8 @@ public class FrameViewModel {
     /// This frame's horizon lines changed on disk (`ImageAccessor.horizonChangedClosure`): draw
     /// them again, wherever they are drawn.  A burst — a mask written at two sizes, a consensus
     /// line and its image — is one reload, a quarter of a second after it starts; each reload
-    /// decodes the frame's masks, so a frame-size or grid set nothing has asked for stays unmade.
+    /// decodes the frame's masks, so a grid set nothing has asked for stays unmade, and the
+    /// frame-size set is made only for the current frame.
     func horizonLinesChanged() {
         guard !horizonReloadScheduled else { return }
         horizonReloadScheduled = true
@@ -483,7 +488,7 @@ public class FrameViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
             horizonReloadScheduled = false
             refreshHorizonOverlay()
-            if isCurrentFrame || !frameHorizonOverlays.isEmpty { refreshFrameHorizonOverlay() }
+            refreshFrameHorizonOverlay()
             if let gridOverlaySize {
                 refreshGridHorizonOverlay(width: gridOverlaySize.width, height: gridOverlaySize.height)
             }
@@ -495,7 +500,9 @@ public class FrameViewModel {
     /// The size `gridHorizonOverlays` was last made at, to remake them at when the lines change.
     private var gridOverlaySize: (width: Int, height: Int)? = nil
 
+    /// Does nothing unless this is the current frame.
     func refreshFrameHorizonOverlay() {
+        guard isCurrentFrame else { return }
         guard let frame else {
             frameHorizonOverlays = []
             return
