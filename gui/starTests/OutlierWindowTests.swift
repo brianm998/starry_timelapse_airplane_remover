@@ -384,6 +384,7 @@ final class OutlierWindowTests: XCTestCase {
         let f = try await fixture(count: 1)
         defer { try? FileManager.default.removeItem(at: f.dir) }
         await settle(f.model)
+        f.frames[0].setHoldsOutlierGroups(false)   // as once the window has moved away from it
         let view = f.model.frames[0]
 
         setOverlayImages(view)
@@ -402,6 +403,7 @@ final class OutlierWindowTests: XCTestCase {
         let f = try await fixture(count: 1)
         defer { try? FileManager.default.removeItem(at: f.dir) }
         await settle(f.model)
+        f.frames[0].setHoldsOutlierGroups(false)   // as once the window has moved away from it
         let view = f.model.frames[0]
 
         let seen = Seen()
