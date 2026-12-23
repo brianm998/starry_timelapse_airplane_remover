@@ -1,0 +1,9 @@
+# Warnings scripts/ci/check_warnings.py lets through: path | message substring | reason.
+# Each names the task that removes it, and that task deletes its line.
+star-desktop/src/main/kotlin/com/star/desktop/ui/components/Icons.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/components/ScaledArtImage.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/components/StarArt.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/components/WaitingArt.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/InfoDialog.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/StartupPrompts.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640
+star-desktop/src/main/kotlin/com/star/desktop/ui/initial/InitialView.kt | fun painterResource(resourcePath: String): Painter' is deprecated | MASON #3640

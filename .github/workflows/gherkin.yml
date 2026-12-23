@@ -887,6 +887,24 @@ jobs:
         continue-on-error: true
         run: STAR_GHERKIN_QUARANTINE="$(gherkin/quarantine-env.sh desktop macos)" gherkin/summarize-desktop-features.sh ${{ steps.f.outputs.desktop_features }}
 
+      # docs/decisions/3533-ci-warning-gate.md. The logs of the cli and mac gui legs' own compiles; a red leg is already red.
+      - name: No new compiler warnings (cli, mac gui)
+        if: ${{ !cancelled() }}
+        env:
+          CLI: ${{ steps.cli_run.outcome }}
+          GUI: ${{ steps.gui_run.outcome }}
+        run: |
+          status=0
+          if [ "$CLI" = success ]; then
+            python3 scripts/ci/check_warnings.py --must-compile StarCore --must-compile star gherkin-cli.log || status=1
+          fi
+          if [ "$GUI" = success ]; then
+            logs=(gherkin-gui.log)
+            if [ -f gherkin-gui-attempt1.log ]; then logs+=(gherkin-gui-attempt1.log); fi
+            python3 scripts/ci/check_warnings.py --must-compile Star "${logs[@]}" || status=1
+          fi
+          exit $status
+
       # The run and prove steps of the legs are continue-on-error so that a red leg does not hide the next one; this is what makes the job red.
       - name: Fail the job if any leg failed
         if: ${{ !cancelled() }}
@@ -1928,7 +1946,9 @@ jobs:
       - name: Build stard (release)
         working-directory: daemon
         # Do not set CL=/D... globally, it breaks OpenCV's CMake compiler probe (see release_windows.sh).
-        run: swift build -c release
+        # Git Bash with pipefail (the job's default shell), so the build's exit status survives the tee.
+        id: stard
+        run: swift build -c release 2>&1 | tee ../stard-build.log
 
       # ffmpeg/ffprobe for video import, the output video and the validator: the ffmpeg-gpu.yml artifact of this OS.
       - name: Fetch ffmpeg/ffprobe
@@ -2032,6 +2052,11 @@ jobs:
       - name: Prove the scenario ran (per-feature results)
         if: ${{ !cancelled() }}
         run: gherkin/summarize-desktop-features.sh ${{ matrix.shard.features }}
+
+      # docs/decisions/3533-ci-warning-gate.md. After the features, so a warning does not keep them from running.
+      - name: No new compiler warnings
+        if: ${{ !cancelled() && steps.stard.outcome == 'success' }}
+        run: python scripts/ci/check_warnings.py --must-compile stard --must-compile StarCore stard-build.log
 
       - name: Upload test reports
         if: always()

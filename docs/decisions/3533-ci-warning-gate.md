@@ -1,0 +1,38 @@
+# 3533: CI fails on a new compiler warning in star's code
+
+## Context
+
+Warnings were cleared once (#259, #260) and came back, because nothing failed on them.
+
+## Decision
+
+- A script reads the logs of builds CI already runs. No extra builds, and no `-warnings-as-errors`, which would
+  also stop local builds and would fail on the first warning rather than list them all.
+- A warning counts when it names a file and line in the repository, outside build folders, fetched dependencies and
+  vendored code (`opencv/`, `wgpu/`, `external_binaries/`, `StarCpp/Sources/kht/`, `StarCore/Sources/StarCoreSQLite/`).
+  Linker and tool warnings with no line are ignored.
+- Exceptions go in `scripts/ci/warnings-allow.txt`, one per file and message, each naming the task that removes it.
+
+## Why the logs checked come from real compiles
+
+A cached build prints no warnings.
+
+- SwiftPM and Xcode: hosted runners start with no `.build` or DerivedData, and no workflow caches either (only the
+  prebuilt OpenCV, StarDecisionTrees and protoc).
+- Gradle: the warm-up and test steps of pr-gate pass `--no-build-cache`.
+- `--must-compile` names the targets or Gradle tasks a log must show compiling. If caching is added later, the gate
+  turns red instead of passing on an empty log.
+
+## Where it runs
+
+| Workflow | Compiles checked |
+|---|---|
+| pr-gate `linux` | cli, daemon, StarCore tests, daemon tests |
+| pr-gate `macos` | cli, daemon, StarCore tests |
+| pr-gate `desktop` (Linux, Windows) | main, test and Gherkin Kotlin |
+| gherkin.yml macOS smoke | cli tests, mac gui |
+| gherkin.yml Windows desktop | stard |
+| cli.yml Windows (not on a release) | cli |
+
+Not gated: the macOS daemon and gui unit test targets on hosted runners, `trail_tools`, `removal_tools`, the test
+bench, the decision tree generator, and StarDecisionTrees when it comes from its cache.

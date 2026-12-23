@@ -109,6 +109,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Compiler warning check (its own tests)
+        run: python3 scripts/ci/test_check_warnings.py
+
       - name: Localization catalogue
         run: python3 i18n/check.py
 
@@ -204,14 +207,17 @@ jobs:
           key: protoc-${{ runner.os }}-${{ hashFiles('star-desktop/build.gradle.kts') }}
 
       # Plugin resolution from plugins.gradle.org fails transiently ("Could not parse POM"); and Maven Central answers 429 when rate-limiting: only this warm-up is retried, with long waits. The tests below run once.
+      # This is where compileKotlin prints its warnings (the test step sees it UP-TO-DATE), and a build-cache hit prints none.
       - name: Warm Gradle dependencies (retrying)
         shell: bash
-        run: scripts/ci/gradle-warm-retry.sh
+        env:
+          GRADLE_WARM_FLAGS: --no-build-cache
+        run: scripts/ci/gradle-warm-retry.sh 2>&1 | tee gradle-warm.log
 
       - name: Desktop unit tests
         shell: bash
         timeout-minutes: 30
-        run: cd star-desktop && ./gradlew test --no-daemon --stacktrace
+        run: cd star-desktop && ./gradlew test --no-daemon --stacktrace --no-build-cache 2>&1 | tee ../gradle-test.log
 
       - name: Prove the desktop tests ran (not a vacuous green)
         shell: bash
@@ -226,6 +232,14 @@ jobs:
           echo "desktop: $n tests, $k skipped"
           # No skip ceiling yet: this prints the real skip count; set one from a run.
           [ "$n" -ge 700 ] || { echo "::error::desktop executed $n tests, under the floor of 700; update the floor in pr-gate.yml when tests are deliberately removed"; exit 1; }
+
+      # docs/decisions/3533-ci-warning-gate.md. `python`: python3 is not a given on the Windows image.
+      - name: No new compiler warnings
+        shell: bash
+        run: >-
+          python scripts/ci/check_warnings.py
+          --must-compile :compileKotlin --must-compile :compileTestKotlin --must-compile :compileGherkinTestKotlin
+          gradle-warm.log gradle-test.log
 
   # ─── Linux ───────────────────────────────────────────────────────────────────
   linux:
@@ -284,9 +298,10 @@ jobs:
           fi
 
       - name: Build cli and daemon
+        shell: bash
         run: |
-          swift build --package-path cli
-          swift build --package-path daemon
+          swift build --package-path cli 2>&1 | tee cli-build.log
+          swift build --package-path daemon 2>&1 | tee daemon-build.log
 
       # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
@@ -329,12 +344,21 @@ jobs:
             fi
           done
 
+      # The logs of the builds above: a hosted runner starts with no .build, so every file of ours was compiled.
+      - name: No new compiler warnings
+        run: >-
+          python3 scripts/ci/check_warnings.py
+          --must-compile star --must-compile stard --must-compile StarCore --must-compile StarCoreTests --must-compile StarDaemonTests
+          cli-build.log daemon-build.log starcore-test.log daemon-test.log
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pr-gate-linux-logs
-          path: '*-test.log'
+          path: |
+            *-test.log
+            *-build.log
 
   # ─── macOS ───────────────────────────────────────────────────────────────────
   # macos-15, not macos-14: GitHub retires the macos-14 image on 2026-11-02 and its brownouts already cancel
@@ -388,9 +412,10 @@ jobs:
           fi
 
       - name: Build cli and daemon
+        shell: bash
         run: |
-          swift build --package-path cli
-          swift build --package-path daemon
+          swift build --package-path cli 2>&1 | tee cli-build.log
+          swift build --package-path daemon 2>&1 | tee daemon-build.log
 
       - name: StarCore tests
         shell: bash
@@ -401,9 +426,17 @@ jobs:
           # run 48816234108: 1828 executed, 48 skipped
           scripts/ci/prove-tests-ran.sh starcore-test.log 1700 70 "macOS StarCore"
 
+      - name: No new compiler warnings
+        run: >-
+          python3 scripts/ci/check_warnings.py
+          --must-compile star --must-compile stard --must-compile StarCore --must-compile StarCoreTests
+          cli-build.log daemon-build.log starcore-test.log
+
       - name: Keep the log
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pr-gate-macos-log
-          path: starcore-test.log
+          path: |
+            starcore-test.log
+            *-build.log
