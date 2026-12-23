@@ -113,11 +113,11 @@ jobs:
           echo "program=$program" >> "$GITHUB_OUTPUT"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
-      # An output left unset (not a push to develop, or this step failed) means "not proven": the job runs.
+      # An output left unset (not a push to develop) means "not proven": the job runs. The script exits 0 on any doubt
+      # or error, so a failure of this step is a broken script, and it fails the run rather than being passed over.
       - name: Did an earlier run already pass the heavy jobs on this commit?
         id: proven
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-        continue-on-error: true
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}

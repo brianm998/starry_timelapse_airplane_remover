@@ -145,6 +145,14 @@ class AlreadyProven(unittest.TestCase):
                 self.assertEqual(proven, NONE, part)
                 self.assertIn("every job runs", msgs[0])
 
+    def test_a_slow_api_means_nothing_is_proven(self):
+        ticks = iter(range(0, 10_000, ap.BUDGET_S // 2))
+        gh = Gh()
+        proven, msgs = ap.check(dict(ENV), gh, lambda: next(ticks))
+        self.assertEqual(proven, NONE)
+        self.assertEqual(len(gh.paths), 1)
+        self.assertIn("out of time", msgs[0])
+
     def test_one_unreadable_run_spoils_the_answer(self):
         gh = Gh(runs=[a_run(2), a_run(1)], jobs={1: [job(n) for n in ALL]}, fail="/runs/2/jobs")
         self.assertEqual(self.proven(gh), NONE)
@@ -185,6 +193,13 @@ class Workflow(unittest.TestCase):
         for job_id in ap.JOBS:
             self.assertIn(f"needs.changes.outputs.{job_id}_proven != 'true'", self.block(job_id))
             self.assertIn(f"{job_id}_proven: ${{{{ steps.proven.outputs.{job_id}_proven }}}}", self.block("changes"))
+
+    def test_the_step_is_not_passed_over_and_outlasts_the_script(self):
+        block = self.block("changes")
+        self.assertNotIn("continue-on-error", block)
+        step = block[block.index("id: proven"):]
+        minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
+        self.assertLess(ap.BUDGET_S + ap.CALL_S, minutes * 60)
 
     def test_cache_keys_and_hash(self):
         hashed = re.search(r"DT_HASH: \$\{\{ (hashFiles\(.*?\)) \}\}", self.block("changes")).group(1)

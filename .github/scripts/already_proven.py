@@ -25,12 +25,17 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.parse
 
 WORKFLOW_PATH = ".github/workflows/pr-gate.yml"
 EVENTS = ("workflow_dispatch", "push")
 DEVELOP = "refs/heads/develop"
 MAX_PAGES = 20
+# No new gh call starts after BUDGET_S, and one call takes at most CALL_S: together they stay inside the step's
+# timeout-minutes, so a slow API ends in "nothing proven" here and not in a failed step.
+BUDGET_S = 180
+CALL_S = 60
 # job id in pr-gate.yml -> (the name GitHub gives the job, the prefix of the cache key it saves on develop)
 JOBS = {
     "linux": ("Linux build + tests (ubuntu-24.04)", "dt-linux-"),
@@ -39,8 +44,20 @@ JOBS = {
 
 
 def default_run(args):
-    p = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    p = subprocess.run(args, capture_output=True, text=True, timeout=CALL_S)
     return p.returncode, p.stdout
+
+
+def within(run, seconds, clock):
+    """`run`, refusing to start a call once `seconds` have passed."""
+    end = clock() + seconds
+
+    def limited(args):
+        if clock() >= end:
+            raise RuntimeError(f"out of time after {seconds} s")
+        return run(args)
+
+    return limited
 
 
 def gh_json(run, path):
@@ -95,7 +112,7 @@ def on_develop(run, repo, key):
     return any(c.get("key") == key and c.get("ref") == DEVELOP for c in caches)
 
 
-def check(env, run=default_run):
+def check(env, run=default_run, clock=time.monotonic):
     """Returns ({job id: proven}, messages)."""
     proven = dict.fromkeys(JOBS, False)
     if env.get("GITHUB_EVENT_NAME") != "push" or env.get("GITHUB_REF") != DEVELOP:
@@ -103,6 +120,7 @@ def check(env, run=default_run):
     sha, repo, this_run = env.get("GITHUB_SHA", ""), env.get("GITHUB_REPOSITORY", ""), env.get("GITHUB_RUN_ID", "")
     dt_hash = env.get("DT_HASH", "")
     msgs, skips = [], []
+    run = within(run, BUDGET_S, clock)
     try:
         if not sha or not repo:
             raise RuntimeError("GITHUB_SHA or GITHUB_REPOSITORY is empty")
