@@ -134,7 +134,7 @@ final class OutlierWindowTests: XCTestCase {
         guard let groups = await frame.getOutlierGroups() else { return nil }
         var rows: [String] = []
         for (id, g) in await groups.members {
-            rows.append("\(id) \(await g.bounds) \(String(describing: await g.shouldRemove()))")
+            rows.append("\(id) \(g.bounds) \(String(describing: await g.shouldRemove()))")
         }
         return rows.sorted()
     }

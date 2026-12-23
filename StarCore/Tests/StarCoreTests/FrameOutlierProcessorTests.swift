@@ -925,7 +925,7 @@ extension FrameOutlierProcessor {
     /// Pretend a load is running, so the in-flight path can be driven without a real read.
     func holdLoading(_ loading: Bool) {
         inFlightLoad = loading ? Task { [self] in
-            while await getOutlierGroups() == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+            while getOutlierGroups() == nil { try await Task.sleep(nanoseconds: 10_000_000) }
         } : nil
     }
 
