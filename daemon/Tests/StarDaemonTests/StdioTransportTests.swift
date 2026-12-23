@@ -204,4 +204,51 @@ final class StdioTransportTests: XCTestCase {
         XCTAssertEqual(queued, limit + 12)
         XCTAssertEqual(dropped, 100)
     }
+
+#if os(macOS)
+    // MARK: - memory
+
+    /// The reader thread never returns, so whatever a read autoreleases stays for the life of the
+    /// daemon unless each read drains its own pool (about 8 KB a request, some 400 MB here).
+    func testReadingManyFramesDoesNotGrowMemory() throws {
+        var request = Star_V1_Envelope()
+        request.id = 1
+        request.kind = .request
+        request.method = "Daemon.Ping"
+        let frame = encodeFrame(try request.serializedData())
+        let count = 50_000
+        var bytes = Data(capacity: frame.count * count)
+        for _ in 0..<count { bytes.append(frame) }
+
+        let pipe = Pipe()
+        let writeEnd = pipe.fileHandleForWriting
+        let input = bytes
+        Thread {
+            try? writeEnd.write(contentsOf: input)
+            try? writeEnd.close()
+        }.start()
+
+        let before = try footprint()
+        var handled = 0
+        let end = readLoop(next: { readFrame(from: pipe.fileHandleForReading) }) { _ in handled += 1 }
+        let grown = try footprint() - before
+
+        XCTAssertEqual(end, .eof)
+        XCTAssertEqual(handled, count)
+        XCTAssertLessThan(grown, 20 << 20, "reading \(count) frames grew memory by \(grown >> 20) MB")
+    }
+
+    /// The process's physical footprint in bytes, which counts compressed pages too.
+    private func footprint() throws -> Int {
+        var info = task_vm_info_data_t()
+        var size = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &size)
+            }
+        }
+        guard result == KERN_SUCCESS else { throw XCTSkip("task_info failed: \(result)") }
+        return Int(info.phys_footprint)
+    }
+#endif
 }

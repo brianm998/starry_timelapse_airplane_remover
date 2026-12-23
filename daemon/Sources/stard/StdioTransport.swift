@@ -62,10 +62,10 @@ func setupProtocolIO() {
 
 // MARK: - Framing primitives (validated per §6.3)
 
-private func readExactly(_ n: Int) -> Data? {
+private func readExactly(_ n: Int, from handle: FileHandle) -> Data? {
     var buf = Data()
     while buf.count < n {
-        let chunk = inHandle.readData(ofLength: n - buf.count)
+        let chunk = handle.readData(ofLength: n - buf.count)
         if chunk.isEmpty { return nil }
         buf.append(chunk)
     }
@@ -78,15 +78,17 @@ let maxFrameBytes = 256 << 20
 
 func frameLengthIsAcceptable(_ length: Int) -> Bool { length >= 0 && length <= maxFrameBytes }
 
-func readFrame() -> Data? {
-    guard let lenBytes = readExactly(4) else { return nil }
+func readFrame() -> Data? { readFrame(from: inHandle) }
+
+func readFrame(from handle: FileHandle) -> Data? {
+    guard let lenBytes = readExactly(4, from: handle) else { return nil }
     let len = lenBytes.reduce(0) { ($0 << 8) | Int($1) }
     guard frameLengthIsAcceptable(len) else {
         // Treated like the pipe closing: after a bad length the stream cannot be re-synchronised.
         Log.e("stard: frame length \(len) exceeds the \(maxFrameBytes) byte limit — closing the protocol stream")
         return nil
     }
-    return readExactly(len)
+    return readExactly(len, from: handle)
 }
 
 /// Set once a write to the client has failed (it closed the pipe); nothing further is written.
