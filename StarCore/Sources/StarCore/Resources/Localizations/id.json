@@ -1362,5 +1362,7 @@
   "ui.download_video_progress": "Terunduh {0} dari {1}",
   "ui.download_video_progress_unknown": "Terunduh {0}",
   "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi.",
-  "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video"
+  "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video",
+  "warning.title.nothing_to_align": "Frame Dibiarkan Tanpa Perubahan",
+  "warning.nothing_to_align.message": "star tidak memiliki frame tetangga yang dapat dipakai untuk membersihkan frame {0}, sehingga piksel frame itu sendiri dipertahankan, termasuk pesawatnya. Frame lain seperti ini hanya dicatat di log."
 }

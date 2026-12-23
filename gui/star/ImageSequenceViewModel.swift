@@ -2561,6 +2561,7 @@ public final class ImageSequenceViewModel {
         // this the "could not write output" warning fires once ever, so a failure on the
         // second sequence a user opens would be recorded silently.
         await OutputWriteFailures.shared.reset()
+        await UnalignedFrames.shared.reset()
 
         let markerConfig = self.config.config()
         await RunMarkerStore.shared.describe(

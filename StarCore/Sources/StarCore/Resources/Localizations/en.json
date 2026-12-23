@@ -1362,5 +1362,7 @@
   "ui.download_video_progress": "Downloaded {0} of {1}",
   "ui.download_video_progress_unknown": "Downloaded {0}",
   "warning.homography_save_failed.message": "star could not save the alignment of frame {0}: {1}. This run uses it anyway, but a later run will have to compute it again.",
-  "ui.render_video_frames_left_out": "{0} of {1} frames were not in the video"
+  "ui.render_video_frames_left_out": "{0} of {1} frames were not in the video",
+  "warning.title.nothing_to_align": "Frame Left Unchanged",
+  "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log."
 }
