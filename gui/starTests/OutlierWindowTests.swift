@@ -310,6 +310,27 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(back, stored,"frame 11 reloads the same stored groups")
     }
 
+    /// The rows' features read the frames either side, so the window loads them before it builds any.
+    func testTheOutlierWindowLoadsTheNeighboursBeforeItsRows() async throws {
+        let f = try await fixture(count: 3)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        f.model.currentIndex = 1
+        await f.model.outlierWindowTask?.value
+        await settle(f.model)
+        try await waitUntil("views on frame 1") { f.model.frames[1].outlierViews != nil }
+        for i in [0, 2] {
+            _ = await f.model.frames[i].unloadFullOutliers()
+        }
+        let released = await loadedFrames(f)
+        XCTAssertEqual(released, [1])
+
+        f.model.outlierGroupTableRows = []
+        await f.model.fillOutlierGroupTableForCurrentFrame()
+
+        let loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, [0, 1, 2])
+    }
+
     /// A click's toggle must reach the frame view model's own observer even when the frame's weak
     /// `observer` link is not attached (decision 1360).
     func testRefreshDecisionCountsReachesOwnObserverWithoutAttachedLink() async throws {
