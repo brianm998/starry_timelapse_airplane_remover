@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// `FrameAirplaneRemover.set(cleanMethod:)` links the image the new method made as the frame's
@@ -70,4 +71,122 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try finalPath(h)),
                        "process: false only records the method; nothing is linked")
     }
+
+    // MARK: - switching to preservation with nothing in memory
+
+    private func flat(_ value: UInt16) -> PixelatedImage {
+        let count = 128 * 96 * 3
+        let data = UnsafeMutablePointer<UInt16>.allocate(capacity: count)
+        data.initialize(repeating: value, count: count)
+        return PixelatedImage(mat: MatWrapper(width: 128, height: 96,
+                                              cvType: MatWrapper.cvType(forBitsPerComponent: 16,
+                                                                        componentsPerPixel: 3),
+                                              bytesPerRow: 128 * 6,
+                                              data: UnsafeMutableRawPointer(data),
+                                              takeOwnership: true))!
+    }
+
+    /// An automatic frame: its automatic image made, one group the user keeps stored on disk, and
+    /// none in memory.
+    private func automaticFrameWithAStoredKeepGroup(named name: String) async throws -> FrameHarness {
+        let original = flat(50000)
+        let h = try await FrameHarness.make(frameCount: 1, frameWriter: { _ in original }, named: name)
+        harness = h
+        try h.plantImage(flat(1000), ofType: .autoProcessed)
+
+        var pixelSet: Set<SortablePixel> = []
+        for y in 20..<24 { for x in 20..<24 {
+            pixelSet.insert(SortablePixel(x: x, y: y, value: .sixteenBit(1000)))
+        } }
+        let group = OutlierGroup(id: 1, size: 16, brightness: 1000,
+                                 bounds: BoundingBox(min: Coord(x: 20, y: 20), max: Coord(x: 23, y: 23)),
+                                 frameIndex: 0, imageWidth: 128, imageHeight: 96,
+                                 pixels: [UInt16](repeating: 1000, count: 16), pixelSet: pixelSet)
+        _ = await group.shouldRemove(.userSelected(false))
+        let groups = OutlierGroups(frameIndex: 0, config: h.config)
+        await groups.add(group)
+        try await groups.writeOutliersBinary(to: await h.frame.outlierProcessor.outliersDirname)
+        try await groups.write(to: h.config.outlierOutputDirname)
+
+        let inMemory = await h.frame.getOutlierGroups()
+        XCTAssertNil(inMemory)
+        return h
+    }
+
+    func testSwitchingToPreservationLoadsTheGroupsAndRestoresTheKeptPixels() async throws {
+        let h = try await automaticFrameWithAStoredKeepGroup(named: "method-preserve")
+
+        let produced = await h.frame.set(cleanMethod: .automatic(true))
+
+        XCTAssertTrue(produced)
+        let groups = await h.frame.getOutlierGroups()
+        XCTAssertNotNil(groups)
+        let output = try XCTUnwrap(PixelatedImage(filename: try finalPath(h)))
+        XCTAssertEqual(try output.readPixel(atX: 22, andY: 22).red, 50000, "the kept group is restored")
+        XCTAssertEqual(try output.readPixel(atX: 100, andY: 80).red, 1000, "and nothing else")
+        let state = await h.frame.processingState()
+        XCTAssertEqual(state, .complete)
+    }
+
+    func testAPreservationSwitchThatCannotLoadOutliersWarnsAndCachesNothing() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "method-preserve-fails")
+        harness = h
+        // no stored groups, and no original to find any in
+        for file in try FileManager.default.contentsOfDirectory(atPath: h.sequenceDir.path) {
+            try FileManager.default.removeItem(atPath: h.sequenceDir.appendingPathComponent(file).path)
+        }
+
+        let warnings = PostedWarnings()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(0)
+        await StarWarnings.shared.set(handler: { warnings.add($0) })
+        let produced = await h.frame.set(cleanMethod: .automatic(true))
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(30)
+
+        XCTAssertFalse(produced)
+        XCTAssertEqual(warnings.all.filter { $0.kind == .frameFinishFailed }.count, 1)
+        XCTAssertFalse(h.imageAccessor.imageExists(frameIndex: 0, ofType: .autoSelectiveProcessed,
+                                                   atSize: .original))
+        XCTAssertFalse(h.frame.outputFileExistsOnDisk())
+        let state = await h.frame.processingState()
+        XCTAssertNotEqual(state, .complete)
+    }
+
+    /// The render waits for the memory gate, and gives back what it booked.
+    func testThePreservationRenderHoldsAMemoryReservation() async throws {
+        let h = try await automaticFrameWithAStoredKeepGroup(named: "method-preserve-memory")
+        let monitor = MemoryMonitor()
+        await monitor.setRealityProbe(.init(processFootprint: { 0 },
+                                            systemAvailable: { 64 * 1024 * 1024 * 1024 }))
+        let full = await monitor.snapshot().admissionBudgetBytes
+        _ = await monitor.reserve(bytes: full)
+        await h.frame.setMemoryMonitor(monitor)
+
+        let frame = h.frame
+        let task = Task { await frame.set(cleanMethod: .automatic(true)) }
+        var parked = false
+        for _ in 0..<500 where !parked {
+            parked = await monitor.snapshot().waiting == 1
+            if !parked { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        XCTAssertTrue(parked, "the render did not wait for memory")
+        XCTAssertFalse(h.imageAccessor.imageExists(frameIndex: 0, ofType: .autoSelectiveProcessed,
+                                                   atSize: .original))
+
+        await monitor.release(bytes: full)
+        let produced = await task.value
+        XCTAssertTrue(produced)
+        let reserved = await monitor.snapshot().reservedBytes
+        XCTAssertEqual(reserved, 0)
+    }
+}
+
+private final class PostedWarnings: @unchecked Sendable {
+    private let lock = NSLock()
+    private var warnings: [StarWarning] = []
+
+    func add(_ warning: StarWarning) { lock.withLock { warnings.append(warning) } }
+    var all: [StarWarning] { lock.withLock { warnings } }
 }
