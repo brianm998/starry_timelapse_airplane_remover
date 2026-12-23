@@ -495,23 +495,80 @@ final class VideoFrameSourceTests: XCTestCase {
         }
     }
 
+    /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
+    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
+    private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {
+        #if os(Windows)
+        throw XCTSkip("the fake ffmpeg is a shell script")
+        #else
+        let tools = scratch.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+          at: tools.appendingPathComponent("ffprobe"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffprobe"))
+        let log = scratch.appendingPathComponent("ffmpeg.log").path
+        let release = scratch.appendingPathComponent("ffmpeg.release").path
+        let real = shippedToolsDirectory.appendingPathComponent("ffmpeg").path
+        let script = """
+          #!/bin/sh
+          echo "$*" >> '\(log)'
+          case "$*" in
+          *' -ss '*) ;;
+          *-fps_mode*)
+              i=0
+              while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+              ;;
+          esac
+          exec '\(real)' "$@"
+          """
+        let ffmpeg = tools.appendingPathComponent("ffmpeg").path
+        try script.write(toFile: ffmpeg, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffmpeg)
+        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+        return (log, release)
+        #endif
+    }
+
+    /// The wrong table is long enough to seek to the frame asked for, five frames off, so using it would start a jump.  The
+    /// right table goes first, to show that a jump is seen here when a table is used.
     func testATimestampTableThatDisagreesWithTheCountIsIgnored() async throws {
-        let video = try proRes("disagree", frames: 120, size: "1280x720")
+        let right = try proRes("agree", frames: 120, size: "1280x720")
+        let wrong = try proRes("disagree", frames: 120, size: "1280x720")
+        let table = try XCTUnwrap(VideoFrameTimes.read(videoAt: right, expectedFrames: 120))
+        let short = VideoFrameTimes(times: Array(table.times.dropFirst(5)), startTime: table.startTime)
+        XCTAssertEqual(short.count, 115)
+        let fake = try useHeldSweepFFmpeg()
         let original = VideoFrameSource.timesReader
         defer { VideoFrameSource.timesReader = original }
-        let asked = LockedBox(false)
-        VideoFrameSource.timesReader = { _, _ in
-            asked.set(true)
-            return VideoFrameTimes(times: [0, 1.0 / 24])
+
+        for (video, answer, used) in [(right, table, true), (wrong, short, false)] {
+            try? FileManager.default.removeItem(atPath: fake.log)
+            try? FileManager.default.removeItem(atPath: fake.release)
+            let asked = LockedBox(false)
+            VideoFrameSource.timesReader = { _, _ in
+                asked.set(true)
+                return answer
+            }
+            let jumped: () -> Bool = { (try? String(contentsOfFile: fake.log, encoding: .utf8))?.contains(" -ss ") == true }
+            let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
+            let wasAsked = await waitUntil(20) { asked.get() }
+            XCTAssertTrue(wasAsked)
+            source.prioritize([110], reason: .userViewing)
+            // With the sweep held, only the table decides whether there is a jump.
+            let sawJump = await waitUntil(used ? 20 : 2, jumped)
+            XCTAssertEqual(sawJump, used, used ? "the jump was not seen" : "jumped by a table of another length")
+
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+            try await source.waitUntilFinished()
+            XCTAssertEqual(source.frameCount, 120)
+            XCTAssertEqual(files(in: source.outputFolder).count, 120)
+            XCTAssertNil(source.progress.error)
+            XCTAssertEqual(jumped(), used)
         }
-        let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
-        let wasAsked = await waitUntil(20) { asked.get() }
-        XCTAssertTrue(wasAsked)
-        source.prioritize([110], reason: .userViewing)
-        try await source.waitUntilFinished()
-        XCTAssertEqual(source.frameCount, 120)
-        XCTAssertEqual(files(in: source.outputFolder).count, 120)
-        XCTAssertNil(source.progress.error)
+        let expected = try await reference(of: wrong, copyAs: "disagree_reference")
+        let folder = VideoFrameSource.outputFolder(forVideoAt: wrong)
+        for file in files(in: folder) {
+            XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
+        }
     }
 
     // MARK: resume and tiff compression
