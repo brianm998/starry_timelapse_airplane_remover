@@ -1109,6 +1109,9 @@ actor Session {
         if activeRun != nil || stopTask != nil {
             await stopRun(announce: false)
         }
+        // A closed sequence's GPU pools are not the next one's. Left to another session's run
+        // to do, if one is going.
+        await frameGraphBuilder.trimGPUPoolsWhenIdle()
         await flushSaves()
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
