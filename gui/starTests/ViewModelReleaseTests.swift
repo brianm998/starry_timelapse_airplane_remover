@@ -103,19 +103,21 @@ final class ViewModelReleaseTests: XCTestCase {
         model.disable()
     }
 
+    @MainActor private final class Passes { var count = 0 }
+
     func testTheStatusLoopStopsWhenCancelled() async throws {
-        var passes = 0
+        let passes = Passes()
         let task = Task { @MainActor in
             await ImageSequenceViewModel.pollStatus(pause: { try await Task.sleep(nanoseconds: 60_000_000_000) }) {
-                passes += 1
+                passes.count += 1
                 return true
             }
         }
-        for _ in 0..<200 where passes == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
-        XCTAssertEqual(passes, 1)
+        for _ in 0..<200 where passes.count == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(passes.count, 1)
         task.cancel()
         await task.value
-        XCTAssertEqual(passes, 1, "the loop ran again after it was cancelled")
+        XCTAssertEqual(passes.count, 1, "the loop ran again after it was cancelled")
     }
 
     func testClosedSequenceViewModelIsReleased() async throws {
