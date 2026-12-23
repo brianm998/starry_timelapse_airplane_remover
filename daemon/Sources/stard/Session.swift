@@ -550,7 +550,7 @@ actor Session {
         }
     }
 
-    /// The build was dropped by a cancel before it enqueued.  If it is still this session's
+    /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
     /// current run nothing announced the end, so do that; a stale drop was announced by stopRun.
     private func runDropped(generation: Int) async {
         guard activeRun == generation else {
@@ -561,6 +561,10 @@ actor Session {
         await resendFrameStates()
         // A stop that came in while those were awaited has announced the end itself.
         guard activeRun == generation else { return }
+        // A dropped horizon refinement gives back what it claimed, as a stopped one does.
+        if let affected = horizonRefinement.returnInFlight() {
+            refinementMarks.formUnion(affected)
+        }
         activeRun = nil
         buildTask = nil
         endPause()
@@ -794,6 +798,9 @@ actor Session {
         stepReportTask = nil
         stepReports = nil
     }
+
+    /// Whether a run is going (read by the tests).
+    var isRunInProgress: Bool { activeRun != nil }
 
     /// Whether `frameIndex` is waiting for horizon refinement.
     func isRefinementPending(_ frameIndex: Int) -> Bool { refinementMarks.contains(frameIndex) }
@@ -1032,6 +1039,7 @@ actor Session {
         let refining = refinementFrames
         let merged = mergeIndices
         let build = Task {
+            let cancelMark = await frameGraphBuilder.cancelMark
             await HorizonRefinementEffects.prepareRerun(references: toInvalidate, mergeFrames: merging)
             guard !Task.isCancelled else { return }
             Log.i("stard: horizon refinement: \(refining.count) horizons and \(merging.count) merges to queue")
@@ -1046,6 +1054,10 @@ actor Session {
               completion: { errors in
                   Task { await weakSelf.session?.refinementCompleted(generation: generation, errors: errors, mergedFrames: merged) }
               },
+              cancelledClosure: {
+                  Task { await weakSelf.session?.runDropped(generation: generation) }
+              },
+              cancelledSince: cancelMark,
               // A pause that arrived while the run was being prepared must hold.
               resumingPause: false)
             await weakSelf.session?.stepsQueued(generation: generation)

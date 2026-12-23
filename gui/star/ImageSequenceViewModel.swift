@@ -1728,7 +1728,12 @@ public final class ImageSequenceViewModel {
         // `mergeIndices` by value: captured as the variable, Swift 6.4 refuses to let the
         // main-actor task at the end read it ("sending 'mergeIndices' risks causing data
         // races"), though nothing changes it once the loop above is done.
+        let stop = pendingStop
+        pendingStop = nil
         Task.detached(priority: .userInitiated) { [self, mergeIndices] in
+            // An earlier Stop's cancel has to have landed before the mark is read, or it would drop this run.
+            await stop?.value
+            let cancelMark = await frameGraphBuilder.cancelMark
             // The only part that touches the disk: delete the output the old horizon went
             // into so each frame is re-composited with the new one.  Alignment output is
             // preserved.  The frames do not have to wait for each other to do it.
@@ -1771,8 +1776,23 @@ public final class ImageSequenceViewModel {
                     self.horizonRefinementEnded(generation: capturedGeneration, errors: errors, mergeIndices: mergeIndices)
                 }
               },
+              cancelledClosure: {
+                  Task { @MainActor in self.processingRunDropped(generation: capturedGeneration) }
+              },
+              cancelledSince: cancelMark,
               resumingPause: false)
         }
+    }
+
+    /// The operations of the run `generation` were dropped by a cancel before they were queued, so no completion is coming:
+    /// leave the processing state, for this run only.  A cancelled run sets no menu bar outcome.
+    func processingRunDropped(generation: Int) {
+        guard processingGeneration == generation else { return }
+        Log.i("processing run dropped by a cancel")
+        isProcessingFrames = false
+        processingModalShowing = false
+        processingStatusText = nil
+        returnInFlightHorizonRefinement()
     }
 
     /// The end of a horizon refinement that ran: `errors` are the failures of its operations.  The pending marks are cleared
@@ -3420,15 +3440,7 @@ public final class ImageSequenceViewModel {
                         self.endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)
                     }
                 }, cancelled: {
-                    // the build was dropped by a cancel: leave the processing state, for this
-                    // run only.  A cancelled run sets no menu bar outcome.
-                    Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        Log.i("processing run dropped by a cancel")
-                        self.isProcessingFrames = false
-                        self.processingModalShowing = false
-                        self.processingStatusText = nil
-                    }
+                    Task { @MainActor in self.processingRunDropped(generation: capturedGen) }
                 })
             }
         }
@@ -3879,11 +3891,7 @@ public final class ImageSequenceViewModel {
                         self.endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)
                     }
                 }, cancelled: {
-                    Task { @MainActor in
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
-                    }
+                    Task { @MainActor in self.processingRunDropped(generation: runGeneration) }
                 })
             } else {
                 Log.e("no frames")
