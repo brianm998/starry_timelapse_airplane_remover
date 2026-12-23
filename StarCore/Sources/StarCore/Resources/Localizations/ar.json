@@ -1361,5 +1361,8 @@
   "ui.download_video_start": "تنزيل",
   "ui.download_video_progress": "تم تنزيل {0} من {1}",
   "ui.download_video_progress_unknown": "تم تنزيل {0}",
-  "warning.homography_save_failed.message": "تعذّر على star حفظ محاذاة الإطار {0}: {1}. ستُستخدم في هذا التشغيل على أي حال، لكن سيتعين على تشغيل لاحق حسابها من جديد."
+  "warning.homography_save_failed.message": "تعذّر على star حفظ محاذاة الإطار {0}: {1}. ستُستخدم في هذا التشغيل على أي حال، لكن سيتعين على تشغيل لاحق حسابها من جديد.",
+  "ui.render_video_frames_left_out": "لم تُضمَّن {0} من أصل {1} من الإطارات في الفيديو",
+  "warning.title.nothing_to_align": "إطار تُرك دون تغيير",
+  "warning.nothing_to_align.message": "لم يجد star إطارًا مجاورًا يمكنه استخدامه لتنظيف الإطار {0}، لذا أبقى على بكسلات الإطار نفسه، بما فيها الطائرات. تُسجَّل الإطارات الأخرى المشابهة في السجل فقط."
 }

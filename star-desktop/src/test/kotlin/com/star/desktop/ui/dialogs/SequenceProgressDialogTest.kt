@@ -45,8 +45,9 @@ class SequenceProgressDialogTest {
     @Test fun aSuccessfulRenderOffersToDeleteUnlessAskedNotTo() {
         val app = source("ui/app/AppViewModel.kt")
         val render = app.substringAfter("fun startRender(").substringBefore("fun cancelRender()")
-        assertTrue("offerCleanup(path)" in render, "the prompt does not follow a render that wrote its video")
+        assertTrue("offerCleanup(path, missing)" in render, "the prompt does not follow a render that wrote its video")
         val offer = app.substringAfter("private fun offerCleanup(").substringBefore("/** The prompt's Keep. */")
+        assertTrue("CleanupPrompt.mayFollow(missingFrames, prefs.skipCleanupPromptAfterRender)" in offer, "a video with frames left out must ask nothing")
         assertTrue("prefs.skipCleanupPromptAfterRender" in offer, "\"Don't ask me again\" is not honoured")
         assertTrue("sessions.cleanupEstimate(videoPath)" in offer, "the size comes from the daemon's estimate")
         assertTrue("CleanupPrompt.of(videoPath, estimate)" in offer, "the prompt does not carry the estimate")

@@ -26,6 +26,7 @@ actor SessionManager {
             // Same reasoning as the gui: one daemon serves many sessions, and the output
             // write warning only fires once per run unless it is re-armed here.
             await OutputWriteFailures.shared.reset()
+            await UnalignedFrames.shared.reset()
 
             let config = await session.configManager.config()
             // The file this session actually writes: where a restart of a killed run has to resume from.

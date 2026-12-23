@@ -291,6 +291,102 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertTrue(path.hasPrefix(h.root.path))
     }
 
+    // MARK: - a merge that failed, and a merge with nothing to merge
+
+    private final class Collected<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T] = []
+        func append(_ item: T) { lock.lock(); items.append(item); lock.unlock() }
+        var all: [T] { lock.lock(); defer { lock.unlock() }; return items }
+    }
+
+    /// Runs `body` with a fresh warning relay, returning what was delivered.
+    private func warnings(during body: () async throws -> Void) async throws -> [StarWarning] {
+        let seen = Collected<StarWarning>()
+        await UnalignedFrames.shared.reset()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.setMinimumInterval(0)
+        await StarWarnings.shared.set { seen.append($0) }
+        do {
+            try await body()
+        } catch {
+            await StarWarnings.shared.set(handler: nil)
+            await StarWarnings.shared.setMinimumInterval(30)
+            throw error
+        }
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.setMinimumInterval(30)
+        await StarWarnings.shared.reset()
+        return seen.all
+    }
+
+    private func mergeHarness(named name: String) async throws -> FrameHarness {
+        try await FrameHarness.make(frameCount: 3, named: name) { config, _ in
+            config.horizonDetectionEnabled = false
+            config.useGPUForMerge = false
+        }
+    }
+
+    func testAMergeThatThrowsWritesNoOutputAndRecordsAnError() async throws {
+        let h = try await mergeHarness(named: "merge-throws")
+        harness = h
+        let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        await h.frame.set(neighborStarHomography: HomographyResultsCodable(
+          for: 0,
+          with: [1, 2].map {
+              AlignmentWarpInfoCodable(homography: identity,
+                                       alignmentState: .homographySuccess,
+                                       frameIndex: $0)
+          }))
+        // the neighbours are there and will not decode
+        for name in await h.imageSequence.filenames.dropFirst() {
+            try Data("not an image".utf8).write(to: URL(fileURLWithPath: name))
+        }
+
+        let errors = Collected<String>()
+        let posted = try await warnings {
+            await MergeOp(frame: h.frame) { errors.append($0) }.asyncExecute()
+        }
+
+        XCTAssertEqual(errors.all.count, 1, "\(errors.all)")
+        XCTAssertFalse(h.frame.outputFileExistsOnDisk(), "a failed merge writes no output")
+        let state = await h.frame.processingState()
+        XCTAssertNotEqual(state, .complete)
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.frameFinishFailed])
+    }
+
+    func testNothingToAlignWritesTheOriginalAndWarnsOnceForTheRun() async throws {
+        let h = try await mergeHarness(named: "nothing-to-align")
+        harness = h
+
+        let errors = Collected<String>()
+        let posted = try await warnings {
+            // no homography at all, so no neighbour can be used
+            for frame in h.frames.prefix(2) {
+                await MergeOp(frame: frame) { errors.append($0) }.asyncExecute()
+            }
+        }
+
+        XCTAssertEqual(errors.all, [])
+        XCTAssertEqual(posted.map(\.kind).filter { $0 == .frameFinishFailed || $0 == .nothingToAlign },
+                       [.nothingToAlign])
+        for (index, frame) in h.frames.prefix(2).enumerated() {
+            let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: index,
+                                                                  ofType: .final,
+                                                                  atSize: .original))
+            let output = try XCTUnwrap(PixelatedImage(filename: path))
+            let filenames = await h.imageSequence.filenames
+            let original = try XCTUnwrap(PixelatedImage(filename: filenames[index]))
+            for x in stride(from: 0, to: original.width, by: 7) {
+                XCTAssertEqual(output.intensity(atX: x, andY: 20),
+                               original.intensity(atX: x, andY: 20))
+            }
+            let state = await frame.processingState()
+            XCTAssertEqual(state, .complete)
+        }
+    }
+
     // MARK: - the merge and released outlier groups
 
     private static let mergeWidth = 128, mergeHeight = 96

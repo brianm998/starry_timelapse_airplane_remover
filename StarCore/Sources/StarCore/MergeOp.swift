@@ -131,6 +131,8 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         } catch {
             let str = "frame \(frame.frameIndex) error during merge: \(error)"
             Log.e(str)
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frame.frameIndex, reason: "\(error)"))
             errorClosure(str)
         }
     }

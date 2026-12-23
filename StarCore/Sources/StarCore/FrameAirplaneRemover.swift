@@ -368,13 +368,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
 
     /// This frame's outlier groups.  Without them nothing can be removed, so rather than let the frame
-    /// be written and marked complete with its airplanes in, this warns and throws.
+    /// be written and marked complete with its airplanes in, this throws.  Whoever runs the finish posts
+    /// `frameFinishFailed` with the reason: `MergeOp`, `FrameSaveQueue` and `set(cleanMethod:)`.
     private func requireOutlierGroups() async throws -> OutlierGroups {
         if let groups = await outlierProcessor.getOutlierGroups() { return groups }
-        await StarWarnings.shared.post(
-          .frameFinishFailed(frameIndex: frameIndex,
-                             reason: "its outlier groups were not loaded, so no airplanes were removed"))
-        throw "frame \(frameIndex) cannot remove airplanes without outlier groups"
+        throw "its outlier groups were not loaded, so no airplanes were removed"
     }
 
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
@@ -2094,6 +2092,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         } catch {
             Log.e("error frame \(frameIndex): \(error)")
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
         }
     }
     
