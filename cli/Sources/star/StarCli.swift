@@ -884,7 +884,7 @@ struct StarCli: AsyncParsableCommand {
                         print(localized("cli.rendered_video", written.path))
                         if written.missingFrames > 0 {
                             let line = localized("ui.render_video_frames_left_out", written.missingFrames, written.totalFrames)
-                            FileHandle.standardError.write(Data((line + "\n").utf8))
+                            writeToStderr(line + "\n")
                         }
                     } catch {
                         Log.e("\(error)")
