@@ -378,6 +378,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
 
+    nonisolated private let outlierGroupsHold = OutlierGroupsHold()
+
+    /// A client says whether it holds this frame's groups (the mac gui, for the frames its window shows).
+    /// `releaseOutlierGroups()` refuses while it does.
+    nonisolated public func setHoldsOutlierGroups(_ held: Bool) { outlierGroupsHold.isHeld = held }
+    nonisolated public var holdsOutlierGroups: Bool { outlierGroupsHold.isHeld }
+
+    /// A run's merge of this frame is done: release whichever of this frame and its neighbours no
+    /// merge still has to read, so a run's memory does not grow with every frame.
+    func releaseOutlierGroupsNoLongerMerged() async {
+        for frame in [previousFrame, self, nextFrame].compactMap({ $0 }) {
+            _ = await frame.releaseOutlierGroups()
+        }
+    }
+
+    /// The decision counts this frame had when its groups were released, nil while they are loaded or
+    /// if they never were.
+    public func releasedOutlierCounts() async -> OutlierCounts? { await outlierProcessor.releasedCounts }
+
     /// See `FrameOutlierProcessor.loadCountsFromSummary()`.
     @discardableResult
     public func loadOutlierCountsFromSummary() async -> Bool { await outlierProcessor.loadCountsFromSummary() }
@@ -392,6 +411,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     private var savedEditCount = 0
     // the same, only while that save is running
     private var savingEditCount: Int?
+
+    /// True while a save is reading this frame's decisions and groups.
+    func isSaving() -> Bool { savingEditCount != nil }
 
     private func hasEditsNewerThanRunningSave() -> Bool {
         if let savingEditCount { return savingEditCount != editCount }
