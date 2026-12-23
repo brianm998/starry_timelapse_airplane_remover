@@ -107,11 +107,11 @@ public actor OutlierGroup: CustomStringConvertible,
 
     public var lineFinder: CombinedHoughLineFinder {
         get async {
-            lineFinder(args: await constants.getHoughLineFinderArgs())
+            makeLineFinder(args: await constants.getHoughLineFinderArgs())
         }
     }
 
-    private func lineFinder(args: HoughLineFinder.Args) -> CombinedHoughLineFinder {
+    private func makeLineFinder(args: HoughLineFinder.Args) -> CombinedHoughLineFinder {
         CombinedHoughLineFinder(pixels: self.pixelSet.sorted { ($0.y, $0.x) < ($1.y, $1.x) },
                                 bounds: self.bounds,
                                 args: args,
@@ -135,7 +135,7 @@ public actor OutlierGroup: CustomStringConvertible,
             lineSearches += 1
             // XXX constant to help speed up classification of large sets
             if size >= 10,
-               let line = lineFinder(args: args).line
+               let line = makeLineFinder(args: args).line
             {
                 self.set(line: line)
             }
