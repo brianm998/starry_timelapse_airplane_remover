@@ -1036,7 +1036,7 @@ class SequenceViewModel(
 
     /**
      * Save a reference horizon for [frameIndex] without anyone waiting for it: the painter closing keeps what was painted,
-     * and the painter's own coroutines are gone by then. A failure is only logged (macOS `try?`).
+     * and the painter's own coroutines are gone by then. A failure is reported through [onError] (macOS shows its alert).
      */
     fun saveHorizonReferenceInBackground(
         frameIndex: Int, horizonY: List<Int>, width: Int, height: Int, interaction: HorizonPaintInteraction? = null,
@@ -1044,7 +1044,7 @@ class SequenceViewModel(
         if (horizonY.none { it >= 0 }) return
         scope.launch {
             runCatching { horizon.setReference(sessionId, frameIndex, horizonY, width, height, setStaticReference = false, interaction = interaction) }
-                .onFailure { Log.w("Horizon") { "saving the reference horizon of frame $frameIndex on close failed: ${it.message}" } }
+                .onFailure { reportFailure(it) }
         }
     }
 

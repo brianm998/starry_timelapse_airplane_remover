@@ -48,8 +48,13 @@ class EngineState(
     private val pingIntervalMs: Long = 10_000,
     /** Generous on purpose: a heavy run saturates the machine, and a false "not responding" mid-run is worse than a late one. */
     private val pingTimeoutMs: Long = 45_000,
-    private val killGraceMs: Long = 3_000,
+    private val killGraceMs: Long = DaemonProcess.KILL_GRACE_MS,
 ) {
+    internal companion object {
+        /** How long the Shutdown request is given before the engine is stopped without its answer. */
+        const val SHUTDOWN_ANSWER_MS = 2_000L
+    }
+
     private class HelloTimeout : Exception("the engine did not answer Hello")
 
     private var watchdogJob: kotlinx.coroutines.Job? = null
@@ -201,8 +206,8 @@ class EngineState(
     suspend fun shutdown() {
         watchdogJob?.cancel()
         watchdogJob = null
-        // an answered Shutdown exits cleanly and clears the run marker; a hung engine must not hold this up
-        runCatching { withTimeoutOrNull(2_000) { client?.shutdown() } }
+        // the engine records the stop as deliberate before it drains; a hung engine must not hold this up
+        runCatching { withTimeoutOrNull(SHUTDOWN_ANSWER_MS) { client?.shutdown() } }
         cleanup()
         _status.value = EngineStatus.Disconnected
     }
