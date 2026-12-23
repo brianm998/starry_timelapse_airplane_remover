@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <cerrno>
 #include <cctype>
 #include <algorithm>
 #include <chrono>
@@ -44,6 +45,26 @@ std::atomic<uint64_t> MatWrapperImpl::totalInstances_{0};
 
 // Disambiguates concurrent writes to the same destination path, below.
 static std::atomic<uint64_t> writeSequence_{0};
+
+// For tests: the errno every fsync below reports instead of flushing, 0 to flush.
+static std::atomic<int> forcedSyncError_{0};
+
+void mat_wrapper_debug_fail_fsync(int error) { forcedSyncError_.store(error); }
+
+// Flushes `path` to disk, returning 0 or the errno fsync gave.  A file system that has no fsync
+// (EINVAL, ENOTSUP) counts as flushed, and so does a file that cannot be reopened.
+static int flushFile(const std::string &path) {
+#ifdef _WIN32
+    const int fd = open(path.c_str(), O_RDWR);   // _commit refuses a read-only descriptor
+#else
+    const int fd = open(path.c_str(), O_RDONLY);
+#endif
+    if (fd < 0) return 0;
+    int error = forcedSyncError_.load();
+    if (error == 0 && fsync(fd) != 0) error = errno;
+    close(fd);
+    return (error == EINVAL || error == ENOTSUP) ? 0 : error;
+}
 
 // Min/max stretch: for near-black debug images that are shown to be seen.
 static cv::Mat ensure8UStretched(const cv::Mat& input) {
@@ -594,9 +615,16 @@ static bool writeMatAtomically(const cv::Mat &mat, const std::string &fname,
     // unreadable: the rename below is still atomic, so a reader never sees a torn file,
     // and after a crash an unflushed one fails to decode and is rebuilt.  Skipping the
     // fsync keeps a full-size write from queueing behind the disk's whole write backlog.
+    // A volume that reports write errors late says so here, and then the temp file is not to be
+    // trusted over what it would replace.
     if (durable) {
-        int fd = open(tmp.c_str(), O_RDONLY);
-        if (fd >= 0) { fsync(fd); close(fd); }
+        if (const int error = flushFile(tmp)) {
+            Log_e("%s: flush failed for %s: %s", logLabel, fname.c_str(),
+                  std::generic_category().message(error).c_str());
+            std::error_code ignored;
+            std::filesystem::remove(tmp, ignored);
+            return false;
+        }
     }
 
     // std::filesystem::rename replaces an existing destination atomically

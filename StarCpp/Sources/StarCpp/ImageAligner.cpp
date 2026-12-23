@@ -31,9 +31,7 @@
 #include <filesystem>
 #include <system_error>
 #include <thread>
-#include <queue>
 #include <mutex>
-#include <condition_variable>
 #include <chrono>
 #include <ctime>
 #include <cmath>
@@ -970,75 +968,6 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
 }
 
 
-MatWrapperRef ia_accumulate_horizon_masks(const char **filenames, int count) {
-    if (count <= 0) return wrap(cv::Mat());
-    try {
-        // Queue shared between reader thread and accumulator (this thread).
-        struct SharedQueue {
-            std::queue<cv::Mat> items;
-            std::mutex          mtx;
-            std::condition_variable cv;
-            bool                readerDone = false;
-        } q;
-        constexpr size_t kMaxQueueSize = 8;
-
-        // Reader thread: load each mask, normalise to single-channel, push onto queue.
-        std::thread reader([&]() {
-            for (int i = 0; i < count; ++i) {
-                MatWrapperRef ref = image_cache_load(filenames[i]);
-                if (!ref) continue;
-                cv::Mat mat = ref->mat.clone();
-                mat_wrapper_release(ref);
-
-                if (mat.channels() > 1) cv::cvtColor(mat, mat, cv::COLOR_BGR2GRAY);
-
-                // Binary 0/1 frame ready for accumulation
-                cv::Mat binary;
-                cv::threshold(mat, binary, 0, 1, cv::THRESH_BINARY);
-                cv::Mat frame;
-                binary.convertTo(frame, CV_16U);
-
-                std::unique_lock<std::mutex> lock(q.mtx);
-                q.cv.wait(lock, [&] { return q.items.size() < kMaxQueueSize; });
-                q.items.push(std::move(frame));
-                lock.unlock();
-                q.cv.notify_one();
-            }
-            {
-                std::lock_guard<std::mutex> lock(q.mtx);
-                q.readerDone = true;
-            }
-            q.cv.notify_all();
-        });
-
-        // Accumulator (this thread): sum per-pixel counts in a 32-bit mat.
-        cv::Mat total;
-        while (true) {
-            std::unique_lock<std::mutex> lock(q.mtx);
-            q.cv.wait(lock, [&] { return !q.items.empty() || q.readerDone; });
-            if (q.items.empty()) { lock.unlock(); break; }
-            cv::Mat frame = std::move(q.items.front());
-            q.items.pop();
-            lock.unlock();
-            q.cv.notify_one();
-
-            if (total.empty()) total = cv::Mat::zeros(frame.size(), CV_32S);
-            cv::Mat frame32s;
-            frame.convertTo(frame32s, CV_32S);
-            total += frame32s;
-        }
-        reader.join();
-
-        if (total.empty()) return wrap(cv::Mat());
-
-        // Pixels seen in more than half the frames → sky (255), rest → ground (0).
-        cv::Mat result;
-        cv::compare(total, cv::Scalar(count / 2), result, cv::CMP_GT);
-        return wrap(result);
-    } KHT_CATCH_LOG("ia_accumulate_horizon_masks")
-    return nullptr;
-}
-
 MatWrapperRef ia_accumulate_one_horizon_mask(MatWrapperRef accum_ref, MatWrapperRef mask_ref) {
     if (!mask_ref) return accum_ref ? wrap(accum_ref->mat.clone()) : wrap(cv::Mat());
     try {
@@ -1071,10 +1000,16 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
                                        uint8_t *outLoaded) {
     try {
         if (outLoaded) for (int i = 0; i < count; ++i) outLoaded[i] = 0;
-        cv::Mat total;
-        if (accum_ref && !accum_ref->mat.empty()) {
-            total = accum_ref->mat.clone();
-        }
+
+        // Masks of different sizes cannot be added together, so each size found has its own total.
+        // A running total passed in settles the size; without one, the size most masks have wins,
+        // wherever the odd one comes in the list.
+        struct Group { cv::Mat total; std::vector<int> files; };
+        std::vector<Group> groups;
+        std::vector<std::pair<int, cv::Size>> skipped;
+        const bool haveAccum = accum_ref && !accum_ref->mat.empty();
+        if (haveAccum) groups.push_back({accum_ref->mat.clone(), {}});
+
         for (int i = 0; i < count; ++i) {
             MatWrapperRef ref = image_cache_load(filenames[i]);
             if (!ref) continue;   // a mask that is not there is not in the vote
@@ -1087,14 +1022,35 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
             cv::Mat frame32s;
             binary.convertTo(frame32s, CV_32S);
 
-            if (total.empty()) {
-                total = frame32s;
+            auto group = std::find_if(groups.begin(), groups.end(), [&](const Group &g) {
+                return g.total.size() == frame32s.size();
+            });
+            if (group != groups.end()) {
+                group->total += frame32s;
+                group->files.push_back(i);
+            } else if (haveAccum) {
+                skipped.emplace_back(i, frame32s.size());
             } else {
-                total += frame32s;
+                groups.push_back({frame32s, {i}});
             }
-            if (outLoaded) outLoaded[i] = 1;
         }
-        return total.empty() ? wrap(cv::Mat()) : wrap(total);
+        if (groups.empty()) return wrap(cv::Mat());
+
+        // the first of equals
+        const auto best = std::max_element(groups.begin(), groups.end(),
+                                           [](const Group &a, const Group &b) {
+            return a.files.size() < b.files.size();
+        });
+        for (auto group = groups.begin(); group != groups.end(); ++group) {
+            if (group == best) continue;
+            for (int i : group->files) skipped.emplace_back(i, group->total.size());
+        }
+        for (const auto &[i, size] : skipped) {
+            Log_w("horizon mask %s is %dx%d, not %dx%d: skipped", filenames[i],
+                  size.width, size.height, best->total.cols, best->total.rows);
+        }
+        if (outLoaded) for (int i : best->files) outLoaded[i] = 1;
+        return wrap(best->total);
     } KHT_CATCH_LOG("ia_accumulate_from_files")
     return nullptr;
 }

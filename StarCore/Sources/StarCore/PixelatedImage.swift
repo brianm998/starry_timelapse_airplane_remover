@@ -1018,10 +1018,15 @@ extension PixelatedImage {
 }
 
 extension PixelatedImage {
-    /// Accumulate binary horizon masks from `filenames` via a producer/consumer
-    /// pipeline and return the majority-vote result as a binary image.
+    /// Accumulate binary horizon masks from `filenames` and return the majority-vote result as
+    /// a binary image. Missing and wrong-sized masks are not in the vote; nil if none is.
     public static func accumulatedHorizonMask(fromFilenames filenames: [String]) -> PixelatedImage? {
-        guard let mat = ImageAligner.accumulateHorizonMasks(filenames: filenames) else { return nil }
+        let outcome = ImageAligner.accumulateFromFiles(nil, filenames: filenames)
+        let used = outcome.loaded.filter { $0 }.count
+        guard used > 0,
+              let total = outcome.total,
+              let mat = ImageAligner.finalizeHorizonAccumulation(total, totalCount: used)
+        else { return nil }
         return PixelatedImage(mat: mat)
     }
 

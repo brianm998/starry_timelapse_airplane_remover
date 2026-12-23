@@ -269,12 +269,6 @@ int ia_first_row_below(MatWrapperRef mask, int value);
 
 // --- Horizon mask accumulation ---
 
-// Count per-pixel non-zero occurrences across all horizon mask files using a
-// producer/consumer pipeline (one reader thread, accumulation on caller thread).
-// Returns an 8-bit binary mask: white (255) where more than half the frames had
-// a non-zero (sky) pixel, black (0) otherwise.  Caller must release the result.
-MatWrapperRef ia_accumulate_horizon_masks(const char **filenames, int count);
-
 // Add a single in-memory horizon mask to a running CV_32S pixel-count accumulator.
 // Pass NULL for `accum` on the first call; pass the previous result on subsequent calls.
 // `accum` is updated IN PLACE (no copy of the running total) and the returned ref shares its
@@ -287,7 +281,8 @@ MatWrapperRef ia_accumulate_one_horizon_mask(MatWrapperRef accum, MatWrapperRef 
 // Pass NULL for `accum` to start a fresh accumulation from files only.
 // Caller must release the returned ref.
 // `outLoaded`, if non-NULL, is `count` bytes: 1 for each file that actually loaded and was added,
-// 0 for each that was missing. The vote has to be against the masks that are really in the total.
+// 0 for each that was missing or of another size (logged). The vote has to be against the masks
+// that are really in the total. The size is `accum`'s, or without one the size most files have.
 MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum, const char **filenames, int count,
                                        uint8_t *outLoaded);
 
