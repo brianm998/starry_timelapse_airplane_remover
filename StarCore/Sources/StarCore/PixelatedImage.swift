@@ -162,7 +162,7 @@ public final class PixelatedImage: Sendable {
     /// all downstream OpenCV operations (e.g. distanceTransform) receive the
     /// correct type regardless of how the file was written to disk.
     public var asHorizonMask: PixelatedImage? {
-        PixelatedImage(mat: mat.ensureGray8U())
+        mat.ensureGray8U().flatMap { PixelatedImage(mat: $0) }
     }
     
     public init?(mat: MatWrapper,
@@ -598,8 +598,9 @@ extension PixelatedImage {
 
     public var isEmpty: Bool { self.mat.isEmpty }
     
-    public var clone: PixelatedImage {
-        PixelatedImage(mat: self.mat.clone())! // XXX
+    /// An independent copy, or nil if one could not be made.
+    public var clone: PixelatedImage? {
+        self.mat.clone().flatMap { PixelatedImage(mat: $0) }
     }
     
     /// Returned by `borderBrightness(of:)` when no counted neighbour is dimmer
@@ -774,7 +775,7 @@ extension PixelatedImage {
     /// 8-bit copy. `stretched` auto-levels a 16-bit image to its own min/max (for near-black
     /// debug images); otherwise 16-bit scales by a fixed 1/257, as it does everywhere else.
     func ensureEightBit(stretched: Bool) -> PixelatedImage? {
-        PixelatedImage(mat: mat.ensureEightBit(stretched: stretched))
+        mat.ensureEightBit(stretched: stretched).flatMap { PixelatedImage(mat: $0) }
     }
 }
 
@@ -981,8 +982,8 @@ extension PixelatedImage {
     
     /// Warp this image using the given row-major 3×3 homography (9 elements).
     public func warped(with homography: [Double]) -> PixelatedImage? {
-        let hMat = MatWrapper(homographyValues: homography) 
-        guard let result = PixelatedImageBridge.warpImage(self.mat, withHomography: hMat) else { return nil }
+        guard let hMat = MatWrapper(homographyValues: homography),
+              let result = PixelatedImageBridge.warpImage(self.mat, withHomography: hMat) else { return nil }
         return PixelatedImage(mat: result)
     }
 
@@ -991,8 +992,8 @@ extension PixelatedImage {
     /// out-of-bounds pixels with white (sky = 255) so warp borders are never
     /// misread as ground.
     public func warpedAsHorizonMask(with homography: [Double]) -> PixelatedImage? {
-        let hMat = MatWrapper(homographyValues: homography)
-        guard let result = PixelatedImageBridge.warpHorizonMask(self.mat, withHomography: hMat) else { return nil }
+        guard let hMat = MatWrapper(homographyValues: homography),
+              let result = PixelatedImageBridge.warpHorizonMask(self.mat, withHomography: hMat) else { return nil }
         return PixelatedImage(mat: result)
     }
 
@@ -1108,7 +1109,7 @@ extension PixelatedImage {
         if self.mat.is8Bits {
             return self
         } else {
-            return PixelatedImage(mat: self.mat.ensure8Bits()) ?? self
+            return self.mat.ensure8Bits().flatMap { PixelatedImage(mat: $0) } ?? self
         }
     }
 }
