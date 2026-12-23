@@ -1,6 +1,13 @@
 import Foundation
 import logging
 
+/// Where a video was written, and how many of the sequence's frames are not in it for want of a finished image.
+public struct RenderedVideo: Sendable, Equatable {
+    public let path: String
+    public let missingFrames: Int
+    public let totalFrames: Int
+}
+
 /// Renders a finished sequence's output frames to a video with ffmpeg, the way the daemon's `Export.Video` does: a concat list of
 /// exactly the frames processing wrote (see `VideoExport`), encoded with the config's video settings.  Those are the imported
 /// video's when the sequence came from one, else `Config`'s defaults (30 fps, ProRes, `.mov`).
@@ -8,14 +15,14 @@ import logging
 /// - Parameters:
 ///   - sourceFilenames: the sequence's input file names or paths in frame order; the output frames carry the same names.
 ///   - videoPath: where to write; nil is `VideoExport.defaultOutputPath`.
-/// - Returns: the path written.  Throws when no output frame exists or ffmpeg fails.
+/// - Returns: the path written and the frames left out.  Throws when no output frame exists or ffmpeg fails.
 @discardableResult
 public func renderOutputVideo(
     config: Config,
     sourceFilenames: [String],
     videoPath: String? = nil,
     progress: @escaping ProgressCallback = { _, _, _ in }
-) async throws -> String {
+) async throws -> RenderedVideo {
     let videoInfo = VideoInfo(frameRate: config.frameRate, codec: config.codec, encoder: config.encoder,
                               pixelFormat: config.pixelFormat, muxer: config.muxer, hasAudio: config.hasAudio)
     guard videoInfo.frameRate.rawValue > 0 else { throw "invalid frame rate \(videoInfo.frameRate.rawValue)" }
@@ -54,7 +61,7 @@ public func renderOutputVideo(
             arguments: VideoExport.arguments(listPath: listPath, audio: audio, videoInfo: videoInfo, outputVideoPath: partial),
             totalFrames: frameCount, outputFolder: outputPath, progress: progress)
     }
-    return target
+    return RenderedVideo(path: target, missingFrames: found.missing.count, totalFrames: sourceFilenames.count)
 }
 
 /// Extensions the cli (and the desktop's file chooser) treat as a video rather than an image sequence directory.

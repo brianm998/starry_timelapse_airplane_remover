@@ -122,9 +122,9 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
 
         for (taskIdx, job) in jobs.enumerated() {
             DispatchQueue.global(qos: .userInitiated).async {
-                let merged = ImageAligner.medianMergeImage(job.base, withFilenames: job.filenames,
-                                                           outlierThreshold: 3.0, includeAll: true,
-                                                           useGPU: true)!
+                let merged = (try? ImageAligner.medianMergeImage(job.base, withFilenames: job.filenames,
+                                                                outlierThreshold: 3.0, includeAll: true,
+                                                                useGPU: true))!
                 var rows: [[UInt16]] = []
                 if let base = merged.dataPtr {
                     let step = merged.step
@@ -229,7 +229,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
                                                  keypoints: nil, frameIndex: Int32(n + 1))
                 }
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let result = ImageAligner.alignAndMedianMerge(
+                    let result = try? ImageAligner.alignAndMedianMerge(
                       baseImage: bases[taskIdx], baseFrameIndex: 0, neighbors: neighbors,
                       homography: homography, outlierThreshold: 3.0, includeAll: true, useGPU: useGPU)
                     XCTAssertNotNil(result, "task \(taskIdx) (useGPU: \(useGPU)) produced no result at all")
@@ -381,7 +381,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
         let sharedHomography = homography
         let neighborCount = offsets.count
         let merge: @Sendable (Bool) -> Void = { useGPU in
-            let result = ImageAligner.alignAndMedianMerge(
+            let result = try? ImageAligner.alignAndMedianMerge(
               baseImage: sharedBase, baseFrameIndex: 0, neighbors: sharedNeighbors,
               homography: sharedHomography,
               outlierThreshold: 1.2, includeAll: false, useGPU: useGPU)

@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "{0} を {1} にダウンロード中",
   "cli.downloading_video_progress": "{1} のうち {0} をダウンロード済み",
   "cli.downloaded_video": "{0} をダウンロードしました",
+  "ui.horizon_save_failed": "地平線を {0} に保存できませんでした。ディスクが接続されていて、書き込み可能で、空き容量があることを確認してください。",
   "ui.load_video_from_url": "URLから動画を読み込む…",
   "ui.load_video_from_url_help": "https リンクから動画ファイルをダウンロードして処理します",
   "ui.download_video_title": "動画をダウンロード",
@@ -1362,6 +1363,9 @@
   "ui.download_video_progress": "{1} 中 {0} をダウンロード済み",
   "ui.download_video_progress_unknown": "{0} をダウンロード済み",
   "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。",
+  "ui.render_video_frames_left_out": "{1} フレーム中 {0} フレームは動画に含まれていません",
+  "warning.title.nothing_to_align": "フレームは変更されていません",
+  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。",
   "warning.title.video_imported_short": "動画の読み込みが不完全です",
   "warning.video_imported_short.message": "{0} は破損しているか不完全な可能性があります。{2} フレームの想定に対し、{1} フレームを読み込みました。結果を使う前に、ファイルを確認するか、もう一度コピーしてください。"
 }

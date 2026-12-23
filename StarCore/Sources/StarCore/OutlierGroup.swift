@@ -107,29 +107,40 @@ public actor OutlierGroup: CustomStringConvertible,
 
     public var lineFinder: CombinedHoughLineFinder {
         get async {
-            CombinedHoughLineFinder(pixels: self.pixelSet.sorted { ($0.y, $0.x) < ($1.y, $1.x) },
-                                    bounds: self.bounds,
-                                    args: await constants.getHoughLineFinderArgs(),
-                                    frameIndex: self.frameIndex)
+            makeLineFinder(args: await constants.getHoughLineFinderArgs())
         }
     }
-    
+
+    private func makeLineFinder(args: HoughLineFinder.Args) -> CombinedHoughLineFinder {
+        CombinedHoughLineFinder(pixels: self.pixelSet.sorted { ($0.y, $0.x) < ($1.y, $1.x) },
+                                bounds: self.bounds,
+                                args: args,
+                                frameIndex: self.frameIndex)
+    }
+
+    // how many times this group has settled what its line is, which should be at most once
+    private(set) var lineSearches = 0
+
     public func line() async -> Line? {
+        if !shouldLoadLine { return _line }
+
+        // the only suspension, made before the group is marked as answered: a caller
+        // arriving meanwhile must not be told there is no line while one is being found
+        let args = await constants.getHoughLineFinderArgs()
+
+        // another caller may have answered while this one was suspended.
+        // nothing below suspends, so only one caller searches.
         if shouldLoadLine {
-            if size < 10 {      // XXX constant to help speed up classification of large sets
-                shouldLoadLine = false
-                return nil
-            }
             shouldLoadLine = false
-            if let line = await self.lineFinder.line {
+            lineSearches += 1
+            // XXX constant to help speed up classification of large sets
+            if size >= 10,
+               let line = makeLineFinder(args: args).line
+            {
                 self.set(line: line)
-                return line.line
-            } else {
-                return nil
             }
-        } else {
-            return _line
         }
+        return _line
     }
 
     fileprivate var _bunchCount: Int? = nil

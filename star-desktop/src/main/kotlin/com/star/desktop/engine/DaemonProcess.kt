@@ -68,13 +68,7 @@ class DaemonProcess(
         // Insurance against an orphaned daemon if the JVM exits abnormally (stdin-EOF is the normal path).
         // Kept so destroy() can remove it: otherwise every restart leaves one more hook holding a dead Process.
         removeShutdownHook() // a start without a destroy in between must not stack a second hook
-        val hook = Thread {
-            if (proc.isAlive) {
-                proc.destroy()
-                // a stopped or wedged stard ignores SIGTERM: do not leave it behind
-                if (!runCatching { proc.waitFor(SHUTDOWN_HOOK_GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)) proc.destroyForcibly()
-            }
-        }
+        val hook = Thread { if (proc.isAlive) end(proc, KILL_GRACE_MS) }
         Runtime.getRuntime().addShutdownHook(hook)
         shutdownHook = hook
         stderrJob = logScope.launch(Dispatchers.IO) {
@@ -206,19 +200,24 @@ class DaemonProcess(
 
     /**
      * Stop the daemon and do not return until it is gone: close stdin, ask it to terminate, and after [graceMs] kill it outright. A stard that is
-     * SIGSTOPped or stuck ignores both EOF and SIGTERM. Blocking: call on `Dispatchers.IO`. [isAlive] reflects the real state afterwards.
+     * SIGSTOPped or stuck ignores both EOF and SIGTERM. On Windows the asking is left out (see [end]). Blocking: call on `Dispatchers.IO`. [isAlive] reflects the real state afterwards.
      */
     fun stop(graceMs: Long) {
         stderrJob?.cancel()
         val proc = process ?: return
+        end(proc, graceMs)
+        removeShutdownHook()
+    }
+
+    private fun end(proc: Process, graceMs: Long) {
         runCatching { proc.outputStream.close() }
-        proc.destroy()
+        // On Windows destroy() is already a hard kill: give the daemon the grace to leave on the EOF first.
+        if (!isWindows()) proc.destroy()
         val gone = runCatching { proc.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)
         if (!gone) {
             proc.destroyForcibly()
             runCatching { proc.waitFor(FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
-        removeShutdownHook()
     }
 
     /** Take back the hook [start] added. Throws IllegalStateException while the JVM is already shutting down, where the hook is about to run anyway. */
@@ -231,8 +230,13 @@ class DaemonProcess(
     companion object {
         /** How many stderr lines to keep for [deathDescription]. */
         private const val STDERR_TAIL = 50
-        private const val SHUTDOWN_HOOK_GRACE_MS = 3_000L
-        private const val FORCE_WAIT_MS = 2_000L
+
+        /** The daemon's own limit on an orderly stop after SIGTERM (`StarShutdown.gracePeriod`). */
+        internal const val DAEMON_GRACE_MS = 5_000L
+
+        /** How long the daemon gets to leave before it is killed: longer than its own limit, so it is never cut off inside it. */
+        internal const val KILL_GRACE_MS = DAEMON_GRACE_MS + 3_000L
+        internal const val FORCE_WAIT_MS = 2_000L
 
         /**
          * Resolve the `stard` binary. Precedence:

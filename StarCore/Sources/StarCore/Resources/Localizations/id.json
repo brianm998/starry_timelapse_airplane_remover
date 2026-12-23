@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Mengunduh {0} ke {1}",
   "cli.downloading_video_progress": "Sudah diunduh {0} dari {1}",
   "cli.downloaded_video": "Selesai mengunduh {0}",
+  "ui.horizon_save_failed": "Tidak dapat menyimpan cakrawala ke {0}. Periksa apakah disk terhubung, dapat ditulisi, dan memiliki ruang kosong.",
   "ui.load_video_from_url": "Muat Video dari URL…",
   "ui.load_video_from_url_help": "Unduh video dari tautan https ke berkasnya, lalu proses",
   "ui.download_video_title": "Unduh Video",
@@ -1362,6 +1363,9 @@
   "ui.download_video_progress": "Terunduh {0} dari {1}",
   "ui.download_video_progress_unknown": "Terunduh {0}",
   "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi.",
+  "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video",
+  "warning.title.nothing_to_align": "Frame Dibiarkan Tanpa Perubahan",
+  "warning.nothing_to_align.message": "star tidak memiliki frame tetangga yang dapat dipakai untuk membersihkan frame {0}, sehingga piksel frame itu sendiri dipertahankan, termasuk pesawatnya. Frame lain seperti ini hanya dicatat di log.",
   "warning.title.video_imported_short": "Video Diimpor Tidak Lengkap",
   "warning.video_imported_short.message": "{0} mungkin rusak atau tidak lengkap: {1} frame diimpor, padahal diharapkan {2}. Periksa berkas tersebut, atau salin ulang, sebelum memakai hasilnya."
 }

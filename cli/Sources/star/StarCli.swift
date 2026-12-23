@@ -869,9 +869,14 @@ struct StarCli: AsyncParsableCommand {
                           config: config,
                           sourceFilenames: filenames,
                           videoPath: videoPath)
-                        rendered = RunCleanup.Rendered(videoPath: written, sourceFilenames: filenames)
-                        Log.i("rendered video \(written)")
-                        print(localized("cli.rendered_video", written))
+                        rendered = RunCleanup.Rendered(videoPath: written.path, sourceFilenames: filenames,
+                                                       missingFrames: written.missingFrames)
+                        Log.i("rendered video \(written.path)")
+                        print(localized("cli.rendered_video", written.path))
+                        if written.missingFrames > 0 {
+                            let line = localized("ui.render_video_frames_left_out", written.missingFrames, written.totalFrames)
+                            FileHandle.standardError.write(Data((line + "\n").utf8))
+                        }
                     } catch {
                         Log.e("\(error)")
                         thrownFailure = error
@@ -1113,7 +1118,7 @@ private func registerTracking(
 
 /// What the cli deletes once a run is over (see `RunCleanup`).
 ///
-/// Nothing for `--keep-temp-files`, or for a run with frame errors: the temp dir is what `star <temp>/config.json` resumes
+/// Nothing for a video that left frames out, which the run is not done with.  Nothing for `--keep-temp-files`, or for a run with frame errors: the temp dir is what `star <temp>/config.json` resumes
 /// from, and removing it after a partial failure destroys the one thing that would let the user finish the frames that did not
 /// make it.  Otherwise the temp working files, keeping the saved config; and for a video that was rendered back to a video, the
 /// output frames and the extracted frames too.
@@ -1128,7 +1133,7 @@ func cleanUpAfterRun(
   rendered: RunCleanup.Rendered?,
   frameSource: FrameSource? = nil
 ) async -> Bool {
-    guard !keepTempFiles, frameErrors.isEmpty else { return false }
+    guard !keepTempFiles, frameErrors.isEmpty, (rendered?.missingFrames ?? 0) == 0 else { return false }
     let removesFrames = RunCleanup.removesFrames(config, rendered: rendered)
     // `--last-frame` can finish a run while the video is still coming out: nothing may write into the folder being emptied.
     if removesFrames, let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {

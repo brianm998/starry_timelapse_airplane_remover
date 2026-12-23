@@ -25,6 +25,9 @@ public class FrameViewModel {
         }
     }
 
+    /// The sequence this frame belongs to, told when an edit of the frame fails. Set by `ImageSequenceViewModel`.
+    @ObservationIgnored weak var sequence: ImageSequenceViewModel?
+
     /// False while this frame's original has not been extracted from its video yet.
     var isExtracted = true
 
@@ -254,13 +257,7 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
-                await frame.getOutlierGroups()?.dumpInTrash(trash)
-                await self.computeSmallOutlierImage()
-                await self.computeTrashImage()
-                await frame.updateCombineSubjects()
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
-            }
+            writeTrash(trash, of: frame)
         }
     }
 
@@ -279,12 +276,19 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
+            writeTrash(trash, of: frame)
+        }
+    }
+
+    private func writeTrash(_ trash: [OutlierGroup], of frame: FrameAirplaneRemover) {
+        let sequence = self.sequence
+        Task.detached(priority: .userInitiated) {
+            await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
                 await frame.getOutlierGroups()?.dumpInTrash(trash)
                 await self.computeSmallOutlierImage()
                 await self.computeTrashImage()
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
                 await frame.updateCombineSubjects()
+                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
             }
         }
     }
@@ -296,19 +300,34 @@ public class FrameViewModel {
         let gestureBounds = BoundingBox(between: selectionStart, and: end_location)
 
         if let frame {
+            let sequence = self.sequence
             Task.detached(priority: .userInitiated) {
-                let _ = try await frame.promoteDust(in: gestureBounds)
+                await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
+                    let _ = try await frame.promoteDust(in: gestureBounds)
 
-                await self.computeSmallOutlierImage()
-                // update the trash image
-                await self.computeTrashImage()
-                
-                await self.setOutlierGroups()
-                await frame.updateCombineSubjects()            
+                    await self.computeSmallOutlierImage()
+                    // update the trash image
+                    await self.computeTrashImage()
+
+                    await self.setOutlierGroups()
+                    await frame.updateCombineSubjects()
+                }
             }
         }
     }
 
+
+    /// Draw [pixels] into a grey + alpha overlay of a [width] x [height] image, skipping any outside it
+    /// (saved outliers can come from a larger image than the current one).
+    nonisolated static func overlay(_ pixels: Set<SortablePixel>, into array: inout [UInt8], width: Int, height: Int) {
+        for pixel in pixels {
+            guard pixel.x >= 0, pixel.x < width, pixel.y >= 0, pixel.y < height else { continue }
+            let index = 2*(pixel.y*width+pixel.x)
+            guard index+1 < array.count else { continue }
+            array[index] = UInt8(min(pixel.uInt16Value/0xFF, UInt16(UInt8.max)))
+            array[index+1] = 0xFF // make it visible
+        }
+    }
 
     func computeSmallOutlierImage() {
         guard let frame else {
@@ -343,21 +362,9 @@ public class FrameViewModel {
                         if let shouldRemove = await group.shouldRemove(),
                            shouldRemove.willRemove
                       {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                positiveOutlierArray[index] = UInt8(value)
-                                positiveOutlierArray[index+1] = 0xFF // make it visible
-                            }
+                            FrameViewModel.overlay(group.pixelSet, into: &positiveOutlierArray, width: width, height: height)
                         } else {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                negativeOutlierArray[index] = UInt8(value)
-                                negativeOutlierArray[index+1] = 0xFF // make it visible
-                            }
+                            FrameViewModel.overlay(group.pixelSet, into: &negativeOutlierArray, width: width, height: height)
                         }
                     }
                 }
@@ -420,17 +427,7 @@ public class FrameViewModel {
             if let outlierGroups = await frame.outlierGroupTrashList() {
                 Log.d("frame \(frame.frameIndex) has \(outlierGroups.count) trash groups")
                 for group in outlierGroups {
-                    for pixel in group.pixelSet {
-                        let index = 2*(pixel.y*width+pixel.x)
-                        var value = pixel.uInt16Value/0xFF
-                        if value > UInt8.max { value = UInt16(UInt8.max) }
-                        if index < trashArray.count {
-                            trashArray[index] = UInt8(value)
-                            trashArray[index+1] = 0xFF // make it visible
-                        } else {
-                            Log.w("pixel \(pixel) has invalid index")
-                        }
-                    }
+                    FrameViewModel.overlay(group.pixelSet, into: &trashArray, width: width, height: height)
                 }
             } else {
                 Log.d("frame \(frame.frameIndex) has NO outliers :(")

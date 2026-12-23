@@ -599,6 +599,33 @@ final class DispatcherTests: XCTestCase {
         await session.close()
     }
 
+    /// A change still running holds `Daemon.Shutdown` back; the client may kill the daemon meanwhile.
+    func testAShutdownIsRecordedBeforeItWaitsForQueuedChanges() async throws {
+        let calls = Calls()
+        let dispatcher = Dispatcher(transport: transport(), sessions: sessions(),
+                                    recordStop: { await calls.record("recorded", 0, Data()) })
+        let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+        await dispatcher.register(method: "Sequence.UpdateConfig") { id, payload, _ in
+            await calls.record("change", id, payload)
+            for await _ in release { break }
+        }
+        await dispatcher.register(method: "Daemon.Shutdown") { id, payload, _ in
+            await calls.record("Daemon.Shutdown", id, payload)
+        }
+
+        await dispatcher.dispatch(envelope: envelope(id: 1, method: "Sequence.UpdateConfig"))
+        try await waitForCalls(calls, toReach: 1)
+        await dispatcher.dispatch(envelope: envelope(id: 2, method: "Daemon.Shutdown"))
+        try await waitForCalls(calls, toReach: 2)
+        let held = await calls.methods
+        XCTAssertEqual(held, ["change", "recorded"])
+
+        releaseContinuation.yield()
+        try await waitForCalls(calls, toReach: 3)
+        let done = await calls.methods
+        XCTAssertEqual(done, ["change", "recorded", "Daemon.Shutdown"])
+    }
+
     /// A handler that has made its change and gives up its turn lets the next one in while it goes on.
     func testAReleasedTurnLetsTheNextChangeRun() async throws {
         let dispatcher = self.dispatcher()

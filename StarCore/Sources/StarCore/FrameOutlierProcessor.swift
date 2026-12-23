@@ -512,17 +512,21 @@ final public actor FrameOutlierProcessor {
                                                     type: .validation,
                                                     atSize: .original)
         {
-            switch image.imageData {
-            case .thirtyTwoBit(_):
-                throw "frame \(frameIndex) cannot load 32 bit validation image"
+            if image.width != width || image.height != height {
+                Log.w("frame \(frameIndex) ignoring a \(image.width)x\(image.height) validation image for a \(width)x\(height) frame")
+            } else {
+                switch image.imageData {
+                case .thirtyTwoBit(_):
+                    throw "frame \(frameIndex) cannot load 32 bit validation image"
                 
-            case .eightBit(let validationArr):
-                await classifyOutliers(with: validationArr)
-                shouldUseDecisionTree = false
-                await frame?.markAsChanged()
+                case .eightBit(let validationArr):
+                    await classifyOutliers(with: validationArr)
+                    shouldUseDecisionTree = false
+                    await frame?.markAsChanged()
                 
-            case .sixteenBit(_):
-                Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                case .sixteenBit(_):
+                    Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                }
             }
         } else {
             Log.i("frame \(frameIndex) couldn't load validation image from")
@@ -564,7 +568,10 @@ final public actor FrameOutlierProcessor {
                             let validationY = group.bounds.min.y + y
                             let validationIdx = validationY * width + validationX
 
-                            if validationData[validationIdx] != 0 {
+                            if validationX >= 0, validationX < width,
+                               validationIdx >= 0, validationIdx < validationData.count,
+                               validationData[validationIdx] != 0
+                            {
                                 //Log.d("frame \(frameIndex) group \(group.id) is valid based upon validation image data")
                                 groupIsValid = true
                                 break
@@ -987,15 +994,20 @@ final public actor FrameOutlierProcessor {
     /// not `writeOutlierGroupFiles` is on. Gating this on that debug-ish option lost every decision
     /// on a sequence made by the cli without -w, which showed as "0 will remove" after Close and reopen.
     public func writeOutliersRemoveReasons() async {
-        let config = await configManager.config()
         do {
-            try await fileSystemMonitor.save() {
-                try await outlierGroups?.write(to: config.outlierOutputDirname)
-            }
+            try await saveOutliersRemoveReasons()
         } catch {
             Log.e("error \(error)")
             await StarWarnings.shared.post(
               .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
+        }
+    }
+
+    /// `writeOutliersRemoveReasons` for a caller that reports the failure itself.
+    public func saveOutliersRemoveReasons() async throws {
+        let config = await configManager.config()
+        try await fileSystemMonitor.save() {
+            try await outlierGroups?.write(to: config.outlierOutputDirname)
         }
     }
 

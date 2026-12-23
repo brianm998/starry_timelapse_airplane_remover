@@ -1036,14 +1036,16 @@ extension PixelatedImage {
     /// at a time, see `Config.mergeLoadConcurrency`. Without it the merge keeps
     /// everything resident, which is `frames.count + 1` whole frames, and loads them
     /// one at a time.
+    ///
+    /// Throws when the merge broke, and returns nil when none of `frames` can be merged.
     public func medianMerge(
       with frames: [String],
       outlierThreshold: Double = 1.2,
       includeAll: Bool = false,
       config: Config? = nil,
       rows: Range<Int>? = nil
-    ) -> PixelatedImage? {
-        guard let mat = ImageAligner.medianMergeImage(
+    ) throws -> PixelatedImage? {
+        guard let mat = try ImageAligner.medianMergeImage(
             self.mat,
             withFilenames: frames,
             outlierThreshold: outlierThreshold,
@@ -1054,7 +1056,7 @@ extension PixelatedImage {
             useGPU: config?.useGPUForMerge ?? true,
             rows: rows
         ) else {
-            Log.e("median merge produced no image")
+            Log.w("median merge had no usable source to merge")
             return nil
         }
         return PixelatedImage(mat: mat)

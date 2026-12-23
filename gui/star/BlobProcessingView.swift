@@ -424,6 +424,8 @@ struct StepRowView<T: Hashable>: View {
 
     @Binding var detectionType: DetectionType?
     @State var stringValue = ""
+    /// The text of the value in force, put back when what was typed is refused.
+    @State private var acceptedValue = ""
     
     init(_ args: any Argable<T>,
          argType: T,
@@ -452,13 +454,17 @@ struct StepRowView<T: Hashable>: View {
                       .onAppear {
                           if let value {
                               stringValue = String(format: "%d", Int(value))
+                              acceptedValue = stringValue
                           }
                       }
                       .onSubmit {
                           if let intValue = Int(stringValue),
-                             let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor
-                          { 
-                              customProcessor.intUpdate(args, argType, intValue, stepIndex)
+                             let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor,
+                             customProcessor.intUpdate(args, argType, intValue, stepIndex)
+                          {
+                              acceptedValue = stringValue
+                          } else {
+                              stringValue = acceptedValue
                           }
                       }
                     
@@ -469,13 +475,18 @@ struct StepRowView<T: Hashable>: View {
                       .onAppear {
                           if let value {
                               stringValue = String(format: "%.2f", value)
+                              acceptedValue = stringValue
                           }
                       }
                       .onSubmit {
                           if let doubleValue = Double(stringValue),
+                             doubleValue.isFinite,
                              let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor
                           {
                               customProcessor.doubleUpdate(args, argType, doubleValue, stepIndex)
+                              acceptedValue = stringValue
+                          } else {
+                              stringValue = acceptedValue
                           }
                       }
                 }

@@ -123,6 +123,7 @@
     "render.done",
     "render.error",
     "render.frame_rate",
+    "render.left_out",
     "render.start",
     "right.changemode",
     "right.mode",

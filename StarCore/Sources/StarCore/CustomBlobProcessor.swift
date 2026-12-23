@@ -192,7 +192,9 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
         }
     }
 
-    public func intUpdate<T>(_ argsToUpdate: any Argable<T>, _ argType: T, _ value: Int, _ stepIndex: Int) {
+    /// Set an integer parameter of a step; false when the step does not take that value, and then nothing changes.
+    @discardableResult
+    public func intUpdate<T>(_ argsToUpdate: any Argable<T>, _ argType: T, _ value: Int, _ stepIndex: Int) -> Bool {
         let currentStep = steps[stepIndex]
         switch currentStep {
         case .compactBlobIds:
@@ -204,6 +206,7 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .findBlobs(updatedArgs)
                 saveStepsToFile()
+                return true
             }
             
         case .applyUserSlices:
@@ -215,6 +218,7 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .smallBlobRemover(updatedArgs)
                 saveStepsToFile()
+                return true
             }
             
         case .blobDupeCheck(_):
@@ -226,6 +230,7 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .linearBlobConnector(updatedArgs)
                 saveStepsToFile()
+                return true
             }
 
         case .linearBlobExtender(let args):
@@ -234,6 +239,7 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .linearBlobExtender(updatedArgs)
                 saveStepsToFile()
+                return true
             }
 
         case .blobLineTrim(let args):
@@ -242,6 +248,7 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .blobLineTrim(updatedArgs)
                 saveStepsToFile()
+                return true
             }
 
         case .save(_):
@@ -256,7 +263,9 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
             {
                 steps[stepIndex] = .houghLineMatrixBlobConnector(updatedArgs)
                 saveStepsToFile()
+                return true
             }
         }
+        return false
     }
 }

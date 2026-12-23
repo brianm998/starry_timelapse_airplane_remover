@@ -806,7 +806,7 @@ final class MemoryMonitorTests: XCTestCase {
         _ = await m.reserve(bytes: 1 * mb)      // admitted, as in the test above
 
         let second = Flag()
-        let waiting = Task { await m.reserve(bytes: 1 * mb); await second.set() }
+        let waiting = Task { _ = await m.reserve(bytes: 1 * mb); await second.set() }
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         let admittedEarly = await second.value
         XCTAssertFalse(admittedEarly,
@@ -928,8 +928,10 @@ final class MemoryMonitorTests: XCTestCase {
         XCTAssertEqual(snap.reservedBytes, big)
 
         await m.release(bytes: big)
-        await b.value
-        await c.value
+        let bGranted = await b.value
+        let cGranted = await c.value
+        XCTAssertTrue(bGranted)
+        XCTAssertTrue(cGranted)
         let end = await m.snapshot().reservedBytes
         XCTAssertEqual(end, big + small)
     }
@@ -950,7 +952,8 @@ final class MemoryMonitorTests: XCTestCase {
         // No suspension between the release and this read other than the actor hop itself.
         let booked = await m.snapshot().reservedBytes
         XCTAssertEqual(booked, big, "the released waiter's bytes were not on the ledger yet")
-        await b.value
+        let granted = await b.value
+        XCTAssertTrue(granted)
         let after = await m.snapshot().reservedBytes
         XCTAssertEqual(after, big, "the grant was counted twice")
     }
@@ -998,7 +1001,8 @@ final class MemoryMonitorTests: XCTestCase {
         XCTAssertFalse(GPUOps.poolingAllowed, "pooling stayed on while a reservation waited")
 
         await m.release(bytes: big)
-        await b.value
+        let granted = await b.value
+        XCTAssertTrue(granted)
         XCTAssertTrue(GPUOps.poolingAllowed, "pooling stayed off after the queue emptied")
         await m.release(bytes: big)
     }
@@ -1008,11 +1012,11 @@ final class MemoryMonitorTests: XCTestCase {
         func note(_ v: UInt64) { value = max(value, v) }
     }
 
-    private func withTimeout(seconds: Double,
-                             _ work: @escaping @Sendable () async -> Void) async -> Bool
+    private func withTimeout<T>(seconds: Double,
+                                _ work: @escaping @Sendable () async -> T) async -> Bool
     {
         let done = Flag()
-        let worker = Task { await work(); await done.set() }
+        let worker = Task { _ = await work(); await done.set() }
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if await done.value { return true }

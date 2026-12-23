@@ -61,6 +61,21 @@ final class OutlierTableTests: XCTestCase {
         }
     }
 
+    /// Saved outliers can come from a larger image: the overlay skips the pixels outside this one.
+    func testTheOverlaySkipsPixelsOutsideTheImage() {
+        var overlay = [UInt8](repeating: 0, count: 2*4*3)
+        let outside = [(4, 0), (0, 3), (9, 9), (-1, 1)]
+        var pixels = Set(outside.map { SortablePixel(x: $0.0, y: $0.1, value: .sixteenBit(65535)) })
+        pixels.insert(SortablePixel(x: 3, y: 2, value: .sixteenBit(65535)))
+
+        FrameViewModel.overlay(pixels, into: &overlay, width: 4, height: 3)
+
+        var expected = [UInt8](repeating: 0, count: 2*4*3)
+        expected[22] = 255
+        expected[23] = 255
+        XCTAssertEqual(overlay, expected)
+    }
+
     private func group() -> OutlierGroup {
         let bounds = BoundingBox(min: Coord(x: 10, y: 10), max: Coord(x: 13, y: 13))
         var pixels = [UInt16](repeating: 0, count: 16)

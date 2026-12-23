@@ -176,4 +176,76 @@ final class HorizonRefinementSessionTests: XCTestCase {
         XCTAssertNil(status)
         await session.close()
     }
+
+    /// A refinement dropped by a cancel while it is being set up queues nothing, and the session is no longer running:
+    /// the client hears `cancelled`, and the work is pending again.
+    func testARefinementDroppedDuringSetUpLeavesTheRunningState() async throws {
+        let session = try await makeSession(frames: 5)
+        try await paintReference(session, at: 2)
+        _ = await session.horizonReferenceUpdated(frameIndex: 2, applyToNearby: true)
+
+        // Frame 0 has output, so the run has a render to delete first, which waits on the frame.
+        let first = await session.frame(at: 0)
+        let frame = try XCTUnwrap(first)
+        let output = try XCTUnwrap(frame.imageAccessor.nameForImage(frameIndex: 0, ofType: .final, atSize: .original))
+        try FileManager.default.createDirectory(atPath: (output as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
+        try FileManager.default.copyItem(atPath: scratch.appendingPathComponent("seq/frame0.tif").path, toPath: output)
+
+        let heard = Heard()
+        let (stream, continuation) = AsyncStream<Star_V1_ProgressEvent>.makeStream()
+        _ = await session.addProgressSubscriber(continuation)
+        Task { for await event in stream { await heard.add(event) } }
+
+        let hold = ActorHold()
+        await hold.take(frame)
+        let run = Task { await session.runHorizonRefinement() }
+        // long enough for the run to be waiting on the held frame
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        let running = await session.isRunInProgress
+        XCTAssertTrue(running)
+        await frameGraphBuilder.cancelAllOperations()
+        hold.release()
+        _ = await run.value
+
+        let deadline = Date().addingTimeInterval(60)
+        while !(await heard.states.contains("cancelled")) && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let states = await heard.states
+        XCTAssertTrue(states.contains("cancelled"), "the client was not told: \(states)")
+        let stillRunning = await session.isRunInProgress
+        XCTAssertFalse(stillRunning)
+        let status = await session.horizonRefinementStatus()
+        XCTAssertTrue(status.pending, "the dropped refinement gave nothing back")
+        await session.close()
+    }
+
+    private actor Heard {
+        private(set) var states: [String] = []
+        func add(_ event: Star_V1_ProgressEvent) {
+            if case .sequenceState(let state) = event.kind { states.append(state.state) }
+        }
+    }
+}
+
+/// Keeps a frame actor busy until `release`, so that every hop into it waits.
+private final class ActorHold: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+
+    /// Returns once the actor is held.
+    func take(_ frame: FrameAirplaneRemover) async {
+        await withCheckedContinuation { (entered: CheckedContinuation<Void, Never>) in
+            Task { await frame.block(on: semaphore, entered: entered) }
+        }
+    }
+
+    func release() { semaphore.signal() }
+}
+
+private extension FrameAirplaneRemover {
+    func block(on semaphore: DispatchSemaphore, entered: CheckedContinuation<Void, Never>) {
+        entered.resume()
+        semaphore.wait()
+    }
 }
