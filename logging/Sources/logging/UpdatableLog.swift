@@ -260,17 +260,22 @@ public actor UpdatableLog {
     /// Ends the display with `message` as its last line, drawn before this returns.  Anything logged later is still shown,
     /// but above it, and the row `name` can no longer be changed.
     public func finish(name: String, message: String) {
-        upsert(name: name, message: message, value: .greatestFiniteMagnitude, value2: nil)
-        finalRowName = name
-        dirty = true
+        let row = UpdatableLogLine(name: name, message: message, value: .greatestFiniteMagnitude)
+        let isNew = !list.contains { $0.name == name }
+        list.removeAll { $0.name == name }
+        changedRowNames.remove(name)
         sort()
         if plain {
-            // a row that was new was printed by `upsert`; what is still unprinted goes above the final line
-            changedRowNames.remove(name)
+            // what is still unprinted goes above the final line
             let pending = renderPlain()
-            output(pending + finalLine)
+            list.append(row)
+            finalRowName = name
+            output(pending + row.plainLine)
             dirty = false
         } else {
+            if isNew { output("\n") }
+            list.append(row)
+            finalRowName = name
             redraw()
         }
     }
