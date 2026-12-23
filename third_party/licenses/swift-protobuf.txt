@@ -1,5 +1,5 @@
-Source: https://github.com/apple/swift-protobuf/blob/f6506eaa86ed2e01cb0ae14a75035b7fdbf0918f/LICENSE.txt
-Version: swift-protobuf 1.38.0
+Source: https://github.com/apple/swift-protobuf/blob/d872f9c7082449ce9319f7c427afc411422be4de/LICENSE.txt
+Version: swift-protobuf 1.44.0 (1.37.0 in Linux builds, 1.39.0 in Windows builds, same licence)
 ------------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
