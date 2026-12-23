@@ -4050,6 +4050,11 @@ public final class ImageSequenceViewModel {
         outlierWindowTask?.cancel()
         let previous = outlierWindowTask
         let center = currentIndex
+        // said at once, not in the task: a run releases groups no client holds
+        for (index, view) in frames.enumerated() {
+            view.frame?.setHoldsOutlierGroups(abs(index - center) <= Self.outlierWindowRadius + 1
+                                                || selectedFrameIndices.contains(index))
+        }
         outlierWindowTask = Task { @MainActor [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled else { return }

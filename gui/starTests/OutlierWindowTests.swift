@@ -171,6 +171,7 @@ final class OutlierWindowTests: XCTestCase {
         await frame.changesHandled()
         let stillEdited = await frame.hasChanges()
         XCTAssertFalse(stillEdited)
+        frame.setHoldsOutlierGroups(false)   // as once the window has moved away from it
         let didRelease = await frame.releaseOutlierGroups()
         XCTAssertTrue(didRelease)
         let released = await frame.getOutlierGroups()
