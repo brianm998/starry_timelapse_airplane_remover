@@ -1179,6 +1179,12 @@ class AppViewModel(
         runCatching { updateSessionConfig(withRemovalChoices(current, cleanMethod, allowEarthAlignment)) }
     }
 
+    // Above `init`, which may already open something: an initializer further down would reset these after it had.
+    private var openJob: Job? = null
+
+    /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
+    private var openRequest = 0L
+
     init {
         scope.launch { engine.start() }
         // Once, when the engine has said what version this is.
@@ -1338,11 +1344,6 @@ class AppViewModel(
     ) = launchOpen(path, video = true, promptStartup = true) {
         sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options)
     }
-
-    private var openJob: Job? = null
-
-    /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
-    private var openRequest = 0L
 
     /**
      * The loading screen's Cancel: give up on the source being opened and go back to the start screen. Cancelling the job is what stops the
