@@ -554,8 +554,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Liniowy łącznik plam",
   "ui.linear_blob_connector_desc": "Ten etap rekurencyjnie szuka pobliskich plam, aby znaleźć grupy sąsiadów w zbiorze.\nNastępnie próbuje połączyć niektóre z nich w jedną linię (jeśli uzyskana linia jest dość dobra)",
-  "ui.linear_blob_extender": "Liniowy rozszerzacz plam",
-  "ui.linear_blob_extender_desc": "Ten etap idzie wzdłuż linii plamy, szukając innych pobliskich plam",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

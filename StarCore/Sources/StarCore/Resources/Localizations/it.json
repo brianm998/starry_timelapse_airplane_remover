@@ -554,8 +554,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Connettore lineare di macchie",
   "ui.linear_blob_connector_desc": "Questo passaggio cerca ricorsivamente le macchie vicine per individuare gruppi di vicine in un insieme.\nPoi prova a combinarne alcune in una linea (se la linea ottenuta è abbastanza buona)",
-  "ui.linear_blob_extender": "Estensore lineare di macchie",
-  "ui.linear_blob_extender_desc": "Questo passaggio percorre la linea della macchia in cerca di altre macchie vicine",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

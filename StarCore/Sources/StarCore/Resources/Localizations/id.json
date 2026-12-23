@@ -554,8 +554,6 @@
   "ui.legend": "Keterangan",
   "ui.linear_blob_connector": "Penyambung bercak linear",
   "ui.linear_blob_connector_desc": "Tahap ini menelusuri bercak terdekat secara rekursif untuk menemukan kelompok tetangga dalam satu himpunan.\nSetelah itu ia mencoba menggabungkan sebagian di antaranya menjadi satu garis (bila garisnya cukup bagus)",
-  "ui.linear_blob_extender": "Perpanjang bercak linear",
-  "ui.linear_blob_extender_desc": "Tahap ini menyusuri garis bercak untuk mencari bercak lain di dekatnya",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

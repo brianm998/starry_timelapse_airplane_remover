@@ -554,8 +554,6 @@
   "ui.legend": "संकेत-सूची",
   "ui.linear_blob_connector": "रैखिक ब्लॉब कनेक्टर",
   "ui.linear_blob_connector_desc": "यह चरण पास के ब्लॉब खोजने के लिए पुनरावर्ती ढंग से चलता है ताकि एक समुच्चय में पड़ोसियों के समूह मिल सकें।\nफिर यह उनमें से कुछ को एक रेखा में जोड़ने का प्रयास करता है (यदि पर्याप्त अच्छी रेखा मिले)",
-  "ui.linear_blob_extender": "रैखिक ब्लॉब विस्तारक",
-  "ui.linear_blob_extender_desc": "यह चरण ब्लॉब की रेखा के साथ-साथ पास के अन्य ब्लॉब खोजता है",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

@@ -218,36 +218,6 @@ public struct ImageAccessor: Sendable {
         }
     }
 
-    // load for display as SwiftUI Image
-    #if canImport(SwiftUI) && canImport(AppKit)
-    nonisolated public func loadImage(
-      frameIndex: Int,
-      type imageType: FrameViewMode,
-      atSize size: ImageDisplaySize
-    ) async -> Image? {
-        if let filename = nameForImage(
-             frameIndex: frameIndex,
-             ofType: imageType,
-             atSize: size
-           ),
-           let image = PixelatedImage(filename: filename),
-           let nsImage = image.nsImage
-        {
-            return Image(nsImage: nsImage)
-        } else if let image = try? await makeMissingImage(
-                    frameIndex: frameIndex,
-                    ofType: imageType,
-                    andSize: size),
-                  let nsImage = image.nsImage
-        {
-            return Image(nsImage: nsImage)
-        } else {
-            Log.w("cannot load image of type \(imageType) at size \(size)")
-        }
-        return nil
-    }
-    #endif
-
     public func urlForImage(frameIndex: Int,
                             ofType imageType: FrameViewMode,
                             atSize size: ImageDisplaySize) -> URL?
@@ -1058,76 +1028,6 @@ public struct ImageAccessor: Sendable {
             return scaledImage
         } else {
             return nil
-        }
-    }
-
-    public func writeMissingImages(
-      _ closure: @Sendable @escaping (Int) async -> Void
-    ) async throws {
-        Log.d("write missing images")
-        let imageSequenceSize = imageSequence.filenames.count
-        if self.imageExists(frameIndex: 0,
-                            ofType: .original,
-                            atSize: .preview),
-           self.imageExists(frameIndex: imageSequenceSize-1,
-                            ofType: .original,
-                            atSize: .preview),
-           self.imageExists(frameIndex: 0,
-                            ofType: .original,
-                            atSize: .thumbnail),
-           self.imageExists(frameIndex: imageSequenceSize-1,
-                            ofType: .original,
-                            atSize: .thumbnail)
-        {
-            // nop
-            Log.i("found previews and thumbnails for end of sequence, did nothing")
-        } else {
-            try await withThrowingTaskGroup(of: Void.self) { taskGroup in
-            for frameIndex in farthestFirstOrder(range: 0..<imageSequenceSize) {
-                    // A frame of a video that is still being extracted gets its previews when it arrives (`FramePreviewWriter`).
-                    if !imageSequence.source.isAvailable(frameIndex) { continue }
-                    Log.d("frame \(frameIndex) checking for missing images")
-                    guard let filename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .original
-                          ),
-                          let previewFilename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .preview
-                          ),
-                          let thumbnailFilename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .thumbnail
-                          )
-                    else { continue }
-                    Log.d("frame \(frameIndex) got names for missing images: \(previewFilename) \(thumbnailFilename)")
-
-                    let previewExists = FileManager.default.fileExists(atPath: previewFilename)
-                    let thumbnailExists = FileManager.default.fileExists(atPath: thumbnailFilename)
-                    if !previewExists || !thumbnailExists {
-                        Log.d("frame \(frameIndex) is missing images")
-                        taskGroup.addTask() { [self] in
-                            Log.d("making missing image for frame \(frameIndex)")
-                            try await self.writeMissingImages(
-                              frameIndex: frameIndex,
-                              filename: filename,
-                              previewFilename: previewFilename,
-                              thumbnailFilename: thumbnailFilename,
-                              previewExists: previewExists,
-                              thumbnailExists: thumbnailExists
-                            )
-                             await closure(frameIndex)
-                             //                            return
-                        }
-                    } else {
-                        await closure(frameIndex)
-                    }
-                }
-                try await taskGroup.waitForAll()
-            }
         }
     }
 

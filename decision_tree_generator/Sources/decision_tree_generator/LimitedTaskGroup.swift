@@ -1,4 +1,5 @@
 import Foundation
+import StarCore
 
 /*
 
@@ -12,36 +13,62 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
+/**
+ var tasks: [Task<ValueDistribution,Never>] = []
+ let task = await runTask() {
+ // do something
+ return valueDistribution 
+ }
+ tasks.append(task)
+ for task in tasks {
+ let response = await task.value
+ // handle each response
+ }
+ */
+func runTask<Type>(at priority: TaskPriority = .medium,
+                          with taskMaster: TaskMaster = defaultTaskMaster,
+                          _ closure: @escaping @Sendable () async -> Type) async -> Task<Type,Never>
+{
+    let enabler = TaskEnabler(priority: priority)
+    await taskMaster.register(enabler)
+    await enabler.wait()
+    return Task<Type,Never> {
+        let ret = await closure() // run closure in separate task
+        await taskMaster.numberRunning.decrement()
+        return ret
+    }
+}
+
 // a wrapper around the ThrowingTaskGroup that has keeps too many tasks from
 // running concurrently
 
-public actor LimitedTaskGroup<T> where T: Sendable {
+actor LimitedTaskGroup<T> where T: Sendable {
     var tasks: [Task<T,Never>] = []
     var iterator = 0
 
     let taskPriority: TaskPriority
     let taskMaster: TaskMaster
     
-    public init(at taskPriority: TaskPriority, with taskMaster: TaskMaster) {
+    init(at taskPriority: TaskPriority, with taskMaster: TaskMaster) {
         self.taskPriority = taskPriority
         self.taskMaster = taskMaster
     }
 
-    public func next() async ->  T? {
+    func next() async ->  T? {
         if iterator >= tasks.count { return nil }
         iterator += 1
         return await tasks[iterator].value
     }
 
-    public func forEach(_ closure: (T) -> Void) async {
+    func forEach(_ closure: (T) -> Void) async {
         for task in tasks { closure(await task.value) }
     }
     
-    public func waitForAll() async {
+    func waitForAll() async {
         for task in tasks { _ = await task.value }
     }
 
-    public func addTask(closure: @escaping @Sendable () async -> T) async {
+    func addTask(closure: @escaping @Sendable () async -> T) async {
         tasks.append(await runTask(at: taskPriority, with: taskMaster, closure))
     }
 }
@@ -60,7 +87,7 @@ func example() async {
  */
 
 
-public func withLimitedTaskGroup<ChildTaskResult, GroupResult>(
+func withLimitedTaskGroup<ChildTaskResult, GroupResult>(
   of childTaskResultType: ChildTaskResult.Type,
   at taskPriority: TaskPriority = .high,
   with taskMaster: TaskMaster = defaultTaskMaster,

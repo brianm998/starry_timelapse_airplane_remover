@@ -554,8 +554,6 @@
   "ui.legend": "সংকেত",
   "ui.linear_blob_connector": "রৈখিক ব্লব সংযোজক",
   "ui.linear_blob_connector_desc": "এই ধাপটি কাছের ব্লব খুঁজতে পুনরাবৃত্তি করে একটি সেটে প্রতিবেশীদের দল বের করে।\nতারপর সেগুলির কয়েকটিকে একটি লাইনে মেলানোর চেষ্টা করে (যদি যথেষ্ট ভালো লাইন পাওয়া যায়)",
-  "ui.linear_blob_extender": "রৈখিক ব্লব বিস্তারক",
-  "ui.linear_blob_extender_desc": "এই ধাপটি ব্লবের লাইন ধরে অন্য কাছের ব্লব খোঁজে",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

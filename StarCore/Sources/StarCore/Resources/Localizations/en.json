@@ -512,8 +512,6 @@
   "ui.legend": "Legend",
   "ui.linear_blob_connector": "Linear Blob Connector",
   "ui.linear_blob_connector_desc": "This step recurses on finding nearby blobs to find groups of neighbors in a set.\nIt then tries to combine some of them into a line (if we get a good enough line)",
-  "ui.linear_blob_extender": "Linear Blob Extender",
-  "ui.linear_blob_extender_desc": "This step looks along the blob line for other nearby blobs",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

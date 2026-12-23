@@ -554,8 +554,6 @@
   "ui.legend": "علامات",
   "ui.linear_blob_connector": "خطی دھبہ جوڑنے والا",
   "ui.linear_blob_connector_desc": "یہ مرحلہ بار بار قریبی دھبے تلاش کر کے اس مجموعے میں پڑوسیوں کے گروہ ڈھونڈتا ہے۔\nپھر یہ ان میں سے کچھ کو ایک ہی لکیر میں جوڑنے کی کوشش کرتا ہے (اگر لکیر کافی اچھی بنے)",
-  "ui.linear_blob_extender": "خطی دھبہ توسیع کار",
-  "ui.linear_blob_extender_desc": "یہ مرحلہ دھبے کی لکیر کے ساتھ ساتھ چل کر قریب موجود دوسرے دھبے تلاش کرتا ہے",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

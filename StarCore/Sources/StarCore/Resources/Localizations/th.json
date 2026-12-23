@@ -554,8 +554,6 @@
   "ui.legend": "คำอธิบายสัญลักษณ์",
   "ui.linear_blob_connector": "ตัวเชื่อมก้อนเชิงเส้น",
   "ui.linear_blob_connector_desc": "ขั้นตอนนี้ค้นหาก้อนที่อยู่ใกล้แบบเรียกซ้ำเพื่อหากลุ่มก้อนข้างเคียงในชุดนี้\nจากนั้นจะพยายามรวมบางส่วนเข้าเป็นเส้นเดียว (ถ้าเส้นที่ได้ดีพอ)",
-  "ui.linear_blob_extender": "ตัวขยายก้อนเชิงเส้น",
-  "ui.linear_blob_extender_desc": "ขั้นตอนนี้ไล่ไปตามเส้นของก้อนเพื่อหาก้อนอื่นที่อยู่ใกล้",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

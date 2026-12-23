@@ -554,8 +554,6 @@
   "ui.legend": "凡例",
   "ui.linear_blob_connector": "線状ブロブ接続",
   "ui.linear_blob_connector_desc": "このステップは近くのブロブを再帰的にたどり、集合内の隣接グループを見つけます。\nその後、十分よい線が得られる場合に、いくつかを 1 本の線にまとめようと試みます",
-  "ui.linear_blob_extender": "線状ブロブ拡張",
-  "ui.linear_blob_extender_desc": "このステップはブロブの線に沿って、近くにある他のブロブを探します",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

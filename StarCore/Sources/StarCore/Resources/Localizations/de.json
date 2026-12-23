@@ -554,8 +554,6 @@
   "ui.legend": "Legende",
   "ui.linear_blob_connector": "Linearer Fleckenverbinder",
   "ui.linear_blob_connector_desc": "Dieser Schritt sucht rekursiv nach nahen Flecken, um Gruppen von Nachbarn in einer Menge zu finden.\nAnschließend versucht er, einige davon zu einer Linie zusammenzufassen (sofern die Linie gut genug ist)",
-  "ui.linear_blob_extender": "Linearer Fleckenerweiterer",
-  "ui.linear_blob_extender_desc": "Dieser Schritt sucht entlang der Fleckenlinie nach weiteren nahen Flecken",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

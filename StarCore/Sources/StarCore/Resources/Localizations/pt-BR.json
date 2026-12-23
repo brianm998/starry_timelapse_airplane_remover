@@ -554,8 +554,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Conector linear de manchas",
   "ui.linear_blob_connector_desc": "Esta etapa busca manchas próximas de forma recursiva para encontrar grupos de vizinhas em um conjunto.\nEm seguida tenta combinar algumas delas em uma linha (se a linha obtida for boa o bastante)",
-  "ui.linear_blob_extender": "Extensor linear de manchas",
-  "ui.linear_blob_extender_desc": "Esta etapa percorre a linha da mancha em busca de outras manchas próximas",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

@@ -2835,7 +2835,7 @@ public struct Star_V1_BlobStep: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, linearBlobExtender, blobLineTrim,
+  /// The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, blobLineTrim,
   /// houghLineMatrixBlobConnector, applyUserSlices, compactBlobIds, blobDupeCheck, save or frameState.
   public var kind: String = String()
 

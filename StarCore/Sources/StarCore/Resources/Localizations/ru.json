@@ -554,8 +554,6 @@
   "ui.legend": "Условные обозначения",
   "ui.linear_blob_connector": "Линейное соединение пятен",
   "ui.linear_blob_connector_desc": "Этот шаг рекурсивно ищет близкие пятна, чтобы найти группы соседей в наборе.\nЗатем он пытается объединить некоторые из них в линию (если линия получается достаточно хорошей)",
-  "ui.linear_blob_extender": "Линейное продление пятен",
-  "ui.linear_blob_extender_desc": "Этот шаг просматривает линию пятна в поисках других близких пятен",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

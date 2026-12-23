@@ -537,40 +537,6 @@ static MatWrapperRef createGradientMaskIntoSky(const cv::Mat &binaryMask, int gr
     return wrap(output);
 }
 
-static MatWrapperRef createGradientMaskIntoGround(const cv::Mat &binaryMask, int gradientDistance) {
-    cv::Mat earthMask;
-    cv::threshold(binaryMask, earthMask, 1, 255, cv::THRESH_BINARY);
-    // distanceTransform requires CV_8UC1; convert regardless of input depth/channels
-    cv::Mat earthMask8u;
-    if (earthMask.type() != CV_8UC1) {
-        if (earthMask.channels() > 1) cv::cvtColor(earthMask, earthMask, cv::COLOR_BGR2GRAY);
-        earthMask.convertTo(earthMask8u, CV_8U);
-    } else {
-        earthMask8u = earthMask;
-    }
-    if (gradientDistance <= 0) return wrap(earthMask8u);   // no ramp: a hard edge
-    cv::Mat inverted;
-    cv::bitwise_not(earthMask8u, inverted);
-    cv::Mat dist;
-    cv::distanceTransform(inverted, dist, cv::DIST_L2, 3);
-    // Deliberately *not* the fused form used on the sky side.  Folding this
-    // ramp into the convert as `-x*(255/D) + 255` is not bit-identical to
-    // `(1 - x/D)*255`: swept over a wavy horizon it agreed everywhere except
-    // D=121, where 33 pixels came out one value different.  So this keeps the
-    // original arithmetic in its original order and only drops what was free —
-    // the no-op CV_32F copy of an already-CV_32F distance map, the full-frame
-    // temporary behind each of min/divide/subtract/multiply, and a `cv::Canny`
-    // that computed a whole frame of edges into a local nothing ever read.
-    cv::min(dist, (float)gradientDistance, dist);
-    dist /= (float)gradientDistance;
-    dist = 1.0f - dist;
-    dist *= 255.0f;
-    cv::Mat gradientMask;
-    dist.convertTo(gradientMask, CV_8UC1);
-    cv::Mat output = cv::max(earthMask8u, gradientMask);
-    return wrap(output);
-}
-
 // --- Helper: convert to 8-bit grayscale ---
 
 static cv::Mat toGray8U(const cv::Mat& src) {
@@ -1152,7 +1118,7 @@ OCVFeatureSetRef ia_find_features(MatWrapperRef baseImage, int frameIndex,
             // brightness.  Only some: the erosion has to exceed the mask's error to
             // reach past it, so this is margin, not a defence against a bad mask.
             //
-            // Erosion, not createGradientMaskIntoGround: a gradient would feather the
+            // Erosion, not a gradient ramp: a gradient would feather the
             // edge rather than remove it, and toGray8UWithMask treats any non-zero
             // mask value as "keep", so a feathered mask still admits the whole band.
             //
@@ -4453,14 +4419,6 @@ MatWrapperRef ia_gradient_mask_into_sky(MatWrapperRef binaryMask, int gradientDi
     try {
         return createGradientMaskIntoSky(binaryMask->mat, gradientDistance);
     } KHT_CATCH_LOG("ia_gradient_mask_into_sky")
-    return nullptr;
-}
-
-MatWrapperRef ia_gradient_mask_into_ground(MatWrapperRef binaryMask, int gradientDistance) {
-    if (!binaryMask) return nullptr;
-    try {
-        return createGradientMaskIntoGround(binaryMask->mat, gradientDistance);
-    } KHT_CATCH_LOG("ia_gradient_mask_into_ground")
     return nullptr;
 }
 
