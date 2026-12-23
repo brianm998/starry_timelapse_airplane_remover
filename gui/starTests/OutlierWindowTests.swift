@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import SwiftUI
 import StarCore
 import StarCppBridge
 @testable import Star
@@ -171,6 +172,7 @@ final class OutlierWindowTests: XCTestCase {
         await frame.changesHandled()
         let stillEdited = await frame.hasChanges()
         XCTAssertFalse(stillEdited)
+        frame.setHoldsOutlierGroups(false)   // as once the window has moved away from it
         let didRelease = await frame.releaseOutlierGroups()
         XCTAssertTrue(didRelease)
         let released = await frame.getOutlierGroups()
@@ -244,6 +246,25 @@ final class OutlierWindowTests: XCTestCase {
         await f.model.outlierWindowTask?.value
         let back = await snapshot(f.frames[0])
         XCTAssertEqual(back, edited)
+    }
+
+    // a run releases groups no client holds, so the window and the selection are said to be held
+    func testTheWindowAndSelectionHoldTheirGroupsAgainstARun() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        let keep = ImageSequenceViewModel.outlierWindowRadius + 1
+        func held() -> Set<Int> { Set(f.frames.indices.filter { f.frames[$0].holdsOutlierGroups }) }
+
+        f.model.currentIndex = 5
+        f.model.selectedFrameIndices = [5, 11]
+        f.model.updateOutlierWindow()
+        // at once, without waiting for the window to load: a run does not wait either
+        XCTAssertEqual(held(), Set((5 - keep)...(5 + keep)).union([11]))
+
+        f.model.selectedFrameIndices = [0]
+        f.model.currentIndex = 0
+        XCTAssertEqual(held(), Set(0...keep), "frames the window left are let go")
+        await f.model.outlierWindowTask?.value
     }
 
     // the selection is part of the window: selecting a far frame loads it, deselecting releases it
@@ -336,5 +357,91 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertEqual(view.frameObserver.numberOfNegativeOutliers, 2)
         XCTAssertEqual(view.frameObserver.numberOfUndecidedOutliers, 0)
         XCTAssertEqual(view.frameObserver.numberOfPositiveOutliers, 1)
+    }
+
+    // MARK: - overlay images
+
+    /// What the `overlayRendered` hook saw.
+    private final class Seen {
+        var renders = 0
+        var released = false
+    }
+
+    private func setOverlayImages(_ view: FrameViewModel) {
+        view.trashImage = Image(systemName: "star")
+        view.positiveOutlierImage = Image(systemName: "star")
+        view.negativeOutlierImage = Image(systemName: "star")
+    }
+
+    private func assertNoOverlayImages(_ view: FrameViewModel, _ what: String,
+                                       file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(view.trashImage, what, file: file, line: line)
+        XCTAssertNil(view.positiveOutlierImage, what, file: file, line: line)
+        XCTAssertNil(view.negativeOutlierImage, what, file: file, line: line)
+    }
+
+    func testUnloadDropsAllThreeOverlayImages() async throws {
+        let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        f.frames[0].setHoldsOutlierGroups(false)   // as once the window has moved away from it
+        let view = f.model.frames[0]
+
+        setOverlayImages(view)
+        let released = await view.unloadFullOutliers()
+        XCTAssertTrue(released)
+        assertNoOverlayImages(view, "after releasing the groups")
+
+        // the groups are already gone
+        setOverlayImages(view)
+        let again = await view.unloadFullOutliers()
+        XCTAssertFalse(again)
+        assertNoOverlayImages(view, "with no groups to release")
+    }
+
+    func testAnOverlayResultAfterAnUnloadIsDropped() async throws {
+        let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        f.frames[0].setHoldsOutlierGroups(false)   // as once the window has moved away from it
+        let view = f.model.frames[0]
+
+        let seen = Seen()
+        view.overlayRendered = { seen.released = await view.unloadFullOutliers() }
+        await view.computeSmallOutlierImage()
+
+        XCTAssertTrue(seen.released, "the unload ran between the render and its result")
+        assertNoOverlayImages(view, "the late result")
+    }
+
+    func testOneVisitComputesTheOverlaysOnce() async throws {
+        let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        let view = f.model.frames[0]
+
+        let seen = Seen()
+        view.overlayRendered = { seen.renders += 1 }
+        // the calls of a visit: two that overlap, then one more after the views are rebuilt
+        async let first: Void = view.computeSmallOutlierImage()
+        async let second: Void = view.computeSmallOutlierImage()
+        _ = await (first, second)
+        await view.setOutlierGroups()
+        await view.computeSmallOutlierImage()
+
+        XCTAssertEqual(seen.renders, 1)
+        XCTAssertNotNil(view.positiveOutlierImage)
+        XCTAssertNotNil(view.negativeOutlierImage)
+
+        // a changed decision is drawn again, and an image no group needs is not made
+        let maybeGroups = await f.frames[0].getOutlierGroups()
+        let groups = try XCTUnwrap(maybeGroups)
+        for group in await groups.members.values {
+            _ = await group.shouldRemove(.userSelected(true))
+        }
+        await view.computeSmallOutlierImage()
+        XCTAssertEqual(seen.renders, 2)
+        XCTAssertNotNil(view.positiveOutlierImage)
+        XCTAssertNil(view.negativeOutlierImage)
     }
 }

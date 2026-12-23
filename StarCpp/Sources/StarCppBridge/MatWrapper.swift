@@ -54,8 +54,16 @@ public final class MatWrapper: @unchecked Sendable {
 
     // MARK: - Operations
 
-    public func clone() -> MatWrapper {
-        MatWrapper(ref: mat_wrapper_clone(ref))
+    /// A new wrapper around what `make` returns, or nil if this mat is empty or the C side
+    /// failed (it has logged why). Never hands a null ref to `MatWrapper(ref:)`, which traps.
+    private func derived(_ make: (MatWrapperRef) -> MatWrapperRef?) -> MatWrapper? {
+        guard !isEmpty, let r = make(ref) else { return nil }
+        return MatWrapper(ref: r)
+    }
+
+    /// A deep copy, or nil if this mat is empty or the copy could not be made.
+    public func clone() -> MatWrapper? {
+        derived { mat_wrapper_clone($0) }
     }
 
     /// Write to `filename`. Returns whether the file is now on disk.
@@ -101,18 +109,18 @@ public final class MatWrapper: @unchecked Sendable {
         return MatWrapper(ref: r)
     }
 
-    public func ensureEightBit(stretched: Bool = true) -> MatWrapper {
-        MatWrapper(ref: mat_wrapper_ensure_eight_bit(ref, stretched))
+    public func ensureEightBit(stretched: Bool = true) -> MatWrapper? {
+        derived { mat_wrapper_ensure_eight_bit($0, stretched) }
     }
 
     /// Convert to single-channel 8-bit grayscale (CV_8UC1).
     /// This is required for images used as horizon masks.
-    public func ensureGray8U() -> MatWrapper {
-        MatWrapper(ref: mat_wrapper_ensure_gray_8u(ref))
+    public func ensureGray8U() -> MatWrapper? {
+        derived { mat_wrapper_ensure_gray_8u($0) }
     }
 
-    public func addWhiteRows(onTop rows: Int32) -> MatWrapper {
-        MatWrapper(ref: mat_wrapper_add_white_rows_on_top(ref, rows))
+    public func addWhiteRows(onTop rows: Int32) -> MatWrapper? {
+        derived { mat_wrapper_add_white_rows_on_top($0, rows) }
     }
 
     public var is16Bits: Bool { mat_wrapper_is_16_bits(ref) }
@@ -123,8 +131,8 @@ public final class MatWrapper: @unchecked Sendable {
         return r.map { MatWrapper(ref: $0) }
     }
 
-    public func ensure8Bits() -> MatWrapper {
-        MatWrapper(ref: mat_wrapper_ensure_8_bits(ref))
+    public func ensure8Bits() -> MatWrapper? {
+        derived { mat_wrapper_ensure_8_bits($0) }
     }
 
     public func atDouble(row: Int32, col: Int32) -> Double {
@@ -141,15 +149,17 @@ public final class MatWrapper: @unchecked Sendable {
         return nil
     }
 
-    public static func fromHomographyValues(_ values: [Double]) -> MatWrapper {
-        precondition(values.count == 9)
-        return MatWrapper(ref: mat_wrapper_from_homography_values(values))
+    /// A 3x3 CV_64F mat from 9 row-major values, or nil if there are not 9 or it cannot be made.
+    public static func fromHomographyValues(_ values: [Double]) -> MatWrapper? {
+        MatWrapper(homographyValues: values)
     }
 
     /// Convenience init matching old ObjC `initWithHomographyValues:` pattern
-    public convenience init(homographyValues: [Double]) {
-        precondition(homographyValues.count == 9)
-        self.init(ref: mat_wrapper_from_homography_values(homographyValues))
+    public convenience init?(homographyValues: [Double]) {
+        guard homographyValues.count == 9 else { return nil }
+        let made: MatWrapperRef? = mat_wrapper_from_homography_values(homographyValues)
+        guard let made else { return nil }
+        self.init(ref: made)
     }
 
     // MARK: - Split/Combine
