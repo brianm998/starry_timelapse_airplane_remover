@@ -63,12 +63,8 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
         return c().setReferenceHorizon(req.build())
     }
 
-    suspend fun getReference(sessionId: String, frameIndex: Int): GetReferenceHorizonResponse? =
-        try {
-            c().getReferenceHorizon(sessionId, frameIndex)
-        } catch (e: StarRpcException) {
-            null
-        }
+    suspend fun getReference(sessionId: String, frameIndex: Int): GetReferenceHorizonResponse =
+        c().getReferenceHorizon(sessionId, frameIndex)
 
     suspend fun clearReference(sessionId: String, frameIndex: Int, clearGlobal: Boolean) {
         runCatching { c().clearReferenceHorizon(sessionId, frameIndex, clearGlobal) }
@@ -94,13 +90,9 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
     /** Queue the pending refinement; true if a run was started. */
     suspend fun runRefinement(sessionId: String): Boolean = c().runHorizonRefinement(sessionId).started
 
-    /** Per-frame horizon overlay (kind + per-column Y) for grid drawing; null if unavailable. */
-    suspend fun getOverlay(sessionId: String, frameIndex: Int, width: Int, height: Int): GetHorizonOverlayResponse? =
-        try {
-            c().getHorizonOverlay(sessionId, frameIndex, width, height)
-        } catch (e: StarRpcException) {
-            null
-        }
+    /** Per-frame horizon overlay (kind + per-column Y) for grid drawing. */
+    suspend fun getOverlay(sessionId: String, frameIndex: Int, width: Int, height: Int): GetHorizonOverlayResponse =
+        c().getHorizonOverlay(sessionId, frameIndex, width, height)
 
     /**
      * Run a StarCore horizon detector over the user-painted band (the live painter). All per-column
@@ -141,11 +133,8 @@ class HorizonRepository(private val clientProvider: () -> StarClient?) {
      * seeding the painter when re-opening a frame that already has a (possibly auto-computed) horizon.
      * Returns null if none exists.
      */
-    suspend fun bestExisting(sessionId: String, frameIndex: Int, spaceWidth: Int, spaceHeight: Int): List<Int>? =
-        try {
-            val r = c().getBestHorizon(sessionId, frameIndex, spaceWidth, spaceHeight)
-            if (r.exists) r.columns.horizonYList else null
-        } catch (e: StarRpcException) {
-            null
-        }
+    suspend fun bestExisting(sessionId: String, frameIndex: Int, spaceWidth: Int, spaceHeight: Int): List<Int>? {
+        val r = c().getBestHorizon(sessionId, frameIndex, spaceWidth, spaceHeight)
+        return if (r.exists) r.columns.horizonYList else null
+    }
 }
