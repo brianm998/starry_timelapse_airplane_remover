@@ -421,7 +421,21 @@ public final class ImageSequenceViewModel {
 
     var trashOpacity = 0.7
 
-    var interactionMode: InteractionMode = .scrub
+    var interactionMode: InteractionMode = .scrub {
+        didSet { updateFullSizeLinesFrame() }
+    }
+
+    /// The one frame view holding full-size horizon lines: the current frame while the edit view is up.
+    @ObservationIgnored private weak var fullSizeLinesFrame: FrameViewModel?
+
+    /// Moves the full-size horizon lines to the frame the edit view shows, dropping the last one's.
+    private func updateFullSizeLinesFrame() {
+        let view = interactionMode == .edit && frames.indices.contains(currentIndex) ? frames[currentIndex] : nil
+        guard view !== fullSizeLinesFrame else { return }
+        fullSizeLinesFrame?.isCurrentFrame = false
+        fullSizeLinesFrame = view
+        view?.isCurrentFrame = true
+    }
 
     // Multi-frame selection. Always contains currentIndex when non-empty.
     // Count > 1 means a genuine multi-selection is active.
@@ -671,7 +685,8 @@ public final class ImageSequenceViewModel {
             config.update(cfg)
             // Refresh every frame so the filmstrip thumbnails and the main
             // frame edit view both pick up the global reference horizon and
-            // display it as a blue line.
+            // display it as a blue line.  (Only the current frame makes full-size
+            // lines, here and wherever else they are asked for.)
 
             for frameView in frames {
                 frameView.refreshHorizonOverlay()
@@ -1029,6 +1044,7 @@ public final class ImageSequenceViewModel {
             }
             if oldValue != currentIndex { prioritizeForUser() }
             if oldValue != currentIndex { updateOutlierWindow() }
+            updateFullSizeLinesFrame()
             if currentIndex >= 0,
                currentIndex < self.frames.count
             {
@@ -3103,6 +3119,7 @@ public final class ImageSequenceViewModel {
             }
         }
         recomputeAvailableModes()
+        updateFullSizeLinesFrame()
     }
 
     /// The image types at least one frame has (or can produce): what the grid's mode picker offers.
@@ -3529,17 +3546,15 @@ public final class ImageSequenceViewModel {
     /// which is 56 ms of main-thread blocking across a 500 frame sequence and
     /// considerably worse on a network volume.
     private nonisolated static func existingImages(
-      for frame: FrameAirplaneRemover
+      for frame: FrameAirplaneRemover,
+      imageExists: @escaping @Sendable (ImageAccessor, Int, FrameViewMode) -> Bool
     ) async -> Set<FrameViewMode> {
         let acc = frame.imageAccessor
         let frameIndex = frame.frameIndex
         return await Task.detached(priority: .utility) {
             var existing: Set<FrameViewMode> = []
             for type in FrameViewMode.allCases {
-                if acc.imageExists(frameIndex: frameIndex,
-                                   ofType: type,
-                                   atSize: .original)
-                {
+                if imageExists(acc, frameIndex, type) {
                     existing.insert(type)
                 }
             }
@@ -3556,8 +3571,9 @@ public final class ImageSequenceViewModel {
 
         // let outlierTask: Task<Void,Never>?
 
-        self.frames[frame.frameIndex].existingImages =
-          await ImageSequenceViewModel.existingImages(for: frame)
+        let view = self.frames[frame.frameIndex]
+        view.existingImages =
+          await ImageSequenceViewModel.existingImages(for: frame, imageExists: view.imageExists)
 
         //Log.d("done refreshing frame \(frame.frameIndex)")
     }
