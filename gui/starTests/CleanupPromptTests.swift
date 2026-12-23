@@ -169,14 +169,18 @@ final class CleanupPromptTests: XCTestCase {
         let tree = try makeTree(fromVideo: false)
         let (model, _) = loadedModel(tree: tree)
         XCTAssertFalse(model.cleanupInProgress)
-        await frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
-        try await Task.sleep(nanoseconds: 200_000_000)
+        let op = HeldWriteOp(path: "\(tree.tempDir)/late.tiff")
+        defer { op.release() }
+        await frameGraphBuilder.add(operation: op)
+        try await waitUntil("the write to start") { op.started }
 
         let deleting = Task { await model.deleteIntermediateData() }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        // the delete has cancelled the op, and cannot finish while it is held
+        try await waitUntil("the delete to cancel the write") { op.isCancelled }
 
         XCTAssertTrue(model.cleanupInProgress, "the sheet shows the deleting view, not the success view")
         XCTAssertNil(model.cleanupPrompt)
+        op.release()
         let outcome = await deleting.value
         XCTAssertNotNil(outcome)
         XCTAssertNil(outcome?.error)
@@ -212,7 +216,7 @@ final class CleanupPromptTests: XCTestCase {
         model.finishRenderSheet(reveal: true)
         XCTAssertNil(top.imageSequence)
         XCTAssertNil(top.cleanedUpSequence)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await waitUntil("the video to be revealed") { !revealed.isEmpty }
 
         XCTAssertEqual(revealed, [tree.rendered.videoPath])
         XCTAssertEqual(sequenceWasClosedAtReveal, true, "Finder is revealed after the window has changed")
@@ -231,13 +235,34 @@ final class CleanupPromptTests: XCTestCase {
 
     // MARK: - nothing writes into the folders being emptied
 
-    /// An operation that writes a file into the temp folder after a delay, as a preview does.
-    private final class SlowWriteOp: AsyncOperation, @unchecked Sendable {
+    /// An operation that writes a file into the temp folder when the test lets it, as a slow preview does.  Cancelling it does
+    /// not end it.
+    private final class HeldWriteOp: AsyncOperation, @unchecked Sendable {
         let path: String
+        private let lock = NSLock()
+        private var _started = false
+        private var _released = false
+        var started: Bool { lock.withLock { _started } }
         init(path: String) { self.path = path; super.init(for: .preview) }
+        func release() { lock.withLock { _released = true } }
         override func asyncExecute() async {
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            lock.withLock { _started = true }
+            // the cap keeps a broken test from wedging the shared queue
+            let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+            while !lock.withLock({ _released }) && ContinuousClock.now < deadline {
+                // detached: the delete cancels this op's task, which would end a sleep of its own at once
+                await Task.detached { try? await Task.sleep(nanoseconds: 10_000_000) }.value
+            }
             try? Data("late".utf8).write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    /// Polls, so that a loaded machine only makes a test slower, not red.
+    private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while !condition() {
+            guard ContinuousClock.now < deadline else { return XCTFail("timed out waiting for \(what)") }
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
     }
 
@@ -245,12 +270,21 @@ final class CleanupPromptTests: XCTestCase {
         let tree = try makeTree(fromVideo: false)
         let (model, _) = model(for: tree)
         model.cleanupPrompt = CleanupPrompt(videoPath: tree.rendered.videoPath, bytes: 2, removesFrames: false)
-        // not cancellable by the cancel the delete issues: it ignores it and finishes its write
-        await frameGraphBuilder.add(operation: SlowWriteOp(path: "\(tree.tempDir)/late.tiff"))
-        try await Task.sleep(nanoseconds: 200_000_000)   // it is running now
+        // not ended by the cancel the delete issues: it writes its file only once released
+        let op = HeldWriteOp(path: "\(tree.tempDir)/late.tiff")
+        defer { op.release() }
+        await frameGraphBuilder.add(operation: op)
+        try await waitUntil("the write to start") { op.started }
 
-        await model.deleteIntermediateData()
+        let deleting = Task { await model.deleteIntermediateData() }
+        try await waitUntil("the delete to cancel the write") { op.isCancelled }
+        // time for a delete that does not wait to show itself; a correct one cannot fail this however long it takes
+        try await Task.sleep(nanoseconds: 300_000_000)
 
+        XCTAssertTrue(fm.fileExists(atPath: tree.tempDir + "/keypoints/0"), "nothing is deleted while the op runs")
+        XCTAssertTrue(model.cleanupInProgress)
+        op.release()
+        _ = await deleting.value
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
     }
 
@@ -269,7 +303,9 @@ final class CleanupPromptTests: XCTestCase {
 
         await model.deleteIntermediateData()
         model.finishRenderSheet(reveal: false)
-        try await Task.sleep(nanoseconds: 1_500_000_000)   // the close's own tasks settle
+        // A fixed wait, on purpose: the close's tasks are detached from the test and what follows asserts that nothing was
+        // written, so there is no state to wait for.  Too short a wait can only miss a write, not fail a correct close.
+        try await Task.sleep(nanoseconds: 1_500_000_000)
 
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: tree.tempDir), ["config.json"])
     }
