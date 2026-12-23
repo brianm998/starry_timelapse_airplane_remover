@@ -88,7 +88,7 @@ internal class IntroFrameRing(private val keptOpen: Int = FRAMES_KEPT_OPEN) {
     @Synchronized
     fun add(info: ImageInfo, pixels: ByteArray): ImageBitmap {
         val bitmap = Bitmap()
-        check(bitmap.installPixels(info, pixels, info.minRowBytes)) { "cannot install a video frame" }
+        check(bitmap.installPixels(info, pixels, info.minRowBytes))
         bitmap.setImmutable()
         val image = bitmap.asComposeImageBitmap()
         open.addLast(bitmap to image)
