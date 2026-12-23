@@ -246,7 +246,7 @@ final class CleanupPromptTests: XCTestCase {
         var started: Bool { lock.withLock { isStarted } }
 
         func wait() async {
-            await withCheckedContinuation { continuation in
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let open = lock.withLock {
                     isStarted = true
                     if !isReleased { waiter = continuation }
