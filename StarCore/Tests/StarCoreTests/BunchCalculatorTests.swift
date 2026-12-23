@@ -431,4 +431,166 @@ final class BunchCalculatorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(largest, median)
         XCTAssertEqual(largest, 4)
     }
+
+    // MARK: - against the old implementation
+
+    /// The occupancy map replaced an array of `SortablePixel?` over the box; what comes out,
+    /// pixel values and order of bunches included, must not have changed.
+    func testResultsEqualTheOldImplementationOnRandomAndDiagonalSets() {
+        var rng = SystemRandomNumberGenerator()
+        var cases: [[(Int, Int)]] = []
+
+        for _ in 0..<200 {
+            let width = Int.random(in: 1...60, using: &rng)
+            let height = Int.random(in: 1...60, using: &rng)
+            let offsetX = Int.random(in: 0...500, using: &rng)
+            let offsetY = Int.random(in: 0...500, using: &rng)
+            let count = Int.random(in: 1...(width * height / 2 + 1), using: &rng)
+            cases.append((0..<count).map { _ in
+                (offsetX + Int.random(in: 0..<width, using: &rng),
+                 offsetY + Int.random(in: 0..<height, using: &rng))
+            })
+        }
+        // diagonals both ways, at several slopes, solid and broken
+        for step in 1...6 {
+            for slope in [1, 2, 3] {
+                let down = (0..<80).map { (100 + $0 * step, 50 + $0 * step / slope) }
+                cases.append(down)
+                cases.append(down.map { (1000 - $0.0, $0.1) })
+                cases.append(down.enumerated().filter { $0.offset % 7 > 1 }.map(\.element))
+            }
+        }
+
+        for (number, coords) in cases.enumerated() {
+            var set: Set<SortablePixel> = []
+            for c in coords {
+                set.insert(SortablePixel(x: c.0, y: c.1,
+                                         value: .sixteenBit(UInt16((c.0 * 31 + c.1) % 65536))))
+            }
+            for distance in 0...3 {
+                let actual = BunchCalculator(from: set, with: bounds(coords),
+                                             maxPixelDistance: distance).calculateBunches()
+                let expected = OldBunchCalculator(from: set, with: bounds(coords),
+                                                  maxPixelDistance: distance).calculateBunches()
+                // `==` on a pixel looks only at its position, so compare the values too
+                let fingerprint = { (result: [Set<SortablePixel>]) -> [[String]] in
+                    result.map { $0.map { "\($0.description)=\($0.uInt16Value)" }.sorted() }
+                }
+                XCTAssertEqual(fingerprint(actual), fingerprint(expected),
+                               "case \(number), distance \(distance)")
+            }
+        }
+    }
+
+    // MARK: - allocation
+
+#if canImport(Darwin)
+    /// A thin diagonal across a 6000x4000 box: the box costs one byte a pixel (24MB), where
+    /// it used to cost 24 (576MB).
+    func testALongDiagonalAllocatesAboutOneBytePerBoxPixel() {
+        let coords = (0..<6000).map { ($0, $0 * 3999 / 5999) }
+        let set = pixels(coords)
+        let box = bounds(coords)
+        XCTAssertEqual(box.size, 6000 * 4000)
+
+        var bunchCount = 0
+        let allocated = bytesAllocatedOnThisThread {
+            bunchCount = BunchCalculator(from: set, with: box,
+                                         maxPixelDistance: maxBunchDistance)
+              .calculateBunches().count
+        }
+
+        XCTAssertEqual(bunchCount, 1)
+        XCTAssertGreaterThanOrEqual(allocated, box.size, "the hook saw nothing")
+        // the slack is for the sorted seeds, the bunch and the frontier, which grow with
+        // the number of pixels rather than the box
+        XCTAssertLessThan(allocated, box.size + 4_000_000)
+    }
+#endif
+}
+
+#if canImport(Darwin)
+private typealias MallocLogger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+
+nonisolated(unsafe) private var countedThread: pthread_t? = nil
+nonisolated(unsafe) private var countedBytes = 0
+
+/// Sums the sizes of the large (64KB and up) allocations `work` makes on the calling thread,
+/// freed or not, through the allocator's `malloc_logger` hook.  Small ones are left out: a
+/// debug build makes many transient ones that say nothing about the size of the box.
+private func bytesAllocatedOnThisThread(_ work: () -> Void) -> Int {
+    let handle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+    guard let symbol = dlsym(handle, "malloc_logger") else { return -1 }
+    let hook = symbol.assumingMemoryBound(to: MallocLogger?.self)
+
+    // globals are initialised lazily, which must not happen inside the hook
+    countedThread = pthread_self()
+    countedBytes = 0
+
+    let previous = hook.pointee
+    hook.pointee = { type, _, second, third, _, _ in
+        let allocate: UInt32 = 2, deallocate: UInt32 = 4
+        guard type & allocate != 0, let countedThread,
+              pthread_equal(pthread_self(), countedThread) != 0 else { return }
+        // realloc is (zone, old pointer, size), the others are (zone, size)
+        let size = Int(bitPattern: type & deallocate != 0 ? third : second)
+        if size >= 65_536 { countedBytes += size }
+    }
+    work()
+    hook.pointee = previous
+    countedThread = nil
+    return countedBytes
+}
+#endif
+
+/// `BunchCalculator` as it was before the occupancy map, kept as the reference.
+private struct OldBunchCalculator {
+    let pixelSet: Set<SortablePixel>
+    let bounds: BoundingBox
+    let maxPixelDistance: Int
+
+    init(from pixelSet: Set<SortablePixel>, with bounds: BoundingBox, maxPixelDistance: Int) {
+        self.pixelSet = pixelSet
+        self.bounds = bounds
+        self.maxPixelDistance = maxPixelDistance
+    }
+
+    func calculateBunches() -> [Set<SortablePixel>] {
+        var pixels = [SortablePixel?](repeating: nil, count: bounds.width*bounds.height)
+        for pixel in pixelSet {
+            pixels[(pixel.y-bounds.min.y)*bounds.width+(pixel.x-bounds.min.x)] = pixel
+        }
+        var handledPixels: Set<SortablePixel> = []
+        var ret: [Set<SortablePixel>] = []
+        let seeds = pixelSet.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
+
+        for pixel in seeds where !handledPixels.contains(pixel) {
+            handledPixels.update(with: pixel)
+            var newBunch: Set<SortablePixel> = []
+            var nearbyPixels: [SortablePixel] = [pixel]
+
+            while nearbyPixels.count > 0 {
+                let nextPixel = nearbyPixels.removeLast()
+                newBunch.update(with: nextPixel)
+
+                let minX = max(0, nextPixel.x - bounds.min.x - maxPixelDistance - 1)
+                let maxX = min(bounds.width, nextPixel.x - bounds.min.x + maxPixelDistance + 2)
+                let minY = max(0, nextPixel.y - bounds.min.y - maxPixelDistance - 1)
+                let maxY = min(bounds.height, nextPixel.y - bounds.min.y + maxPixelDistance + 2)
+
+                for x in minX..<maxX {
+                    for y in minY..<maxY {
+                        if let newPixel = pixels[y*bounds.width+x],
+                           !handledPixels.contains(newPixel)
+                        {
+                            nearbyPixels.append(newPixel)
+                            handledPixels.update(with: newPixel)
+                        }
+                    }
+                }
+            }
+            ret.append(newBunch)
+        }
+        return ret
+    }
 }

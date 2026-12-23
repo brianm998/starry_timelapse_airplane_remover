@@ -20,6 +20,10 @@ extension VideoFrameSource {
 
     /// Sets up the extraction of a video's frames and starts it, returning at once: the frames arrive in the background.
     ///
+    /// The timestamp table (what a jump seeks by) takes a read of the whole file, so it is only waited for when the count or a resume
+    /// needs it; otherwise the source reads it in the background and jumps start when it arrives.  Cancelling kills the ffprobe
+    /// being waited on.
+    ///
     /// `requireExactCount`: the frame count is read exactly (the header's own, else a packet count) rather than estimated from the
     /// duration, so that it never changes under a client that has already sized its frame arrays to it.
     public static func make(
@@ -33,11 +37,10 @@ extension VideoFrameSource {
         let fileManager = FileManager.default
         let createdOutputFolder = !fileManager.fileExists(atPath: folder)
 
-        // Probing can be a probe that cannot be interrupted, so the work is done off the cooperative pool, in one task whose result
-        // is awaited; the first place a caller that gave up on the video is noticed is after it.
-        let prepared = await Task.detached { () -> Prepared in
-            prepare(videoPath: videoPath, folder: folder, format: format, settings: settings, requireExactCount: requireExactCount)
-        }.value
+        // The probes block, so they run off the cooperative pool; a caller that gives up kills the one that is running.
+        let prepared = try await offPoolCancellable {
+            prepare(videoPath: videoPath, format: format, settings: settings, requireExactCount: requireExactCount)
+        }
         try Task.checkCancellation()
 
         var existing = IndexSet()
@@ -47,6 +50,7 @@ extension VideoFrameSource {
         var count = prepared.frameCount
         var exact = prepared.countIsExact
         var times = prepared.times
+        var tableWasRead = prepared.tableWasRead
 
         if let sidecar = FrameExtractionSidecar.read(inFolder: folder) {
             // Frames of this video are already there (an extraction that was interrupted, or finished): carry on from them.
@@ -72,7 +76,8 @@ extension VideoFrameSource {
                     if let known = times, exact, known.count != count { times = nil }
                     if times == nil {
                         let expected = exact ? count : nil
-                        times = await Task.detached { timesReader(videoPath, expected) }.value
+                        times = try await offPoolCancellable { timesReader(videoPath, expected) }
+                        tableWasRead = true
                         try Task.checkCancellation()
                     }
                     if let times {
@@ -124,7 +129,8 @@ extension VideoFrameSource {
           settings: settings,
           digits: digits,
           existingFrames: existing,
-          createdOutputFolder: createdOutputFolder)
+          createdOutputFolder: createdOutputFolder,
+          loadsTimes: wantsJumps(settings) && times == nil && !tableWasRead)
         Log.i("extracting \(count) frames of \(videoPath) (\(accessKind), \(exact ? "exact" : "estimated") count, " +
               "\(existing.count) already there) into \(folder)")
         source.start()
@@ -141,23 +147,30 @@ extension VideoFrameSource {
         var countIsExact: Bool
         var accessKind: FrameAccessKind
         var times: VideoFrameTimes?
+        /// Whether the table was asked for already (so that a video without one is not read twice).
+        var tableWasRead: Bool
         var digits: Int
     }
 
+    private static func wantsJumps(_ settings: FrameExtractionSettings) -> Bool {
+        settings.maxJumpWorkers > 0 || settings.maxLongGOPJumpWorkers > 0
+    }
+
     private static func prepare(
-      videoPath: String, folder: String, format: FrameDecodeFormat,
+      videoPath: String, format: FrameDecodeFormat,
       settings: FrameExtractionSettings, requireExactCount: Bool
     ) -> Prepared {
         let probe = VideoProbe.probe(videoAt: videoPath)
-        let wantsJumps = settings.maxJumpWorkers > 0 || settings.maxLongGOPJumpWorkers > 0
 
         var count = probe?.frameCount ?? 0
         var exact = probe?.frameCountIsExact ?? false
         var times: VideoFrameTimes?
-        // A table of when each frame is shown, for a jump to seek by.  It is also the exact count: one entry per frame.
-        if wantsJumps || (requireExactCount && !exact) {
-            times = timesReader(videoPath, exact ? count : nil)
-            if let times, !exact {
+        // A table of when each frame is shown, for a jump to seek by.  It is also the exact count: one entry per frame, which is the
+        // only reason to wait for it here.
+        let readsTable = !exact && (wantsJumps(settings) || requireExactCount)
+        if readsTable {
+            times = timesReader(videoPath, nil)
+            if let times {
                 count = times.count
                 exact = true
             }
@@ -173,8 +186,14 @@ extension VideoFrameSource {
         }
         // No table is no jumps: a table that is wrong would write the wrong picture under a name, and even spacing is only
         // right for a constant-rate video, which the table's own mismatch with the count is the sign that this is not.
-        let kind = VideoAccess.accessKind(videoAt: videoPath, codecName: probe?.codecName)
-        return Prepared(frameCount: count, countIsExact: exact, accessKind: kind, times: times,
+        // The probe has looked at the packets already.
+        let kind: FrameAccessKind
+        if let probe {
+            kind = probe.seekable.map { $0 ? .seekable : .longGOP } ?? VideoAccess.guess(fromCodecName: probe.codecName)
+        } else {
+            kind = VideoAccess.accessKind(videoAt: videoPath, codecName: nil)
+        }
+        return Prepared(frameCount: count, countIsExact: exact, accessKind: kind, times: times, tableWasRead: readsTable,
                         digits: FrameNaming.digits(forFrameCount: count))
     }
 

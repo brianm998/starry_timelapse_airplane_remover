@@ -172,7 +172,15 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
             state.phase = HorizonPhase.COMPUTING
             awaitFrameExtracted(vm.extractedFrames, current)
         }
-        val existing = runCatching { app.horizonRepo.bestExisting(vm.sessionId, current, imgW, imgH) }.getOrNull()
+        // A failed load is told: a blank painter would otherwise say there is no horizon here to paint over.
+        val existing = try {
+            app.horizonRepo.bestExisting(vm.sessionId, current, imgW, imgH)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            vm.loadFailed(current, e)
+            null
+        }
         if (existing != null && existing.any { it >= 0 }) {
             state.loadExistingHorizon(existing, margin = max(50, imgH / 10))
         } else {
@@ -468,6 +476,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                 scope.launch {
                     runCatching { app.horizonRepo.setMaxDownwardExtension(vm.sessionId, next) }
                         .onSuccess { maxDownward = MaxDownward(it.maxDownwardExtension, it.effectiveMaxDownwardExtension) }
+                        .onFailure { if (it !is kotlinx.coroutines.CancellationException) app.report(it.message ?: it.toString()) }
                 }
             },
             onReset = doReset,

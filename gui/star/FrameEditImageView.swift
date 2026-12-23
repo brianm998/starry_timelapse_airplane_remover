@@ -71,7 +71,6 @@ public struct FrameEditImageView: View {
                     Task.detached(priority: .userInitiated) {
                         Log.d("maybeLoadOutliers actually loading in background")
                         let _ = try await frame.loadOutliers(loadOnly: true)
-                        await frameViewModel.computeSmallOutlierImage()
                         Task { @MainActor in
                             Log.d("maybeLoadOutliers done loading, putting outliers in view")
                             await frameViewModel.setOutlierGroups(forced: force)
@@ -98,34 +97,21 @@ public struct FrameEditImageView: View {
             return 
         }
 
-        // try loading trash outliers if there aren't any present
+        // both calls below join one already running, and do nothing if the groups are unchanged
 
-        if viewModel.shouldShowTrash,
-           frameViewModel.trashImage == nil,
-           !frameViewModel.loadingTrashViews
-        {
-            frameViewModel.loadingTrashViews = true
-
-            Task.detached(priority: .userInitiated) {
-                await frameViewModel.computeTrashImage()
-                await MainActor.run {
-                    frameViewModel.loadingTrashViews = false
-                }
-            }
-        } 
+        if viewModel.shouldShowTrash {
+            Task { await frameViewModel.computeTrashImage() }
+        }
     }
 
     private func maybeLoadSmallOutliers() {
-        // try loading trash outliers if there aren't any present
 
         if !viewModel.currentFrameUsesOutliers {
             // don't load outliers if we don't need to 
             return 
         }
 
-        if (frameViewModel.positiveOutlierImage == nil || frameViewModel.negativeOutlierImage == nil) {
-            frameViewModel.computeSmallOutlierImage()
-        }
+        Task { await frameViewModel.computeSmallOutlierImage() }
     }
 
     /// The id of the group a UI test clicks, only under `-StarUITestProbes YES` (`OutlierGroupView.probeGroupId`).

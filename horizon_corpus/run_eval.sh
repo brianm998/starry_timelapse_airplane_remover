@@ -7,6 +7,8 @@
 # so a fresh worktree does not recompile unchanged local packages (SwiftPM records absolute source paths, so
 # only a fixed path can reuse a build). Sources are synced with rsync --checksum, which keeps the mtime of every
 # unchanged file. Any cache problem prints one warning and builds in the worktree, as before.
+# A precompiled module left stale by a header that changed between trees ("has been modified since the module
+# file") makes the script remove that package's .build and build once more from clean; no other failure is retried.
 set -euo pipefail
 export STAR_USE_GPU_FOR_MERGE=0
 out="${1:?usage: run_eval.sh <output directory> [split]}"
@@ -14,9 +16,9 @@ split="${2:-all}"
 cd "$(dirname "$0")/.."
 repo="$PWD"
 
-lockdir=""; tree=""
+lockdir=""; tree=""; log=""
 release_lock() { [ -n "$lockdir" ] && rmdir "$lockdir" 2>/dev/null || true; lockdir=""; }
-trap release_lock EXIT
+trap '[ -n "$log" ] && rm -f "$log"; release_lock' EXIT
 
 # Sets $tree (runs in this shell so the lock is ours to release). Non-zero on any failure.
 prepare_tree() {
@@ -66,7 +68,15 @@ else
   pkg="horizon_test_bench"
 fi
 build=(swift build -c release --disable-build-manifest-caching --package-path "$pkg")
-"${build[@]}"
+log="$(mktemp)"
+status=0
+"${build[@]}" 2>&1 | tee "$log" || status=$?
+if [ "$status" -ne 0 ]; then
+  grep -q 'has been modified since the module file' "$log" || exit "$status"
+  echo "run_eval.sh: warning: stale precompiled module, rebuilding from clean" >&2
+  rm -rf "${pkg:?}/.build"
+  "${build[@]}"
+fi
 bin="$("${build[@]}" --show-bin-path)"
 rm -rf "$out"
 STAR_BENCH_SOURCE_DIR="$repo/horizon_test_bench/Sources" "$bin/horizon_test_bench" corpus-eval --split "$split" --out "$out"

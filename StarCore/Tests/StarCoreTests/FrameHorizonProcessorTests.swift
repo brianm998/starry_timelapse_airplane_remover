@@ -121,6 +121,45 @@ final class FrameHorizonProcessorTests: FrameHarnessTestCase {
         }
     }
 
+    // MARK: - a save that cannot reach the disk
+
+    private func makeReadOnly(_ directory: URL) throws {
+        try XCTSkipIf(getuid() == 0, "root writes into a read-only folder")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        }
+    }
+
+    func testSavingAPaintedHorizonIntoAReadOnlyFolderThrows() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "readonly")
+        harness = h
+        let (referenceDir, _) = try XCTUnwrap(h.horizonReferenceDirectory())
+        try makeReadOnly(referenceDir)
+
+        do {
+            try await processor(h).saveHorizonReferenceMask(
+              paintedYPerColumn: [Int?](repeating: 24, count: 64), viewWidth: 64, viewHeight: 48)
+            XCTFail("the save reported success")
+        } catch let error as HorizonSaveError {
+            XCTAssertTrue(error.path.hasPrefix(referenceDir.path), error.path)
+        }
+    }
+
+    func testSavingTunedParametersIntoAReadOnlyFolderThrows() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "readonlytuned")
+        harness = h
+        let (referenceDir, _) = try XCTUnwrap(h.horizonReferenceDirectory())
+        try makeReadOnly(referenceDir)
+
+        do {
+            try await processor(h).saveTunedHorizonParameters(HorizonTunedParameters())
+            XCTFail("the save reported success")
+        } catch is HorizonSaveError {
+        }
+    }
+
     // MARK: - saving a painted reference mask
 
     /// The core of the horizon painter: a painted per-column Y in view coordinates becomes a binary

@@ -119,6 +119,7 @@ final class RealSequenceRunTests: XCTestCase {
         func modified() throws -> Date {
             try XCTUnwrap(FileManager.default.attributesOfItem(atPath: finalPath)[.modificationDate] as? Date)
         }
+        try await frame.loadOutliers(loadOnly: true)   // the run released them
         let groupsBefore = await frame.getOutlierGroups()?.members.count
         XCTAssertNotNil(groupsBefore, "the finished run left the frame's outlier groups")
 

@@ -59,6 +59,40 @@ final class DispatcherTests: XCTestCase {
         XCTFail("expected \(expected) handler calls, saw \(got)")
     }
 
+    // MARK: - closing a session during a classification of all its frames
+
+    private func sessionPayload(_ id: String) throws -> Data {
+        var ref = Star_V1_SessionRef()
+        ref.sessionID = id
+        return try ref.serializedData()
+    }
+
+    /// `Session.Close` waits in line behind the classification, so it has to cancel it; another session's is left alone.
+    func testClosingASessionCancelsItsClassificationOfAllFrames() async throws {
+        let dispatcher = self.dispatcher()
+        let calls = Calls()
+
+        await dispatcher.register(method: "Outlier.ApplyDecisionTreeAllFrames") { id, payload, _ in
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
+            await calls.record("sweep", id, payload)
+        }
+        await dispatcher.register(method: "Session.Close") { id, payload, _ in
+            await calls.record("close", id, payload)
+        }
+        await dispatcher.dispatch(envelope: envelope(id: 1, method: "Outlier.ApplyDecisionTreeAllFrames",
+                                                     payload: try sessionPayload("a")))
+        await dispatcher.dispatch(envelope: envelope(id: 2, method: "Session.Close", payload: try sessionPayload("b")))
+        try await waitForCalls(calls, toReach: 1)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let beforeOwnClose = await calls.methods
+        XCTAssertEqual(beforeOwnClose, ["close"], "another session's close stopped the classification")
+
+        await dispatcher.dispatch(envelope: envelope(id: 3, method: "Session.Close", payload: try sessionPayload("a")))
+        try await waitForCalls(calls, toReach: 3)
+        let methods = await calls.methods
+        XCTAssertEqual(methods, ["close", "sweep", "close"])
+    }
+
     // MARK: - routing
 
     func testARegisteredMethodReachesItsHandler() async throws {
@@ -597,6 +631,33 @@ final class DispatcherTests: XCTestCase {
         let afterStart = await session.runNumber
         XCTAssertEqual(afterStart, afterStop, "a start that the stop covered still ran")
         await session.close()
+    }
+
+    /// A change still running holds `Daemon.Shutdown` back; the client may kill the daemon meanwhile.
+    func testAShutdownIsRecordedBeforeItWaitsForQueuedChanges() async throws {
+        let calls = Calls()
+        let dispatcher = Dispatcher(transport: transport(), sessions: sessions(),
+                                    recordStop: { await calls.record("recorded", 0, Data()) })
+        let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+        await dispatcher.register(method: "Sequence.UpdateConfig") { id, payload, _ in
+            await calls.record("change", id, payload)
+            for await _ in release { break }
+        }
+        await dispatcher.register(method: "Daemon.Shutdown") { id, payload, _ in
+            await calls.record("Daemon.Shutdown", id, payload)
+        }
+
+        await dispatcher.dispatch(envelope: envelope(id: 1, method: "Sequence.UpdateConfig"))
+        try await waitForCalls(calls, toReach: 1)
+        await dispatcher.dispatch(envelope: envelope(id: 2, method: "Daemon.Shutdown"))
+        try await waitForCalls(calls, toReach: 2)
+        let held = await calls.methods
+        XCTAssertEqual(held, ["change", "recorded"])
+
+        releaseContinuation.yield()
+        try await waitForCalls(calls, toReach: 3)
+        let done = await calls.methods
+        XCTAssertEqual(done, ["change", "recorded", "Daemon.Shutdown"])
     }
 
     /// A handler that has made its change and gives up its turn lets the next one in while it goes on.

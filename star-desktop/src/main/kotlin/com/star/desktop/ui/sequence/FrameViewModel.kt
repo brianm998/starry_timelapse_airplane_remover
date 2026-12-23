@@ -34,6 +34,8 @@ class FrameViewModel(
     private val frames: FrameRepository,
     /** Shows a failed user action to the user (macOS `report(error:)`). */
     private val onError: (String) -> Unit = {},
+    /** Where a failed load is reported; shared between frames so one failure is told once. */
+    private val loadFailures: LoadFailures = LoadFailures(onError),
 ) {
     private val _groups = MutableStateFlow<List<OutlierGroup>>(emptyList())
     val groups: StateFlow<List<OutlierGroup>> = _groups.asStateFlow()
@@ -68,7 +70,10 @@ class FrameViewModel(
     private val _loadingTrash = MutableStateFlow(false)
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
-    private var loaded = false
+    @Volatile private var loaded = false
+
+    /** Counts loads started, so that a failed one that has been replaced leaves [loaded] to its replacement. */
+    @Volatile private var loadGen = 0
 
     /**
      * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
@@ -91,12 +96,14 @@ class FrameViewModel(
 
     /**
      * Load groups + label map; a no-op once loaded unless [force]d. A second load started while one is
-     * running replaces it. Returns the load in flight (null if there was nothing to do).
+     * running replaces it. Returns the load in flight (null if there was nothing to do). A load that fails is reported and leaves the
+     * frame not loaded, so the next call tries again.
      */
     fun load(force: Boolean = false): Job? {
         if (loaded && !force) return loadJob
         loaded = true
         loadJob?.cancel()
+        val gen = ++loadGen
         val job = scope.launch {
             val me = coroutineContext[Job]
             _loading.value = true
@@ -113,6 +120,12 @@ class FrameViewModel(
                 }
                 val ref = frames.labelImage(sessionId, frameIndex)
                 _labelMap.value = ref?.let { outliers.loadLabelMap(it.path) }
+                loadFailures.succeeded()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == loadGen) loaded = false
+                loadFailures.failed(frameIndex, e)
             } finally {
                 if (loadJob === me) _loading.value = false
             }
@@ -184,8 +197,9 @@ class FrameViewModel(
     suspend fun loadTrashMask(): OutlierRepository.Mask? {
         _loadingTrash.value = true
         try {
-            val ref = frames.trashImage(sessionId, frameIndex) ?: return null
-            return outliers.loadMask(ref.path)
+            return loadFailures.orNull(frameIndex) {
+                frames.trashImage(sessionId, frameIndex)?.let { outliers.loadMask(it.path) }
+            }
         } finally {
             _loadingTrash.value = false
         }

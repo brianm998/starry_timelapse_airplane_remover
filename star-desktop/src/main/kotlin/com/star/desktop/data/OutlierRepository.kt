@@ -26,6 +26,7 @@ class OutlierRepository(private val clientProvider: () -> StarClient?) {
         try {
             c().listOutliers(sessionId, frameIndex).groupsList
         } catch (e: StarRpcException) {
+            if (!e.isNotReady) throw e
             emptyList()
         }
 
