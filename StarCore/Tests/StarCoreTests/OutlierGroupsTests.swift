@@ -64,6 +64,49 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertTrue(flipped, "user keep to user remove")
     }
 
+    // MARK: - lines
+
+    /// Every caller gets the line, however many ask at once: a second caller used to be told
+    /// there was none while the first was still finding it.  Many fresh groups, since a group
+    /// only races on its first answer.
+    func testConcurrentCallersAllGetTheLine() async {
+        for round in 0..<50 {
+            let asked = group(id: 1, x: 10, y: 10, width: 40, height: 2)
+            let missing = await withTaskGroup(of: Bool.self) { tasks in
+                for caller in 0..<20 {
+                    // every way of asking for something that depends on the line
+                    tasks.addTask {
+                        switch caller % 4 {
+                        case 0: return await asked.line() == nil
+                        case 1: return await asked.originZeroLine == nil
+                        case 2: return await asked.getLineIntensityScore() == nil
+                        default: return await asked.averageLineVariance() == 0xFFFFFFFF
+                        }
+                    }
+                }
+                return await tasks.reduce(0) { $0 + ($1 ? 1 : 0) }
+            }
+            XCTAssertEqual(missing, 0, "round \(round)")
+            let searches = await asked.lineSearches
+            XCTAssertEqual(searches, 1, "round \(round)")
+            if missing != 0 || searches != 1 { return }
+        }
+    }
+
+    func testAGroupWithNoLineAnswersNilAndOnlyLooksOnce() async {
+        let dust = group(id: 1, x: 10, y: 10, width: 3, height: 3) // too small to have a line
+        for _ in 0..<3 {
+            let line = await dust.line()
+            XCTAssertNil(line)
+            let originZeroLine = await dust.originZeroLine
+            XCTAssertNil(originZeroLine)
+            let score = await dust.getLineIntensityScore()
+            XCTAssertNil(score)
+        }
+        let searches = await dust.lineSearches
+        XCTAssertEqual(searches, 1)
+    }
+
     // MARK: - membership
 
 
