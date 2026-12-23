@@ -152,6 +152,8 @@ final class OutlierFeaturesTests: XCTestCase {
         let groups = await frame.getOutlierGroups()
         let group = await groups?.getMembers()[1]
         _ = await group?.shouldRemove(.userSelected(true))
+        // saved outliers with no output open as unsaved, which is never released: a run's merge handles that first
+        await frame.changesHandled()
 
         let didRelease = await frame.releaseOutlierGroups()
         XCTAssertTrue(didRelease)
