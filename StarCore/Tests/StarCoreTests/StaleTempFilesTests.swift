@@ -133,6 +133,10 @@ final class StaleTempFilesTests: XCTestCase {
         XCTAssertEqual(StaleTempFiles.writerPID(inFileName: name), ProcessInfo.processInfo.processIdentifier)
         XCTAssertTrue(name.hasPrefix("night_sky.download."))
         XCTAssertTrue(name.hasSuffix(".partial"))
+
+        let long = StaleTempFiles.partialDownloadName(baseName: String(repeating: "é", count: 120))
+        XCTAssertLessThanOrEqual(long.utf8.count, 255)
+        XCTAssertEqual(StaleTempFiles.writerPID(inFileName: long), ProcessInfo.processInfo.processIdentifier)
     }
 
     func testTheSwiftTempNamesAreSwept() {

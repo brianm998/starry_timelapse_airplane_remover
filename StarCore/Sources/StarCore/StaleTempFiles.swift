@@ -92,7 +92,10 @@ public enum StaleTempFiles {
     /// The name a video download writes to until it is finished.  It carries our pid in the
     /// temp-file form, so `writerPID` reads it.
     static func partialDownloadName(baseName: String) -> String {
-        "\(baseName).download.tmp.\(ProcessInfo.processInfo.processIdentifier)-\(UInt32.random(in: 0...UInt32.max)).partial"
+        // a server chooses the base name: keep what we add within the 255 bytes a file name may have
+        var base = baseName
+        while base.utf8.count > 200 { base.removeLast() }
+        return "\(base).download.tmp.\(ProcessInfo.processInfo.processIdentifier)-\(UInt32.random(in: 0...UInt32.max)).partial"
     }
 
     /// Removes the partial downloads a quit star left directly in `directory`; returns how many.

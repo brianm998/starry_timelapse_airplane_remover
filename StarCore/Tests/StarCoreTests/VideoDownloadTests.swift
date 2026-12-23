@@ -213,15 +213,7 @@ final class VideoDownloadTests: XCTestCase {
         } catch is CancellationError {}
 
         server.set("/never", .slow(headers: ["Content-Type": "video/mp4"], body: Data(count: 1_000_000)))
-        let url = server.base + "/never"
-        let directory = out
-        let task = Task {
-            // returns as soon as the task is cancelled, so the download starts already cancelled
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
-            return try await VideoDownload.download(
-              from: url, toDirectory: directory, allowLoopbackHTTP: true,
-              freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
-        }
+        let task = downloadOnceCancelled(from: server.base + "/never", toDirectory: out)
         task.cancel()
         do {
             _ = try await task.value
@@ -261,6 +253,18 @@ final class VideoDownloadTests: XCTestCase {
         XCTAssertEqual(values.map(\.0), values.map(\.0).sorted())
         XCTAssertEqual(values.last?.0, Int64(video.count))
         XCTAssertEqual(values.last?.1, Int64(video.count))
+    }
+}
+
+/// A download that starts in a task already cancelled.  Outside the test class, so the task's
+/// closure holds only the two strings: the Swift on Linux (6.0) rejects one formed in a test method.
+private func downloadOnceCancelled(from url: String, toDirectory directory: String) -> Task<String, Error> {
+    Task {
+        // returns as soon as the task is cancelled, so the download starts already cancelled
+        try? await Task.sleep(nanoseconds: 10_000_000_000)
+        return try await VideoDownload.download(
+          from: url, toDirectory: directory, allowLoopbackHTTP: true,
+          freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
     }
 }
 
