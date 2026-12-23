@@ -29,6 +29,7 @@ import kotlin.test.assertNull
 class OpenWhileOpeningTest {
     private val home = Files.createTempDirectory("star-open-while-opening").toFile()
     private val realHome = System.getProperty("user.home")
+    private val realStard = System.getProperty("star.stard.path")
 
     private val toDaemon = PipedOutputStream()
     private val daemonIn = PipedInputStream(toDaemon, 1 shl 16)
@@ -39,6 +40,9 @@ class OpenWhileOpeningTest {
 
     @BeforeTest fun setUp() {
         System.setProperty("user.home", home.absolutePath)
+        // The view model's engine looks for a stard when it is built, and a test machine may have none. It is never started.
+        val stard = java.io.File(home, "stard").apply { createNewFile(); setExecutable(true) }
+        System.setProperty("star.stard.path", stard.absolutePath)
         conn.start()
         // Opens are left unanswered, for the test to answer; anything else is refused.
         thread(isDaemon = true) {
@@ -58,6 +62,7 @@ class OpenWhileOpeningTest {
         conn.close()
         runCatching { toDaemon.close() }; runCatching { toClient.close() }
         System.setProperty("user.home", realHome)
+        if (realStard == null) System.clearProperty("star.stard.path") else System.setProperty("star.stard.path", realStard)
         home.deleteRecursively()
     }
 
