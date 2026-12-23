@@ -1351,6 +1351,7 @@
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
   "cli.downloaded_video": "Đã tải xuống {0}",
+  "ui.horizon_save_failed": "Không thể lưu đường chân trời vào {0}. Hãy kiểm tra xem ổ đĩa đã được kết nối, có thể ghi và còn dung lượng trống.",
   "ui.load_video_from_url": "Tải video từ URL…",
   "ui.load_video_from_url_help": "Tải video từ liên kết https tới tệp của nó, rồi xử lý",
   "ui.download_video_title": "Tải video xuống",
