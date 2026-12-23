@@ -9,8 +9,8 @@ final class OutputCheckTests: XCTestCase {
         try FileManager.default.createDirectory(at: seq, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         for i in 0..<3 {
-            FileManager.default.createFile(atPath: seq.appendingPathComponent("f\(i).jpg").path,
-                                           contents: Data([0]))
+            XCTAssertTrue(FileManager.default.createFile(atPath: seq.appendingPathComponent("f\(i).jpg").path,
+                                                         contents: Data([0])))
         }
         let config = Config(outputPath: root.path, imageSequenceName: "seq",
                             imageSequencePath: root.path, writeOutlierGroupFiles: false,
@@ -23,7 +23,7 @@ final class OutputCheckTests: XCTestCase {
         for i in [0, 2] {
             let path = try XCTUnwrap(accessor.nameForImage(frameIndex: i, ofType: .final, atSize: .original))
             try ensureParentDirectoriesExist(for: path)
-            FileManager.default.createFile(atPath: path, contents: Data([1]))
+            XCTAssertTrue(FileManager.default.createFile(atPath: path, contents: Data([1])))
         }
         let missing = OutputCheck.missingFinals(imageAccessor: accessor, frameIndices: 0...2)
         XCTAssertEqual(missing.count, 1)

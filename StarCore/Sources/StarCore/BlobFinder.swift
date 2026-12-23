@@ -129,7 +129,9 @@ public class BlobFinder {
         public func intUpdate(for type: ArgType, value: Int) -> Args? {
             switch type {
             case .minPixelIntensity:
-                return Args(minPixelIntensity: UInt16(value),
+                // a value that is not a pixel intensity is refused
+                guard let intensity = UInt16(exactly: value) else { return nil }
+                return Args(minPixelIntensity: intensity,
                             startContrastSize: self.startContrastSize,
                             endContrastSize: self.endContrastSize,
                             startMinContrast: self.startMinContrast,

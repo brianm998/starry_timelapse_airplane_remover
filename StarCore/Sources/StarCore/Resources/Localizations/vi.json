@@ -1351,5 +1351,16 @@
   "cli.downloading_video": "Đang tải {0} xuống {1}",
   "cli.downloading_video_progress": "Đã tải {0} trên tổng số {1}",
   "cli.downloaded_video": "Đã tải xuống {0}",
-  "ui.horizon_save_failed": "Không thể lưu đường chân trời vào {0}. Hãy kiểm tra xem ổ đĩa đã được kết nối, có thể ghi và còn dung lượng trống."
+  "ui.horizon_save_failed": "Không thể lưu đường chân trời vào {0}. Hãy kiểm tra xem ổ đĩa đã được kết nối, có thể ghi và còn dung lượng trống.",
+  "ui.load_video_from_url": "Tải video từ URL…",
+  "ui.load_video_from_url_help": "Tải video từ liên kết https tới tệp của nó, rồi xử lý",
+  "ui.download_video_title": "Tải video xuống",
+  "ui.download_video_link": "Liên kết tới tệp video",
+  "ui.download_video_explainer": "Dán liên kết tải về chính tệp video. Với Vimeo, hãy dùng nút Tải xuống trên trang của video: Vimeo chỉ hiển thị nút này khi chủ sở hữu cho phép tải xuống. Không thể tải video YouTube.",
+  "ui.download_video_folder": "Lưu vào",
+  "ui.download_video_choose_folder": "Chọn…",
+  "ui.download_video_start": "Tải xuống",
+  "ui.download_video_progress": "Đã tải {0} / {1}",
+  "ui.download_video_progress_unknown": "Đã tải {0}",
+  "warning.homography_save_failed.message": "star không thể lưu kết quả căn chỉnh của khung {0}: {1}. Lần chạy này vẫn dùng nó, nhưng lần chạy sau sẽ phải tính lại."
 }

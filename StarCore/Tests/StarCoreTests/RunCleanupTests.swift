@@ -350,7 +350,7 @@ final class RunCleanupTests: XCTestCase {
     func testARelativeSparedPathStillMatchesAnAbsoluteTempDir() throws {
         let tree = try makeTree()
         let cwd = fm.currentDirectoryPath
-        defer { fm.changeCurrentDirectoryPath(cwd) }
+        defer { _ = fm.changeCurrentDirectoryPath(cwd) }
         XCTAssertTrue(fm.changeCurrentDirectoryPath(scratch))
 
         try RunCleanup.removeTempFiles(at: tree.tempDir, sparing: ["star_temp_clip/config.json"])

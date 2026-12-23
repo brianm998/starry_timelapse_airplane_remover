@@ -1351,5 +1351,16 @@
   "cli.downloading_video": "Download di {0} in {1}",
   "cli.downloading_video_progress": "Scaricati {0} su {1}",
   "cli.downloaded_video": "Scaricato {0}",
-  "ui.horizon_save_failed": "Impossibile salvare l’orizzonte in {0}. Verifica che il disco sia collegato, scrivibile e abbia spazio libero."
+  "ui.horizon_save_failed": "Impossibile salvare l’orizzonte in {0}. Verifica che il disco sia collegato, scrivibile e abbia spazio libero.",
+  "ui.load_video_from_url": "Carica video da URL…",
+  "ui.load_video_from_url_help": "Scarica un video da un link https al suo file, poi elaboralo",
+  "ui.download_video_title": "Scarica un video",
+  "ui.download_video_link": "Link al file video",
+  "ui.download_video_explainer": "Incolla un link che scarica direttamente il file video. Per Vimeo, usa il pulsante Scarica nella pagina del video: Vimeo lo mostra solo quando il proprietario consente i download. I video di YouTube non possono essere scaricati.",
+  "ui.download_video_folder": "Salva in",
+  "ui.download_video_choose_folder": "Scegli…",
+  "ui.download_video_start": "Scarica",
+  "ui.download_video_progress": "Scaricati {0} di {1}",
+  "ui.download_video_progress_unknown": "Scaricati {0}",
+  "warning.homography_save_failed.message": "star non è riuscito a salvare l'allineamento del fotogramma {0}: {1}. Questa esecuzione lo usa comunque, ma una successiva dovrà ricalcolarlo."
 }

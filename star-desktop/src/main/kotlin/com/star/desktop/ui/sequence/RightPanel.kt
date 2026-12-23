@@ -537,7 +537,7 @@ private fun ZoomControls(vm: SequenceViewModel) {
     ZoomHeader(
         maxText, valid, onChange = { maxText = it },
         commit = {
-            if (valid && parsed != null) { if (parsed != t.maxScale) t.setMaxScale(parsed, canvas) }
+            if (valid) { if (parsed != t.maxScale) t.setMaxScale(parsed, canvas) }
             else maxText = formatScale(t.maxScale)
         },
         revert = { maxText = formatScale(t.maxScale) },

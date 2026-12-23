@@ -177,7 +177,9 @@ final class CleanupPromptTests: XCTestCase {
 
         XCTAssertTrue(model.cleanupInProgress, "the sheet shows the deleting view, not the success view")
         XCTAssertNil(model.cleanupPrompt)
-        await deleting.value
+        let outcome = await deleting.value
+        XCTAssertNotNil(outcome)
+        XCTAssertNil(outcome?.error)
         XCTAssertFalse(model.cleanupInProgress)
         XCTAssertTrue(model.cleanedUpAfterRender)
     }

@@ -1,6 +1,6 @@
 # Star Privacy Policy
 
-*Last updated: December 2026*
+*Last updated: December 21, 2026*
 
 Star ("the app") is a tool that removes airplane and satellite trails from nighttime timelapse image sequences. This policy explains what data the app accesses, how it is processed, and your rights under applicable privacy laws including the EU General Data Protection Regulation (GDPR).
 
@@ -10,6 +10,7 @@ Star ("the app") is a tool that removes airplane and satellite trails from night
 - **Your data stays local** — Your images and results are read from and written to your own device. Star uploads none of them unless you choose to send a horizon submission or a help request (below).
 - **Horizon submissions and help requests are opt-in** — Each one is sent only when you press Send. A help request becomes a public GitHub issue.
 - **No accounts** — Star has no sign-in, and the developer receives nothing about you from the app beyond a horizon submission or help request you choose to send and what sending it involves.
+- **Downloading a video from a link is opt-in** — Star contacts only the address you give it, and that server sees your IP address. Star sends it no images, files or personal data.
 - **Processing is local** — All image processing happens on your device.
 
 ## Personal Data We Process
@@ -86,9 +87,18 @@ Star sends the request to the same relay as horizon submissions (a Cloudflare Wo
 
 To have a help request removed, send the issue's number or link to the contact below. Email is recommended. The developer then deletes the issue; GitHub may keep copies for a while, and anyone may already have copied it.
 
+## Downloading a Video from a Link
+
+If you choose "Load Video from URL…" and give Star an https link, Star downloads that file.
+
+- Star contacts only the address you give it, and any address it redirects to.
+- That server sees your IP address and Star's name and version (the request's User-Agent). Like any web server, it may log them.
+- Star sends no images, files or personal data with the request.
+- The downloaded file is saved in the folder you chose and is treated like any other source video.
+
 ## Network Access
 
-Apart from a horizon submission or a help request you choose to send (to the relay described above, including the rest of an upload that did not finish, the next time Star starts), Star does not upload your images, metadata, or any other personal data. The only other network request the app makes is an anonymous check of GitHub's public releases page (`api.github.com`) to see whether a newer version of Star is available. This request carries no information about you, your images, or your settings, and is subject to GitHub's own privacy practices.
+Apart from a horizon submission or a help request you choose to send (to the relay described above, including the rest of an upload that did not finish, the next time Star starts), Star does not upload your images, metadata, or any other personal data. Apart from a video download from a link you give it (above), the only other network request the app makes is an anonymous check of GitHub's public releases page (`api.github.com`) to see whether a newer version of Star is available. This request carries no information about you, your images, or your settings, and is subject to GitHub's own privacy practices.
 
 ## How We Use Data
 

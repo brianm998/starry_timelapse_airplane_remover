@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Per-session UI state (macOS `ImageSequenceViewModel`): interaction mode, current frame, selection,
@@ -339,12 +340,13 @@ class SequenceViewModel(
 
     private var previewJob: Job? = null
 
-    // Per-frame outlier-editing state, cached by frame index.
-    private val frameVMs = mutableMapOf<Int, FrameViewModel>()
+    // Per-frame outlier-editing state, cached by frame index. Concurrent: composing a cell adds to it on the UI thread while
+    // collectors walk it on a background one, and a plain map throws there, ending the collector for good.
+    private val frameVMs = ConcurrentHashMap<Int, FrameViewModel>()
 
     /** Get (creating if needed) the [FrameViewModel] for [index]. */
     fun frameVMFor(index: Int): FrameViewModel =
-        frameVMs.getOrPut(index) { FrameViewModel(scope, sessionId, index, outliers, frames, onError) }
+        frameVMs.computeIfAbsent(index) { FrameViewModel(scope, sessionId, it, outliers, frames, onError) }
 
     /** The frame view model for the current index. */
     fun currentFrameVM(): FrameViewModel = frameVMFor(_currentIndex.value)

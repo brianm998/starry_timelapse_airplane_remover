@@ -25,7 +25,7 @@ final class StaleTempFilesTests: XCTestCase {
     private func plant(_ path: String, age seconds: TimeInterval = 3600) throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
-        fm.createFile(atPath: path, contents: Data([1]))
+        XCTAssertTrue(fm.createFile(atPath: path, contents: Data([1])))
         age(path, seconds: seconds)
     }
 
@@ -35,7 +35,7 @@ final class StaleTempFilesTests: XCTestCase {
         let files = ["dead": "a.tmp.31001-1.tif", "alive": "b.tmp.31002-1.tif", "real": "c.tif",
                      "nested": "sub/d.tmp.31001-9.yml", "own": "e.tmp.\(ProcessInfo.processInfo.processIdentifier)-1.tif"]
         for (_, name) in files {
-            FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1]))
+            XCTAssertTrue(FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1])))
             age("\(root)/\(name)", seconds: 3600)
         }
         return (root, files)
