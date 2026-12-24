@@ -108,7 +108,7 @@ final class WGPUOpsTests: XCTestCase {
     private func checkWarp(bits: Int, channels: Int, width: Int, height: Int,
                            maxMismatchFraction: Double) throws {
         let src = frame(width: width, height: height, channels: channels, bits: bits, seed: 1)
-        let h = MatWrapper(homographyValues: perspective)
+        let h = MatWrapper(homographyValues: perspective)!
         let cpu = try XCTUnwrap(ImageAligner.debugWarp(src, homography: h, useGPU: false))
         let gpu = zeros(like: src)
         XCTAssertTrue(perspective.withUnsafeBufferPointer { wgpu_ops_warp(src.ref, $0.baseAddress, gpu.ref) })
@@ -130,7 +130,7 @@ final class WGPUOpsTests: XCTestCase {
         let src = make(width: width, height: height, channels: 1, bits: 16) { x, _, _ in (x % 90) * 700 }
         let theta = 0.0004
         let hv = [cos(theta), -sin(theta), 3.37, sin(theta), cos(theta), 1.21, 0, 0, 1]
-        let h = MatWrapper(homographyValues: hv)
+        let h = MatWrapper(homographyValues: hv)!
         let gpu = zeros(like: src)
         XCTAssertTrue(hv.withUnsafeBufferPointer { wgpu_ops_warp(src.ref, $0.baseAddress, gpu.ref) })
         let out = try components(gpu)
@@ -202,7 +202,7 @@ final class WGPUOpsTests: XCTestCase {
         GPUOps.registerIfAvailable()
         for (bits, channels) in [(16, 3), (8, 3), (16, 1)] {
             let src = frame(width: 1500, height: 900, channels: channels, bits: bits, seed: 2)
-            let h = MatWrapper(homographyValues: perspective)
+            let h = MatWrapper(homographyValues: perspective)!
             let metal = try XCTUnwrap(ImageAligner.debugWarp(src, homography: h, useGPU: true))
             let gpu = zeros(like: src)
             XCTAssertTrue(perspective.withUnsafeBufferPointer { wgpu_ops_warp(src.ref, $0.baseAddress, gpu.ref) })
@@ -241,7 +241,7 @@ final class WGPUOpsTests: XCTestCase {
             let values = [cos(theta), -sin(theta), cx - cos(theta) * cx + sin(theta) * cy - 3.7 * Double(offset),
                           sin(theta), cos(theta), cy - sin(theta) * cx - cos(theta) * cy + 1.3 * Double(offset),
                           0, 0, 1]
-            homography[offset] = MatWrapper(homographyValues: values)
+            homography[offset] = MatWrapper(homographyValues: values)!
             flat += values
         }
         ImageCache.setLoader { pool[$0] }

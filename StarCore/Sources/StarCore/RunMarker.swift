@@ -218,7 +218,8 @@ public struct RunMarker: Codable, Sendable, Equatable {
         case .outputWriteFailed, .lowDiskSpace, .previousRunDied,
              .artifactsInvalidated, .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed,
              .videoImportedShort,
-             .gpuMergeTurnedOff, .tooManyBlobs, .nothingToAlign, .homographySaveFailed, .none:
+             .gpuMergeTurnedOff, .tooManyBlobs, .nothingToAlign, .homographySaveFailed,
+             .settingsSaveFailed, .none:
             memoryWarning = false
         }
 

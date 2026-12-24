@@ -1327,6 +1327,7 @@
   "warning.title.decisions_save_failed": "Cambios sin guardar",
   "warning.decisions_save_failed.message": "star no pudo guardar tus cambios en el fotograma {0}: {1}",
   "warning.decisions_save_failed.suggestion": "Tus elecciones siguen aplicadas en esta ventana. Libera espacio en disco o haz que la carpeta de trabajo sea escribible y vuelve a modificar el fotograma o cierra la secuencia para guardarlas.",
+  "warning.settings_save_failed.message": "star no pudo guardar tus ajustes, así que los cambios se perderán al cerrar esta secuencia. Libera espacio en disco o permite la escritura en la carpeta de trabajo y vuelve a cambiar un ajuste. ({0})",
   "run.error.output_missing": "fotograma {0}: no se escribió ninguna imagen de salida ({1})",
   "ui.frames_differ_only_by_extension": "{0} contiene fotogramas cuyos nombres solo se diferencian en la extensión, como {1} y {2} ({3} nombre(s) en total). star guarda sus archivos de trabajo por nombre, así que se sobrescribirían entre sí. Mueve un grupo de archivos a otra carpeta y vuelve a abrirla.",
   "error.render_target_is_input": "El vídeo se escribiría sobre {0}, que es uno de los archivos con los que se crea. Elija otro nombre de archivo para el vídeo.",
