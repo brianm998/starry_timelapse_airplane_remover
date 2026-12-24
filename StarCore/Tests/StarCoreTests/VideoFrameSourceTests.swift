@@ -96,6 +96,25 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(directory)/.extracting"))
     }
 
+    func testOpeningLeavesALiveStarsStagingFolderAndRemovesADeadOnes() async throws {
+        let video = try proRes("shared", frames: 12)
+        let staging = VideoFrameSource.outputFolder(forVideoAt: video, in: nil) + "/.extracting"
+        // another process that is certainly running, and a pid that is certainly not
+        let live = "\(staging)/\(getppid())-abcd1234-0"
+        let dead = "\(staging)/2000000000-abcd1234-0"
+        let unowned = "\(staging)/abcd1234-0"
+        for folder in [live, dead, unowned] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try "x".write(toFile: folder + "/image_0001.tiff", atomically: true, encoding: .utf8)
+        }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await source.waitUntilFinished()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live + "/image_0001.tiff"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dead))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unowned))
+        XCTAssertEqual(files(in: source.outputFolder).count, 12)
+    }
+
     // MARK: classification
 
     func testProResAndAllIntraH264AreSeekableAndLongGOPH264IsNot() throws {
@@ -825,5 +844,61 @@ final class OrphanedFFmpegDecisionTests: XCTestCase {
             "  706     1 /usr/bin/vi /frames/.extracting/notes",   // not an ffmpeg
         ].joined(separator: "\n")
         XCTAssertEqual(VideoFrameSource.orphanedFFmpegPids(inListing: listing, stagingMarker: marker, ownPid: me), [702, 703, 704])
+    }
+}
+
+/// Which staging folders are taken for abandoned.  Needs no ffmpeg.
+final class ExtractionStagingTests: XCTestCase {
+
+    private var root: String!
+
+    override func setUpWithError() throws {
+        root = NSTemporaryDirectory() + "staging-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: root)
+    }
+
+    private func make(_ names: [String]) throws {
+        for name in names {
+            try FileManager.default.createDirectory(atPath: "\(root!)/\(name)", withIntermediateDirectories: true)
+        }
+    }
+
+    private func left() -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
+    }
+
+    func testOnlyOwnDeadAndUnwrittenFoldersAreRemoved() throws {
+        let kept = ["700-aaaaaaaa-0",     // another live star
+                    "500-bbbbbbbb-1",     // another source of this process
+                    "cccccccc-0"]         // no owner, but being written
+        try make(kept + ["500-mine-0", "900-dddddddd-0", "12345678-0"])
+        var asked: [String] = []
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { $0 == 700 }) { names in
+            asked = names
+            return ["cccccccc-0"]
+        }
+        XCTAssertEqual(left(), Set(kept))
+        XCTAssertEqual(Set(asked), ["cccccccc-0", "12345678-0"])
+    }
+
+    func testTheRootGoesOnceNothingIsLeftInIt() throws {
+        try make(["900-dddddddd-0"])
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { _ in false }) { _ in [] }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root))
+    }
+
+    func testAnUnownedFolderIsInUseOnlyWhileALiveStarsFFmpegWritesThere() {
+        let marker = "/frames/.extracting/cccccccc-0/"
+        let command = "/opt/star/ffmpeg -i /v/a.mov \(marker)image_%04d.tiff"
+        func written(_ lines: [String]) -> Bool {
+            VideoFrameSource.isBeingWritten(inListing: lines.joined(separator: "\n"), stagingMarker: marker, ownPid: 500)
+        }
+        XCTAssertTrue(written(["700 1 /opt/star/star", "701 700 \(command)"]))
+        XCTAssertFalse(written(["702 1 \(command)"]), "an orphan's star is gone")
+        XCTAssertFalse(written(["700 1 /opt/star/star", "701 700 /opt/star/ffmpeg -i /v/a.mov /other/image_%04d.tiff"]))
     }
 }

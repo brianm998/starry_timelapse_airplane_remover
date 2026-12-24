@@ -1,5 +1,8 @@
 import Foundation
 import logging
+#if os(Windows)
+import WinSDK
+#endif
 
 /// Leftovers of writes that never finished.
 ///
@@ -23,10 +26,17 @@ public enum StaleTempFiles {
 
     /// Whether a process with this id exists (running, even if it is not ours to signal).
     public static func processIsAlive(_ pid: Int32) -> Bool {
-        #if os(Windows)
-        return true   // cannot tell cheaply; err on the side of keeping the file
-        #else
         if pid <= 0 { return true }
+        #if os(Windows)
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, DWORD(pid)) else {
+            // no such process is "invalid parameter"; anything else (access denied) means there is one
+            return GetLastError() != DWORD(ERROR_INVALID_PARAMETER)
+        }
+        defer { _ = CloseHandle(process) }
+        var exitCode: DWORD = 0
+        guard GetExitCodeProcess(process, &exitCode) else { return true }
+        return exitCode == 259    // STILL_ACTIVE: a process that has exited can still be opened while a handle is held
+        #else
         if kill(pid, 0) == 0 { return true }
         return errno == EPERM     // exists, but belongs to someone else
         #endif

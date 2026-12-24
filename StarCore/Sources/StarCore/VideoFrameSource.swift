@@ -427,8 +427,37 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     /// the same folder) can never write into one of them.
     private let runToken = String(UUID().uuidString.prefix(8))
 
+    /// Removes this source's staging folders and those nobody is using; another live star's stay.
     private func clearStaging() {
-        try? FileManager.default.removeItem(atPath: stagingRoot)
+        ExtractionStaging.removeAbandoned(inRoot: stagingRoot, ownToken: runToken) { self.writtenStagingFolders(among: $0) }
+    }
+
+    /// Which of the staging folders that name no owner an ffmpeg of a live star is writing into.
+    private func writtenStagingFolders(among names: [String]) -> Set<String> {
+        #if os(Windows)
+        // No command lines to look through: a folder that has had a frame come or go lately is taken to be in use.
+        return Set(names.filter { name in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: "\(stagingRoot)/\(name)")
+            guard let modified = attributes?[.modificationDate] as? Date else { return true }
+            return Date().timeIntervalSince(modified) < ExtractionStaging.unownedMinimumAge
+        })
+        #else
+        guard let listing = try? shellOut(to: "/bin/ps", arguments: ["-axo", "pid=,ppid=,command="]) else { return Set(names) }
+        return Set(names.filter { name in
+            Self.isBeingWritten(inListing: listing,
+                                stagingMarker: FrameDecodeFormat.image2Escaped("\(stagingRoot)/\(name)/"), ownPid: getpid())
+        })
+        #endif
+    }
+
+    /// Whether the listing (see `orphanedFFmpegPids`) has an ffmpeg with `stagingMarker` that is not an orphan.
+    static func isBeingWritten(inListing listing: String, stagingMarker: String, ownPid: Int32) -> Bool {
+        let orphans = Set(orphanedFFmpegPids(inListing: listing, stagingMarker: stagingMarker, ownPid: ownPid))
+        return listing.split(separator: "\n").contains { line in
+            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard fields.count == 3, let pid = Int32(fields[0]) else { return false }
+            return pid != ownPid && !orphans.contains(pid) && fields[2].contains("ffmpeg") && fields[2].contains(stagingMarker)
+        }
     }
 
     /// An ffmpeg that an earlier run of star left behind (the app was killed or crashed, so nobody stopped it) is still decoding into this
@@ -520,7 +549,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
         let id = nextWorkerID
         nextWorkerID += 1
-        let staging = "\(stagingRoot)/\(runToken)-\(id)"
+        let staging = "\(stagingRoot)/\(ExtractionStaging.folderName(pid: ProcessInfo.processInfo.processIdentifier, token: runToken, worker: id))"
         let worker = Worker(id: id, kind: kind, start: start, limit: limit, priority: priority, stagingFolder: staging)
         try? FileManager.default.createDirectory(atPath: staging, withIntermediateDirectories: true)
 
