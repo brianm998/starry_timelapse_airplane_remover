@@ -160,8 +160,10 @@ final class VideoDownloadTests: XCTestCase {
     }
 
     func testHugeContentLengthIsNotEnoughSpace() async throws {
+        // 2^63 - 4096, exact as a Double: Linux Foundation takes the length through one, and a value that rounds up to
+        // 2^63 traps inside it.  Still within the space margin of Int64.max, so the sum overflows.
         server.set("/huge", .response(status: 200, headers: [
-            "Content-Type": "video/mp4", "Content-Length": "\(Int64.max - 10)"], body: video))
+            "Content-Type": "video/mp4", "Content-Length": "\(Int64.max - 4095)"], body: video))
         do {
             _ = try await fetch("/huge", space: { _ in 1_000_000_000 })
             XCTFail("expected a refusal")
