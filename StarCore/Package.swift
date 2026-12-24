@@ -85,6 +85,8 @@ let package = Package(
             path: "Sources/StarCrashProbe"),
         .testTarget(
             name: "StarCoreTests",
-            dependencies: ["StarCore", "StarCrashProbe"]),
+            dependencies: ["StarCore", "StarCrashProbe"],
+            // Read by path from the tests, so not a bundle resource.
+            exclude: ["Fixtures"]),
     ]
 )

@@ -56,7 +56,7 @@ COMPONENTS = [
     ("eigen", "Eigen", "3.4.0 (Windows), distribution or Homebrew release elsewhere",
      "linear algebra headers used by StarCpp (header-only, compiled into the binary).",
      "eigen.txt", ALL, None),
-    ("sqlite", "SQLite", "3.49.1", "homography database; vendored as StarCoreSQLite on Linux and Windows (macOS uses the system library).",
+    ("sqlite", "SQLite", "3.55.0", "homography database; vendored as StarCoreSQLite on Linux and Windows (macOS uses the system library).",
      "sqlite.txt", LINUX | WIN, None),
     ("argument-parser", "swift-argument-parser", "1.8.2", "command-line parsing in the cli and the daemon.",
      "swift-argument-parser.txt", {"cli-linux", "cli-macos", "cli-windows"} | DESKTOP, None),
