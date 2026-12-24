@@ -298,6 +298,7 @@ final class CleanupPromptTests: XCTestCase {
         // time for a delete that does not wait to finish; a slow machine cannot make this fail
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(model.cleanupInProgress, "the delete waits for the running operation")
+        XCTAssertTrue(fm.fileExists(atPath: "\(tree.tempDir)/keypoints/0"), "nothing is deleted while it runs")
 
         op.release()
         _ = await deleting.value
