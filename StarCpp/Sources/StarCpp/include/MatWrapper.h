@@ -88,6 +88,10 @@ bool          mat_wrapper_write_to_quality(MatWrapperRef ref, const char *filena
 // missing or unreadable.
 bool          mat_wrapper_write_cache_to(MatWrapperRef ref, const char *filename);
 
+// For tests: makes the flush of every durable write report `error` (an errno) until called
+// again with 0.
+void          mat_wrapper_debug_fail_fsync(int error);
+
 /// Write the mat as a JPEG at `quality`. Returns whether it was written.
 bool          mat_wrapper_save_jpeg(MatWrapperRef ref, uint32_t quality,
                                     const char *filename, bool stretched);
