@@ -1094,13 +1094,15 @@ jobs:
           $swiftBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       # STARD_TEST_LIBRARY: stard as a library and only the test files that run on Windows (daemon/Package.swift).
-      # Flags as in gherkin.yml's Windows `swift test`.
+      # Flags as in gherkin.yml's Windows `swift test`, plus the StarDecisionTrees include path: SwiftPM's generated
+      # test-discovery module gets none of daemon/Package.swift's flags, and stard built as a library does not pass the
+      # path on to it ("missing required module 'StarDecisionTrees'").
       - name: Daemon tests
         env:
           STARD_TEST_LIBRARY: 1
         run: |
           scripts/ci/swift-resolve-retry.sh daemon
-          swift test -c release -Xswiftc -enable-testing --disable-swift-testing --package-path daemon 2>&1 | tee daemon-windows-test.log
+          swift test -c release -Xswiftc -enable-testing -Xswiftc "-I$GITHUB_WORKSPACE/StarDecisionTrees/include/release/windows" --disable-swift-testing --package-path daemon 2>&1 | tee daemon-windows-test.log
 
       - name: Prove the daemon tests ran (not a vacuous green)
         run: |

@@ -28,6 +28,9 @@ let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
 // (cli.yml's `windows` job), stard is a library without `@main`, and the test target compiles only the files listed below:
 // much of the rest is POSIX-only. Unset, which every build of the stard program is, nothing changes.
 // A new test of Windows-only behaviour has to be added to the list.
+// Whoever runs the tests with it set must also pass `-Xswiftc -I<the dtInclude directory>`: SwiftPM's generated
+// test-discovery module gets none of the flags below, and a library's module, unlike an executable's, does not pass the
+// include path on to it ("missing required module 'StarDecisionTrees'").
 let stardAsLibrary = Context.environment["STARD_TEST_LIBRARY"] != nil
 let libraryTestSources: [String]? = stardAsLibrary
     ? ["FramingTests.swift", "LabelImageCacheTests.swift", "StdioTransportTests.swift"]
