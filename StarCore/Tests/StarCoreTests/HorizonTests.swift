@@ -174,7 +174,7 @@ final class HorizonTests: XCTestCase {
     func testSkyOnlyDropsABrightPatchStrandedInTheGround() throws {
         let source = mask(width: 80, height: 60) { _ in 30 }
         // paint a lit island at the bottom, disconnected from the sky
-        let withIsland = try XCTUnwrap(PixelatedImage(mat: source.mat.clone()))
+        let withIsland = try XCTUnwrap(PixelatedImage(mat: source.mat.clone()!))
         guard case .eightBit(let buffer) = withIsland.imageData else {
             return XCTFail("expected 8 bit data")
         }

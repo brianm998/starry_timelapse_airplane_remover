@@ -87,7 +87,6 @@ public class FrameSaveQueue {
 
         let task = Task<Void, Error>.detached(priority: .high) {
             Log.d("frame \(frame.frameIndex) saveNow")
-            try Task.checkCancellation()
             await frame.set(frameSavingState: .savePending)
             // wait before taking a slot, which the earlier save may still need
             _ = await previous?.result

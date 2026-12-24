@@ -292,18 +292,6 @@ public enum ImageAligner {
         return (MatWrapper(ref: merged), Int(warpCount))
     }
 
-    /// Accumulate horizon masks from files using a producer/consumer pipeline and
-    /// return a binary mask via majority vote (>50 % non-zero → white).
-    public static func accumulateHorizonMasks(filenames: [String]) -> MatWrapper? {
-        let cStrs = filenames.map { cStringCopy($0) }
-        defer { cStrs.forEach { free($0) } }
-        var ptrs = cStrs.map { UnsafePointer($0) as UnsafePointer<CChar>? }
-        let r = ptrs.withUnsafeMutableBufferPointer { buf in
-            ia_accumulate_horizon_masks(buf.baseAddress, Int32(buf.count))
-        }
-        return r.map { MatWrapper(ref: $0) }
-    }
-
     /// Add a single in-memory horizon mask to a running CV_32S pixel-count accumulator.
     /// Pass nil for `accum` on the first call; pass the previous result on subsequent calls.
     public static func accumulateOneHorizonMask(_ accum: MatWrapper?, mask: MatWrapper) -> MatWrapper? {
@@ -315,7 +303,7 @@ public enum ImageAligner {
     /// Pass nil for `accum` to start a fresh accumulation from the files only.
     ///
     /// Returns the new total and, per file, whether it was actually loaded and added (a missing
-    /// file is skipped, and must not count towards a vote).
+    /// or wrong-sized file is skipped, and must not count towards a vote).
     public static func accumulateFromFiles(_ accum: MatWrapper?,
                                            filenames: [String]) -> (total: MatWrapper?, loaded: [Bool])
     {
@@ -343,11 +331,6 @@ public enum ImageAligner {
                                                    gradientDistance: Int32) -> MatWrapper? {
         let r: MatWrapperRef? = ia_gradient_mask_into_sky(binaryMask.ref, gradientDistance)
         return r.map { MatWrapper(ref: $0) }
-    }
-
-    public static func createGradientMaskIntoGround(_ binaryMask: MatWrapper,
-                                                      gradientDistance: Int32) -> MatWrapper {
-        MatWrapper(ref: ia_gradient_mask_into_ground(binaryMask.ref, gradientDistance))
     }
 
     /// The 8-bit gray that feature detection runs on: `image` stretched across 0-255

@@ -27,7 +27,6 @@ public enum BlobProcessingType: Hashable,
     case applyUserSlices
     case findBlobs(BlobFinder.Args)
     case linearBlobConnector(LinearBlobConnector.Args)
-    case linearBlobExtender(LinearBlobExtender.Args)
     case blobLineTrim(BlobLineTrim.Args)
     case blobDupeCheck(String)
     case houghLineMatrixBlobConnector(HoughLineMatrixBlobConnector.Args)
@@ -111,17 +110,6 @@ public class AbstractBlobProcessor {
                       ? connectorConfig.linearConnectorNeighborHops : nil
                 )
                 blobMap = await connector.blobMap()
-                
-                
-            case .linearBlobExtender(let args): // uses analyzer
-                let extender = await LinearBlobExtender(
-                  blobMap: blobMap,
-                  width: frame.width,
-                  height: frame.height,
-                  frameIndex: frame.frameIndex
-                )
-                await extender.process(args)
-                blobMap = await extender.blobMap()
                 
                 
             case .blobLineTrim(let args): // no analyzer

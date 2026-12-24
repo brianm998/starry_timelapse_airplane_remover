@@ -260,6 +260,86 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertEqual(max, 3, "if this is now 99, maxID was made to include the trash")
     }
 
+    // MARK: - the razor
+
+    /// The right half of a 4x4 group at x 10, y 10.
+    private let rightHalf = BoundingBox(min: Coord(x: 12, y: 0), max: Coord(x: 40, y: 40))
+
+    func testTheRazorDoesNotReuseATrashedId() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 10, y: 10))
+        let trashed = group(id: 2, x: 60, y: 60)
+        await outliers.dumpInTrash([trashed])
+
+        let cut = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+        XCTAssertTrue(cut)
+        await outliers.promoteFromTrash(trashed)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 3, "the remainder, the piece and the promoted group")
+        XCTAssertEqual(members[2]?.bounds.min, Coord(x: 60, y: 60))
+        XCTAssertEqual(members[3]?.bounds.min, Coord(x: 12, y: 10))
+    }
+
+    func testTheRazorKeepsTheDecisionOnBothPieces() async {
+        let reasons: [RemoveReason?] = [.userSelected(true), .userSelected(false), .fromClassifier(-0.5), nil]
+        for reason in reasons {
+            let outliers = groups()
+            let original = group(id: 1, x: 10, y: 10)
+            if let reason { _ = await original.shouldRemove(reason) }
+            await outliers.add(original)
+
+            _ = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+
+            let members = await outliers.getMembers()
+            XCTAssertEqual(members.count, 2)
+            for piece in members.values {
+                let decision = await piece.shouldRemove()
+                XCTAssertEqual(decision?.name, reason?.name, "group \(piece.id)")
+            }
+        }
+    }
+
+    func testTheRazorKeepsDifferingDecisionsApart() async {
+        let outliers = groups()
+        let removed = group(id: 1, x: 10, y: 10)
+        let kept = group(id: 2, x: 10, y: 20)
+        _ = await removed.shouldRemove(.userSelected(true))
+        _ = await kept.shouldRemove(.userSelected(false))
+        await outliers.add([removed, kept])
+
+        _ = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 4)
+        for piece in members.values {
+            let decision = await piece.shouldRemove()
+            XCTAssertEqual(decision?.willRemove, piece.bounds.min.y == 10, "group \(piece.id)")
+        }
+    }
+
+    func testAGroupWhollyInsideTheRazorLeavesNoEmptyMember() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 20, y: 10))
+
+        let cut = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+        XCTAssertTrue(cut)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(members.count, 1)
+        XCTAssertEqual(members.values.first?.size, 16)
+    }
+
+    func testTheRazorUsesTheFirstFreeIdAtTheCap() async {
+        let outliers = groups()
+        await outliers.add([group(id: 65_534, x: 10, y: 10), group(id: 1, x: 60, y: 60)])
+
+        _ = await outliers.applyRazor(in: BoundingBox(min: Coord(x: 12, y: 0), max: Coord(x: 20, y: 20)), includingTrash: false)
+
+        let members = await outliers.getMembers()
+        XCTAssertEqual(Set(members.keys), [1, 2, 65_534])
+    }
+
     // MARK: - the id image
 
     /// The id image is row-major and holds each pixel's outlier id, which is what the overlap
@@ -446,6 +526,88 @@ final class OutlierGroupsTests: XCTestCase {
             previous = count
         }
         XCTAssertGreaterThan(previous, 1)
+    }
+
+    // MARK: - the nearby search against the plain scan
+
+    /// A sparse group of random pixels in a random box, which may hang over the frame's edges; its bounds are its pixels'.
+    private func scattered(id: UInt16, width: Int, height: Int, random: inout Seeded) -> OutlierGroup {
+        let left = Int.random(in: -6 ..< width, using: &random)
+        let top = Int.random(in: -6 ..< height, using: &random)
+        let across = Int.random(in: 1...40, using: &random)
+        let down = Int.random(in: 1...40, using: &random)
+        var pixelSet: Set<SortablePixel> = []
+        for _ in 0 ..< Int.random(in: 1...30, using: &random) {
+            pixelSet.insert(SortablePixel(x: left + Int.random(in: 0 ..< across, using: &random),
+                                          y: top + Int.random(in: 0 ..< down, using: &random),
+                                          value: .sixteenBit(1000)))
+        }
+        let xs = pixelSet.map(\.x), ys = pixelSet.map(\.y)
+        let bounds = BoundingBox(min: Coord(x: xs.min()!, y: ys.min()!), max: Coord(x: xs.max()!, y: ys.max()!))
+        return OutlierGroup(id: id, size: UInt(pixelSet.count), brightness: 1000,
+                            bounds: bounds, frameIndex: 0, imageWidth: Double(width), imageHeight: Double(height),
+                            pixels: [UInt16](repeating: 1000, count: bounds.size), pixelSet: pixelSet)
+    }
+
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private func assertSearchMatchesScan(_ outliers: OutlierGroups, _ probes: [OutlierGroup], _ stage: String,
+                                         file: StaticString = #filePath, line: UInt = #line) async -> Int
+    {
+        var found = 0
+        for probe in probes {
+            for distance in [-1.0, 0, 0.5, 1, 7.5, 33, 80, 250, 10_000] {
+                let search = await outliers.groups(nearby: probe, within: distance)
+                let scan = await outliers.nearbyByScan(probe, within: distance)
+                XCTAssertEqual(search.map(\.id).sorted(), scan.map(\.id).sorted(),
+                               "\(stage): group \(probe.id) within \(distance)", file: file, line: line)
+                found += search.count
+            }
+        }
+        return found
+    }
+
+    func testNearbyMatchesAScanOfTheIdImage() async {
+        let width = 640, height = 480
+        for seed in 1...4 {
+            var random = Seeded(state: UInt64(seed))
+            // enough groups for the centre grid to be used, and overlapping, so members hide each other
+            let members = (1...300).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            let trashed = (301...380).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            let outliers = groups(config(width: width, height: height))
+            await outliers.add(members)
+            await outliers.dumpInTrash(trashed)
+            // probes of this frame, and one that is not in it
+            let probes = Array(members.prefix(40)) + [group(id: 999, x: width - 3, y: height - 3)]
+
+            let found = await assertSearchMatchesScan(outliers, probes, "seed \(seed)")
+            XCTAssertGreaterThan(found, 100, "the fixture finds too little to compare anything")
+
+            // the id image is not rebuilt for these: both sides must read the same out of date one
+            let late = (381...420).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
+            await outliers.add(late)
+            await outliers.dumpInTrash(Array(members[40 ..< 90]))
+            await outliers.promoteFromTrash(trashed[0])
+            await outliers.add([scattered(id: 100, width: width, height: height, random: &random)])
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), changed")
+
+            await outliers.releaseOutlierImageData()
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), rebuilt")
+
+            // an image supplied from outside has no known extents
+            let supplied = await outliers.outlierImageDataFunc()
+            await outliers.set(outlierImageData: supplied.reversed())
+            _ = await assertSearchMatchesScan(outliers, probes, "seed \(seed), supplied")
+        }
     }
 
     // MARK: - clear

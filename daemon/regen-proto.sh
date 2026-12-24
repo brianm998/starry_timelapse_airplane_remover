@@ -4,6 +4,9 @@
 # from proto/star.proto. Run from anywhere; mirror the client copy afterwards with
 #   (cd ../star-desktop && ./gradlew syncProto)
 #
+# Use the protoc-gen-swift of the swift-protobuf version Package.resolved pins (1.44.0): another
+# version generates different code.
+#
 # Why the post-process: protoc-gen-swift built with Swift 6.2 (e.g. 1.38.0) emits the
 # `nonisolated` modifier on the generated TYPES (enum/struct/extension). That syntax only
 # compiles with a Swift 6.2 compiler, so it breaks any pre-6.2 toolchain — including the

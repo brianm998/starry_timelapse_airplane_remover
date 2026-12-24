@@ -85,3 +85,33 @@ final class LastFrameTests: XCTestCase {
                       + "so the flag would parse and be dropped")
     }
 }
+
+#if canImport(Darwin)
+// MARK: - the video it did not need
+
+extension LastFrameTests {
+    /// A run cut short by --last-frame ends while the video is still coming out; its ffmpeg must end with it.
+    func testARunEndedByLastFrameLeavesNoFFmpeg() throws {
+        let run = try LingeringFFmpegRun()
+        defer { run.cleanUp() }
+
+        let (status, log) = try run.runToEnd()
+
+        XCTAssertEqual(status, 0, log)
+        XCTAssertFalse(run.ffmpegPids.isEmpty, "the extraction never started\n\(log)")
+        XCTAssertTrue(run.ffmpegsAreGone(), "ffmpeg outlived star\n\(log)")
+    }
+
+    /// A failed run: the output folder is under a file, so nothing can be written there.
+    func testAFailedRunLeavesNoFFmpeg() throws {
+        let run = try LingeringFFmpegRun()
+        defer { run.cleanUp() }
+
+        let (status, log) = try run.runToEnd(["--output-path", run.video.path + "/out"])
+
+        XCTAssertNotEqual(status, 0, log)
+        XCTAssertFalse(run.ffmpegPids.isEmpty, "the extraction never started\n\(log)")
+        XCTAssertTrue(run.ffmpegsAreGone(), "ffmpeg outlived star\n\(log)")
+    }
+}
+#endif

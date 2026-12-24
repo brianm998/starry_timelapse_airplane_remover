@@ -1079,6 +1079,43 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
 
+      # The daemon's Windows-only behaviour (file replace, stdio setup) is compiled and run nowhere else. After the uploads, so
+      # a red test does not lose the packages.
+      - name: Prefer the Swift toolchain's clang/lld-link on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The Pin step put vcvars' PATH in GITHUB_ENV, which lists VS's and
+          # LLVM's clang/lld-link ahead of the Swift toolchain's. A newer
+          # lld-link rejects a flag swiftc passes ("lld-link: error: not
+          # supported"). GITHUB_PATH prepends, so it wins over that PATH.
+          $swiftBin = Split-Path -Parent (Get-Command swift).Source
+          Write-Host "Swift toolchain bin: $swiftBin"
+          $swiftBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # STARD_TEST_LIBRARY: stard as a library and only the test files that run on Windows (daemon/Package.swift).
+      # Flags as in gherkin.yml's Windows `swift test`, plus the StarDecisionTrees include path: SwiftPM's generated
+      # test-discovery module gets none of daemon/Package.swift's flags, and stard built as a library does not pass the
+      # path on to it ("missing required module 'StarDecisionTrees'").
+      - name: Daemon tests
+        env:
+          STARD_TEST_LIBRARY: 1
+        run: |
+          scripts/ci/swift-resolve-retry.sh daemon
+          swift test -c release -Xswiftc -enable-testing -Xswiftc "-I$GITHUB_WORKSPACE/StarDecisionTrees/include/release/windows" --disable-swift-testing --package-path daemon 2>&1 | tee daemon-windows-test.log
+
+      - name: Prove the daemon tests ran (not a vacuous green)
+        run: |
+          scripts/ci/prove-tests-ran.sh daemon-windows-test.log 28 0 "Windows daemon"
+          if grep -E "Test Case '[^']*LabelImageCacheTests[. ][^']*' failed" daemon-windows-test.log; then
+            echo "::error::a LabelImageCacheTests case failed"
+            exit 1
+          fi
+          if ! grep -Eq "Test Case '[^']*LabelImageCacheTests[. ][^']*' passed" daemon-windows-test.log; then
+            echo "::error::no LabelImageCacheTests case passed: the tests did not run"
+            exit 1
+          fi
+
   # ─── End-to-end: the packaged CLI, installed the way a user installs it ──────────────────────
   # Each runs the package a build job above produced, on a FRESH runner (cli/packaging/self-test.sh):
   # `star --help` in English and Spanish must print text rather than message keys, --list-languages

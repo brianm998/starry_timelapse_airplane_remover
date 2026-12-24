@@ -12,6 +12,7 @@ import com.star.proto.OutlierGroup
 import com.star.proto.RemoveReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,8 @@ class FrameViewModel(
     private val frames: FrameRepository,
     /** Shows a failed user action to the user (macOS `report(error:)`). */
     private val onError: (String) -> Unit = {},
+    /** Where a failed load is reported; shared between frames so one failure is told once. */
+    private val loadFailures: LoadFailures = LoadFailures(onError),
 ) {
     private val _groups = MutableStateFlow<List<OutlierGroup>>(emptyList())
     val groups: StateFlow<List<OutlierGroup>> = _groups.asStateFlow()
@@ -68,7 +71,10 @@ class FrameViewModel(
     private val _loadingTrash = MutableStateFlow(false)
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
-    private var loaded = false
+    @Volatile private var loaded = false
+
+    /** Counts loads started, so that a failed one that has been replaced leaves [loaded] to its replacement. */
+    @Volatile private var loadGen = 0
 
     /**
      * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
@@ -91,12 +97,14 @@ class FrameViewModel(
 
     /**
      * Load groups + label map; a no-op once loaded unless [force]d. A second load started while one is
-     * running replaces it. Returns the load in flight (null if there was nothing to do).
+     * running replaces it. Returns the load in flight (null if there was nothing to do). A load that fails is reported and leaves the
+     * frame not loaded, so the next call tries again.
      */
     fun load(force: Boolean = false): Job? {
         if (loaded && !force) return loadJob
         loaded = true
         loadJob?.cancel()
+        val gen = ++loadGen
         val job = scope.launch {
             val me = coroutineContext[Job]
             _loading.value = true
@@ -106,13 +114,24 @@ class FrameViewModel(
                 runCatching { frames.info(sessionId, frameIndex) }
                     .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
                 val gs = outliers.list(sessionId, frameIndex)
-                _groups.value = gs
                 val fromDaemon = gs.associate { it.id to it.shouldRemove }
                 synchronized(editLock) {
+                    ensureActive() // released or replaced meanwhile: what it dropped stays dropped
+                    _groups.value = gs
                     _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
                 }
                 val ref = frames.labelImage(sessionId, frameIndex)
-                _labelMap.value = ref?.let { outliers.loadLabelMap(it.path) }
+                val labels = ref?.let { outliers.loadLabelMap(it.path) }
+                synchronized(editLock) {
+                    ensureActive()
+                    _labelMap.value = labels
+                }
+                loadFailures.succeeded()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == loadGen) loaded = false
+                loadFailures.failed(frameIndex, e)
             } finally {
                 if (loadJob === me) _loading.value = false
             }
@@ -129,13 +148,23 @@ class FrameViewModel(
     fun invalidate() { loaded = false }
 
     /**
-     * Let go of the hit-testing label map (tens of MB per frame at full resolution) once this frame is far from
-     * the one being looked at. The next [load] fetches everything again, so this also marks it not loaded.
+     * Let go of what was loaded (the group list, the decisions and the hit-testing label map, tens of MB per frame at full
+     * resolution) once this frame is far from the one being looked at. The next [load] fetches everything again, so this also
+     * marks it not loaded. [keepGroups] keeps the list and decisions, for the frame the outlier window is listing; a load
+     * still running for such a frame is left to finish, as the window does not ask again. [recentEdits] stays: an edit still
+     * on its way to the daemon has to win over the next load.
      */
-    fun releaseLabels() {
-        loadJob?.cancel()
-        loaded = false
-        _labelMap.value = null
+    fun releaseLabels(keepGroups: Boolean = false) {
+        if (keepGroups && loadJob?.isActive == true) return
+        synchronized(editLock) {
+            loadJob?.cancel()
+            loaded = false
+            _labelMap.value = null
+            if (!keepGroups) {
+                _groups.value = emptyList()
+                _decisions.value = emptyMap()
+            }
+        }
     }
 
     /** Return once the groups are loaded, loading them if need be: for callers that must not act on an empty list. */
@@ -184,8 +213,9 @@ class FrameViewModel(
     suspend fun loadTrashMask(): OutlierRepository.Mask? {
         _loadingTrash.value = true
         try {
-            val ref = frames.trashImage(sessionId, frameIndex) ?: return null
-            return outliers.loadMask(ref.path)
+            return loadFailures.orNull(frameIndex) {
+                frames.trashImage(sessionId, frameIndex)?.let { outliers.loadMask(it.path) }
+            }
         } finally {
             _loadingTrash.value = false
         }

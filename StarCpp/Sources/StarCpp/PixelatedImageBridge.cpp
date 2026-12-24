@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <vector>
 #include <limits>
+#include <memory>
 #include <cmath>
 
 
@@ -94,9 +95,7 @@ MatWrapperRef pib_combine_image(MatWrapperRef image1, MatWrapperRef mask,
         mat2_3.copyTo(result, matMaskThreshold);
 
         return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_combine_image")
     return nullptr;
 }
 
@@ -134,9 +133,7 @@ MatWrapperRef pib_filter_connected_components(MatWrapperRef image, int64_t n) {
         }
 
         return wrap(filtered);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_filter_connected_components")
     return nullptr;
 }
 
@@ -197,9 +194,7 @@ MatWrapperRef pib_ground_only(MatWrapperRef image) {
         cv::Mat finalMask;
         cv::bitwise_not(groundMask, finalMask);
         return wrap(finalMask);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_ground_only")
     return nullptr;
 }
 
@@ -234,9 +229,7 @@ MatWrapperRef pib_sky_only(MatWrapperRef image) {
         }
 
         return wrap(skyMask);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_sky_only")
     return nullptr;
 }
 
@@ -268,9 +261,7 @@ HorizonResultData pib_horizon_extents(MatWrapperRef image) {
                 break;
             }
         }
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_horizon_extents")
     return result;
 }
 
@@ -286,14 +277,13 @@ MatWrapperRef pib_canny_edge_detect(MatWrapperRef img, double minThreshold,
         cv::Mat edges;
         cv::Canny(gray, edges, minThreshold, maxThreshold, 3, useL2Gradient);
         return wrap(edges);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_canny_edge_detect")
     return nullptr;
 }
 
 MatWrapperRef pib_shift_image_up(MatWrapperRef input, int shiftPixels) {
-    if (!input || shiftPixels <= 0) return input ? new MatWrapperImpl(input->mat) : nullptr;
+    if (!input) return nullptr;
+    if (shiftPixels <= 0) return mat_wrapper_clone(input);
     try {
         cv::Mat src = input->mat;
         int shift = std::min(shiftPixels, src.rows);
@@ -303,9 +293,7 @@ MatWrapperRef pib_shift_image_up(MatWrapperRef input, int shiftPixels) {
         for (int r = src.rows - shift; r < src.rows; r++)
             lastRow.copyTo(dst.row(r));
         return wrap(dst);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_shift_image_up")
     return nullptr;
 }
 
@@ -320,9 +308,7 @@ MatWrapperRef pib_bitwise_and(MatWrapperRef img, MatWrapperRef img1) {
         cv::Mat output;
         cv::bitwise_and(gray, gray1, output);
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_bitwise_and")
     return nullptr;
 }
 
@@ -337,9 +323,7 @@ MatWrapperRef pib_bitwise_or(MatWrapperRef img, MatWrapperRef img1) {
         cv::Mat output;
         cv::bitwise_or(gray, gray1, output);
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_bitwise_or")
     return nullptr;
 }
 
@@ -352,9 +336,7 @@ MatWrapperRef pib_bitwise_not(MatWrapperRef img) {
         cv::Mat output;
         cv::bitwise_not(gray, output);
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_bitwise_not")
     return nullptr;
 }
 
@@ -387,9 +369,7 @@ MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
         cv::Mat diffClipped;
         cv::max(diff, 0, diffClipped);
         return wrap(diffClipped);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_subtract_image")
     return nullptr;
 }
 
@@ -451,9 +431,7 @@ MatWrapperRef pib_subtract_image_color(MatWrapperRef img2, MatWrapperRef img1,
             diff.setTo(cv::Scalar::all(0), dropped);
         }
         return wrap(diff);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_subtract_image_color")
     return nullptr;
 }
 
@@ -468,9 +446,7 @@ MatWrapperRef pib_shrink_dark_regions(MatWrapperRef img, int radius) {
         cv::erode(inverted, inverted, kernel);
         cv::bitwise_not(inverted, result);
         return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_shrink_dark_regions")
     return nullptr;
 }
 
@@ -485,112 +461,7 @@ MatWrapperRef pib_grow_dark_regions(MatWrapperRef img, int radius) {
         cv::dilate(inverted, inverted, kernel);
         cv::bitwise_not(inverted, result);
         return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
-    return nullptr;
-}
-
-double pib_max_brightness_scale(MatWrapperRef image, MatWrapperRef mask) {
-    if (!image || !mask) return 1.0;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-
-        if (ownedMask.channels() > 1) {
-            ownedMask = mask->mat.clone();
-            cv::cvtColor(ownedMask, ownedMask, cv::COLOR_BGR2GRAY);
-        }
-
-        cv::Mat groundMask;
-        cv::bitwise_not(ownedMask, groundMask);
-
-        std::vector<cv::Mat> chans;
-        cv::split(owned, chans);
-        double maxValOverall = 0.0;
-        for (auto &ch : chans) {
-            double minVal, maxVal;
-            cv::minMaxLoc(ch, &minVal, &maxVal, nullptr, nullptr, groundMask);
-            maxValOverall = std::max(maxValOverall, maxVal);
-        }
-
-        if (maxValOverall <= 0.0) return 1.0;
-
-        double maxAllowed = 255.0;
-        switch (owned.depth()) {
-            case CV_8U:  maxAllowed = 255.0; break;
-            case CV_16U: maxAllowed = 65535.0; break;
-            case CV_32F: maxAllowed = 1.0; break;
-            default:     maxAllowed = 255.0; break;
-        }
-        return maxAllowed / maxValOverall;
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
-    return 1.0;
-}
-
-MatWrapperRef pib_brighten_darks(MatWrapperRef image, MatWrapperRef mask, double amount) {
-    if (!image || !mask) return nullptr;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-        if (owned.empty() || ownedMask.empty()) return mat_wrapper_clone(image);
-
-        cv::Mat maskGray;
-        if (ownedMask.channels() > 1) cv::cvtColor(ownedMask, maskGray, cv::COLOR_BGR2GRAY);
-        else maskGray = ownedMask;
-
-        cv::Mat binMask;
-        cv::threshold(maskGray, binMask, 128, 255, cv::THRESH_BINARY);
-
-        double factor = std::max(0.0001, 1.0 + amount);
-        cv::Mat result = owned.clone();
-        for (int y = 0; y < owned.rows; y++) {
-            const uint16_t* src = owned.ptr<uint16_t>(y);
-            uint16_t* dst = result.ptr<uint16_t>(y);
-            const uchar* m = binMask.ptr<uchar>(y);
-            for (int x = 0; x < owned.cols * owned.channels(); x++) {
-                if (m[x / owned.channels()] == 255)
-                    dst[x] = cv::saturate_cast<uint16_t>(src[x] / factor);
-            }
-        }
-        return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
-    return nullptr;
-}
-
-MatWrapperRef pib_darken_darks(MatWrapperRef image, MatWrapperRef mask, double amount) {
-    if (!image || !mask) return nullptr;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-        if (owned.empty() || ownedMask.empty()) return mat_wrapper_clone(image);
-
-        cv::Mat maskGray;
-        if (ownedMask.channels() > 1) cv::cvtColor(ownedMask, maskGray, cv::COLOR_BGR2GRAY);
-        else maskGray = ownedMask;
-
-        cv::Mat binMask;
-        cv::threshold(maskGray, binMask, 128, 255, cv::THRESH_BINARY);
-
-        double factor = std::max(0.0, 1.0 + amount);
-        cv::Mat result = owned.clone();
-        for (int y = 0; y < owned.rows; y++) {
-            const uint16_t* src = owned.ptr<uint16_t>(y);
-            uint16_t* dst = result.ptr<uint16_t>(y);
-            const uchar* m = binMask.ptr<uchar>(y);
-            for (int x = 0; x < owned.cols * owned.channels(); x++) {
-                if (m[x / owned.channels()] == 255)
-                    dst[x] = cv::saturate_cast<uint16_t>(src[x] * factor);
-            }
-        }
-        return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_grow_dark_regions")
     return nullptr;
 }
 
@@ -601,9 +472,7 @@ MatWrapperRef pib_warp_image(MatWrapperRef image, MatWrapperRef homography) {
         cv::warpPerspective(image->mat, warped, homography->mat, image->mat.size(),
                             cv::INTER_LINEAR, cv::BORDER_CONSTANT, cv::Scalar(0,0,0,0));
         return wrap(warped);
-    } catch (const cv::Exception &e) {
-        Log_e("warpImage: cv exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_warp_image")
     return nullptr;
 }
 
@@ -623,29 +492,7 @@ MatWrapperRef pib_abs_diff_grayscale(MatWrapperRef image1, MatWrapperRef image2)
         cv::Mat diff;
         cv::absdiff(gray1, gray2, diff);
         return wrap(diff);
-    } catch (const cv::Exception &e) {
-        Log_e("absDiffGrayscale: cv exception: %s", e.what());
-    }
-    return nullptr;
-}
-
-MatWrapperRef pib_mean_of_images(MatWrapperRef *images, int count) {
-    if (!images || count <= 0) return nullptr;
-    try {
-        const cv::Mat& first = images[0]->mat;
-        cv::Mat accum = cv::Mat::zeros(first.size(), CV_32F);
-        for (int i = 0; i < count; i++) {
-            cv::Mat f;
-            images[i]->mat.convertTo(f, CV_32F);
-            accum += f;
-        }
-        accum /= (float)count;
-        cv::Mat result;
-        accum.convertTo(result, CV_8U);
-        return wrap(result);
-    } catch (const cv::Exception &e) {
-        Log_e("meanOfImages: cv exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_abs_diff_grayscale")
     return nullptr;
 }
 
@@ -657,9 +504,7 @@ MatWrapperRef pib_warp_horizon_mask(MatWrapperRef mask, MatWrapperRef homography
                             cv::INTER_NEAREST, cv::BORDER_CONSTANT,
                             cv::Scalar(255, 255, 255, 255));
         return wrap(warped);
-    } catch (const cv::Exception &e) {
-        Log_e("warpHorizonMask: cv exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_warp_horizon_mask")
     return nullptr;
 }
 
@@ -719,9 +564,7 @@ MatWrapperRef pib_blend_image(MatWrapperRef image1, MatWrapperRef mask,
         cv::Mat blended = f1.mul(w1c) + f2.mul(w2c);
         blended.convertTo(output.rowRange(rows), mat1.type());
         return wrap(output);
-    } catch (const cv::Exception &e) {
-        Log_e("pib_blend_image: cv exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_blend_image")
     return nullptr;
 }
 
@@ -766,9 +609,7 @@ bool pib_sky_shift(MatWrapperRef a, MatWrapperRef b,
         *dy = shift.y;
         if (response) *response = resp;
         return true;
-    } catch (const cv::Exception &e) {
-        Log_e("pib_sky_shift: cv exception: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_sky_shift")
     return false;
 }
 
@@ -809,7 +650,7 @@ DPPreparedRef pib_dp_prepare(MatWrapperRef img, double cannyMin, double cannyMax
         int rows = gray.rows, cols = gray.cols;
         if (rows < 2 || cols < 2) return nullptr;
 
-        auto *prepared = new DPPrepared();
+        auto prepared = std::make_unique<DPPrepared>();
         prepared->rows = rows;
         prepared->cols = cols;
 
@@ -823,10 +664,8 @@ DPPreparedRef pib_dp_prepare(MatWrapperRef img, double cannyMin, double cannyMax
         cv::Mat edges;
         cv::Canny(gray, edges, cannyMin, cannyMax, 3, useL2Gradient);
         edges.convertTo(prepared->cannyNorm, CV_32F, 1.0 / 255.0);
-        return prepared;
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception in dpPrepare: %s", e.what());
-    }
+        return prepared.release();
+    } KHT_CATCH_LOG("pib_dp_prepare")
     return nullptr;
 }
 
@@ -924,9 +763,7 @@ MatWrapperRef pib_dp_solve(DPPreparedRef prepared,
                 mask.at<uchar>(y, x) = 255;
 
         return wrap(mask);
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception in dpHorizonMask: %s", e.what());
-    }
+    } KHT_CATCH_LOG("pib_dp_solve")
     return nullptr;
 }
 
@@ -1065,8 +902,8 @@ void pib_grabcut_horizon(MatWrapperRef img,
         }
         for (int x = 0; x < cols; x++) outHorizonY[x] = smoothed[x];
 
-    } catch (const cv::Exception &e) {
-        Log_e("OpenCV Exception in grabCutHorizon: %s", e.what());
+    } catch (const std::exception &e) {
+        Log_e("C++ exception in grabCutHorizon: %s", e.what());
     } catch (...) {
         Log_e("Unknown exception in grabCutHorizon");
     }
