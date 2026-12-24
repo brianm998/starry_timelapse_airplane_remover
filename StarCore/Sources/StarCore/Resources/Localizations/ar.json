@@ -133,7 +133,6 @@
   "operation.star_keypoints": "لديها نقاط النجوم المفتاحية",
   "progress.frames_complete": "اكتمل {0} / {1} إطارًا",
   "progress.frames_in_operation": "{0} إطارًا {1}",
-  "progress.frames_in_state": "{0} إطارًا {1}",
   "run_marker.advice.crashed": "تلقّى star الإشارة {0} فتوقّف. هذا خلل في star وليس مشكلة في صورك — يُرجى الإبلاغ عنه.",
   "run_marker.advice.crashed.memory_too": "كان استهلاك الذاكرة مرتفعًا جدًا أيضًا حين حدث ذلك ({0} % من هذا الجهاز)، لذا قد يكون الانهيار ناتجًا عن فشل في حجز الذاكرة. تستحق إعادة المحاولة بـ --keypoint-divisor 1.5 إلى جانب الإبلاغ.",
   "run_marker.advice.crashed.os_report": "كتب نظام التشغيل أيضًا تقرير انهيار خاصًا به يتضمن تتبّع المكدس. في macOS هو أحدث ملف لهذا البرنامج في:",

@@ -133,7 +133,6 @@
   "operation.star_keypoints": "hebben kernpunten van de sterren",
   "progress.frames_complete": "{0} / {1} beelden klaar",
   "progress.frames_in_operation": "{0} beelden {1}",
-  "progress.frames_in_state": "{0} beelden {1}",
   "run_marker.advice.crashed": "star kreeg {0} en is gestopt. Dit is een fout in star, geen probleem met je afbeeldingen — meld het alsjeblieft.",
   "run_marker.advice.crashed.memory_too": "Het geheugengebruik was op dat moment ook erg hoog ({0} % van deze machine), dus de crash kan een mislukte geheugentoewijzing zijn geweest. Naast het melden is opnieuw proberen met --keypoint-divisor 1.5 de moeite waard.",
   "run_marker.advice.crashed.os_report": "Het besturingssysteem heeft ook een eigen crashrapport geschreven, met de backtrace erin. Op macOS is dat het nieuwste bestand voor dit programma in:",

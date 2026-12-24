@@ -133,7 +133,6 @@
   "operation.star_keypoints": "ont des points clés d'étoiles",
   "progress.frames_complete": "{0} / {1} images terminées",
   "progress.frames_in_operation": "{0} images {1}",
-  "progress.frames_in_state": "{0} images {1}",
   "run_marker.advice.crashed": "star a reçu {0} et s'est arrêté. C'est un bogue de star, pas un problème de vos images — merci de le signaler.",
   "run_marker.advice.crashed.memory_too": "La mémoire était également très élevée à ce moment-là ({0} % de cette machine) ; le plantage pourrait donc être une allocation qui a échoué. Réessayer avec --keypoint-divisor 1.5 vaut la peine, en plus de le signaler.",
   "run_marker.advice.crashed.os_report": "Le système d'exploitation a aussi écrit son propre rapport de plantage, qui contient la trace. Sur macOS, c'est le fichier le plus récent pour ce programme dans :",

@@ -133,7 +133,6 @@
   "operation.star_keypoints": "তারার কিপয়েন্ট আছে",
   "progress.frames_complete": "{0} / {1} ফ্রেম সম্পূর্ণ",
   "progress.frames_in_operation": "{0}টি ফ্রেম {1}",
-  "progress.frames_in_state": "{0}টি ফ্রেম {1}",
   "run_marker.advice.crashed": "star {0} পেয়ে থেমে গেছে। এটি star-এর একটি ত্রুটি, আপনার ছবির কোনো সমস্যা নয় — অনুগ্রহ করে জানান।",
   "run_marker.advice.crashed.memory_too": "এটি ঘটার সময় মেমরির ব্যবহারও খুব বেশি ছিল (এই মেশিনের {0}%), তাই ক্র্যাশটি একটি ব্যর্থ মেমরি বরাদ্দের কারণেও হতে পারে। জানানোর পাশাপাশি --keypoint-divisor 1.5 দিয়ে আবার চেষ্টা করা উচিত।",
   "run_marker.advice.crashed.os_report": "অপারেটিং সিস্টেমও নিজের ক্র্যাশ রিপোর্ট লিখেছে, যাতে ব্যাকট্রেস আছে। macOS-এ এটি এই প্রোগ্রামের জন্য এখানকার সবচেয়ে নতুন ফাইল:",

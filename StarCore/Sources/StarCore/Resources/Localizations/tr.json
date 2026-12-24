@@ -133,7 +133,6 @@
   "operation.star_keypoints": "yıldız anahtar noktalarına sahip",
   "progress.frames_complete": "{0} / {1} kare tamamlandı",
   "progress.frames_in_operation": "{0} kare {1}",
-  "progress.frames_in_state": "{0} kare {1}",
   "run_marker.advice.crashed": "star {0} sinyalini alıp durdu. Bu, görüntülerinizle ilgili bir sorun değil star'daki bir hatadır — lütfen bildirin.",
   "run_marker.advice.crashed.memory_too": "Bu olduğunda bellek kullanımı da çok yüksekti (bu makinenin %{0}'i), dolayısıyla çökme başarısız bir bellek ayırma da olabilir. Bildirmenin yanı sıra --keypoint-divisor 1.5 ile yeniden denemeye değer.",
   "run_marker.advice.crashed.os_report": "İşletim sistemi de geri izlemeyi içeren kendi çökme raporunu yazdı. macOS'te bu, şu dizindeki bu programa ait en yeni dosyadır:",

@@ -133,7 +133,6 @@
   "operation.star_keypoints": "已有星点关键点",
   "progress.frames_complete": "{0} / {1} 帧已完成",
   "progress.frames_in_operation": "{0} 帧 {1}",
-  "progress.frames_in_state": "{0} 帧 {1}",
   "run_marker.advice.crashed": "star 收到 {0} 后停止了。这是 star 的缺陷，不是你的图像有问题——请反馈给我们。",
   "run_marker.advice.crashed.memory_too": "发生时内存占用也非常高（占本机的 {0}%），因此这次崩溃可能是一次失败的内存分配。除了反馈之外，也值得用 --keypoint-divisor 1.5 重试。",
   "run_marker.advice.crashed.os_report": "操作系统也写出了自己的崩溃报告，其中包含回溯信息。在 macOS 上，它是以下目录中该程序最新的文件：",

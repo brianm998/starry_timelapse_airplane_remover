@@ -131,6 +131,20 @@ final class OpenLogNoiseTests: XCTestCase {
         XCTAssertEqual(budgets, 1)
     }
 
+    func testASupersededSaveTimerLogsNoError() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, named: "superseded")
+        harness = h
+        let ran = expectation(description: "the later timer ran")
+
+        await h.frames[0].startSaveTimerTask(waitTime: 60) { XCTFail("a superseded timer ran") }
+        await h.frames[0].startSaveTimerTask(waitTime: 0.2) { ran.fulfill() }
+        await fulfillment(of: [ran], timeout: 30)
+        await handler.drain()
+
+        let errors = handler.lines.filter { $0.level == .error }.map(\.message)
+        XCTAssertFalse(errors.contains { $0.contains("CancellationError") }, "\(errors)")
+    }
+
     func testRealProblemsStillLogged() async throws {
         let h = try await FrameHarness.make(frameCount: 2, named: "realproblems")
         harness = h

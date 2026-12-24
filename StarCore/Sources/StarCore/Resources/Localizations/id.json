@@ -133,7 +133,6 @@
   "operation.star_keypoints": "punya titik kunci bintang",
   "progress.frames_complete": "{0} / {1} bingkai selesai",
   "progress.frames_in_operation": "{0} bingkai {1}",
-  "progress.frames_in_state": "{0} bingkai {1}",
   "run_marker.advice.crashed": "star menerima {0} lalu berhenti. Ini kutu di star, bukan masalah pada gambarmu — mohon laporkan.",
   "run_marker.advice.crashed.memory_too": "Pemakaian memori juga sangat tinggi saat itu ({0} % dari mesin ini), jadi kemacetan itu bisa jadi karena pengalokasian memori yang gagal. Selain melaporkannya, mencoba lagi dengan --keypoint-divisor 1.5 juga layak.",
   "run_marker.advice.crashed.os_report": "Sistem operasi juga menulis laporan kemacetannya sendiri, yang memuat runut balik. Di macOS itu adalah berkas terbaru untuk program ini di:",

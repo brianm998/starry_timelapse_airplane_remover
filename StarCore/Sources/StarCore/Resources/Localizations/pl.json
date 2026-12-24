@@ -133,7 +133,6 @@
   "operation.star_keypoints": "mają punkty kluczowe gwiazd",
   "progress.frames_complete": "gotowych klatek: {0} / {1}",
   "progress.frames_in_operation": "klatek: {0} — {1}",
-  "progress.frames_in_state": "klatek: {0} — {1}",
   "run_marker.advice.crashed": "star otrzymał {0} i zatrzymał się. To błąd w star, a nie problem z twoimi obrazami — prosimy o zgłoszenie.",
   "run_marker.advice.crashed.memory_too": "Zużycie pamięci było wtedy również bardzo wysokie ({0} % tego komputera), więc awaria mogła być nieudaną alokacją pamięci. Oprócz zgłoszenia warto spróbować ponownie z --keypoint-divisor 1.5.",
   "run_marker.advice.crashed.os_report": "System operacyjny również zapisał własny raport awarii ze śladem stosu. W macOS jest to najnowszy plik dla tego programu w:",

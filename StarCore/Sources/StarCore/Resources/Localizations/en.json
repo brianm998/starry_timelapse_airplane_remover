@@ -118,7 +118,6 @@
   "operation.star_keypoints": "have star keypoints",
   "progress.frames_complete": "{0} / {1} frames complete",
   "progress.frames_in_operation": "{0} frames {1}",
-  "progress.frames_in_state": "{0} frames {1}",
   "run_marker.advice.crashed": "star caught {0} and stopped. This is a bug in star, not a problem with your images — please report it.",
   "run_marker.advice.crashed.memory_too": "Memory was also very high when this happened ({0}% of this machine), so the crash may have been a failed allocation. Retrying with --keypoint-divisor 1.5 is worth trying as well as reporting it.",
   "run_marker.advice.crashed.os_report": "The operating system also wrote its own crash report, which has the backtrace. On macOS it is the newest file for this program in:",
