@@ -4,6 +4,9 @@ name: pr-gate
 # Target: 30 minutes. No path filter on the workflow, so there is always a result for the head SHA.
 # When a PR changes only paths that cannot affect the star program, the `changes` job says so and
 # the heavy `linux` and `macos` jobs are skipped (a skipped job counts as green); `static` always runs.
+# A push to develop also skips the `linux` and `macos` jobs that already passed on that exact commit
+# (MASON runs this workflow on mason/ci/<batch> and then fast-forwards develop to the commit it tested):
+# see the `changes` job and .github/scripts/already_proven.py.
 # The slow workflows (Gherkin smoke, the installers, wgpu) are not part of this gate; they block a merge only
 # when they fail on a PR where develop passes them. The full Gherkin matrix is post-merge only.
 #
@@ -28,8 +31,13 @@ concurrency:
 jobs:
   # ─── does the change touch the program at all? The one place that decides ─────────
   # The list mirrors paths-ignore in cli.yml (glob syntax there, `case` syntax here: `*` crosses `/`).
-  # Only pull_request is narrowed: a push to develop or a manual run always builds, because develop's
-  # result is the baseline the pipeline's CI judge compares PRs with.
+  # Only pull_request is narrowed by path: `program` and `macos` are true for a push to develop or a manual run,
+  # because develop's result is the baseline the pipeline's CI judge compares PRs with.
+  # A push to develop may still skip `linux` or `macos`, each only when that very job passed on the same
+  # SHA in an earlier run and develop holds the cache it would save (.github/scripts/already_proven.py; the job
+  # log names the run). Any doubt runs it. A manual run (the proof itself) and a pull_request never skip for this.
+  # `desktop` always runs (see the script), and so do the OpenCV and ffmpeg jobs: they are cheap, and only a push to
+  # develop uploads the OpenCV release asset.
   # ─── OpenCV: built once per OS per key by opencv.yml (cache, then the opencv-prebuilt release, then a build) ───
   opencv-linux:
     name: OpenCV (linux)
@@ -63,7 +71,12 @@ jobs:
   changes:
     name: changed paths
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read # earlier runs, their jobs and the cache list
+      contents: read
     outputs:
+      linux_proven: ${{ steps.proven.outputs.linux_proven }}
+      macos_proven: ${{ steps.proven.outputs.macos_proven }}
       program: ${{ steps.decide.outputs.program }}
       # true on every event but a pull_request; on a PR only when it touches a macOS-specific path (.github/scripts/macos-paths.sh).
       # Everything else the macOS jobs do, Linux does on the PR, and macOS runs post-merge on the push to develop.
@@ -99,6 +112,21 @@ jobs:
           echo "macos=$macos"
           echo "program=$program" >> "$GITHUB_OUTPUT"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
+      # An output left unset (not a push to develop) means "not proven": the job runs. The script exits 0 on any doubt
+      # or error, so a failure of this step is a broken script, and it fails the run rather than being passed over.
+      - name: Did an earlier run already pass the heavy jobs on this commit?
+        id: proven
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # the same expression as the dt-linux- and dt-macos15- cache keys below
+          DT_HASH: ${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+        run: |
+          out=$(python3 .github/scripts/already_proven.py)
+          echo "$out"
+          echo "$out" >> "$GITHUB_OUTPUT"
 
   # ─── static checks: seconds, no OpenCV ─────────────
   static:
@@ -231,7 +259,7 @@ jobs:
   linux:
     name: Linux build + tests (ubuntu-24.04)
     needs: [changes, opencv-linux, ffmpeg-linux]
-    if: needs.changes.outputs.program == 'true'
+    if: needs.changes.outputs.program == 'true' && needs.changes.outputs.linux_proven != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -344,15 +372,17 @@ jobs:
   # not restore what cli.yml's macos-14 jobs saved under the plain key.
   #
   # `macos` also needs `linux`, which builds and tests the same code: macOS runners are scarce (jobs have gone unacquired, see #388), and a
-  # red Linux job already fails the PR, so a PR that is red on Linux never joins the macOS queue. `linux` is skipped only when
-  # `program` is false, which on a PR also leaves `macos` false.
+  # red Linux job already fails the PR, so a PR that is red on Linux never joins the macOS queue. `linux` is skipped when
+  # `program` is false, which on a PR also leaves `macos` false, or on a push to develop when it already passed on this
+  # commit, which says nothing about `macos`: that has its own proof.
   macos:
     name: macOS build + tests (macos-15)
     needs: [changes, opencv-macos, linux]
-    # `!cancelled()` stops a skipped `linux` (no program change on a push) from skipping this job with it: a failed `linux` still does.
+    # `!cancelled()` stops a skipped `linux` (already proven on a push to develop) from skipping this job with it: a failed `linux` still does.
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
+      && needs.changes.outputs.macos_proven != 'true'
       && needs.opencv-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
