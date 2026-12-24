@@ -1366,5 +1366,8 @@
   "warning.homography_save_failed.message": "star 无法保存帧 {0} 的对齐结果：{1}。本次运行仍会使用它，但以后的运行需要重新计算。",
   "ui.render_video_frames_left_out": "{1} 帧中有 {0} 帧未包含在视频中",
   "warning.title.nothing_to_align": "帧保持原样",
-  "warning.nothing_to_align.message": "star 没有可用于清理第 {0} 帧的相邻帧，因此保留了该帧自身的像素（包括飞机）。其他类似的帧只记录在日志中。"
+  "warning.nothing_to_align.message": "star 没有可用于清理第 {0} 帧的相邻帧，因此保留了该帧自身的像素（包括飞机）。其他类似的帧只记录在日志中。",
+  "cli.success": "star 处理成功",
+  "cli.success_output_folder": "star 处理成功，输出序列位于 {0}",
+  "cli.success_output_video": "star 处理成功，输出视频为 {0}"
 }

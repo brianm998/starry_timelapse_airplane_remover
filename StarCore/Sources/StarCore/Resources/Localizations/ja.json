@@ -1366,5 +1366,8 @@
   "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。",
   "ui.render_video_frames_left_out": "{1} フレーム中 {0} フレームは動画に含まれていません",
   "warning.title.nothing_to_align": "フレームは変更されていません",
-  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。"
+  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。",
+  "cli.success": "star の処理が正常に完了しました",
+  "cli.success_output_folder": "star の処理が正常に完了しました。出力シーケンスの場所: {0}",
+  "cli.success_output_video": "star の処理が正常に完了しました。出力ビデオ: {0}"
 }

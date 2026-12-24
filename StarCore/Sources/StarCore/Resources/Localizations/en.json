@@ -1366,5 +1366,8 @@
   "warning.homography_save_failed.message": "star could not save the alignment of frame {0}: {1}. This run uses it anyway, but a later run will have to compute it again.",
   "ui.render_video_frames_left_out": "{0} of {1} frames were not in the video",
   "warning.title.nothing_to_align": "Frame Left Unchanged",
-  "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log."
+  "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log.",
+  "cli.success": "star processing was successful",
+  "cli.success_output_folder": "star processing was successful, output sequence is in {0}",
+  "cli.success_output_video": "star processing was successful, output video is {0}"
 }
