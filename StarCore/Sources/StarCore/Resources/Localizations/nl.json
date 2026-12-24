@@ -1363,5 +1363,7 @@
   "warning.homography_save_failed.message": "star kon de uitlijning van beeld {0} niet opslaan: {1}. Deze uitvoering gebruikt die toch, maar een latere moet die opnieuw berekenen.",
   "ui.render_video_frames_left_out": "{0} van de {1} frames zaten niet in de video",
   "warning.title.nothing_to_align": "Frame ongewijzigd gelaten",
-  "warning.nothing_to_align.message": "star had geen aangrenzend frame dat bruikbaar was om frame {0} op te schonen en heeft daarom de eigen pixels van dat frame behouden, inclusief vliegtuigen. Andere zulke frames worden alleen in het logboek vermeld."
+  "warning.nothing_to_align.message": "star had geen aangrenzend frame dat bruikbaar was om frame {0} op te schonen en heeft daarom de eigen pixels van dat frame behouden, inclusief vliegtuigen. Andere zulke frames worden alleen in het logboek vermeld.",
+  "warning.title.video_imported_short": "Video onvolledig geïmporteerd",
+  "warning.video_imported_short.message": "{0} is mogelijk beschadigd of onvolledig: er zijn {1} frames geïmporteerd terwijl er {2} werden verwacht. Controleer het bestand of kopieer het opnieuw voordat u het resultaat gebruikt."
 }

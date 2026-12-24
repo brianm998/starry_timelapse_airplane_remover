@@ -285,6 +285,88 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertEqual(files(in: folder).count, 24)
     }
 
+    // MARK: damaged videos
+
+    private final class Posted: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [StarWarning] = []
+        func add(_ warning: StarWarning) { lock.lock(); list.append(warning); lock.unlock() }
+        var imports: [StarWarning] {
+            lock.lock(); defer { lock.unlock() }
+            return list.filter { $0.kind == .videoImportedShort }
+        }
+    }
+
+    private func collectWarnings() async -> Posted {
+        let posted = Posted()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.set { posted.add($0) }
+        return posted
+    }
+
+    private func stopCollectingWarnings() async {
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.reset()
+    }
+
+    func testATruncatedClipWarnsWithBothCountsAndAReopenDoesNotRepeatIt() async throws {
+        // the header (with its frame count) first, so that half a file still opens
+        let video = try makeVideo("cut", frames: 60, codec: ["-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le",
+                                                             "-movflags", "+faststart"])
+        let whole = try XCTUnwrap(FileManager.default.contents(atPath: video))
+        try whole.prefix(whole.count / 2).write(to: URL(fileURLWithPath: video))
+
+        let posted = await collectWarnings()
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        XCTAssertEqual(source.frameCount, 60)
+        try await source.waitUntilFinished()
+        let imported = source.frameCount
+        XCTAssertLessThan(imported, 60)
+        XCTAssertEqual(files(in: source.outputFolder).count, imported, "what was decoded is kept")
+        XCTAssertEqual(posted.imports.map(\.message),
+                       [localized("warning.video_imported_short.message", "clip.mov", imported, 60)])
+        let sidecar = FrameExtractionSidecar.read(inFolder: source.outputFolder)
+        XCTAssertEqual(sidecar?.complete, true)
+        XCTAssertEqual(sidecar?.countIsExact, false)
+
+        await StarWarnings.shared.reset()
+        let opened = try await FrameSourceFactory.open(directory: source.outputFolder, supportedImageFileTypes: [".tiff"])
+        XCTAssertTrue(opened is DirectoryFrameSource)
+        let again = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await again.waitUntilFinished()
+        XCTAssertEqual(again.frameCount, imported)
+        XCTAssertEqual(posted.imports.count, 1, "a finished folder does not warn again")
+        await stopCollectingWarnings()
+    }
+
+    func testAWholeClipAndAnEstimatedCountDoNotWarn() async throws {
+        let posted = await collectWarnings()
+        let whole = try await VideoFrameSource.make(videoPath: try proRes("whole", frames: 24), settings: .sweepOnly)
+        try await whole.waitUntilFinished()
+        XCTAssertEqual(whole.frameCount, 24)
+
+        let video = try h264("estimate", frames: 24)
+        let folder = scratch.appendingPathComponent("estimate_frames").path
+        let source = VideoFrameSource(videoPath: video, outputFolder: folder, format: .tiff16, frameCount: 30, countIsExact: false,
+                                      accessKind: .longGOP, times: nil, settings: .sweepOnly, digits: 4,
+                                      existingFrames: IndexSet(), createdOutputFolder: false)
+        source.start()
+        try await source.waitUntilFinished()
+        XCTAssertEqual(source.frameCount, 24)
+        XCTAssertEqual(posted.imports.map(\.message), [])
+        await stopCollectingWarnings()
+    }
+
+    func testOnlyLinesTaggedAsErrorsCountAsDecodeErrors() {
+        let lines = FFmpegErrorLines()
+        lines.append(Data("[info] Input #0\nframe=    1\r[prores @ 0x1] [warning] odd\n".utf8))
+        lines.append(Data("[h264 @ 0x1] [error] Failed setup for hwaccel\n[prores @ 0x1] [err".utf8))
+        XCTAssertFalse(lines.seen)
+        lines.append(Data("or] ac tex damaged".utf8))
+        lines.finish()
+        XCTAssertTrue(lines.seen, "a line split across reads is still one line")
+    }
+
     // MARK: jumps
 
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {

@@ -1363,5 +1363,7 @@
   "warning.homography_save_failed.message": "O star não conseguiu salvar o alinhamento do quadro {0}: {1}. Esta execução o usa mesmo assim, mas uma posterior terá que calculá-lo novamente.",
   "ui.render_video_frames_left_out": "{0} de {1} quadros não entraram no vídeo",
   "warning.title.nothing_to_align": "Quadro mantido sem alterações",
-  "warning.nothing_to_align.message": "o star não tinha nenhum quadro vizinho que pudesse usar para limpar o quadro {0}, então manteve os pixels do próprio quadro, inclusive os aviões. Outros quadros assim são apenas anotados no log."
+  "warning.nothing_to_align.message": "o star não tinha nenhum quadro vizinho que pudesse usar para limpar o quadro {0}, então manteve os pixels do próprio quadro, inclusive os aviões. Outros quadros assim são apenas anotados no log.",
+  "warning.title.video_imported_short": "Vídeo importado incompleto",
+  "warning.video_imported_short.message": "{0} pode estar danificado ou incompleto: foram importados {1} quadros quando eram esperados {2}. Verifique o arquivo ou copie-o novamente antes de usar o resultado."
 }

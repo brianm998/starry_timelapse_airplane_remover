@@ -1363,5 +1363,7 @@
   "warning.homography_save_failed.message": "star non è riuscito a salvare l'allineamento del fotogramma {0}: {1}. Questa esecuzione lo usa comunque, ma una successiva dovrà ricalcolarlo.",
   "ui.render_video_frames_left_out": "{0} fotogrammi su {1} non erano nel video",
   "warning.title.nothing_to_align": "Fotogramma lasciato invariato",
-  "warning.nothing_to_align.message": "star non aveva alcun fotogramma vicino utilizzabile per ripulire il fotogramma {0}, quindi ha mantenuto i suoi pixel, aerei compresi. Gli altri fotogrammi di questo tipo vengono solo annotati nel log."
+  "warning.nothing_to_align.message": "star non aveva alcun fotogramma vicino utilizzabile per ripulire il fotogramma {0}, quindi ha mantenuto i suoi pixel, aerei compresi. Gli altri fotogrammi di questo tipo vengono solo annotati nel log.",
+  "warning.title.video_imported_short": "Video importato in modo incompleto",
+  "warning.video_imported_short.message": "{0} potrebbe essere danneggiato o incompleto: sono stati importati {1} fotogrammi su {2} previsti. Controllare il file o copiarlo di nuovo prima di usare il risultato."
 }
