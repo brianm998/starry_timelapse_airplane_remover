@@ -69,7 +69,7 @@ class OffScreenReleaseTest {
                         else -> null
                     }
                     val out = Envelope.newBuilder().setId(env.id)
-                    if (answer == null) out.setKind(Envelope.Kind.ERROR).setError("not under test").setErrorCode(404)
+                    if (answer == null) out.setKind(Envelope.Kind.ERROR).setError("not under test").setErrorCode(425) // not made yet
                     else out.setKind(Envelope.Kind.RESPONSE).setPayload(ByteString.copyFrom(answer.toByteArray()))
                     synchronized(daemonToClientSink) { Framing.writeFrame(daemonToClientSink, out.build().toByteArray()) }
                 }
