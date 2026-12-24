@@ -17,7 +17,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-      .package(url: "https://github.com/groue/Semaphore.git", from: "0.0.8"),
+      .package(url: "https://github.com/groue/Semaphore.git", from: "0.1.0"),
       .package(name: "StarCpp", path: "../StarCpp"),
       .package(name: "logging", path: "../logging"),
     ],
