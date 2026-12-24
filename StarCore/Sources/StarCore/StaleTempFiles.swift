@@ -55,15 +55,7 @@ public enum StaleTempFiles {
             guard let pid = writerPID(inFileName: name) else { return }
             if pid == ProcessInfo.processInfo.processIdentifier || isAlive(pid) { return }
             let path = (directory as NSString).appendingPathComponent(relative)
-            guard let attributes = try? fm.attributesOfItem(atPath: path),
-                  let modified = attributes[.modificationDate] as? Date,
-                  modified < cutoff else { return }
-            do {
-                try fm.removeItem(atPath: path)
-                removed += 1
-            } catch {
-                Log.w("could not remove stale temp file \(path): \(error)")
-            }
+            if remove(path, ifUntouchedSince: cutoff) { removed += 1 }
         }
 
         for directory in recursive where !directory.isEmpty {
@@ -80,6 +72,61 @@ public enum StaleTempFiles {
             }
         }
         if removed > 0 { Log.i("removed \(removed) stale temp file(s) left by an earlier run") }
+        return removed
+    }
+
+    private static func remove(_ path: String, ifUntouchedSince cutoff: Date) -> Bool {
+        let fm = FileManager.default
+        guard let attributes = try? fm.attributesOfItem(atPath: path),
+              let modified = attributes[.modificationDate] as? Date,
+              modified < cutoff else { return false }
+        do {
+            try fm.removeItem(atPath: path)
+            return true
+        } catch {
+            Log.w("could not remove stale temp file \(path): \(error)")
+            return false
+        }
+    }
+
+    /// The name a video download writes to until it is finished.  It carries our pid in the
+    /// temp-file form, so `writerPID` reads it.
+    static func partialDownloadName(baseName: String) -> String {
+        // a server chooses the base name: keep what we add within the 255 bytes a file name may have
+        var base = baseName
+        while base.utf8.count > 200 { base.removeLast() }
+        return "\(base).download.tmp.\(ProcessInfo.processInfo.processIdentifier)-\(UInt32.random(in: 0...UInt32.max)).partial"
+    }
+
+    /// Removes the partial downloads a quit star left directly in `directory`; returns how many.
+    /// The folder is the user's own, so only the two names star has ever given a download are
+    /// touched: `partialDownloadName`, and the earlier `<name>.download.partial`, which says
+    /// nothing about its writer and so goes by age alone.  Age and liveness are as in `clean`.
+    @discardableResult
+    static func cleanPartialDownloads(in directory: String,
+                                      minimumAge: TimeInterval = 15 * 60,
+                                      now: Date = Date(),
+                                      isAlive: (Int32) -> Bool = { StaleTempFiles.processIsAlive($0) }) -> Int
+    {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return 0 }
+        let cutoff = now.addingTimeInterval(-minimumAge)
+        var removed = 0
+        for name in names {
+            if name.range(of: #"\.download\.tmp\.\d+-\d+\.partial$"#, options: .regularExpression) != nil {
+                guard let pid = writerPID(inFileName: name),
+                      pid != ProcessInfo.processInfo.processIdentifier, !isAlive(pid) else { continue }
+            } else if !name.hasSuffix(".download.partial") {
+                continue
+            }
+            let path = (directory as NSString).appendingPathComponent(name)
+            // a folder of the user's with such a name is not ours
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue { continue }
+            if remove(path, ifUntouchedSince: cutoff) {
+                removed += 1
+            }
+        }
+        if removed > 0 { Log.i("removed \(removed) partial download(s) left by an earlier run") }
         return removed
     }
 
