@@ -3485,6 +3485,8 @@ public final class ImageSequenceViewModel {
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
                 await self.applyPendingHorizonRefinementToRun()
+                // Read before the generation check: a Stop after the check cancels after this mark, so the build is dropped.
+                let cancelMark = await frameGraphBuilder.cancelMark
                 // Stopped or replaced while that was going: build nothing.  Otherwise a pause asked for meanwhile holds.
                 guard self.processingGeneration == capturedGen else { return }
                 self.applyPauseToBuilder()
@@ -3497,7 +3499,7 @@ public final class ImageSequenceViewModel {
                     }
                 }, cancelled: {
                     Task { @MainActor in self.processingRunDropped(generation: capturedGen) }
-                })
+                }, cancelledSince: cancelMark)
             }
         }
     }
@@ -3563,7 +3565,8 @@ public final class ImageSequenceViewModel {
       startIndex: Int = 0,
       endIndex: Int? = nil,      // will be last index of frames
       closure: @Sendable @escaping (SequenceProcessingState) -> Void,
-      cancelled: @Sendable @escaping () -> Void = {}
+      cancelled: @Sendable @escaping () -> Void = {},
+      cancelledSince: Int? = nil
     ) async {
         Log.d("processAll")
         await frame.process(
@@ -3571,6 +3574,7 @@ public final class ImageSequenceViewModel {
           endIndex: endIndex,
           progressClosure: closure,
           cancelledClosure: cancelled,
+          cancelledSince: cancelledSince,
           // the caller has set the builder's pause to the run's (`applyPauseToBuilder`)
           resumingPause: false
         )
@@ -3948,6 +3952,8 @@ public final class ImageSequenceViewModel {
             // above has nothing to wait for then) bumped the generation: this run must not build
             // a graph over its range, or it would finish frames the newer run (or the Stop) meant
             // to leave alone. The newer run, or cancelProcessing, owns the run state.
+            // Read before that check: a Stop after it cancels after this mark, so the build is dropped.
+            let cancelMark = await frameGraphBuilder.cancelMark
             let stillCurrent = await MainActor.run { () -> Bool in
                 guard self.processingGeneration == runGeneration else { return false }
                 // a pause asked for while this run was being prepared holds
@@ -3972,7 +3978,7 @@ public final class ImageSequenceViewModel {
                     }
                 }, cancelled: {
                     Task { @MainActor in self.processingRunDropped(generation: runGeneration) }
-                })
+                }, cancelledSince: cancelMark)
             } else {
                 Log.e("no frames")
             }

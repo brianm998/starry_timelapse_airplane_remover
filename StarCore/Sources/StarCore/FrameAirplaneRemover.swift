@@ -764,6 +764,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
       endIndex: Int? = nil,      // will be last index of frames
       progressClosure: @Sendable @escaping (SequenceProcessingState) -> Void,
       cancelledClosure: @Sendable @escaping () -> Void = {},
+      cancelledSince: Int? = nil,   // a `FrameGraphBuilder.cancelMark`
       resumingPause: Bool = true
     ) async {
         Log.d("processAll")
@@ -787,7 +788,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 Log.e("handle this error: \(errorString)")
             }, cancelledClosure: {
                 cancelledClosure()
-            }, resumingPause: resumingPause)
+            }, cancelledSince: cancelledSince, resumingPause: resumingPause)
         }
     }
 
