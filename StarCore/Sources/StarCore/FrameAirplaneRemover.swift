@@ -1446,24 +1446,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         if shouldRemove {
             self.set(state: .assemblingProcessedFrame)
-            for y in 0 ..< height {
-                if alphaYAxis[y] == 0 { continue }
-                for x in 0 ..< width {
-                    var alpha = alphaLevels[y*width+x]
-                    if alpha > 0 {
-                        if alpha > 1 { alpha = 1 }
-
-
-                        try self.updatePixel(
-                          x: x, y: y,
-                          alpha: alpha,
-                          toData: &data,
-                          image: image,
-                          with: try originalImage.readPixel(atX: x, andY: y)
-                        )
-                    }
-                }
-            }
+            try await blend(alphaLevels, rows: alphaYAxis, toData: data,
+                            image: image, with: originalImage)
         } else {
             Log.i("frame \(frameIndex) NOT removing bad pixels")
         }
@@ -1534,37 +1518,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             
             // then actually remove each non zero alpha pixel,
             // replacing it with one calculated from other frames
-            for y in 0 ..< height {
-                if alphaYAxis[y] == 0 { continue }
-                for x in 0 ..< width {
-                    var alpha = alphaLevels[y*width+x]
-                    if alpha > 0 {
-                        if alpha > 1 { alpha = 1 }
-
-                        try updatePixel(
-                          x: x,
-                          y: y,
-                          alpha: alpha,
-                          toData: &data,
-                          image: image,
-                          with: try replacement.readPixel(atX: x, andY: y)
-                        )
-                        /*
-
-                         // test paint the expected alpha levels as colors
-                         
-                         var paintPixel = Pixel()
-                         paintPixel.blue = 0xFFFF
-                         paintPixel.green = UInt16(Double(0xFFFF)*alpha)
-                         paint(x: x, y: y, why: reason, alpha: alpha,
-                         toData: &data,
-                         image: image,
-                         paintPixel: paintPixel)
-                         */
-
-                    }
-                }
-            }
+            try await blend(alphaLevels, rows: alphaYAxis, toData: data,
+                            image: image, with: replacement)
         } else {
             Log.i("frame \(frameIndex) NOT removing bad pixels")
         }
@@ -1594,12 +1549,6 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             throw "frame \(frameIndex) cannot remove pixels without outlier groups"
         }
         
-        // the alpha level to apply to each pixel in the image
-        // indexed by y*width+x
-        // this is esentially a layer mask for the frame, 
-        // with the adjusted neighbor frame underneath
-        var alphaYAxis = [UInt8](repeating: 0, count: height)
-
         // first go through the outlier groups and determine what alpha
         // level to apply to each pixel in this frame.
         // alpha zero means no removing, keep original pixel
@@ -1613,49 +1562,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
           radius: config.outlierGroupPaintBorderPixels
         )
         
-        // The mask is symmetric about its `center` pixel (index `Int(radius + 1)`), so that is the
-        // pixel to lay over each outlier pixel. This used `Int(radius)`, one short, which slid
-        // every removal halo a pixel up and to the left of the pixels it was meant to cover.
-        let removeMaskIntRadius = removeMask.center
-
-        // The frame's alpha, one 16-bit index per pixel into the mask's own values (see
-        // `RemovalAlphaLevels`), and the mask pre-converted to those indices.
-        var alphaLevels = RemovalAlphaLevels(mask: removeMask, pixelCount: width*height)
-        let maskLevels = removeMask.pixels.map { alphaLevels.level(of: $0) }
-
-        // only remove when we have found at least one positive outlier group
-        var shouldRemove = false
-        
+        // only remove when we have found at least one positive outlier group.  The actor only
+        // snapshots which pixels those are; the mask is laid over them in `NativeWork`.
+        var selected: [Set<SortablePixel>] = []
         for (_, group) in await outlierGroups.getMembers() {
             if let reason = await group.shouldRemove(),
                selection.covers(reason)
             {
-                shouldRemove = true
                 //Log.d("frame \(frameIndex) removing over group \(group) for reason \(reason)")
-
-                for pixel in group.pixelSet {
-                    // start in frame coords
-                    let maskStartX = pixel.x - removeMaskIntRadius
-                    let maskStartY = pixel.y - removeMaskIntRadius
-
-                    // rows outermost, so the inner loop walks a row of the frame in memory order
-                    for maskY in 0..<removeMask.size {
-                        let frameY = maskY + maskStartY
-                        if frameY < 0 || frameY >= height { continue }
-                        for maskX in 0..<removeMask.size {
-                            let frameX = maskX + maskStartX
-                            if frameX >= 0, frameX < width {
-                                let frameIndex = frameY*width+frameX
-                                let maskIndex = maskY*removeMask.size+maskX
-
-                                if alphaLevels.raise(frameIndex, to: maskLevels[maskIndex]) {
-                                    alphaYAxis[frameY] = 0xFF
-                                }
-                            }
-                        }
-                    }
-                }
+                selected.append(group.pixelSet)
             }
+        }
+        let shouldRemove = !selected.isEmpty
+
+        let pixelSets = selected
+        let width = self.width
+        let height = self.height
+        let (alphaLevels, alphaYAxis) = await NativeWork.run {
+            RemovalKernel.buildMask(pixelSets: pixelSets, mask: removeMask,
+                                    width: width, height: height)
         }
 
         if config.writeOutlierGroupFiles { // XXX this config value is very much overloaded
@@ -1717,42 +1642,20 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         return try starAligned.apply(mask: skyMask, with: earthAligned)
     }
 
-    // remove a selected outlier pixel with data from pixels from adjecent frames
-    internal func updatePixel(x: Int, y: Int,
-                              alpha: Double,
-                              toData data: inout ImageBuffer<UInt16>,
-                              image: PixelatedImage,
-                              with overwritingPixel: Pixel) throws
+    /// `RemovalKernel.blend` off the actor.  `data` shares its storage with the caller's buffer.
+    private func blend(_ levels: RemovalAlphaLevels,
+                       rows: [UInt8],
+                       toData data: ImageBuffer<UInt16>,
+                       image: PixelatedImage,
+                       with source: PixelatedImage) async throws
     {
-        var overwritingPixel = overwritingPixel
-        let op = try image.readPixel(atX: x, andY: y)
-
-        //Log.d("frame \(frameIndex) updating pixel @ (\(x), \(y)) from \(op) to \(overwritingPixel) with alpha \(alpha)")
-        
-        if alpha < 1 {
-            // merge in original value
-            overwritingPixel = Pixel(merging: overwritingPixel, with: op, atAlpha: alpha)
-            //Log.d("frame \(frameIndex) updating pixel @ (\(x), \(y)) overwritingPixel is now \(overwritingPixel) after merge with alpha \(alpha)")
-        }
-
-        // the is the place in the image data to write to
-        let offset = (Int(y) * image.bytesPerRow/2) + (Int(x) * image.bytesPerPixel/2)
-
-        // actually remove that airplane like thing in the image data
-        if self.componentsPerPixel == 1 {
-            // one componant per pixel, binary 16 bit image
-            data[offset] = overwritingPixel.red
-        } else if self.componentsPerPixel == 3 {
-            // three componants per pixel, RGB 16 bit image
-            data[offset] = overwritingPixel.red
-            data[offset+1] = overwritingPixel.green
-            data[offset+2] = overwritingPixel.blue
-        } else if self.componentsPerPixel == 4 {
-            // four componants per pixel, RGBA 16 bit image
-            data[offset] = overwritingPixel.red
-            data[offset+1] = overwritingPixel.green
-            data[offset+2] = overwritingPixel.blue
-            data[offset+3] = 0xFFFF
+        let width = self.width
+        let height = self.height
+        let components = self.componentsPerPixel
+        try await NativeWork.run {
+            try RemovalKernel.blend(levels: levels, rows: rows, width: width, height: height,
+                                    image: image, source: source, components: components,
+                                    data: data)
         }
     }
 
