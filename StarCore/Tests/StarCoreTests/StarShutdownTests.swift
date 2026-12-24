@@ -86,4 +86,17 @@ final class StarShutdownTests: XCTestCase {
         let exit = try XCTUnwrap(tail.range(of: "exit(128 + signo)"))
         XCTAssertTrue(hook.upperBound <= kill.lowerBound && kill.upperBound <= exit.lowerBound)
     }
+
+    /// The non-throwing `write` raises once the terminal is gone, so neither this file nor the cli may use it on stderr.
+    /// The behaviour itself is `ClosedOutputTests` in the cli, which closes a pty under a running `star`.
+    func testNoStderrWriteCanRaise() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let raising = try NSRegularExpression(pattern: #"standardError\s*\.write\(\s*(?!contentsOf:)"#)
+        for path in ["StarCore/Sources/StarCore/StarShutdown.swift", "cli/Sources/star/StarCli.swift"] {
+            let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            let found = raising.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source))
+            XCTAssertEqual(found, 0, "\(path) writes to stderr with a write that raises; use writeToStderr")
+        }
+    }
 }

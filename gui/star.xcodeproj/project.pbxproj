@@ -357,7 +357,9 @@
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
 		A7B84CA84670D349488D5243 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesMergeTests.swift; sourceTree = "<group>"; };
+		A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7360236023602360236AB02 /* FailedOpenTests.swift */; };
 		A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */; };
+		A7360236023602360236AB02 /* FailedOpenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailedOpenTests.swift; sourceTree = "<group>"; };
 		A8361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift */; };
 		A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReopenFolderKeepsConfigTests.swift; sourceTree = "<group>"; };
 		A7361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSequenceHorizonLinesTests.swift; sourceTree = "<group>"; };
@@ -693,6 +695,7 @@
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
 				A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */,
 				A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */,
+				A7360236023602360236AB02 /* FailedOpenTests.swift */,
 				A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */,
 				A7361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift */,
 				A7FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift */,
@@ -1062,6 +1065,7 @@
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
 				A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */,
 				A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */,
+				A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */,
 				A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */,
 				A8361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift in Sources */,
 				A8FF5C14D1A1E9FE47C0EA25 /* UserPreferencesStoreTests.swift in Sources */,

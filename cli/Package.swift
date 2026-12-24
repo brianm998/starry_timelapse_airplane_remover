@@ -79,7 +79,7 @@ let package = Package(
     ],
     dependencies: [
         // Dependencies declare other packages that this package depends on.
-        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
         .package(name: "StarCore", path: "../StarCore"),
         // The Gherkin step vocabulary and generated features (pure data; see ../gherkin/README.md).
         .package(name: "StarGherkin", path: "../gherkin/StarGherkin"),

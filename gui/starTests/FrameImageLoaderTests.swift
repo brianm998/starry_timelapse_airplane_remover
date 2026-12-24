@@ -154,4 +154,34 @@ final class FrameImageLoaderTests: XCTestCase {
         XCTAssertNil(loader.peek(paths[0]), "least recently used goes first")
         XCTAssertNotNil(loader.peek(paths[4]))
     }
+
+    func testForgetGivesBytesBack() async throws {
+        // each 64x64 picture is 16 KB decoded; room for two
+        let loader = FrameImageLoader(byteBudget: 40_000)
+        let paths = try (0..<3).map { try writeJPEG("f\($0).jpg", side: 64) }
+
+        for _ in 0..<5 {
+            await loader.request(path: paths[0]).settled()
+            loader.forget(path: paths[0])
+        }
+        XCTAssertEqual(loader.cachedBytes, 0)
+
+        await loader.request(path: paths[1]).settled()
+        await loader.request(path: paths[2]).settled()
+        XCTAssertNotNil(loader.peek(paths[1]))
+        XCTAssertNotNil(loader.peek(paths[2]))
+    }
+
+    func testLoadFinishingAfterForgetAddsNoBytes() async throws {
+        let loader = FrameImageLoader()
+        let path = try writeJPEG("late-forget.jpg", side: 64)
+
+        // nothing has yielded since the request, so the load is still in flight
+        let entry = loader.request(path: path)
+        loader.forget(path: path)
+        await entry.settled()
+
+        XCTAssertEqual(loader.cachedBytes, 0)
+        XCTAssertNil(loader.peek(path))
+    }
 }

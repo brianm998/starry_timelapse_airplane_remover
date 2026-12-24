@@ -10,6 +10,10 @@ case "$*" in
 esac
 pkg=""; prev=""
 for a in "$@"; do [ "$prev" = "--package-path" ] && pkg="$a"; prev="$a"; done
+stale="error: file '/x/ImageAligner.h' has been modified since the module file '/x/StarCpp.pcm' was built: size changed"
+[ "$STUB_FAIL" = other ] && { mkdir -p "$pkg/.build"; touch "$pkg/.build/kept"; echo "error: missing argument" >&2; exit 65; }
+[ "$STUB_FAIL" = always ] && { echo "$stale" >&2; exit 1; }
+[ -e "$pkg/.build/stale" ] && { echo "$stale" >&2; exit 1; }
 if [ -n "$pkg" ]; then
   if [ ! -f "$STUB_STAMP" ] || [ -n "$(find "$pkg/.." -type f -newer "$STUB_STAMP" 2>/dev/null | head -1)" ]; then echo compile >> "$STUB_LOG"; fi
 fi
@@ -44,11 +48,11 @@ class RunEval(unittest.TestCase):
                         STAR_BUILD_CACHE=str(self.cache), STUB_LOG=str(self.log), STUB_BIN=str(self.bin),
                         STUB_STAMP=str(self.t / "stamp"))
 
-    def run_eval(self, **extra):
+    def run_eval(self, returncode=0, **extra):
         env = dict(self.env, **extra)
         r = subprocess.run(["bash", str(self.repo / "horizon_corpus" / "run_eval.sh"), str(self.t / "out")],
                            env=env, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.returncode, returncode, r.stderr)
         return r
 
     def calls(self):
@@ -56,6 +60,35 @@ class RunEval(unittest.TestCase):
 
     def tree(self):
         return next((self.cache / "horizon-corpus").glob("*/tree"))
+
+    def builds(self):
+        return [c for c in self.calls() if c.startswith("build ") and "--show-bin-path" not in c]
+
+    def bench_ran(self):
+        return any(c.startswith("SRCDIR=") for c in self.calls())
+
+    def test_stale_module_is_rebuilt_from_clean(self):
+        self.run_eval()
+        stale = self.tree() / "horizon_test_bench" / ".build" / "stale"
+        stale.parent.mkdir(exist_ok=True)
+        stale.touch()
+        self.log.write_text("")
+        r = self.run_eval()
+        self.assertFalse(stale.exists())
+        self.assertEqual(r.stderr.count("warning"), 1)
+        self.assertEqual(len(self.builds()), 2)
+        self.assertTrue(self.bench_ran())
+
+    def test_unrelated_failure_is_not_retried(self):
+        self.run_eval(returncode=65, STUB_FAIL="other")
+        self.assertEqual(len(self.builds()), 1)
+        self.assertTrue((self.tree() / "horizon_test_bench" / ".build" / "kept").exists())
+        self.assertFalse(self.bench_ran())
+
+    def test_persistent_stale_module_is_retried_once(self):
+        self.run_eval(returncode=1, STUB_FAIL="always")
+        self.assertEqual(len(self.builds()), 2)
+        self.assertFalse(self.bench_ran())
 
     def test_identical_second_run_compiles_nothing(self):
         self.run_eval()

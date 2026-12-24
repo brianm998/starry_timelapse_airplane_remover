@@ -86,6 +86,27 @@ public enum GPUOps {
     /// The run marker records it, so a run that dies mid-merge is recognisable afterwards.
     public static var mergesInFlight: Int { stateLock.withLock { _mergesInFlight } }
 
+    /// What a command buffer was doing, for reporting its failure.
+    enum OperationKind: String {
+        case warp = "warp"
+        case merge = "median merge"
+        case siftPyramid = "SIFT pyramid"
+        case akazePyramid = "AKAZE pyramid"
+    }
+
+    nonisolated(unsafe) private static var _reportedFailures: Set<OperationKind> = []
+
+    /// Logs the first failed command buffer of each kind, so a failing GPU does not go unsaid
+    /// and does not fill the log with a line per frame either. Returns whether it logged.
+    @discardableResult
+    static func reportFailure(of kind: OperationKind, error: Error?) -> Bool {
+        guard stateLock.withLock({ _reportedFailures.insert(kind).inserted }) else { return false }
+        Log.w("GPU \(kind.rawValue) failed, using the CPU instead: "
+              + "\(error.map { String(describing: $0) } ?? "no error given") "
+              + "(further \(kind.rawValue) failures are not logged)")
+        return true
+    }
+
     static func mergeBegan() { stateLock.withLock { _mergesInFlight += 1 } }
     static func mergeEnded() { stateLock.withLock { _mergesInFlight -= 1 } }
 
@@ -521,9 +542,13 @@ private final class MetalGPUBackend: @unchecked Sendable {
     }
 
     /// Commits a command buffer, waits for it, and books how long the device itself ran it.
-    private func commitAndWait(_ cmdBuf: MTLCommandBuffer) {
+    /// A failure is logged here, once per `kind`: every caller falls back to the CPU.
+    private func commitAndWait(_ cmdBuf: MTLCommandBuffer, kind: GPUOps.OperationKind) {
         cmdBuf.commit()
         cmdBuf.waitUntilCompleted()
+        if cmdBuf.status != .completed {
+            GPUOps.reportFailure(of: kind, error: cmdBuf.error)
+        }
         GPUOps.recordDevice(startTime: cmdBuf.gpuStartTime, endTime: cmdBuf.gpuEndTime)
     }
 
@@ -702,7 +727,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
 
         dispatch(encoder: encoder, pipeline: pipeline, width: cols, height: rows)
         encoder.endEncoding()
-        commitAndWait(cmdBuf)
+        commitAndWait(cmdBuf, kind: .warp)
         guard cmdBuf.status == .completed else { return false }
 
         memcpy(UnsafeMutableRawPointer(mutating: dstPtr), dstBuf.contents(), rows * dstStepBytes)
@@ -1043,7 +1068,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
             sync.endEncoding()
         }
 
-        commitAndWait(cmdBuf)
+        commitAndWait(cmdBuf, kind: .merge)
         guard cmdBuf.status == .completed else { return false }
         bound.finish()
         mergeStateLock.withLock {
@@ -1339,7 +1364,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard all.count == textures.count else { return nil }
         guard let readbacks = encodeReadbacks(cmdBuf, textures: all) else { return nil }
 
-        commitAndWait(cmdBuf)
+        commitAndWait(cmdBuf, kind: .siftPyramid)
         guard cmdBuf.status == .completed else {
             giveReadbackBuffers(readbacks)
             return nil
@@ -1664,7 +1689,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard ltAll.count == levelCount, smoothAll.count == levelCount else { return nil }
         guard let readbacks = encodeReadbacks(cmdBuf, textures: ltAll + smoothAll) else { return nil }
 
-        commitAndWait(cmdBuf)
+        commitAndWait(cmdBuf, kind: .akazePyramid)
         guard cmdBuf.status == .completed else {
             giveReadbackBuffers(readbacks)
             return nil

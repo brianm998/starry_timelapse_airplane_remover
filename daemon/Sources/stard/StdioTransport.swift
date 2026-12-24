@@ -197,6 +197,10 @@ actor StdioTransport {
         send(env)
     }
 
+    // The error code of an answer that is not a failure: what was asked for has not been made yet.
+    // The client shows nothing for it and reports every other error.
+    static let notReadyCode: Int32 = 425
+
     // Send an ERROR envelope for the given request id.
     func sendError(id: UInt64, message: String, code: Int32 = 0) {
         var env = Star_V1_Envelope()

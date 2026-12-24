@@ -101,7 +101,7 @@ final class ExactWarpEquivalenceTests: XCTestCase {
         case 8: h[2] = 0.5; h[5] = 0.5
         default: h[2] = 0.03125 * Double(rng.below(81) - 40); h[5] = 0.03125 * Double(rng.below(81) - 40)
         }
-        return MatWrapper(homographyValues: h)
+        return MatWrapper(homographyValues: h)!
     }
 
     func testTheExactWarpReturnsOpenCVsBytes() throws {

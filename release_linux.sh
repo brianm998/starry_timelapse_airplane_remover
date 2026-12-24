@@ -7,7 +7,7 @@
 # it at <exe dir>/../share/star, so the two must stay in step.
 #
 # Prerequisites (Debian/Ubuntu):
-#   apt install cmake make git pkg-config perl dpkg-dev \
+#   apt install cmake make git pkg-config perl dpkg-dev binutils \
 #               libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev
 #   # Swift toolchain from https://www.swift.org/download/
 #
@@ -82,6 +82,10 @@ case "$(uname -m)" in
     *)       DPKG_ARCH="$(uname -m)" ;;
 esac
 
+# The oldest glibc the built binary can load with, so dpkg refuses to install it anywhere older.
+GLIBC_FLOOR="$(bash "$REPO_ROOT/scripts/deb-glibc-floor.sh" "$BINARY")"
+echo "    Requires libc6 >= ${GLIBC_FLOOR}"
+
 PKG_STEM="star_cli_${STAR_VERSION}_${DPKG_ARCH}"
 PKG_DIR="$REPO_ROOT/cli/.build/${PKG_STEM}"
 DEB_FILE="$REPO_ROOT/cli/.build/${PKG_STEM}.deb"
@@ -107,7 +111,7 @@ Package: star
 Version: ${STAR_VERSION}${STAR_BUILD_NUMBER:+-${STAR_BUILD_NUMBER}}
 Architecture: ${DPKG_ARCH}
 Maintainer: Brian Martin
-Depends: libc6 (>= 2.17), libstdc++6
+Depends: libc6 (>= ${GLIBC_FLOOR}), libstdc++6
 Section: graphics
 Priority: optional
 Description: Nighttime timelapse airplane trail remover

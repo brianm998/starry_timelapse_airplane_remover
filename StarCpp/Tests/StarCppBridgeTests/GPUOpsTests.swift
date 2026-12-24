@@ -96,7 +96,7 @@ final class GPUOpsTests: XCTestCase {
         // the coverage-misses machinery, which the other tests already cover.
         let homography = MatWrapper(homographyValues: [1, 0, 12,
                                                         0, 1, 0,
-                                                        0, 0, 1])
+                                                        0, 0, 1])!
         let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
           baseImage: base, baseFrameIndex: 0,
           neighbors: [AlignmentNeighborInfo(filename: neighbourPath, maskFilename: nil,
@@ -126,7 +126,7 @@ final class GPUOpsTests: XCTestCase {
         let base = makeMat(width: width, height: height) { x, y, _ in pattern(x, y) }
         let neighbourPath = try write(makeMat(width: width, height: height) { x, y, _ in pattern(x, y) },
                                       named: "identity")
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
 
         func merged(useGPU: Bool) throws -> [[UInt16]] {
             let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
@@ -167,7 +167,7 @@ final class GPUOpsTests: XCTestCase {
         let theta = 0.03
         let homography = MatWrapper(homographyValues: [cos(theta), -sin(theta), 2.5,
                                                         sin(theta),  cos(theta), 1.5,
-                                                        0, 0, 1])
+                                                        0, 0, 1])!
 
         let gpuWarped = try XCTUnwrap(ImageAligner.debugWarp(src, homography: homography, useGPU: true))
         let cpuWarped = try XCTUnwrap(ImageAligner.debugWarp(src, homography: homography, useGPU: false))
@@ -203,7 +203,7 @@ final class GPUOpsTests: XCTestCase {
         let theta = 0.0004
         let homography = MatWrapper(homographyValues: [cos(theta), -sin(theta), 3.37,
                                                         sin(theta),  cos(theta), 1.21,
-                                                        0, 0, 1])
+                                                        0, 0, 1])!
         let gpu = try samples(of: try XCTUnwrap(ImageAligner.debugWarp(src, homography: homography, useGPU: true)))
         let cpu = try samples(of: try XCTUnwrap(ImageAligner.debugWarp(src, homography: homography, useGPU: false)))
         var differing = 0, total = 0
@@ -268,7 +268,7 @@ final class GPUOpsTests: XCTestCase {
                                                keypoints: nil, frameIndex: Int32(k + 1)))
             homography[k + 1] = MatWrapper(homographyValues: [1, 0, Double(-2 * (k + 1)),
                                                               0, 1, 0,
-                                                              0, 0, 1])
+                                                              0, 0, 1])!
         }
 
         let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
@@ -306,7 +306,7 @@ final class GPUOpsTests: XCTestCase {
                                                keypoints: nil, frameIndex: Int32(k + 1)))
             homography[k + 1] = MatWrapper(homographyValues: [1, 0, Double(-2 * (k + 1)),
                                                               0, 1, 0,
-                                                              0, 0, 1])
+                                                              0, 0, 1])!
         }
 
         let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
@@ -403,7 +403,7 @@ final class GPUOpsTests: XCTestCase {
             homography[offset] = MatWrapper(homographyValues: [
               cos(theta), -sin(theta), cx - cos(theta) * cx + sin(theta) * cy - 3.7 * Double(offset),
               sin(theta), cos(theta), cy - sin(theta) * cx - cos(theta) * cy + 1.3 * Double(offset),
-              0, 0, 1])
+              0, 0, 1])!
         }
         ImageCache.setLoader { pool[$0] }
         return AlignedMergeFixture(width: width, height: height, base: base, neighbours: neighbours,
@@ -697,7 +697,7 @@ final class GPUMergeForcedOffTests: XCTestCase {
                                                maskFilename: nil, keypoints: nil,
                                                frameIndex: Int32(k + 1)))
             homography[k + 1] = MatWrapper(homographyValues: [1, 0, 0.37 * Double(k % 3),
-                                                              0, 1, 0, 0, 0, 1])
+                                                              0, 1, 0, 0, 0, 1])!
         }
         try assertRunsOnTheCPU("alignAndMedianMerge") { useGPU in
             let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
@@ -734,7 +734,7 @@ final class GPUMergeForcedOffTests: XCTestCase {
         let theta = 0.0004
         let homography = MatWrapper(homographyValues: [cos(theta), -sin(theta), 3.37,
                                                         sin(theta), cos(theta), 1.21,
-                                                        0, 0, 1])
+                                                        0, 0, 1])!
         try assertRunsOnTheCPU("debugWarp") { useGPU in
             try XCTUnwrap(ImageAligner.debugWarp(src, homography: homography, useGPU: useGPU))
         }

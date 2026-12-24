@@ -1,5 +1,5 @@
-Source: StarCore/Sources/StarCoreSQLite/include/sqlite3.h in this repository (SQLite amalgamation from https://sqlite.org/2025/)
-Version: SQLite 3.49.1
+Source: StarCore/Sources/StarCoreSQLite/include/sqlite3.h in this repository (SQLite amalgamation from https://sqlite.org/2026/)
+Version: SQLite 3.55.0
 ------------------------------------------------------------------------
 /*
 ** 2001-09-15

@@ -54,6 +54,11 @@ object WarningRouting {
     /** [banner]'s time is up: it comes down, unless something replaced it in the meantime. */
     fun expire(state: WarningState, banner: BannerWarning): WarningState = if (state.banner == banner) state.copy(banner = null) else state
 
-    /** The sequence was closed: a condition acknowledged about it is not acknowledged about the next, and a banner about it is not still up. */
-    fun reset(state: WarningState): WarningState = WarningState(critical = state.critical)
+    /**
+     * The sequence was closed: a condition acknowledged about it is not acknowledged about the next, and a banner about it is not still up.
+     * With [openingNext], the reset is the one made as a new sequence is shown: a video that came in short was reported while it was being
+     * imported, before that, so its banner stays.
+     */
+    fun reset(state: WarningState, openingNext: Boolean = false): WarningState =
+        WarningState(critical = state.critical, banner = state.banner?.takeIf { openingNext && it.warning.kind == "videoImportedShort" })
 }

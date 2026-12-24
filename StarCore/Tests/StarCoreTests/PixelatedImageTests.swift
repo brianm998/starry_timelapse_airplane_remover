@@ -223,9 +223,9 @@ final class PixelatedImageTests: XCTestCase {
 
     // MARK: - clone
 
-    func testACloneIsIndependentOfItsSource() {
+    func testACloneIsIndependentOfItsSource() throws {
         let original = sixteenBitGray(width: 4, height: 4) { x, y in UInt16(x + y) }
-        let copy = original.clone
+        let copy = try XCTUnwrap(original.clone)
 
         XCTAssertEqual(copy.width, original.width)
         XCTAssertEqual(copy.height, original.height)

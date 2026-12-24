@@ -186,7 +186,7 @@ enum IngestReview {
             }
             mat = scaled
         }
-        guard let shown = PixelatedImage(mat: mat.ensureEightBit(stretched: true)),
+        guard let shown = mat.ensureEightBit(stretched: true).flatMap({ PixelatedImage(mat: $0) }),
               case .eightBit(let source) = shown.imageData else {
             throw CorpusError("Cannot convert for \(path)")
         }

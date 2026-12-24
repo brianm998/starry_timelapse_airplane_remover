@@ -47,7 +47,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
               bytesPerRow: width * 6,
               data: ptr.baseAddress!,
               takeOwnership: false
-            ).clone()
+            ).clone()!
         }
     }
 
@@ -77,7 +77,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         try body()
     }
 
-    private let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+    private let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
 
     // MARK: - The static merge, which warps nothing and so has no holes
 
@@ -169,7 +169,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         // dst(x, y) = src(x - 31, y - 6): covered for x >= 31 and y >= 6
         let shifted = MatWrapper(homographyValues: [1, 0, 31,
                                                     0, 1, 6,
-                                                    0, 0, 1])
+                                                    0, 0, 1])!
 
         try withLoader(["n1": bright]) {
             let result = try XCTUnwrap(
@@ -247,7 +247,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
         let bright = frame(background: (40000, 12000, 900))
         let shifted = MatWrapper(homographyValues: [1, 0, 17,
                                                     0, 1, 9,
-                                                    0, 0, 1])
+                                                    0, 0, 1])!
 
         try withLoader(["n1": bright, "n2": frame(background: (500, 900, 1800))]) {
             func merge(streamingThreshold: Int64) throws -> [UInt16] {
@@ -288,7 +288,7 @@ final class MergeCoveragePlaneTests: XCTestCase {
             frames["n\(i)"] = frame(background: (UInt16(3000 * i), 1000, 2000))
             homographies[i] = MatWrapper(homographyValues: [1, 0, Double(i * 3),
                                                             0, 1, Double(i),
-                                                            0, 0, 1])
+                                                            0, 0, 1])!
         }
 
         try withLoader(frames) {

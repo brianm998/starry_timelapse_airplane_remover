@@ -133,7 +133,6 @@
   "operation.star_keypoints": "ont des points clés d'étoiles",
   "progress.frames_complete": "{0} / {1} images terminées",
   "progress.frames_in_operation": "{0} images {1}",
-  "progress.frames_in_state": "{0} images {1}",
   "run_marker.advice.crashed": "star a reçu {0} et s'est arrêté. C'est un bogue de star, pas un problème de vos images — merci de le signaler.",
   "run_marker.advice.crashed.memory_too": "La mémoire était également très élevée à ce moment-là ({0} % de cette machine) ; le plantage pourrait donc être une allocation qui a échoué. Réessayer avec --keypoint-divisor 1.5 vaut la peine, en plus de le signaler.",
   "run_marker.advice.crashed.os_report": "Le système d'exploitation a aussi écrit son propre rapport de plantage, qui contient la trace. Sur macOS, c'est le fichier le plus récent pour ce programme dans :",
@@ -554,8 +553,6 @@
   "ui.legend": "Légende",
   "ui.linear_blob_connector": "Connecteur linéaire de taches",
   "ui.linear_blob_connector_desc": "Cette étape parcourt récursivement les taches proches pour trouver des groupes de voisines dans un ensemble.\nElle tente ensuite d'en combiner certaines en une ligne (si la ligne obtenue est assez bonne)",
-  "ui.linear_blob_extender": "Extenseur linéaire de taches",
-  "ui.linear_blob_extender_desc": "Cette étape suit la ligne de la tache pour chercher d'autres taches proches",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1327,6 +1324,7 @@
   "warning.title.decisions_save_failed": "Modifications non enregistrées",
   "warning.decisions_save_failed.message": "star n'a pas pu enregistrer vos modifications de l'image {0} : {1}",
   "warning.decisions_save_failed.suggestion": "Vos choix restent appliqués dans cette fenêtre. Libérez de l'espace disque ou rendez le dossier de travail accessible en écriture, puis modifiez à nouveau l'image ou fermez la séquence pour les enregistrer.",
+  "warning.settings_save_failed.message": "star n’a pas pu enregistrer vos réglages : vos modifications seront perdues à la fermeture de cette séquence. Libérez de l’espace disque ou rendez le dossier de travail accessible en écriture, puis modifiez à nouveau un réglage. ({0})",
   "run.error.output_missing": "image {0} : aucune image de sortie n'a été écrite ({1})",
   "ui.frames_differ_only_by_extension": "{0} contient des images dont les noms ne diffèrent que par l'extension, comme {1} et {2} ({3} nom(s) au total). star conserve ses fichiers de travail par nom, ils s'écraseraient donc mutuellement. Déplacez un des jeux de fichiers dans un autre dossier, puis rouvrez-le.",
   "error.render_target_is_input": "La vidéo serait écrite par-dessus {0}, qui est l'un des fichiers dont elle est faite. Choisissez un autre nom de fichier pour la vidéo.",
@@ -1365,5 +1363,7 @@
   "warning.homography_save_failed.message": "star n'a pas pu enregistrer l'alignement de l'image {0} : {1}. Ce traitement l'utilise quand même, mais un traitement ultérieur devra le recalculer.",
   "ui.render_video_frames_left_out": "{0} images sur {1} ne figurent pas dans la vidéo",
   "warning.title.nothing_to_align": "Image laissée inchangée",
-  "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal."
+  "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal.",
+  "warning.title.video_imported_short": "Vidéo importée incomplètement",
+  "warning.video_imported_short.message": "{0} est peut-être endommagé ou incomplet : {1} images ont été importées alors que {2} étaient attendues. Vérifiez le fichier ou copiez-le à nouveau avant d’utiliser le résultat."
 }

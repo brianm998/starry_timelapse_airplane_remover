@@ -306,8 +306,11 @@ final public actor FrameOutlierProcessor {
             if let outlierGroups = await loadOutliersFromFile() {
                 callbacks.frameOutliersLoadedCallback?(frameIndex, .loading)
                 Log.d("frame \(frameIndex) loading outliers from file")
-                for outlier in await outlierGroups.getMembers().values {
-                    await outlier.set(frame: frame!)
+                // bound once: `frame` is weak and the sequence can close during these awaits
+                if let frame {
+                    for outlier in await outlierGroups.getMembers().values {
+                        await outlier.set(frame: frame)
+                    }
                 }
 
                 self.outlierGroups = outlierGroups

@@ -24,7 +24,7 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
               bytesPerRow: w * 6,
               data: ptr.baseAddress!,
               takeOwnership: false
-            ).clone())!
+            ).clone()!)!
         }
     }
 

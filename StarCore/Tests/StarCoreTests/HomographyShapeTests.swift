@@ -51,7 +51,7 @@ final class HomographyShapeTests: FrameHarnessTestCase {
     func testANonFiniteResultIsStoredAsNone() async throws {
         var values: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
         values[4] = .nan
-        let info = AlignmentWarpInfo(homography: MatWrapper(homographyValues: values), deviation: .nan,
+        let info = AlignmentWarpInfo(homography: MatWrapper(homographyValues: values)!, deviation: .nan,
                                      alignmentState: .homographySuccess, frameIndex: 2)
         let codable = info.toCodable()
         XCTAssertNil(codable.homography)

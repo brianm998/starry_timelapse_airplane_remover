@@ -141,7 +141,7 @@ final class CloudAwareMergeReplayTests: XCTestCase {
                 infos.append(AlignmentNeighborInfo(filename: "\(source)/\(name(n.frameIndex + 1))",
                                                    maskFilename: nil, keypoints: nil,
                                                    frameIndex: Int32(n.frameIndex)))
-                homography[n.frameIndex - baseIndex] = MatWrapper(homographyValues: values)
+                homography[n.frameIndex - baseIndex] = MatWrapper(homographyValues: values)!
             }
             let base = try XCTUnwrap(MatWrapper.load(fromFilename: "\(source)/\(name(fileIndex))"),
                                      "cannot load frame \(fileIndex)")

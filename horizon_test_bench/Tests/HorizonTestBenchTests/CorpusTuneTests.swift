@@ -36,7 +36,7 @@ final class CorpusTuneTests: XCTestCase {
                                               componentsPerPixel: Int32(channels)),
                     bytesPerRow: width * channels * bits / 8, data: buffer.baseAddress!,
                     takeOwnership: false)
-                return mat.clone().write(to: path)
+                return mat.clone()!.write(to: path)
             }
         }
         let ok = bits == 8 ? save(values.map { UInt8($0) }) : save(values.map { UInt16($0 * 257) })

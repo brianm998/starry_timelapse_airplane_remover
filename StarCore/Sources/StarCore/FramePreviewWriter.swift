@@ -3,8 +3,7 @@ import logging
 
 /// Writes each frame's preview and thumbnail as the frame is extracted, so a filmstrip fills in while a video is still arriving.
 ///
-/// What `ImageAccessor.writeMissingImages(_:)` does for a whole sequence once, frame by frame as they land, on a low priority and
-/// a couple at a time.  The whole-sequence sweep skips frames that are not there yet, so the two never wait on each other.
+/// Frame by frame as they land, on a low priority and a couple at a time.
 public final class FramePreviewWriter: @unchecked Sendable {
     private let source: FrameSource
     private let imageAccessor: ImageAccessor

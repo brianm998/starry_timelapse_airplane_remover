@@ -56,8 +56,7 @@ enum FrameHandlers {
             let ref: Star_V1_ImageRef?
             switch req.size {
             case .original:
-                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode,
-                                                     directory: "\(session.scratchSessionDir)/fullres")
+                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode, copies: session.fullSizeCopies)
             case .thumbnail:
                 ref = await PreviewFiles.ref(for: frame, mode: starViewMode, size: .thumbnail)
             default:
@@ -65,7 +64,7 @@ enum FrameHandlers {
             }
             guard let ref else {
                 Log.d("Frame.GetPreview: frame \(frameIdx) mode \(starViewMode) unavailable (not generated yet)")
-                await transport.sendError(id: id, message: "preview not yet generated: frame \(frameIdx) mode \(starViewMode)"); return
+                await transport.sendError(id: id, message: "preview not yet generated: frame \(frameIdx) mode \(starViewMode)", code: StdioTransport.notReadyCode); return
             }
             Log.d("Frame.GetPreview: frame \(frameIdx) mode \(starViewMode) serving \(ref.path)")
             try await transport.respond(id: id, payload: ref.serializedData())
@@ -119,7 +118,7 @@ enum FrameHandlers {
             }
             await ensureOutliersLoaded(frame)
             guard let groups = await frame.getOutlierGroups() else {
-                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)"); return
+                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
             }
 
             let scratchDir = session.scratchSessionDir
@@ -205,7 +204,7 @@ enum FrameHandlers {
             }
             await ensureOutliersLoaded(frame)
             guard await frame.getOutlierGroups() != nil else {
-                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)"); return
+                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
             }
 
             let scratchDir = session.scratchSessionDir

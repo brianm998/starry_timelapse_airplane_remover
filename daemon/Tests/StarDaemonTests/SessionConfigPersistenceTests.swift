@@ -189,6 +189,50 @@ final class SessionConfigPersistenceTests: XCTestCase {
                       "a finished selection must not come back on the next open")
     }
 
+    /// A settings change that cannot reach disk is still applied and answered, so the user has to be told, and only once.
+    func testAReadOnlyConfigFolderPostsOneWarningForTwoChanges() async throws {
+        let scratch = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: scratch) }
+        let sequenceDir = try makeSequence(in: scratch, frames: 3)
+
+        let daemon = try launchDaemon(scratchDir: scratch)
+        defer { daemon.terminate() }
+        try await hello(daemon)
+
+        var openReq = Star_V1_OpenSequenceRequest()
+        openReq.sequenceDir = sequenceDir
+        openReq.initialConfig.outputPath = "\(scratch)/out"
+        let info: Star_V1_SessionInfo =
+          try await daemon.call(method: "Session.OpenSequence", request: openReq)
+
+        let folder = URL(fileURLWithPath: info.configJsonPath).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+        if FileManager.default.createFile(atPath: "\(folder)/probe", contents: Data()) {
+            throw XCTSkip("this user can write to a read-only folder")
+        }
+
+        var update = Star_V1_UpdateConfigRequest()
+        update.sessionID = info.sessionID
+        update.config = info.config
+        update.config.numberAlignedNeighborFrames = 5
+        _ = try await daemon.call(method: "Sequence.UpdateConfig", request: update) as Star_V1_Config
+        update.config.tripodHeadWasMoving = true
+        _ = try await daemon.call(method: "Sequence.UpdateConfig", request: update) as Star_V1_Config
+
+        // The warning is sent on its own, so it may trail the reply: a later call reads past it.
+        func saveWarnings() -> [Star_V1_Warning] { daemon.receivedWarnings.filter { $0.kind == "settingsSaveFailed" } }
+        var tries = 0
+        repeat {
+            try await Task.sleep(nanoseconds: 200_000_000)
+            try await hello(daemon)
+            tries += 1
+        } while saveWarnings().isEmpty && tries < 25
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try await hello(daemon)
+        XCTAssertEqual(saveWarnings().count, 1)
+    }
+
     /// Each override is a read, a change and a write of the whole config: done with an await between, one frame's put back another's.
     func testConcurrentPerFrameOverridesAreAllKept() async throws {
         let scratch = try makeScratchDir()

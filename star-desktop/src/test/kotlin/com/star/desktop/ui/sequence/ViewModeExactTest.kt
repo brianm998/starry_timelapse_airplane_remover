@@ -68,7 +68,7 @@ class ViewModeExactTest {
                     val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                     if (env.kind != Envelope.Kind.REQUEST) continue
                     if (env.method == "Frame.GetPreview") asked += GetFramePreviewRequest.parseFrom(env.payload)
-                    val reply = Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("preview not yet generated").setErrorCode(404).build()
+                    val reply = Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("preview not yet generated").setErrorCode(425).build()
                     synchronized(daemonToClientSink) { Framing.writeFrame(daemonToClientSink, reply.toByteArray()) }
                 }
             } catch (_: Throwable) {

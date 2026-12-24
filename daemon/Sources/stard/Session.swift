@@ -9,6 +9,9 @@ actor Session {
     nonisolated let sessionID: String
     nonisolated let scratchSessionDir: String
 
+    /// The full-size JPEG copies made for a zoomed-in client, in `fullres/` under `scratchSessionDir`.
+    nonisolated let fullSizeCopies: FullSizeCopies
+
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
@@ -120,6 +123,7 @@ actor Session {
     ) {
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
+        self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
         self.configJsonPath = configJsonPath
         self.configManager = configManager
         self.imageSequence = imageSequence

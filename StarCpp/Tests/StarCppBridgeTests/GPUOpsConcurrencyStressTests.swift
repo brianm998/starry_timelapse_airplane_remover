@@ -213,7 +213,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
         // Frame-index-relative, not content-relative, so one identity homography
         // dict (offsets 1...neighborsPerFrame) is valid for every job -- each job's
         // base is always "frame 0" and its neighbours "frame 1..neighborsPerFrame".
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
         let homography = Dictionary(uniqueKeysWithValues: (1...neighborsPerFrame).map { ($0, identity) })
         print("STRESS setup (writing \(neighborPoolSize) pool fixture files at \(width)x\(height)) took "
               + "\(Date().timeIntervalSince(setupStart))s")
@@ -294,7 +294,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
                       "run with 'swift test -c release' -- see doc comment")
         let width = 7016, height = 5988
         let src = Self.makeMat(width: width, height: height, seed: 1)
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
 
         func timeCalls(useGPU: Bool, count: Int) -> [TimeInterval] {
             (0..<count).map { _ in
@@ -371,7 +371,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
             homography[d] = MatWrapper(homographyValues: [
               a, b, cx - a * cx - b * cy - 20.7 * Double(d),
               c, e, cy - c * cx - e * cy + 3.1 * Double(d),
-              0, 0, 1])
+              0, 0, 1])!
         }
         ImageCache.setLoader { pool[$0] }
 

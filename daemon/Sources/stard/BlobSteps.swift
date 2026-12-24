@@ -52,8 +52,6 @@ enum BlobSteps {
             out = configurable("smallBlobRemover", "ui.small_blob_remover", "ui.small_blob_remover_desc", args)
         case .linearBlobConnector(let args):
             out = configurable("linearBlobConnector", "ui.linear_blob_connector", "ui.linear_blob_connector_desc", args)
-        case .linearBlobExtender(let args):
-            out = configurable("linearBlobExtender", "ui.linear_blob_extender", "ui.linear_blob_extender_desc", args)
         case .blobLineTrim(let args):
             out = configurable("blobLineTrim", "ui.blob_line_trim", "ui.blob_line_trim_desc", args)
         case .houghLineMatrixBlobConnector(let args):
@@ -134,7 +132,6 @@ enum BlobSteps {
         case .findBlobs(let args):                    try update(args, change, processor)
         case .smallBlobRemover(let args):             try update(args, change, processor)
         case .linearBlobConnector(let args):          try update(args, change, processor)
-        case .linearBlobExtender(let args):           try update(args, change, processor)
         case .blobLineTrim(let args):                 try update(args, change, processor)
         case .houghLineMatrixBlobConnector(let args): try update(args, change, processor)
         case .applyUserSlices, .compactBlobIds, .blobDupeCheck, .save, .frameState:

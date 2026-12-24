@@ -50,12 +50,12 @@ final class BitDepthConversionTests: XCTestCase {
         let up = try XCTUnwrap(gray8(all, width: 16).ensure16Bits())
         XCTAssertEqual(pixels16(up), all.map { UInt16($0) * 257 })
         XCTAssertEqual(pixels16(up).last, 65535)
-        XCTAssertEqual(pixels8(up.ensure8Bits()), all)
+        XCTAssertEqual(pixels8(up.ensure8Bits()!), all)
     }
 
     func testSixteenToEightRounds() {
         let m = gray16([65535, 128, 129, 0], width: 4)
-        XCTAssertEqual(pixels8(m.ensure8Bits()), [255, 0, 1, 0])
+        XCTAssertEqual(pixels8(m.ensure8Bits()!), [255, 0, 1, 0])
     }
 
     func testPreviewIsNotStretched() throws {
@@ -65,14 +65,14 @@ final class BitDepthConversionTests: XCTestCase {
         let a = try jpegPixel(sixteen, stretched: false)
         let b = try jpegPixel(twin, stretched: false)
         XCTAssertEqual(Int(a), Int(b), accuracy: 1)
-        XCTAssertEqual(pixels8(sixteen.ensureEightBit(stretched: false))[0], 78)
+        XCTAssertEqual(pixels8(sixteen.ensureEightBit(stretched: false)!)[0], 78)
     }
 
     func testDebugPreviewsStretch() throws {
         let values: [UInt16] = [0, 20000, 0, 20000]
         let m = gray16(values, width: 2)
-        XCTAssertEqual(pixels8(m.ensureEightBit(stretched: true)), [0, 255, 0, 255])
-        XCTAssertEqual(pixels8(m.ensureEightBit(stretched: false)), [0, 78, 0, 78])
-        XCTAssertEqual(pixels8(m.ensureEightBit()), [0, 255, 0, 255], "default keeps old behaviour")
+        XCTAssertEqual(pixels8(m.ensureEightBit(stretched: true)!), [0, 255, 0, 255])
+        XCTAssertEqual(pixels8(m.ensureEightBit(stretched: false)!), [0, 78, 0, 78])
+        XCTAssertEqual(pixels8(m.ensureEightBit()!), [0, 255, 0, 255], "default keeps old behaviour")
     }
 }

@@ -291,7 +291,7 @@ extension PixelatedImage {
     func addSky(height: Int) -> PixelatedImage? {
         guard height > 0 else { return self }
 
-        return PixelatedImage(mat: self.mat.addWhiteRows(onTop: Int32(height)))
+        return self.mat.addWhiteRows(onTop: Int32(height)).flatMap { PixelatedImage(mat: $0) }
     }
 
     /// Build a binary CV_8UC1 horizon mask from per-column Y values.
@@ -322,7 +322,7 @@ extension PixelatedImage {
               data: base,
               takeOwnership: false
             )
-            return PixelatedImage(mat: mat.clone())
+            return mat.clone().flatMap { PixelatedImage(mat: $0) }
         }
     }
 }

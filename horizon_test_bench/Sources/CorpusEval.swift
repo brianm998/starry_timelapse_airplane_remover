@@ -220,7 +220,7 @@ struct Overlay: Sendable {
             let mat = MatWrapper(width: width, height: height,
                                  cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 3),
                                  bytesPerRow: width * 3, data: base, takeOwnership: false)
-            return PixelatedImage(mat: mat.clone())
+            return mat.clone().flatMap { PixelatedImage(mat: $0) }
         }
         guard let image, image.writeTIFFEncoding(toFilename: path) else {
             throw CorpusError("cannot write overlay \(path)")

@@ -46,7 +46,7 @@ final class MergeFailureTests: XCTestCase {
     }
 
     private var identity: MatWrapper {
-        MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
     }
 
     private func alignedMerge(_ files: [String],

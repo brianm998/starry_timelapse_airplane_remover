@@ -145,7 +145,7 @@ final class MatWrapperTests: XCTestCase {
     /// `clone` has to deep copy: the callers that use it are about to mutate one of the two.
     func testACloneHasTheSameShapeButItsOwnBuffer() {
         let original = makeEightBitGray(width: 6, height: 5)
-        let copy = original.clone()
+        let copy = original.clone()!
 
         XCTAssertEqual(copy.cols, original.cols)
         XCTAssertEqual(copy.rows, original.rows)
@@ -157,7 +157,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testACloneCarriesTheSamePixelValues() {
         let original = makeEightBitGray(width: 4, height: 4)
-        let copy = original.clone()
+        let copy = original.clone()!
         for row in 0..<4 {
             for col in 0..<4 {
                 XCTAssertEqual(grayPixel(copy, row: row, col: col),
@@ -173,7 +173,7 @@ final class MatWrapperTests: XCTestCase {
     /// A caller reaching for it to read a pixel gets silent zeros, so it is worth a test
     /// saying so out loud.
     func testAtDoubleOnlyReadsDoubleMatrices() {
-        let homography = MatWrapper.fromHomographyValues([9, 8, 7, 6, 5, 4, 3, 2, 1])
+        let homography = MatWrapper.fromHomographyValues([9, 8, 7, 6, 5, 4, 3, 2, 1])!
         XCTAssertEqual(homography.atDouble(row: 0, col: 0), 9)
 
         let image = makeEightBitGray(width: 4, height: 4)
@@ -198,7 +198,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testEnsure8BitsDemotesASixteenBitMat() {
         let sixteen = makeSixteenBitColor(width: 4, height: 4)
-        let eight = sixteen.ensure8Bits()
+        let eight = sixteen.ensure8Bits()!
         XCTAssertTrue(eight.is8Bits)
         XCTAssertEqual(eight.channels, 3, "demoting depth must not drop channels")
         XCTAssertEqual(eight.cols, 4)
@@ -207,7 +207,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testEnsuringADepthAMatAlreadyHasIsANoOpInShape() {
         let eight = makeEightBitGray(width: 3, height: 3)
-        let again = eight.ensure8Bits()
+        let again = eight.ensure8Bits()!
         XCTAssertTrue(again.is8Bits)
         XCTAssertEqual(again.cols, 3)
         XCTAssertEqual(again.rows, 3)
@@ -215,7 +215,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testARoundTripThroughSixteenBitsAndBackKeepsTheGeometry() {
         let original = makeEightBitGray(width: 5, height: 6)
-        let back = original.ensure16Bits()!.ensure8Bits()
+        let back = original.ensure16Bits()!.ensure8Bits()!
         XCTAssertTrue(back.is8Bits)
         XCTAssertEqual(back.cols, 5)
         XCTAssertEqual(back.rows, 6)
@@ -225,7 +225,7 @@ final class MatWrapperTests: XCTestCase {
     /// the wrong bytes.  This is the one conversion with a documented hard requirement.
     func testEnsureGray8UCollapsesColourToOneEightBitChannel() {
         let colour = makeSixteenBitColor(width: 4, height: 4)
-        let gray = colour.ensureGray8U()
+        let gray = colour.ensureGray8U()!
         XCTAssertEqual(gray.channels, 1)
         XCTAssertEqual(gray.bitsPerComponent, 8)
         XCTAssertTrue(gray.is8Bits)
@@ -234,7 +234,7 @@ final class MatWrapperTests: XCTestCase {
     }
 
     func testEnsureGray8UOnAnAlreadyGrayMatKeepsIt() {
-        let gray = makeEightBitGray(width: 4, height: 4).ensureGray8U()
+        let gray = makeEightBitGray(width: 4, height: 4).ensureGray8U()!
         XCTAssertEqual(gray.channels, 1)
         XCTAssertEqual(gray.bitsPerComponent, 8)
     }
@@ -286,7 +286,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testAddingWhiteRowsOnTopGrowsHeightAndFillsWithWhite() {
         let mat = makeEightBitGray(width: 8, height: 4)
-        let padded = mat.addWhiteRows(onTop: 3)
+        let padded = mat.addWhiteRows(onTop: 3)!
         XCTAssertEqual(padded.rows, 7)
         XCTAssertEqual(padded.cols, 8)
         for col in 0..<8 {
@@ -299,7 +299,7 @@ final class MatWrapperTests: XCTestCase {
     /// number of rows added.
     func testAddingWhiteRowsShiftsTheOriginalDownwards() {
         let mat = makeEightBitGray(width: 8, height: 4)
-        let padded = mat.addWhiteRows(onTop: 3)
+        let padded = mat.addWhiteRows(onTop: 3)!
         for row in 0..<4 {
             for col in 0..<8 {
                 XCTAssertEqual(grayPixel(padded, row: row + 3, col: col),
@@ -311,7 +311,7 @@ final class MatWrapperTests: XCTestCase {
 
     func testAddingZeroWhiteRowsLeavesTheHeightAlone() {
         let mat = makeEightBitGray(width: 8, height: 4)
-        XCTAssertEqual(mat.addWhiteRows(onTop: 0).rows, 4)
+        XCTAssertEqual(mat.addWhiteRows(onTop: 0)!.rows, 4)
     }
 
     // MARK: - homography
@@ -320,21 +320,21 @@ final class MatWrapperTests: XCTestCase {
     /// has to be exact and in a stable order.
     func testAHomographyRoundTripsThroughItsNineValues() throws {
         let values: [Double] = [1.5, 0.25, -3, 0.125, 2, 7, 0.001, -0.002, 1]
-        let mat = MatWrapper.fromHomographyValues(values)
+        let mat = MatWrapper.fromHomographyValues(values)!
         let back = try XCTUnwrap(mat.homographyValues)
         XCTAssertEqual(back, values)
     }
 
     func testTheConvenienceInitializerAgreesWithTheFactory() throws {
         let values: [Double] = [2, 0, 5, 0, 2, 5, 0, 0, 1]
-        let viaInit = try XCTUnwrap(MatWrapper(homographyValues: values).homographyValues)
-        let viaFactory = try XCTUnwrap(MatWrapper.fromHomographyValues(values).homographyValues)
+        let viaInit = try XCTUnwrap(MatWrapper(homographyValues: values)!.homographyValues)
+        let viaFactory = try XCTUnwrap(MatWrapper.fromHomographyValues(values)!.homographyValues)
         XCTAssertEqual(viaInit, viaFactory)
     }
 
     func testHomographyValuesAreRowMajor() throws {
         let values: [Double] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-        let mat = MatWrapper.fromHomographyValues(values)
+        let mat = MatWrapper.fromHomographyValues(values)!
         XCTAssertEqual(mat.rows, 3)
         XCTAssertEqual(mat.cols, 3)
         // row 1 holds 3, 4, 5 if the flat array was laid out row by row

@@ -80,23 +80,6 @@ public enum PixelatedImageBridge {
                              horizonBottomY: Int(data.horizonBottomY))
     }
 
-    public static func maxBrightnessScale(forImage image: MatWrapper,
-                                           maskImage mask: MatWrapper) -> Double {
-        pib_max_brightness_scale(image.ref, mask.ref)
-    }
-
-    public static func brightenDarks(_ image: MatWrapper, mask: MatWrapper,
-                                      amount: Double) -> MatWrapper? {
-        guard let r = pib_brighten_darks(image.ref, mask.ref, amount) else { return nil }
-        return MatWrapper(ref: r)
-    }
-
-    public static func darkenDarks(_ image: MatWrapper, mask: MatWrapper,
-                                    amount: Double) -> MatWrapper? {
-        guard let r = pib_darken_darks(image.ref, mask.ref, amount) else { return nil }
-        return MatWrapper(ref: r)
-    }
-
     public static func warpImage(_ image: MatWrapper,
                                   withHomography homography: MatWrapper) -> MatWrapper? {
         guard let r = pib_warp_image(image.ref, homography.ref) else { return nil }
@@ -106,14 +89,6 @@ public enum PixelatedImageBridge {
     public static func absDiffGrayscale(_ image1: MatWrapper,
                                          withImage image2: MatWrapper) -> MatWrapper? {
         guard let r = pib_abs_diff_grayscale(image1.ref, image2.ref) else { return nil }
-        return MatWrapper(ref: r)
-    }
-
-    public static func meanOfImages(_ images: [MatWrapper]) -> MatWrapper? {
-        var refs = images.map { $0.ref as MatWrapperRef? }
-        guard let r = refs.withUnsafeMutableBufferPointer({ buf in
-            pib_mean_of_images(buf.baseAddress, Int32(buf.count))
-        }) else { return nil }
         return MatWrapper(ref: r)
     }
 

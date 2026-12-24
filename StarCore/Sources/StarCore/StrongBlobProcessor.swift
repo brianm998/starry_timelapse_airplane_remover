@@ -79,16 +79,6 @@ public class StrongBlobProcessor: AbstractBlobProcessor {
 
           .frameState(.filter3),
           
-          // try to combine lines in another way
-          // `.linearBlobExtender` used to run here and is deliberately gone: it cannot absorb
-          // anything. Its `iterationBlob` starts out nil and is only ever set inside the branch
-          // that already requires it to be non-nil (LinearBlobExtender.swift, maybeAbsorb), so
-          // every blob falls out of handleIteration untouched and the blob map comes back as it
-          // went in. Output is identical without it. The step type stays in the enum for saved
-          // configs and CustomBlobProcessor.
-
-
-
           .frameState(.filter4),
 
           .compactBlobIds,

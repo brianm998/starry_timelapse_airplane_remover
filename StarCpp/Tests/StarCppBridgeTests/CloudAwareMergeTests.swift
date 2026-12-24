@@ -239,11 +239,11 @@ final class CloudAwareMergeTests: XCTestCase {
     }
 
     private func identity() -> MatWrapper {
-        MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
     }
 
     private func translation(x: Double) -> MatWrapper {
-        MatWrapper(homographyValues: [1, 0, x, 0, 1, 0, 0, 0, 1])
+        MatWrapper(homographyValues: [1, 0, x, 0, 1, 0, 0, 0, 1])!
     }
 
     struct Setup {

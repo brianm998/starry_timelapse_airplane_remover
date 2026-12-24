@@ -29,8 +29,78 @@ final class HorizonRefinementWaitsTests: XCTestCase {
     /// A refinement dropped by a cancel while it is being set up gets no completion, so it has to leave the running state itself.
     @MainActor
     func testARefinementDroppedDuringSetUpLeavesTheRunningState() async throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("refinedrop-\(UUID().uuidString)")
+        let (model, _, dir) = try await threeFrameModel()
         defer { try? FileManager.default.removeItem(at: dir) }
+        model.frames[1].existingImages.insert(.userHorizon)
+        model.frames[0].existingImages.insert(.final)   // a render to delete first, which waits on the frame
+        model.recordReferenceHorizonUpdated(frameIndex: 1)
+
+        let hold = ActorHold()
+        let heldFrame = try XCTUnwrap(model.frames[0].frame)
+        await hold.take(heldFrame)
+        model.reprocessHorizonsForUpdatedReferences()
+        XCTAssertTrue(model.isProcessingFrames)
+        // long enough for the run to be waiting on the held frame
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        await frameGraphBuilder.cancelAllOperations()
+        hold.release()
+
+        let deadline = Date().addingTimeInterval(60)
+        while model.isProcessingFrames && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertFalse(model.processingModalShowing)
+        // frame 2 had nothing to render, so claiming cleared its mark: only giving the claim back sets it again
+        XCTAssertTrue(model.frames[2].isPendingHorizonRefinement, "the dropped refinement gave nothing back")
+    }
+
+    /// A cancel after a run's last generation check but before its `build` is entered drops the run.
+    @MainActor
+    func testAProcessFramesRunCancelledBeforeItsBuildIsDropped() async throws {
+        try await assertACancelBeforeTheBuildDropsTheRun { $0.processFrames(from: 0) }
+    }
+
+    /// The same for the path through `beginProcessing`.
+    @MainActor
+    func testARestartedRunCancelledBeforeItsBuildIsDropped() async throws {
+        try await assertACancelBeforeTheBuildDropsTheRun { $0.restartProcessing() }
+    }
+
+    @MainActor
+    private func assertACancelBeforeTheBuildDropsTheRun(_ start: (ImageSequenceViewModel) -> Void) async throws {
+        let (model, manager, dir) = try await threeFrameModel()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        await frameGraphBuilder.set(configManager: manager)
+
+        // `process` asks frame 0 for the sequence's frames before it calls `build`, so holding it stops the run there.
+        let hold = ActorHold()
+        let heldFrame = try XCTUnwrap(model.frames[0].frame)
+        await hold.take(heldFrame)
+        let builds = frameGraphViewModel.graphBuildsCompleted
+        start(model)
+        XCTAssertTrue(model.isProcessingFrames)
+        // long enough for the run to be past its checks and waiting on the held frame
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        // no generation bump, so only the builder's own `cancelled` can end the run state
+        await frameGraphBuilder.cancelAllOperations()
+        hold.release()
+
+        let deadline = Date().addingTimeInterval(60)
+        while model.isProcessingFrames && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertFalse(model.processingModalShowing)
+        XCTAssertEqual(frameGraphViewModel.graphBuildsCompleted, builds, "the cancelled run built its graph")
+        // nothing is left running for the next test
+        await frameGraphBuilder.cancelAllOperationsAndWait()
+    }
+
+    /// A model over three small frames on disk, and the directory to remove afterwards.
+    @MainActor
+    private func threeFrameModel() async throws -> (ImageSequenceViewModel, ConfigManager, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("refinedrop-\(UUID().uuidString)")
         let seqDir = dir.appendingPathComponent("seq")
         try FileManager.default.createDirectory(at: seqDir, withIntermediateDirectories: true)
         for i in 0..<3 {
@@ -64,29 +134,7 @@ final class HorizonRefinementWaitsTests: XCTestCase {
               outputFilename: "\(config.outputPath)/\(config.basename)",
               baseName: "frame_00\(i)", writeOutputFiles: false, imageAccessor: accessor)
         }
-        await frameGraphBuilder.set(configManager: manager)
-        model.frames[1].existingImages.insert(.userHorizon)
-        model.frames[0].existingImages.insert(.final)   // a render to delete first, which waits on the frame
-        model.recordReferenceHorizonUpdated(frameIndex: 1)
-
-        let hold = ActorHold()
-        let heldFrame = try XCTUnwrap(model.frames[0].frame)
-        await hold.take(heldFrame)
-        model.reprocessHorizonsForUpdatedReferences()
-        XCTAssertTrue(model.isProcessingFrames)
-        // long enough for the run to be waiting on the held frame
-        try await Task.sleep(nanoseconds: 1_000_000_000)
-        await frameGraphBuilder.cancelAllOperations()
-        hold.release()
-
-        let deadline = Date().addingTimeInterval(60)
-        while model.isProcessingFrames && Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertFalse(model.isProcessingFrames)
-        XCTAssertFalse(model.processingModalShowing)
-        // frame 2 had nothing to render, so claiming cleared its mark: only giving the claim back sets it again
-        XCTAssertTrue(model.frames[2].isPendingHorizonRefinement, "the dropped refinement gave nothing back")
+        return (model, manager, dir)
     }
 }
 

@@ -2835,7 +2835,7 @@ public struct Star_V1_BlobStep: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, linearBlobExtender, blobLineTrim,
+  /// The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, blobLineTrim,
   /// houghLineMatrixBlobConnector, applyUserSlices, compactBlobIds, blobDupeCheck, save or frameState.
   public var kind: String = String()
 
@@ -6057,7 +6057,7 @@ extension Star_V1_DownloadVideoProgress: SwiftProtobuf.Message, SwiftProtobuf._M
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .progress(let m) = current {v = m}
+          if case .progress(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -6739,7 +6739,7 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .progress(let m) = current {v = m}
+          if case .progress(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -6752,7 +6752,7 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .done(let m) = current {v = m}
+          if case .done(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -6765,7 +6765,7 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .stage(let m) = current {v = m}
+          if case .stage(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -6778,7 +6778,7 @@ extension Star_V1_OpenProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .loaded(let m) = current {v = m}
+          if case .loaded(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -8403,7 +8403,7 @@ extension Star_V1_SetCustomBlobStepsRequest: SwiftProtobuf.Message, SwiftProtobu
         var hadOneofValue = false
         if let current = self.change {
           hadOneofValue = true
-          if case .arg(let m) = current {v = m}
+          if case .arg(let m) = current {v = m; self.change = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -8416,7 +8416,7 @@ extension Star_V1_SetCustomBlobStepsRequest: SwiftProtobuf.Message, SwiftProtobu
         var hadOneofValue = false
         if let current = self.change {
           hadOneofValue = true
-          if case .disabled(let m) = current {v = m}
+          if case .disabled(let m) = current {v = m; self.change = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10455,7 +10455,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .frameState(let m) = current {v = m}
+          if case .frameState(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10468,7 +10468,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .frameSavingState(let m) = current {v = m}
+          if case .frameSavingState(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10489,7 +10489,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .outliersLoaded(let m) = current {v = m}
+          if case .outliersLoaded(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10502,7 +10502,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .ioProgress(let m) = current {v = m}
+          if case .ioProgress(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10515,7 +10515,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .sequenceState(let m) = current {v = m}
+          if case .sequenceState(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10528,7 +10528,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .videoExported(let m) = current {v = m}
+          if case .videoExported(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10541,7 +10541,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .imageSaved(let m) = current {v = m}
+          if case .imageSaved(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10562,7 +10562,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .stepProgress(let m) = current {v = m}
+          if case .stepProgress(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10575,7 +10575,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .frameExtraction(let m) = current {v = m}
+          if case .frameExtraction(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -10588,7 +10588,7 @@ extension Star_V1_ProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         var hadOneofValue = false
         if let current = self.kind {
           hadOneofValue = true
-          if case .framesAvailable(let m) = current {v = m}
+          if case .framesAvailable(let m) = current {v = m; self.kind = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {
@@ -11935,7 +11935,7 @@ extension Star_V1_SetReferenceHorizonRequest: SwiftProtobuf.Message, SwiftProtob
         var hadOneofValue = false
         if let current = self.source {
           hadOneofValue = true
-          if case .columns(let m) = current {v = m}
+          if case .columns(let m) = current {v = m; self.source = nil}
         }
         try decoder.decodeSingularMessageField(value: &v)
         if let v = v {

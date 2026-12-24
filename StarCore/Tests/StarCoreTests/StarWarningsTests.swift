@@ -283,6 +283,8 @@ final class PassingConditionTests: XCTestCase {
         for kind in [StarWarning.Kind.outputWriteFailed, .lowDiskSpace, .previousRunDied, .gpuMergeTurnedOff,
                      .oversizedReservation, .memoryGatingDisabled, .artifactsInvalidated,
                      .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
+                     .videoImportedShort,
+                     .settingsSaveFailed,
                      .nothingToAlign, .homographySaveFailed] {
             XCTAssertFalse(warning(kind).describesAPassingCondition, "\(kind)")
         }
@@ -297,6 +299,8 @@ final class PassingConditionTests: XCTestCase {
                                              .gpuMergeTurnedOff, .oversizedReservation, .memoryGatingDisabled,
                                              .artifactsInvalidated, .groundAlignmentFailed,
                                              .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
+                                             .videoImportedShort,
+                                             .settingsSaveFailed,
                                              .nothingToAlign, .homographySaveFailed]
         XCTAssertTrue(passing.isDisjoint(with: staying))
         XCTAssertEqual(passing.count + staying.count, StarWarning.Kind.allCases.count,

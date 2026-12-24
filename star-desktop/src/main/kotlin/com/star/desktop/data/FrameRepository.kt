@@ -11,9 +11,9 @@ import com.star.proto.PreviewSize
 
 /**
  * Per-frame queries. Previews/label images come back as filesystem paths (`ImageRef`); the client
- * reads those via [ImageCache]. `stard` returns an ERROR for a preview/label that isn't generated
+ * reads those via [ImageCache]. `stard` returns a "not ready" ERROR for a preview/label that isn't generated
  * yet (processing writes previews only after a frame completes) — those are surfaced as `null` here
- * rather than thrown, so the UI can show a placeholder and retry as processing progresses.
+ * rather than thrown, so the UI can show a placeholder and retry as processing progresses. Every other error is thrown.
  */
 class FrameRepository(private val clientProvider: () -> StarClient?) {
 
@@ -61,6 +61,7 @@ class FrameRepository(private val clientProvider: () -> StarClient?) {
         try {
             block()
         } catch (e: StarRpcException) {
+            if (!e.isNotReady) throw e
             null // "preview not yet generated" / "outliers not yet loaded"
         }
 }

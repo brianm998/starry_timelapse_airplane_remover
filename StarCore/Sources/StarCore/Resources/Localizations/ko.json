@@ -133,7 +133,6 @@
   "operation.star_keypoints": "별 키포인트 보유",
   "progress.frames_complete": "{0} / {1} 프레임 완료",
   "progress.frames_in_operation": "{0} 프레임 {1}",
-  "progress.frames_in_state": "{0} 프레임 {1}",
   "run_marker.advice.crashed": "star가 {0}을(를) 받고 멈췄습니다. 이미지 문제가 아니라 star의 결함이니 신고해 주세요.",
   "run_marker.advice.crashed.memory_too": "그때 메모리 사용량도 매우 높았습니다(이 컴퓨터의 {0} %). 따라서 이 충돌은 메모리 할당 실패였을 수도 있습니다. 신고와 함께 --keypoint-divisor 1.5로 다시 시도해 볼 만합니다.",
   "run_marker.advice.crashed.os_report": "운영체제도 백트레이스가 담긴 자체 충돌 보고서를 기록했습니다. macOS에서는 다음 위치에 있는 이 프로그램의 가장 최근 파일입니다:",
@@ -554,8 +553,6 @@
   "ui.legend": "범례",
   "ui.linear_blob_connector": "선형 블롭 연결기",
   "ui.linear_blob_connector_desc": "이 단계는 가까운 블롭을 재귀적으로 찾아 한 집합 안의 이웃 무리를 찾아냅니다.\n그런 다음 충분히 좋은 선이 나오면 그중 일부를 하나의 선으로 묶으려고 시도합니다",
-  "ui.linear_blob_extender": "선형 블롭 확장기",
-  "ui.linear_blob_extender_desc": "이 단계는 블롭의 선을 따라가며 가까운 다른 블롭을 찾습니다",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1327,6 +1324,7 @@
   "warning.title.decisions_save_failed": "변경 사항이 저장되지 않음",
   "warning.decisions_save_failed.message": "star가 프레임 {0}에 대한 변경 사항을 저장하지 못했습니다: {1}",
   "warning.decisions_save_failed.suggestion": "선택한 내용은 이 창에서는 계속 적용되어 있습니다. 디스크 공간을 확보하거나 작업 폴더를 쓰기 가능하게 만든 다음, 프레임을 다시 변경하거나 시퀀스를 닫아 저장하세요.",
+  "warning.settings_save_failed.message": "star가 설정을 저장하지 못했으므로 이 시퀀스를 닫으면 변경 사항이 사라집니다. 디스크 공간을 확보하거나 작업 폴더를 쓰기 가능하게 만든 다음, 설정을 다시 변경하세요. ({0})",
   "run.error.output_missing": "프레임 {0}: 출력 이미지가 기록되지 않았습니다 ({1})",
   "ui.frames_differ_only_by_extension": "{0}에 확장자만 다른 이름의 프레임이 있습니다(예: {1}, {2}, 총 {3}개). star는 작업 파일을 이름으로 보관하므로 서로 덮어쓰게 됩니다. 한 쪽 파일 묶음을 다른 폴더로 옮긴 다음 다시 여세요.",
   "error.render_target_is_input": "동영상이 {0}에 덮어쓰이게 됩니다. 이 파일은 동영상을 만드는 데 쓰이는 파일 중 하나입니다. 동영상에 다른 파일 이름을 선택하세요.",
@@ -1365,5 +1363,7 @@
   "warning.homography_save_failed.message": "star가 프레임 {0}의 정렬을 저장하지 못했습니다: {1}. 이번 실행에서는 그대로 사용하지만, 이후 실행에서는 다시 계산해야 합니다.",
   "ui.render_video_frames_left_out": "전체 {1}개 프레임 중 {0}개가 동영상에 포함되지 않았습니다",
   "warning.title.nothing_to_align": "프레임을 변경하지 않음",
-  "warning.nothing_to_align.message": "star에 프레임 {0}을(를) 정리하는 데 사용할 수 있는 이웃 프레임이 없어, 비행기를 포함해 해당 프레임의 원래 픽셀을 그대로 두었습니다. 이런 다른 프레임은 로그에만 기록됩니다."
+  "warning.nothing_to_align.message": "star에 프레임 {0}을(를) 정리하는 데 사용할 수 있는 이웃 프레임이 없어, 비행기를 포함해 해당 프레임의 원래 픽셀을 그대로 두었습니다. 이런 다른 프레임은 로그에만 기록됩니다.",
+  "warning.title.video_imported_short": "동영상을 불완전하게 가져옴",
+  "warning.video_imported_short.message": "{0} 파일이 손상되었거나 불완전할 수 있습니다. 예상 프레임은 {2}개인데 {1}개를 가져왔습니다. 결과를 사용하기 전에 파일을 확인하거나 다시 복사하세요."
 }

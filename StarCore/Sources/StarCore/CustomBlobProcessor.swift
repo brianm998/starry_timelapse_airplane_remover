@@ -61,8 +61,29 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
     private func readStepsFromFile() throws {
         let config_url = NSURL(fileURLWithPath: self.jsonFilename, isDirectory: false) as URL
         let config_data = try Data(contentsOf: config_url)
-        let decoder = JSONDecoder()
-        self.steps = try decoder.decode([BlobProcessingType].self, from: config_data)
+        self.steps = try Self.decodeSteps(from: config_data)
+    }
+
+    /// The saved steps, leaving out `linearBlobExtender`: an older version may have saved it. It never
+    /// changed a blob, so dropping it keeps the rest of the user's steps and the same result.
+    static func decodeSteps(from data: Data) throws -> [BlobProcessingType] {
+        try JSONDecoder().decode([SavedStep].self, from: data).compactMap(\.step)
+    }
+
+    private struct SavedStep: Decodable {
+        let step: BlobProcessingType?
+
+        private struct Name: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: any Decoder) throws {
+            let names = try decoder.container(keyedBy: Name.self).allKeys.map(\.stringValue)
+            step = names == ["linearBlobExtender"] ? nil : try BlobProcessingType(from: decoder)
+        }
     }
     
     /// `~/.star_custom_processor_steps.json`; under the App Sandbox the home directory is the app's container.
@@ -160,14 +181,6 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
                 saveStepsToFile()
             }
 
-        case .linearBlobExtender(let args):
-            if let argType = argType as? LinearBlobExtender.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .linearBlobExtender(updatedArgs)
-                saveStepsToFile()
-            }
-
         case .blobLineTrim(let args):
             if let argType = argType as? BlobLineTrim.Args.ArgType,
                let updatedArgs = args.doubleUpdate(for: argType, value: value)
@@ -229,15 +242,6 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
                let updatedArgs = args.intUpdate(for: argType, value: value)
             {
                 steps[stepIndex] = .linearBlobConnector(updatedArgs)
-                saveStepsToFile()
-                return true
-            }
-
-        case .linearBlobExtender(let args):
-            if let argType = argType as? LinearBlobExtender.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .linearBlobExtender(updatedArgs)
                 saveStepsToFile()
                 return true
             }

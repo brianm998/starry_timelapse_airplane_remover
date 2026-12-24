@@ -16,12 +16,10 @@ public let keypointCache = KeypointCache()
 ///
 /// It used to have none, on the reasoning that "keypoint files are small (typically
 /// 100 KB–1 MB each) and the full set for an entire sequence easily fits in memory".
-/// That is true for sky sets, which `alignmentMaxKeypoints` caps at 2000 keypoints —
-/// about 1 MB of CV_32F descriptors. It is not true for earth: `ia_find_features` builds
-/// AKAZE with `cv::AKAZE::create()` and a 1e-5 threshold and never applies
-/// `maxKeypoints`, so a 42MP frame can yield orders of magnitude more. And "the full set
-/// for an entire sequence" is one entry per frame per alignment type — 2000 entries on a
-/// 1000-frame sequence, which does not easily fit in memory at any per-entry size.
+/// `alignmentMaxKeypoints` does cap each set, sky and earth alike (at 2000 keypoints, a
+/// sky set is about 1 MB of CV_32F descriptors). But "the full set for an entire
+/// sequence" is one entry per frame per alignment type — 2000 entries on a 1000-frame
+/// sequence, which does not easily fit in memory.
 ///
 /// So entries are now charged by estimated size and evicted least-recently-used once the
 /// total passes `configure(maxBytes:)`. The access pattern is strongly local — a

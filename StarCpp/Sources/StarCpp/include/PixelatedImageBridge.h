@@ -43,19 +43,9 @@ MatWrapperRef pib_grow_dark_regions(MatWrapperRef img, int radius);
 // Returns horizon vertical extents. Returns {-1, -1} on failure.
 HorizonResultData pib_horizon_extents(MatWrapperRef image);
 
-double pib_max_brightness_scale(MatWrapperRef image, MatWrapperRef mask);
-
-MatWrapperRef pib_brighten_darks(MatWrapperRef image, MatWrapperRef mask,
-                                 double amount);
-MatWrapperRef pib_darken_darks(MatWrapperRef image, MatWrapperRef mask,
-                               double amount);
-
 MatWrapperRef pib_warp_image(MatWrapperRef image, MatWrapperRef homography);
 
 MatWrapperRef pib_abs_diff_grayscale(MatWrapperRef image1, MatWrapperRef image2);
-
-// Compute per-pixel mean of count images. All must be CV_8UC1 same size.
-MatWrapperRef pib_mean_of_images(MatWrapperRef *images, int count);
 
 MatWrapperRef pib_warp_horizon_mask(MatWrapperRef mask, MatWrapperRef homography);
 

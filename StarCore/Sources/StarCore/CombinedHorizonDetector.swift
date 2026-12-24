@@ -903,7 +903,7 @@ public enum CombinedHorizonDetector {
         let groundCeilingY = bandBot
 
         // Ensure 8-bit for SIOX
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let pixelData: [UInt8]
         switch img8.imageData {
         case .eightBit(let buf):
@@ -1127,7 +1127,7 @@ public enum CombinedHorizonDetector {
         let searchBot = min(sH - 1, Int(Double(sH) * searchBottomFraction))
 
         // Ensure 8-bit for gradient computation
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let pixelData: [UInt8]
         let cpp: Int
         switch img8.imageData {
@@ -1260,7 +1260,7 @@ public enum CombinedHorizonDetector {
             return [Int?](repeating: nil, count: imgW)
         }
 
-        let img8 = PixelatedImage(mat: scaled.mat.ensureEightBit()) ?? scaled
+        let img8 = scaled.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? scaled
         let pixelData: [UInt8]
         let cpp: Int
         switch img8.imageData {
@@ -1844,7 +1844,7 @@ public enum CombinedHorizonDetector {
     /// unchanged when it cannot be read or `radius` is 0.
     static func withoutPointStars(_ image: PixelatedImage, radius: Int) -> PixelatedImage {
         guard radius > 0 else { return image }
-        let img8 = PixelatedImage(mat: image.mat.ensureEightBit()) ?? image
+        let img8 = image.mat.ensureEightBit().flatMap { PixelatedImage(mat: $0) } ?? image
         guard case .eightBit(let buf) = img8.imageData else { return image }
         let w = img8.width, h = img8.height, cpp = img8.componentsPerPixel
         let stride = img8.bytesPerRow

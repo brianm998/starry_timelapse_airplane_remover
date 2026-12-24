@@ -279,26 +279,6 @@ public actor Blob: CustomStringConvertible,
         }
     }
 
-    private var _bunchCalculator: BunchCalculator?
-
-    private var _bunches: [Set<SortablePixel>]?
-
-    public func bunches() -> [Set<SortablePixel>] {
-        if let _bunches { return _bunches }
-        let ret = self.bunchCalculator().calculateBunches()
-        _bunches = ret
-        return ret
-    }
-    
-    public func bunchCalculator() -> BunchCalculator {
-        if let _bunchCalculator { return _bunchCalculator }
-        let ret = BunchCalculator(from: self.pixels,
-                                  with: self.boundingBox(),
-                                  maxPixelDistance: maxBunchDistance)
-        _bunchCalculator = ret
-        return ret
-    }
-    
     private func reset() {
         _intensity = nil
         _medianIntensity = nil
@@ -312,7 +292,6 @@ public actor Blob: CustomStringConvertible,
         _bunchCount = nil
         _medianBunchSize = nil
         _maxBunchSize = nil
-        _bunchCalculator = nil
     }
 
     public func remove(pixels: Set<SortablePixel>) {

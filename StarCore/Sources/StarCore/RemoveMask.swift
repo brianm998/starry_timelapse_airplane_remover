@@ -101,6 +101,11 @@ struct RemovalAlphaLevels {
         return UInt16(clamping: low)
     }
 
+    /// The indices themselves, for `RemovalKernel.buildMask`'s loop.
+    mutating func withUnsafeMutableIndices<R>(_ body: (UnsafeMutableBufferPointer<UInt16>) -> R) -> R {
+        indices.withUnsafeMutableBufferPointer { body($0) }
+    }
+
     /// Raise a pixel to `level` if that is higher than what it has. True when it changed.
     mutating func raise(_ pixel: Int, to level: UInt16) -> Bool {
         if level > indices[pixel] {

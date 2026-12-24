@@ -262,11 +262,12 @@ final class WarningAlertTests: XCTestCase {
 
         let t0 = Date()
         viewModel.report(warning: warning(.memoryPressure, .warning, time: t0))
+        // The sleeper numbers sleeps in the order the timer tasks reach it, so the first one
+        // must be in before the second report for index 0 to be the first report's timer.
+        await waitForPending(sleeper, 1)
         viewModel.report(warning: warning(.memoryPressure, .warning,
                                           time: t0.addingTimeInterval(1)))
-        for _ in 0..<100 where await sleeper.pending < 2 { await Task.yield() }
-        let pending = await sleeper.pending
-        XCTAssertEqual(pending, 2)
+        await waitForPending(sleeper, 2)
 
         // The first timer fires: it was cancelled, so it must leave the second warning alone.
         await sleeper.release(0)
@@ -553,6 +554,19 @@ final class WarningAlertTests: XCTestCase {
         while Date() < deadline, viewModel.bannerWarning != nil {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+    }
+
+    /// Waits until `count` sleeps have reached the sleeper, and fails if they never do.
+    private func waitForPending(_ sleeper: ManualSleeper, _ count: Int,
+                                within seconds: TimeInterval = 3,
+                                file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline, await sleeper.pending < count {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        let pending = await sleeper.pending
+        XCTAssertEqual(pending, count, "the banner timer never started",
+                       file: file, line: line)
     }
 }
 

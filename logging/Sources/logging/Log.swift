@@ -752,7 +752,7 @@ extension Log {
                              function: String = #function,
                              line: Int = #line)
     {
-        logInternal(at: .error, file, function, line)
+        logInternal({ error.map { "\($0)" } }, at: .error, file, function, line)
     }
 
     /*
@@ -827,7 +827,7 @@ extension Log {
                          function: String = #function,
                          line: Int = #line)
     {
-        logInternal(at: .error, file, function, line)
+        logInternal({ error.map { "\($0)" } }, at: .error, file, function, line)
     }
 
     /*
@@ -904,7 +904,8 @@ fileprivate extension Log {
     {
         if logLevel > minimumLogLevel { return }
 
-        let logTime = NSDate().timeIntervalSince1970
+        // the base every handler reads it back with
+        let logTime = Date().timeIntervalSinceReferenceDate
 
         var string = ""
 

@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests of rerun_unacquired.py. Run: cd .github/scripts && python3 -m unittest test_rerun_unacquired"""
+
+import contextlib
+import io
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import rerun_unacquired as ru  # noqa: E402
+
+REPO = "o/r"
+TIP = "a" * 40
+MSG = "The job was not acquired by Runner of type hosted even after multiple attempts"
+
+
+def job(i, conclusion="cancelled", steps=()):
+    return {"id": i, "name": f"job {i}", "conclusion": conclusion, "steps": list(steps)}
+
+
+class Gh:
+    """Stub for `gh api`: one run, its jobs (in pages of `page_size`), their annotations and develop's tip."""
+
+    def __init__(self, jobs=None, page_size=100, notes=None, tip=TIP, fail=None, total=None, post_rc=0, **info):
+        self.jobs = [job(1), job(2, "success")] if jobs is None else jobs
+        self.page_size, self.notes, self.tip = page_size, notes or {}, tip
+        self.fail, self.total, self.post_rc = fail, total, post_rc
+        self.info = {"event": "push", "head_branch": "develop", "head_repository": {"full_name": REPO},
+                     "status": "completed", "conclusion": "failure", "run_attempt": 1, "head_sha": TIP, **info}
+        self.calls, self.posts = [], []
+
+    def __call__(self, args):
+        path = args[-1]
+        self.calls.append(path)
+        if self.fail and self.fail in path:
+            return 1, ""
+        if "-X" in args:
+            self.posts.append(path)
+            return self.post_rc, ""
+        if "/annotations" in path:
+            i = int(re.search(r"check-runs/(\d+)/", path).group(1))
+            return 0, json.dumps(self.notes.get(i, [{"message": MSG}, {"message": "capacity notice"}]))
+        if "/jobs?" in path:
+            page = int(re.search(r"&page=(\d+)", path).group(1))
+            batch = self.jobs[(page - 1) * self.page_size:page * self.page_size]
+            return 0, json.dumps({"total_count": self.total or len(self.jobs), "jobs": batch})
+        if "git/ref/heads/develop" in path:
+            return 0, json.dumps({"object": {"sha": self.tip}})
+        return 0, json.dumps(self.info)
+
+
+def go(gh, *extra):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = ru.main(["--repo", REPO, "--run-id", "7", *extra], gh)
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 1, lines
+    return rc, lines[0]
+
+
+class RerunTests(unittest.TestCase):
+    def assert_rerun(self, gh):
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, [f"repos/{REPO}/actions/runs/7/rerun-failed-jobs"]), line)
+        self.assertIn("rerunning", line)
+
+    def assert_declined(self, why, **kw):
+        gh = Gh(**kw)
+        rc, line = go(gh)
+        self.assertEqual((rc, gh.posts), (0, []), line)
+        self.assertIn("no rerun", line)
+        self.assertIn(why, line)
+
+    def test_unacquired_job_is_rerun(self):
+        self.assert_rerun(Gh())
+
+    def test_several_unacquired_and_skipped_and_neutral(self):
+        self.assert_rerun(Gh(jobs=[job(1), job(2), job(3, "skipped"), job(4, "neutral")]))
+
+    def test_cancelled_run_is_rerun(self):
+        self.assert_rerun(Gh(conclusion="cancelled"))
+
+    def test_event(self):
+        for event in ("pull_request", "workflow_dispatch", "schedule"):
+            self.assert_declined("not push", event=event)
+
+    def test_branch(self):
+        for branch in ("main", "mason/ci/1", "mason/run/1"):
+            self.assert_declined("not develop", head_branch=branch)
+
+    def test_head_repository(self):
+        self.assert_declined("head repository", head_repository={"full_name": "fork/r"})
+        self.assert_declined("head repository", head_repository=None)
+
+    def test_run_state(self):
+        for conclusion in ("success", "skipped", "timed_out", None):
+            self.assert_declined("not a completed red run", conclusion=conclusion)
+        self.assert_declined("not a completed red run", status="in_progress")
+
+    def test_attempt_limit(self):
+        for attempt in (1, 2, 3):
+            self.assert_rerun(Gh(run_attempt=attempt))
+        self.assert_declined("past the limit", run_attempt=4)
+
+    def test_latest_attempts_jobs_are_read(self):
+        gh = Gh(run_attempt=2)
+        go(gh)
+        self.assertTrue(any("/runs/7/attempts/2/jobs?" in c for c in gh.calls), gh.calls)
+
+    def test_not_the_tip(self):
+        self.assert_declined("no longer develop's tip", tip="b" * 40)
+
+    def test_one_real_failure(self):
+        for conclusion in ("failure", "timed_out", "action_required", None):
+            self.assert_declined("concluded", jobs=[job(1), job(2, conclusion, [{"name": "s"}])])
+
+    def test_cancelled_with_steps(self):
+        self.assert_declined("got steps", jobs=[job(1, steps=[{"name": "s"}])])
+
+    def test_cancelled_by_hand_has_no_annotation(self):
+        self.assert_declined("annotation", notes={1: []})
+        self.assert_declined("annotation", jobs=[job(1), job(2)], notes={2: [{"message": "The run was canceled by @x."}]})
+
+    def test_nothing_failed(self):
+        self.assert_declined("no job of the run", jobs=[job(1, "success")])
+        self.assert_declined("no job of the run", jobs=[])
+
+    def test_pagination(self):
+        jobs = [job(i, "success") for i in range(1, 5)] + [job(5)]
+        self.assert_rerun(Gh(jobs=jobs, page_size=2))
+        self.assert_declined("concluded failure", jobs=jobs + [job(6, "failure")], page_size=2)
+
+    def test_short_job_list(self):
+        self.assert_declined("unreadable", total=3, page_size=100)
+
+    def test_github_errors(self):
+        for part in ("actions/runs/7", "/jobs?", "/annotations", "git/ref/heads"):
+            self.assert_declined("unreadable", fail=part)
+
+    def test_unexpected_answers(self):
+        self.assert_declined("unreadable", notes={1: {"message": "Not Found"}})
+        self.assert_declined("unreadable", run_attempt=None)
+        self.assert_declined("unreadable", tip=None)
+        self.assert_declined("got steps", jobs=[{"id": 1, "name": "j", "conclusion": "cancelled"}])
+
+    def test_dry_run_posts_nothing(self):
+        gh = Gh()
+        rc, line = go(gh, "--dry-run")
+        self.assertEqual((rc, gh.posts), (0, []))
+        self.assertIn("would rerun", line)
+
+    def test_refused_rerun_fails(self):
+        rc, line = go(Gh(post_rc=1))
+        self.assertEqual(rc, 1)
+        self.assertIn("refused", line)
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_every_watched_name_is_a_workflow(self):
+        directory = Path(__file__).parent.parent / "workflows"
+        text = (directory / "rerun-unacquired.yml").read_text()
+        watched = re.findall(r"^      - '(.+)'$", text, re.M)
+        names = {m.group(1) for f in directory.glob("*.yml") for m in [re.search(r"^name: (.+)$", f.read_text(), re.M)] if m}
+        self.assertTrue(watched)
+        self.assertEqual([w for w in watched if w not in names], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

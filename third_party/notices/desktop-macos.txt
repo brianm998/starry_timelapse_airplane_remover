@@ -1071,11 +1071,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ========================================================================
 swift-argument-parser
-Version: 1.8.2 (cli resolves 1.3.0)
+Version: 1.8.2
 Used for: command-line parsing in the cli and the daemon.
 ------------------------------------------------------------------------
 Source: https://github.com/apple/swift-argument-parser/blob/6a52f3251125d74daf04fcbd5e6f08a75d074382/LICENSE.txt
-Version: swift-argument-parser 1.8.2 (cli builds resolve 1.3.0, same licence)
+Version: swift-argument-parser 1.8.2
 ------------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
@@ -1291,11 +1291,11 @@ Version: swift-argument-parser 1.8.2 (cli builds resolve 1.3.0, same licence)
 
 ========================================================================
 swift-protobuf
-Version: 1.38.0
+Version: 1.44.0 (1.37.0 in Linux builds, 1.39.0 in Windows builds)
 Used for: wire messages between the Star Desktop client and its daemon (stard).
 ------------------------------------------------------------------------
-Source: https://github.com/apple/swift-protobuf/blob/f6506eaa86ed2e01cb0ae14a75035b7fdbf0918f/LICENSE.txt
-Version: swift-protobuf 1.38.0
+Source: https://github.com/apple/swift-protobuf/blob/d872f9c7082449ce9319f7c427afc411422be4de/LICENSE.txt
+Version: swift-protobuf 1.44.0 (1.37.0 in Linux builds, 1.39.0 in Windows builds, same licence)
 ------------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
@@ -1511,11 +1511,11 @@ Version: swift-protobuf 1.38.0
 
 ========================================================================
 Semaphore
-Version: 0.1.0 (cli resolves 0.0.8)
+Version: 0.1.0
 Used for: async semaphore used by StarCore.
 ------------------------------------------------------------------------
 Source: https://github.com/groue/Semaphore/blob/2543679282aa6f6c8ecf2138acd613ed20790bc2/LICENSE
-Version: Semaphore 0.1.0 (cli resolves 0.0.8, same licence)
+Version: Semaphore 0.1.0
 ------------------------------------------------------------------------
 MIT License
 

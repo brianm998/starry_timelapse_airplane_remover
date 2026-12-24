@@ -236,15 +236,7 @@ public actor OutlierGroup: CustomStringConvertible,
     public func shouldRemove(_ shouldRemove: RemoveReason) async -> Bool {
         //Log.d("\(self) should remove \(shouldRemove) self.frame \(self.frame)")
 
-        // not RemoveReason's ==, which calls two equal classifier keeps different
-        let didChange = switch (_shouldRemove, shouldRemove) {
-        case (.userSelected(let old)?, .userSelected(let new)):
-            old != new
-        case (.fromClassifier(let old)?, .fromClassifier(let new)):
-            (old > 0) != (new > 0)
-        default:
-            true
-        }
+        let didChange = _shouldRemove != shouldRemove
         
         self._shouldRemove = shouldRemove
 

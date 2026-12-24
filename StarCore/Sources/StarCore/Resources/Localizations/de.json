@@ -133,7 +133,6 @@
   "operation.star_keypoints": "haben Stern-Merkmalspunkte",
   "progress.frames_complete": "{0} / {1} Bilder fertig",
   "progress.frames_in_operation": "{0} Bilder {1}",
-  "progress.frames_in_state": "{0} Bilder {1}",
   "run_marker.advice.crashed": "star hat {0} empfangen und angehalten. Das ist ein Fehler in star, kein Problem mit Ihren Bildern — bitte melden Sie ihn.",
   "run_marker.advice.crashed.memory_too": "Der Speicherverbrauch war dabei ebenfalls sehr hoch ({0} % dieses Rechners), der Absturz könnte also eine fehlgeschlagene Speicheranforderung gewesen sein. Ein erneuter Versuch mit --keypoint-divisor 1.5 lohnt sich zusätzlich zur Meldung.",
   "run_marker.advice.crashed.os_report": "Das Betriebssystem hat außerdem einen eigenen Absturzbericht mit dem Backtrace geschrieben. Unter macOS ist das die neueste Datei für dieses Programm in:",
@@ -554,8 +553,6 @@
   "ui.legend": "Legende",
   "ui.linear_blob_connector": "Linearer Fleckenverbinder",
   "ui.linear_blob_connector_desc": "Dieser Schritt sucht rekursiv nach nahen Flecken, um Gruppen von Nachbarn in einer Menge zu finden.\nAnschließend versucht er, einige davon zu einer Linie zusammenzufassen (sofern die Linie gut genug ist)",
-  "ui.linear_blob_extender": "Linearer Fleckenerweiterer",
-  "ui.linear_blob_extender_desc": "Dieser Schritt sucht entlang der Fleckenlinie nach weiteren nahen Flecken",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1327,6 +1324,7 @@
   "warning.title.decisions_save_failed": "Änderungen nicht gespeichert",
   "warning.decisions_save_failed.message": "star konnte deine Änderungen an Bild {0} nicht speichern: {1}",
   "warning.decisions_save_failed.suggestion": "Deine Auswahl gilt in diesem Fenster weiterhin. Gib Speicherplatz frei oder mach den Arbeitsordner beschreibbar und ändere das Bild dann erneut oder schließe die Sequenz, um sie zu speichern.",
+  "warning.settings_save_failed.message": "star konnte deine Einstellungen nicht speichern, daher gehen deine Änderungen beim Schließen dieser Sequenz verloren. Schaffe Speicherplatz oder mache den Arbeitsordner beschreibbar und ändere dann erneut eine Einstellung. ({0})",
   "run.error.output_missing": "Bild {0}: Es wurde kein Ausgabebild geschrieben ({1})",
   "ui.frames_differ_only_by_extension": "{0} enthält Frames, deren Namen sich nur in der Dateiendung unterscheiden, etwa {1} und {2} (insgesamt {3} Name(n)). star legt seine Arbeitsdateien nach Namen ab, sie würden sich also gegenseitig überschreiben. Verschieben Sie einen Satz Dateien in einen anderen Ordner und öffnen Sie ihn erneut.",
   "error.render_target_is_input": "Das Video würde über {0} geschrieben, eine der Dateien, aus denen es erstellt wird. Wählen Sie einen anderen Dateinamen für das Video.",
@@ -1365,5 +1363,7 @@
   "warning.homography_save_failed.message": "star konnte die Ausrichtung von Bild {0} nicht speichern: {1}. Dieser Durchlauf verwendet sie trotzdem, ein späterer muss sie jedoch neu berechnen.",
   "ui.render_video_frames_left_out": "{0} von {1} Bildern sind nicht im Video enthalten",
   "warning.title.nothing_to_align": "Bild unverändert gelassen",
-  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt."
+  "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt.",
+  "warning.title.video_imported_short": "Video unvollständig importiert",
+  "warning.video_imported_short.message": "{0} ist möglicherweise beschädigt oder unvollständig: {1} Bilder wurden importiert, erwartet waren {2}. Prüfen Sie die Datei oder kopieren Sie sie erneut, bevor Sie das Ergebnis verwenden."
 }

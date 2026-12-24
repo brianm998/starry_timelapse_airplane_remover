@@ -1,0 +1,46 @@
+name: Rerun unacquired jobs
+
+# GitHub sometimes never gives a hosted job (mostly macOS) a runner: the job is cancelled with no steps and develop
+# shows red although no code failed. This reruns such a run's failed jobs, at most three times, while its commit is
+# still develop's tip; .github/scripts/rerun_unacquired.py decides. MASON's mason/** branches are left to MASON.
+# A workflow_run trigger only fires from the copy of this file on the default branch.
+
+on:
+  workflow_run:
+    workflows:
+      - 'pr-gate'
+      - 'CLI Build'
+      - 'Kotlin Client'
+      - 'Gherkin smoke'
+      - 'wgpu GPU backend'
+      - 'GPU merge (Metal)'
+    types: [completed]
+    branches: [develop]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    name: rerun if no runner was acquired
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'develop'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # the default branch's code, never the triggering run's head
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Decide, and rerun the failed jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/rerun_unacquired.py --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID"
