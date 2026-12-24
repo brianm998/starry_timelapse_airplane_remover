@@ -384,7 +384,10 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         let width = frame.width
         let height = frame.height
         var skyBottom = Int(Double(height) * 0.45)
-        if let mask = try? await frame.loadOrCreateFinalHorizonMask() {
+        // Not without horizon detection: asking for the mask makes one, and a static sequence's is made from every frame of the
+        // sequence, so a run stopped by --last-frame would wait for video frames it never needs.
+        if await configManager.config().horizonDetectionEnabled,
+           let mask = try? await frame.loadOrCreateFinalHorizonMask() {
             // the smaller of the two bounds is the highest ground anywhere
             let top = min(mask.horizonTopY, mask.horizonBottomY)
             if top > height / 4 { skyBottom = top - 200 }
