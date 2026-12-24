@@ -85,6 +85,7 @@ import com.star.desktop.ui.components.StarArt
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.HorizonBandMethod
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
@@ -146,6 +147,8 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // changes (or the painter closes) so a late detect/refine never mutates the next frame's state.
     val frameJob = remember(current) { SupervisorJob() }
     DisposableEffect(current) { onDispose { frameJob.cancel() } }
+    // Launches on the composition's dispatcher with [frameJob] as the parent.
+    val frameScope = remember(frameJob) { CoroutineScope(scope.coroutineContext + frameJob) }
 
     // Closing the painter any way but Cancel keeps the work (macOS saves in `onDisappear`): H, leaving edit mode, the
     // panel button. Only a refined horizon is worth saving (band selection has none), and the startup flow has its own
@@ -402,7 +405,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                     // Flip to COMPUTING synchronously (macOS HorizonPainterView.swift:211) so a
                                     // re-entrant gesture can't keep painting the band or launch a second detect.
                                     state.phase = HorizonPhase.COMPUTING
-                                    scope.launch(frameJob) { runBandDetection(current) }
+                                    frameScope.launch { runBandDetection(current) }
                                 }
                             }
                             HorizonPhase.REFINEMENT -> {
@@ -414,7 +417,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                                     // A stroke that agrees with the line moves nothing and starts no solve.
                                     val columns = state.contradictedColumns(erasing)
                                     state.commitRefinementGesture(erasing)
-                                    if (columns.isNotEmpty()) scope.launch(frameJob, start = CoroutineStart.UNDISPATCHED) { runRefine(current, columns, erasing, baseline) }
+                                    if (columns.isNotEmpty()) frameScope.launch(start = CoroutineStart.UNDISPATCHED) { runRefine(current, columns, erasing, baseline) }
                                 }
                             }
                             HorizonPhase.COMPUTING -> state.endStroke()
