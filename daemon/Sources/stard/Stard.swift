@@ -10,7 +10,10 @@ import logging
 // Import its Swift module:
 import StarDecisionTrees
 
+// Left out when stard is built as a library for the tests on Windows (see Package.swift).
+#if !STARD_AS_LIBRARY
 @main
+#endif
 struct Stard: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "stard",

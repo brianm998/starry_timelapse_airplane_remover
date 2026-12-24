@@ -487,11 +487,15 @@ final class VideoFrameSourceTests: XCTestCase {
             try? FileManager.default.removeItem(atPath: fake.pidFile)
             let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
             let ffprobe = try await pid(in: fake.pidFile)
-            XCTAssertTrue(isAlive(ffprobe))
+            // Ended with a frame already in the folder, however slow the machine.
+            try await source.waitUntilAvailable(0)
+            XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
             end(source)
             let gone = await waitUntil(1) { !isAlive(ffprobe) }
             XCTAssertTrue(gone, "\(name) left the ffprobe running")
             await source.stopAndWaitForTheWriters()
+            // Frames left behind would make the next `make` a resume, which waits for the table before it returns.
+            try FileManager.default.removeItem(atPath: source.outputFolder)
         }
     }
 

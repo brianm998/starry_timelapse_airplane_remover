@@ -34,6 +34,8 @@ class FrameViewModel(
     private val frames: FrameRepository,
     /** Shows a failed user action to the user (macOS `report(error:)`). */
     private val onError: (String) -> Unit = {},
+    /** Where a failed load is reported; shared between frames so one failure is told once. */
+    private val loadFailures: LoadFailures = LoadFailures(onError),
 ) {
     private val _groups = MutableStateFlow<List<OutlierGroup>>(emptyList())
     val groups: StateFlow<List<OutlierGroup>> = _groups.asStateFlow()
@@ -69,11 +71,14 @@ class FrameViewModel(
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
     /**
-     * UI clicks and collectors on background threads both load and release, so [loaded] and [loadJob] are touched only while
-     * holding this. Never held across a suspension point, and never nested with [editLock].
+     * UI clicks and collectors on background threads both load and release, so [loaded], [loadGen] and [loadJob] are touched only
+     * while holding this. Never held across a suspension point, and never nested with [editLock].
      */
     private val loadLock = Any()
     private var loaded = false
+
+    /** Counts loads started, so that a failed one that has been replaced leaves [loaded] to its replacement. */
+    private var loadGen = 0
 
     /**
      * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
@@ -96,13 +101,15 @@ class FrameViewModel(
 
     /**
      * Load groups + label map; a no-op once loaded unless [force]d. A second load started while one is
-     * running replaces it. Returns the load in flight (null if there was nothing to do).
+     * running replaces it. Returns the load in flight (null if there was nothing to do). A load that fails is reported and leaves the
+     * frame not loaded, so the next call tries again.
      */
     fun load(force: Boolean = false): Job? {
         synchronized(loadLock) {
             if (loaded && !force) return loadJob
             loaded = true
             loadJob?.cancel()
+            val gen = ++loadGen
             _loading.value = true
             // Launched under the lock, so that another thread cannot come between the launch and the assignment of [loadJob].
             val job = scope.launch {
@@ -122,6 +129,12 @@ class FrameViewModel(
                     val map = ref?.let { outliers.loadLabelMap(it.path) }
                     // A load that was replaced or released meanwhile is cancelled, and must not bring its map back.
                     synchronized(loadLock) { if (me?.isActive == true) _labelMap.value = map }
+                    loadFailures.succeeded()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    synchronized(loadLock) { if (gen == loadGen) loaded = false }
+                    loadFailures.failed(frameIndex, e)
                 } finally {
                     synchronized(loadLock) { if (loadJob === me) _loading.value = false }
                 }
@@ -198,8 +211,9 @@ class FrameViewModel(
     suspend fun loadTrashMask(): OutlierRepository.Mask? {
         _loadingTrash.value = true
         try {
-            val ref = frames.trashImage(sessionId, frameIndex) ?: return null
-            return outliers.loadMask(ref.path)
+            return loadFailures.orNull(frameIndex) {
+                frames.trashImage(sessionId, frameIndex)?.let { outliers.loadMask(it.path) }
+            }
         } finally {
             _loadingTrash.value = false
         }
