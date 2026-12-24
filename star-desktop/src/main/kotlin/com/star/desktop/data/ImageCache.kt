@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.star.desktop.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
@@ -48,6 +51,12 @@ class ImageCache internal constructor(
     private var epoch = 0L
     private val generations = HashMap<String, Long>()
 
+    /** How many times the cache has been [clear]ed: a [load] given an earlier value does not keep what it reads. */
+    val clearCount: Long get() = synchronized(cache) { epoch }
+
+    /** Held while a full-size picture is decoded: see [loadUncached]. */
+    private val fullSizeDecode = Mutex()
+
     /** Bytes of bitmap data currently cached. */
     val cachedBytes: Long get() = synchronized(cache) { totalBytes }
 
@@ -60,23 +69,31 @@ class ImageCache internal constructor(
 
     /**
      * Load [path], remembering (when [frameIndex] is given) that it is a picture of that frame. [width] is how many pixels wide it
-     * will be shown: the bitmap is at most the size step that covers that, never larger than the file's own picture.
+     * will be shown: the bitmap is at most the size step that covers that, never larger than the file's own picture. [since] is
+     * the [clearCount] its caller started under: a session's loads pass it, so one that gets here after the session closed caches
+     * nothing.
      */
-    suspend fun load(path: String, frameIndex: Int? = null, width: Int = FULL_SIZE): ImageBitmap? = withContext(Dispatchers.IO) {
+    suspend fun load(path: String, frameIndex: Int? = null, width: Int = FULL_SIZE, since: Long? = null): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = Key(path, sizeStep(width))
         // Tracked before the read, so an invalidateFrame that arrives while the read is running finds this path and bumps its generation.
         if (frameIndex != null) track(frameIndex, path)
         synchronized(cache) { cache[key] } ?: run {
             val (startEpoch, startGeneration) = synchronized(cache) { epoch to (generations[path] ?: 0L) }
-            reader(path, key.step)?.also { put(key, frameIndex, startEpoch, startGeneration, it) }
+            reader(path, key.step)?.also { put(key, frameIndex, since ?: startEpoch, startGeneration, it) }
         }
     }
 
     /**
      * Read the image at [path] without keeping it: for the one full-size bitmap the view holds while zoomed in, which is far too
-     * large to sit among the cache's previews.
+     * large to sit among the cache's previews. One is decoded at a time: a decode cannot be interrupted and holds several hundred
+     * MB while it runs, so stepping through frames zoomed in must not stack them up. A caller cancelled while waiting reads nothing.
      */
-    suspend fun loadUncached(path: String): ImageBitmap? = withContext(Dispatchers.IO) { reader(path, FULL_SIZE) }
+    suspend fun loadUncached(path: String): ImageBitmap? = withContext(Dispatchers.IO) {
+        fullSizeDecode.withLock {
+            ensureActive()
+            reader(path, FULL_SIZE)
+        }
+    }
 
     /** `stard` rewrites a frame's images in place, so a path's old bitmap is wrong once the frame is saved. */
     fun invalidate(path: String) = synchronized(cache) {

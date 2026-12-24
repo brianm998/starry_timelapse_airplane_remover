@@ -42,6 +42,8 @@ public final class FileLogHandler: LogHandler, @unchecked Sendable {
     ///   intrusive — see `StarCore.DiagnosticLog`.
     public init(at level: Log.Level, in directory: URL? = nil) throws {
         self.level = level
+        // fixed formats: a 12 hour or non-Gregorian user setting must not rewrite them
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         // this is for the logfile name
         dateFormatter.dateFormat = "yyyy-MM-dd-HH-mm-ss"
         let dateString = dateFormatter.string(from: Date())
@@ -67,7 +69,8 @@ public final class FileLogHandler: LogHandler, @unchecked Sendable {
         full_log_path = logURL.path
 
         // this is for log lines
-        dateFormatter.dateFormat = "H:mm:ss.SSSS"
+        // dated, since one session's log can span days
+        dateFormatter.dateFormat = "yyyy-MM-dd H:mm:ss.SSSS"
     }
 
     deinit {

@@ -518,7 +518,7 @@ message BlobStepArg {
 }
 
 message BlobStep {
-  // The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, linearBlobExtender, blobLineTrim,
+  // The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, blobLineTrim,
   // houghLineMatrixBlobConnector, applyUserSlices, compactBlobIds, blobDupeCheck, save or frameState.
   string   kind        = 1;
   string   title       = 2;   // in the language of Daemon.Hello

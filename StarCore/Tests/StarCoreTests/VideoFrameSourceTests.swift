@@ -96,6 +96,25 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(directory)/.extracting"))
     }
 
+    func testOpeningLeavesALiveStarsStagingFolderAndRemovesADeadOnes() async throws {
+        let video = try proRes("shared", frames: 12)
+        let staging = VideoFrameSource.outputFolder(forVideoAt: video, in: nil) + "/.extracting"
+        // another process that is certainly running, and a pid that is certainly not
+        let live = "\(staging)/\(getppid())-abcd1234-0"
+        let dead = "\(staging)/2000000000-abcd1234-0"
+        let unowned = "\(staging)/abcd1234-0"
+        for folder in [live, dead, unowned] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try "x".write(toFile: folder + "/image_0001.tiff", atomically: true, encoding: .utf8)
+        }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await source.waitUntilFinished()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live + "/image_0001.tiff"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dead))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unowned))
+        XCTAssertEqual(files(in: source.outputFolder).count, 12)
+    }
+
     // MARK: classification
 
     func testProResAndAllIntraH264AreSeekableAndLongGOPH264IsNot() throws {
@@ -264,6 +283,88 @@ final class VideoFrameSourceTests: XCTestCase {
         try await source.waitUntilFinished()
         XCTAssertEqual(source.frameCount, 24)
         XCTAssertEqual(files(in: folder).count, 24)
+    }
+
+    // MARK: damaged videos
+
+    private final class Posted: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [StarWarning] = []
+        func add(_ warning: StarWarning) { lock.lock(); list.append(warning); lock.unlock() }
+        var imports: [StarWarning] {
+            lock.lock(); defer { lock.unlock() }
+            return list.filter { $0.kind == .videoImportedShort }
+        }
+    }
+
+    private func collectWarnings() async -> Posted {
+        let posted = Posted()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.set { posted.add($0) }
+        return posted
+    }
+
+    private func stopCollectingWarnings() async {
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.reset()
+    }
+
+    func testATruncatedClipWarnsWithBothCountsAndAReopenDoesNotRepeatIt() async throws {
+        // the header (with its frame count) first, so that half a file still opens
+        let video = try makeVideo("cut", frames: 60, codec: ["-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le",
+                                                             "-movflags", "+faststart"])
+        let whole = try XCTUnwrap(FileManager.default.contents(atPath: video))
+        try whole.prefix(whole.count / 2).write(to: URL(fileURLWithPath: video))
+
+        let posted = await collectWarnings()
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        XCTAssertEqual(source.frameCount, 60)
+        try await source.waitUntilFinished()
+        let imported = source.frameCount
+        XCTAssertLessThan(imported, 60)
+        XCTAssertEqual(files(in: source.outputFolder).count, imported, "what was decoded is kept")
+        XCTAssertEqual(posted.imports.map(\.message),
+                       [localized("warning.video_imported_short.message", "clip.mov", imported, 60)])
+        let sidecar = FrameExtractionSidecar.read(inFolder: source.outputFolder)
+        XCTAssertEqual(sidecar?.complete, true)
+        XCTAssertEqual(sidecar?.countIsExact, false)
+
+        await StarWarnings.shared.reset()
+        let opened = try await FrameSourceFactory.open(directory: source.outputFolder, supportedImageFileTypes: [".tiff"])
+        XCTAssertTrue(opened is DirectoryFrameSource)
+        let again = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await again.waitUntilFinished()
+        XCTAssertEqual(again.frameCount, imported)
+        XCTAssertEqual(posted.imports.count, 1, "a finished folder does not warn again")
+        await stopCollectingWarnings()
+    }
+
+    func testAWholeClipAndAnEstimatedCountDoNotWarn() async throws {
+        let posted = await collectWarnings()
+        let whole = try await VideoFrameSource.make(videoPath: try proRes("whole", frames: 24), settings: .sweepOnly)
+        try await whole.waitUntilFinished()
+        XCTAssertEqual(whole.frameCount, 24)
+
+        let video = try h264("estimate", frames: 24)
+        let folder = scratch.appendingPathComponent("estimate_frames").path
+        let source = VideoFrameSource(videoPath: video, outputFolder: folder, format: .tiff16, frameCount: 30, countIsExact: false,
+                                      accessKind: .longGOP, times: nil, settings: .sweepOnly, digits: 4,
+                                      existingFrames: IndexSet(), createdOutputFolder: false)
+        source.start()
+        try await source.waitUntilFinished()
+        XCTAssertEqual(source.frameCount, 24)
+        XCTAssertEqual(posted.imports.map(\.message), [])
+        await stopCollectingWarnings()
+    }
+
+    func testOnlyLinesTaggedAsErrorsCountAsDecodeErrors() {
+        let lines = FFmpegErrorLines()
+        lines.append(Data("[info] Input #0\nframe=    1\r[prores @ 0x1] [warning] odd\n".utf8))
+        lines.append(Data("[h264 @ 0x1] [error] Failed setup for hwaccel\n[prores @ 0x1] [err".utf8))
+        XCTAssertFalse(lines.seen)
+        lines.append(Data("or] ac tex damaged".utf8))
+        lines.finish()
+        XCTAssertTrue(lines.seen, "a line split across reads is still one line")
     }
 
     // MARK: jumps
@@ -825,5 +926,61 @@ final class OrphanedFFmpegDecisionTests: XCTestCase {
             "  706     1 /usr/bin/vi /frames/.extracting/notes",   // not an ffmpeg
         ].joined(separator: "\n")
         XCTAssertEqual(VideoFrameSource.orphanedFFmpegPids(inListing: listing, stagingMarker: marker, ownPid: me), [702, 703, 704])
+    }
+}
+
+/// Which staging folders are taken for abandoned.  Needs no ffmpeg.
+final class ExtractionStagingTests: XCTestCase {
+
+    private var root: String!
+
+    override func setUpWithError() throws {
+        root = NSTemporaryDirectory() + "staging-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: root)
+    }
+
+    private func make(_ names: [String]) throws {
+        for name in names {
+            try FileManager.default.createDirectory(atPath: "\(root!)/\(name)", withIntermediateDirectories: true)
+        }
+    }
+
+    private func left() -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
+    }
+
+    func testOnlyOwnDeadAndUnwrittenFoldersAreRemoved() throws {
+        let kept = ["700-aaaaaaaa-0",     // another live star
+                    "500-bbbbbbbb-1",     // another source of this process
+                    "cccccccc-0"]         // no owner, but being written
+        try make(kept + ["500-mine-0", "900-dddddddd-0", "12345678-0"])
+        var asked: [String] = []
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { $0 == 700 }) { names in
+            asked = names
+            return ["cccccccc-0"]
+        }
+        XCTAssertEqual(left(), Set(kept))
+        XCTAssertEqual(Set(asked), ["cccccccc-0", "12345678-0"])
+    }
+
+    func testTheRootGoesOnceNothingIsLeftInIt() throws {
+        try make(["900-dddddddd-0"])
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { _ in false }) { _ in [] }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root))
+    }
+
+    func testAnUnownedFolderIsInUseOnlyWhileALiveStarsFFmpegWritesThere() {
+        let marker = "/frames/.extracting/cccccccc-0/"
+        let command = "/opt/star/ffmpeg -i /v/a.mov \(marker)image_%04d.tiff"
+        func written(_ lines: [String]) -> Bool {
+            VideoFrameSource.isBeingWritten(inListing: lines.joined(separator: "\n"), stagingMarker: marker, ownPid: 500)
+        }
+        XCTAssertTrue(written(["700 1 /opt/star/star", "701 700 \(command)"]))
+        XCTAssertFalse(written(["702 1 \(command)"]), "an orphan's star is gone")
+        XCTAssertFalse(written(["700 1 /opt/star/star", "701 700 /opt/star/ffmpeg -i /v/a.mov /other/image_%04d.tiff"]))
     }
 }

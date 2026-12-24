@@ -18,6 +18,8 @@ final class VideoDownloadStubServer: @unchecked Sendable {
         case truncated(headers: [String: String], body: Data, sent: Int)
         /// Sends the headers and some of the body, then waits until the client goes away.
         case slow(headers: [String: String], body: Data)
+        /// A chunked body: the client is never told how long it is.
+        case chunked(headers: [String: String], body: Data, chunk: Int)
     }
 
     private let lock = NSLock()
@@ -102,6 +104,18 @@ final class VideoDownloadStubServer: @unchecked Sendable {
                 if recv(fd, &probe, 1, Int32(MSG_DONTWAIT)) == 0 { return }
                 Thread.sleep(forTimeInterval: 0.1)
             }
+        case .chunked(let headers, let body, let chunk)?:
+            var head = "HTTP/1.1 200 X\r\n"
+            for (key, value) in headers { head += "\(key): \(value)\r\n" }
+            head += "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+            write(fd, Data(head.utf8))
+            var rest = body[...]
+            while !rest.isEmpty {
+                let piece = rest.prefix(chunk)
+                rest = rest.dropFirst(piece.count)
+                write(fd, Data("\(String(piece.count, radix: 16))\r\n".utf8) + piece + Data("\r\n".utf8))
+            }
+            write(fd, Data("0\r\n\r\n".utf8))
         }
     }
 
@@ -120,7 +134,8 @@ final class VideoDownloadStubServer: @unchecked Sendable {
                       bodyBytes: Int? = nil) {
         var head = "HTTP/1.1 \(status) X\r\n"
         for (key, value) in headers { head += "\(key): \(value)\r\n" }
-        head += "Content-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        if headers["Content-Length"] == nil { head += "Content-Length: \(body.count)\r\n" }
+        head += "Connection: close\r\n\r\n"
         write(fd, Data(head.utf8))
         write(fd, body.prefix(bodyBytes ?? body.count))
     }
