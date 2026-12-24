@@ -110,34 +110,14 @@ public actor OutlierGroups {
         }
 
         // add the new blobs as outlier groups, largest first, into ids that are free.
-        // Ids are UInt16 and shared by members and trash: start after the highest in use,
-        // then wrap round to 1, and never past BlobIdLimit.maxGroups.
         var sized: [(size: Int, key: Int32, blob: Blob)] = []
         for (key, blob) in blobs { sized.append((await blob.size(), key, blob)) }
         sized.sort { $0.size != $1.size ? $0.size > $1.size : $0.key < $1.key }
 
-        let limit = BlobIdLimit.maxGroups
-        var candidate = Int(maxID) + 1
-        var wrapped = false
-        var idsTried = 0
+        var freeIds = FreeOutlierIds(after: maxID)
         var dropped = 0
         for (position, entry) in sized.enumerated() {
-            var chosen: UInt16? = nil
-            while idsTried < limit {
-                if candidate > limit {
-                    if wrapped && candidate > limit { break }
-                    candidate = 1
-                    wrapped = true
-                }
-                let trial = UInt16(candidate)
-                candidate += 1
-                idsTried += 1
-                if newMembers[trial] == nil && newTrash[trial] == nil {
-                    chosen = trial
-                    break
-                }
-            }
-            guard let id = chosen else {
+            guard let id = freeIds.next(isTaken: { newMembers[$0] != nil || newTrash[$0] != nil }) else {
                 dropped = sized.count - position
                 break
             }
@@ -396,55 +376,68 @@ public actor OutlierGroups {
         return Array(ret.values)
     }
 
+    /// Cut the pixels inside [boundingBox] out of every group crossing it, into new groups.
+    ///
+    /// Both the remainder and the new piece keep the cut group's decision. The pixels cut
+    /// from several groups make one new piece per decision, so one when they agree.
+    /// A group with no pixels left is dropped. Remainders and pieces of trash are members.
     public func applyRazor(in boundingBox: BoundingBox, includingTrash: Bool) async -> Bool {
-        var newBlobPixels: Set<SortablePixel> = []
-        var newOutlierGroups: [OutlierGroup] = []
-        var maxKey: UInt16 = 1
-        // first apply razor to members
-        for (key, group) in members {
-            if key > maxKey { maxKey = key }
-            if let overlap = boundingBox.overlap(with: group.bounds) {
-                let blobToSlice = await group.blob()
-                let newPixels = await blobToSlice.slice(with: overlap)
-                newBlobPixels.formUnion(newPixels)
-                members.removeValue(forKey: key)
-                let newOutlierGroup = await blobToSlice.outlierGroup(at: frameIndex,
-                                                       imageWidth: Double(config.imageWidth),
-                                                       imageHeight: Double(config.imageHeight))
-                newOutlierGroups.append(newOutlierGroup)
-            }
-        }
+        // ids are picked against members and trash, whatever the razor applies to
+        let takenIds = Set(members.keys).union(trash.keys)
+        var freeIds = FreeOutlierIds(after: takenIds.max() ?? 0)
+        var pieces: [PieceDecision: (id: UInt16, reason: RemoveReason?, pixels: Set<SortablePixel>)] = [:]
+        var cutIds: [UInt16] = []
+        var remainders: [OutlierGroup] = []
 
-        // then apply it to the trash too, if requested
-        if includingTrash {
-            for (key, group) in trash {
-                if key > maxKey { maxKey = key }
-                if let overlap = boundingBox.overlap(with: group.bounds) {
-                    let blobToSlice = await group.blob()
-                    let newPixels = await blobToSlice.slice(with: overlap)
-                    newBlobPixels.formUnion(newPixels)
-                    trash.removeValue(forKey: key)
-                    let newOutlierGroup = await blobToSlice.outlierGroup(at: frameIndex,
-                                                       imageWidth: Double(config.imageWidth),
-                                                       imageHeight: Double(config.imageHeight))
-                    newOutlierGroups.append(newOutlierGroup)
+        var candidates = members.sorted { $0.key < $1.key }
+        if includingTrash { candidates += trash.sorted { $0.key < $1.key } }
+
+        for (key, group) in candidates {
+            guard let overlap = boundingBox.overlap(with: group.bounds) else { continue }
+            let blob = await group.blob()
+            let cut = await blob.slice(with: overlap)
+            if cut.isEmpty { continue }
+            let emptied = await blob.size() == 0
+            let reason = await group.shouldRemove()
+            let decision = PieceDecision(reason)
+
+            if pieces[decision] == nil {
+                // with every id in use, a group cut away whole can still pass its own on
+                guard let id = freeIds.next(isTaken: { takenIds.contains($0) }) ?? (emptied ? key : nil) else {
+                    Log.w("frame \(frameIndex) has no free outlier group id, not cutting group \(key)")
+                    continue
                 }
+                pieces[decision] = (id, reason, [])
+            }
+            pieces[decision]?.pixels.formUnion(cut)
+            cutIds.append(key)
+
+            if !emptied {
+                let remainder = await blob.outlierGroup(at: frameIndex,
+                                                        imageWidth: Double(config.imageWidth),
+                                                        imageHeight: Double(config.imageHeight))
+                if let reason { _ = await remainder.shouldRemove(reason) }
+                remainders.append(remainder)
             }
         }
 
-        maxKey += 1
-        for newOutlier in newOutlierGroups {
-            members[newOutlier.id] = newOutlier
+        var newGroups = remainders
+        for piece in pieces.values {
+            let sliced = await Blob(piece.pixels, id: Int32(piece.id), frameIndex: frameIndex)
+              .outlierGroup(at: frameIndex,
+                            imageWidth: Double(config.imageWidth),
+                            imageHeight: Double(config.imageHeight))
+            if let reason = piece.reason { _ = await sliced.shouldRemove(reason) }
+            newGroups.append(sliced)
         }
-        if newBlobPixels.count > 0 {
-            let slicedOutlier = await Blob(newBlobPixels, id: Int32(maxKey), frameIndex: frameIndex).outlierGroup(at: frameIndex,
-                                                       imageWidth: Double(config.imageWidth),
-                                                       imageHeight: Double(config.imageHeight))
-            members[slicedOutlier.id] = slicedOutlier
-            return true
-        } else {
-            return false
+
+        for id in cutIds {
+            members.removeValue(forKey: id)
+            trash.removeValue(forKey: id)
         }
+        for group in newGroups { members[group.id] = group }
+
+        return !cutIds.isEmpty
     }
 
     public func promoteDust(in gestureBounds: BoundingBox) -> [OutlierGroup] {
@@ -642,6 +635,42 @@ public actor OutlierGroups {
 
 
 
+
+/// Hands out unused outlier group ids. Ids are UInt16 and shared by members and trash: it
+/// starts after the highest in use, then wraps round to 1, never past `BlobIdLimit.maxGroups`.
+struct FreeOutlierIds {
+    private var candidate: Int
+    private var idsTried = 0
+
+    init(after highest: UInt16) { candidate = Int(highest) + 1 }
+
+    /// The next id that is not [isTaken], nil once every id has been tried.
+    mutating func next(isTaken: (UInt16) -> Bool) -> UInt16? {
+        while idsTried < BlobIdLimit.maxGroups {
+            if candidate > BlobIdLimit.maxGroups { candidate = 1 }
+            let trial = UInt16(candidate)
+            candidate += 1
+            idsTried += 1
+            if !isTaken(trial) { return trial }
+        }
+        return nil
+    }
+}
+
+/// What a razored piece was decided as; classifier scores on the same side are alike.
+private struct PieceDecision: Hashable {
+    let byUser: Bool?
+    let willRemove: Bool
+
+    init(_ reason: RemoveReason?) {
+        switch reason {
+        case .userSelected?: byUser = true
+        case .fromClassifier?: byUser = false
+        case nil: byUser = nil
+        }
+        willRemove = reason?.willRemove ?? false
+    }
+}
 
 /// How many of a frame's outlier groups are decided each way. Written beside
 /// `OutlierGroupPaintData.json` on every save, so the filmstrip badges and fast advance can read

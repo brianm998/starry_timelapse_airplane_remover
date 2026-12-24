@@ -695,7 +695,7 @@ public struct HorizonSubmissionBuilder: Sendable {
             guard let small = size.width == width
                     ? image
                     : image.downScaleTo(width: UInt(size.width), height: UInt(size.height)),
-                  let eight = PixelatedImage(mat: small.mat.ensureEightBit(stretched: true)),
+                  let eight = small.mat.ensureEightBit(stretched: true).flatMap({ PixelatedImage(mat: $0) }),
                   case .eightBit(let buffer) = eight.imageData
             else { return false }
             let channels = eight.componentsPerPixel
