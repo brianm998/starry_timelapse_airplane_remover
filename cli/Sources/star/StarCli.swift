@@ -550,7 +550,7 @@ struct StarCli: AsyncParsableCommand {
                 // A damaged video is reported while it is decoded, before the warning handler below is installed (which
                 // replaces this one).  Straight to fd 2, as that one does.
                 await StarWarnings.shared.set { warning in
-                    FileHandle.standardError.write(Data("⚠️  \(warning.oneLineDescription)\n".utf8))
+                    writeToStderr("⚠️  \(warning.oneLineDescription)\n")
                 }
                 var format = frameFormat ?? .tiff16
                 if let tiffCompression { format.tiffCompression = tiffCompression }
