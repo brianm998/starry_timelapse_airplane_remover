@@ -340,13 +340,19 @@ class SequenceViewModel(
 
     private var previewJob: Job? = null
 
+    /** Reports what could not be loaded, once for all frames. */
+    private val loadFailures = LoadFailures(onError)
+
+    /** Tell the user that something frame [index] shows could not be loaded. */
+    fun loadFailed(index: Int, e: Throwable) = loadFailures.failed(index, e)
+
     // Per-frame outlier-editing state, cached by frame index. Concurrent: composing a cell adds to it on the UI thread while
     // collectors walk it on a background one, and a plain map throws there, ending the collector for good.
     private val frameVMs = ConcurrentHashMap<Int, FrameViewModel>()
 
     /** Get (creating if needed) the [FrameViewModel] for [index]. */
     fun frameVMFor(index: Int): FrameViewModel =
-        frameVMs.computeIfAbsent(index) { FrameViewModel(scope, sessionId, it, outliers, frames, onError) }
+        frameVMs.computeIfAbsent(index) { FrameViewModel(scope, sessionId, it, outliers, frames, onError, loadFailures) }
 
     /** The frame view model for the current index. */
     fun currentFrameVM(): FrameViewModel = frameVMFor(_currentIndex.value)
@@ -817,8 +823,9 @@ class SequenceViewModel(
         fullResolutionJob?.cancel()
         if (wanted == null) return
         fullResolutionJob = scope.launch {
-            val ref = frames.previewPath(sessionId, wanted.first, wanted.second, com.star.proto.PreviewSize.PREVIEW_SIZE_ORIGINAL, buildIfMissing = true)
-                ?: return@launch
+            val ref = loadFailures.orNull(wanted.first) {
+                frames.previewPath(sessionId, wanted.first, wanted.second, com.star.proto.PreviewSize.PREVIEW_SIZE_ORIGINAL, buildIfMissing = true)
+            } ?: return@launch
             val bitmap = imageCache.loadUncached(ref.path) ?: return@launch
             if (_currentIndex.value == wanted.first && _viewMode.value == wanted.second) _fullResolution.value = bitmap
         }
@@ -1048,9 +1055,9 @@ class SequenceViewModel(
         }
     }
 
-    /** A frame's horizon overlay (kind, per-column Y, whether it is pending refinement) computed at [width] columns, or null if none. */
+    /** A frame's horizon overlay (kind, per-column Y, whether it is pending refinement) computed at [width] columns, or null if it could not be loaded. */
     suspend fun horizonOverlay(index: Int, width: Int, height: Int) =
-        horizon.getOverlay(sessionId, index, width, height)
+        loadFailures.orNull(index) { horizon.getOverlay(sessionId, index, width, height) }
 
     /**
      * The view modes that have an image on disk for [index], from the daemon's own list: drives the left panel's "Show" list and
@@ -1151,7 +1158,7 @@ class SequenceViewModel(
         if (c != null && !c.outliersLoaded) {
             // The counts of a frame whose outliers are still on disk are not "none", they are unknown:
             // load them (listing does) rather than skip a frame that may have what is being looked for.
-            outliers.list(sessionId, index)
+            loadFailures.orNull(index) { outliers.list(sessionId, index) }
             c = runCatching { frames.info(sessionId, index) }.getOrNull()
         }
         return c != null && c.outliersLoaded && when (mode) {
@@ -1235,7 +1242,7 @@ class SequenceViewModel(
         index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL,
         size: com.star.proto.PreviewSize = com.star.proto.PreviewSize.PREVIEW_SIZE_PREVIEW,
     ): String? {
-        val ref = frames.previewPath(sessionId, index, mode, size)
+        val ref = loadFailures.orNull(index) { frames.previewPath(sessionId, index, mode, size) }
         if (ref == null) Log.d("Sequence") { "previewRefPath(frame=$index): no $mode picture" }
         return ref?.path
     }
@@ -1266,7 +1273,7 @@ class SequenceViewModel(
         previewJob = scope.launch {
             // Exactly the mode asked for. An aligned one the frame builds from its homographies is built by the daemon first (the request
             // waits, and the picture on screen stays until it is done); any other that is missing is the placeholder's "image not found".
-            val ref = frames.previewPath(sessionId, index, mode, buildIfMissing = true)
+            val ref = loadFailures.orNull(index) { frames.previewPath(sessionId, index, mode, buildIfMissing = true) }
             if (ref == null) {
                 Log.d("Sequence") { "loadPreview(frame=$index, want=$mode): no preview available" }
                 _previewAvailable.value = false

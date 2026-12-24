@@ -168,7 +168,7 @@ final class OutlierFeaturesTests: XCTestCase {
         XCTAssertEqual(info.numTrashOutliers, 0)
     }
 
-    // Decisions are compared by `name`: `RemoveReason`'s `==` is false for two "keep" classifier decisions.
+    // Decisions are compared by `name`, which includes the classifier score that `RemoveReason`'s `==` ignores.
 
     /// Both Decision Tree commands, on a reopened sequence, decide as with all three frames loaded.
     func testAReopenedSequenceIsJudgedWithItsNeighbours() async throws {

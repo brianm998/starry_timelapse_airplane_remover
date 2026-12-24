@@ -113,7 +113,7 @@ final class MedianMergeTests: XCTestCase {
     private func translation(x tx: Int) -> MatWrapper {
         MatWrapper(homographyValues: [1, 0, Double(tx),
                                       0, 1, 0,
-                                      0, 0, 1])
+                                      0, 0, 1])!
     }
 
     /// Merge `base` against neighbours holding `values`, each warped by its own
@@ -290,7 +290,7 @@ final class MedianMergeTests: XCTestCase {
           // interpolation to do and would not produce a fringe at all
           homography: [1: MatWrapper(homographyValues: [1, 0, -5.5,
                                                         0, 1, 0,
-                                                        0, 0, 1])],
+                                                        0, 0, 1])!],
           outlierThreshold: Self.defaultPixelThreshold, includeAll: false))
         XCTAssertEqual(merged.warpCount, 1)
 
@@ -513,7 +513,7 @@ final class MedianMergeTests: XCTestCase {
                                                    keypoints: nil, frameIndex: Int32(frameIndex)))
             homography[frameIndex] = MatWrapper(homographyValues: [1, 0, 0,
                                                                    0, 1, 0,
-                                                                   0, 0, 1])
+                                                                   0, 0, 1])!
         }
 
         for concurrency in [1, 2, 3, 6, 16] {
