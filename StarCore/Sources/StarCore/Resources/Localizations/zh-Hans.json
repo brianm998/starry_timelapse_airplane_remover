@@ -554,8 +554,6 @@
   "ui.legend": "图例",
   "ui.linear_blob_connector": "线性斑点连接器",
   "ui.linear_blob_connector_desc": "此步骤递归查找邻近斑点，以在一个集合中找出相邻斑点组。\n随后它会尝试把其中一些合并成一条直线（前提是能得到足够好的直线）",
-  "ui.linear_blob_extender": "线性斑点扩展器",
-  "ui.linear_blob_extender_desc": "此步骤沿斑点所在直线寻找附近的其他斑点",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

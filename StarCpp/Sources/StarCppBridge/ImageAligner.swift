@@ -333,12 +333,6 @@ public enum ImageAligner {
         return r.map { MatWrapper(ref: $0) }
     }
 
-    public static func createGradientMaskIntoGround(_ binaryMask: MatWrapper,
-                                                      gradientDistance: Int32) -> MatWrapper? {
-        let r: MatWrapperRef? = ia_gradient_mask_into_ground(binaryMask.ref, gradientDistance)
-        return r.map { MatWrapper(ref: $0) }
-    }
-
     /// The 8-bit gray that feature detection runs on: `image` stretched across 0-255
     /// over the range `mask` selects, and zeroed outside it.
     public static func maskedStretchToGray8(_ image: MatWrapper,

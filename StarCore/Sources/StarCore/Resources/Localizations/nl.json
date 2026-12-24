@@ -554,8 +554,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Lineaire vlekkenverbinder",
   "ui.linear_blob_connector_desc": "Deze stap zoekt recursief naar nabije vlekken om groepen buren binnen een verzameling te vinden.\nDaarna probeert hij er een aantal tot één lijn samen te voegen (als de lijn goed genoeg uitvalt)",
-  "ui.linear_blob_extender": "Lineaire vlekkenuitbreider",
-  "ui.linear_blob_extender_desc": "Deze stap volgt de lijn van de vlek op zoek naar andere nabije vlekken",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

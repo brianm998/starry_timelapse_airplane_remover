@@ -293,7 +293,6 @@ MatWrapperRef ia_finalize_horizon_accumulation(MatWrapperRef accum, int32_t tota
 
 // --- Gradient masks ---
 MatWrapperRef ia_gradient_mask_into_sky(MatWrapperRef binaryMask, int gradientDistance);
-MatWrapperRef ia_gradient_mask_into_ground(MatWrapperRef binaryMask, int gradientDistance);
 
 // --- Contrast stretch ---
 

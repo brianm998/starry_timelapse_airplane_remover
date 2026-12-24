@@ -554,8 +554,6 @@
   "ui.legend": "مفتاح الرموز",
   "ui.linear_blob_connector": "موصّل البقع الخطي",
   "ui.linear_blob_connector_desc": "تبحث هذه الخطوة تكراريًا عن البقع القريبة لإيجاد مجموعات من الجيران ضمن مجموعة واحدة.\nثم تحاول دمج بعضها في خط (إن كان الخط الناتج جيدًا بما يكفي)",
-  "ui.linear_blob_extender": "موسّع البقع الخطي",
-  "ui.linear_blob_extender_desc": "تتتبع هذه الخطوة خط البقعة بحثًا عن بقع أخرى قريبة",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

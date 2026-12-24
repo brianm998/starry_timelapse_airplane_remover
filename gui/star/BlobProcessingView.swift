@@ -124,10 +124,6 @@ struct BlobProcessingView: View {
 
                                     case .linearBlobConnector(let args):
                                         linearBlobConnectorView(args, stepIndex: stepIndex)
-
-                                    case .linearBlobExtender(let args):
-                                        linearBlobExtenderView(args, stepIndex: stepIndex)
-                                        
                                     case .blobLineTrim(let args):
                                         blobLineTrimView(args, stepIndex: stepIndex)
 
@@ -247,18 +243,6 @@ struct BlobProcessingView: View {
                         array: LinearBlobConnector.Args.ArgType.allCases,
                         stepIndex: stepIndex,
                        detectionType: $detectionType)
-    }
-
-    private func linearBlobExtenderView(_ args: LinearBlobExtender.Args,
-                                         stepIndex: Int) -> some View
-    {
-        let description = localized("ui.linear_blob_extender_desc")
-        return StepView(title: localized("ui.linear_blob_extender"),
-                        description: description,
-                        args: args,
-                        array: LinearBlobExtender.Args.ArgType.allCases,
-                        stepIndex: stepIndex,
-                        detectionType: $detectionType)
     }
 
     private func blobLineTrimView(_ args: BlobLineTrim.Args,

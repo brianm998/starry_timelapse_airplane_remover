@@ -554,8 +554,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Lineární spojovač skvrn",
   "ui.linear_blob_connector_desc": "Tento krok rekurzivně hledá blízké skvrny, aby v množině našel skupiny sousedů.\nPoté se pokusí některé z nich spojit do jedné přímky (je-li výsledná přímka dost dobrá)",
-  "ui.linear_blob_extender": "Lineární rozšiřovač skvrn",
-  "ui.linear_blob_extender_desc": "Tento krok postupuje podél přímky skvrny a hledá další skvrny poblíž",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

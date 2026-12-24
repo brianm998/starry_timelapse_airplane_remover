@@ -554,8 +554,6 @@
   "ui.legend": "Leyenda",
   "ui.linear_blob_connector": "Conector lineal de manchas",
   "ui.linear_blob_connector_desc": "Este paso busca de forma recursiva manchas cercanas para encontrar grupos de vecinas en un conjunto.\nDespués intenta combinar algunas de ellas en una línea (si obtenemos una línea lo bastante buena)",
-  "ui.linear_blob_extender": "Extensor lineal de manchas",
-  "ui.linear_blob_extender_desc": "Este paso recorre la línea de la mancha buscando otras manchas cercanas",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

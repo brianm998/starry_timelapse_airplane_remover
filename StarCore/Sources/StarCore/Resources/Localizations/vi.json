@@ -554,8 +554,6 @@
   "ui.legend": "Chú giải",
   "ui.linear_blob_connector": "Bộ nối đốm tuyến tính",
   "ui.linear_blob_connector_desc": "Bước này tìm đệ quy các đốm ở gần để phát hiện những nhóm lân cận trong một tập hợp.\nSau đó nó thử gộp một số trong đó thành một đường (nếu thu được đường đủ tốt)",
-  "ui.linear_blob_extender": "Bộ mở rộng đốm tuyến tính",
-  "ui.linear_blob_extender_desc": "Bước này dò dọc theo đường của đốm để tìm những đốm khác ở gần",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

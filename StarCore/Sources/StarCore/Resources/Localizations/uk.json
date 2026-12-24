@@ -554,8 +554,6 @@
   "ui.legend": "Умовні позначення",
   "ui.linear_blob_connector": "Лінійний зʼєднувач плям",
   "ui.linear_blob_connector_desc": "Цей етап рекурсивно шукає найближчі плями, щоб знайти групи сусідів у наборі.\nПотім він намагається обʼєднати деякі з них в одну лінію (якщо лінія виходить достатньо добра)",
-  "ui.linear_blob_extender": "Лінійний розширювач плям",
-  "ui.linear_blob_extender_desc": "Цей етап іде вздовж лінії плями, шукаючи інші плями поруч",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

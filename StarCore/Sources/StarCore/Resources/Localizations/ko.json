@@ -554,8 +554,6 @@
   "ui.legend": "범례",
   "ui.linear_blob_connector": "선형 블롭 연결기",
   "ui.linear_blob_connector_desc": "이 단계는 가까운 블롭을 재귀적으로 찾아 한 집합 안의 이웃 무리를 찾아냅니다.\n그런 다음 충분히 좋은 선이 나오면 그중 일부를 하나의 선으로 묶으려고 시도합니다",
-  "ui.linear_blob_extender": "선형 블롭 확장기",
-  "ui.linear_blob_extender_desc": "이 단계는 블롭의 선을 따라가며 가까운 다른 블롭을 찾습니다",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

@@ -554,8 +554,6 @@
   "ui.legend": "Gösterge",
   "ui.linear_blob_connector": "Doğrusal leke bağlayıcı",
   "ui.linear_blob_connector_desc": "Bu adım, bir kümedeki komşu gruplarını bulmak için yakın lekeleri özyinelemeli olarak arar.\nArdından yeterince iyi bir çizgi elde edilirse bunlardan bazılarını tek bir çizgide birleştirmeye çalışır",
-  "ui.linear_blob_extender": "Doğrusal leke genişletici",
-  "ui.linear_blob_extender_desc": "Bu adım, leke çizgisi boyunca yakındaki başka lekeleri arar",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",

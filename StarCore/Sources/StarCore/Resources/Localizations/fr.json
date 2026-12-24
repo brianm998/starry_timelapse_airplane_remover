@@ -554,8 +554,6 @@
   "ui.legend": "Légende",
   "ui.linear_blob_connector": "Connecteur linéaire de taches",
   "ui.linear_blob_connector_desc": "Cette étape parcourt récursivement les taches proches pour trouver des groupes de voisines dans un ensemble.\nElle tente ensuite d'en combiner certaines en une ligne (si la ligne obtenue est assez bonne)",
-  "ui.linear_blob_extender": "Extenseur linéaire de taches",
-  "ui.linear_blob_extender_desc": "Cette étape suit la ligne de la tache pour chercher d'autres taches proches",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
