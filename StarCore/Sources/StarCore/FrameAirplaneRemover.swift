@@ -106,6 +106,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         Log.i("frame \(frameIndex) transitioning to state \(state)")
         self.state = state
         if state == .complete {
+            handledEditCount = editCount
             Task { await self.releaseRecomputableState(alsoNudgingNeighbours: true) }
         }
     }
@@ -407,6 +408,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     // bumped by every `markAsChanged()`
     private var editCount = 0
+    // `editCount` when the frame was last `.complete`
+    private var handledEditCount = 0
     // `editCount` when the latest save read this frame's decisions
     private var savedEditCount = 0
     // the same, only while that save is running
@@ -513,6 +516,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
 
     public func hasChanges() -> Bool { self.state == .userModified }
+
+    /// Whether this frame holds an edit that is not on disk yet.  Narrower than `hasChanges()`: a frame
+    /// of a reopened sequence whose image is missing or older than its decisions is `.userModified` too,
+    /// but what it holds was read from disk.
+    public func hasUnsavedEdits() -> Bool { hasChanges() && editCount != handledEditCount }
 
     public let outputFilename: String
 

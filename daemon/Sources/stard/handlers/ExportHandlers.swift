@@ -62,9 +62,11 @@ enum ExportHandlers {
                             if await frame.processingState() == .complete, await frame.savingState() == .notSaving {
                                 return
                             }
-                            await ensureOutliersLoaded(frame)
-                            if await !session.renderNow(frame) {
-                                Log.e("Export.RenderSequence: frame \(frame.frameIndex) could not be rendered")
+                            await session.usingOutliers(at: nil) {
+                                await ensureOutliersLoaded(frame)
+                                if await !session.renderNow(frame) {
+                                    Log.e("Export.RenderSequence: frame \(frame.frameIndex) could not be rendered")
+                                }
                             }
                         }
                         inFlight += 1

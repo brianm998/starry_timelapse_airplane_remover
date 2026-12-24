@@ -359,7 +359,7 @@ final public actor FrameOutlierProcessor {
     /// reload from disk on demand.
     public func releaseOutlierGroups() async -> Bool {
         guard inFlightLoad == nil, outlierGroups != nil else { return false }
-        if let frame, await frame.hasChanges() { return false }
+        if let frame, await frame.hasUnsavedEdits() { return false }
         if frame?.holdsOutlierGroups ?? false { return false }
         if !outliersLoadedFromFile || classifiedSinceLoad {
             // computed or classified in this session: make sure its decisions are on disk before they leave memory
