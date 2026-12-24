@@ -980,7 +980,8 @@ func ignoreSIGPIPE() {
 
 /// Calls `onClose`, once, when `descriptor` is a pipe that has lost its reader (`| head` has had its lines).  With SIGPIPE
 /// ignored nothing else says so.  Looked for rather than waited for from a write, so that it is noticed even when star has
-/// nothing to print.  nil for anything but a pipe: a closed terminal sends SIGHUP.
+/// nothing to print.  nil for anything but a pipe: a closed terminal sends SIGHUP.  The timer keeps itself alive until it is
+/// cancelled, so a caller must cancel what it gets back.
 func watchForClosedOutput(_ descriptor: Int32 = 1,
                           onClose: @escaping @Sendable () -> Void) -> DispatchSourceTimer?
 {
@@ -992,16 +993,24 @@ func watchForClosedOutput(_ descriptor: Int32 = 1,
 
     let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
-    timer.setEventHandler { [weak timer] in
+    let watch = SelfCancellingTimer(timer)
+    timer.setEventHandler { [watch] in
         var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
         // macOS says a reader is gone with POLLHUP, Linux with POLLERR
         guard poll(&poller, 1, 0) > 0, poller.revents & Int16(POLLHUP | POLLERR) != 0 else { return }
-        timer?.cancel()
+        watch.timer.cancel()
         onClose()
     }
     timer.resume()
     return timer
     #endif
+}
+
+/// A timer's way to itself from its own handler: `DispatchSourceTimer` is not class-bound on Linux, so it cannot be captured
+/// weakly.  Cancelling the timer drops the handler, which breaks the cycle.
+private final class SelfCancellingTimer: @unchecked Sendable {
+    let timer: DispatchSourceTimer
+    init(_ timer: DispatchSourceTimer) { self.timer = timer }
 }
 
 /// What a run that finished with per-frame errors tells the user.
