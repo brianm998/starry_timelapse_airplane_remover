@@ -26,7 +26,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** An RPC error surfaced to a caller. [code] is the daemon's `error_code` (only 404 is meaningful today). */
-class StarRpcException(val code: Int, message: String) : Exception(localized("ui.engine_error_n", code, message))
+class StarRpcException(val code: Int, message: String) : Exception(localized("ui.engine_error_n", code, message)) {
+    /** The engine has not made what was asked for yet (`StdioTransport.notReadyCode`): an answer, not a failure. */
+    val isNotReady: Boolean get() = code == NOT_READY
+
+    companion object {
+        const val NOT_READY = 425
+    }
+}
 
 /**
  * Multiplexer for the stard stdio protobuf protocol (design §5.4).

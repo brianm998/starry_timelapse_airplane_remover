@@ -76,7 +76,7 @@ class InlineFindOutliersTest {
                             asked += FindFrameOutliersRequest.parseFrom(env.payload)
                             Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.RESPONSE).setPayload(ByteString.copyFrom(answer.toByteArray()))
                         }
-                        else -> Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("not under test").setErrorCode(404)
+                        else -> Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("not under test").setErrorCode(425)
                     }.build()
                     synchronized(daemonToClientSink) { Framing.writeFrame(daemonToClientSink, reply.toByteArray()) }
                 }
@@ -92,7 +92,7 @@ class InlineFindOutliersTest {
         val info = SessionInfo.newBuilder().setSessionId("s").setFrameCount(5).setImageWidth(100).setImageHeight(100).build()
         val v = SequenceViewModel(
             scope, info, FrameRepository { StarClient(conn) }, ProcessingRepository(scope) { null },
-            OutlierRepository { null }, ImageCache(), ExportRepository { null }, HorizonRepository { null },
+            OutlierRepository { StarClient(conn) }, ImageCache(), ExportRepository { null }, HorizonRepository { null },
             onError = { errors += it },
         )
         v.setCurrentIndex(2)

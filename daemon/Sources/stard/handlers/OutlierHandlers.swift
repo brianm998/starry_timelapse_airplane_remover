@@ -322,7 +322,7 @@ enum OutlierHandlers {
             try await session.usingOutliers(at: Int(req.frameIndex)) {
                 await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
-                    await transport.sendError(id: id, message: "outlier groups not yet loaded"); return
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }
                 var list = Star_V1_OutlierGroupList()
                 for group in await groups.members.values {
@@ -348,7 +348,7 @@ enum OutlierHandlers {
             try await session.usingOutliers(at: Int(req.frameIndex)) {
                 await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
-                    await transport.sendError(id: id, message: "outlier groups not yet loaded"); return
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }
                 let members = await groups.members
                 let wanted: [OutlierGroup]
@@ -401,7 +401,7 @@ enum OutlierHandlers {
             try await session.usingOutliers(at: Int(req.frameIndex)) {
                 await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
-                    await transport.sendError(id: id, message: "outlier groups not yet loaded"); return
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }
 
                 let membersDict = await groups.members

@@ -183,6 +183,20 @@ final class DaemonProcess: @unchecked Sendable {
     /// that keeps reporting progress can take as long as it likes.
     private let idleTimeout: TimeInterval
     private var timedOutWaitingFor: String?
+    private var warnings: [Star_V1_Warning] = []
+
+    /// The warnings the daemon has volunteered so far, as seen by `call`.
+    var receivedWarnings: [Star_V1_Warning] {
+        lock.lock(); defer { lock.unlock() }
+        return warnings
+    }
+
+    private func note(_ notification: Star_V1_Envelope) {
+        guard notification.method == "Star.Warning",
+              let warning = try? Star_V1_Warning(serializedBytes: notification.payload) else { return }
+        lock.lock(); defer { lock.unlock() }
+        warnings.append(warning)
+    }
 
     /// `environment` replaces the daemon's whole environment if given; nil is this process's own.
     init(binaryPath: String, scratchDir: String, environment: [String: String]? = nil,
@@ -282,7 +296,7 @@ final class DaemonProcess: @unchecked Sendable {
             env.payload = payload
             do {
                 try self.writeEnvelope(env)
-                // Notifications the daemon volunteers (warnings) are not the reply: skip them, as stream() does.
+                // Notifications the daemon volunteers (warnings) are not the reply: kept aside, and read past.
                 while true {
                     let reply = try self.readEnvelope(waitingFor: method)
                     switch reply.kind {
@@ -290,7 +304,7 @@ final class DaemonProcess: @unchecked Sendable {
                     case .error:        return .error(reply.error, reply.errorCode)
                     case .streamItem:   return .streamItem(reply.payload)
                     case .streamEnd:    return .streamEnd
-                    case .notification: continue
+                    case .notification: self.note(reply)
                     default:            return .error("unexpected kind \(reply.kind)", -1)
                     }
                 }
