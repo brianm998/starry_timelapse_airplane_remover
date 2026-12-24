@@ -2424,6 +2424,8 @@ public final class ImageSequenceViewModel {
         matInstancesTask = nil
         fastAdvanceTask?.cancel()
         fastAdvanceTask = nil
+        // closing a playing sequence stops the video first, which starts a window update
+        outlierWindowTask?.cancel()
     }
     
     deinit {
@@ -4140,6 +4142,9 @@ public final class ImageSequenceViewModel {
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
+    /// How many window updates have been started (read by the tests).
+    @ObservationIgnored private(set) var outlierWindowUpdates = 0
+
     /// The running fast-advancement scan, if any (see `transition(until:forwards:)`).
     @ObservationIgnored private var fastAdvanceTask: Task<Void, Never>?
 
@@ -4155,7 +4160,10 @@ public final class ImageSequenceViewModel {
 
     /// Load full groups for the frames in the window, nearest first, and release those well outside it
     /// (a frame with an unsaved edit refuses to release). One task at a time, so quick moves don't interleave.
+    /// Nothing while the video plays, which draws no outliers: `stopVideo` catches the window up.
     func updateOutlierWindow() {
+        guard !videoPlaying else { return }
+        outlierWindowUpdates += 1
         outlierWindowTask?.cancel()
         let previous = outlierWindowTask
         let center = currentIndex
@@ -4372,8 +4380,10 @@ public final class ImageSequenceViewModel {
 
     // starts or stops video from playing
     func togglePlay() {
-        self.videoPlaying = !self.videoPlaying
-        if self.videoPlaying {
+        if !self.videoPlaying {
+            self.videoPlaying = true
+            // an update already running would go on loading under the playback
+            outlierWindowTask?.cancel()
 
             self.previousInteractionMode = self.interactionMode
             // cannot edit while playing video
@@ -4439,6 +4449,7 @@ public final class ImageSequenceViewModel {
     }
 
     func stopVideo() {
+        let wasPlaying = self.videoPlaying
         videoPlaybackTask?.cancel()
         videoPrefetchCache.removeAll()
 
@@ -4449,6 +4460,8 @@ public final class ImageSequenceViewModel {
 
         self.videoPlaying = false
         self.backgroundColor = ViewModel.defaultBackgroundColor
+        // not when nothing was playing: closing a sequence stops the video too, and must start no loads
+        if wasPlaying { updateOutlierWindow() }
     }
 
     private func prefetchVideoFrame(_ index: Int) {
