@@ -332,9 +332,10 @@ class SequenceViewModel(
      * The current frame, held where it was while the video plays: what follows the current frame and loads its outliers
      * (the outlier window) reads this, and catches up when playback stops.
      */
-    val restingIndex: StateFlow<Int> = combine(_currentIndex, _isPlaying) { index, playing -> index to playing }
-        .filter { (_, playing) -> !playing }
-        .map { (index, _) -> index }
+    // Both flows are read live: a combined pair can lag one of them, which would show a frame playback has already left.
+    val restingIndex: StateFlow<Int> = combine(_currentIndex, _isPlaying) { _, _ -> }
+        .filter { !_isPlaying.value }
+        .map { _currentIndex.value }
         .stateIn(scope, SharingStarted.Eagerly, _currentIndex.value)
     private val _playbackFps = MutableStateFlow(30) // macOS videoPlaybackFramerate (distinct from export fps)
     val playbackFps: StateFlow<Int> = _playbackFps.asStateFlow()
@@ -1216,6 +1217,9 @@ class SequenceViewModel(
         startPlayback()
     }
 
+    /** Held over a playback step and over stopping, which run on different threads: no step lands after a stop. */
+    private val playbackLock = Any()
+
     /** The mode to go back to when playback stops (macOS `previousInteractionMode`). */
     private var modeBeforePlayback: InteractionMode? = null
 
@@ -1236,7 +1240,7 @@ class SequenceViewModel(
                     stopPlayback()
                     break
                 }
-                setCurrentIndex(next)
+                synchronized(playbackLock) { if (isActive && _isPlaying.value) setCurrentIndex(next) }
                 prefetchAhead(next + playbackStep() * (PLAYBACK_LOOKAHEAD - 1), playbackStep(), 1)
                 // Sleep what is left of the frame, not the whole of it: loading and showing the frame took time
                 // too, and a fixed sleep on top of that plays slower than the rate asked for.
@@ -1249,9 +1253,11 @@ class SequenceViewModel(
     private fun playbackStep(): Int = if (_playMode.value == VideoPlayMode.REVERSE) -1 else 1
 
     fun stopPlayback() {
-        _isPlaying.value = false
-        playbackJob?.cancel()
-        playbackJob = null
+        synchronized(playbackLock) {
+            _isPlaying.value = false
+            playbackJob?.cancel()
+            playbackJob = null
+        }
         // Back to what it was before playing, e.g. editing.
         modeBeforePlayback?.let { _mode.value = it }
         modeBeforePlayback = null
