@@ -1,11 +1,37 @@
 #if canImport(Darwin)
 import Darwin
 import XCTest
+@testable import star
 
 /// A run whose terminal or pipe goes away stops in the orderly way: its ffmpeg is killed and its run marker cleared.
 ///
-/// Both hold frame 1 back, so the run is still under way when its output is taken from it.
+/// The two whole runs hold frame 1 back, so the run is still under way when its output is taken from it.
 final class ClosedOutputTests: XCTestCase {
+
+    /// The watch itself: one call when the reader goes, and the timer cancels itself.
+    func testAPipeThatLosesItsReaderCallsOnCloseOnceAndCancelsTheWatch() throws {
+        var ends: [Int32] = [-1, -1]
+        XCTAssertEqual(pipe(&ends), 0)
+        defer { close(ends[1]) }
+
+        let closed = expectation(description: "onClose")
+        let watch = watchForClosedOutput(ends[1]) { closed.fulfill() }
+        defer { watch?.cancel() }
+        let timer = try XCTUnwrap(watch)
+        close(ends[0])
+
+        wait(for: [closed], timeout: 10)
+        // two more ticks of the timer, for a second call to show up in
+        Thread.sleep(forTimeInterval: 1.2)
+        XCTAssertTrue(timer.isCancelled)
+    }
+
+    func testOnlyAPipeIsWatched() throws {
+        let null = open("/dev/null", O_WRONLY)
+        XCTAssertGreaterThanOrEqual(null, 0)
+        defer { close(null) }
+        XCTAssertNil(watchForClosedOutput(null) {})
+    }
 
     /// Closing a terminal window: the pty goes, and SIGHUP follows.  star's first message used to raise inside the write,
     /// before anything had been stopped.
