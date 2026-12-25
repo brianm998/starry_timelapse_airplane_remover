@@ -10,8 +10,11 @@ import com.star.proto.OutlierGroup
 import com.star.proto.SetOutlierDecisionsResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.File
 import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
 /**
  * Outlier group metadata + keep/remove decisions, plus the 16-bit label image used for client-side
@@ -63,7 +66,7 @@ class OutlierRepository(private val clientProvider: () -> StarClient?) {
         val file = File(path)
         if (!file.exists()) return@withContext null
         try {
-            val img = ImageIO.read(file) ?: return@withContext null
+            val img = readClosed(file) ?: return@withContext null
             val w = img.width
             val h = img.height
             val bytes = ByteArray(w * h)
@@ -79,6 +82,12 @@ class OutlierRepository(private val clientProvider: () -> StarClient?) {
             null
         }
     }
+
+    /**
+     * Decode [file] with it already closed: stard replaces these PNGs, and Windows refuses to replace a file that is open.
+     */
+    private fun readClosed(file: File): BufferedImage? =
+        ImageIO.read(MemoryCacheImageInputStream(ByteArrayInputStream(file.readBytes())))
 
     /** A set/unset flag per pixel, row-major. */
     class Mask(val width: Int, val height: Int, val set: ByteArray)
@@ -140,7 +149,7 @@ class OutlierRepository(private val clientProvider: () -> StarClient?) {
         val file = File(path)
         if (!file.exists()) return@withContext null
         try {
-            val img = ImageIO.read(file) ?: return@withContext null
+            val img = readClosed(file) ?: return@withContext null
             val w = img.width
             val h = img.height
             val ids = ShortArray(w * h)
