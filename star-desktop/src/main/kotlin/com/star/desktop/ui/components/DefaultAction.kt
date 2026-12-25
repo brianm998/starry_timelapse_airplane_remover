@@ -34,7 +34,7 @@ fun isDefaultActionKey(event: KeyEvent): Boolean =
 @Composable
 fun Modifier.defaultAction(action: () -> Unit, onEscape: (() -> Unit)? = null, refocusOn: Any = Unit): Modifier {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(refocusOn) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(refocusOn) { val _ = runCatching { focus.requestFocus() } }
     return this
         .focusRequester(focus)
         .focusable()

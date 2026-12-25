@@ -306,8 +306,11 @@ final public actor FrameOutlierProcessor {
             if let outlierGroups = await loadOutliersFromFile() {
                 callbacks.frameOutliersLoadedCallback?(frameIndex, .loading)
                 Log.d("frame \(frameIndex) loading outliers from file")
-                for outlier in await outlierGroups.getMembers().values {
-                    await outlier.set(frame: frame!)
+                // bound once: `frame` is weak and the sequence can close during these awaits
+                if let frame {
+                    for outlier in await outlierGroups.getMembers().values {
+                        await outlier.set(frame: frame)
+                    }
                 }
 
                 self.outlierGroups = outlierGroups
@@ -359,7 +362,7 @@ final public actor FrameOutlierProcessor {
     /// reload from disk on demand.
     public func releaseOutlierGroups() async -> Bool {
         guard inFlightLoad == nil, outlierGroups != nil else { return false }
-        if let frame, await frame.hasChanges() { return false }
+        if let frame, await frame.hasUnsavedEdits() { return false }
         if frame?.holdsOutlierGroups ?? false { return false }
         if !outliersLoadedFromFile || classifiedSinceLoad {
             // computed or classified in this session: make sure its decisions are on disk before they leave memory

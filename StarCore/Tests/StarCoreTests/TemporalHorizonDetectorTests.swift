@@ -158,7 +158,7 @@ final class TemporalHorizonDetectorTests: XCTestCase {
                                                                componentsPerPixel: 3),
                                      bytesPerRow: 12, data: bytes.baseAddress!,
                                      takeOwnership: false)
-                return PixelatedImage(mat: mat.clone())!
+                return PixelatedImage(mat: mat.clone()!)!
             }
         }
         let a = frame([10, 200, 3000, 7, 7, 7])

@@ -114,6 +114,44 @@ final class FrameGraphBuilderCancelTests: FrameHarnessTestCase {
         XCTAssertEqual(cancelled.value, 1)
     }
 
+    /// A cancel between the caller reading its mark and `build` being entered drops the build; a fresh mark does not.
+    func testACancelBeforeABuildIsEnteredDropsItOnlyWithAnOlderMark() async throws {
+        let h = try await FrameHarness.make(frameCount: 3, named: "cancelbeforebuild")
+        harness = h
+        let builder = FrameGraphBuilder()
+        await builder.set(configManager: h.configManager)
+        let completed = Counter()
+        let cancelled = Counter()
+
+        let mark = await builder.cancelMark
+        await builder.cancelAllOperations()
+        await builder.build(frames: h.frames,
+                            closure: { _ in completed.bump() },
+                            errorClosure: { _ in },
+                            cancelledClosure: { cancelled.bump() },
+                            cancelledSince: mark)
+
+        let queued = await builder.queue.operationCount
+        XCTAssertEqual(queued, 0, "the build was enqueued after the cancel")
+        XCTAssertEqual(completed.value, 0)
+        XCTAssertEqual(cancelled.value, 1)
+
+        // Suspended, so that nothing runs and the operations can be counted.
+        builder.pause()
+        let fresh = await builder.cancelMark
+        await builder.build(frames: h.frames,
+                            closure: { _ in completed.bump() },
+                            errorClosure: { _ in },
+                            cancelledClosure: { cancelled.bump() },
+                            cancelledSince: fresh,
+                            resumingPause: false)
+        let kept = await builder.queue.operationCount
+        XCTAssertGreaterThan(kept, 0, "a build with a current mark was dropped")
+        XCTAssertEqual(cancelled.value, 1)
+        let drained = await builder.cancelAllOperationsAndWait()
+        XCTAssertTrue(drained)
+    }
+
     /// Cancel while `hold` keeps the set-up from finishing: the cancel-and-wait must not return until it is let go.
     private func assertStopWaits(_ builder: FrameGraphBuilder, holding hold: ActorHold) async throws {
         try await waitUntil("the set-up to begin") { await builder.buildsInProgress > 0 }

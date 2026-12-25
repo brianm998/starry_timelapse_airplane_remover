@@ -42,14 +42,25 @@ enum PreviewFiles {
         return ref
     }
 
-    /// An 8-bit JPEG copy of `frame`'s full-size image of `mode`, in `directory`: what a client that cannot read the pipeline's own
+    /// An 8-bit JPEG copy of `frame`'s full-size image of `mode`, among the session's `copies`: what a client that cannot read the pipeline's own
     /// file (a 16-bit TIFF of tens of megapixels) shows when it is asked for the original size.  Made when missing or older than
-    /// the image it copies, one at a time since each is a whole frame in memory; nil if the frame has no such image yet.
-    static func fullSizeRef(for frame: FrameAirplaneRemover, mode: FrameViewMode, directory: String) async -> Star_V1_ImageRef? {
+    /// the image it copies, one at a time since each is a whole frame in memory; nil if the frame has no such image yet.  Only the
+    /// most recently answered copies are kept (`FullSizeCopies`); one that was deleted is made again here.
+    static func fullSizeRef(for frame: FrameAirplaneRemover, mode: FrameViewMode, copies: FullSizeCopies) async -> Star_V1_ImageRef? {
         let frameIndex = frame.frameIndex
         let source = frame.imageAccessor.nameForImage(frameIndex: frameIndex, ofType: mode, atSize: .original)
         guard let source, FileManager.default.fileExists(atPath: source) else { return nil }
-        let path = "\(directory)/frame_\(frameIndex)_\(mode).jpg"
+        let path = "\(copies.directory)/frame_\(frameIndex)_\(mode).jpg"
+        // Held from before the file is looked at until the answer is recorded, so no other request's answer deletes it meanwhile.
+        await copies.hold(path)
+        let ref = await fullSizeRef(for: frame, mode: mode, path: path, source: source)
+        await copies.release(path, answered: ref != nil)
+        return ref
+    }
+
+    private static func fullSizeRef(for frame: FrameAirplaneRemover, mode: FrameViewMode,
+                                    path: String, source: String) async -> Star_V1_ImageRef? {
+        let frameIndex = frame.frameIndex
         if isStale(path, madeFrom: source) {
             Log.d("preview: frame \(frameIndex) mode \(mode) full-size copy missing or out of date at \(path) — making it")
             let made = await FullSizeGate.shared.run {
@@ -97,6 +108,48 @@ enum PreviewFiles {
 
     private static func modificationDate(_ path: String) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+}
+
+/// The full-size copies one session keeps on disk, under the user's home folder.  Each is several megabytes, and reviewing a
+/// sequence zoomed in asks for one per frame and view mode, so only the `limit` most recently answered are kept.  The client
+/// reads the path it is given straight away and asks again each time, so an older one going is not noticed.
+actor FullSizeCopies {
+    static let limit = 20
+
+    nonisolated let directory: String
+
+    /// The copies answered and not deleted since, the most recently answered last.
+    private var answeredPaths: [String] = []
+    /// How many requests are looking at, or writing, each path: none of these is deleted.
+    private var held: [String: Int] = [:]
+
+    init(directory: String) {
+        self.directory = directory
+    }
+
+    func hold(_ path: String) {
+        held[path, default: 0] += 1
+    }
+
+    /// Ends one `hold`, and deletes the oldest copies beyond `limit`: never `path` if it is being answered with, nor any
+    /// still held.  One skipped for being held goes at a later release.
+    func release(_ path: String, answered: Bool) {
+        if let count = held[path] { held[path] = count > 1 ? count - 1 : nil }
+        if answered {
+            answeredPaths.removeAll { $0 == path }
+            answeredPaths.append(path)
+        }
+        var index = 0
+        while answeredPaths.count > Self.limit, index < answeredPaths.count {
+            let oldest = answeredPaths[index]
+            if held[oldest] != nil || (answered && oldest == path) {
+                index += 1
+            } else {
+                try? FileManager.default.removeItem(atPath: oldest)
+                answeredPaths.remove(at: index)
+            }
+        }
     }
 }
 

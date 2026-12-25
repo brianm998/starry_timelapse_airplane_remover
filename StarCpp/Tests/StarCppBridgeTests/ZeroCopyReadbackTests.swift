@@ -128,15 +128,42 @@ final class ZeroCopyReadbackTests: XCTestCase {
     }
 
     /// Footprint must not climb build over build: every buffer comes back when its Mats die.
+    ///
+    /// A build allocates and frees hundreds of MB, and one sample against a baseline taken after one
+    /// build once read 251MB of growth, probably before the allocator and Metal had settled. So the
+    /// buffers are counted, and the footprint is compared between two later windows of builds: the
+    /// floor of the last four against the floor of the first four, eight builds apart, so a leak of
+    /// L bytes a build shows as about 8L.
+    ///
+    /// No `autoreleasepool` around the builds: a pool nobody drains is how the leak shows
+    /// (see `GPUBufferLifetimeTests`).
     func testRepeatedZeroCopyBuildsDoNotAccumulateBuffers() throws {
         GPUOps.setReadbackCopies(false)
         let img = starField(width: 1536, height: 1024, count: 200)
-        _ = try XCTUnwrap(ImageAligner.debugSiftGPU(img, mask: nil, nfeatures: 1000))
-        let before = residentFootprint()
-        for _ in 0..<6 { _ = try XCTUnwrap(ImageAligner.debugSiftGPU(img, mask: nil, nfeatures: 1000)) }
-        let now = residentFootprint()
-        let growth = now > before ? now - before : 0
-        XCTAssertLessThan(growth, UInt64(1536 * 1024) * 32, "6 builds grew the footprint by \(growth / 1_048_576)MB")
+        func build() throws {
+            _ = try XCTUnwrap(ImageAligner.debugSiftGPU(img, mask: nil, nfeatures: 1000))
+        }
+        for _ in 0..<4 { try build() }
+
+        let before = GPUOps.readbackPoolCounts()
+        var samples: [UInt64] = []
+        for _ in 0..<12 {
+            try build()
+            samples.append(residentFootprint())
+        }
+        let after = GPUOps.readbackPoolCounts()
+
+        let taken = (after.made + after.reused) - (before.made + before.reused)
+        let givenBack = (after.returned + after.dropped) - (before.returned + before.dropped)
+        XCTAssertGreaterThan(taken, 0, "the builds read nothing back through the pool")
+        XCTAssertEqual(givenBack, taken, "every readback buffer must be returned or dropped")
+
+        let early = samples.prefix(4).min()!, late = samples.suffix(4).min()!
+        let growth = late > early ? late - early : 0
+        let series = "footprint in MB after each build: \(samples.map { $0 / 1_048_576 })"
+        print(series)
+        XCTAssertLessThan(growth, UInt64(1536 * 1024) * 32,
+                          "8 builds grew the settled footprint by \(growth / 1_048_576)MB; \(series)")
     }
 
     private func residentFootprint() -> UInt64 {

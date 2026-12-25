@@ -384,7 +384,10 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         let width = frame.width
         let height = frame.height
         var skyBottom = Int(Double(height) * 0.45)
-        if let mask = try? await frame.loadOrCreateFinalHorizonMask() {
+        // Not without horizon detection: asking for the mask makes one, and a static sequence's is made from every frame of the
+        // sequence, so a run stopped by --last-frame would wait for video frames it never needs.
+        if await configManager.config().horizonDetectionEnabled,
+           let mask = try? await frame.loadOrCreateFinalHorizonMask() {
             // the smaller of the two bounds is the highest ground anywhere
             let top = min(mask.horizonTopY, mask.horizonBottomY)
             if top > height / 4 { skyBottom = top - 200 }
@@ -692,53 +695,6 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         Log.i("moving star alignment: repaired \(repaired) frames from their nearest " +
               "good neighbours; the reciprocity gate kept \(gateKeeps) measured sets " +
               "that the internal heuristics had condemned")
-
-        /*
-           XXX smoothing code disabled for now
-           
-        Log.d("validateMovingStarAlignment applying smoothing")
-        
-        // apply smoothing
-        let V: Double = 0.3 // max allowed divergance of compositeDeviation between frames
-
-        // Smooth deviations
-        let original = homographies.map { $0.compositeDeviation }
-        let smoothed = smoothDeviations(original, perFrameVariance: V)
-
-        // Adjust only frames that violate constraints
-        let epsilon: Double = config.homographySmoothingEpsilon
-        let maxScale = 1.25
-
-        for i in 0..<homographies.count {
-            let o = original[i]
-            let s = smoothed[i]
-
-            guard abs(s - o) > epsilon, o > 0 else {
-                Log.d("frame \(i) not smoothing homography o \(o) s \(s) abs(s - o) \(abs(s - o)) epsilon \(epsilon)") 
-                continue
-            }
-
-            let scale = min(maxScale, max(0.0, s / o))
-
-            Log.d("frame \(i) smoothing homography o \(o) s \(s) abs(s - o) \(abs(s - o)) epsilon \(epsilon) scale \(scale)") 
-            
-            let adjusted = homographies[i].neighborHomography.map { neighbor in
-                guard let h = neighbor.homography else { return neighbor }
-                return AlignmentWarpInfoCodable(
-                  homography: scaleHomographyTowardsIdentity(h, scale: scale),
-                  alignmentState: .homographySuccess,
-                  frameIndex: neighbor.frameIndex
-                )
-            }
-
-            await frames[i].set(
-              neighborStarHomography: HomographyResultsCodable(
-                for: homographies[i].frameIndex,
-                with: adjusted
-              )
-            )
-        }
-         */
 
         Log.d("validateMovingStarAlignment done")
     }
@@ -1258,50 +1214,6 @@ func medoidHomography(
     }
     return best
 }
-
-func scaleHomographyTowardsIdentity(
-    _ h: [Double],
-    scale: Double
-) -> [Double] {
-    let I: [Double] = [
-        1,0,0,
-        0,1,0,
-        0,0,1
-    ]
-
-    return zip(h, I).map { hval, Ival in
-        Ival + scale * (hval - Ival)
-    }
-}
-
-func smoothDeviations(
-    _ d: [Double],
-    perFrameVariance V: Double
-) -> [Double] {
-    var out = d
-    limitForward(&out, maxSlope: V)
-    limitBackward(&out, maxSlope: V)
-    return out
-}
-
-func limitForward(_ d: inout [Double], maxSlope: Double) {
-    for i in 1..<d.count {
-        let maxAllowed = d[i-1] + maxSlope
-        if d[i] > maxAllowed {
-            d[i] = maxAllowed
-        }
-    }
-}
-
-func limitBackward(_ d: inout [Double], maxSlope: Double) {
-    for i in stride(from: d.count - 2, through: 0, by: -1) {
-        let maxAllowed = d[i+1] + maxSlope
-        if d[i] > maxAllowed {
-            d[i] = maxAllowed
-        }
-    }
-}
-
 
 /// One slot of the gap-fill table: a frame, the homography we currently have
 /// for it (may be nil if alignment failed), and that frame's known neighbor

@@ -55,8 +55,8 @@ class ViewModeExactTest {
         Strings.setOverride(null)
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     /** A daemon that has no picture of anything: every request is an error, and the previews asked for are kept. */
@@ -68,7 +68,7 @@ class ViewModeExactTest {
                     val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                     if (env.kind != Envelope.Kind.REQUEST) continue
                     if (env.method == "Frame.GetPreview") asked += GetFramePreviewRequest.parseFrom(env.payload)
-                    val reply = Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("preview not yet generated").setErrorCode(404).build()
+                    val reply = Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setError("preview not yet generated").setErrorCode(425).build()
                     synchronized(daemonToClientSink) { Framing.writeFrame(daemonToClientSink, reply.toByteArray()) }
                 }
             } catch (_: Throwable) {

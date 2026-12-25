@@ -9,6 +9,9 @@ actor Session {
     nonisolated let sessionID: String
     nonisolated let scratchSessionDir: String
 
+    /// The full-size JPEG copies made for a zoomed-in client, in `fullres/` under `scratchSessionDir`.
+    nonisolated let fullSizeCopies: FullSizeCopies
+
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
     /// opened from a config keeps writing to the caller's own file.
@@ -88,6 +91,9 @@ actor Session {
     /// is main-actor isolated.
     private var saveQueue: FrameSaveQueue?
 
+    /// Which frames' outlier groups stay in memory (`SessionOutlierWindow.swift`).
+    var outlierWindow = OutlierWindowState()
+
     /// What StarCore's callbacks report, in the order they were called.  The callbacks only yield here, and one consumer hands the events to
     /// this actor one at a time: a task per callback let a later state overtake an earlier one, leaving a finished frame "not complete".
     private enum SessionEvent: Sendable {
@@ -120,6 +126,7 @@ actor Session {
     ) {
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
+        self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
         self.configJsonPath = configJsonPath
         self.configManager = configManager
         self.imageSequence = imageSequence
@@ -834,7 +841,10 @@ actor Session {
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
         let state = await frame.processingState()
         let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
+        // A render that needs the groups loads them itself; none may be released while it works with them.
+        await beginOutlierUse(at: nil)
         let madeFinal = await frame.set(cleanMethod: method, process: atRest)
+        await endOutlierUse()
         let index = frame.frameIndex
         await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
