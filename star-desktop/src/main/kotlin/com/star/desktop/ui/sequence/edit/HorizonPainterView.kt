@@ -149,8 +149,6 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // The painter's own context with that job in place of its Job, so a solve is a child of the frame it was started for.
     val frameScope = remember(current) { CoroutineScope(scope.coroutineContext + frameJob) }
     DisposableEffect(current) { onDispose { frameJob.cancel() } }
-    // Launches on the composition's dispatcher with [frameJob] as the parent.
-    val frameScope = remember(frameJob) { CoroutineScope(scope.coroutineContext + frameJob) }
 
     // Closing the painter any way but Cancel keeps the work (macOS saves in `onDisappear`): H, leaving edit mode, the
     // panel button. Only a refined horizon is worth saving (band selection has none), and the startup flow has its own
