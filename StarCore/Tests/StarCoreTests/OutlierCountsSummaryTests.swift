@@ -97,6 +97,90 @@ final class OutlierCountsSummaryTests: FrameHarnessTestCase {
         XCTAssertEqual(before, after)
     }
 
+    /// The outlier binary alone on disk, then decisions that only memory holds.
+    private func decideUnsaved(_ h: FrameHarness, _ outlier: FrameOutlierProcessor) async throws {
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        for (id, origin) in [(UInt16(1), 10), (2, 30), (3, 50)] {
+            await saved.add(makeGroup(id: id, at: origin))
+        }
+        try await saved.writeOutliersBinary(to: await outlier.outliersDirname)
+        try await outlier.loadOutliers(loadOnly: true)
+        let members = await outlier.getOutlierGroups()?.getMembers() ?? [:]
+        _ = await members[1]?.shouldRemove(.fromClassifier(0.5))
+        _ = await members[2]?.shouldRemove(.userSelected(false))
+    }
+
+    private func decisions(_ outlier: FrameOutlierProcessor) async -> [UInt16: RemoveReason?] {
+        var result: [UInt16: RemoveReason?] = [:]
+        for (id, group) in await outlier.getOutlierGroups()?.getMembers() ?? [:] {
+            result[id] = await group.shouldRemove()
+        }
+        return result
+    }
+
+    func testReleaseCreatesNoDecisionFileAndKeepsTheDecisions() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "releaseunsaved") { config, _ in
+            config.writeOutlierGroupFiles = false
+        }
+        harness = h
+        let outlier = await h.frames[0].outlierProcessor
+        try await decideUnsaved(h, outlier)
+        let dir = await outlier.outliersDirname
+        let paintData = "\(dir)/\(OutlierGroups.outlierGroupPaintJsonFilename)"
+        let before = await decisions(outlier)
+        XCTAssertEqual(before.count, 3)
+
+        for round in 1...2 {
+            let released = await outlier.releaseOutlierGroups()
+            XCTAssertTrue(released)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: paintData), "round \(round)")
+            let counted = await outlier.loadCountsFromSummary()
+            XCTAssertTrue(counted)
+            let gone = await outlier.getOutlierGroups()
+            XCTAssertNil(gone, "counts must not load the groups")
+            try await outlier.loadOutliers(loadOnly: true)
+            let after = await decisions(outlier)
+            XCTAssertEqual(before, after, "round \(round)")
+        }
+    }
+
+    func testTheCountFallbackCreatesNoDecisionFile() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "countnopaint") { config, _ in
+            config.writeOutlierGroupFiles = false
+        }
+        harness = h
+        let outlier = await h.frames[0].outlierProcessor
+        let saved = OutlierGroups(frameIndex: 0, config: h.config)
+        await saved.add(makeGroup(id: 1, at: 10))
+        let dir = await outlier.outliersDirname
+        try await saved.writeOutliersBinary(to: dir)
+
+        let loaded = await outlier.loadCountsFromSummary()
+        XCTAssertTrue(loaded)
+        XCTAssertFalse(FileManager.default.fileExists(
+          atPath: "\(dir)/\(OutlierGroups.outlierGroupPaintJsonFilename)"))
+        XCTAssertEqual(OutlierCounts.load(frameDir: dir),
+                       OutlierCounts(positive: 0, negative: 0, undecided: 1, trash: 0))
+    }
+
+    func testReleaseStillWritesOverAnExistingDecisionFile() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "releaseoverfile") { config, _ in
+            config.writeOutlierGroupFiles = false
+        }
+        harness = h
+        let outlier = await h.frames[0].outlierProcessor
+        try await writeFixture(h, outlier)
+        try await outlier.loadOutliers(loadOnly: true)
+        await outlier.applyDecisionTreeToAllOutliers()
+        let before = await decisions(outlier)
+
+        let released = await outlier.releaseOutlierGroups()
+        XCTAssertTrue(released)
+        try await outlier.loadOutliers(loadOnly: true)
+        let after = await decisions(outlier)
+        XCTAssertEqual(before, after)
+    }
+
     func testEditedFrameIsNeverReleased() async throws {
         let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "releaseedited")
         harness = h
