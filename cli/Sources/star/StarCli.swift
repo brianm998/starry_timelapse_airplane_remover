@@ -994,7 +994,11 @@ func watchForClosedOutput(_ descriptor: Int32 = 1,
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
     // Held strongly: off macOS the protocol is not class-bound, so it cannot be captured weakly.  cancel() releases the
     // handler, which breaks the cycle; the caller always cancels.
-    nonisolated(unsafe) let watched = timer
+    #if canImport(Darwin)
+    let watched = timer
+    #else
+    nonisolated(unsafe) let watched = timer // not Sendable off macOS
+    #endif
     timer.setEventHandler {
         var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
         // macOS says a reader is gone with POLLHUP, Linux with POLLERR
