@@ -2,6 +2,9 @@ import XCTest
 import StarCore
 import StarCppBridge
 @testable import stard
+#if os(Windows)
+import WinSDK
+#endif
 
 /// The label image is kept while a frame's outlier groups are the same ones, and written atomically.
 final class LabelImageCacheTests: XCTestCase {
@@ -75,6 +78,41 @@ final class LabelImageCacheTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
+
+    #if os(Windows)
+    /// The desktop client may be reading the label image as it is replaced, and Windows refuses
+    /// the replace until the reader closes it.
+    func testAtomicWriteWaitsForAReaderToCloseTheFile() throws {
+        let dir = try temporaryDirectory("labelheld")
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/frame_0_label.png"
+        try writeLabel(width: 8, id: 1, to: path)
+
+        // no FILE_SHARE_DELETE, like Java's file streams
+        let opened = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(GENERIC_READ), DWORD(FILE_SHARE_READ), nil,
+                        DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        let handle = try XCTUnwrap(opened)
+        XCTAssertNotEqual(handle, INVALID_HANDLE_VALUE)
+        let reader = OpenHandle(handle)
+        let closed = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            CloseHandle(reader.handle)
+            closed.signal()
+        }
+        defer { closed.wait() }
+
+        try writeLabel(width: 16, id: 2, to: path)
+        let loaded = try XCTUnwrap(MatWrapper.load(fromFilename: path))
+        XCTAssertEqual(loaded.cols, 16)
+    }
+
+    private struct OpenHandle: @unchecked Sendable {
+        let handle: HANDLE
+        init(_ handle: HANDLE) { self.handle = handle }
+    }
+    #endif
 
     /// Rewriting over an existing file replaces it in one step: what is read back is the second image.
     func testAtomicWriteReplacesAnExistingFile() throws {

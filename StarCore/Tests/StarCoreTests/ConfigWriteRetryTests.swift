@@ -28,6 +28,24 @@ final class ConfigWriteRetryTests: XCTestCase {
         XCTAssertLessThan(calls, 20)
     }
 
+    /// What `renameReplacingDestination` throws on Windows.
+    func testWin32SharingErrorsAreRetried() throws {
+        for code in [5, 32] {
+            var calls = 0
+            try Config.retryingSharingViolation(sleeper: { _ in }) {
+                calls += 1
+                if calls == 1 { throw NSError(domain: "Win32", code: code) }
+            }
+            XCTAssertEqual(calls, 2, "code \(code)")
+        }
+        var calls = 0
+        XCTAssertThrowsError(try Config.retryingSharingViolation(sleeper: { _ in }) {
+            calls += 1
+            throw NSError(domain: "Win32", code: 2)
+        })
+        XCTAssertEqual(calls, 1)
+    }
+
     func testOtherErrorNotRetried() {
         var calls = 0
         XCTAssertThrowsError(try Config.retryingSharingViolation(sleeper: { _ in }) {
