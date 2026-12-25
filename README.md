@@ -1,6 +1,6 @@
 # star: downloads and traffic
 
-Latest snapshot 2026-12-24. 53 snapshots since 2026-10-31.
+Latest snapshot 2026-12-25. 54 snapshots since 2026-10-31.
 
 ## Downloads
 
@@ -35,11 +35,11 @@ Latest snapshot 2026-12-24. 53 snapshots since 2026-10-31.
 
 25 older releases: 281 downloads.
 
-Fixture releases (`test-data`, `ci-assets`): 11524 downloads, nearly all CI. Not counted above.
+Fixture releases (`test-data`, `ci-assets`): 11628 downloads, nearly all CI. Not counted above.
 
 ## Repository
 
-★ **9** stars · 0 forks · 1 watching · stars +0 since 2026-11-24
+★ **9** stars · 0 forks · 1 watching · stars +0 since 2026-11-25
 
 ## Traffic
 
