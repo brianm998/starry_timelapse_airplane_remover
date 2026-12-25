@@ -4305,11 +4305,15 @@ public final class ImageSequenceViewModel {
         let frameView = currentFrameView
         guard let frame = frameView.frame, let views = frameView.outlierViews else { return }
         if outlierGroupWindowFrame?.frameIndex == frame.frameIndex, !outlierGroupTableRows.isEmpty { return }
+        await frame.loadOutliersWithNeighbours() // the features read them
         var rows: [OutlierGroupTableRow] = []
         for view in views where view.group.size > 40 { // the size the frame draws, and the desktop window's OutlierOverlay.isLarge
             rows.append(await OutlierGroupTableRow(view.group))
         }
         rows.sort { $0.size > $1.size }
+        // the frame may have changed, or an Information drag filled the table, while this one was loading
+        guard !Task.isCancelled else { return }
+        if outlierGroupWindowFrame?.frameIndex == frame.frameIndex, !outlierGroupTableRows.isEmpty { return }
         outlierGroupWindowFrame = frame
         outlierGroupTableRows = rows
     }
