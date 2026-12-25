@@ -952,8 +952,9 @@ public struct Config: Codable, Sendable {
     // frameRate, codec, encoder, pixelFormat, muxer and outputResolution above.
     public var renderVideoAfterProcessing: Bool? = nil
 
-    // did the incoming video have a sound track that was kept beside its frames, for a render to
-    // put back?  (see AudioSidecar: a sound that could not be kept counts as none)
+    // did the incoming video have a sound track, for a render to put back?  It is kept beside the frames
+    // (see AudioSidecar).  After `startVideoExtraction` this may be true for sound that is still being
+    // kept, or that turns out not to be keepable, which a render then goes without.
     public var hasAudio: Bool = false
 
     // the video this sequence's frames were extracted from; nil for an image sequence the user brought.  What lets a

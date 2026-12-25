@@ -897,6 +897,11 @@ struct StarCli: AsyncParsableCommand {
                     }
                 }
 
+                // The video's sound may still be coming out: without `--render-video` nothing else has waited for it, and
+                // exiting would lose it.
+                if let extractingSource { try await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+                await leaveTheExitToShutdown()
+
                 let removedFrames = await cleanUpAfterRun(
                   config: config,
                   configPath: config.jsonPath(named: await configManager.jsonFilename()),
@@ -924,6 +929,9 @@ struct StarCli: AsyncParsableCommand {
                 Log.e("\(error)")
                 thrownFailure = error
             }
+
+            // A run that failed keeps the video's sound too, for the resume.
+            if let extractingSource { try? await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
 
             // Reached whether the run succeeded or threw: a failure that got as far as being
             // caught and logged is not a crash, and leaving the marker behind would have the
