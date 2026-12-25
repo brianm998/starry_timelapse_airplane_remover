@@ -133,7 +133,6 @@
   "operation.star_keypoints": "má klíčové body hvězd",
   "progress.frames_complete": "hotových snímků: {0} / {1}",
   "progress.frames_in_operation": "snímků: {0} — {1}",
-  "progress.frames_in_state": "snímků: {0} — {1}",
   "run_marker.advice.crashed": "star obdržel {0} a zastavil se. Je to chyba ve star, nikoli problém s vašimi obrázky — nahlaste ji prosím.",
   "run_marker.advice.crashed.memory_too": "Spotřeba paměti byla tehdy také velmi vysoká ({0} % tohoto počítače), takže pád mohl být neúspěšnou alokací paměti. Kromě nahlášení stojí za to zkusit to znovu s --keypoint-divisor 1.5.",
   "run_marker.advice.crashed.os_report": "Také operační systém zapsal vlastní zprávu o pádu, která obsahuje výpis zásobníku. V macOS je to nejnovější soubor pro tento program v:",
@@ -554,8 +553,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Lineární spojovač skvrn",
   "ui.linear_blob_connector_desc": "Tento krok rekurzivně hledá blízké skvrny, aby v množině našel skupiny sousedů.\nPoté se pokusí některé z nich spojit do jedné přímky (je-li výsledná přímka dost dobrá)",
-  "ui.linear_blob_extender": "Lineární rozšiřovač skvrn",
-  "ui.linear_blob_extender_desc": "Tento krok postupuje podél přímky skvrny a hledá další skvrny poblíž",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star nemohl uložit zarovnání snímku {0}: {1}. Toto zpracování ho přesto použije, ale pozdější ho bude muset spočítat znovu.",
   "ui.render_video_frames_left_out": "Snímky, které nejsou ve videu: {0} z {1}",
   "warning.title.nothing_to_align": "Snímek ponechán beze změny",
-  "warning.nothing_to_align.message": "star neměl k vyčištění snímku {0} žádný použitelný sousední snímek, a proto ponechal jeho vlastní pixely včetně letadel. Další takové snímky se zaznamenávají jen do protokolu."
+  "warning.nothing_to_align.message": "star neměl k vyčištění snímku {0} žádný použitelný sousední snímek, a proto ponechal jeho vlastní pixely včetně letadel. Další takové snímky se zaznamenávají jen do protokolu.",
+  "warning.title.video_imported_short": "Video importováno neúplně",
+  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte."
 }

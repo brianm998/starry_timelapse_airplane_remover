@@ -133,7 +133,6 @@
   "operation.star_keypoints": "hanno i punti chiave delle stelle",
   "progress.frames_complete": "{0} / {1} fotogrammi completati",
   "progress.frames_in_operation": "{0} fotogrammi {1}",
-  "progress.frames_in_state": "{0} fotogrammi {1}",
   "run_marker.advice.crashed": "star ha ricevuto {0} e si è fermato. È un bug di star, non un problema delle tue immagini — segnalalo, per favore.",
   "run_marker.advice.crashed.memory_too": "Anche la memoria era molto alta quando è successo ({0} % di questa macchina), quindi il crash potrebbe essere stata un'allocazione non riuscita. Oltre a segnalarlo, vale la pena riprovare con --keypoint-divisor 1.5.",
   "run_marker.advice.crashed.os_report": "Anche il sistema operativo ha scritto il proprio rapporto di crash, che contiene il backtrace. Su macOS è il file più recente per questo programma in:",
@@ -554,8 +553,6 @@
   "ui.legend": "Legenda",
   "ui.linear_blob_connector": "Connettore lineare di macchie",
   "ui.linear_blob_connector_desc": "Questo passaggio cerca ricorsivamente le macchie vicine per individuare gruppi di vicine in un insieme.\nPoi prova a combinarne alcune in una linea (se la linea ottenuta è abbastanza buona)",
-  "ui.linear_blob_extender": "Estensore lineare di macchie",
-  "ui.linear_blob_extender_desc": "Questo passaggio percorre la linea della macchia in cerca di altre macchie vicine",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star non è riuscito a salvare l'allineamento del fotogramma {0}: {1}. Questa esecuzione lo usa comunque, ma una successiva dovrà ricalcolarlo.",
   "ui.render_video_frames_left_out": "{0} fotogrammi su {1} non erano nel video",
   "warning.title.nothing_to_align": "Fotogramma lasciato invariato",
-  "warning.nothing_to_align.message": "star non aveva alcun fotogramma vicino utilizzabile per ripulire il fotogramma {0}, quindi ha mantenuto i suoi pixel, aerei compresi. Gli altri fotogrammi di questo tipo vengono solo annotati nel log."
+  "warning.nothing_to_align.message": "star non aveva alcun fotogramma vicino utilizzabile per ripulire il fotogramma {0}, quindi ha mantenuto i suoi pixel, aerei compresi. Gli altri fotogrammi di questo tipo vengono solo annotati nel log.",
+  "warning.title.video_imported_short": "Video importato in modo incompleto",
+  "warning.video_imported_short.message": "{0} potrebbe essere danneggiato o incompleto: sono stati importati {1} fotogrammi su {2} previsti. Controllare il file o copiarlo di nuovo prima di usare il risultato."
 }

@@ -4,7 +4,6 @@ import Cocoa
 import StarCore
 import logging
 import StarCppBridge
-import Combine
 
 // UI view class used for each frame
 @MainActor @Observable
@@ -90,8 +89,6 @@ public class FrameViewModel {
 
     var outlierLoadIndex = 0 // used to indicate when we've reloaded outliers
     
-    private var cancelBag = Set<AnyCancellable>()
-
     /// Set on the one frame the edit view is showing (`ImageSequenceViewModel.updateFullSizeLinesFrame`).
     /// Its full-size horizon lines are made when it becomes current and dropped when it stops being:
     /// eight bytes a column per line, too much to hold for every frame of a long sequence.
@@ -157,7 +154,6 @@ public class FrameViewModel {
             // Opening a sequence sets each frame's `.frame` twice (once directly, once through
             // the frame check closure); the second set has nothing new to do.
             if let old = oldValue, let frame, old === frame { return }
-            cancelBag.removeAll()
             // What is on disk is surveyed off the main actor by `ImageSequenceViewModel.refresh(frame:)`,
             // which `append(frame:)` runs for every frame.
             if let frame {
@@ -561,7 +557,7 @@ public class FrameViewModel {
         guard let frame else { return false }
         if await frame.getOutlierGroups() == nil {
             // groups already gone (released elsewhere): drop the views and images that outlived them
-            if outlierViews != nil || holdsOverlayImages, !(await frame.hasChanges()) {
+            if outlierViews != nil || holdsOverlayImages, !(await frame.hasUnsavedEdits()) {
                 outlierViews = nil
                 dropOverlayImages()
             }

@@ -82,7 +82,7 @@ class DaemonProcess(
                     onStderrLine(line)
                 }
                 // stderr closes when the process exits; record how, so the log stands on its own.
-                runCatching { proc.waitFor() }
+                val _ = runCatching { proc.waitFor() }
                 // the status, not the sentence: the log is read by whoever gets the bug report, in whatever language the user reads
                 log.line("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
             } finally {
@@ -121,7 +121,7 @@ class DaemonProcess(
         fun close() {
             val w = writer ?: return
             writer = null
-            runCatching { w.close() } // close flushes, and so fails again on a full disk
+            val _ = runCatching { w.close() } // close flushes, and so fails again on a full disk
         }
     }
 
@@ -192,7 +192,7 @@ class DaemonProcess(
 
     fun destroy() {
         stderrJob?.cancel()
-        runCatching { process?.outputStream?.close() } // close stdin → daemon gets EOF (clean-exit backstop, design §2.1)
+        val _ = runCatching { process?.outputStream?.close() } // close stdin → daemon gets EOF (clean-exit backstop, design §2.1)
         process?.destroy()
         process = null
         removeShutdownHook()
@@ -210,13 +210,13 @@ class DaemonProcess(
     }
 
     private fun end(proc: Process, graceMs: Long) {
-        runCatching { proc.outputStream.close() }
+        val _ = runCatching { proc.outputStream.close() }
         // On Windows destroy() is already a hard kill: give the daemon the grace to leave on the EOF first.
         if (!isWindows()) proc.destroy()
         val gone = runCatching { proc.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)
         if (!gone) {
             proc.destroyForcibly()
-            runCatching { proc.waitFor(FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            val _ = runCatching { proc.waitFor(FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
     }
 
@@ -224,7 +224,7 @@ class DaemonProcess(
     private fun removeShutdownHook() {
         val hook = shutdownHook ?: return
         shutdownHook = null
-        runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+        val _ = runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
     }
 
     companion object {

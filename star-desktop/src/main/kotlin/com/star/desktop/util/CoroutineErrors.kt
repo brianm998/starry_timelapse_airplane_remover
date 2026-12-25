@@ -9,5 +9,5 @@ fun coroutineErrorHandler(onError: (Throwable) -> Unit): CoroutineExceptionHandl
     CoroutineExceptionHandler { ctx, e ->
         if (e is CancellationException) return@CoroutineExceptionHandler
         Log.e("Coroutine", e) { "uncaught in ${ctx[CoroutineName]}" }
-        runCatching { onError(e) }
+        val _ = runCatching { onError(e) }
     }

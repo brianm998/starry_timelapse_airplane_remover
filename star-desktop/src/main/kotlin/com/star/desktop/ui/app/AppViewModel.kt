@@ -1533,7 +1533,7 @@ class AppViewModel(
      */
     private suspend fun closeOpenSession() {
         teardownSequence()
-        runCatching { sessions.close() }
+        val _ = runCatching { sessions.close() }
     }
 
     /**
@@ -1541,13 +1541,16 @@ class AppViewModel(
      * and reset the app-level state that only made sense for it (render prompts, open dialogs, the
      * startup answers, the version warning) so the next session starts clean.
      */
-    private fun teardownSequence() {
+    private fun teardownSequence(openingNext: Boolean = false) {
         sleepInhibitor.release()
         currentSequence?.close()
         currentSequence = null
         horizonSubmission.close()
         sessionScope?.cancel()
         sessionScope = null
+        // The pictures are cached by path, and the sequence may be processed again before it is reopened. After the cancel:
+        // a load still running began under the old clear count, so it cannot put one back.
+        imageCache.clear()
 
         preRenderFlow.reset()
         _showPreRenderPrompt.value = false
@@ -1558,7 +1561,7 @@ class AppViewModel(
         // A condition acknowledged about the sequence just closed is not acknowledged about the next, and a banner about it is not still up.
         bannerExpiry?.cancel()
         bannerExpiry = null
-        _warningState.update { WarningRouting.reset(it) }
+        _warningState.update { WarningRouting.reset(it, openingNext) }
         _showSettings.value = false
         _showCustomLimits.value = false
         _sequenceProgress.value = null
@@ -1620,7 +1623,7 @@ class AppViewModel(
         _engineDown.value = null
         teardownSequence()
         lastResumePath = null
-        runCatching { sessions.clearLocal() }
+        val _ = runCatching { sessions.clearLocal() }
         _screen.value = AppScreen.Initial
     }
 
@@ -1634,7 +1637,7 @@ class AppViewModel(
     private fun onOpened(path: String, info: SessionInfo, addToRecent: Boolean = true, promptStartup: Boolean = false, showProgress: Boolean = true) {
         // Normally the open has already closed what was open; this is for the restart-after-crash route,
         // where the old session died with the engine. Before anything below sets state for the new one.
-        teardownSequence()
+        teardownSequence(openingNext = true)
         // The session's on-disk config.json — the resume path for crash recovery (cross-client
         // resume). Reported by the daemon rather than built from the scratch dir: a session
         // opened from a config keeps writing to the caller's own file, which is somewhere

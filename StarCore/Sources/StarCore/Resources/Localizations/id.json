@@ -133,7 +133,6 @@
   "operation.star_keypoints": "punya titik kunci bintang",
   "progress.frames_complete": "{0} / {1} bingkai selesai",
   "progress.frames_in_operation": "{0} bingkai {1}",
-  "progress.frames_in_state": "{0} bingkai {1}",
   "run_marker.advice.crashed": "star menerima {0} lalu berhenti. Ini kutu di star, bukan masalah pada gambarmu — mohon laporkan.",
   "run_marker.advice.crashed.memory_too": "Pemakaian memori juga sangat tinggi saat itu ({0} % dari mesin ini), jadi kemacetan itu bisa jadi karena pengalokasian memori yang gagal. Selain melaporkannya, mencoba lagi dengan --keypoint-divisor 1.5 juga layak.",
   "run_marker.advice.crashed.os_report": "Sistem operasi juga menulis laporan kemacetannya sendiri, yang memuat runut balik. Di macOS itu adalah berkas terbaru untuk program ini di:",
@@ -554,8 +553,6 @@
   "ui.legend": "Keterangan",
   "ui.linear_blob_connector": "Penyambung bercak linear",
   "ui.linear_blob_connector_desc": "Tahap ini menelusuri bercak terdekat secara rekursif untuk menemukan kelompok tetangga dalam satu himpunan.\nSetelah itu ia mencoba menggabungkan sebagian di antaranya menjadi satu garis (bila garisnya cukup bagus)",
-  "ui.linear_blob_extender": "Perpanjang bercak linear",
-  "ui.linear_blob_extender_desc": "Tahap ini menyusuri garis bercak untuk mencari bercak lain di dekatnya",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star tidak dapat menyimpan penyelarasan bingkai {0}: {1}. Proses ini tetap memakainya, tetapi proses berikutnya harus menghitungnya lagi.",
   "ui.render_video_frames_left_out": "{0} dari {1} frame tidak ada dalam video",
   "warning.title.nothing_to_align": "Frame Dibiarkan Tanpa Perubahan",
-  "warning.nothing_to_align.message": "star tidak memiliki frame tetangga yang dapat dipakai untuk membersihkan frame {0}, sehingga piksel frame itu sendiri dipertahankan, termasuk pesawatnya. Frame lain seperti ini hanya dicatat di log."
+  "warning.nothing_to_align.message": "star tidak memiliki frame tetangga yang dapat dipakai untuk membersihkan frame {0}, sehingga piksel frame itu sendiri dipertahankan, termasuk pesawatnya. Frame lain seperti ini hanya dicatat di log.",
+  "warning.title.video_imported_short": "Video Diimpor Tidak Lengkap",
+  "warning.video_imported_short.message": "{0} mungkin rusak atau tidak lengkap: {1} frame diimpor, padahal diharapkan {2}. Periksa berkas tersebut, atau salin ulang, sebelum memakai hasilnya."
 }

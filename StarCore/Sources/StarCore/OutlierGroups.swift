@@ -15,6 +15,7 @@ import Foundation
 import FoundationNetworking   // URLSession, URLRequest live here on Linux
 #endif
 import logging
+import StarCppBridge
 
 // holds all the outlier groups for a frame
 // including the trash
@@ -25,7 +26,9 @@ public actor OutlierGroups {
     
     public let frameIndex: Int
     // outliers which have been selected through the first round as looking acceptable
-    public var members: [UInt16: OutlierGroup] // keyed by id
+    public var members: [UInt16: OutlierGroup] { // keyed by id
+        didSet { centerCells = nil }
+    }
 
     // outliers which have failed the first round, but are here if that was wrong
     public var trash: [UInt16: OutlierGroup] // keyed by id
@@ -169,7 +172,32 @@ public actor OutlierGroups {
     public func getTrash() -> [UInt16: OutlierGroup] { trash }
 
     // image data from an image with non zero pixels set with an outlier id
-    public var outlierImageData: [UInt16] = [] // outlier ids for frame, row major indexed
+    public var outlierImageData: [UInt16] = [] { // outlier ids for frame, row major indexed
+        didSet { idExtents = nil }
+    }
+
+    /// Where each id is in `outlierImageData` (a box holding all of its pixels there), from the
+    /// pass that built the image.  Nil for an image supplied from outside.
+    private var idExtents: [UInt16: IdExtent]?
+
+    /// Member ids by the grid cell their bounds are centred in, built on first use.
+    private var centerCells: [GridCell: [UInt16]]?
+
+    private static let cellSize = 128.0
+
+    private struct GridCell: Hashable {
+        let x: Int
+        let y: Int
+    }
+
+    private struct IdExtent {
+        var minX = Int.max, minY = Int.max, maxX = Int.min, maxY = Int.min
+
+        mutating func include(x: Int, y: Int) {
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        }
+    }
 
     public func outlierImageDataFunc() -> [UInt16] { // XXX rename this
         if outlierImageData.count == 0 {
@@ -205,21 +233,23 @@ public actor OutlierGroups {
     }
 
     public func calculateOutlierImageData() {
-        self.outlierImageData = [UInt16](repeating: 0, count: config.imageWidth*config.imageHeight)
-        for (id, group) in members {
-            for pixel in group.pixelSet {
-                if let index = imageIndex(of: pixel) {
-                    outlierImageData[index] = id
+        var image = [UInt16](repeating: 0, count: config.imageWidth*config.imageHeight)
+        var extents: [UInt16: IdExtent] = [:]
+        // members first: a trashed group wins the pixels it shares with one
+        for groups in [members, trash] {
+            for (id, group) in groups {
+                var extent = extents[id] ?? IdExtent()
+                for pixel in group.pixelSet {
+                    guard pixel.x >= 0, pixel.x < config.imageWidth,
+                          pixel.y >= 0, pixel.y < config.imageHeight else { continue }
+                    image[pixel.y*config.imageWidth+pixel.x] = id
+                    extent.include(x: pixel.x, y: pixel.y)
                 }
+                extents[id] = extent
             }
         }
-        for (id, group) in trash {
-            for pixel in group.pixelSet {
-                if let index = imageIndex(of: pixel) {
-                    outlierImageData[index] = id
-                }
-            }
-        }
+        self.outlierImageData = image
+        self.idExtents = extents   // after the image: setting it clears these
     }
     
     public init(
@@ -336,28 +366,96 @@ public actor OutlierGroups {
         return Array(ret.values)
     }
 
+    /// The members centred closer than `searchDistance` to `group`'s centre that have a pixel in
+    /// the id image within `searchDistance` of its bounds.
+    ///
+    /// Only members near enough by centre are looked for, and only where each one is in the id
+    /// image (docs/decisions/3569); `nearbyByScan` is the plain definition it must agree with.
     public func groups(nearby group: OutlierGroup,
                        within searchDistance: Double) -> [OutlierGroup]
+    {
+        if outlierImageData.count == 0 { calculateOutlierImageData() }
+        guard let idExtents else { return nearbyByScan(group, within: searchDistance) }
+        guard searchDistance > 0,
+              let window = searchWindow(of: group, within: searchDistance) else { return [] }
+
+        let width = config.imageWidth
+        var ret: [OutlierGroup] = []
+        outlierImageData.withUnsafeBufferPointer { image in
+            for id in membersCentred(near: group.bounds, within: searchDistance) {
+                guard id != 0,
+                      id != group.id,
+                      let outlier = members[id],
+                      group.bounds.centerDistance(to: outlier.bounds) < searchDistance,
+                      let extent = idExtents[id] else { continue }
+                let minX = max(window.min.x, extent.minX), maxX = min(window.max.x, extent.maxX)
+                let minY = max(window.min.y, extent.minY), maxY = min(window.max.y, extent.maxY)
+                guard minX <= maxX, minY <= maxY else { continue }
+                search: for y in minY...maxY {
+                    for x in minX...maxX where image[y*width+x] == id {
+                        ret.append(outlier)
+                        break search
+                    }
+                }
+            }
+        }
+        return ret
+    }
+
+    /// `group`'s bounds grown by `searchDistance` and clipped to the image, nil if nothing is left.
+    private func searchWindow(of group: OutlierGroup, within searchDistance: Double) -> BoundingBox? {
+        let distance = Int(searchDistance)
+        let minX = max(0, group.bounds.min.x - distance)
+        let minY = max(0, group.bounds.min.y - distance)
+        let maxX = min(config.imageWidth - 1, group.bounds.max.x + distance)
+        let maxY = min(config.imageHeight - 1, group.bounds.max.y + distance)
+        guard minX <= maxX, minY <= maxY else { return nil }
+        return BoundingBox(min: Coord(x: minX, y: minY), max: Coord(x: maxX, y: maxY))
+    }
+
+    /// The ids of a superset of the members centred within `distance` of `bounds`' centre.
+    private func membersCentred(near bounds: BoundingBox, within distance: Double) -> [UInt16] {
+        let centre = bounds.centerDouble
+        func cell(_ value: Double) -> Double { (value / Self.cellSize).rounded(.down) }
+        let minX = cell(centre.x - distance), maxX = cell(centre.x + distance)
+        let minY = cell(centre.y - distance), maxY = cell(centre.y + distance)
+        // a search wider than the grid is worth is just every member
+        guard (maxX - minX + 1) * (maxY - minY + 1) <= Double(members.count) else { return Array(members.keys) }
+
+        let cells: [GridCell: [UInt16]]
+        if let centerCells {
+            cells = centerCells
+        } else {
+            var built: [GridCell: [UInt16]] = [:]
+            for (id, member) in members {
+                let at = member.bounds.centerDouble
+                built[GridCell(x: Int(cell(at.x)), y: Int(cell(at.y))), default: []].append(id)
+            }
+            centerCells = built
+            cells = built
+        }
+
+        var ret: [UInt16] = []
+        for y in Int(minY)...Int(maxY) {
+            for x in Int(minX)...Int(maxX) {
+                if let ids = cells[GridCell(x: x, y: y)] { ret += ids }
+            }
+        }
+        return ret
+    }
+
+    /// `groups(nearby:within:)` the slow way, over every pixel of the search window: the reference
+    /// for the tests, and the answer for an id image whose ids have no known extents.
+    func nearbyByScan(_ group: OutlierGroup,
+                      within searchDistance: Double) -> [OutlierGroup]
     {
         if outlierImageData.count == 0 { calculateOutlierImageData() }
 
         var ret: [UInt16: OutlierGroup] = [:]
 
-        let intSearchDistance = Int(searchDistance)
-        
-        var minX = group.bounds.min.x - intSearchDistance
-        var minY = group.bounds.min.y - intSearchDistance
-        var maxX = group.bounds.max.x + intSearchDistance
-        var maxY = group.bounds.max.y + intSearchDistance
-
-        if minX < 0 { minX = 0 }
-        if minY < 0 { minY = 0 }
-        if maxX >= config.imageWidth { maxX = config.imageWidth - 1 }
-        if maxY >= config.imageHeight { maxY = config.imageHeight - 1 }
-
-        if minX <= maxX, minY <= maxY {
-            for y in minY...maxY {
-                for x in minX...maxX {
+        if let window = searchWindow(of: group, within: searchDistance) {
+            for y in window.min.y...window.max.y {
+                for x in window.min.x...window.max.x {
                     let index = y * config.imageWidth + x
                     guard index < outlierImageData.count else { continue }
                     let outlierId = outlierImageData[index]

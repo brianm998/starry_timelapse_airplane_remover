@@ -12,6 +12,7 @@ import com.star.proto.OutlierGroup
 import com.star.proto.RemoveReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,11 +71,6 @@ class FrameViewModel(
     private val _loadingTrash = MutableStateFlow(false)
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
-    /**
-     * UI clicks and collectors on background threads both load and release, so [loaded], [loadGen] and [loadJob] are touched only
-     * while holding this. Never held across a suspension point, and never nested with [editLock].
-     */
-    private val loadLock = Any()
     private var loaded = false
 
     /** Counts loads started, so that a failed one that has been replaced leaves [loaded] to its replacement. */
@@ -83,6 +79,9 @@ class FrameViewModel(
     /**
      * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
      * the UI thread and loads read them on a background one, so both are touched only while holding [editLock].
+     *
+     * UI clicks and collectors on background threads also both load and release, so [loaded], [loadGen] and [loadJob] are touched
+     * only while holding it too, as is publishing or dropping what a load fetched. Never held across a suspension point.
      */
     private var editGen = 0
     private val recentEdits = mutableListOf<Triple<Int, Int, RemoveReason>>()
@@ -105,7 +104,7 @@ class FrameViewModel(
      * frame not loaded, so the next call tries again.
      */
     fun load(force: Boolean = false): Job? {
-        synchronized(loadLock) {
+        synchronized(editLock) {
             if (loaded && !force) return loadJob
             loaded = true
             loadJob?.cancel()
@@ -120,23 +119,26 @@ class FrameViewModel(
                     runCatching { frames.info(sessionId, frameIndex) }
                         .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
                     val gs = outliers.list(sessionId, frameIndex)
-                    _groups.value = gs
                     val fromDaemon = gs.associate { it.id to it.shouldRemove }
                     synchronized(editLock) {
+                        ensureActive() // released or replaced meanwhile: what it dropped stays dropped
+                        _groups.value = gs
                         _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
                     }
                     val ref = frames.labelImage(sessionId, frameIndex)
-                    val map = ref?.let { outliers.loadLabelMap(it.path) }
-                    // A load that was replaced or released meanwhile is cancelled, and must not bring its map back.
-                    synchronized(loadLock) { if (me?.isActive == true) _labelMap.value = map }
+                    val labels = ref?.let { outliers.loadLabelMap(it.path) }
+                    synchronized(editLock) {
+                        ensureActive()
+                        _labelMap.value = labels
+                    }
                     loadFailures.succeeded()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    synchronized(loadLock) { if (gen == loadGen) loaded = false }
+                    synchronized(editLock) { if (gen == loadGen) loaded = false }
                     loadFailures.failed(frameIndex, e)
                 } finally {
-                    synchronized(loadLock) { if (loadJob === me) _loading.value = false }
+                    synchronized(editLock) { if (loadJob === me) _loading.value = false }
                 }
             }
             loadJob = job
@@ -149,19 +151,27 @@ class FrameViewModel(
      * loaded): the next [ensureLoaded] fetches it again. The caller reloads right away for a frame
      * that is on screen.
      */
-    fun invalidate() { synchronized(loadLock) { loaded = false } }
+    fun invalidate() { synchronized(editLock) { loaded = false } }
 
     /**
-     * Let go of the hit-testing label map (tens of MB per frame at full resolution) once this frame is far from
-     * the one being looked at. The next [load] fetches everything again, so this also marks it not loaded.
+     * Let go of what was loaded (the group list, the decisions and the hit-testing label map, tens of MB per frame at full
+     * resolution) once this frame is far from the one being looked at. The next [load] fetches everything again, so this also
+     * marks it not loaded. [keepGroups] keeps the list and decisions, for the frame the outlier window is listing; a load
+     * still running for such a frame is left to finish, as the window does not ask again. [recentEdits] stays: an edit still
+     * on its way to the daemon has to win over the next load.
      */
-    fun releaseLabels() {
-        synchronized(loadLock) {
+    fun releaseLabels(keepGroups: Boolean = false) {
+        synchronized(editLock) {
+            if (keepGroups && loadJob?.isActive == true) return
             loadJob?.cancel()
             loaded = false
             _labelMap.value = null
             // A load cancelled before it was ever dispatched never reaches its `finally`.
             _loading.value = false
+            if (!keepGroups) {
+                _groups.value = emptyList()
+                _decisions.value = emptyMap()
+            }
         }
     }
 
