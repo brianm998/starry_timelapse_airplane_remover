@@ -173,6 +173,7 @@ level = "t0"
 
 [suite.t0-i18n]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
@@ -180,6 +181,7 @@ level = "t0"
 
 [suite.t0-xcodeproj]
 # Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
 parser = "regex"
 pass_regex = "^T0-XCODEPROJ-OK$"
@@ -205,6 +207,7 @@ uses = { compile = 1 }
 # horizon_corpus/'s own unit tests (nightly.py): the mason CLI and the eval are stubbed, no corpus needed.
 [suite.t0-horizon-corpus-tools]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 -m unittest discover horizon_corpus/tests 2>&1 && echo T0-HORIZON-CORPUS-TOOLS-OK"
 parser = "regex"
 pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
