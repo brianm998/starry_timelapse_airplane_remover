@@ -120,15 +120,14 @@ exclude = []
 # Build fail_regex anchors "error: " to a diagnostic (line start or after ": "): a bare "error:" matched
 # benign output (warning text, test names) and failed a build whose exit status was 0 (#598).
 # Machine classes (masond's own). `compile`: builds run side
-# by side. `test-suite`: two test suites at a time beside builds. `exclusive`: the whole machine (star runs, the display-owning gui
-# tests, Gherkin, and any suite that measures time, QoS or memory). The owner's resources.toml holds
+# by side. `test-suite`: two test suites at a time beside builds. `exclusive`: the whole machine (test-horizon-corpus only). A waiting
+# exclusive request holds every other request behind it, for every project, until the machine is empty. The owner's resources.toml holds
 # the real counts; these are the counts the definition asks for.
 [resource.compile]
 count = 3
 
 # Two suites at once (#597, decision 0610): at one, test-suite waits were 27% of task time (1074 h in 7 days).
-# Two still keeps the heavy ones (StarCore, daemon, desktop) from all running together, and the timing- and
-# memory-sensitive suites stay on `exclusive`. The owner's resources.toml holds the real count and wins.
+# Two still keeps the heavy ones (StarCore, daemon, desktop) from all running together. The owner's resources.toml holds the real count and wins.
 [resource.test-suite]
 count = 2
 
@@ -353,13 +352,13 @@ whole_later = "batch"
 
 [suite.test-StarCpp-qos]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-# OpenCVQoSTests measures QoS-dependent worker counts: timing sensitivity. Any other load on the
-# cores changes the counts it observes, so it keeps the whole machine (exclusive, kept on purpose).
+# OpenCVQoSTests compares worker counts by QoS. It shares the machine: other load does not change the verdict on
+# Apple silicon (M5 Ultra, 36 cores, 2026-12-25: 64 of 64 runs green, 24 of them at a load average of 170 to 420).
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter OpenCVQoSTests 2>&1"
 parser = "xctest"
 min_tests = 2 # one test skips on x86_64 and 2 run there; a floor of 3 failed healthy runs (#1171)
 level = "t1"
-uses = { exclusive = 1 }
+uses = { test-suite = 1 }
 
 # STAR_WGPU=1: the wgpu tests skip without it, and wgpu-native (wgpu/fetch.sh) is linked into
 # worktrees by link-artifacts.sh. Measured 2026-11-14: 20 tests, 2 benchmarks skipped (STAR_WGPU_BENCH),
@@ -454,17 +453,15 @@ min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
 uses = { test-suite = 1 }
 
-# The Gherkin step-coverage package: it needs the machine to itself (EXCLUSIVE_TEST_MARKERS).
-# Why exclusive (kept on purpose): memory and timing. Its scenarios run the full star pipeline on
-# image sequences, holding many GB resident (peak compressor size is the OOM signal here), and
-# beside another suite they swap and miss their deadlines.
+# The Gherkin step-coverage package. It reads the runners' sources and compares step names (under 1 s, 64 MB); it runs no
+# scenario, so it shares the machine. The scenarios themselves run on GitHub.
 [suite.test-gherkin]
 remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path gherkin/StarGherkin 2>&1"
 parser = "xctest"
 min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
 level = "t1"
-uses = { exclusive = 1 }
+uses = { test-suite = 1 }
 
 # The macOS gui's unit tests only (starTests), run by .mason/scripts/gui-tests.sh, because `xcodebuild test` hangs once
 # DTServiceHub's signing certificate has expired. NEVER starUITests (they drive the real
