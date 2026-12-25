@@ -34,7 +34,7 @@ class HorizonPainterProcessingGuardTest {
 
     @AfterTest fun tearDown() {
         conn.close(); scope.cancel()
-        runCatching { toDaemon.close() }; runCatching { toClient.close() }
+        val _ = runCatching { toDaemon.close() }; val _ = runCatching { toClient.close() }
     }
 
     private fun vm(): SequenceViewModel {

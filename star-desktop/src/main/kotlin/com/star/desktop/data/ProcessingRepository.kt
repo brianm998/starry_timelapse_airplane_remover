@@ -186,7 +186,7 @@ class ProcessingRepository(
     suspend fun cancel(sessionId: String) {
         startedSinceCancel = false
         _processing.value = false
-        runCatching { c().cancelProcessing(sessionId) }
+        val _ = runCatching { c().cancelProcessing(sessionId) }
     }
 
     /**

@@ -1813,9 +1813,7 @@ public final class ImageSequenceViewModel {
     func processingRunDropped(generation: Int) {
         guard processingGeneration == generation else { return }
         Log.i("processing run dropped by a cancel")
-        isProcessingFrames = false
-        processingModalShowing = false
-        processingStatusText = nil
+        leaveProcessingState(generation: generation)
         returnInFlightHorizonRefinement()
     }
 
@@ -2670,8 +2668,8 @@ public final class ImageSequenceViewModel {
         }
 
         // finish setup off the main thread
-        await Task {
-            do {
+        do {
+            try await Task {
                 try await self.setup(
                   with: imageSequence,
                   and: callbacks,
@@ -2679,10 +2677,13 @@ public final class ImageSequenceViewModel {
                   config: config,
                   closure: closure
                 )
-            } catch {
-                Log.e("startup error: \(error)")
-            }
-        }.value
+            }.value
+        } catch {
+            // This sequence will not be opened: stop what it had started.
+            Log.e("startup error: \(error)")
+            self.disable()
+            throw error
+        }
         // Frames that are still arriving: say which are there, and mark the ones that are not.
         self.startWatchingExtraction()
     }
@@ -3480,11 +3481,17 @@ public final class ImageSequenceViewModel {
                     self.applyPauseToBuilder()
                 }
                 guard self.processingGeneration == capturedGen else { return }
-                guard let frame = self.frames.first?.frame else { return }
+                guard let frame = self.frames.first?.frame else {
+                    Log.e("no frames")
+                    self.leaveProcessingState(generation: capturedGen)
+                    return
+                }
                 // Before the graph is built, which surveys the disk: a horizon reference
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
                 await self.applyPendingHorizonRefinementToRun()
+                // Read before the generation check: a Stop after the check cancels after this mark, so the build is dropped.
+                let cancelMark = await frameGraphBuilder.cancelMark
                 // Stopped or replaced while that was going: build nothing.  Otherwise a pause asked for meanwhile holds.
                 guard self.processingGeneration == capturedGen else { return }
                 self.applyPauseToBuilder()
@@ -3497,9 +3504,17 @@ public final class ImageSequenceViewModel {
                     }
                 }, cancelled: {
                     Task { @MainActor in self.processingRunDropped(generation: capturedGen) }
-                })
+                }, cancelledSince: cancelMark)
             }
         }
+    }
+
+    /// Takes down the run state of a run that built nothing.  Nothing for one since replaced.
+    private func leaveProcessingState(generation: Int) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        processingModalShowing = false
+        processingStatusText = nil
     }
 
     /// How every processing run ends: over the whole sequence, over part of it, or a horizon refinement.
@@ -3563,7 +3578,8 @@ public final class ImageSequenceViewModel {
       startIndex: Int = 0,
       endIndex: Int? = nil,      // will be last index of frames
       closure: @Sendable @escaping (SequenceProcessingState) -> Void,
-      cancelled: @Sendable @escaping () -> Void = {}
+      cancelled: @Sendable @escaping () -> Void = {},
+      cancelledSince: Int? = nil
     ) async {
         Log.d("processAll")
         await frame.process(
@@ -3571,6 +3587,7 @@ public final class ImageSequenceViewModel {
           endIndex: endIndex,
           progressClosure: closure,
           cancelledClosure: cancelled,
+          cancelledSince: cancelledSince,
           // the caller has set the builder's pause to the run's (`applyPauseToBuilder`)
           resumingPause: false
         )
@@ -3948,6 +3965,8 @@ public final class ImageSequenceViewModel {
             // above has nothing to wait for then) bumped the generation: this run must not build
             // a graph over its range, or it would finish frames the newer run (or the Stop) meant
             // to leave alone. The newer run, or cancelProcessing, owns the run state.
+            // Read before that check: a Stop after it cancels after this mark, so the build is dropped.
+            let cancelMark = await frameGraphBuilder.cancelMark
             let stillCurrent = await MainActor.run { () -> Bool in
                 guard self.processingGeneration == runGeneration else { return false }
                 // a pause asked for while this run was being prepared holds
@@ -3959,7 +3978,7 @@ public final class ImageSequenceViewModel {
                 return
             }
 
-            if let frame = await frames[0].frame {
+            if let frame = await frames.first?.frame {
                 await self.process(
                   frame: frame,
                   startIndex: startIndex,
@@ -3972,9 +3991,10 @@ public final class ImageSequenceViewModel {
                     }
                 }, cancelled: {
                     Task { @MainActor in self.processingRunDropped(generation: runGeneration) }
-                })
+                }, cancelledSince: cancelMark)
             } else {
                 Log.e("no frames")
+                await self.leaveProcessingState(generation: runGeneration)
             }
         }
     }
@@ -4114,9 +4134,8 @@ public final class ImageSequenceViewModel {
     }
 
     /// Frames within this many of the current one (and the grid selection) hold their full outlier
-    /// groups. At least 2, so the neighbours that a loaded frame's decision tree features read stay
-    /// loaded: groups are released only outside radius + 1.
-    nonisolated static let outlierWindowRadius = 3
+    /// groups; they are released only outside `OutlierMemoryWindow.keepRadius`.
+    nonisolated static let outlierWindowRadius = OutlierMemoryWindow.radius
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
@@ -4157,7 +4176,7 @@ public final class ImageSequenceViewModel {
                 }
             }
             let keep = self.currentIndex
-            let keepRadius = Self.outlierWindowRadius + 1
+            let keepRadius = OutlierMemoryWindow.keepRadius
             for (index, view) in self.frames.enumerated() {
                 if Task.isCancelled { return }
                 if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index) { continue }
@@ -4312,7 +4331,7 @@ public final class ImageSequenceViewModel {
               mayRelease: { frame, _ in
                   // keep the frames around the current one, and the selected ones
                   let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
-                  return abs(frame.frameIndex - center) > Self.outlierWindowRadius + 1
+                  return abs(frame.frameIndex - center) > OutlierMemoryWindow.keepRadius
                     && !selected.contains(frame.frameIndex)
               },
               visited: { frame, _ in await visited(frame.frameIndex) }) // a changed frame is marked, which queues its save

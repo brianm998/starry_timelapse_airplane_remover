@@ -775,8 +775,8 @@ public final actor FrameGraphBuilder {
     var buildsInProgress = 0
 
     /// Where the cancels have got to.  A caller with work of its own to do before it calls
-    /// `enqueueHorizonRefinement` reads this first and passes it as `cancelledSince`, so that a
-    /// cancel landing during that work drops the refinement too.
+    /// `build` or `enqueueHorizonRefinement` reads this first and passes it as `cancelledSince`,
+    /// so that a cancel landing during that work drops the run too.
     public var cancelMark: Int { cancelGeneration }
 
     /// Test hook: awaited by `build` before its last pass over the frames.
@@ -790,13 +790,14 @@ public final actor FrameGraphBuilder {
       closure: @escaping ([String]) -> Void,
       errorClosure: @escaping @Sendable (String) -> Void,
       cancelledClosure: (@Sendable () -> Void)? = nil,
+      cancelledSince: Int? = nil,
       resumingPause: Bool = true
     ) async {
         // A new run starts unpaused.  On entry rather than at the enqueue, so that a pause asked for
         // while the graph is still being constructed holds.  A caller that can be paused before this
         // is entered clears the pause itself and passes false.
         if resumingPause { resume() }
-        let generationOnEntry = cancelGeneration
+        let generationOnEntry = cancelledSince ?? cancelGeneration
         buildsInProgress += 1
         defer { buildsInProgress -= 1 }
         guard let configManager else {

@@ -61,7 +61,7 @@ class SessionRepository(private val clientProvider: () -> StarClient?) {
     fun applySessionInfo(info: SessionInfo) { _session.value = info }
 
     suspend fun close() {
-        _session.value?.let { runCatching { client().closeSession(it.sessionId) } }
+        _session.value?.let { val _ = runCatching { client().closeSession(it.sessionId) } }
         _session.value = null
     }
 

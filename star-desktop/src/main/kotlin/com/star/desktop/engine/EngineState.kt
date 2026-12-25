@@ -213,7 +213,7 @@ class EngineState(
         watchdogJob?.cancel()
         watchdogJob = null
         // the engine records the stop as deliberate before it drains; a hung engine must not hold this up
-        runCatching { withTimeoutOrNull(SHUTDOWN_ANSWER_MS) { client?.shutdown() } }
+        val _ = runCatching { withTimeoutOrNull(SHUTDOWN_ANSWER_MS) { client?.shutdown() } }
         cleanup()
         _status.value = EngineStatus.Disconnected
     }

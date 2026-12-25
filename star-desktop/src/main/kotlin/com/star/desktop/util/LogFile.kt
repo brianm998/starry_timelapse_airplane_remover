@@ -43,7 +43,7 @@ object LogFile {
 
     @Synchronized fun stop() {
         path = null
-        runCatching { writer?.close() }
+        val _ = runCatching { writer?.close() }
         writer = null
     }
 

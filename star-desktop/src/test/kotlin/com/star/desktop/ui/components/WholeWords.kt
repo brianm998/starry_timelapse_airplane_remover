@@ -33,7 +33,7 @@ internal fun wholeWordProblems(width: @Composable () -> Dp, content: @Composable
         val nodes = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
         for (node in nodes) {
             val results = ArrayList<TextLayoutResult>()
-            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
             val layout = results.firstOrNull() ?: continue
             problems += problemsIn(layout)
         }

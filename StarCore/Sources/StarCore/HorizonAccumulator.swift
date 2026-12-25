@@ -131,7 +131,7 @@ actor HorizonAccumulator {
                 }
                 let skipped = outcome.loaded.filter { !$0 }.count
                 if skipped > 0 {
-                    Log.w("HorizonAccumulator: \(skipped) horizon masks were not on disk and are not in the vote")
+                    Log.w("HorizonAccumulator: \(skipped) horizon masks were missing or of another size and are not in the vote")
                 }
             } else {
                 Log.w("HorizonAccumulator: loading the missing masks failed; voting without them")

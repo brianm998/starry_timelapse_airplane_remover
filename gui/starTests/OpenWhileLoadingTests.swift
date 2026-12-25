@@ -55,8 +55,8 @@ final class OpenWhileLoadingTests: XCTestCase {
         // the newer load's state, which the first must leave alone
         viewModel.isLoadingImageSequence = true
 
-        let opened = try await first.value
-        XCTAssertFalse(opened)
+        let result = await first.result
+        XCTAssertThrowsError(try result.get())
         XCTAssertTrue(viewModel.isLoadingImageSequence)
         XCTAssertFalse(viewModel.showErrorAlert)
         XCTAssertNil(viewModel.imageSequence)

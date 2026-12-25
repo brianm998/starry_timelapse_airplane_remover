@@ -46,7 +46,7 @@ class DebugLogSettings(
     fun setLevel(level: Log.Level) {
         Log.level = level
         _level.value = level
-        scope.launch { tellEngine(level.word, null, "") }
+        scope.launch { val _ = tellEngine(level.word, null, "") }
     }
 
     fun setFileEnabled(on: Boolean) {
