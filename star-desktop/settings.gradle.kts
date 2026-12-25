@@ -7,7 +7,7 @@ pluginManagement {
         maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     }
     // The one place the Compose version is written is gradle.properties.
-    val composeVersion: String by settings
+    val composeVersion = providers.gradleProperty("composeVersion").get()
     plugins {
         id("org.jetbrains.compose") version composeVersion
     }

@@ -99,7 +99,7 @@ protobuf {
 // rather than failing configuration of every build on macOS.
 tasks.matching { it.name.matches(Regex("package(Release)?Dmg")) }.configureEach {
     val task = this
-    val composeVersion: String by project
+    val composeVersion = project.property("composeVersion")
     try {
         val methods = generateSequence<Class<*>>(task.javaClass) { it.superclass }
             .flatMap { it.declaredMethods.asSequence() }
