@@ -7,14 +7,6 @@
       "since": "2026-12-07"
     }
   },
-  "desktop": {
-    "uiOutlierWindowRows": {
-      "os": ["linux", "windows"],
-      "kind": "product",
-      "reason": "\"outlier.window.count\" holds the number 16 (18 on 12-09) while the window says \"Information about 8 outlier groups\"",
-      "ticket": "needed",
-      "since": "2026-12-08"
-    }
-  },
+  "desktop": {},
   "cli": {}
 }
