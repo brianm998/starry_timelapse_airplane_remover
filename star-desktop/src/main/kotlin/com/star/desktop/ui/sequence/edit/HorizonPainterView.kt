@@ -146,6 +146,8 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // All daemon compute for the current frame is parented to this job, cancelled when the frame
     // changes (or the painter closes) so a late detect/refine never mutates the next frame's state.
     val frameJob = remember(current) { SupervisorJob() }
+    // The painter's own context with that job in place of its Job, so a solve is a child of the frame it was started for.
+    val frameScope = remember(current) { CoroutineScope(scope.coroutineContext + frameJob) }
     DisposableEffect(current) { onDispose { frameJob.cancel() } }
     // Launches on the composition's dispatcher with [frameJob] as the parent.
     val frameScope = remember(frameJob) { CoroutineScope(scope.coroutineContext + frameJob) }
@@ -334,7 +336,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     // keys are heard without a click first; the menu's own accelerators for these letters are disabled while painting
     // (Compose delivers an accelerator before it delivers the key to the view).
     val keyFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { keyFocus.requestFocus() } }
     val keyHandler = Modifier.onPreviewKeyEvent { event ->
         val action = painterKeyAction(event) ?: return@onPreviewKeyEvent false
         when (action) {

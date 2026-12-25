@@ -557,7 +557,7 @@ public class FrameViewModel {
         guard let frame else { return false }
         if await frame.getOutlierGroups() == nil {
             // groups already gone (released elsewhere): drop the views and images that outlived them
-            if outlierViews != nil || holdsOverlayImages, !(await frame.hasChanges()) {
+            if outlierViews != nil || holdsOverlayImages, !(await frame.hasUnsavedEdits()) {
                 outlierViews = nil
                 dropOverlayImages()
             }

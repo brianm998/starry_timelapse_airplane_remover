@@ -66,7 +66,7 @@ class ProcessingRepositoryTest {
         assertEquals(true, r.processing.value, "the first run is still going")
         assertEquals(3, r.stepProgress.value?.getSteps(0)?.done, "and its bars are still its own")
 
-        runCatching { r.startClaimedRun { error("RPC error") } }
+        val _ = runCatching { r.startClaimedRun { error("RPC error") } }
         assertEquals(true, r.processing.value, "a failed ask is no different")
         assertEquals(3, r.stepProgress.value?.getSteps(0)?.done)
     }
@@ -90,10 +90,10 @@ class ProcessingRepositoryTest {
     fun everyRunThatBeginsIsTheNextOne() = runBlocking {
         val r = repo()
         assertEquals(0, r.runsStarted)
-        runCatching { r.start("s") }                       // no engine: the RPC fails, but the run was asked for
+        val _ = runCatching { r.start("s") }                       // no engine: the RPC fails, but the run was asked for
         assertEquals(1, r.runsStarted)
-        runCatching { r.restart("s") }
-        runCatching { r.reprocessFrames("s", listOf(2), com.star.proto.ReprocessingType.REPROCESS_EVERYTHING) }
+        val _ = runCatching { r.restart("s") }
+        val _ = runCatching { r.reprocessFrames("s", listOf(2), com.star.proto.ReprocessingType.REPROCESS_EVERYTHING) }
         assertEquals(3, r.runsStarted)
         r.startClaimedRun { true }
         assertEquals(4, r.runsStarted)
@@ -108,7 +108,7 @@ class ProcessingRepositoryTest {
         val r = repo()
         // With no engine the RPCs themselves fail (ignored here); what counts is the bookkeeping.
         r.cancel("s")                // the user stops...
-        runCatching { r.start("s") } // ...and starts again before the daemon's cancelled event arrives
+        val _ = runCatching { r.start("s") } // ...and starts again before the daemon's cancelled event arrives
         r.fold(seq("cancelled"))
         assertNull(r.sequenceState.value, "the stale cancelled must not become the new run's state")
     }

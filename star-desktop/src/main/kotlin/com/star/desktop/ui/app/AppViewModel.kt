@@ -1533,7 +1533,7 @@ class AppViewModel(
      */
     private suspend fun closeOpenSession() {
         teardownSequence()
-        runCatching { sessions.close() }
+        val _ = runCatching { sessions.close() }
     }
 
     /**
@@ -1623,7 +1623,7 @@ class AppViewModel(
         _engineDown.value = null
         teardownSequence()
         lastResumePath = null
-        runCatching { sessions.clearLocal() }
+        val _ = runCatching { sessions.clearLocal() }
         _screen.value = AppScreen.Initial
     }
 

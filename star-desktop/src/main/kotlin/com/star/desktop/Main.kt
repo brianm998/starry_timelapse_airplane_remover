@@ -71,7 +71,7 @@ private fun runApp(args: Array<String>) = application {
     vm.onQuit = ::exitApplication
     // Cmd-Q (and Quit in the app menu) on a Mac would exit at once; it goes through the same question as the window's close button.
     LaunchedEffect(vm) {
-        runCatching {
+        val _ = runCatching {
             if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
                 java.awt.Desktop.getDesktop().setQuitHandler { _, response ->
                     response.cancelQuit()
@@ -82,7 +82,7 @@ private fun runApp(args: Array<String>) = application {
     }
     // Preferences… in a Mac's app menu (and Cmd-,) is the system's item, which asks the application to open its preferences.
     LaunchedEffect(vm) {
-        runCatching {
+        val _ = runCatching {
             if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_PREFERENCES)) {
                 java.awt.Desktop.getDesktop().setPreferencesHandler { vm.openPreferences() }
             }
@@ -97,7 +97,7 @@ private fun runApp(args: Array<String>) = application {
     // A Mac's window closes and the app stays (the gui's behaviour, D10); the Dock icon, or the app coming to the front, shows it again.
     val mainVisible by vm.mainWindowVisible.collectAsState()
     LaunchedEffect(vm) {
-        runCatching {
+        val _ = runCatching {
             val desktop = java.awt.Desktop.getDesktop()
             if (java.awt.Desktop.isDesktopSupported() && desktop.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED)) {
                 desktop.addAppEventListener(object : java.awt.desktop.AppReopenedListener {
@@ -116,7 +116,7 @@ private fun runApp(args: Array<String>) = application {
     // Cmd-H on a Mac hides every window without telling Compose; the processing screen's flipbook stops for it too.
     var appHidden by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
-        runCatching {
+        val _ = runCatching {
             val desktop = java.awt.Desktop.getDesktop()
             if (java.awt.Desktop.isDesktopSupported() && desktop.isSupported(java.awt.Desktop.Action.APP_EVENT_HIDDEN)) {
                 desktop.addAppEventListener(object : java.awt.desktop.AppHiddenListener {

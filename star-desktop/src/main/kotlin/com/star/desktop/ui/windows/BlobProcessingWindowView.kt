@@ -85,7 +85,7 @@ fun BlobProcessingWindowView(session: Boolean, current: DetectionType, onSelectT
             error?.let { Text(it, color = StarColors.red, fontSize = 12.sp) }
 
             if (editable) {
-                if (shown?.stepsCount == 0) {
+                if (shown.stepsCount == 0) {
                     Text(localized("ui.you_have_loaded_an_empty_set_of_steps"), color = StarColors.textPrimary, fontSize = 16.sp)
                 }
                 TypePicker(localized("ui.please_choose_an_existing_detection_type_to"), null, DETECTION_TYPES.filter { it != DetectionType.DETECTION_CUSTOM }, model::copyFrom)

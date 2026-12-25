@@ -294,7 +294,7 @@ object EngineSelfTest {
             return report.allPassed
         } finally {
             engine?.let { e ->
-                runCatching { e.shutdown() }
+                val _ = runCatching { e.shutdown() }
                 // A clean engine never wrote a crash or a missing-resources complaint.
                 report.check("engine log has no crash") {
                     val log = File(File(options.scratch, "logs"), "stard.log")
@@ -372,6 +372,6 @@ object EngineSelfTest {
             }
         }
 
-        fun close() { runCatching { writer?.close() } }
+        fun close() { val _ = runCatching { writer?.close() } }
     }
 }

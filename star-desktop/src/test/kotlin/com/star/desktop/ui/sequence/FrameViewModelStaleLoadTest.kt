@@ -51,8 +51,8 @@ class FrameViewModelStaleLoadTest {
         release.countDown()
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     private fun reply(env: Envelope, msg: MessageLite) {
@@ -87,7 +87,7 @@ class FrameViewModelStaleLoadTest {
                     } else if (env.method == holdMethod && !heldOnce) {
                         heldOnce = true
                         held.countDown()
-                        Thread { release.await(); runCatching { reply(env, answer) } }.apply { isDaemon = true; start() }
+                        Thread { release.await(); val _ = runCatching { reply(env, answer) } }.apply { isDaemon = true; start() }
                     } else {
                         reply(env, answer)
                     }

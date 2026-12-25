@@ -381,10 +381,10 @@ class DesktopFeatureRunner {
         } finally {
             watchdog?.stop()
             saveArtifacts(feature)
-            plantedMarker?.let { runCatching { it.delete() } }
+            plantedMarker?.let { val _ = runCatching { it.delete() } }
             plantedMarker = null
             // A @ui feature often stops with a run going: the engine is asked to stop, so the next feature does not share it with the run.
-            if ("@ui" in feature.tags) vm?.let { m -> runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { m.shutdown() } } } }
+            if ("@ui" in feature.tags) vm?.let { m -> val _ = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { m.shutdown() } } } }
             scope?.cancel()
             System.setProperty("user.home", realHome)
             if ("@ui" in feature.tags) {
@@ -1003,7 +1003,7 @@ class DesktopFeatureRunner {
         // off the tip's control, which closes it.
         if (t.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1) {
             t.onAllNodes(isRoot())[0].performMouseInput { moveTo(Offset(1f, 1f)) }
-            runCatching { waitFor(t, "a hover tip to close", 5_000) { t.onAllNodes(isRoot()).fetchSemanticsNodes().size == 1 } }
+            val _ = runCatching { waitFor(t, "a hover tip to close", 5_000) { t.onAllNodes(isRoot()).fetchSemanticsNodes().size == 1 } }
         }
         // A real window hands a key that is a menu item's accelerator to the menu bar; this host has none, so the command is run here instead and
         // the key does not also go to Compose (a press acts once).
@@ -1422,7 +1422,7 @@ class DesktopFeatureRunner {
         val dir = System.getenv("STAR_GHERKIN_ARTIFACTS")?.takeIf { it.isNotEmpty() } ?: return
         val dest = File(dir, feature.id).apply { mkdirs() }
         scratch.listFiles { f -> f.name.startsWith("report-") }.orEmpty().forEach { it.copyRecursively(File(dest, it.name), overwrite = true) }
-        runCatching {
+        val _ = runCatching {
             val info = vm?.sessions?.session?.value
             val config = File(info?.configJsonPath?.ifEmpty { "${info.scratchSessionDir}/config.json" } ?: return@runCatching)
             if (config.isFile) config.copyTo(File(dest, "config.json"), overwrite = true)

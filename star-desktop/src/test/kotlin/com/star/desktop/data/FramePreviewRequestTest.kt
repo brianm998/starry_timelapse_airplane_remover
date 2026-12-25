@@ -58,8 +58,8 @@ class FramePreviewRequestTest {
 
     @AfterTest fun tearDown() {
         conn.close()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     @Test fun aRequestBuildsNothingUnlessItSaysSo() = runBlocking {

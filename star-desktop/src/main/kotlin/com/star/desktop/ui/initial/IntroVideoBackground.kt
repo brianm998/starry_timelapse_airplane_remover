@@ -54,7 +54,7 @@ fun IntroVideoBackground(modifier: Modifier = Modifier) {
 
     WhileWindowShowing(file) {
         withContext(Dispatchers.IO) {
-            runCatching { playIntroVideo(file, ring) { frame = it } }
+            val _ = runCatching { playIntroVideo(file, ring) { frame = it } }
         }
     }
 
@@ -120,7 +120,7 @@ private fun kotlinx.coroutines.CoroutineScope.playIntroVideo(file: File, ring: I
     try {
         process.outputStream.close()
         // ffmpeg's stderr must be read or a full pipe blocks it; with -loglevel error it only ever says what went wrong.
-        Thread { runCatching { process.errorStream.copyTo(java.io.OutputStream.nullOutputStream()) } }.apply { isDaemon = true }.start()
+        Thread { val _ = runCatching { process.errorStream.copyTo(java.io.OutputStream.nullOutputStream()) } }.apply { isDaemon = true }.start()
         val reader = RawFrameReader(process.inputStream.buffered(1 shl 20), INTRO_VIDEO_WIDTH, height)
         val buf = ByteArray(reader.frameBytes)
         val info = ImageInfo(INTRO_VIDEO_WIDTH, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
@@ -133,7 +133,7 @@ private fun kotlinx.coroutines.CoroutineScope.playIntroVideo(file: File, ring: I
         // the newest is still on screen; after the start screen is gone it is left to the garbage collector
         ring.closeOlder()
         process.destroyForcibly()
-        runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+        val _ = runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
     }
 }
 

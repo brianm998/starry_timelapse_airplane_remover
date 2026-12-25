@@ -57,7 +57,7 @@ class ProcessingModalFooterLayoutTest {
     private fun androidx.compose.ui.test.ComposeUiTest.lineCount(tag: String): Int {
         val node: SemanticsNodeInteraction = onNodeWithTag(tag, useUnmergedTree = true)
         val results = mutableListOf<TextLayoutResult>()
-        node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        val _ = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         return results.single().lineCount
     }
 

@@ -217,7 +217,8 @@ final class CleanupPromptTests: XCTestCase {
         model.finishRenderSheet(reveal: true)
         XCTAssertNil(top.imageSequence)
         XCTAssertNil(top.cleanedUpSequence)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        let shown = await waitUntil { !revealed.isEmpty }   // the reveal is in a task of its own
+        XCTAssertTrue(shown)
 
         XCTAssertEqual(revealed, [tree.rendered.videoPath])
         XCTAssertEqual(sequenceWasClosedAtReveal, true, "Finder is revealed after the window has changed")

@@ -51,8 +51,8 @@ class FrameInfoLiveTest {
     @AfterTest fun tearDown() {
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     /** `Frame.Get` and `Frame.SetCleanMethod` answer with [frame2]; anything else is an error. */

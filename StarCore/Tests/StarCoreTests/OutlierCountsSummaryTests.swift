@@ -115,4 +115,26 @@ final class OutlierCountsSummaryTests: FrameHarnessTestCase {
         let releasedAfter = await outlier.releaseOutlierGroups()
         XCTAssertTrue(releasedAfter)
     }
+
+    /// A reopened sequence with no finished images opens every frame as `.userModified`, though nothing
+    /// in it has been edited: those groups are on disk and must be releasable.
+    func testAReopenedFrameWithoutAnImageIsReleasedUntilItIsEdited() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 128, height: 128, named: "releasereopened")
+        harness = h
+        let frame = h.frames[0]
+        let outlier = await frame.outlierProcessor
+        try await writeFixture(h, outlier)
+        await frame.resetStateFromDisk(config: h.config)
+        let reopened = await frame.hasChanges()
+        XCTAssertTrue(reopened)
+
+        try await outlier.loadOutliers(loadOnly: true)
+        let released = await outlier.releaseOutlierGroups()
+        XCTAssertTrue(released)
+
+        try await outlier.loadOutliers(loadOnly: true)
+        await frame.markAsChanged()
+        let releasedEdited = await outlier.releaseOutlierGroups()
+        XCTAssertFalse(releasedEdited, "an unsaved edit must keep its groups")
+    }
 }

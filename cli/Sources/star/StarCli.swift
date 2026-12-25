@@ -550,7 +550,7 @@ struct StarCli: AsyncParsableCommand {
                 // A damaged video is reported while it is decoded, before the warning handler below is installed (which
                 // replaces this one).  Straight to fd 2, as that one does.
                 await StarWarnings.shared.set { warning in
-                    FileHandle.standardError.write(Data("⚠️  \(warning.oneLineDescription)\n".utf8))
+                    writeToStderr("⚠️  \(warning.oneLineDescription)\n")
                 }
                 var format = frameFormat ?? .tiff16
                 if let tiffCompression { format.tiffCompression = tiffCompression }
@@ -992,11 +992,14 @@ func watchForClosedOutput(_ descriptor: Int32 = 1,
 
     let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
-    timer.setEventHandler { [weak timer] in
+    // Held strongly: off macOS the protocol is not class-bound, so it cannot be captured weakly.  cancel() releases the
+    // handler, which breaks the cycle; the caller always cancels.
+    nonisolated(unsafe) let watched = timer
+    timer.setEventHandler {
         var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
         // macOS says a reader is gone with POLLHUP, Linux with POLLERR
         guard poll(&poller, 1, 0) > 0, poller.revents & Int16(POLLHUP | POLLERR) != 0 else { return }
-        timer?.cancel()
+        watched.cancel()
         onClose()
     }
     timer.resume()
