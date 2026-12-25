@@ -820,12 +820,6 @@ public struct OutputDecisions: Sendable {
 
     var paintDataPath: String { "\(frameDir)/\(OutlierGroups.outlierGroupPaintJsonFilename)" }
 
-    /// Whether classifier decisions may be written for this frame: always with
-    /// `writeOutlierGroupFiles`, and otherwise only over a file that is already there (#458).
-    func savesDecisions(config: Config) -> Bool {
-        config.writeOutlierGroupFiles || FileManager.default.fileExists(atPath: paintDataPath)
-    }
-
     /// An entry for a render that treats `ids` specially, made from the groups on disk now.
     func entry(ids: [UInt16]) -> Entry {
         Entry(ids: ids.sorted(),

@@ -545,6 +545,23 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertNotNil(counts, "a client can still show what was decided")
     }
 
+    /// What a cli run without `writeOutlierGroupFiles` leaves: outliers, and no decision file (#458).
+    func testARunReleasingGroupsCreatesNoDecisionFile() async throws {
+        let (h, ops) = try await builtMerges(named: "run-no-paint")
+        XCTAssertFalse(h.config.writeOutlierGroupFiles)
+        var paths: [String] = []
+        for frame in h.frames {
+            let path = OutputDecisions(frameIndex: frame.frameIndex, config: h.config).paintDataPath
+            try? FileManager.default.removeItem(atPath: path)
+            paths.append(path)
+        }
+        let queue = OperationQueue()
+        for op in ops { await runToEnd(op, on: queue) }
+        let loaded = await framesWithGroups(h)
+        XCTAssertEqual(loaded, [])
+        XCTAssertEqual(paths.filter { FileManager.default.fileExists(atPath: $0) }, [])
+    }
+
     func testDecisionsAndOutputAreTheSameWithAndWithoutRelease() async throws {
         var results: [(decisions: [String], pixels: [Int])] = []
         for held in [true, false] {
@@ -656,26 +673,6 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         for frame in h.frames {
             XCTAssertTrue(FileManager.default.fileExists(atPath: paintPath(h, frameIndex: frame.frameIndex)))
         }
-    }
-
-    func testAReleaseWritesAUsersDecisionWithoutWriteOutlierGroupFiles() async throws {
-        let (h, ops) = try await builtMergesWithoutDecisionFiles(named: "release-user")
-        ops.forEach { $0.cancel() }   // no merge is coming, so nothing refuses the release
-        await h.updateConfig { $0.writeOutlierGroupFiles = false }
-        let frame = h.frames[3]
-        let groups = await frame.getOutlierGroups()
-        let member = await groups?.getMembers()[1]
-        // the group directly, so the frame is not marked as edited
-        _ = await member?.shouldRemove(.userSelected(false))
-        // classified since the load, so the release looks at what there is to save
-        await frame.outlierProcessor.applyDecisionTreeToAllOutliers(overwrite: false)
-
-        let released = await frame.releaseOutlierGroups()
-        XCTAssertTrue(released)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: paintPath(h, frameIndex: 3)))
-        try await frame.loadOutliers(loadOnly: true)
-        let reloaded = await decision(h, frameIndex: 3)
-        XCTAssertEqual(reloaded, .userSelected(false))
     }
 
     func testARunKeepsTheGroupsAClientHolds() async throws {
