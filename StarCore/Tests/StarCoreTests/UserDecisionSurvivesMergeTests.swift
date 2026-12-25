@@ -4,7 +4,7 @@ import StarCppBridge
 @testable import StarCore
 
 /// Stands in for the decision tree the clients install: calls every group a keeper.
-private struct StubClassifier: NamedOutlierGroupClassifier {
+struct StubClassifier: NamedOutlierGroupClassifier {
     init() {}
     var type: ClassifierType { .tree(DecisionTreeParams(name: "stub", inputSequences: [], positiveTrainingSize: 0, negativeTrainingSize: 0, decisionTypes: [], decisionSplitTypes: [], maxDepth: nil)) }
     var name: String { "stub" }

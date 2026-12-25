@@ -582,6 +582,8 @@ final class FrameHarnessTests: FrameHarnessTestCase {
 
     /// `builtMerges` with no decision file on disk, as after a run that found the groups itself.
     private func builtMergesWithoutDecisionFiles(named name: String) async throws -> (FrameHarness, [MergeOp]) {
+        // the harness installs no decision tree, and these need the merges to decide something
+        await currentClassifier.set(for: .all) { StubClassifier() }
         let (h, ops) = try await builtMerges(named: name)
         for index in h.frames.indices {
             try FileManager.default.removeItem(atPath: paintPath(h, frameIndex: index))
@@ -614,8 +616,9 @@ final class FrameHarnessTests: FrameHarnessTestCase {
 
         let stored = try await OutlierGroups(
           at: 0, fromOutlierDir: "\(h.config.outlierOutputDirname)/0", config: h.config)
-        let storedDecision = await stored?.getMembers()[1]?.shouldRemove()
-        XCTAssertNotNil(stored)
+        let storedCount = await stored.getMembers().count
+        let storedDecision = await stored.getMembers()[1]?.shouldRemove()
+        XCTAssertEqual(storedCount, 1)
         XCTAssertNil(storedDecision)
 
         let summarized = await frame.loadOutlierCountsFromSummary()
