@@ -71,14 +71,17 @@ class FrameViewModel(
     private val _loadingTrash = MutableStateFlow(false)
     val loadingTrash: StateFlow<Boolean> = _loadingTrash.asStateFlow()
 
-    @Volatile private var loaded = false
+    private var loaded = false
 
     /** Counts loads started, so that a failed one that has been replaced leaves [loaded] to its replacement. */
-    @Volatile private var loadGen = 0
+    private var loadGen = 0
 
     /**
      * Counts this client's own decision edits; a load that began before one must not undo it (see [load]). Clicks write these on
      * the UI thread and loads read them on a background one, so both are touched only while holding [editLock].
+     *
+     * UI clicks and collectors on background threads also both load and release, so [loaded], [loadGen] and [loadJob] are touched
+     * only while holding it too, as is publishing or dropping what a load fetched. Never held across a suspension point.
      */
     private var editGen = 0
     private val recentEdits = mutableListOf<Triple<Int, Int, RemoveReason>>()
@@ -101,43 +104,46 @@ class FrameViewModel(
      * frame not loaded, so the next call tries again.
      */
     fun load(force: Boolean = false): Job? {
-        if (loaded && !force) return loadJob
-        loaded = true
-        loadJob?.cancel()
-        val gen = ++loadGen
-        val job = scope.launch {
-            val me = coroutineContext[Job]
+        synchronized(editLock) {
+            if (loaded && !force) return loadJob
+            loaded = true
+            loadJob?.cancel()
+            val gen = ++loadGen
             _loading.value = true
-            try {
-                // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
-                val startGen = synchronized(editLock) { editGen }
-                runCatching { frames.info(sessionId, frameIndex) }
-                    .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
-                val gs = outliers.list(sessionId, frameIndex)
-                val fromDaemon = gs.associate { it.id to it.shouldRemove }
-                synchronized(editLock) {
-                    ensureActive() // released or replaced meanwhile: what it dropped stays dropped
-                    _groups.value = gs
-                    _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+            // Launched under the lock, so that another thread cannot come between the launch and the assignment of [loadJob].
+            val job = scope.launch {
+                val me = coroutineContext[Job]
+                try {
+                    // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
+                    val startGen = synchronized(editLock) { editGen }
+                    runCatching { frames.info(sessionId, frameIndex) }
+                        .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
+                    val gs = outliers.list(sessionId, frameIndex)
+                    val fromDaemon = gs.associate { it.id to it.shouldRemove }
+                    synchronized(editLock) {
+                        ensureActive() // released or replaced meanwhile: what it dropped stays dropped
+                        _groups.value = gs
+                        _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                    }
+                    val ref = frames.labelImage(sessionId, frameIndex)
+                    val labels = ref?.let { outliers.loadLabelMap(it.path) }
+                    synchronized(editLock) {
+                        ensureActive()
+                        _labelMap.value = labels
+                    }
+                    loadFailures.succeeded()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    synchronized(editLock) { if (gen == loadGen) loaded = false }
+                    loadFailures.failed(frameIndex, e)
+                } finally {
+                    synchronized(editLock) { if (loadJob === me) _loading.value = false }
                 }
-                val ref = frames.labelImage(sessionId, frameIndex)
-                val labels = ref?.let { outliers.loadLabelMap(it.path) }
-                synchronized(editLock) {
-                    ensureActive()
-                    _labelMap.value = labels
-                }
-                loadFailures.succeeded()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (gen == loadGen) loaded = false
-                loadFailures.failed(frameIndex, e)
-            } finally {
-                if (loadJob === me) _loading.value = false
             }
+            loadJob = job
+            return job
         }
-        loadJob = job
-        return job
     }
 
     /**
@@ -145,7 +151,7 @@ class FrameViewModel(
      * loaded): the next [ensureLoaded] fetches it again. The caller reloads right away for a frame
      * that is on screen.
      */
-    fun invalidate() { loaded = false }
+    fun invalidate() { synchronized(editLock) { loaded = false } }
 
     /**
      * Let go of what was loaded (the group list, the decisions and the hit-testing label map, tens of MB per frame at full
@@ -155,11 +161,13 @@ class FrameViewModel(
      * on its way to the daemon has to win over the next load.
      */
     fun releaseLabels(keepGroups: Boolean = false) {
-        if (keepGroups && loadJob?.isActive == true) return
         synchronized(editLock) {
+            if (keepGroups && loadJob?.isActive == true) return
             loadJob?.cancel()
             loaded = false
             _labelMap.value = null
+            // A load cancelled before it was ever dispatched never reaches its `finally`.
+            _loading.value = false
             if (!keepGroups) {
                 _groups.value = emptyList()
                 _decisions.value = emptyMap()

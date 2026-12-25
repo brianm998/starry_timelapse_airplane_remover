@@ -593,6 +593,88 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertEqual(results[0].pixels, results[1].pixels)
     }
 
+    private func paintPath(_ h: FrameHarness, frameIndex: Int) -> String {
+        "\(h.config.outlierOutputDirname)/\(frameIndex)/\(OutlierGroups.outlierGroupPaintJsonFilename)"
+    }
+
+    /// `builtMerges` with no decision file on disk, as after a run that found the groups itself.
+    private func builtMergesWithoutDecisionFiles(named name: String) async throws -> (FrameHarness, [MergeOp]) {
+        // the harness installs no decision tree, and these need the merges to decide something
+        await currentClassifier.set(for: .all) { StubClassifier() }
+        let (h, ops) = try await builtMerges(named: name)
+        for index in h.frames.indices {
+            try FileManager.default.removeItem(atPath: paintPath(h, frameIndex: index))
+            try FileManager.default.removeItem(
+              atPath: "\(h.config.outlierOutputDirname)/\(index)/\(OutlierCounts.filename)")
+        }
+        return (h, ops)
+    }
+
+    private func decision(_ h: FrameHarness, frameIndex: Int) async -> RemoveReason? {
+        let groups = await h.frames[frameIndex].getOutlierGroups()
+        return await groups?.getMembers()[1]?.shouldRemove()
+    }
+
+    /// #458: with writeOutlierGroupFiles off a run creates no decision file, and the classifier's
+    /// decisions still survive a release for as long as the session lasts.
+    func testARunWithoutWriteOutlierGroupFilesLeavesNoDecisionFile() async throws {
+        let (h, ops) = try await builtMergesWithoutDecisionFiles(named: "run-nopaint")
+        await h.updateConfig { $0.writeOutlierGroupFiles = false }
+        let queue = OperationQueue()
+        for op in ops { await runToEnd(op, on: queue) }
+        let loaded = await framesWithGroups(h)
+        XCTAssertEqual(loaded, [])
+
+        let frame = h.frames[0]
+        let paint = paintPath(h, frameIndex: 0)
+        for frame in h.frames {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: paintPath(h, frameIndex: frame.frameIndex)))
+        }
+
+        let stored = try await OutlierGroups(
+          at: 0, fromOutlierDir: "\(h.config.outlierOutputDirname)/0", config: h.config)
+        let storedCount = await stored.getMembers().count
+        let storedDecision = await stored.getMembers()[1]?.shouldRemove()
+        XCTAssertEqual(storedCount, 1)
+        XCTAssertNil(storedDecision)
+
+        let summarized = await frame.loadOutlierCountsFromSummary()
+        XCTAssertTrue(summarized)
+        let afterCounts = await frame.getOutlierGroups()
+        XCTAssertNil(afterCounts, "counts alone load no groups")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paint))
+
+        try await frame.loadOutliers(loadOnly: true)
+        let first = await decision(h, frameIndex: 0)
+        XCTAssertNotNil(first)
+
+        let released = await frame.releaseOutlierGroups()
+        XCTAssertTrue(released)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paint))
+        try await frame.loadOutliers(loadOnly: true)
+        let second = await decision(h, frameIndex: 0)
+        XCTAssertEqual(second, first)
+
+        // newly found groups are not the old ones, whatever their ids
+        _ = await frame.releaseOutlierGroups()
+        try await frame.outlierProcessor.deleteOutliers()
+        try await saveTrail(h, frameIndex: 0, decided: false)
+        try FileManager.default.removeItem(atPath: paint)
+        try await frame.loadOutliers(loadOnly: true)
+        let fresh = await decision(h, frameIndex: 0)
+        XCTAssertNil(fresh)
+    }
+
+    func testARunWithWriteOutlierGroupFilesWritesTheDecisionFile() async throws {
+        let (h, ops) = try await builtMergesWithoutDecisionFiles(named: "run-paint")
+        await h.updateConfig { $0.writeOutlierGroupFiles = true }
+        let queue = OperationQueue()
+        for op in ops { await runToEnd(op, on: queue) }
+        for frame in h.frames {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: paintPath(h, frameIndex: frame.frameIndex)))
+        }
+    }
+
     func testARunKeepsTheGroupsAClientHolds() async throws {
         let (h, ops) = try await builtMerges(named: "run-held")
         h.frames[1].setHoldsOutlierGroups(true)
