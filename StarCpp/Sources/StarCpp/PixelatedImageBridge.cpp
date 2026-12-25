@@ -465,103 +465,6 @@ MatWrapperRef pib_grow_dark_regions(MatWrapperRef img, int radius) {
     return nullptr;
 }
 
-double pib_max_brightness_scale(MatWrapperRef image, MatWrapperRef mask) {
-    if (!image || !mask) return 1.0;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-
-        if (ownedMask.channels() > 1) {
-            ownedMask = mask->mat.clone();
-            cv::cvtColor(ownedMask, ownedMask, cv::COLOR_BGR2GRAY);
-        }
-
-        cv::Mat groundMask;
-        cv::bitwise_not(ownedMask, groundMask);
-
-        std::vector<cv::Mat> chans;
-        cv::split(owned, chans);
-        double maxValOverall = 0.0;
-        for (auto &ch : chans) {
-            double minVal, maxVal;
-            cv::minMaxLoc(ch, &minVal, &maxVal, nullptr, nullptr, groundMask);
-            maxValOverall = std::max(maxValOverall, maxVal);
-        }
-
-        if (maxValOverall <= 0.0) return 1.0;
-
-        double maxAllowed = 255.0;
-        switch (owned.depth()) {
-            case CV_8U:  maxAllowed = 255.0; break;
-            case CV_16U: maxAllowed = 65535.0; break;
-            case CV_32F: maxAllowed = 1.0; break;
-            default:     maxAllowed = 255.0; break;
-        }
-        return maxAllowed / maxValOverall;
-    } KHT_CATCH_LOG("pib_max_brightness_scale")
-    return 1.0;
-}
-
-MatWrapperRef pib_brighten_darks(MatWrapperRef image, MatWrapperRef mask, double amount) {
-    if (!image || !mask) return nullptr;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-        if (owned.empty() || ownedMask.empty()) return mat_wrapper_clone(image);
-
-        cv::Mat maskGray;
-        if (ownedMask.channels() > 1) cv::cvtColor(ownedMask, maskGray, cv::COLOR_BGR2GRAY);
-        else maskGray = ownedMask;
-
-        cv::Mat binMask;
-        cv::threshold(maskGray, binMask, 128, 255, cv::THRESH_BINARY);
-
-        double factor = std::max(0.0001, 1.0 + amount);
-        cv::Mat result = owned.clone();
-        for (int y = 0; y < owned.rows; y++) {
-            const uint16_t* src = owned.ptr<uint16_t>(y);
-            uint16_t* dst = result.ptr<uint16_t>(y);
-            const uchar* m = binMask.ptr<uchar>(y);
-            for (int x = 0; x < owned.cols * owned.channels(); x++) {
-                if (m[x / owned.channels()] == 255)
-                    dst[x] = cv::saturate_cast<uint16_t>(src[x] / factor);
-            }
-        }
-        return wrap(result);
-    } KHT_CATCH_LOG("pib_brighten_darks")
-    return nullptr;
-}
-
-MatWrapperRef pib_darken_darks(MatWrapperRef image, MatWrapperRef mask, double amount) {
-    if (!image || !mask) return nullptr;
-    try {
-        cv::Mat owned = image->mat;
-        cv::Mat ownedMask = mask->mat;
-        if (owned.empty() || ownedMask.empty()) return mat_wrapper_clone(image);
-
-        cv::Mat maskGray;
-        if (ownedMask.channels() > 1) cv::cvtColor(ownedMask, maskGray, cv::COLOR_BGR2GRAY);
-        else maskGray = ownedMask;
-
-        cv::Mat binMask;
-        cv::threshold(maskGray, binMask, 128, 255, cv::THRESH_BINARY);
-
-        double factor = std::max(0.0, 1.0 + amount);
-        cv::Mat result = owned.clone();
-        for (int y = 0; y < owned.rows; y++) {
-            const uint16_t* src = owned.ptr<uint16_t>(y);
-            uint16_t* dst = result.ptr<uint16_t>(y);
-            const uchar* m = binMask.ptr<uchar>(y);
-            for (int x = 0; x < owned.cols * owned.channels(); x++) {
-                if (m[x / owned.channels()] == 255)
-                    dst[x] = cv::saturate_cast<uint16_t>(src[x] * factor);
-            }
-        }
-        return wrap(result);
-    } KHT_CATCH_LOG("pib_darken_darks")
-    return nullptr;
-}
-
 MatWrapperRef pib_warp_image(MatWrapperRef image, MatWrapperRef homography) {
     if (!image || !homography) return nullptr;
     try {
@@ -590,24 +493,6 @@ MatWrapperRef pib_abs_diff_grayscale(MatWrapperRef image1, MatWrapperRef image2)
         cv::absdiff(gray1, gray2, diff);
         return wrap(diff);
     } KHT_CATCH_LOG("pib_abs_diff_grayscale")
-    return nullptr;
-}
-
-MatWrapperRef pib_mean_of_images(MatWrapperRef *images, int count) {
-    if (!images || count <= 0) return nullptr;
-    try {
-        const cv::Mat& first = images[0]->mat;
-        cv::Mat accum = cv::Mat::zeros(first.size(), CV_32F);
-        for (int i = 0; i < count; i++) {
-            cv::Mat f;
-            images[i]->mat.convertTo(f, CV_32F);
-            accum += f;
-        }
-        accum /= (float)count;
-        cv::Mat result;
-        accum.convertTo(result, CV_8U);
-        return wrap(result);
-    } KHT_CATCH_LOG("pib_mean_of_images")
     return nullptr;
 }
 

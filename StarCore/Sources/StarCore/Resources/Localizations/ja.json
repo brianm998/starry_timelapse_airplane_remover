@@ -133,7 +133,6 @@
   "operation.star_keypoints": "が星のキーポイントを保持",
   "progress.frames_complete": "{0} / {1} フレーム完了",
   "progress.frames_in_operation": "{0} フレーム {1}",
-  "progress.frames_in_state": "{0} フレーム {1}",
   "run_marker.advice.crashed": "star は {0} を受け取って停止しました。これは star のバグであり、画像の問題ではありません。報告してください。",
   "run_marker.advice.crashed.memory_too": "発生時のメモリ使用量も非常に高い状態でした (このマシンの {0} %)。そのため、クラッシュはメモリ確保の失敗だった可能性があります。報告に加えて --keypoint-divisor 1.5 での再試行も試す価値があります。",
   "run_marker.advice.crashed.os_report": "OS もバックトレースを含む独自のクラッシュレポートを書き出しています。macOS では、次の場所にあるこのプログラム向けの最新ファイルです:",
@@ -554,8 +553,6 @@
   "ui.legend": "凡例",
   "ui.linear_blob_connector": "線状ブロブ接続",
   "ui.linear_blob_connector_desc": "このステップは近くのブロブを再帰的にたどり、集合内の隣接グループを見つけます。\nその後、十分よい線が得られる場合に、いくつかを 1 本の線にまとめようと試みます",
-  "ui.linear_blob_extender": "線状ブロブ拡張",
-  "ui.linear_blob_extender_desc": "このステップはブロブの線に沿って、近くにある他のブロブを探します",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star はフレーム {0} の位置合わせを保存できませんでした: {1}。今回の実行ではそのまま使いますが、次回以降の実行ではもう一度計算する必要があります。",
   "ui.render_video_frames_left_out": "{1} フレーム中 {0} フレームは動画に含まれていません",
   "warning.title.nothing_to_align": "フレームは変更されていません",
-  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。"
+  "warning.nothing_to_align.message": "star にはフレーム {0} の除去に使える隣接フレームがなかったため、そのフレーム自身のピクセルを飛行機も含めてそのまま残しました。同様の他のフレームはログに記録されるだけです。",
+  "warning.title.video_imported_short": "動画の読み込みが不完全です",
+  "warning.video_imported_short.message": "{0} は破損しているか不完全な可能性があります。{2} フレームの想定に対し、{1} フレームを読み込みました。結果を使う前に、ファイルを確認するか、もう一度コピーしてください。"
 }

@@ -68,7 +68,7 @@ class InteropIntegrationTest {
     ) {
         val ended = kotlinx.coroutines.channels.Channel<ProgressEvent>(kotlinx.coroutines.channels.Channel.UNLIMITED)
         val sub = CoroutineScope(SupervisorJob()).launch {
-            runCatching {
+            val _ = runCatching {
                 client.streamProgress(sessionId).collect { ev ->
                     if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state in setOf("done", "error", "cancelled")) {
                         ended.trySend(ev)
@@ -206,7 +206,7 @@ class InteropIntegrationTest {
             assertTrue(File(thumb.path).exists(), "no thumbnail: ${thumb.path}")
 
             // Outliers may not exist pre-processing; the call must not break the connection.
-            runCatching { client.listOutliers(info.sessionId, 0) }
+            val _ = runCatching { client.listOutliers(info.sessionId, 0) }
             client.closeSession(info.sessionId)
             // Connection still healthy after the round-trip.
             assertTrue(client.listSessions().sessionsCount >= 0)
@@ -244,7 +244,7 @@ class InteropIntegrationTest {
                 val info = client.openSequence(seqCopy.absolutePath, cfgWithOutput)
                 val done = CompletableDeferred<Unit>()
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                         }
@@ -353,7 +353,7 @@ class InteropIntegrationTest {
 
             val done = CompletableDeferred<Unit>()
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                     }
@@ -469,7 +469,7 @@ class InteropIntegrationTest {
             // Big frames, so that decoding goes on for a good while after the first one: this must be cancelled in the middle of it.
             val made = ProcessBuilder(
                 ffmpeg.path, "-y", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=30", "-t", "2", "-c:v", "mpeg4", "-q:v", "2", video.path,
-            ).redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor()
+            ).redirectErrorStream(true).start().also { val _ = it.inputStream.readBytes() }.waitFor()
             assertEquals(0, made, "could not make a test video")
             val frames = File(tmp, "clip")
 
@@ -486,7 +486,7 @@ class InteropIntegrationTest {
                 val deadline = System.currentTimeMillis() + 30_000
                 while (frames.exists() && System.currentTimeMillis() < deadline) Thread.sleep(200)
                 assertFalse(frames.exists(), "the frames a cancelled decode had written were left behind")
-                val running = ProcessBuilder("pgrep", "-f", "${frames.path}/image_").start().also { it.inputStream.readBytes() }.waitFor()
+                val running = ProcessBuilder("pgrep", "-f", "${frames.path}/image_").start().also { val _ = it.inputStream.readBytes() }.waitFor()
                 assertEquals(1, running, "ffmpeg is still decoding the video that was cancelled")
                 assertEquals(0, runBlocking { client.listSessions().sessionsCount }, "a cancelled open left a session behind")
 
@@ -555,7 +555,7 @@ class InteropIntegrationTest {
                 val info = client.openSequence(seqCopy.absolutePath, cfg)
                 val states = java.util.concurrent.CopyOnWriteArrayList<String>()
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) states.add(ev.sequenceState.state)
                         }
@@ -640,7 +640,7 @@ class InteropIntegrationTest {
 
                 val ended = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state in setOf("done", "error", "cancelled")) ended.trySend(ev.sequenceState.state)
                         }
@@ -778,7 +778,7 @@ class InteropIntegrationTest {
                 val reports = java.util.concurrent.CopyOnWriteArrayList<com.star.proto.StepProgress>()
                 val ended = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.STEP_PROGRESS) reports.add(ev.stepProgress)
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state in setOf("done", "error", "cancelled")) {
@@ -1036,7 +1036,7 @@ class InteropIntegrationTest {
 
             val states = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) states.trySend(ev.sequenceState.state)
                     }
@@ -1086,7 +1086,7 @@ class InteropIntegrationTest {
             val info = client.openSequence(File(seq).absolutePath, cfg)
             val done = CompletableDeferred<Unit>()
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                     }
@@ -1111,7 +1111,7 @@ class InteropIntegrationTest {
                     .toList()
             }
             assertTrue(seeded != null, "no frame states arrived on a fresh subscription")
-            assertEquals(frameCount, seeded!!.map { it.frameState.frameIndex }.toSet().size, "not one state per frame")
+            assertEquals(frameCount, seeded.map { it.frameState.frameIndex }.toSet().size, "not one state per frame")
             assertTrue(
                 seeded.all { it.frameState.state == com.star.proto.FrameProcessingState.FPS_COMPLETE },
                 "resumed frames not reported complete: ${seeded.map { it.frameState.state }}",
@@ -1138,7 +1138,7 @@ class InteropIntegrationTest {
 
             val states = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) states.trySend(ev.sequenceState.state)
                     }
@@ -1178,7 +1178,7 @@ class InteropIntegrationTest {
 
             val states = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) states.trySend(ev.sequenceState.state)
                     }
@@ -1230,7 +1230,7 @@ class InteropIntegrationTest {
 
                 val states = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) states.trySend(ev.sequenceState.state)
                         }
@@ -1289,7 +1289,7 @@ class InteropIntegrationTest {
             val info = client.openSequence(File(seq).absolutePath, cfg)
             val done = CompletableDeferred<Unit>()
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                     }
@@ -1329,7 +1329,7 @@ class InteropIntegrationTest {
             val firstStates = mutableListOf<String>()
             val streamEnded = CompletableDeferred<Unit>()
             val sub = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(first.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) synchronized(firstStates) { firstStates += ev.sequenceState.state }
                     }
@@ -1354,7 +1354,7 @@ class InteropIntegrationTest {
             val second = client.openSequence(File(seq).absolutePath, cfg)
             val done = CompletableDeferred<Unit>()
             val sub2 = CoroutineScope(SupervisorJob()).launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(second.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                     }
@@ -1381,7 +1381,7 @@ class InteropIntegrationTest {
 
             val done = CompletableDeferred<Unit>()
             val sub = scope.launch {
-                runCatching {
+                val _ = runCatching {
                     client.streamProgress(info.sessionId).collect { ev ->
                         if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE && ev.sequenceState.state == "done") done.complete(Unit)
                     }
@@ -1532,7 +1532,7 @@ class InteropIntegrationTest {
                 // A render announces the new picture, so a client that cached the old one drops it (A11).
                 val announced = CompletableDeferred<ProgressEvent>()
                 val watcher = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.IMAGE_SAVED && ev.imageSaved.frameIndex == frameIdx &&
                                 ev.imageSaved.viewMode == com.star.proto.FrameViewMode.VIEW_PROCESSED
@@ -1675,7 +1675,7 @@ class InteropIntegrationTest {
                 // Now: runs, ends like any run, and the marks go.
                 val ended = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val sub = CoroutineScope(SupervisorJob()).launch {
-                    runCatching {
+                    val _ = runCatching {
                         client.streamProgress(info.sessionId).collect { ev ->
                             if (ev.kindCase == ProgressEvent.KindCase.SEQUENCE_STATE) ended.trySend(ev.sequenceState.state)
                         }

@@ -28,6 +28,9 @@ let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
 // (cli.yml's `windows` job), stard is a library without `@main`, and the test target compiles only the files listed below:
 // much of the rest is POSIX-only. Unset, which every build of the stard program is, nothing changes.
 // A new test of Windows-only behaviour has to be added to the list.
+// Whoever runs the tests with it set must also pass `-Xswiftc -I<the dtInclude directory>`: SwiftPM's generated
+// test-discovery module gets none of the flags below, and a library's module, unlike an executable's, does not pass the
+// include path on to it ("missing required module 'StarDecisionTrees'").
 let stardAsLibrary = Context.environment["STARD_TEST_LIBRARY"] != nil
 let libraryTestSources: [String]? = stardAsLibrary
     ? ["FramingTests.swift", "LabelImageCacheTests.swift", "StdioTransportTests.swift"]
@@ -66,9 +69,11 @@ let package = Package(
     name: "StarDaemon",
     platforms: [.macOS("15.0")],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
         .package(name: "StarCore", path: "../StarCore"),
-        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.28.0"),
+        // The floor is the newest release Swift 6.0 (the Linux builds) can use: 1.38.0 needs 6.1 and
+        // 1.40.0 needs 6.2.  Package.resolved pins the newest; an older toolchain resolves below it.
+        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.37.0"),
     ],
     targets: [
         .target(

@@ -133,7 +133,6 @@
   "operation.star_keypoints": "已有星点关键点",
   "progress.frames_complete": "{0} / {1} 帧已完成",
   "progress.frames_in_operation": "{0} 帧 {1}",
-  "progress.frames_in_state": "{0} 帧 {1}",
   "run_marker.advice.crashed": "star 收到 {0} 后停止了。这是 star 的缺陷，不是你的图像有问题——请反馈给我们。",
   "run_marker.advice.crashed.memory_too": "发生时内存占用也非常高（占本机的 {0}%），因此这次崩溃可能是一次失败的内存分配。除了反馈之外，也值得用 --keypoint-divisor 1.5 重试。",
   "run_marker.advice.crashed.os_report": "操作系统也写出了自己的崩溃报告，其中包含回溯信息。在 macOS 上，它是以下目录中该程序最新的文件：",
@@ -554,8 +553,6 @@
   "ui.legend": "图例",
   "ui.linear_blob_connector": "线性斑点连接器",
   "ui.linear_blob_connector_desc": "此步骤递归查找邻近斑点，以在一个集合中找出相邻斑点组。\n随后它会尝试把其中一些合并成一条直线（前提是能得到足够好的直线）",
-  "ui.linear_blob_extender": "线性斑点扩展器",
-  "ui.linear_blob_extender_desc": "此步骤沿斑点所在直线寻找附近的其他斑点",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star 无法保存帧 {0} 的对齐结果：{1}。本次运行仍会使用它，但以后的运行需要重新计算。",
   "ui.render_video_frames_left_out": "{1} 帧中有 {0} 帧未包含在视频中",
   "warning.title.nothing_to_align": "帧保持原样",
-  "warning.nothing_to_align.message": "star 没有可用于清理第 {0} 帧的相邻帧，因此保留了该帧自身的像素（包括飞机）。其他类似的帧只记录在日志中。"
+  "warning.nothing_to_align.message": "star 没有可用于清理第 {0} 帧的相邻帧，因此保留了该帧自身的像素（包括飞机）。其他类似的帧只记录在日志中。",
+  "warning.title.video_imported_short": "视频导入不完整",
+  "warning.video_imported_short.message": "{0} 可能已损坏或不完整：应有 {2} 帧，实际导入了 {1} 帧。使用结果前，请检查该文件或重新复制。"
 }

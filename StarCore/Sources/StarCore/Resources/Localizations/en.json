@@ -118,7 +118,6 @@
   "operation.star_keypoints": "have star keypoints",
   "progress.frames_complete": "{0} / {1} frames complete",
   "progress.frames_in_operation": "{0} frames {1}",
-  "progress.frames_in_state": "{0} frames {1}",
   "run_marker.advice.crashed": "star caught {0} and stopped. This is a bug in star, not a problem with your images — please report it.",
   "run_marker.advice.crashed.memory_too": "Memory was also very high when this happened ({0}% of this machine), so the crash may have been a failed allocation. Retrying with --keypoint-divisor 1.5 is worth trying as well as reporting it.",
   "run_marker.advice.crashed.os_report": "The operating system also wrote its own crash report, which has the backtrace. On macOS it is the newest file for this program in:",
@@ -512,8 +511,6 @@
   "ui.legend": "Legend",
   "ui.linear_blob_connector": "Linear Blob Connector",
   "ui.linear_blob_connector_desc": "This step recurses on finding nearby blobs to find groups of neighbors in a set.\nIt then tries to combine some of them into a line (if we get a good enough line)",
-  "ui.linear_blob_extender": "Linear Blob Extender",
-  "ui.linear_blob_extender_desc": "This step looks along the blob line for other nearby blobs",
   "ui.lineintensityscore": "LineIntensityScore",
   "ui.linelength": "LineLength",
   "ui.linepixelscore": "LinePixelScore",
@@ -1366,5 +1363,7 @@
   "warning.homography_save_failed.message": "star could not save the alignment of frame {0}: {1}. This run uses it anyway, but a later run will have to compute it again.",
   "ui.render_video_frames_left_out": "{0} of {1} frames were not in the video",
   "warning.title.nothing_to_align": "Frame Left Unchanged",
-  "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log."
+  "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log.",
+  "warning.title.video_imported_short": "Video Imported Incomplete",
+  "warning.video_imported_short.message": "{0} may be damaged or incomplete: {1} frames were imported where {2} were expected. Check the file, or copy it again, before using the result."
 }
