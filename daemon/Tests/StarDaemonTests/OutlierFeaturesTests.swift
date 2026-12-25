@@ -215,6 +215,31 @@ final class OutlierFeaturesTests: XCTestCase {
         }
     }
 
+    /// What the outlier window shows on a reopened sequence is worked out with the neighbouring frames loaded.
+    func testFeaturesOfAReopenedSequenceReadTheNeighbours() async throws {
+        await currentClassifier.set(for: .all) { NeighbourLineClassifier() }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-features-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try await makeSavedSequence(in: scratch)
+
+        let session = try await openSession(in: scratch)
+        let sessions = SessionManager(scratchRoot: scratch.path)
+        await sessions.add(session: session)
+        var req = Star_V1_GetOutlierFeaturesRequest()
+        req.sessionID = "s"
+        req.frameIndex = 1
+        let transport = StdioTransport()
+        await OutlierHandlers.getFeatures(id: 1, payload: try req.serializedData(),
+                                          transport: transport, sessions: sessions)
+        let reply = await transport.firstQueuedEnvelope()
+        let resp = try Star_V1_OutlierFeaturesResponse(serializedBytes: try XCTUnwrap(reply?.payload))
+        XCTAssertEqual(resp.rows.count, 1)
+        let row = try XCTUnwrap(resp.rows.first)
+        XCTAssertGreaterThan(row.features[OutlierGroupFeature.neighborLineSizeScore.rawValue] ?? 0, 0)
+        XCTAssertEqual(row.classification, 1)
+        await session.close()
+    }
+
     // MARK: - the window of frames that keep their groups
 
     private func list(_ index: Int, _ sessions: SessionManager) async throws {

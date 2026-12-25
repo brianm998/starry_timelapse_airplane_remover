@@ -346,7 +346,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                await frame.loadOutliersWithNeighbours() // the features read them
                 guard let groups = await frame.getOutlierGroups() else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }

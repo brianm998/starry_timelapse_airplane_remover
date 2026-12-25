@@ -451,6 +451,7 @@ struct FrameEditView: View {
                           Task {
                               //var new_outlier_info: [OutlierGroup] = []
                               let _outlierGroupTableRows = ArrayActor<OutlierGroupTableRow>()
+                              await frame.loadOutliersWithNeighbours() // the features read them
                               
                               _ = await frame.foreachOutlierGroupMulti(between: selectionStart,
                                                                    and: end_location,

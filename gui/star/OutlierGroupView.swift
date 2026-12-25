@@ -384,6 +384,7 @@ struct OutlierGroupView: View {
                             }
                         }
                     }
+                    await frame.loadOutliersWithNeighbours() // the features read them
                     let new_row = await OutlierGroupTableRow(group)
                     self.groupViewModel.isSelected = true
                     await MainActor.run {
