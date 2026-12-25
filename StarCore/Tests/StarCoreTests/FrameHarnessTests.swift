@@ -545,6 +545,23 @@ final class FrameHarnessTests: FrameHarnessTestCase {
         XCTAssertNotNil(counts, "a client can still show what was decided")
     }
 
+    /// What a cli run without `writeOutlierGroupFiles` leaves: outliers, and no decision file (#458).
+    func testARunReleasingGroupsCreatesNoDecisionFile() async throws {
+        let (h, ops) = try await builtMerges(named: "run-no-paint")
+        XCTAssertFalse(h.config.writeOutlierGroupFiles)
+        var paths: [String] = []
+        for frame in h.frames {
+            let path = OutputDecisions(frameIndex: frame.frameIndex, config: h.config).paintDataPath
+            try? FileManager.default.removeItem(atPath: path)
+            paths.append(path)
+        }
+        let queue = OperationQueue()
+        for op in ops { await runToEnd(op, on: queue) }
+        let loaded = await framesWithGroups(h)
+        XCTAssertEqual(loaded, [])
+        XCTAssertEqual(paths.filter { FileManager.default.fileExists(atPath: $0) }, [])
+    }
+
     func testDecisionsAndOutputAreTheSameWithAndWithoutRelease() async throws {
         var results: [(decisions: [String], pixels: [Int])] = []
         for held in [true, false] {
