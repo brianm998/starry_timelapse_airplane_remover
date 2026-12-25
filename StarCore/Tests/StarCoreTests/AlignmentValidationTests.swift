@@ -152,6 +152,73 @@ final class AlignmentValidationTests: XCTestCase {
         XCTAssertTrue(leastDoubtfulHomographies(among: []).isEmpty)
     }
 
+    // MARK: - failed warps and a sky that does not move
+
+    private let offsetsOfEight = [-4, -3, -2, -1, 1, 2, 3, 4]
+
+    /// Frame 9 with 8 neighbors at slopes a little apart from one another, one of them
+    /// (offset 4) far off, and `failed` offsets left with no matrix.
+    private func unevenSet(failed: Set<Int>) -> HomographyResultsCodable {
+        let slopes: [Int: Double] = [-4: 0.97, -3: 0.98, -2: 0.99, -1: 1.0,
+                                     1: 1.01, 2: 1.02, 3: 1.03, 4: 1.5]
+        return HomographyResultsCodable(
+          for: 9,
+          with: offsetsOfEight.map { offset in
+              failed.contains(offset)
+                ? AlignmentWarpInfoCodable(homography: nil,
+                                           alignmentState: .noHomographyFound,
+                                           frameIndex: 9 + offset)
+                : AlignmentWarpInfoCodable(
+                    homography: linearHomography(offset: offset, scale: slopes[offset]!),
+                    alignmentState: .homographySuccess,
+                    frameIndex: 9 + offset)
+          })
+    }
+
+    func testFailedWarpsDoNotChangeHowTheSurvivorsAreJudged() {
+        let full = unevenSet(failed: []).partitionWarps()
+        XCTAssertEqual(full.suspect.map { $0.frameIndex - 9 }, [4], "precondition")
+
+        for failed: Set<Int> in [[-4, -1, 2], [-3, -2, 1, 3], [-4, -3, -2, -1, 1]] {
+            let partition = unevenSet(failed: failed).partitionWarps()
+            let survivors = offsetsOfEight.filter { !failed.contains($0) }
+            XCTAssertEqual(partition.good.map { $0.frameIndex - 9 },
+                           survivors.filter { $0 != 4 },
+                           "\(failed.count) failed")
+            XCTAssertEqual(Set(partition.suspect.map { $0.frameIndex - 9 }),
+                           failed.union([4]),
+                           "\(failed.count) failed")
+        }
+    }
+
+    func testASetWithNothingMeasuredIsAllSuspect() {
+        let partition = unevenSet(failed: Set(offsetsOfEight)).partitionWarps()
+        XCTAssertTrue(partition.good.isEmpty)
+        XCTAssertEqual(partition.suspect.count, 8)
+    }
+
+    func testIdentityWarpsAreNotSuspect() {
+        let still = results(forFrame: 9, neighbors: offsetsOfEight.map { 9 + $0 }, scale: 0)
+        XCTAssertTrue(still.alignmentLooksOk)
+        XCTAssertEqual(still.partitionWarps().good.count, 8)
+        XCTAssertEqual(leastDoubtfulHomographies(among: [still]).count, 1)
+    }
+
+    /// With the slope check out of the way, the translation check still has its say.
+    func testAStillSkyStillFlagsAnOutlier() {
+        let still = results(forFrame: 9, neighbors: offsetsOfEight.map { 9 + $0 }, scale: 0)
+        XCTAssertEqual(corrupting([2], in: still).partitionWarps().suspect.map(\.frameIndex), [11])
+    }
+
+    func testAWarpAtDistanceZeroIsSkipped() {
+        let neighbors = results(forFrame: 9, neighbors: offsetsOfEight.map { 9 + $0 })
+        let withSelf = results(forFrame: 9, neighbors: offsetsOfEight.map { 9 + $0 } + [9])
+        XCTAssertEqual(withSelf.compositeDeviation, neighbors.compositeDeviation)
+        XCTAssertEqual(withSelf.partitionWarps().good.map(\.frameIndex),
+                       neighbors.partitionWarps().good.map(\.frameIndex))
+        XCTAssertTrue(withSelf.partitionWarps().suspect.isEmpty)
+    }
+
     // MARK: - median selection
 
     func testMedianIsNeverPickedFromATruncatedFrame() {
