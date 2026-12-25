@@ -8,10 +8,11 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
+import java.io.FileNotFoundException
 
 /** Decodes a PNG or JPEG on the classpath into an immutable bitmap, so Skia draws it without copying it each time. */
 internal fun decodeResourceImage(path: String): ImageBitmap {
-    val stream = requireNotNull(StarArt::class.java.classLoader.getResourceAsStream(path)) { "missing image resource: $path" }
+    val stream = StarArt::class.java.classLoader.getResourceAsStream(path) ?: throw FileNotFoundException(path)
     val image = Image.makeFromEncoded(stream.use { it.readBytes() })
     return try {
         image.toComposeImageBitmap().also { it.asSkiaBitmap().setImmutable() }
