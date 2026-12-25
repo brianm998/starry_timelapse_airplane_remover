@@ -50,8 +50,6 @@ public actor UpdatableProgressMonitor {
     let callbacks: Callbacks
     let numConcurrentRenders: Int
     let padding: String
-    var framesAlreadyProcessed: Int = 0
-    var frames: [FrameProcessingState: Set<FrameAirplaneRemover>] = [:]
     var operations: [OperationType: [OperationState: UInt]] = [:]
 
     public init(frameCount: Int,
@@ -89,28 +87,6 @@ public actor UpdatableProgressMonitor {
         await redraw()
     }
     
-    func progressLine(for processingState: FrameProcessingState) -> (() async -> Void)?
-    {
-        if let group = frames[processingState],
-           let updatable = callbacks.updatable
-        {
-            let progress =
-              Double(group.count) /
-              Double(self.numConcurrentRenders)
-            let myValue = self.value
-            self.value += 1
-            return {
-                await updatable.log(name: "processingState \(processingState.shortString)",
-                                    message: self.padding + progressBar(length: self.numConcurrentRenders,
-                                                                     progress: progress) +
-                                      " " + localized("progress.frames_in_state",
-                                                      group.count, processingState.message),
-                                     value: myValue)
-            }
-        }
-        return nil
-    }
-
     func progressLine(for operationType: OperationType) -> (() async -> Void)?
     {
         if let states = operations[operationType],
@@ -149,156 +125,18 @@ public actor UpdatableProgressMonitor {
 
         value = 0
 
-        if let update = progressLine(for: .horizon) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .mergedHorizon) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: OperationType.starKeypoints) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: OperationType.earthKeypoints) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .starHomography) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .earthHomography) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .horizonConsensus) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .outliers) {
-            updates.append(update)
-        }
-        if let update = progressLine(for: .merge) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .starAlignment(.start)) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .subtractingNeighbor) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .assemblingPixels) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .detectingBlobs) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter1) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter2) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter3) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter4) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter5) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter6) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter7) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .filter8) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .firstClassification) {
-            updates.append(update)
-        }
-        
-        value = value + 100 // scoot up a bunch so FinalProcessor can stick a line inbetween easily
-        
-        if let update = progressLine(for: .secondClassification) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .outlierProcessingComplete) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .finishing) {
-            updates.append(update)
-        }
-
-        if let update = progressLine(for: .writingOutlierValues) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .loadingImages) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .loadingImages1) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .creatingRemovalMask) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .assemblingProcessedFrame) {
-            updates.append(update)
-        }
-        
-        if let update = progressLine(for: .writingOutputFile) {
-            updates.append(update)
-        }
-
-        let complete = frames[.complete]?.count ?? 0
-
-        let done = complete + framesAlreadyProcessed
-        
-        if done > 0 {
-            let progress = Double(done) / Double(self.numberOfFrames)
-            updates.append() {
-                await updatable.log(name: "complete",
-                                    message: progressBar(length: self.config.progressBarLength,
-                                                         progress: progress) +
-                                      " " + localized("progress.frames_complete",
-                                                      done, self.numberOfFrames),
-                                    value: self.value)
+        let rows: [OperationType] = [.horizon, .mergedHorizon, .starKeypoints, .earthKeypoints,
+                                     .starHomography, .earthHomography, .horizonConsensus,
+                                     .outliers, .merge]
+        for row in rows {
+            if let update = progressLine(for: row) {
+                updates.append(update)
             }
-        } else {
-            // log crap here
         }
-/*
-        updates.append() {
-            let progress = await processorTracker.percentIdle()
-            Log.d("percent idle \(progress)")
-            await updatable.log(name: "percent idle",
-                                message: progressBar(length: self.config.progressBarLength,
-                                                     progress: progress/100) + " cpu usage ",
-                                value: self.value)
-        }
-  */      
-
-        let _updates = updates
 
         // All the rows are refreshed under one batch and drawn once. Each `log` used to sort and
         // redraw the entire display, so refreshing n rows drew it n times.
+        let _updates = updates
         await updatable.beginBatch()
         for update in _updates { await update() }
         await updatable.endBatch()

@@ -538,9 +538,9 @@ internal fun proposedConfig(
     // is not sent either.
     ALL_FIELDS.filter { it.has(applied) && it.enabled(edit) }.forEach { f ->
         when (f) {
-            is BoolField -> bools[f.label]?.takeIf { it != f.get(applied) }?.let { f.set(b, it) }
-            is IntField -> texts[f.label]?.let { FieldInput.int(it, f.min, f.maxFor(frameMax)) }?.takeIf { it != f.get(applied) }?.let { f.set(b, it) }
-            is DoubleField -> texts[f.label]?.let { FieldInput.double(it, f.min, f.max) }?.takeIf { it != f.get(applied) }?.let { f.set(b, it) }
+            is BoolField -> bools[f.label]?.takeIf { it != f.get(applied) }?.let { val _ = f.set(b, it) }
+            is IntField -> texts[f.label]?.let { FieldInput.int(it, f.min, f.maxFor(frameMax)) }?.takeIf { it != f.get(applied) }?.let { val _ = f.set(b, it) }
+            is DoubleField -> texts[f.label]?.let { FieldInput.double(it, f.min, f.max) }?.takeIf { it != f.get(applied) }?.let { val _ = f.set(b, it) }
         }
     }
     return b.build()

@@ -38,14 +38,14 @@ class HorizonSaveOnCloseTest {
 
     @AfterTest fun tearDown() {
         conn.close(); scope.cancel()
-        runCatching { toDaemon.close() }; runCatching { toClient.close() }
+        val _ = runCatching { toDaemon.close() }; val _ = runCatching { toClient.close() }
     }
 
     @Test fun aFailedSaveOnCloseIsReported() {
         val reason = "Could not save the horizon to /read-only/reference.tiff."
         conn.start()
         thread(isDaemon = true) {
-            runCatching {
+            val _ = runCatching {
                 while (true) {
                     val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                     val reply = Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR)

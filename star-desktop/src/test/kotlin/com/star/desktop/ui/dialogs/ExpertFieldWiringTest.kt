@@ -106,7 +106,7 @@ class ExpertFieldWiringTest {
         for (label in meaningfulZero) {
             val f = allFields.firstOrNull { it.label == label }
             assertTrue(f is IntField, "$label: expected an IntField, found ${f?.let { it::class.simpleName }}")
-            assertEquals(0, (f as IntField).min, "$label: 0 must be reachable, it is a real setting")
+            assertEquals(0, f.min, "$label: 0 must be reachable, it is a real setting")
         }
     }
 
@@ -138,7 +138,7 @@ class ExpertFieldWiringTest {
     /** A config with exactly one field written, through that field's own setter. */
     private fun writeOnly(f: ExpertField): Config {
         val b = Config.newBuilder()
-        when (f) {
+        val _ = when (f) {
             is IntField -> f.set(b, intProbe(f))
             is DoubleField -> f.set(b, DOUBLE_PROBE)
             is BoolField -> f.set(b, true)

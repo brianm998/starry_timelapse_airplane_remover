@@ -96,6 +96,10 @@ public class ConfigManager {
     /// The error of the last queued write, nil once a later write succeeds.
     private var lastSaveError: Error?
 
+    /// Whether the user has been told that a queued write failed: once is enough for one
+    /// session, however many settings they go on to change.
+    private var reportedSaveFailure = false
+
     /// Drives the coalescing background writer.  Non-nil while a drain is running.
     private var saveTask: Task<Void, Never>?
 
@@ -128,6 +132,13 @@ public class ConfigManager {
                 }.value
                 if let error {
                     Log.e("could not write \(filename): \(error)")
+                    // Told here, where every client's queued writes fail, so that neither the
+                    // daemon nor the gui can answer OK to a change and say nothing.
+                    if !self.reportedSaveFailure {
+                        self.reportedSaveFailure = true
+                        await StarWarnings.shared.post(
+                          .settingsSaveFailed(reason: error.localizedDescription))
+                    }
                 }
                 self.lastSaveError = error
             }
@@ -668,10 +679,9 @@ public struct Config: Codable, Sendable {
     ///
     /// The cache deduplicates keypoint-file parsing across neighbouring HomographyOps,
     /// and it held strong references with no bound: one entry per frame per alignment
-    /// type, so 2000 entries on a 1000-frame sequence. Sky entries are ~1MB (capped by
-    /// `alignmentMaxKeypoints`) but earth entries are not capped at all — AKAZE runs with
-    /// a 1e-5 threshold and ignores `maxKeypoints` — so per-entry size varies by orders
-    /// of magnitude and an entry-count limit would not bound anything. Hence bytes.
+    /// type, so 2000 entries on a 1000-frame sequence. `alignmentMaxKeypoints` caps both
+    /// sky and earth entries, but their size follows that setting and the descriptor type,
+    /// so an entry-count limit would not bound the memory. Hence bytes.
     ///
     /// The access pattern is local: a HomographyOp reads only its own neighbours. So this
     /// only needs to cover roughly `numberOfFramesToProcessConcurrently x

@@ -95,7 +95,6 @@ public struct OldZoomableModifier: ViewModifier {
             return SpatialTapGesture(count: 2).onEnded { event in
                 tapXLocation = event.location.x / currentScale
                 tapYLocation = event.location.y / currentScale
-                print("FRICKING event location \(event.location) contentSize \(contentSize) currentScale \(currentScale) tap [\(tapXLocation), \(tapYLocation)]")
                 if scale <= min { currentScale = max } else
                 if scale >= max { currentScale = min } else {
                     currentScale = ((max - min) * 0.5 + min) < scale ? max : min

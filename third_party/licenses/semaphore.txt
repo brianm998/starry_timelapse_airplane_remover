@@ -1,5 +1,5 @@
 Source: https://github.com/groue/Semaphore/blob/2543679282aa6f6c8ecf2138acd613ed20790bc2/LICENSE
-Version: Semaphore 0.1.0 (cli resolves 0.0.8, same licence)
+Version: Semaphore 0.1.0
 ------------------------------------------------------------------------
 MIT License
 

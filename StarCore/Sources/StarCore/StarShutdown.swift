@@ -19,6 +19,14 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
+/// Writes `message` to stderr, and drops it if nobody can take it.
+///
+/// The non-throwing `FileHandle.write` raises when the terminal or the pipe is gone, which kills the process inside the write:
+/// after closing a terminal mid-run, the first message would end star before it had stopped anything.
+public func writeToStderr(_ message: String) {
+    try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+}
+
 /// Turns an interruption — Ctrl-C, `kill`, a closed terminal, a client shutting the daemon
 /// down — into an orderly stop instead of an instant death.
 ///
@@ -134,12 +142,23 @@ public enum StarShutdown {
         return state.shuttingDown
     }
 
+    /// The orderly stop for output nobody is reading any more, for a client that ignores SIGPIPE (the cli): the same path as a
+    /// signal, ending with SIGPIPE's exit status.  Does nothing while a stop is already under way, so that it is never taken for
+    /// a second interrupt.  A no-op on Windows.
+    public static func stopForClosedOutput() {
+        #if !os(Windows)
+        guard !isShuttingDown else { return }
+        received(SIGPIPE)
+        #endif
+    }
+
     private static func name(of signo: Int32) -> String {
         #if !os(Windows)
         switch signo {
         case SIGINT:  return "SIGINT"
         case SIGTERM: return "SIGTERM"
         case SIGHUP:  return "SIGHUP"
+        case SIGPIPE: return "SIGPIPE"
         default:      return "signal \(signo)"
         }
         #else
@@ -151,7 +170,7 @@ public enum StarShutdown {
     /// about to be drained and shut down, and this is the one message that must not be lost
     /// to it.
     private static func tell(_ message: String) {
-        FileHandle.standardError.write(Data(message.utf8))
+        writeToStderr(message)
     }
 
     // Everything below is gated for Windows, which installs no sources above and so can never

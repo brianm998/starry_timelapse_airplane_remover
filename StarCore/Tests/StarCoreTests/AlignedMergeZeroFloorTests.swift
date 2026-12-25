@@ -41,7 +41,7 @@ final class AlignedMergeZeroFloorTests: XCTestCase {
               bytesPerRow: width * 6,
               data: ptr.baseAddress!,
               takeOwnership: false
-            ).clone()
+            ).clone()!
         }
     }
 
@@ -70,7 +70,7 @@ final class AlignedMergeZeroFloorTests: XCTestCase {
         ImageCache.setLoader { frames[$0] }
         defer { ImageCache.setLoader { MatWrapper.load(fromFilename: $0) } }
 
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
         let result = try XCTUnwrap(
           ImageAligner.alignAndMedianMerge(
             baseImage: base,
@@ -113,7 +113,7 @@ final class AlignedMergeZeroFloorTests: XCTestCase {
         // warp must contribute nothing rather than a wall of lifted-off-zero values
         let shifted = MatWrapper(homographyValues: [1, 0, Double(width / 2),
                                                     0, 1, 0,
-                                                    0, 0, 1])
+                                                    0, 0, 1])!
         let bright = duskFrame(spots: [(x: 10, y: 10, r: 30000, g: 30000, b: 30000)])
         ImageCache.setLoader { $0 == "n1" ? bright : nil }
         defer { ImageCache.setLoader { MatWrapper.load(fromFilename: $0) } }
