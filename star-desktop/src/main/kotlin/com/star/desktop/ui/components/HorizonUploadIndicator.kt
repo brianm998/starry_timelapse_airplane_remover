@@ -16,9 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.HorizonSubmissionUploads
@@ -40,7 +38,7 @@ internal fun horizonUploadText(state: HorizonSubmissionUploads.State): String = 
  */
 @Composable
 fun HorizonUploadIndicator(items: List<HorizonSubmissionUploads.Item>, onDismiss: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val clipboard = LocalClipboardManager.current
+    val copyText = rememberCopyText()
     Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in items) {
             val state = item.state
@@ -60,7 +58,7 @@ fun HorizonUploadIndicator(items: List<HorizonSubmissionUploads.Item>, onDismiss
                     if (state.isTerminal) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (state is HorizonSubmissionUploads.State.Done) {
-                                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(state.id)) }, modifier = Modifier.testTag("horizon_upload.copy")) {
+                                OutlinedButton(onClick = { copyText(state.id) }, modifier = Modifier.testTag("horizon_upload.copy")) {
                                     Text(localized("ui.horizon_submission.upload.copy"))
                                 }
                             }

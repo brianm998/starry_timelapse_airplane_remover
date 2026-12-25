@@ -24,15 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.HelpRequestModel
 import com.star.desktop.i18n.localized
+import com.star.desktop.ui.components.rememberCopyText
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.util.OpenUrl
 
@@ -40,7 +39,7 @@ import com.star.desktop.util.OpenUrl
 @Composable
 fun HelpDialog(model: HelpRequestModel, openUrl: (String) -> Unit = { OpenUrl.browse(it) }) {
     LaunchedEffect(model) { model.appear() }
-    val clipboard = LocalClipboardManager.current
+    val copyText = rememberCopyText()
     PromptCard(onScrimClick = null, onDefaultAction = {}, onEscape = model::close, maxWidth = 620.dp) {
         Column(
             Modifier.width(572.dp).heightIn(max = 640.dp).verticalScroll(rememberScrollState()),
@@ -53,7 +52,7 @@ fun HelpDialog(model: HelpRequestModel, openUrl: (String) -> Unit = { OpenUrl.br
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { openUrl(sent.url) }, colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent),
                            modifier = Modifier.testTag("helpdialog.open")) { Text(localized("help.open_in_browser")) }
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(sent.url)) }, modifier = Modifier.testTag("helpdialog.copy")) {
+                    OutlinedButton(onClick = { copyText(sent.url) }, modifier = Modifier.testTag("helpdialog.copy")) {
                         Text(localized("help.copy_link"))
                     }
                 }
