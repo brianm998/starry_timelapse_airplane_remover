@@ -8,3 +8,5 @@ get this without code of their own.
 A client says which frames it is showing with `setHoldsOutlierGroups(_:)`; the mac gui sets it for its
 outlier window plus one and the grid selection. The daemon holds nothing yet, so its frame info reports
 the counts kept at release (`releasedOutlierCounts()`).
+
+A release writes the classifier's decisions only as a finish would (3706).

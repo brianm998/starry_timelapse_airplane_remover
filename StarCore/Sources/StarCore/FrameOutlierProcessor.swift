@@ -29,6 +29,8 @@ final public actor FrameOutlierProcessor {
     private var classifiedSinceLoad = false
     /// The counts of the groups last released, until there are groups again.
     private(set) var releasedCounts: OutlierCounts?
+    /// The decisions of released groups that were not written to disk, given back at the next load.
+    private var releasedDecisions: [UInt16: RemoveReason] = [:]
     /// The load in progress, if any. A second `loadOutliers` awaits it instead of returning empty-handed.
     internal var inFlightLoad: Task<Void, Error>?
     /// Whether `inFlightLoad` was started `loadOnly` (so it may have found nothing on disk).
@@ -171,6 +173,7 @@ final public actor FrameOutlierProcessor {
         Log.d("shovel frame \(frameIndex) finding outliers within bounds \(bounds)")
 
         if outlierGroups == nil {
+            releasedDecisions = [:]
             outlierGroups = OutlierGroups(
               frameIndex: frameIndex,
               config: await configManager.config()
@@ -313,6 +316,8 @@ final public actor FrameOutlierProcessor {
                     }
                 }
 
+                await restoreReleasedDecisions(to: outlierGroups)
+
                 self.outlierGroups = outlierGroups
                 // while these have already decided outlier groups,
                 // we still need to inter frame process them so that
@@ -356,6 +361,29 @@ final public actor FrameOutlierProcessor {
         }
     }
 
+    /// Give reloaded groups the decisions that were only held in memory when they were released.
+    private func restoreReleasedDecisions(to groups: OutlierGroups) async {
+        let held = releasedDecisions
+        if held.isEmpty { return }
+        for (id, group) in await groups.getMembers() {
+            if let reason = held[id], await group.shouldRemove() == nil {
+                _ = await group.shouldRemove(reason)
+                // still not on disk: the next release has to hold them again
+                classifiedSinceLoad = true
+            }
+        }
+        releasedDecisions = [:]
+    }
+
+    /// The members' decisions.
+    private func memberDecisions() async -> [UInt16: RemoveReason] {
+        var decisions: [UInt16: RemoveReason] = [:]
+        for (id, group) in await outlierGroups?.getMembers() ?? [:] {
+            if let reason = await group.shouldRemove() { decisions[id] = reason }
+        }
+        return decisions
+    }
+
     /// Drop this frame's groups from memory, if nothing would be lost. Refuses (returns false) while
     /// a load is in flight, the frame has an unsaved edit or a save under way, a client holds the
     /// groups, or a run still needs them: this frame's merge or a neighbour's is queued or running. Counts stay on the observer; the groups
@@ -364,9 +392,22 @@ final public actor FrameOutlierProcessor {
         guard inFlightLoad == nil, outlierGroups != nil else { return false }
         if let frame, await frame.hasUnsavedEdits() { return false }
         if frame?.holdsOutlierGroups ?? false { return false }
+        var unsaved: [UInt16: RemoveReason] = [:]
         if !outliersLoadedFromFile || classifiedSinceLoad {
-            // computed or classified in this session: make sure its decisions are on disk before they leave memory
-            await writeOutliersRemoveReasons()
+            // Computed or classified in this session. The user's decisions go to disk; the classifier's
+            // alone do only where a finish would write them (#458), and are otherwise held in memory.
+            let config = await configManager.config()
+            let decisions = await memberDecisions()
+            let userDecided = decisions.values.contains {
+                if case .userSelected = $0 { true } else { false }
+            }
+            if userDecided ||
+                 OutputDecisions(frameIndex: frameIndex, config: config).savesDecisions(config: config)
+            {
+                await writeOutliersRemoveReasons()
+            } else {
+                unsaved = decisions
+            }
         }
         let previous = await frame?.getPreviousFrame()
         let next = await frame?.getNextFrame()
@@ -378,6 +419,7 @@ final public actor FrameOutlierProcessor {
         if frame?.holdsOutlierGroups ?? false || outlierGroups == nil { return false }
         outlierGroups = nil
         releasedCounts = counts
+        releasedDecisions = unsaved
         outliersLoadedFromFile = false
         classifiedSinceLoad = false
         return true
@@ -393,6 +435,11 @@ final public actor FrameOutlierProcessor {
             await frame?.updateCombineSubjects()
             return true
         }
+        // counts kept at release: loading the groups again would write files
+        if let releasedCounts {
+            await publish(releasedCounts)
+            return true
+        }
         guard let counts = OutlierCounts.load(frameDir: dir) else {
             guard FileManager.default.fileExists(atPath: await blobBinaryFilename) else { return false }
             try? await loadOutliers(loadOnly: true)
@@ -403,16 +450,21 @@ final public actor FrameOutlierProcessor {
             _ = await releaseOutlierGroups()
             return true
         }
+        await publish(counts)
+        return true
+    }
+
+    private func publish(_ counts: OutlierCounts) async {
         if let observer = await frame?.getObserver() {
             await observer.set(numberOfPositiveOutliers: counts.positive,
                                numberOfNegativeOutliers: counts.negative,
                                numberOfUndecidedOutliers: counts.undecided,
                                numberOfTrashOutliers: counts.trash)
         }
-        return true
     }
 
     public func initializeEmptyOutlierGroups() async {
+        releasedDecisions = [:]
         outlierGroups = OutlierGroups(
           frameIndex: frameIndex,
           config: await configManager.config()
@@ -738,6 +790,7 @@ final public actor FrameOutlierProcessor {
 
     public func promoteDust(in boundingBox: BoundingBox) async throws -> [OutlierGroup] {
         if outlierGroups == nil {
+            releasedDecisions = [:]
             outlierGroups = OutlierGroups(
               frameIndex: frameIndex,
               config: await configManager.config()
@@ -764,6 +817,7 @@ final public actor FrameOutlierProcessor {
         try OutlierGroups.removeOutliersBinary(from: await self.outliersDirname)
         outlierGroups = nil
         releasedCounts = nil
+        releasedDecisions = [:]
     }
     
     public func deleteOutliers(in boundingBox: BoundingBox) async throws {
@@ -926,6 +980,7 @@ final public actor FrameOutlierProcessor {
                                       overlapping group: OutlierGroup) async -> Bool
     {
         if outlierGroups == nil {
+            releasedDecisions = [:]
             outlierGroups = OutlierGroups(
               frameIndex: frameIndex,
               config: await configManager.config()
