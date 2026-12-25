@@ -9,11 +9,11 @@ final class BlobUserSliceTests: FrameHarnessTestCase {
     private static let width = 128
     private static let height = 96
 
-    private static let findAndSlice: [BlobProcessingType] = [
+    private static var findAndSlice: [BlobProcessingType] { [
       .findBlobs(.init(minPixelIntensity: 1000, startContrastSize: 1, endContrastSize: 2,
                        startMinContrast: 40, endMinContrast: 40)),
       .applyUserSlices
-    ]
+    ] }
 
     /// A black 16 bit subtraction image with a three row bright bar for each rectangle.
     private static func subtraction(bars: [BoundingBox]) -> PixelatedImage {
@@ -58,8 +58,9 @@ final class BlobUserSliceTests: FrameHarnessTestCase {
         defer { customBlobProcessor.steps = oldSteps }
         customBlobProcessor.steps = Self.findAndSlice
 
-        async let first = customBlobProcessor.process(frame: h.frames[0])
-        async let second = customBlobProcessor.process(frame: h.frames[1])
+        let (firstFrame, secondFrame) = (h.frames[0], h.frames[1])
+        async let first = customBlobProcessor.process(frame: firstFrame)
+        async let second = customBlobProcessor.process(frame: secondFrame)
         let results = try await [first, second]
 
         let expected = [[Self.box(10, 20, 30, 22), Self.box(31, 20, 100, 22)],
@@ -68,7 +69,8 @@ final class BlobUserSliceTests: FrameHarnessTestCase {
             let found = await Self.boxes(of: results[index])
             XCTAssertEqual(found, expected[index], "frame \(index)")
             for blob in results[index].values {
-                XCTAssertEqual(blob.frameIndex, index)
+                let frameIndex = await blob.frameIndex
+                XCTAssertEqual(frameIndex, index)
             }
         }
     }
