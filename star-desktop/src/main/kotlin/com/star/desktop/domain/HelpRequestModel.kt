@@ -79,7 +79,7 @@ class HelpRequestModel(
     fun showLogs() {
         val folder = logsFolder() ?: return
         val target = logFiles.firstOrNull()?.let { File(folder, it.name) }?.takeIf { it.exists() } ?: folder
-        scope.launch { withContext(Dispatchers.IO) { reveal(target) } }
+        scope.launch { val _ = withContext(Dispatchers.IO) { reveal(target) } }
     }
 
     fun appear() {
