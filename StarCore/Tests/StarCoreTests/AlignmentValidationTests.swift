@@ -207,7 +207,7 @@ final class AlignmentValidationTests: XCTestCase {
     /// With the slope check out of the way, the translation check still has its say.
     func testAStillSkyStillFlagsAnOutlier() {
         let still = results(forFrame: 9, neighbors: offsetsOfEight.map { 9 + $0 }, scale: 0)
-        XCTAssertEqual(corrupting([2], in: still).partitionWarps().suspect.map(\.frameIndex), [11])
+        XCTAssertEqual(corrupting([1], in: still).partitionWarps().suspect.map(\.frameIndex), [10])
     }
 
     func testAWarpAtDistanceZeroIsSkipped() {
