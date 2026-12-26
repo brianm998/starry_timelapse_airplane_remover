@@ -161,6 +161,8 @@ transition, so the frame clock has no work between ticks. Not shown: that this r
 
 ### Status
 In progress: the gear's per-frame redraw is fixed; whether that ends the CI wedge is unproven.
+Task #4038 also stills the indeterminate spinners and bars and the painter's marching ants (`ui/components/Spinners.kt`) when the
+window is hidden, motion is reduced, or the processing window covers them. That too is not shown to remove the wedge.
 
 ---
 

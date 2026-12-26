@@ -168,7 +168,7 @@ private fun FilmstripCell(
             val fi = info
             // While the frame's outliers load the ticks would all be zeroes that mean nothing: a spinner stands in for them (macOS).
             if (outliersLoading) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(9.dp), color = StarColors.yellow, strokeWidth = 1.dp)
+                com.star.desktop.ui.components.StarSpinner(Modifier.size(9.dp), color = StarColors.yellow, strokeWidth = 1.dp)
             } else if (fi != null && fi.outliersLoaded) {
                 Row(horizontalArrangement = Arrangement.spacedBy((-4).dp), verticalAlignment = Alignment.CenterVertically) {
                     if (fi.numPositiveOutliers != 0) OutlierTick(StarColors.red)

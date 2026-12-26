@@ -69,7 +69,7 @@ final class AudioSidecarTests: XCTestCase {
         let kept = await AudioSidecar.extract(from: "in.mp4", into: directory, tools: stand.tools)
         XCTAssertEqual(kept, "audio.aac")
         XCTAssertEqual(names(stand.calls), ["copy"], "no second attempt when the first worked")
-        XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.aac")
+        XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.partial.aac", "written aside until it has succeeded")
         XCTAssertEqual(filesLeft(), ["audio.aac"])
     }
 
@@ -81,7 +81,7 @@ final class AudioSidecarTests: XCTestCase {
             let kept = await AudioSidecar.extract(from: "in.mov", into: directory, tools: stand.tools)
             XCTAssertEqual(kept, "audio.mka", codec)
             XCTAssertEqual(names(stand.calls), ["copy"], codec)
-            XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.mka", codec)
+            XCTAssertEqual(stand.calls[0].last, "\(directory)/audio.partial.mka", codec)
         }
     }
 
@@ -216,6 +216,98 @@ final class AudioSidecarTests: XCTestCase {
         _ = await task.value
         XCTAssertTrue(gone, "killAllLive left the audio ffmpeg running")
         #endif
+    }
+
+    // MARK: - in the background
+
+    func testNoSoundFileIsVisibleUntilTheExtractionSucceeds() async throws {
+        let gate = AudioGate()
+        let job = AudioSidecar.start(from: "in.mov", into: directory, tools: gate.tools)
+        try await gate.waitUntilStarted()
+        XCTAssertNil(AudioSidecar.path(in: directory), "a half-written file must not be taken for the sound")
+        XCTAssertEqual(filesLeft(), ["audio.partial.mka"])
+        gate.open()
+        await job.value
+        XCTAssertEqual(AudioSidecar.path(in: directory), "\(directory)/audio.mka")
+        XCTAssertEqual(filesLeft(), ["audio.mka"])
+    }
+
+    func testACancelledExtractionLeavesNothing() async throws {
+        let gate = AudioGate()
+        let job = AudioSidecar.start(from: "in.mov", into: directory, tools: gate.tools)
+        try await gate.waitUntilStarted()
+        job.cancel()
+        await job.value
+        XCTAssertEqual(filesLeft(), [])
+    }
+
+    func testCancellingAWaitLeavesTheExtractionRunning() async throws {
+        let gate = AudioGate()
+        let job = AudioSidecar.start(from: "in.mov", into: directory, tools: gate.tools)
+        try await gate.waitUntilStarted()
+        let directory = self.directory
+        let render = Task {
+            try await AudioSidecar.planWhenReady(in: directory, sourceVideoPath: nil, formatArguments: ["-f", "mov"],
+                                                 outputExtension: "", tools: gate.tools)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        render.cancel()
+        do {
+            _ = try await render.value
+            XCTFail("a cancelled wait must throw")
+        } catch is CancellationError {}
+        XCTAssertFalse(job.isCancelled)
+        gate.open()
+        await job.value
+        XCTAssertEqual(AudioSidecar.path(in: directory), "\(directory)/audio.mka")
+    }
+
+    func testARenderWaitsForTheExtractionUnderWay() async throws {
+        let gate = AudioGate()
+        AudioSidecar.start(from: "in.mov", into: directory, tools: gate.tools)
+        try await gate.waitUntilStarted()
+        let directory = self.directory
+        let render = Task {
+            try await AudioSidecar.planWhenReady(in: directory, sourceVideoPath: nil, formatArguments: ["-f", "mov"],
+                                                 outputExtension: "", tools: gate.tools)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        gate.open()
+        let plan = try await render.value
+        XCTAssertTrue(plan.hasAudio)
+    }
+
+    private func planAfterRecording(_ recorded: String?) async throws -> (plan: AudioPlan, video: String) {
+        let video = "\(directory)/in.mov"
+        try Data("video".utf8).write(to: URL(fileURLWithPath: video))
+        if let recorded {
+            FrameExtractionSidecar(videoPath: recorded.isEmpty ? video : recorded, videoSize: 5, videoModified: 0, frameCount: 1,
+                                   countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,
+                                   complete: true).write(inFolder: directory)
+        }
+        let gate = AudioGate()
+        gate.open()
+        let plan = try await AudioSidecar.planWhenReady(in: directory, sourceVideoPath: video, formatArguments: ["-f", "mov"],
+                                                        outputExtension: "", tools: gate.tools)
+        return (plan, video)
+    }
+
+    func testSoundThatIsMissingIsExtractedAgainFromTheRecordedVideo() async throws {
+        let (plan, _) = try await planAfterRecording("")
+        XCTAssertTrue(plan.hasAudio)
+        XCTAssertNotNil(AudioSidecar.path(in: directory))
+    }
+
+    func testNothingIsWrittenIntoAFolderThatRecordsAnotherVideo() async throws {
+        let (plan, _) = try await planAfterRecording("/elsewhere.mov")
+        XCTAssertFalse(plan.hasAudio)
+        XCTAssertNil(AudioSidecar.path(in: directory))
+    }
+
+    func testNothingIsWrittenIntoAFolderWithNoRecord() async throws {
+        let (plan, _) = try await planAfterRecording(nil)
+        XCTAssertFalse(plan.hasAudio)
+        XCTAssertNil(AudioSidecar.path(in: directory))
     }
 
     // MARK: - finding it
@@ -361,4 +453,43 @@ final class AudioSidecarTests: XCTestCase {
 /// The value of ffmpeg's `-c:a` in a call.  Free, so the stand-ins' `@Sendable` closures can use it.
 private func audioCodecOption(of call: [String]) -> String? {
     call.firstIndex(of: "-c:a").map { call[$0 + 1] }
+}
+
+/// Stand-ins whose extraction writes its file and then waits to be let through, or to be cancelled.
+final class AudioGate: @unchecked Sendable {
+    private let state = LockedBox<(started: Bool, open: Bool, ended: Bool)>((false, false, false))
+
+    var started: Bool { state.get().started }
+    /// Whether an extraction that started has returned.
+    var ended: Bool { state.get().ended }
+    func open() { state.withValue { $0.open = true } }
+
+    func waitUntilStarted() async throws {
+        for _ in 0..<500 {
+            if started { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("the extraction never started")
+        throw CancellationError()
+    }
+
+    var tools: AudioSidecar.Tools {
+        AudioSidecar.Tools(
+          audioCodec: { _ in "pcm_s16le" },
+          ffmpeg: { arguments in
+              // a render's trial of the container
+              arguments.last.map { FileManager.default.createFile(atPath: $0, contents: Data("trial".utf8)) } ?? false
+          },
+          extractFFmpeg: { [self] arguments in
+              guard let output = arguments.last else { return false }
+              _ = FileManager.default.createFile(atPath: output, contents: Data("sound".utf8))
+              state.withValue { $0.started = true }
+              defer { state.withValue { $0.ended = true } }
+              while !state.get().open {
+                  if Task.isCancelled { return false }
+                  try? await Task.sleep(nanoseconds: 10_000_000)
+              }
+              return !Task.isCancelled
+          })
+    }
 }

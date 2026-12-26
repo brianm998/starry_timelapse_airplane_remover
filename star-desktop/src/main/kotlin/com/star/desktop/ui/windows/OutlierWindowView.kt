@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import com.star.proto.OutlierGroup
 import com.star.desktop.ui.theme.StarColors
 import com.star.proto.OutlierFeatureRow
 import com.star.proto.RemoveReason
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /** The outlier window's title, "Outliers for frame N": the frame its table lists (an Information click's, else the one being looked at). */
 fun outlierWindowTitle(listedFrame: Int?, looking: Int): String = localized("ui.outliers_for_frame", listedFrame ?: looking)
@@ -124,7 +124,7 @@ fun OutlierWindowView(vm: SequenceViewModel) {
             when {
                 sorted == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(localized("ui.loading_outliers_for_this_frame"), color = StarColors.textSecondary, fontSize = 12.sp)
-                    LinearProgressIndicator(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
+                    StarIndeterminateBar(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
                 }
                 sorted.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(localized("ui.no_outlier_groups_process_in_selective_mode"), color = StarColors.textDisabled, fontSize = 12.sp)

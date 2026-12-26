@@ -381,6 +381,8 @@ final public actor FrameHorizonProcessor {
                 }
                 Log.w("frame \(frameIndex) loaded merged horizon mask image but could not compute bounds")
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             Log.w("frame \(frameIndex) unable to load merged horizon mask")
         }
@@ -515,10 +517,12 @@ final public actor FrameHorizonProcessor {
             }
         } else {
             let accumulateFrom = neighboringHorizons
-            mergedHorizonImage = await NativeWork.run {
+            mergedHorizonImage = try await NativeWork.runUnlessCancelled {
                 PixelatedImage.accumulatedHorizonMask(fromFilenames: accumulateFrom)
             }
         }
+        // A Stop can leave the vote above short, and nothing made from it may be written.
+        try Task.checkCancellation()
         if let mergedHorizon = mergedHorizonImage {
             // Apply stats-based brightness refinement for moving sequences.
             let imageToSave: PixelatedImage
@@ -538,6 +542,8 @@ final public actor FrameHorizonProcessor {
             // (e.g. dark flag poles or terrain features above the horizon line).
             let cleanedToSave = (try? imageToSave.groundOnly()) ?? imageToSave
 
+            // asked again: the refinement above is skipped, not failed, by a Stop
+            try Task.checkCancellation()
             Log.d("saving merged horizon images")
             try await imageAccessor.save(
               cleanedToSave,
@@ -707,7 +713,7 @@ final public actor FrameHorizonProcessor {
                         loaded = nil
                     }
                     guard let original = loaded else { return (index, nil, 0, 0) }
-                    let small = await NativeWork.run {
+                    let small = try await NativeWork.runUnlessCancelled {
                         TemporalHorizonDetector.workingImage(of: original)
                     }
                     return (index, small, original.width, original.height)
@@ -731,7 +737,7 @@ final public actor FrameHorizonProcessor {
             Log.w("frame \(frameIndex) static horizon: no frame could be read")
             return nil
         }
-        guard let clean = await NativeWork.run({ TemporalHorizonDetector.median(of: images) }) else {
+        guard let clean = try await NativeWork.runUnlessCancelled({ TemporalHorizonDetector.median(of: images) }) else {
             Log.w("frame \(frameIndex) static horizon: sampled frames differ in size or depth")
             return nil
         }
@@ -1550,7 +1556,7 @@ final public actor FrameHorizonProcessor {
         let spikeDeviation = config.horizonSpikeMaxDeviationFraction
         let spikeHalf = config.horizonSpikeWindowHalf
         let neighborhood = config.referenceHorizonNeighborhoodSize
-        return await NativeWork.run {
+        return try await NativeWork.runUnlessCancelled {
             self.referenceStatsBrightnessRefinedHorizonMask(
               detected: mask,
               original: original,
@@ -2818,6 +2824,8 @@ final public actor FrameHorizonProcessor {
                 }
                 Log.w("frame \(frameIndex) loaded horizon mask image but could not compute bounds")
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             Log.i("frame \(frameIndex) unable to load horizon mask: \(error)")
         }
