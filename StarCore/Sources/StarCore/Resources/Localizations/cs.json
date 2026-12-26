@@ -49,7 +49,7 @@
   "cli.help.terminal_log_level": "Úroveň protokolu, kterou star vypíše přímo do terminálu.",
   "cli.help.tiff_compression": "Komprese TIFF snímků extrahovaných z videa: packbits (výchozí) nebo none. Nekomprimované snímky se čtou přibližně 1,5 až 2krát rychleji; komprimované jsou menší jen tam, kde má snímek velké jednolité plochy, například černou zem.",
   "cli.help.use": "Kolik z tohoto Macu smí star využít: full (výchozí), balanced nebo light.\nFull využije vše, co počítač má. Balanced a Light omezí využití paměti, CPU, GPU\na disku a běží s nižší prioritou, takže ostatní aplikace zůstanou svižné.",
-  "cli.help.use_gpu": "Použije GPU (Metal, na podporovaných Macích) pro jádra deformace zarovnání\na mediánového slučování. Ve výchozím nastavení zapnuto; stroj bez podporovaného\nGPU stejně použije CPU bez ohledu na tento příznak. --no-use-gpu jej vypne a vždy\npoužije CPU. Uloženo v konfiguraci jako každý jiný příznak zde, takže obnovení,\nkteré jej neopakuje, zachová stejnou volbu.",
+  "cli.help.use_gpu": "Použije GPU (Metal, na podporovaných Macích) pro jádra deformace zarovnání\na mediánového slučování. Ve výchozím nastavení zapnuto, pokud GPU sdílí paměť\ns CPU (Apple silicon), jinak vypnuto; stroj bez podporovaného\nGPU stejně použije CPU bez ohledu na tento příznak. --no-use-gpu jej vypne a vždy\npoužije CPU. Uloženo v konfiguraci jako každý jiný příznak zde, takže obnovení,\nkteré jej neopakuje, zachová stejnou volbu.",
   "cli.help.use_gpu_for_akaze": "Používá od základu napsanou, GPU akcelerovanou reimplementaci AKAZE pro detekci klíčových bodů země/půdy místo vlastního cv::AKAZE z OpenCV. Ve výchozím nastavení vypnuto, na rozdíl od --use-gpu: vnitřní části AKAZE v OpenCV nejsou zpřístupněny žádným veřejným API, takže se jedná o zcela nový port ověřený oproti skutečnému cv::AKAZE, nikoli o volání do něj, a nese větší riziko odchylky chování než jádra warpu/slučování pokrytá --use-gpu. Vyžaduje GPU hardware bez ohledu na tento příznak. Uloženo v konfiguraci jako každý jiný příznak zde.",
   "cli.help.use_gpu_for_sift": "Používá od základu napsanou, GPU akcelerovanou reimplementaci SIFT pro detekci klíčových bodů oblohy/hvězd místo vlastního cv::SIFT z OpenCV. Ve výchozím nastavení vypnuto, na rozdíl od --use-gpu: vnitřní části SIFT v OpenCV nejsou zpřístupněny žádným veřejným API, takže se jedná o zcela nový port ověřený oproti skutečnému cv::SIFT, nikoli o volání do něj, a nese větší riziko odchylky chování než jádra warpu/slučování pokrytá --use-gpu. Vyžaduje GPU hardware bez ohledu na tento příznak. Uloženo v konfiguraci jako každý jiný příznak zde.",
   "cli.help.version": "Zobrazit číslo verze",
@@ -1365,5 +1365,9 @@
   "warning.title.nothing_to_align": "Snímek ponechán beze změny",
   "warning.nothing_to_align.message": "star neměl k vyčištění snímku {0} žádný použitelný sousední snímek, a proto ponechal jeho vlastní pixely včetně letadel. Další takové snímky se zaznamenávají jen do protokolu.",
   "warning.title.video_imported_short": "Video importováno neúplně",
-  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte."
+  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte.",
+  "cli.success": "Zpracování pomocí star proběhlo úspěšně",
+  "cli.success_output_folder": "Zpracování pomocí star proběhlo úspěšně, výstupní sekvence je v {0}",
+  "cli.success_output_video": "Zpracování pomocí star proběhlo úspěšně, výstupní video je {0}",
+  "ui.engine_death.not_found": "Program enginu chybí nebo jej nelze spustit. Přeinstalujte star a zkontrolujte, zda jej nezablokoval antivirový program."
 }

@@ -238,11 +238,12 @@ struct KeypointDivisorStartupView: View {
         return "\(format(preset.divisor)) \u{2014} \(preset.name)"
     }
 
-    /// What the field holds as a value, or nil while it is not one: the digits and points of
-    /// `text`, read as a number from 1 to `maxDivisor`.
+    /// What the field holds as a value, or nil while it is not one: `text` read by the number
+    /// fields' shared rule (`NumberInput`, so a lone comma is a decimal point and nothing is
+    /// stripped), from 1 to `maxDivisor`.
     nonisolated static func parse(_ text: String) -> Double? {
-        let filtered = text.filter { $0.isNumber || $0 == "." }
-        guard let value = Double(filtered), value >= 1.0, value <= maxDivisor else { return nil }
+        guard let normalized = NumberInput.normalized(text, allowDecimal: true),
+              let value = Double(normalized), value >= 1.0, value <= maxDivisor else { return nil }
         return value
     }
 
@@ -319,7 +320,23 @@ struct KeypointDivisorStartupView: View {
         }
     }
 
+    /// The line under the field while its text is not a value, in the words every number field uses.
+    static func customProblem(_ text: String) -> String? {
+        EditableNumberView<Double>.validationMessage(for: text, min: 1, max: maxDivisor, allowDecimal: true)
+    }
+
     private var customRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            customField
+            if let problem = Self.customProblem(customText) {
+                Text(problem)
+                  .font(.caption)
+                  .foregroundColor(.red)
+            }
+        }
+    }
+
+    private var customField: some View {
         HStack(spacing: 8) {
             Text(localized("ui.or_use"))
               .font(.title3)
@@ -328,6 +345,7 @@ struct KeypointDivisorStartupView: View {
             TextField("", text: $customText)
               .focused($customFocused)
               .frame(width: 70)
+              .border(Self.customProblem(customText) == nil ? Color.clear : Color.red)
               .cursor(.arrow)
               .onSubmit { applyCustomTextIfValid() }
             Text(localized("ui.any_number_from_1_to_8_1_is_full_size_2_is"))
@@ -368,8 +386,7 @@ struct KeypointDivisorStartupView: View {
     }
 
     /// Applies the field to the draft on every keystroke rather than on commit, so a value
-    /// typed but not committed is still what Update keeps. Every prefix of a number being
-    /// typed is itself a valid number, so applying continuously costs nothing.
+    /// typed but not committed is still what Update keeps.
     private func applyCustomTextIfValid() {
         draft.typed(customText)
     }

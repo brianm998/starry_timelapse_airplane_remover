@@ -64,7 +64,7 @@ class EngineWatchdogTest {
     }
 
     private fun state(scope: CoroutineScope, f: Fake, hello: Long = 60_000) = EngineState(
-        scope, scratchDir = File(f.dir, "scratch").absolutePath, binaryPath = f.binary.absolutePath,
+        scope, scratchDir = File(f.dir, "scratch").absolutePath, resolveBinary = { f.binary.absolutePath },
         helloTimeoutMs = hello, pingIntervalMs = 200, pingTimeoutMs = 500, killGraceMs = 300,
     )
 
@@ -125,7 +125,7 @@ class EngineWatchdogTest {
         try {
             withScope { scope ->
                 val engine = EngineState(
-                    scope, scratchDir = File(f.dir, "scratch").absolutePath, binaryPath = f.binary.absolutePath,
+                    scope, scratchDir = File(f.dir, "scratch").absolutePath, resolveBinary = { f.binary.absolutePath },
                     pingIntervalMs = 60_000, killGraceMs = 300,
                 )
                 assertTrue(withTimeout(10_000) { engine.start() })
