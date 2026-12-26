@@ -697,8 +697,11 @@ final class VideoFrameSourceTests: XCTestCase {
 
     // MARK: resume and tiff compression
 
-    /// An extraction stopped part way, returning the frames folder it left behind.
+    /// An extraction stopped with exactly 41 frames in place, returning the frames folder it left behind.  ffmpeg can finish
+    /// the whole clip before a `stop()` takes effect, so the frames from 41 on are held (see `heldFromFrame`).  The hold file
+    /// is left in place, for the caller to remove once it has looked at what is there.
     private func stoppedExtraction(of video: String) async throws -> String {
+        try "41".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let first = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly, requireExactCount: false)
         try await first.waitUntilAvailable(40)
         await first.stopAndWaitForTheWriters()
@@ -718,7 +721,7 @@ final class VideoFrameSourceTests: XCTestCase {
         let video = try h264(name, frames: 360, size: "1280x720")
         let folder = try await stoppedExtraction(of: video)
         let before = files(in: folder)
-        XCTAssertLessThan(before.count, 360)
+        XCTAssertEqual(before.count, 41)
         XCTAssertEqual(FrameExtractionSidecar.read(inFolder: folder)?.complete, false)
         let stamps = Dictionary(uniqueKeysWithValues: before.map { name in
             (name, (try? FileManager.default.attributesOfItem(atPath: "\(folder)/\(name)")[.systemFileNumber] as? Int) ?? -1)
@@ -726,6 +729,7 @@ final class VideoFrameSourceTests: XCTestCase {
 
         let second = try await VideoFrameSource.make(videoPath: video, settings: settings, requireExactCount: requireExactCount)
         XCTAssertEqual(second.availableFrames.count, before.count, "what is on disk is trusted")
+        try FileManager.default.removeItem(atPath: video + ".hold")
         try await second.waitUntilFinished()
         XCTAssertEqual(files(in: folder).count, 360)
         for (name, inode) in stamps {
@@ -745,14 +749,17 @@ final class VideoFrameSourceTests: XCTestCase {
     func testAResumeWithoutATimestampTableStartsOver() async throws {
         let video = try h264("notable", frames: 360, size: "1280x720")
         let folder = try await stoppedExtraction(of: video)
-        XCTAssertLessThan(files(in: folder).count, 360)
+        XCTAssertEqual(files(in: folder).count, 41)
         XCTAssertTrue(FileManager.default.createFile(atPath: "\(folder)/notes.txt", contents: Data([1, 2, 3])))
 
         let original = VideoFrameSource.timesReader
         defer { VideoFrameSource.timesReader = original }
         VideoFrameSource.timesReader = { _, _ in nil }
+        // held from the first frame, so none of the new ones can be in place when they are counted
+        try "0".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let second = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly, requireExactCount: false)
         XCTAssertEqual(second.availableFrames.count, 0, "frames that cannot be carried on from are made again")
+        try FileManager.default.removeItem(atPath: video + ".hold")
         try await second.waitUntilFinished()
 
         let expected = try await reference(of: video, copyAs: "notable_reference")
@@ -813,16 +820,16 @@ final class VideoFrameSourceTests: XCTestCase {
 
     func testTheFactoryResumesAnIncompleteFolderAndOpensAGoneVideoAsItIs() async throws {
         let video = try h264("factory", frames: 240, size: "1280x720")
+        // held for the whole test, so that neither extraction can complete the folder
+        try "21".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let first = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
         try await first.waitUntilAvailable(20)
-        first.stop()
-        try await Task.sleep(nanoseconds: 300_000_000)
+        await first.stopAndWaitForTheWriters()
         let folder = first.outputFolder
         XCTAssertFalse(FrameSourceFactory.isIncompleteAndUnresumable(directory: folder))
         let resumed = try await FrameSourceFactory.open(directory: folder, supportedImageFileTypes: [".tiff"])
-        XCTAssertTrue(resumed is VideoFrameSource)
-        resumed.stop()
-        try await Task.sleep(nanoseconds: 300_000_000)
+        let resumedVideo = try XCTUnwrap(resumed as? VideoFrameSource)
+        await resumedVideo.stopAndWaitForTheWriters()
 
         try FileManager.default.removeItem(atPath: video)
         XCTAssertTrue(FrameSourceFactory.isIncompleteAndUnresumable(directory: folder))

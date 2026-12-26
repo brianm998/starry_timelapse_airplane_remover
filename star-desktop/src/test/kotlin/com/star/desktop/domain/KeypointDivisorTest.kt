@@ -32,8 +32,10 @@ class KeypointDivisorTest {
         assertNull(KeypointDivisor.parse("1.2.3"))
     }
 
-    @Test fun strayCharactersAreIgnoredLikeTheMacField() {
-        assertEquals(2.0, KeypointDivisor.parse(" 2x "))
+    @Test fun aDecimalCommaTypedKeyByKeyEndsAtTheValue() {
+        val draft = KeypointDivisorDraft(2.0)
+        for (text in listOf("1", "1,", "1,5")) draft.typed(text)
+        assertEquals(1.5, draft.committed())
     }
 
     @Test fun valuesAreShownWithoutTrailingZeros() {

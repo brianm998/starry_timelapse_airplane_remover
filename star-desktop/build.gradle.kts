@@ -5,7 +5,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("org.jetbrains.compose") version "1.7.3"
+    id("org.jetbrains.compose") // version: composeVersion in gradle.properties
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     id("com.google.protobuf") version "0.9.4"
 }
@@ -99,7 +99,7 @@ protobuf {
 // rather than failing configuration of every build on macOS.
 tasks.matching { it.name.matches(Regex("package(Release)?Dmg")) }.configureEach {
     val task = this
-    val composeVersion = "1.7.3"
+    val composeVersion = project.property("composeVersion")
     try {
         val methods = generateSequence<Class<*>>(task.javaClass) { it.superclass }
             .flatMap { it.declaredMethods.asSequence() }
@@ -694,6 +694,10 @@ tasks.register<Test>("gherkinTest") {
     useJUnitPlatform()
     // Compose UI tests render offscreen: no Xvfb on Linux.
     systemProperty("java.awt.headless", "true")
+    // runDesktopComposeUiTest runs its whole body under a coroutines runTest with the library's default limit, 60 s of real time,
+    // which its own testTimeout does not change, and a feature that processes a sequence takes minutes. The feature runner's step
+    // watchdog is the bound on a hang.
+    systemProperty("kotlinx.coroutines.test.default_timeout", "6h")
     systemProperty("star.repo.root", rootProject.projectDir.parentFile.absolutePath)
     // The test-data cache (see test_data/fetch.sh): $STAR_TEST_DATA, else <repo>/.test-data (resolved by the runner).
     System.getenv("STAR_TEST_DATA")?.takeIf { it.isNotEmpty() }?.let { systemProperty("star.test.data", it) }

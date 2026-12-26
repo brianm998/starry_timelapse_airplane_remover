@@ -447,21 +447,22 @@ public struct Config: Codable, Sendable {
     /// each with its own default and its own risk profile, and turning this one on or
     /// off has no effect on them.
     ///
-    /// On by default when a compatible GPU is accessible (see
-    /// `GPUCapability.isAvailable()`), off otherwise. This is a request, not a guarantee: `GPUCapability.isAvailable`
+    /// On by default when the GPU shares memory with the CPU (see
+    /// `GPUCapability.mergeOnByDefault`), off otherwise, a discrete GPU included. A saved value
+    /// is read as it is. This is a request, not a guarantee: `GPUCapability.isAvailable`
     /// still gates every call site, so a machine with no usable GPU (or a non-macOS
     /// build, until another backend lands) silently runs the CPU path regardless of
     /// this setting. See `GPUCapability` for how a client shows the user which case
     /// they are in — this flag alone cannot tell them, because "off" and "on but
     /// unsupported" both end up running on the CPU.
-    public var useGPUForMerge: Bool = GPUCapability.hasFullAcceleration() && !GPUCapability.mergeForcedOff()
+    public var useGPUForMerge: Bool = GPUCapability.mergeOnByDefault() && !GPUCapability.mergeForcedOff()
 
     /// Whether to use a from-scratch, GPU-accelerated reimplementation of SIFT's
     /// Gaussian scale-space pyramid for sky (star) keypoint detection, in place of
     /// OpenCV's own `cv::SIFT`.
     ///
-    /// Defaults the same way as `useGPUForMerge` (on when a compatible GPU is
-    /// accessible) but remains a deliberately separate flag.
+    /// On by default when a compatible GPU is accessible (`hasFullAcceleration`, which
+    /// unlike `useGPUForMerge`'s default takes a discrete one too); a deliberately separate flag.
     /// OpenCV's SIFT internals (pyramid construction, extremum refinement,
     /// orientation, descriptor computation) are not exposed by any public API, so
     /// accelerating the pyramid (the ~100% of SIFT's cost the guide measured)

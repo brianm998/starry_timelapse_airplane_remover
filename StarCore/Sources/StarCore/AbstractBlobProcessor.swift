@@ -35,14 +35,25 @@ public enum BlobProcessingType: Hashable,
 }
 
 // load and process all blobs for a frame, using a defined sequence of steps
+//
+// One processor can serve frames that are processed at the same time (the custom one is shared),
+// so nothing about a frame is kept here: the frame is passed to each step that needs it.
 public class AbstractBlobProcessor {
 
-    internal weak var frame: FrameAirplaneRemover?
-    public var steps: [BlobProcessingType] = []
+    /// Guards the steps (and a subclass's state that goes with them) against an edit while a frame reads them.
+    internal let stateLock = NSRecursiveLock()
+    private var storedSteps: [BlobProcessingType] = []
+
+    public var steps: [BlobProcessingType] {
+        get { stateLock.withLock { storedSteps } }
+        set { stateLock.withLock { storedSteps = newValue } }
+    }
 
     public var description: String { fatalError("subclasses need to override the description method") }
     
-    internal func shouldRunStep(atIndex index: Int) -> Bool { true }
+    /// The steps one `process` call runs, copied once as it starts, so an edit during the run cannot
+    /// change them (or index past their end).
+    internal func stepsToRun() -> [BlobProcessingType] { steps }
     
     // runs each step in sequence and returns the result
     public func process(frame: FrameAirplaneRemover,
@@ -50,19 +61,13 @@ public class AbstractBlobProcessor {
                         startingBlobID: UInt16 = 0)
       async throws -> [Int32:Blob]
     {
-        self.frame = frame
+        let steps = stepsToRun()
         var blobMap: [Int32:Blob] = [:]
 
         // align neighbor frame, subtract it, sort pixels
-        let subtractionArray = try await self.setup()
+        let subtractionArray = try await self.setup(frame: frame)
 
-        for stepIndex in 0..<steps.count {
-            let step = steps[stepIndex]
-
-            if !shouldRunStep(atIndex: stepIndex) {
-                continue
-            }
-            
+        for step in steps {
             switch step {
                 
             case .findBlobs(let args):
@@ -76,7 +81,7 @@ public class AbstractBlobProcessor {
                 )
                 
             case .applyUserSlices:
-                blobMap = try await applyUserSlices(blobMap)
+                blobMap = try await applyUserSlices(blobMap, frame: frame)
 
             case .smallBlobRemover(let args): // no analyzer
                 let remover = SmallBlobRemover(
@@ -171,31 +176,27 @@ public class AbstractBlobProcessor {
     }
     
     // slice up blobs as directed by the user
-    internal func applyUserSlices(_ blobMap: [Int32:Blob]) async throws -> [Int32:Blob] {
-        guard let frame else { return [:] }
-
+    internal func applyUserSlices(_ blobMap: [Int32:Blob],
+                                  frame: FrameAirplaneRemover) async throws -> [Int32:Blob]
+    {
         var newBlobs: [Int32:Blob] = blobMap
-        
-        var maxKey: Int32 = 0
-        
+        var maxKey: Int32 = blobMap.keys.max() ?? 0
+
         for slice in await frame.getUserSlices() {
-            var newBlobPixels: Set<SortablePixel> = []
-            for (key, blob) in blobMap {
-                if key > maxKey { maxKey = key }
-                if let overlap = await slice.overlap(with: blob.boundingBox()) {
-                    let newPixels = await blob.slice(with: overlap)
-                    newBlobPixels.formUnion(newPixels)
-                }
-                newBlobs[blob.id] = blob
-            }
-            if newBlobPixels.count > 0 {
+            // ascending id, so the new blobs are numbered the same every run
+            for (key, blob) in blobMap.sorted(by: { $0.key < $1.key }) {
+                guard let overlap = await slice.overlap(with: blob.boundingBox()) else { continue }
+                let cut = await blob.slice(with: overlap)
+                if cut.isEmpty { continue }
+
+                // one new blob for each blob cut, so pieces of separate blobs never join
                 maxKey += 1
-                newBlobs[maxKey] = Blob(newBlobPixels,
-                                        id: maxKey,
-                                        frameIndex: frame.frameIndex) 
+                newBlobs[maxKey] = Blob(cut, id: maxKey, frameIndex: frame.frameIndex)
+
+                if await blob.size() == 0 { newBlobs.removeValue(forKey: key) }
             }
         }
-        
+
         return newBlobs
     }
     
@@ -210,8 +211,7 @@ public class AbstractBlobProcessor {
         }
     }
 
-    internal func setup() async throws -> [UInt16] {
-        guard let frame else { throw "blob setup needs a frame, but none was set" }
+    internal func setup(frame: FrameAirplaneRemover) async throws -> [UInt16] {
         let frameIndex = frame.frameIndex
         let imageAccessor = frame.imageAccessor
       

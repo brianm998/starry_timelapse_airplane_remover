@@ -42,7 +42,11 @@ class EngineState(
     private val scope: CoroutineScope,
     private val clientVersion: String = "2.0.0",
     private val scratchDir: String = DaemonProcess.defaultScratchDir(),
-    private val binaryPath: String = DaemonProcess.resolveStardBinary(),
+    /**
+     * Finds the daemon; throws when there is none to run. Called by [start], not while this is built: the app builds it before its
+     * window, so a throw there would end the process with nothing shown.
+     */
+    private val resolveBinary: () -> String = DaemonProcess::resolveStardBinary,
     /** How long the first Hello may take (first launch can be slow: Gatekeeper, classifier registration). */
     private val helloTimeoutMs: Long = 60_000,
     private val pingIntervalMs: Long = 10_000,
@@ -89,10 +93,24 @@ class EngineState(
     var client: StarClient? = null
         private set
 
+    /** A test's stand-in for [start]: [client] is taken as connected, and no daemon is spawned. */
+    internal fun attachForTest(client: StarClient) {
+        this.client = client
+        _status.value = EngineStatus.Connected("test", "")
+    }
+
     /** Spawn the daemon, connect, and complete a Hello handshake. Idempotent-ish: returns false on failure. */
     suspend fun start(): Boolean {
         if (_status.value is EngineStatus.Connecting || _status.value is EngineStatus.Connected) return true
         _status.value = EngineStatus.Connecting
+        val binaryPath = try {
+            resolveBinary()
+        } catch (e: Exception) {
+            // The reason is a developer's (where to build the daemon, how to point at one): the log has it, the user is told what to do.
+            Log.w("Engine") { e.message ?: e.toString() }
+            _status.value = EngineStatus.Failed(localized("ui.engine_death.not_found"))
+            return false
+        }
         var started: DaemonProcess? = null
         return try {
             val proc = DaemonProcess(binaryPath, scratchDir)
