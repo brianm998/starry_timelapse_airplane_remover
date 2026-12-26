@@ -35,7 +35,12 @@ final class WarningAlertTests: XCTestCase {
     /// The sizing options are the ones a SwiftUI `WindowGroup` uses, so the hosting view
     /// pushes the content's minimum, ideal and maximum sizes onto the window exactly as the
     /// real app does.
-    func testShowingTheAlertDoesNotResizeTheWindowOrRaiseItsMinimum() {
+    ///
+    /// Skipped without a usable Aqua login: there, closing the alert's sheet can segfault the
+    /// whole test host inside AppKit (a call to a null pointer from the run loop that
+    /// `NSSheetMoveHelper closeSheet` spins to animate it).
+    func testShowingTheAlertDoesNotResizeTheWindowOrRaiseItsMinimum() throws {
+        try OffDisplayWindow.skipUnlessSwiftUIButtonsAreHosted()
         let viewModel = ViewModel()
         let host = NSHostingView(rootView: ContentView().environment(viewModel))
         host.sizingOptions = [.minSize, .intrinsicContentSize, .maxSize]
