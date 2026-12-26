@@ -654,13 +654,21 @@ final class CloudAwareMergeTests: XCTestCase {
         let on = try merge("edge", scene, setup, cloudAware: true)
         XCTAssertEqual(off.warpCount, 8)
         XCTAssertEqual(on.warpCount, 8)
-        let a = try pixels(off.merged), b = try pixels(on.merged)
-        let width = Self.width
-        var differing = 0, inStrip = 0
+        let a: [UInt16] = try pixels(off.merged)
+        let b: [UInt16] = try pixels(on.merged)
+        let width: Int = Self.width
+        let stripWidth: Int = 400 - 48
+        var differing: Int = 0
+        var inStrip: Int = 0
         for y in 0..<Self.height {
-            for x in 0..<(400 - 48) {
+            for x in 0..<stripWidth {
                 inStrip += 1
-                for c in 0..<3 where a[(y * width + x) * 3 + c] != b[(y * width + x) * 3 + c] { differing += 1 }
+                let pixel: Int = (y * width + x) * 3
+                // not a `for ... where` with the index inline: the Linux and Windows type checker gives up on it
+                for c in 0..<3 {
+                    let index: Int = pixel + c
+                    if a[index] != b[index] { differing += 1 }
+                }
             }
         }
         XCTAssertGreaterThan(inStrip, 0)
