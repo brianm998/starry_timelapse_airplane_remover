@@ -1365,5 +1365,6 @@
   "warning.title.nothing_to_align": "Fotograma sin cambios",
   "warning.nothing_to_align.message": "star no tenía ningún fotograma vecino que pudiera usar para limpiar el fotograma {0}, así que conservó sus propios píxeles, aviones incluidos. Los demás fotogramas en este caso solo se anotan en el registro.",
   "warning.title.video_imported_short": "Vídeo importado incompleto",
-  "warning.video_imported_short.message": "{0} puede estar dañado o incompleto: se importaron {1} fotogramas y se esperaban {2}. Compruebe el archivo o cópielo de nuevo antes de usar el resultado."
+  "warning.video_imported_short.message": "{0} puede estar dañado o incompleto: se importaron {1} fotogramas y se esperaban {2}. Compruebe el archivo o cópielo de nuevo antes de usar el resultado.",
+  "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado."
 }

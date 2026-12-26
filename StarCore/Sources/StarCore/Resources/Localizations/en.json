@@ -1365,5 +1365,6 @@
   "warning.title.nothing_to_align": "Frame Left Unchanged",
   "warning.nothing_to_align.message": "star had no neighboring frame it could use to clean frame {0}, so it kept that frame's own pixels, airplanes included. Other frames like this are only noted in the log.",
   "warning.title.video_imported_short": "Video Imported Incomplete",
-  "warning.video_imported_short.message": "{0} may be damaged or incomplete: {1} frames were imported where {2} were expected. Check the file, or copy it again, before using the result."
+  "warning.video_imported_short.message": "{0} may be damaged or incomplete: {1} frames were imported where {2} were expected. Check the file, or copy it again, before using the result.",
+  "ui.engine_death.not_found": "The engine program is missing or cannot be run. Reinstall star, and check that antivirus software has not blocked it."
 }

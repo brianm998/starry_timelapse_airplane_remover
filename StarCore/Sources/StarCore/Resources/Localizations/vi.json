@@ -1365,5 +1365,6 @@
   "warning.title.nothing_to_align": "Khung hình được giữ nguyên",
   "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký.",
   "warning.title.video_imported_short": "Video được nhập không đầy đủ",
-  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả."
+  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả.",
+  "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không."
 }

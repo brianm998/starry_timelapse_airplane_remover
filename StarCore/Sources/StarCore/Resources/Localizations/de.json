@@ -1365,5 +1365,6 @@
   "warning.title.nothing_to_align": "Bild unverändert gelassen",
   "warning.nothing_to_align.message": "star hatte kein benachbartes Bild, mit dem sich Bild {0} bereinigen ließ, und hat daher dessen eigene Pixel behalten, Flugzeuge inbegriffen. Weitere solche Bilder werden nur im Protokoll vermerkt.",
   "warning.title.video_imported_short": "Video unvollständig importiert",
-  "warning.video_imported_short.message": "{0} ist möglicherweise beschädigt oder unvollständig: {1} Bilder wurden importiert, erwartet waren {2}. Prüfen Sie die Datei oder kopieren Sie sie erneut, bevor Sie das Ergebnis verwenden."
+  "warning.video_imported_short.message": "{0} ist möglicherweise beschädigt oder unvollständig: {1} Bilder wurden importiert, erwartet waren {2}. Prüfen Sie die Datei oder kopieren Sie sie erneut, bevor Sie das Ergebnis verwenden.",
+  "ui.engine_death.not_found": "Das Engine-Programm fehlt oder kann nicht ausgeführt werden. Installieren Sie star neu und prüfen Sie, ob eine Antivirensoftware es blockiert hat."
 }

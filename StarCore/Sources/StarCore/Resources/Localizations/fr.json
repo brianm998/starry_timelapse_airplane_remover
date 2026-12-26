@@ -1365,5 +1365,6 @@
   "warning.title.nothing_to_align": "Image laissée inchangée",
   "warning.nothing_to_align.message": "star n’avait aucune image voisine utilisable pour nettoyer l’image {0} et a donc conservé ses propres pixels, avions compris. Les autres images dans ce cas sont seulement notées dans le journal.",
   "warning.title.video_imported_short": "Vidéo importée incomplètement",
-  "warning.video_imported_short.message": "{0} est peut-être endommagé ou incomplet : {1} images ont été importées alors que {2} étaient attendues. Vérifiez le fichier ou copiez-le à nouveau avant d’utiliser le résultat."
+  "warning.video_imported_short.message": "{0} est peut-être endommagé ou incomplet : {1} images ont été importées alors que {2} étaient attendues. Vérifiez le fichier ou copiez-le à nouveau avant d’utiliser le résultat.",
+  "ui.engine_death.not_found": "Le programme du moteur est introuvable ou ne peut pas être exécuté. Réinstallez star et vérifiez que votre antivirus ne l'a pas bloqué."
 }
