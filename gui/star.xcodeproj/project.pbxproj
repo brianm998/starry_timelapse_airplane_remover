@@ -126,6 +126,7 @@
 		A8EA8902389BFB2266498A98 /* StartScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EA8902389BFB2266498A98 /* StartScreenTests.swift */; };
 		A88E9A79BBFC6737C4295930 /* StartupHorizonResumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78E9A79BBFC6737C4295930 /* StartupHorizonResumeTests.swift */; };
 		B1513A00000000000000AA02 /* HorizonPainterProcessingGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1513A00000000000000AA01 /* HorizonPainterProcessingGuardTests.swift */; };
+		C4012B00000000000000AA02 /* HorizonPainterCursorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4012B00000000000000AA01 /* HorizonPainterCursorTests.swift */; };
 		A83605BF788FC1B9B270EEA7 /* SuggestedHorizonCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73605BF788FC1B9B270EEA7 /* SuggestedHorizonCountTests.swift */; };
 		A8D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */; };
 		A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B84CA84670D349488D5243 /* TestSupport.swift */; };
@@ -172,6 +173,7 @@
 		D3B3730A2D50857400B56342 /* ProcessRemainingFramesButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B373092D50857400B56342 /* ProcessRemainingFramesButton.swift */; };
 		D3B886AD29B830BE003590A1 /* OutlierGroupTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B886AC29B830BE003590A1 /* OutlierGroupTable.swift */; };
 		D3CC7C682F5E1B2400CCCB59 /* HorizonPainterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CC7C662F5E1B2400CCCB59 /* HorizonPainterView.swift */; };
+		C4012A00000000000000AA02 /* HorizonBrushCursor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4012A00000000000000AA01 /* HorizonBrushCursor.swift */; };
 		D3CC7C692F5E1B2400CCCB59 /* HorizonPaintState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CC7C672F5E1B2400CCCB59 /* HorizonPaintState.swift */; };
 		D3D7F0FC2A2BE10D00658862 /* StarCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D7F0FB2A2BE10D00658862 /* StarCommands.swift */; };
 		5EC0DE0011A2B3C4D5E6F701 /* SecondaryWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE0011A2B3C4D5E6F702 /* SecondaryWindows.swift */; };
@@ -352,6 +354,7 @@
 		D3A1C0DE0003000300039A02 /* PostProcessingRenderPromptLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostProcessingRenderPromptLayoutTests.swift; sourceTree = "<group>"; };
 		A7EA8902389BFB2266498A98 /* StartScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartScreenTests.swift; sourceTree = "<group>"; };
 		B1513A00000000000000AA01 /* HorizonPainterProcessingGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPainterProcessingGuardTests.swift; sourceTree = "<group>"; };
+		C4012B00000000000000AA01 /* HorizonPainterCursorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPainterCursorTests.swift; sourceTree = "<group>"; };
 		A78E9A79BBFC6737C4295930 /* StartupHorizonResumeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupHorizonResumeTests.swift; sourceTree = "<group>"; };
 		A73605BF788FC1B9B270EEA7 /* SuggestedHorizonCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedHorizonCountTests.swift; sourceTree = "<group>"; };
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
@@ -405,6 +408,7 @@
 		D3B373092D50857400B56342 /* ProcessRemainingFramesButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessRemainingFramesButton.swift; sourceTree = "<group>"; };
 		D3B886AC29B830BE003590A1 /* OutlierGroupTable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OutlierGroupTable.swift; sourceTree = "<group>"; };
 		D3CC7C662F5E1B2400CCCB59 /* HorizonPainterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPainterView.swift; sourceTree = "<group>"; };
+		C4012A00000000000000AA01 /* HorizonBrushCursor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonBrushCursor.swift; sourceTree = "<group>"; };
 		D3CC7C672F5E1B2400CCCB59 /* HorizonPaintState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPaintState.swift; sourceTree = "<group>"; };
 		D3D7F0FB2A2BE10D00658862 /* StarCommands.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarCommands.swift; sourceTree = "<group>"; };
 		5EC0DE0011A2B3C4D5E6F702 /* SecondaryWindows.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SecondaryWindows.swift; sourceTree = "<group>"; };
@@ -517,6 +521,7 @@
 			children = (
 				D33B930F2FA1C2F10059D875 /* AppDelegate.swift */,
 				D3CC7C662F5E1B2400CCCB59 /* HorizonPainterView.swift */,
+				C4012A00000000000000AA01 /* HorizonBrushCursor.swift */,
 				D3CC7C672F5E1B2400CCCB59 /* HorizonPaintState.swift */,
 				D367B33D2F4DF65B00C2160A /* PreviewOp.swift */,
 				D3A100012FB0000100000002 /* FrameImageLoader.swift */,
@@ -692,6 +697,7 @@
 				A7EA8902389BFB2266498A98 /* StartScreenTests.swift */,
 				A78E9A79BBFC6737C4295930 /* StartupHorizonResumeTests.swift */,
 				B1513A00000000000000AA01 /* HorizonPainterProcessingGuardTests.swift */,
+				C4012B00000000000000AA01 /* HorizonPainterCursorTests.swift */,
 				A73605BF788FC1B9B270EEA7 /* SuggestedHorizonCountTests.swift */,
 				A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */,
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
@@ -982,6 +988,7 @@
 				D392EB6D2E16C6940020E16A /* Space.swift in Sources */,
 				D32425812EE5075000CEF78F /* StartupView.swift in Sources */,
 				D3CC7C682F5E1B2400CCCB59 /* HorizonPainterView.swift in Sources */,
+				C4012A00000000000000AA02 /* HorizonBrushCursor.swift in Sources */,
 				D3CC7C692F5E1B2400CCCB59 /* HorizonPaintState.swift in Sources */,
 				D35A284C2E50E176007121E6 /* ZoomableView.swift in Sources */,
 				D32F6DBA2A4E6FCE00704870 /* BottomRightView.swift in Sources */,
@@ -1063,6 +1070,7 @@
 				A8EA8902389BFB2266498A98 /* StartScreenTests.swift in Sources */,
 				A88E9A79BBFC6737C4295930 /* StartupHorizonResumeTests.swift in Sources */,
 				B1513A00000000000000AA02 /* HorizonPainterProcessingGuardTests.swift in Sources */,
+				C4012B00000000000000AA02 /* HorizonPainterCursorTests.swift in Sources */,
 				A83605BF788FC1B9B270EEA7 /* SuggestedHorizonCountTests.swift in Sources */,
 				A8D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift in Sources */,
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
