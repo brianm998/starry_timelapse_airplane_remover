@@ -595,8 +595,19 @@ class DesktopFeatureRunner {
         if ((role == Role.Button || role == Role.Switch) && SemanticsActions.OnClick in config && SemanticsProperties.Disabled !in config) {
             node.performSemanticsAction(SemanticsActions.OnClick)
         } else {
-            node.performClick()
+            waitUntilUncovered(t, id)
+            t.onAllNodes(hasTestTag(id))[0].performClick()
         }
+    }
+
+    /**
+     * Before the pointer is put on a control: waits for any dialog over it to leave the screen. A click that closed one returns before the
+     * dialog is gone, and a pointer click sent then lands on its scrim and is lost. (Not for [clickId]'s buttons, pressed through their
+     * own action, which no scrim is in the way of.)
+     */
+    private fun waitUntilUncovered(t: ComposeUiTest, id: String) {
+        waitFor(t, "the dialog over \"$id\" to close", UI_TIMEOUT_MS) { !t.coveredByScrim(id) }
+        t.waitForIdle()
     }
 
     /** A click with the command (control off a Mac) key held, or a right click: by the pointer, which is what a cell reads them from. */
@@ -604,6 +615,7 @@ class DesktopFeatureRunner {
         scrollGridToCell(t, id)
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
         t.waitForIdle()
+        waitUntilUncovered(t, id)
         val mac = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
         val modifier = if (shift) Key.ShiftLeft else if (mac) Key.MetaLeft else Key.CtrlLeft
         // the key is held through the key scope (the mouse one has none), and the pointer events carry it
@@ -690,6 +702,7 @@ class DesktopFeatureRunner {
     private fun dragAround(t: ComposeUiTest, id: String) {
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
         t.waitForIdle()
+        waitUntilUncovered(t, id)
         t.onAllNodes(hasTestTag(id))[0].performMouseInput {
             val c = center
             moveTo(Offset(c.x - DRAG_HALF_PX, c.y - DRAG_HALF_PX))
@@ -1781,11 +1794,22 @@ class DesktopFeatureRunner {
         showApp(t, model)
         t.runOnUiThread { model.openVideo(video.absolutePath) }
         waitFor(t, "the video import dialog", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists("videoimport.import") }
-        // The box starts off for H.264 (the probe is not run here, so for every video): once, to go to the main screen while the frames are
-        // still being extracted.
-        t.onNodeWithTag("videoimport.background").performClick()
-        t.onNodeWithTag("videoimport.import").performClick()
+        turnOnBackgroundExtraction(t)
+        clickId(t, "videoimport.import")
         waitFor(t, "the sequence screen", OPEN_TIMEOUT_MS) { t.onAllNodesWithTagExists("frame.number") }
+    }
+
+    /**
+     * Has the import dialog's "extract in the background" box on, to go to the main screen while the frames are still being extracted. The
+     * probe runs here, and its answer both sets the box's default and moves the rows below the estimate, so the box is read and set only after
+     * it, the row is pressed through its own action, and Import is not pressed until the box says on: without it, this step would wait for
+     * frames it is itself holding back.
+     */
+    private fun turnOnBackgroundExtraction(t: ComposeUiTest) {
+        waitFor(t, "the video probe to answer in the import dialog (before \"videoimport.background\" is set)", UI_TIMEOUT_MS) { t.videoProbeAnswered() }
+        t.waitForIdle()
+        if (!t.videoBackgroundOn()) t.onNodeWithTag("videoimport.background").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(t, "the \"videoimport.background\" checkbox to be on", UI_TIMEOUT_MS) { t.videoBackgroundOn() }
     }
 
     /** Lets the held frames come out: removes the file that held them. */
@@ -1807,6 +1831,7 @@ class DesktopFeatureRunner {
     private fun paintBand(t: ComposeUiTest, id: String) {
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
         t.waitForIdle()
+        waitUntilUncovered(t, id)
         t.onAllNodes(hasTestTag(id))[0].performMouseInput {
             val y = height * 0.8f
             val x0 = width * 0.002f
