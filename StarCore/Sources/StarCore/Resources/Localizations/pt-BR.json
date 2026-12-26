@@ -1364,5 +1364,6 @@
   "warning.video_imported_short.message": "{0} pode estar danificado ou incompleto: foram importados {1} quadros quando eram esperados {2}. Verifique o arquivo ou copie-o novamente antes de usar o resultado.",
   "cli.success": "O processamento do star foi concluído com sucesso",
   "cli.success_output_folder": "O processamento do star foi concluído com sucesso, a sequência de saída está em {0}",
-  "cli.success_output_video": "O processamento do star foi concluído com sucesso, o vídeo de saída é {0}"
+  "cli.success_output_video": "O processamento do star foi concluído com sucesso, o vídeo de saída é {0}",
+  "ui.engine_death.not_found": "O programa do motor está ausente ou não pode ser executado. Reinstale o star e verifique se o antivírus não o bloqueou."
 }

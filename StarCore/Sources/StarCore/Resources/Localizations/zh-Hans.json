@@ -1364,5 +1364,6 @@
   "warning.video_imported_short.message": "{0} 可能已损坏或不完整：应有 {2} 帧，实际导入了 {1} 帧。使用结果前，请检查该文件或重新复制。",
   "cli.success": "star 处理成功",
   "cli.success_output_folder": "star 处理成功，输出序列位于 {0}",
-  "cli.success_output_video": "star 处理成功，输出视频为 {0}"
+  "cli.success_output_video": "star 处理成功，输出视频为 {0}",
+  "ui.engine_death.not_found": "引擎程序缺失或无法运行。请重新安装 star，并检查杀毒软件是否拦截了它。"
 }

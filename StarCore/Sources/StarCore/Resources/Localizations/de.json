@@ -1364,5 +1364,6 @@
   "warning.video_imported_short.message": "{0} ist möglicherweise beschädigt oder unvollständig: {1} Bilder wurden importiert, erwartet waren {2}. Prüfen Sie die Datei oder kopieren Sie sie erneut, bevor Sie das Ergebnis verwenden.",
   "cli.success": "Die Verarbeitung mit star war erfolgreich",
   "cli.success_output_folder": "Die Verarbeitung mit star war erfolgreich, die Ausgabesequenz liegt in {0}",
-  "cli.success_output_video": "Die Verarbeitung mit star war erfolgreich, das Ausgabevideo ist {0}"
+  "cli.success_output_video": "Die Verarbeitung mit star war erfolgreich, das Ausgabevideo ist {0}",
+  "ui.engine_death.not_found": "Das Engine-Programm fehlt oder kann nicht ausgeführt werden. Installieren Sie star neu und prüfen Sie, ob eine Antivirensoftware es blockiert hat."
 }

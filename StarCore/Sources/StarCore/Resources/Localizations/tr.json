@@ -1364,5 +1364,6 @@
   "warning.video_imported_short.message": "{0} hasarlı veya eksik olabilir: {2} kare beklenirken {1} kare içe aktarıldı. Sonucu kullanmadan önce dosyayı kontrol edin veya yeniden kopyalayın.",
   "cli.success": "star işlemesi başarıyla tamamlandı",
   "cli.success_output_folder": "star işlemesi başarıyla tamamlandı, çıktı dizisi şurada: {0}",
-  "cli.success_output_video": "star işlemesi başarıyla tamamlandı, çıktı videosu: {0}"
+  "cli.success_output_video": "star işlemesi başarıyla tamamlandı, çıktı videosu: {0}",
+  "ui.engine_death.not_found": "Motor programı eksik veya çalıştırılamıyor. star uygulamasını yeniden yükleyin ve virüsten koruma yazılımının onu engellemediğini kontrol edin."
 }

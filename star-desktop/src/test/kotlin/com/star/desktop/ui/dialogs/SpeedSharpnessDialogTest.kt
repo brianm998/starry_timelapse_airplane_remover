@@ -89,6 +89,22 @@ class SpeedSharpnessDialogTest {
         assertEquals(listOf(3.2), updated)
     }
 
+    @Test fun textThatIsNotAValueIsMarkedWrong() = runDesktopComposeUiTest(TALL_WIDTH, TALL_HEIGHT) {
+        var updated: Double? = null
+        setContent { SpeedSharpnessDialog(initial = 2.0, advice = null, onCancel = {}, onUpdate = { updated = it }) }
+        val problem = localized("ui.enter_a_number_from_a_to_b", "1", "8")
+        onNodeWithText(problem).assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextReplacement("1,5")
+        waitForIdle()
+        onNodeWithText(problem).assertDoesNotExist()
+        onNode(hasSetTextAction()).performTextReplacement("1.5,2")
+        waitForIdle()
+        onNodeWithText(problem).assertIsDisplayed()
+        onNodeWithTag("startup.speed.update").performClick()
+        waitForIdle()
+        assertEquals(1.5, updated, "the refused text changed nothing")
+    }
+
     /** The cleanup dialog's row button says Change; the sheet it opens still confirms with Update. */
     @Test fun rowButtonSaysChangeSheetConfirmSaysUpdate() = runDesktopComposeUiTest(TALL_WIDTH, TALL_HEIGHT) {
         var open by mutableStateOf(false)
