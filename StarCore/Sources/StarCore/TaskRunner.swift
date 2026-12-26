@@ -63,10 +63,10 @@ public func runThrowingTask<Type>(at priority: TaskPriority = .medium,
     return Task<Type,Error> {
         do {
             let ret = try await closure() // run closure in separate task
-            await taskMaster.numberRunning.decrement()
+            await taskMaster.finished()
             return ret
         } catch {
-            await taskMaster.numberRunning.decrement()
+            await taskMaster.finished()
             throw error
         }
     }
