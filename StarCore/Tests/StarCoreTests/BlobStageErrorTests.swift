@@ -27,10 +27,8 @@ final class BlobStageErrorTests: FrameHarnessTestCase {
         try h.plantImage(Self.thirtyTwoBitImage(width: 128, height: 96), ofType: .subtraction)
 
         let processor = MildBlobProcessor()
-        processor.frame = h.frame
-
         do {
-            _ = try await processor.setup()
+            _ = try await processor.setup(frame: h.frame)
             XCTFail("a 32 bit subtraction image must throw, not be rescaled and used")
         } catch {
             let message = "\(error)"
@@ -51,16 +49,6 @@ final class BlobStageErrorTests: FrameHarnessTestCase {
         for value in [0, 65_535] {
             XCTAssertEqual(finder.intUpdate(for: .minPixelIntensity, value: value)?.value(for: .minPixelIntensity), Double(value))
             XCTAssertEqual(remover.intUpdate(for: .intensityFloor, value: value)?.value(for: .intensityFloor), Double(value))
-        }
-    }
-
-    func testMissingFrameThrows() async throws {
-        let processor = MildBlobProcessor()
-        do {
-            _ = try await processor.setup()
-            XCTFail("setup without a frame must throw")
-        } catch {
-            XCTAssertTrue("\(error)".contains("frame"), "\(error)")
         }
     }
 }

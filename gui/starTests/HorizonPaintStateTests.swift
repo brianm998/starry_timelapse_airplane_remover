@@ -1121,23 +1121,19 @@ final class HorizonPaintStateTests: XCTestCase {
     }
 }
 
-// MARK: - UI test band
+// MARK: - Selection drag mask
 
 @MainActor
 extension HorizonPaintStateTests {
-    func testTestBandSpansTheWidthAndRegistersAStroke() {
-        let paint = HorizonPaintState(viewWidth: 500, viewHeight: 300)
-        paint.paintTestBand(atNormalizedY: 0.4)
-        XCTAssertTrue(paint.hasStrokes)
-        XCTAssertEqual(paint.bandCoverage, 1.0, accuracy: 0.001)
-        XCTAssertTrue(paint.isBandComplete)
-        XCTAssertEqual(paint.phase, .bandSelection)
+    /// `.none` turns off the gestures of the subviews too, which is the painter's own drag.
+    func testSelectionDragMaskKeepsThePainterGestureWhileItIsShowing() {
+        let mask = FrameEditView.selectionDragMask(painterShowing: true)
+        XCTAssertEqual(mask, .subviews)
+        XCTAssertTrue(mask.contains(.subviews))
+        XCTAssertFalse(mask.contains(.gesture))
     }
 
-    func testTestBandDoesNothingWhileComputing() {
-        let paint = HorizonPaintState(viewWidth: 500, viewHeight: 300)
-        paint.setPhase(.computing)
-        paint.paintTestBand(atNormalizedY: 0.4)
-        XCTAssertFalse(paint.hasStrokes)
+    func testSelectionDragMaskEnablesEverythingWithoutThePainter() {
+        XCTAssertEqual(FrameEditView.selectionDragMask(painterShowing: false), .all)
     }
 }

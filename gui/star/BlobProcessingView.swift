@@ -175,6 +175,7 @@ struct BlobProcessingView: View {
                  let customProcessor = detectionType.blobProcessor as? CustomBlobProcessor
               {
                   customProcessor.copySteps(from: detectionTypeToCopyFrom.blobProcessor)
+                  steps = customProcessor.steps
                   stepsLoaded = true
               }
           }
@@ -396,6 +397,14 @@ struct StepView<T: Hashable>: View {
             }
         }
           .padding(10)
+          .onAppear {
+              // the switch shows what the processor holds, not what this view last showed
+              if detectionType == .custom,
+                 let customProcessor = DetectionType.custom.blobProcessor as? CustomBlobProcessor
+              {
+                  isDisabled = customProcessor.isDisabled(atIndex: stepIndex)
+              }
+          }
     }
 }
 

@@ -89,6 +89,12 @@ class EngineState(
     var client: StarClient? = null
         private set
 
+    /** A test's stand-in for [start]: [client] is taken as connected, and no daemon is spawned. */
+    internal fun attachForTest(client: StarClient) {
+        this.client = client
+        _status.value = EngineStatus.Connected("test", "")
+    }
+
     /** Spawn the daemon, connect, and complete a Hello handshake. Idempotent-ish: returns false on failure. */
     suspend fun start(): Boolean {
         if (_status.value is EngineStatus.Connecting || _status.value is EngineStatus.Connected) return true

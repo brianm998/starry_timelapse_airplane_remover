@@ -34,7 +34,7 @@ func runTask<Type>(at priority: TaskPriority = .medium,
     await enabler.wait()
     return Task<Type,Never> {
         let ret = await closure() // run closure in separate task
-        await taskMaster.numberRunning.decrement()
+        await taskMaster.finished()
         return ret
     }
 }
