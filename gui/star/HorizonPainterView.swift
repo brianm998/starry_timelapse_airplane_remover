@@ -35,7 +35,6 @@ struct HorizonPainterView: View {
     /// Shared state owned by the parent (`FrameEditView`).
     let paintState: HorizonPaintState
 
-    @State private var mousePosition:  CGPoint?               = nil
     /// The most recently launched expansion task.  Cancelled (and replaced)
     /// each time a new gesture ends so that only the latest stroke set's
     /// computation is ever in flight.
@@ -50,19 +49,9 @@ struct HorizonPainterView: View {
                 .allowsHitTesting(true)
                 .contentShape(Rectangle())
                 .gesture(paintGesture)
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let location):
-                        if mousePosition == nil { NSCursor.hide() }
-                        mousePosition = location
-                    case .ended:
-                        mousePosition = nil
-                        NSCursor.unhide()
-                    }
-                }
-        }
-        .onDisappear {
-            NSCursor.unhide()   // safety net
+            // Above the canvas, and takes no events from it.
+            HorizonBrushCursorOverlay(cursor: paintState.brushCursor, style: cursorStyle)
+                .allowsHitTesting(false)
         }
         // Brush-adjustment shortcuts stay here so they fire whenever the
         // mouse is over the canvas.
@@ -141,7 +130,6 @@ struct HorizonPainterView: View {
                 Canvas { context, size in
                     let t = timeline.date.timeIntervalSinceReferenceDate
                     drawMarchingAnts(&context, size: size, time: t)
-                    drawCursor(&context)
                 }
                 .allowsHitTesting(false)
             }
@@ -195,16 +183,8 @@ struct HorizonPainterView: View {
 
     // MARK: - Cursor
 
-    private func drawCursor(_ context: inout GraphicsContext) {
-        guard let pos = mousePosition else { return }
-
-        // ZoomableView's scaleEffect is applied at the layer level after the
-        // Canvas has rendered, so it is NOT reflected in the Canvas CGContext
-        // CTM.  Compensate by dividing nominal screen sizes by currentZoomScale
-        // so the brush ring, dot, and label all render at constant screen size
-        // regardless of zoom level.
-        let zoomScale = max(0.01, viewModel.currentZoomScale)
-
+    /// Read in `body`, so a change of phase, brush size or zoom redraws the cursor at once.
+    private var cursorStyle: HorizonBrushCursorStyle {
         // Color and label depend on the current interaction phase.
         let color: Color
         let label: String
@@ -227,27 +207,10 @@ struct HorizonPainterView: View {
                 label = localized("ui.select_sky")
             }
         }
-
-        // Draw the brush ring.
-        let r    = paintState.activeBrushScreenRadius / zoomScale
-        let rect = CGRect(x: pos.x - r, y: pos.y - r, width: r * 2, height: r * 2)
-        let ring = Path(ellipseIn: rect)
-        context.stroke(ring, with: .color(.black.opacity(0.5)),
-                       style: StrokeStyle(lineWidth: 3.0 / zoomScale))
-        context.stroke(ring, with: .color(color),
-                       style: StrokeStyle(lineWidth: 1.5 / zoomScale))
-        let dotR = 2.0 / zoomScale
-        let dot  = Path(ellipseIn: CGRect(x: pos.x - dotR, y: pos.y - dotR,
-                                          width: dotR * 2, height: dotR * 2))
-        context.fill(dot, with: .color(color))
-
-        // Draw label to the upper-right of the cursor ring.
-        let labelOffset: CGFloat = 6.0 / zoomScale
-        let labelOrigin = CGPoint(x: pos.x + r + labelOffset, y: pos.y - r - labelOffset)
-        let text = Text(label)
-            .font(.system(size: 11.0 / zoomScale, weight: .medium))
-            .foregroundColor(color)
-        context.draw(text, at: labelOrigin, anchor: .bottomLeading)
+        return HorizonBrushCursorStyle(color: NSColor(color),
+                                       label: label,
+                                       screenRadius: paintState.activeBrushScreenRadius,
+                                       zoomScale: max(0.01, viewModel.currentZoomScale))
     }
 
     // MARK: - Gesture
@@ -255,6 +218,7 @@ struct HorizonPainterView: View {
     private var paintGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { gesture in
+                paintState.brushCursor.drag(to: gesture.location)
                 guard paintState.phase != .computing else { return }
                 if !isDragging {
                     UITestTrace.note("painter drag start \(UITestTrace.point(gesture.location)) phase=\(paintState.phase), strokes=\(paintState.strokes.count)")
@@ -262,7 +226,6 @@ struct HorizonPainterView: View {
                 isDragging = true
                 paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
                 paintState.addStroke(at: gesture.location)
-                mousePosition = gesture.location
             }
             .onEnded { gesture in
                 UITestTrace.note("painter drag end \(UITestTrace.point(gesture.location)) phase=\(paintState.phase)")
@@ -640,6 +603,7 @@ struct HorizonPainterToolbarView: View {
                 .fill(.regularMaterial)
                 .opacity(0.92)
         )
+        .background(HorizonBrushCursorBlocker(cursor: paintState.brushCursor))
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }
