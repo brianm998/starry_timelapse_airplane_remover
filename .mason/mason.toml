@@ -86,6 +86,7 @@ suites = [
   "test-gherkin",
   "test-gui",
   "test-desktop",
+  "test-desktop-interop",
   "test-horizon-corpus",
 ]
 max_rounds = 3
@@ -525,6 +526,21 @@ narrow_never = ["star-desktop/*.kts", "star-desktop/gradle/**", "star-desktop/gr
 narrow_smoke = ["com.star.desktop.ui.NoHardCodedStringsTest", "com.star.desktop.ui.app.IdRegistryTest", "com.star.desktop.ui.components.StarArtTest"]
 whole_later = "ci" # pr-gate.yml:204 (desktop job, gradlew test on both OSes)
 
+# The desktop client against a real stard (InteropIntegrationTest, which test-desktop reports as skipped): builds stard
+# and runs that class, alone, on a copy of test_data/test_a7sii_10, the Gherkin features' small sequence. min_tests
+# counts executed tests, so a run in which they were all skipped is red. A release stard's build and the processing
+# runs make it long; gradle names each test as it ends. Node-capable, as build-daemon and test-desktop are.
+# docs/decisions/3799.
+[suite.test-desktop-interop]
+needs = ["env:JAVA_HOME"]
+timeout = "90m"
+command = "env STAR_USE_GPU_FOR_MERGE=0 bash .mason/scripts/desktop-interop.sh 2>&1"
+parser = "junit"
+results_file = "star-desktop/build/test-results/test-all.xml"
+min_tests = 30 # floor: ~90% of the 33 tests in the class
+level = "t1"
+uses = { test-suite = 1, gradle = 1 }
+
 # Star's shipped horizon detection scored on the owner's corpus (STAR_HORIZON_CORPUS, an NFS share only this Mac
 # reads) and judged against horizon_corpus/baseline.json by the horizon-corpus extension, which the owner approves
 # (`mason extension approve horizon-corpus --project star`) again whenever its files change. A missing corpus, an
@@ -557,7 +573,7 @@ uses = { test-suite = 1 }
 "gherkin/steps.json" = ["test-gherkin"]
 "gherkin/features/**" = ["test-gherkin"]
 "gherkin/generated/**" = ["test-gherkin"]
-"daemon/**" = ["test-daemon", "build-daemon"]
+"daemon/**" = ["test-daemon", "build-daemon", "test-desktop-interop"]
 "daemon/proto/**" = ["build-desktop", "t0-proto-sync"]
 # gui/ is listed by subtree and file, not `gui/**`: the map is a union, so a gui/** entry would pull test-gui
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
@@ -578,6 +594,11 @@ uses = { test-suite = 1 }
 "gui/*.entitlements.plist" = []
 "gui/app_specific_password.txt" = []
 "star-desktop/**" = ["test-desktop", "build-desktop", "t0-proto-sync"]
+# The wire and the client's side of it also run against a real stard (entries are unioned).
+"star-desktop/proto/**" = ["test-desktop-interop"]
+"star-desktop/src/main/kotlin/com/star/desktop/engine/**" = ["test-desktop-interop"]
+"star-desktop/src/test/kotlin/com/star/desktop/engine/InteropIntegrationTest.kt" = ["test-desktop-interop"]
+".mason/scripts/desktop-interop.sh" = ["test-desktop-interop"]
 "trail_tools/**" = ["test-trail_tools", "build-trail_tools"]
 "decision_tree_generator/**" = ["test-decision_tree_generator", "build-decision_tree_generator"]
 "i18n/**" = ["t0-i18n"]
