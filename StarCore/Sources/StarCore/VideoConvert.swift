@@ -635,15 +635,23 @@ func videoFrameCount(of path: String, ffprobePath: String) -> Int {
 /// everything.  nil if neither says.
 func videoPacketCount(of path: String, ffprobePath: String) -> Int? {
     for (flag, key) in [("-count_packets", "nb_read_packets"), ("-count_frames", "nb_read_frames")] {
-        let output = try? shellOut(
-          to: ffprobePath,
-          arguments: [
-            "-v", "error", flag, "-select_streams", "v:0",
-            "-show_entries", "stream=\(key)",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            path
-          ])
-        if let count = output.flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }), count > 0 {
+        let output: String
+        do {
+            output = try shellOut(
+              to: ffprobePath,
+              arguments: [
+                "-v", "error", flag, "-select_streams", "v:0",
+                "-show_entries", "stream=\(key)",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                path
+              ],
+              timeout: ShellOutLimit.wholeFile(path))
+        } catch is ShellOutTimeout {
+            return nil          // decoding everything would only take longer
+        } catch {
+            continue
+        }
+        if let count = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
             Log.i("frame count from \(flag): \(count)")
             return count
         }

@@ -50,7 +50,7 @@ final class VideoConvertTests: XCTestCase {
     private func ffmpeg(_ arguments: [String]) throws {
         var all = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]
         all += arguments
-        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: all)
+        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: all, timeout: nil)
     }
 
     /// 24 frames with a sine-wave audio track, the way a camera file has both.

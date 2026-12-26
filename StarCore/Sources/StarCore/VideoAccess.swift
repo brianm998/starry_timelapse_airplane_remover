@@ -83,7 +83,8 @@ public struct VideoFrameTimes: Sendable, Equatable {
     public static func read(videoAt path: String, expectedFrames: Int?) -> VideoFrameTimes? {
         guard let packets = try? shellOut(
           to: ToolPaths.ffprobe,
-          arguments: ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path])
+          arguments: ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+          timeout: ShellOutLimit.wholeFile(path))
         else { return nil }
         let start = (try? shellOut(
           to: ToolPaths.ffprobe,
