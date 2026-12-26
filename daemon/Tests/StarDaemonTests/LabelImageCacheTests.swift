@@ -2,6 +2,9 @@ import XCTest
 import StarCore
 import StarCppBridge
 @testable import stard
+#if os(Windows)
+import WinSDK
+#endif
 
 /// The label image is kept while a frame's outlier groups are the same ones, and written atomically.
 final class LabelImageCacheTests: XCTestCase {
@@ -44,6 +47,19 @@ final class LabelImageCacheTests: XCTestCase {
         XCTAssertFalse(cache.isCurrent(key: "s/1", version: 5, path: path), "another frame")
     }
 
+    /// The loop that left out each box's last row and column hashed these groups to 0x488852a90b458d4.
+    func testAnImageCachedByTheOldPaintingLoopIsNotReused() throws {
+        let dir = try temporaryDirectory("labelold")
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/frame_0_label.png"
+        XCTAssertTrue(FileManager.default.createFile(atPath: path, contents: Data([1])))
+        let cache = LabelImageCache()
+        cache.record(key: "s/0", version: 0x488852a90b458d4)
+
+        let version = LabelImageCache.version(of: [(1, box(0, 0, 4, 4), 10)], width: 100, height: 50)
+        XCTAssertFalse(cache.isCurrent(key: "s/0", version: version, path: path))
+    }
+
     func testAtomicWriteLeavesOnlyTheFinalFile() throws {
         let dir = NSTemporaryDirectory() + "labelwrite-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -75,6 +91,41 @@ final class LabelImageCacheTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
+
+    #if os(Windows)
+    /// The desktop client may be reading the label image as it is replaced, and Windows refuses
+    /// the replace until the reader closes it.
+    func testAtomicWriteWaitsForAReaderToCloseTheFile() throws {
+        let dir = try temporaryDirectory("labelheld")
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/frame_0_label.png"
+        try writeLabel(width: 8, id: 1, to: path)
+
+        // no FILE_SHARE_DELETE, like Java's file streams
+        let opened = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, DWORD(GENERIC_READ), DWORD(FILE_SHARE_READ), nil,
+                        DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        let handle = try XCTUnwrap(opened)
+        XCTAssertNotEqual(handle, INVALID_HANDLE_VALUE)
+        let reader = OpenHandle(handle)
+        let closed = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            CloseHandle(reader.handle)
+            closed.signal()
+        }
+        defer { closed.wait() }
+
+        try writeLabel(width: 16, id: 2, to: path)
+        let loaded = try XCTUnwrap(MatWrapper.load(fromFilename: path))
+        XCTAssertEqual(loaded.cols, 16)
+    }
+
+    private struct OpenHandle: @unchecked Sendable {
+        let handle: HANDLE
+        init(_ handle: HANDLE) { self.handle = handle }
+    }
+    #endif
 
     /// Rewriting over an existing file replaces it in one step: what is read back is the second image.
     func testAtomicWriteReplacesAnExistingFile() throws {

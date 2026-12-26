@@ -289,6 +289,60 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertNil(dropped, "a frame dropped from the selection is released")
     }
 
+    // playback draws no outliers, so it loads none
+    func testPlayingOverFramesLoadsNoGroups() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+
+        f.model.updateOutlierWindow()   // still running when Play starts
+        f.model.togglePlay()
+        XCTAssertTrue(f.model.videoPlaying)
+        let updates = f.model.outlierWindowUpdates
+        for i in 1...8 { f.model.currentIndex = i }
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates, "no window update while playing")
+        await f.model.outlierWindowTask?.value
+        let loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, [], "nothing is loaded while playing")
+        f.model.stopVideo()
+        await f.model.outlierWindowTask?.value
+    }
+
+    func testStoppingUpdatesTheWindowOnceAroundTheFinalFrame() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        let r = ImageSequenceViewModel.outlierWindowRadius
+
+        // stopped by the play button
+        f.model.togglePlay()
+        f.model.currentIndex = 8
+        var updates = f.model.outlierWindowUpdates
+        f.model.togglePlay()
+        XCTAssertFalse(f.model.videoPlaying)
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+        await f.model.outlierWindowTask?.value
+        var loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, Set((8 - r)...11))
+
+        // stopping what is not playing starts nothing
+        f.model.stopVideo()
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+
+        // stopped by running off the last frame
+        f.model.currentIndex = 0
+        await f.model.outlierWindowTask?.value
+        f.model.currentIndex = 9
+        await f.model.outlierWindowTask?.value
+        updates = f.model.outlierWindowUpdates
+        f.model.togglePlay()
+        try await waitUntil("playback to reach the end") { !f.model.videoPlaying }
+        XCTAssertEqual(f.model.currentIndex, 11)
+        XCTAssertEqual(f.model.outlierWindowUpdates, updates + 1)
+        await f.model.outlierWindowTask?.value
+        loaded = await loadedFrames(f)
+        // the window, and the loaded frame just outside it that is not released yet
+        XCTAssertEqual(loaded, Set((11 - r - 1)...11))
+    }
+
     // Decision Tree, All Frames: loads each frame with its neighbours, releases the unedited ones behind
     // it, never releases an edited frame, and leaves every frame with its counts and its stored groups.
     func testApplyTreeToAllFramesReleasesBehindAndKeepsEdits() async throws {
@@ -329,6 +383,28 @@ final class OutlierWindowTests: XCTestCase {
         await f.model.outlierWindowTask?.value
         let back = await snapshot(f.frames[11])
         XCTAssertEqual(back, stored,"frame 11 reloads the same stored groups")
+    }
+
+    /// The rows' features read the frames either side, so the window loads them before it builds any.
+    func testTheOutlierWindowLoadsTheNeighboursBeforeItsRows() async throws {
+        let f = try await fixture(count: 3)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        f.model.currentIndex = 1
+        await f.model.outlierWindowTask?.value
+        await settle(f.model)
+        try await waitUntil("views on frame 1") { f.model.frames[1].outlierViews != nil }
+        for i in [0, 2] {
+            f.frames[i].setHoldsOutlierGroups(false)   // as once the window has moved away from it
+            _ = await f.model.frames[i].unloadFullOutliers()
+        }
+        let released = await loadedFrames(f)
+        XCTAssertEqual(released, [1])
+
+        f.model.outlierGroupTableRows = []
+        await f.model.fillOutlierGroupTableForCurrentFrame()
+
+        let loaded = await loadedFrames(f)
+        XCTAssertEqual(loaded, [0, 1, 2])
     }
 
     /// A click's toggle must reach the frame view model's own observer even when the frame's weak

@@ -37,7 +37,7 @@ fun handleGlobalKey(event: KeyEvent, app: AppViewModel): Boolean {
     when (event.key) {
         Key.DirectionLeft -> { svm.previous(); return true }
         Key.DirectionRight -> { svm.next(); return true }
-        Key.Home -> { svm.setCurrentIndex(0); return true }
+        Key.MoveHome -> { svm.setCurrentIndex(0); return true }
         Key.MoveEnd -> { svm.setCurrentIndex(svm.frameCount - 1); return true }
         // Transport letter keys (macOS VideoPlaybackButtons): b/f ends, z/x fast-skip, w reverse-play.
         Key.B -> { svm.goToFirst(); return true }
@@ -62,8 +62,8 @@ fun handleGlobalKey(event: KeyEvent, app: AppViewModel): Boolean {
 
 /** The keys that step through the sequence (the macOS `VideoPlaybackButtons` shortcuts, and Home and End). */
 internal val TRANSPORT_KEYS: Set<Key> = setOf(
-    Key.DirectionLeft, Key.DirectionRight, Key.Home, Key.MoveEnd, Key.B, Key.F, Key.Z, Key.X,
+    Key.DirectionLeft, Key.DirectionRight, Key.MoveHome, Key.MoveEnd, Key.B, Key.F, Key.Z, Key.X,
 )
 
 /** The keys that still move through the sequence under the horizon painter (the gui's `VideoPlaybackButtons` shortcuts; Home and End are the desktop's own). */
-internal val PAINT_MODE_FRAME_KEYS: Set<Key> = TRANSPORT_KEYS - setOf(Key.Home, Key.MoveEnd)
+internal val PAINT_MODE_FRAME_KEYS: Set<Key> = TRANSPORT_KEYS - setOf(Key.MoveHome, Key.MoveEnd)
