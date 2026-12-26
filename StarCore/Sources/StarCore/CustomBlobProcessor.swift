@@ -22,6 +22,9 @@ You should have received a copy of the GNU General Public License along with sta
  */
 
 // load and process all blobs for a frame, using a defined sequence of steps
+//
+// Shared by every frame using the custom type, and edited by the gui and the daemon while they
+// run, so its steps and disabled flags are only read and written under `stateLock`.
 public class CustomBlobProcessor: AbstractBlobProcessor {
 
     private var shouldDisable: [Bool]?
@@ -31,7 +34,12 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
     }
     
     public func copySteps(from other: AbstractBlobProcessor) {
-        self.steps = other.steps
+        let steps = other.steps
+        stateLock.withLock {
+            self.steps = steps
+            // the flags belong to the old steps' positions
+            shouldDisable = nil
+        }
     }
 
     public override init() {
@@ -43,18 +51,9 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
         }
     }
 
-    override internal func shouldRunStep(atIndex index: Int) -> Bool {
-        if let shouldDisable {
-            if index >= 0,
-               index < shouldDisable.count
-            {
-                Log.d("shouldRunStep \(index) !\(shouldDisable[index])")
-                return !shouldDisable[index]
-            } else {
-                return true
-            }
-        } else {
-            return true
+    override internal func stepsToRun() -> [BlobProcessingType] {
+        stateLock.withLock {
+            steps.enumerated().filter { !isDisabled(atIndex: $0.offset) }.map(\.element)
         }
     }
     
@@ -94,31 +93,24 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
 
     /// Whether the step at `index` has been told to be skipped.
     public func isDisabled(atIndex index: Int) -> Bool {
-        guard let shouldDisable, index >= 0, index < shouldDisable.count else { return false }
-        return shouldDisable[index]
+        stateLock.withLock {
+            guard let shouldDisable, index >= 0, index < shouldDisable.count else { return false }
+            return shouldDisable[index]
+        }
     }
 
     /// Tell the step at `index` to be skipped, or not. For a caller with no step's arguments to hand (a client of the daemon).
     public func setDisabled(_ value: Bool, atIndex index: Int) {
-        var local: [Bool] = shouldDisable ?? [Bool](repeating: false, count: self.steps.count)
-        guard index >= 0, index < local.count else { return }
-        local[index] = value
-        shouldDisable = local
+        stateLock.withLock {
+            var local: [Bool] = shouldDisable ?? [Bool](repeating: false, count: self.steps.count)
+            guard index >= 0, index < local.count else { return }
+            local[index] = value
+            shouldDisable = local
+        }
     }
 
     public func shouldDisable<T>(_ argsToUpdate: any Argable<T>, _ value: Bool, _ stepIndex: Int) {
-        var local: [Bool] = []
-        if let shouldDisable {
-            local = shouldDisable
-        } else {
-            local = [Bool](repeating: false, count: self.steps.count)
-        }
-        if stepIndex >= 0,
-           stepIndex < local.count
-        {
-            local[stepIndex] = value
-            shouldDisable = local
-        }
+        setDisabled(value, atIndex: stepIndex)
     }
     
     public func saveStepsToFile() {
@@ -128,79 +120,81 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
 
         let fullPath = self.jsonFilename
 
-        do {
-            let jsonData = try encoder.encode(self.steps)
+        // under the lock, so two saves cannot finish in the wrong order
+        stateLock.withLock {
+            do {
+                let jsonData = try encoder.encode(self.steps)
 
-            if FileManager.default.fileExists(atPath: fullPath) {
-                try FileManager.default.removeItem(atPath: fullPath)
+                Log.i("creating \(fullPath)")
+                // atomic: a crash part way leaves the old file, not a missing one
+                try jsonData.write(to: URL(fileURLWithPath: fullPath), options: .atomic)
+                Log.i("created \(fullPath)")
+            } catch {
+                Log.e("failed to create \(fullPath): \(error)")
             }
-            
-            Log.i("creating \(fullPath)")                      
-            _ = FileManager.default.createFile(atPath: fullPath, contents: jsonData, attributes: nil)
-            Log.i("created \(fullPath)")                      
-            
-        } catch {
-            Log.e("failed to create \(fullPath): \(error)")
         }
     }
     
     public func doubleUpdate<T>(_ argsToUpdate: any Argable<T>, _ argType: T, _ value: Double, _ stepIndex: Int) {
-        let currentStep = steps[stepIndex]
+        stateLock.withLock {
+            guard steps.indices.contains(stepIndex) else { return }
+            let currentStep = steps[stepIndex]
         
-        switch currentStep {
-        case .compactBlobIds:
-            break
+            switch currentStep {
+            case .compactBlobIds:
+                break
             
-        case .findBlobs(let args):
-            if let argType = argType as? BlobFinder.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .findBlobs(updatedArgs)
-                saveStepsToFile()
-            }
+            case .findBlobs(let args):
+                if let argType = argType as? BlobFinder.Args.ArgType,
+                   let updatedArgs = args.doubleUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .findBlobs(updatedArgs)
+                    saveStepsToFile()
+                }
             
-        case .applyUserSlices:
-            break
+            case .applyUserSlices:
+                break
             
-        case .smallBlobRemover(let args):
-            if let argType = argType as? SmallBlobRemover.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .smallBlobRemover(updatedArgs)
-                saveStepsToFile()
-            }
+            case .smallBlobRemover(let args):
+                if let argType = argType as? SmallBlobRemover.Args.ArgType,
+                   let updatedArgs = args.doubleUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .smallBlobRemover(updatedArgs)
+                    saveStepsToFile()
+                }
 
-        case .blobDupeCheck(_):
-            break
+            case .blobDupeCheck(_):
+                break
 
-        case .linearBlobConnector(let args):
-            if let argType = argType as? LinearBlobConnector.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .linearBlobConnector(updatedArgs)
-                saveStepsToFile()
-            }
+            case .linearBlobConnector(let args):
+                if let argType = argType as? LinearBlobConnector.Args.ArgType,
+                   let updatedArgs = args.doubleUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .linearBlobConnector(updatedArgs)
+                    saveStepsToFile()
+                }
 
-        case .blobLineTrim(let args):
-            if let argType = argType as? BlobLineTrim.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .blobLineTrim(updatedArgs)
-                saveStepsToFile()
-            }
+            case .blobLineTrim(let args):
+                if let argType = argType as? BlobLineTrim.Args.ArgType,
+                   let updatedArgs = args.doubleUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .blobLineTrim(updatedArgs)
+                    saveStepsToFile()
+                }
 
-        case .save(_):
-            break
+            case .save(_):
+                break
 
-        case .frameState(_):
-            break
+            case .frameState(_):
+                break
 
-        case .houghLineMatrixBlobConnector(let args):
-            if let argType = argType as? HoughLineMatrixBlobConnector.Args.ArgType,
-               let updatedArgs = args.doubleUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .houghLineMatrixBlobConnector(updatedArgs)
-                saveStepsToFile()
+            case .houghLineMatrixBlobConnector(let args):
+                if let argType = argType as? HoughLineMatrixBlobConnector.Args.ArgType,
+                   let updatedArgs = args.doubleUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .houghLineMatrixBlobConnector(updatedArgs)
+                    saveStepsToFile()
+                }
             }
         }
     }
@@ -208,68 +202,71 @@ public class CustomBlobProcessor: AbstractBlobProcessor {
     /// Set an integer parameter of a step; false when the step does not take that value, and then nothing changes.
     @discardableResult
     public func intUpdate<T>(_ argsToUpdate: any Argable<T>, _ argType: T, _ value: Int, _ stepIndex: Int) -> Bool {
-        let currentStep = steps[stepIndex]
-        switch currentStep {
-        case .compactBlobIds:
-            break
+        return stateLock.withLock {
+            guard steps.indices.contains(stepIndex) else { return false }
+            let currentStep = steps[stepIndex]
+            switch currentStep {
+            case .compactBlobIds:
+                break
             
-        case .findBlobs(let args):
-            if let argType = argType as? BlobFinder.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .findBlobs(updatedArgs)
-                saveStepsToFile()
-                return true
-            }
+            case .findBlobs(let args):
+                if let argType = argType as? BlobFinder.Args.ArgType,
+                   let updatedArgs = args.intUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .findBlobs(updatedArgs)
+                    saveStepsToFile()
+                    return true
+                }
             
-        case .applyUserSlices:
-            break
+            case .applyUserSlices:
+                break
   
-        case .smallBlobRemover(let args):
-            if let argType = argType as? SmallBlobRemover.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .smallBlobRemover(updatedArgs)
-                saveStepsToFile()
-                return true
-            }
+            case .smallBlobRemover(let args):
+                if let argType = argType as? SmallBlobRemover.Args.ArgType,
+                   let updatedArgs = args.intUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .smallBlobRemover(updatedArgs)
+                    saveStepsToFile()
+                    return true
+                }
             
-        case .blobDupeCheck(_):
-            break
+            case .blobDupeCheck(_):
+                break
 
-        case .linearBlobConnector(let args):
-            if let argType = argType as? LinearBlobConnector.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .linearBlobConnector(updatedArgs)
-                saveStepsToFile()
-                return true
+            case .linearBlobConnector(let args):
+                if let argType = argType as? LinearBlobConnector.Args.ArgType,
+                   let updatedArgs = args.intUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .linearBlobConnector(updatedArgs)
+                    saveStepsToFile()
+                    return true
+                }
+
+            case .blobLineTrim(let args):
+                if let argType = argType as? BlobLineTrim.Args.ArgType,
+                   let updatedArgs = args.intUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .blobLineTrim(updatedArgs)
+                    saveStepsToFile()
+                    return true
+                }
+
+            case .save(_):
+                break
+
+            case .frameState(_):
+                break
+
+            case .houghLineMatrixBlobConnector(let args):
+                if let argType = argType as? HoughLineMatrixBlobConnector.Args.ArgType,
+                   let updatedArgs = args.intUpdate(for: argType, value: value)
+                {
+                    steps[stepIndex] = .houghLineMatrixBlobConnector(updatedArgs)
+                    saveStepsToFile()
+                    return true
+                }
             }
-
-        case .blobLineTrim(let args):
-            if let argType = argType as? BlobLineTrim.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .blobLineTrim(updatedArgs)
-                saveStepsToFile()
-                return true
-            }
-
-        case .save(_):
-            break
-
-        case .frameState(_):
-            break
-
-        case .houghLineMatrixBlobConnector(let args):
-            if let argType = argType as? HoughLineMatrixBlobConnector.Args.ArgType,
-               let updatedArgs = args.intUpdate(for: argType, value: value)
-            {
-                steps[stepIndex] = .houghLineMatrixBlobConnector(updatedArgs)
-                saveStepsToFile()
-                return true
-            }
+            return false
         }
-        return false
     }
 }
