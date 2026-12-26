@@ -467,6 +467,20 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         ExtractionStaging.removeAbandoned(inRoot: stagingRoot, ownToken: runToken) { self.writtenStagingFolders(among: $0) }
     }
 
+    /// Removes the frames folder, for a user who gave up during the import: only if this source made it, and not while another
+    /// star, or another source of this process, is extracting into it.
+    /// - Returns: false if the removal failed and may be tried again.
+    @discardableResult
+    public func takeBackOutputFolder() -> Bool {
+        guard createdOutputFolder else { return true }
+        guard !ExtractionStaging.hasLiveOwner(inRoot: stagingRoot, countingOwnProcessExcept: runToken) else {
+            Log.i("keeping \(outputFolder): another star is extracting into it")
+            return true
+        }
+        try? FileManager.default.removeItem(atPath: outputFolder)
+        return !FileManager.default.fileExists(atPath: outputFolder)
+    }
+
     /// Which of the staging folders that name no owner an ffmpeg of a live star is writing into.
     private func writtenStagingFolders(among names: [String]) -> Set<String> {
         #if os(Windows)

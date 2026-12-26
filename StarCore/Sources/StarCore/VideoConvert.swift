@@ -141,7 +141,6 @@ public func decodeVideo(
     // (an estimate when the container has no count) will do, and a bar past its end is clamped.
     let source = try await VideoFrameSource.make(videoPath: inputPath, format: format, settings: .sweepOnly, requireExactCount: false, framesParentFolder: framesParentFolder)
     let outputFolder = source.outputFolder
-    let fileManager = FileManager.default
 
     // A decode that is given up on takes back what it made, and only that: frames left half written would make the next attempt at
     // the same video find a folder it did not make.
@@ -149,10 +148,8 @@ public func decodeVideo(
         // Not before ffmpeg has exited: one still finishing a frame writes into the folder while it is being removed, and the removal
         // gives up on a folder that is not empty, leaving the half-extracted frames behind.
         await source.stopAndWaitForTheWriters()
-        guard source.createdOutputFolder else { return }
         for _ in 0..<10 {
-            try? fileManager.removeItem(atPath: outputFolder)
-            if !fileManager.fileExists(atPath: outputFolder) { return }
+            if source.takeBackOutputFolder() { return }
             // not Task.sleep, which returns at once in a cancelled task, and this runs in one
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.1) { continuation.resume() }
@@ -234,7 +231,7 @@ func startVideoExtraction(
     let source = try await VideoFrameSource.make(videoPath: inputPath, format: format, settings: settings, framesParentFolder: framesParentFolder)
     func giveUp() {
         source.stop()
-        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+        source.takeBackOutputFolder()
     }
     do {
         let infoTask = Task { try await probeVideoInfo(named: inputPath) }
