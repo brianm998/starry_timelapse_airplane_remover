@@ -82,8 +82,8 @@ class OffScreenReleaseTest {
     @AfterTest fun tearDown() {
         conn.close()
         scope.cancel()
-        runCatching { clientToDaemonSink.close() }
-        runCatching { daemonToClientSink.close() }
+        val _ = runCatching { clientToDaemonSink.close() }
+        val _ = runCatching { daemonToClientSink.close() }
     }
 
     private val frames = FrameRepository { StarClient(conn) }

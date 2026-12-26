@@ -40,6 +40,22 @@ public struct VideoInfo: Sendable {
 /// The sound, if there is any, goes beside the frames (`AudioSidecar`) in its own codec where that is possible; keeping it never
 /// fails the import, so a video whose sound cannot be kept comes in without it.
 public func readVideoInfo(named inputPath: String, outputFolder: String) async throws -> VideoInfo {
+    let info = try await probeVideoInfo(named: inputPath)
+    // The sound goes beside the frames, for a render to put back.
+    var keptAudio: String?
+    if info.hasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
+    return info.with(hasAudio: keptAudio != nil)
+}
+
+extension VideoInfo {
+    func with(hasAudio: Bool) -> VideoInfo {
+        VideoInfo(frameRate: frameRate, codec: codec, encoder: encoder, pixelFormat: pixelFormat, muxer: muxer,
+                  hasAudio: hasAudio, resolution: resolution, sourcePath: sourcePath)
+    }
+}
+
+/// `readVideoInfo` without keeping the sound, which takes a read of the whole file: `hasAudio` says the video has some.
+func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
     let ffprobePath = ToolPaths.ffprobe
 
     func probe(_ entry: String, stream: String = "v:0") -> Task<String, Error> {
@@ -70,11 +86,7 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
     let codecTask = probe("stream=codec_name")
     let pixFmtTask = probe("stream=pix_fmt")
 
-    // The sound goes beside the frames, for a render to put back.
-    let sourceHasAudio = await hasAudioTask.value
-    var keptAudio: String?
-    if sourceHasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
-    let hasAudio = keptAudio != nil
+    let hasAudio = await hasAudioTask.value
 
     var framesPerSecond = FrameRate.framesPerSecond(parsing: try await frameRateTask.value)
     if framesPerSecond == nil {
@@ -93,22 +105,45 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
         pixFmt = value
     }
 
-    var muxer: FFmpegMuxer = .mov
-    if let ext = inputPath.components(separatedBy: ".").last,
-       let value = FFmpegMuxer(rawValue: ext)
+    return VideoInfo.imported(from: inputPath, frameRate: frameRate, codec: codec, pixelFormat: pixFmt, hasAudio: hasAudio)
+}
+
+extension VideoInfo {
+    /// What an imported video's render starts with: its own codec, pixel format and container where they go together, and
+    /// otherwise the nearest set that does (`FFmpegCodec.consistentSettings`), since a render uses these as they are.
+    static func imported(from path: String, frameRate: FrameRate, codec: FFmpegCodec,
+                         pixelFormat: FFmpegPixelFormat, hasAudio: Bool) -> VideoInfo
     {
-        muxer = value
+        let muxer = importedMuxer(for: path)
+        // A codec nothing takes this pixel format to still has its own first encoder, with another pixel format.
+        let wanted = codec.encoder(for: pixelFormat) ?? codec.availableEncoders.first
+        // The placeholder is only for a codec with no encoder at all, which is replaced along with it.
+        let settings = FFmpegCodec.consistentSettings(codec: codec, encoder: wanted ?? .prores_ks,
+                                                      pixelFormat: pixelFormat, muxer: muxer)
+        return VideoInfo(
+          frameRate: frameRate,
+          codec: settings?.codec ?? codec,
+          encoder: settings?.encoder ?? wanted,
+          pixelFormat: settings?.pixelFormat ?? pixelFormat,
+          muxer: settings?.muxer ?? muxer,
+          hasAudio: hasAudio,
+          sourcePath: path
+        )
     }
 
-    return VideoInfo(
-      frameRate: frameRate,
-      codec: codec,
-      encoder: codec.encoder(for: pixFmt),
-      pixelFormat: pixFmt,
-      muxer: muxer,
-      hasAudio: hasAudio,
-      sourcePath: inputPath
-    )
+    /// The container a video file's extension means, in any case.  Not always the muxer of that name: ffmpeg's `m4v` is
+    /// a raw MPEG-4 stream, and it has no `mkv`.
+    static func importedMuxer(for path: String) -> FFmpegMuxer {
+        let ext = path.pathFileExtension.lowercased()
+        switch ext {
+        case "mp4", "m4v": return .mp4
+        case "mov":        return .mov
+        case "mkv":        return .matroska
+        case "webm":       return .webm
+        case "avi":        return .avi
+        default:           return FFmpegMuxer(rawValue: ext) ?? .mov
+        }
+    }
 }
 
 /// Process a video: extract frames and audio and video information, and return once all of it is on disk.
@@ -129,7 +164,6 @@ public func decodeVideo(
     // (an estimate when the container has no count) will do, and a bar past its end is clamped.
     let source = try await VideoFrameSource.make(videoPath: inputPath, format: format, settings: .sweepOnly, requireExactCount: false, framesParentFolder: framesParentFolder)
     let outputFolder = source.outputFolder
-    let fileManager = FileManager.default
 
     // A decode that is given up on takes back what it made, and only that: frames left half written would make the next attempt at
     // the same video find a folder it did not make.
@@ -137,10 +171,8 @@ public func decodeVideo(
         // Not before ffmpeg has exited: one still finishing a frame writes into the folder while it is being removed, and the removal
         // gives up on a folder that is not empty, leaving the half-extracted frames behind.
         await source.stopAndWaitForTheWriters()
-        guard source.createdOutputFolder else { return }
         for _ in 0..<10 {
-            try? fileManager.removeItem(atPath: outputFolder)
-            if !fileManager.fileExists(atPath: outputFolder) { return }
+            if source.takeBackOutputFolder() { return }
             // not Task.sleep, which returns at once in a cancelled task, and this runs in one
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.1) { continuation.resume() }
@@ -196,22 +228,36 @@ public func decodeVideo(
 }
 
 /// Starts extracting a video's frames in the background and returns once the first frame is on disk, with the video's
-/// description (and its sound, kept beside the frames).  The rest of the frames arrive while the caller goes on; ask the returned
-/// source which are there and which it wants first.  Throws `CancellationError`, taking back the folder this made, if the caller
-/// gives up before that.
+/// description.  The rest of the frames arrive while the caller goes on; ask the returned source which are there and which it
+/// wants first.  Throws `CancellationError`, taking back the folder this made, if the caller gives up before that.
+///
+/// The sound is not waited for: keeping it takes a read of the whole video.  `videoInfo.hasAudio` says the video has some, which
+/// is kept beside the frames in the background; a render waits for it (`AudioSidecar.planWhenReady`), and stopping the source
+/// stops it.
 public func startVideoExtraction(
     named inputPath: String,
     format: FrameDecodeFormat = .tiff16,
     settings: FrameExtractionSettings = .default,
     framesParentFolder: String? = nil
 ) async throws -> (source: VideoFrameSource, videoInfo: VideoInfo) {
+    try await startVideoExtraction(named: inputPath, format: format, settings: settings,
+                                   framesParentFolder: framesParentFolder, audioTools: .bundled())
+}
+
+func startVideoExtraction(
+    named inputPath: String,
+    format: FrameDecodeFormat,
+    settings: FrameExtractionSettings,
+    framesParentFolder: String?,
+    audioTools: AudioSidecar.Tools
+) async throws -> (source: VideoFrameSource, videoInfo: VideoInfo) {
     let source = try await VideoFrameSource.make(videoPath: inputPath, format: format, settings: settings, framesParentFolder: framesParentFolder)
     func giveUp() {
         source.stop()
-        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+        source.takeBackOutputFolder()
     }
     do {
-        let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: source.outputFolder) }
+        let infoTask = Task { try await probeVideoInfo(named: inputPath) }
         return try await withTaskCancellationHandler {
             do {
                 try await source.waitUntilAvailable(0)
@@ -221,6 +267,10 @@ public func startVideoExtraction(
             }
             let info = try await infoTask.value
             try Task.checkCancellation()
+            // Only now, so that no way of giving up above has a job to stop.
+            if info.hasAudio {
+                source.attachAudioJob(AudioSidecar.start(from: inputPath, into: source.outputFolder, tools: audioTools))
+            }
             return (source, info)
         } onCancel: {
             infoTask.cancel()
@@ -585,15 +635,23 @@ func videoFrameCount(of path: String, ffprobePath: String) -> Int {
 /// everything.  nil if neither says.
 func videoPacketCount(of path: String, ffprobePath: String) -> Int? {
     for (flag, key) in [("-count_packets", "nb_read_packets"), ("-count_frames", "nb_read_frames")] {
-        let output = try? shellOut(
-          to: ffprobePath,
-          arguments: [
-            "-v", "error", flag, "-select_streams", "v:0",
-            "-show_entries", "stream=\(key)",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            path
-          ])
-        if let count = output.flatMap({ Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }), count > 0 {
+        let output: String
+        do {
+            output = try shellOut(
+              to: ffprobePath,
+              arguments: [
+                "-v", "error", flag, "-select_streams", "v:0",
+                "-show_entries", "stream=\(key)",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                path
+              ],
+              timeout: ShellOutLimit.wholeFile(path))
+        } catch is ShellOutTimeout {
+            return nil          // decoding everything would only take longer
+        } catch {
+            continue
+        }
+        if let count = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)), count > 0 {
             Log.i("frame count from \(flag): \(count)")
             return count
         }

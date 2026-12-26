@@ -86,7 +86,11 @@ enum LineHandlers {
         guard let frame = await session.frame(at: frameIndex) else {
             await transport.sendError(id: id, message: "frame index out of range", code: 404); return nil
         }
-        await ensureOutliersLoaded(frame)
+        do {
+            try await ensureOutliersLoaded(frame)
+        } catch {
+            await transport.sendError(id: id, message: "\(error)"); return nil
+        }
         guard let groups = await frame.getOutlierGroups() else {
             await transport.sendError(id: id, message: "outlier groups not yet loaded"); return nil
         }

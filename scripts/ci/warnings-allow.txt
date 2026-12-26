@@ -1,0 +1,15 @@
+# Warnings scripts/ci/check_warnings.py lets through: path | message substring | reason.
+# A path ending in / covers a directory. Each names the task that removes it, and that task deletes its line.
+star-desktop/src/test/ | fun runComposeUiTest( | Task "Desktop tests: migrate from the deprecated Compose v1 UI test API to ui.test.v2"
+star-desktop/src/test/ | fun runDesktopComposeUiTest( | Task "Desktop tests: migrate from the deprecated Compose v1 UI test API to ui.test.v2"
+star-desktop/src/gherkinTest/ | fun runDesktopComposeUiTest( | Task "Desktop tests: migrate from the deprecated Compose v1 UI test API to ui.test.v2"
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/MultiFrameSheets.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/ProcessingSettingsDialog.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/RenderVideoDialog.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/dialogs/StartupPrompts.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/sequence/BottomControls.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/sequence/RightPanel.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/windows/BlobProcessingWindowView.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/windows/DebugWindowView.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/src/main/kotlin/com/star/desktop/ui/windows/OutlierLinesPanel.kt | fun BasicTextField(value: String, | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"
+star-desktop/build.gradle.kts | val currentOs: String' is deprecated | Task "Desktop: move off the deprecated BasicTextField(value) overload and compose.desktop.currentOs"

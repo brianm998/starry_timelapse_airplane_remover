@@ -1,6 +1,21 @@
 {
-  "comment": "How both clients read a typed number and show a stored one. parse: the number the text says in a decimal (or whole-number) field, null when it is not one (a decimal comma only when there is no point; a sign, exponent or any stray character is invalid, never stripped). format: a double as a plain decimal, never exponent form.",
+  "comment": "How both clients read a typed number and show a stored one. parse: the number the text says in a decimal (or whole-number) field, null when it is not one (a decimal comma only when there is no point; a sign, exponent or any stray character is invalid, never stripped). format: a double as a plain decimal, never exponent form. keypointDivisor: what the Speed vs. Sharpness custom field of each client takes that text as, null when the field is marked wrong.",
   "parse": [
+    {
+      "text": "1,5",
+      "decimal": true,
+      "expected": 1.5
+    },
+    {
+      "text": "1,",
+      "decimal": true,
+      "expected": 1
+    },
+    {
+      "text": "1.5,2",
+      "decimal": true,
+      "expected": null
+    },
     {
       "text": "0,5",
       "decimal": true,
@@ -89,6 +104,48 @@
     {
       "text": ".",
       "decimal": true,
+      "expected": null
+    }
+  ],
+  "keypointDivisor": [
+    {
+      "text": "1,5",
+      "expected": 1.5
+    },
+    {
+      "text": "1,",
+      "expected": 1
+    },
+    {
+      "text": "1.5,2",
+      "expected": null
+    },
+    {
+      "text": "1.5",
+      "expected": 1.5
+    },
+    {
+      "text": " 2 ",
+      "expected": 2
+    },
+    {
+      "text": "8",
+      "expected": 8
+    },
+    {
+      "text": "2x",
+      "expected": null
+    },
+    {
+      "text": "15",
+      "expected": null
+    },
+    {
+      "text": "0,5",
+      "expected": null
+    },
+    {
+      "text": "",
       "expected": null
     }
   ],

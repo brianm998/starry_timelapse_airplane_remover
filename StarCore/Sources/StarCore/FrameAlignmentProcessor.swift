@@ -132,6 +132,12 @@ final public actor FrameAlignmentProcessor {
 
     public var numberOfAlignedFrames: Int { alignmentFrames.count }
 
+    /// The `groundHorizonExtension` handed to `ImageAligner.findFeatures`: the pixels below the
+    /// horizon over which the earth detection mask is ramped from 0 to 255.  Its two consumers
+    /// (`toGray8UWithMask`'s `copyTo` and AKAZE's mask) keep any non-zero pixel, so the ramp
+    /// selects the same ground as a hard edge and there is nothing here to set.
+    static let groundMaskRamp: Int32 = 100
+
     public func getAlignmentFrameIndices() -> [Int] { alignmentFrames }
 
     public func getStaticNeighborFrames() -> [Int] { staticNeighborFrames }
@@ -479,7 +485,7 @@ final public actor FrameAlignmentProcessor {
         let homographyAlignmentType = alignmentType
         let homographyWidth = Int32(self.width)
         let homographyHeight = Int32(self.height)
-        let result = await NativeWork.run { [self] in
+        let result = try await NativeWork.runUnlessCancelled { [self] in
             ImageAligner.computeHomography(
              baseKeypoints: homographyKeypoints,
              frameIndex: Int32(homographyIndex),
@@ -708,7 +714,7 @@ final public actor FrameAlignmentProcessor {
         let featureConfig = config
         let featureIndex = self.frameIndex
         let featureAlignmentType = alignmentType
-        let results = await NativeWork.run {
+        let results = try await NativeWork.runUnlessCancelled {
             ImageAligner.findFeatures(
              baseImage: baseMat,
              frameIndex: Int32(featureIndex),
@@ -717,7 +723,7 @@ final public actor FrameAlignmentProcessor {
              alignmentType: featureAlignmentType,
              maxKeypoints: Int32(featureConfig.alignmentMaxKeypoints),
              writeDebugImages: featureConfig.alignmentWriteDebugImages,
-             groundHorizonExtension: Int32(featureConfig.alignmentGroundHorizonExtension),
+             groundHorizonExtension: Self.groundMaskRamp,
              skyHorizonExtension: Int32(featureConfig.alignmentSkyHorizonExtension),
              baseImageDilateSize: Int32(featureConfig.alignmentBaseImageDilateSize),
              baseImageThresholdValue: Int32(featureConfig.alignmentBaseImageThresholdValue),
@@ -1200,19 +1206,9 @@ final public actor FrameAlignmentProcessor {
             )
         }
 
-        if let mergedHorizon = warpedResult.warpedHorizon,
-           let image = PixelatedImage(mat: mergedHorizon)
-        {
-            Log.d("saving merged horizon images")
-            try await imageAccessor.save(
-              image,
-              frameIndex: frameIndex,
-              as: .mergedHorizon,
-              atSizes: await self.outputSizes,
-              overwrite: true
-            )
-        }
-
+        // `warpedHorizon` is only for the caller. It is the merged mask just read back (or the
+        // reference that stands in for it), so it is not saved: rewriting it would replace this
+        // frame's hard link to the one mask a static sequence shares with a private copy.
         return warpedResult
     }
 

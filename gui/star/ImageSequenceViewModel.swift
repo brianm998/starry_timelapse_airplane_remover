@@ -314,6 +314,20 @@ public final class ImageSequenceViewModel {
         topViewModel?.report(error: error)
     }
 
+    /// The load failures already shown, so that going back to a frame does not raise the same alert again.
+    private var reportedOutlierLoadFailures: Set<String> = []
+
+    /// A frame's saved outliers could not be read: say so once, as the desktop client does.
+    func reportOutlierLoadFailure(frameIndex: Int, error: Error) {
+        if error is CancellationError { return }
+        Log.w("frame \(frameIndex) could not load its outliers: \(error)")
+        if reportedOutlierLoadFailures.insert("\(error)").inserted {
+            report(error: localized("ui.error_processing_frame", frameIndex, error))
+        }
+    }
+
+    func outlierLoadSucceeded() { reportedOutlierLoadFailures = [] }
+
     var initialLoadInProgress = false
     var loadingAllOutliers = false
     var loadingOutliers = false
@@ -1755,7 +1769,7 @@ public final class ImageSequenceViewModel {
         let stop = pendingStop
         pendingStop = nil
         Task.detached(priority: .userInitiated) { [self, mergeIndices] in
-            // An earlier Stop's cancel has to have landed before the mark is read, or it would drop this run.
+            // An earlier Stop has to have finished before the mark is read, or its cancel would drop this run.
             await stop?.value
             let cancelMark = await frameGraphBuilder.cancelMark
             // The only part that touches the disk: delete the output the old horizon went
@@ -1856,14 +1870,6 @@ public final class ImageSequenceViewModel {
             // Whether it came from the startup prompt or from Advanced settings, someone
             // picked this, so Config must not pick again underneath it.
             realConfig.keypointDivisorWasChosen = true
-            config.update(realConfig)
-        }
-    }
-    
-    public var alignmentGroundHorizonExtension: Int {
-        didSet {
-            var realConfig = config.config()
-            realConfig.alignmentGroundHorizonExtension = alignmentGroundHorizonExtension
             config.update(realConfig)
         }
     }
@@ -2050,14 +2056,6 @@ public final class ImageSequenceViewModel {
         }
     }
 
-    var homographySmoothingEpsilon: Double {
-        didSet {
-            var realConfig = config.config()
-            realConfig.homographySmoothingEpsilon = homographySmoothingEpsilon
-            config.update(realConfig)
-        }
-    }
-    
     // the threshold used in goodPixels(thresholdFactor: )
     var pixelThreshold: Double = 1.2 {
         didSet {
@@ -2542,7 +2540,6 @@ public final class ImageSequenceViewModel {
         self.mergeMemoryMultiplier = config.mergeMemoryMultiplier
         self.horizonMemoryMultiplier = config.horizonMemoryMultiplier
         self.horizonReservationFloorMB = config.horizonReservationFloorMB
-        self.homographySmoothingEpsilon = config.homographySmoothingEpsilon
         self.pixelThreshold = config.pixelThreshold
         self.allowEarthAlignment = config.allowEarthAlignment
         self.useReferenceHorizonSmoothing = config.useReferenceHorizonSmoothing
@@ -2561,7 +2558,6 @@ public final class ImageSequenceViewModel {
         self.horizonSpikeWindowHalf = config.horizonSpikeWindowHalf
 
         self.alignmentMaxKeypoints = config.alignmentMaxKeypoints
-        self.alignmentGroundHorizonExtension = config.alignmentGroundHorizonExtension
         self.alignmentSkyHorizonExtension = config.alignmentSkyHorizonExtension
         self.alignmentBaseImageDilateSize = config.alignmentBaseImageDilateSize
         self.alignmentBaseImageThresholdValue = config.alignmentBaseImageThresholdValue
@@ -3211,16 +3207,20 @@ public final class ImageSequenceViewModel {
     /// modal's Stop button does.
     func stopProcessing() {
         cancelProcessing()
-        // Kept, so a Start that follows waits for this cancel to land: a cancel that arrived
-        // after the next build had entered would drop that build.
+        // Kept, so a Start that follows waits for this cancel to land and for the operations already running to end: a cancel
+        // that arrived after the next build had entered would drop that build, and that build deletes artifacts the stopped
+        // run may still be writing.
         let previous = pendingStop
-        pendingStop = Task {
+        drainsInProgress += 1
+        pendingStop = Task { [weak self] in
             await previous?.value
-            await frameGraphBuilder.cancelAllOperations()
+            await frameGraphBuilder.cancelAllOperationsAndWait()
+            self?.drainsInProgress -= 1
+            self?.applyPauseToBuilder()
         }
     }
 
-    /// The cancel `stopProcessing` issued, until a Start has waited for it.
+    /// The cancel and drain `stopProcessing` issued, until a Start has waited for it.
     var pendingStop: Task<Void, Never>?
 
     /// Put the processing modal up for a run that is starting, unless the user has turned
@@ -3474,7 +3474,7 @@ public final class ImageSequenceViewModel {
             pendingStop = nil
             Task {
                 Log.d("beginProcessing")
-                // an earlier Stop's cancel has to have landed before this build starts.
+                // an earlier Stop's cancel has to have landed, and its operations ended, before this build starts.
                 await stop?.value
                 // The drain happens even when there is nothing to build.
                 if supersedingARun {
@@ -3778,8 +3778,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                                includingTrash: includingTrash)
+                    _ = try await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                    includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3798,8 +3798,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                          includingTrash: includingTrash)
+                    _ = try await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                              includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3810,10 +3810,10 @@ public final class ImageSequenceViewModel {
     /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
     private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
                                             renderImmediately: Bool,
-                                            _ select: @escaping @Sendable () async -> Void) async
+                                            _ select: @escaping @Sendable () async throws -> Void) async
     {
         await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
-            await select()
+            try await select()
             // the frame's own save of the decisions only warns in the banner when it cannot write
             try await frame.saveOutliersRemoveReasons()
             if renderImmediately {
@@ -3907,7 +3907,7 @@ public final class ImageSequenceViewModel {
         Log.d("processAllFrames start from \(startIndex) to \(String(describing: endIndex))")
 
         Task.detached(priority: .medium) { [self] in
-            // an earlier Stop's cancel has to have landed before this build starts.
+            // an earlier Stop's cancel has to have landed, and its operations ended, before this build starts.
             await stop?.value
             if supersedingARun {
                 await frameGraphBuilder.cancelAllOperationsAndWait()
@@ -4046,7 +4046,7 @@ public final class ImageSequenceViewModel {
             Task { @MainActor in
                 let frameView = self.frames[frameToClear.frameIndex]
                 frameView.dropOverlayImages()
-                frameView.outlierViews = nil
+                frameView.dropOutlierViews()
             }
         }.value
     }
@@ -4056,10 +4056,12 @@ public final class ImageSequenceViewModel {
         guard isAvailable(.frameReprocess) else { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
-        frameView.outlierViews = nil
+        frameView.dropOutlierViews()
             //frameView.loadingOutliersViews = true
         Task.detached(priority: .userInitiated) { [self] in
             do {
+                // a saved file that cannot be read throws here: finding again would write over it
+                try await frame.loadOutliers(loadOnly: true)
                 await frame.initializeEmptyOutlierGroups()
                 try await frame.findOutliers()
 
@@ -4180,7 +4182,12 @@ public final class ImageSequenceViewModel {
                 let view = self.frames[index]
                 guard view.frame != nil else { continue }
                 if await view.frame?.getOutlierGroups() == nil || view.outlierViews == nil {
-                    await view.loadFullOutliers()
+                    do {
+                        try await view.loadFullOutliers()
+                        self.outlierLoadSucceeded()
+                    } catch {
+                        self.reportOutlierLoadFailure(frameIndex: index, error: error)
+                    }
                 }
             }
             let keep = self.currentIndex

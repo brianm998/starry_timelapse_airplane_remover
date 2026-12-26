@@ -122,25 +122,24 @@ final public actor FrameOutlierProcessor {
     // Mark - Outliers
     
 
-    // loads outliers from a combination of the outliers.tiff image and the subtraction image,
-    // if they are present
-    public func loadOutliersFromFile() async -> OutlierGroups? {
-        try? await outliersFileSystemMonitor.load() {
-            do {
-                // newer file format, default to this
-                return try await loadOutliersFromBinaryFile()
-            } catch {
-                // say why, so "file missing" and "present but unreadable" can be told apart
-                let path = await blobBinaryFilename
-                let exists = FileManager.default.fileExists(atPath: path)
-                if exists {
-                    Log.i("frame \(frameIndex) failed to load outliers from \(path) (file exists): \(error)")
-                } else {
-                    Log.d("frame \(frameIndex) has no outliers at \(path)")
-                }
+    // The frame's saved outlier groups: nil when there is no outlier file, a throw when there is one that
+    // cannot be read, so that it is never taken for "none found yet" and detected over.
+    public func loadOutliersFromFile() async throws -> OutlierGroups? {
+        try await outliersFileSystemMonitor.load() {
+            let path = await blobBinaryFilename
+            guard FileManager.default.fileExists(atPath: path) else {
+                Log.d("frame \(frameIndex) has no outliers at \(path)")
+                return nil
             }
-
-            return nil
+            do {
+                return try await loadOutliersFromBinaryFile()
+            } catch let error as CancellationError {
+                throw error
+            } catch {
+                Log.i("frame \(frameIndex) failed to load outliers from \(path) (file exists): \(error)")
+                // the error names the file that failed: the trash and the decisions are read with it
+                throw error as? OutlierFileUnreadable ?? OutlierFileUnreadable(path: path)
+            }
         }
     }
 
@@ -173,6 +172,8 @@ final public actor FrameOutlierProcessor {
     public func findOutliers(within bounds: BoundingBox) async throws {
         Log.d("shovel frame \(frameIndex) finding outliers within bounds \(bounds)")
 
+        // the saved groups first: the write below would otherwise replace them with these alone
+        try await loadOutliers(loadOnly: true)
         if outlierGroups == nil {
             unsavedDecisions = nil // ids start over
             outlierGroups = OutlierGroups(
@@ -308,7 +309,7 @@ final public actor FrameOutlierProcessor {
         if outlierGroups == nil {
             // nil outlier groups means that we haven't tried to get outliers for this frame yet
             Log.d("frame \(frameIndex) loading outliers")
-            if let outlierGroups = await loadOutliersFromFile() {
+            if let outlierGroups = try await loadOutliersFromFile() {
                 callbacks.frameOutliersLoadedCallback?(frameIndex, .loading)
                 Log.d("frame \(frameIndex) loading outliers from file")
                 // bound once: `frame` is weak and the sequence can close during these awaits
@@ -837,7 +838,7 @@ final public actor FrameOutlierProcessor {
     
     public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool,
                                                         overwrite: Bool = false,
-                                                        minimumSize: Int? = nil) async {
+                                                        minimumSize: Int? = nil) async throws {
         if let classifier = await currentClassifier.get(for: .all) {
             _ = await foreachOutlierGroupMulti(includingTrash: includingTrash) { group, isInTrash in
                 if let minimumSize,
@@ -865,9 +866,16 @@ final public actor FrameOutlierProcessor {
                 }
                 return didChange
             }
+            try await writePromotions()
         } else {
             Log.w("no classifier")
         }
+    }
+
+    /// A bulk edit that took groups out of the trash has to rewrite both binaries, or they are
+    /// back in the trash on reopen.
+    private func writePromotions() async throws {
+        try await outlierGroups?.writePromotions(to: await outliersDirname)
     }
 
     public func clearOutlierGroupValueCaches(includingTrash: Bool) async {
@@ -927,7 +935,7 @@ final public actor FrameOutlierProcessor {
     }
 
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
-                                      includingTrash: Bool) async -> Bool
+                                      includingTrash: Bool) async throws -> Bool
     {
         await ensureOutliersLoaded()
         let didChange = await Task.detached(priority: .userInitiated) {
@@ -947,11 +955,13 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        // after the frame is marked, so that a failed write still leaves its decisions to be saved
+        try await writePromotions()
         return didChange
     }
 
     public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool,
-                                            includingTrash: Bool) async -> Bool
+                                            includingTrash: Bool) async throws -> Bool
     {
         await ensureOutliersLoaded()
         let didChange = await Task.detached(priority: .userInitiated) {
@@ -973,6 +983,7 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        try await writePromotions()
         return didChange
     }
 
@@ -1004,7 +1015,7 @@ final public actor FrameOutlierProcessor {
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
                                       between startLocation: CGPoint,
                                       and endLocation: CGPoint,
-                                      includingTrash: Bool) async
+                                      includingTrash: Bool) async throws
     {
         let didChange = await foreachOutlierGroupMulti(
           between: startLocation,
@@ -1025,6 +1036,7 @@ final public actor FrameOutlierProcessor {
             }
             await frame?.updateCombineSubjects()
         }
+        try await writePromotions()
     }
     // Mark - File output
 

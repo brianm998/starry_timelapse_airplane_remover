@@ -399,6 +399,24 @@ final class SharedConstantsTests: XCTestCase {
         XCTAssertEqual(junk.committed, 2.0, "text that is not a value leaves the draft alone")
     }
 
+    /// `numberInput.json`'s `keypointDivisor` cases: what the custom field takes, and when it is marked wrong. The desktop's
+    /// `NumberInputVectorTest` reads the same ones.
+    func testKeypointDivisorCustomFieldReadsTheSharedCases() throws {
+        let url = Self.path.deletingLastPathComponent().appendingPathComponent("numberInput.json")
+        let vector = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let cases = try XCTUnwrap(vector["keypointDivisor"] as? [[String: Any]])
+        XCTAssertGreaterThan(cases.count, 5)
+        for c in cases {
+            let text = try XCTUnwrap(c["text"] as? String)
+            let expected = (c["expected"] as? NSNumber)?.doubleValue
+            XCTAssertEqual(KeypointDivisorStartupView.parse(text), expected, "\"\(text)\"")
+            XCTAssertEqual(KeypointDivisorStartupView.customProblem(text) == nil, expected != nil, "\"\(text)\"")
+        }
+        var draft = KeypointDivisorDraft(original: 2.0)
+        for text in ["1", "1,", "1,5"] { draft.typed(text) }
+        XCTAssertEqual(draft.committed, 1.5)
+    }
+
     /// The settings sheet is tabs, and the desktop's are the same tabs in the same order, opening on the same one.
     func testTheSettingsTabsAreTheDesktops() throws {
         let rule = try XCTUnwrap(try doc()["settingsTabs"] as? [String: Any])

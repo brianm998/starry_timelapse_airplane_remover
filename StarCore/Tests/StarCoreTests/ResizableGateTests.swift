@@ -14,8 +14,8 @@ final class ResizableGateTests: XCTestCase {
 
     func testRaisingTheWidthWakesWaiters() async {
         let gate = ResizableGate(max: 1)
-        await gate.acquire()
-        let tasks = (0..<3).map { _ in Task { await gate.acquire() } }
+        _ = await gate.acquire()
+        let tasks = (0..<3).map { _ in Task { _ = await gate.acquire() } }
         let parked = await waitUntil { gate.waiting == 3 }
         XCTAssertTrue(parked)
         gate.set(max: 4)
@@ -26,10 +26,10 @@ final class ResizableGateTests: XCTestCase {
 
     func testLoweringTheWidthLetsInFlightFinishAndAdmitsNoOneUntilItDrains() async {
         let gate = ResizableGate(max: 4)
-        for _ in 0..<4 { await gate.acquire() }
+        for _ in 0..<4 { _ = await gate.acquire() }
         gate.set(max: 2)
         let admitted = Admitted()
-        let waiter = Task { await gate.acquire(); admitted.set() }
+        let waiter = Task { _ = await gate.acquire(); admitted.set() }
         let parked = await waitUntil { gate.waiting == 1 }
         XCTAssertTrue(parked)
         gate.release(); gate.release()
@@ -40,29 +40,66 @@ final class ResizableGateTests: XCTestCase {
         XCTAssertTrue(admitted.value)
     }
 
-    func testSlotsNeverLeakOnCancellation() async {
+    /// A Stop cancels every parked task at once: none may get a slot, so none runs its work
+    /// and the count never passes the width.
+    func testCancelledWaitersAreNotAdmitted() async {
         let gate = ResizableGate(max: 1)
-        await gate.acquire()
-        let waiter = Task {
-            await gate.acquire()
-            // a cancelled waiter is granted a slot so the release below stays balanced
-            gate.release()
+        _ = await gate.acquire()
+        let ran = Order()
+        let peak = Gauge()
+        let waiters = (0..<8).map { i in
+            Task {
+                guard await gate.acquire() else { return }
+                peak.observe(gate.inFlight)
+                ran.add("\(i)")
+                gate.release()
+            }
         }
+        let parked = await waitUntil { gate.waiting == 8 }
+        XCTAssertTrue(parked)
+        for waiter in waiters { waiter.cancel() }
+        for waiter in waiters { await waiter.value }
+        XCTAssertEqual(ran.values, [])
+        XCTAssertEqual(peak.peak, 0)
+        XCTAssertEqual(gate.inFlight, 1, "only the holder that was there before the cancel")
+        XCTAssertEqual(gate.waiting, 0)
+        gate.release()
+        XCTAssertEqual(gate.inFlight, 0)
+    }
+
+    func testATaskAlreadyCancelledGetsNoFreeSlot() async {
+        let gate = ResizableGate(max: 1)
+        let task = Task { () -> Bool in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await gate.acquire()
+        }
+        let admitted = await task.value
+        XCTAssertFalse(admitted)
+        XCTAssertEqual(gate.inFlight, 0)
+    }
+
+    func testIgnoringCancellationWaitsItsTurn() async {
+        let gate = ResizableGate(max: 1)
+        _ = await gate.acquire()
+        let waiter = Task { await gate.acquireIgnoringCancellation() }
         let parked = await waitUntil { gate.waiting == 1 }
         XCTAssertTrue(parked)
         waiter.cancel()
-        await waiter.value
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(gate.waiting, 1, "still queued behind the holder")
+        XCTAssertEqual(gate.inFlight, 1)
         gate.release()
-        XCTAssertEqual(gate.inFlight, 0)
-        XCTAssertEqual(gate.waiting, 0)
+        await waiter.value
+        XCTAssertEqual(gate.inFlight, 1)
+        gate.release()
     }
 
     func testExtraReleaseDoesNotInflateTheWidth() async {
         let gate = ResizableGate(max: 1)
         gate.release()
-        await gate.acquire()
+        _ = await gate.acquire()
         XCTAssertEqual(gate.inFlight, 1)
-        let waiter = Task { await gate.acquire() }
+        let waiter = Task { _ = await gate.acquire() }
         let parked = await waitUntil { gate.waiting == 1 }
         XCTAssertTrue(parked, "one slot, one holder: the second caller must wait")
         gate.release()
@@ -74,7 +111,7 @@ final class ResizableGateTests: XCTestCase {
     /// served every parked task first, so a stream of tasks could starve a blocking caller.
     func testABlockingCallerQueuedFirstIsGrantedBeforeLaterTasks() async {
         let gate = ResizableGate(max: 1)
-        await gate.acquire()
+        _ = await gate.acquire()
         let order = Order()
 
         let blocker = Thread { gate.acquireBlocking(); order.add("thread"); gate.release() }
@@ -85,7 +122,7 @@ final class ResizableGateTests: XCTestCase {
         // one at a time: tasks started together can park in either order
         var tasks: [Task<Void, Never>] = []
         for i in 0..<3 {
-            tasks.append(Task { await gate.acquire(); order.add("task\(i)"); gate.release() })
+            tasks.append(Task { _ = await gate.acquire(); order.add("task\(i)"); gate.release() })
             let parked = await waitUntil { gate.waiting == 2 + i }
             XCTAssertTrue(parked)
         }
@@ -100,10 +137,10 @@ final class ResizableGateTests: XCTestCase {
     /// And the other way round: tasks that queued first are not overtaken by a later thread.
     func testATaskQueuedFirstIsNotOvertakenByALaterBlockingCaller() async {
         let gate = ResizableGate(max: 1)
-        await gate.acquire()
+        _ = await gate.acquire()
         let order = Order()
 
-        let task = Task { await gate.acquire(); order.add("task"); gate.release() }
+        let task = Task { _ = await gate.acquire(); order.add("task"); gate.release() }
         let parkedTask = await waitUntil { gate.waiting == 1 }
         XCTAssertTrue(parkedTask)
         let blocker = Thread { gate.acquireBlocking(); order.add("thread"); gate.release() }
@@ -145,7 +182,7 @@ final class ResizableGateTests: XCTestCase {
             for t in 0..<tasks {
                 g.addTask {
                     for _ in 0..<rounds {
-                        await gate.acquire()
+                        _ = await gate.acquire()
                         inside.enter()
                         try? await Task.sleep(nanoseconds: 200_000)
                         inside.leave()
@@ -175,12 +212,13 @@ final class ResizableGateTests: XCTestCase {
         private(set) var peak = 0
         func enter() { lock.lock(); current += 1; peak = max(peak, current); lock.unlock() }
         func leave() { lock.lock(); current -= 1; lock.unlock() }
+        func observe(_ value: Int) { lock.lock(); peak = max(peak, value); lock.unlock() }
     }
 
     func testBlockingAndAsyncCallersShareOneCount() async {
         let gate = ResizableGate(max: 1)
         gate.acquireBlocking()
-        let waiter = Task { await gate.acquire() }
+        let waiter = Task { _ = await gate.acquire() }
         let parked = await waitUntil { gate.waiting == 1 }
         XCTAssertTrue(parked)
         gate.release()

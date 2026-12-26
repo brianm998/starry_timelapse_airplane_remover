@@ -554,9 +554,17 @@ struct StarCli: AsyncParsableCommand {
                 }
                 var format = frameFormat ?? .tiff16
                 if let tiffCompression { format.tiffCompression = tiffCompression }
-                let inBackground = extractInBackground
-                  ?? (VideoProbe.probe(videoAt: inputImageSequenceDirname)?.extractInBackgroundByDefault ?? false)
+                let probe = VideoProbe.probe(videoAt: inputImageSequenceDirname)
+                let inBackground = extractInBackground ?? (probe?.extractInBackgroundByDefault ?? false)
                 let lastReported = DecileTracker()
+                // Before a frame is written. A warning, not a refusal, like the run's own check.
+                if let warning = videoExtractionDiskWarning(
+                     probe: probe,
+                     format: format,
+                     videoPath: inputImageSequenceDirname)
+                {
+                    writeToStderr(warning + "\n")
+                }
                 if inBackground {
                     let settings = FrameExtractionSettings(
                       maxJumpWorkers: extractionJumpWorkers ?? FrameExtractionSettings.defaultMaxJumpWorkers,
@@ -698,7 +706,10 @@ struct StarCli: AsyncParsableCommand {
                         for: .console)
             } else {
                 // enable updatable logging when not doing console logging
-                callbacks.updatable = UpdatableLog()
+                // Redrawing in place needs a terminal; a pipe or a file gets plain lines.
+                callbacks.updatable = stdoutIsTerminal()
+                  ? UpdatableLog()
+                  : UpdatableLog(redrawInterval: UpdatableLog.plainRedrawInterval, plain: true)
 
                 if let updatable = callbacks.updatable {
                     Log.add(
@@ -708,13 +719,7 @@ struct StarCli: AsyncParsableCommand {
                     let name = inputImageSequenceName
                     let path = inputImageSequencePath
                     let message = "star v\(Config.latestVersion) is processing images from sequence in \(path)/\(name)"
-                    Task {
-                        await updatable.log(
-                          name: "star",
-                          message: message,
-                          value: -1
-                        )
-                    }
+                    await updatable.log(name: "star", message: message, value: -1)
                 }
             }
 
@@ -810,6 +815,8 @@ struct StarCli: AsyncParsableCommand {
             // exits non-zero.
             var thrownFailure: Error?
             var frameErrors: [String] = []
+            // The last line of a successful run, printed once everything else is out.
+            var successMessage: String?
 
             do {
                 
@@ -897,6 +904,11 @@ struct StarCli: AsyncParsableCommand {
                     }
                 }
 
+                // The video's sound may still be coming out: without `--render-video` nothing else has waited for it, and
+                // exiting would lose it.
+                if let extractingSource { try await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+                await leaveTheExitToShutdown()
+
                 let removedFrames = await cleanUpAfterRun(
                   config: config,
                   configPath: config.jsonPath(named: await configManager.jsonFilename()),
@@ -905,18 +917,10 @@ struct StarCli: AsyncParsableCommand {
                   rendered: rendered,
                   frameSource: processor.imageSequence.source)
 
-                if frameErrors.isEmpty, let updatable = callbacks.updatable {
-                    // not naming a folder that has just been deleted
-                    let message = removedFrames
-                      ? "star processing was successful"
-                      : "star processing was successful, output sequence is in \(config.outputSequenceDirname)"
-                    Task {
-                        await updatable.log(
-                          name: "star",
-                          message: message,
-                          value: 1000
-                        )
-                    }
+                if frameErrors.isEmpty, thrownFailure == nil {
+                    successMessage = runSuccessMessage(outputFolder: config.outputSequenceDirname,
+                                                       removedFrames: removedFrames,
+                                                       videoPath: rendered?.videoPath)
                 }
 
             } catch {
@@ -924,6 +928,10 @@ struct StarCli: AsyncParsableCommand {
                 Log.e("\(error)")
                 thrownFailure = error
             }
+
+            // A run that failed keeps the video's sound too, for the resume.
+            if let extractingSource { try? await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+            await leaveTheExitToShutdown()
 
             // Reached whether the run succeeded or threw: a failure that got as far as being
             // caught and logged is not a crash, and leaving the marker behind would have the
@@ -946,7 +954,18 @@ struct StarCli: AsyncParsableCommand {
             FFmpegProcesses.terminateAllNow()
 
             await TaskWaiter.shared.finish()
+            // Awaited and drawn here: left to a task of its own it was usually lost to the exit.
+            if let successMessage, let updatable = callbacks.updatable {
+                await updatable.finish(name: "star", message: successMessage)
+            } else {
+                // a failed run: rows still waiting for their turn to be drawn would be lost to the exit
+                await callbacks.updatable?.flush()
+            }
             await logging.gremlin.finishLogging() // XXX broken on swift6 :(
+            // with console logging there is no updatable log, and the queued lines are now out
+            if let successMessage, callbacks.updatable == nil {
+                print(successMessage)
+            }
 
             // Exit non-zero so anything scripting star can tell the difference. `ExitCode`
             // rather than rethrowing the original error: ArgumentParser prints what it is
@@ -961,6 +980,43 @@ struct StarCli: AsyncParsableCommand {
             throw ValidationError("need to provide input")
         }
     }
+}
+
+/// Whether standard output is a terminal, rather than a pipe or a file.
+func stdoutIsTerminal() -> Bool {
+    #if os(Windows)
+    return _isatty(1) != 0
+    #else
+    return isatty(STDOUT_FILENO) != 0
+    #endif
+}
+
+/// The warning for a video whose frames will not fit beside it, or nil when they will, or when that cannot be told.
+/// Frames already extracted count towards what is needed.
+func videoExtractionDiskWarning(
+  probe: VideoProbe?,
+  format: FrameDecodeFormat,
+  videoPath: String,
+  availableBytes: (String) -> UInt64? = { DiskSpaceCheck.availableBytes(forPath: $0) }
+) -> String? {
+    let folder = VideoFrameSource.outputFolder(forVideoAt: videoPath)
+    guard let total = probe?.estimatedBytes(for: format), total > 0,
+          let available = availableBytes(folder)
+    else { return nil }
+    let extracted = DiskSpaceCheck.sequenceInputBytes(inDirectory: folder)
+    let needed = UInt64(total) > extracted ? UInt64(total) - extracted : 0
+    guard needed > available else { return nil }
+    return "⚠️  " + localized("warning.low_disk_space.message",
+                             needed.humanReadableBytes, available.humanReadableBytes)
+      + " " + localized("warning.low_disk_space.suggestion", (needed - available).humanReadableBytes)
+}
+
+/// The last line of a successful run.  It names where the output is: the frames' folder, or the rendered video when the
+/// frames were deleted after it.
+func runSuccessMessage(outputFolder: String, removedFrames: Bool, videoPath: String?) -> String {
+    if !removedFrames { return localized("cli.success_output_folder", outputFolder) }
+    if let videoPath { return localized("cli.success_output_video", videoPath) }
+    return localized("cli.success")
 }
 
 /// Once a shutdown is under way it owns the exit: `run()` returning first would end the process before the marker is cleared
@@ -994,7 +1050,11 @@ func watchForClosedOutput(_ descriptor: Int32 = 1,
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
     // Held strongly: off macOS the protocol is not class-bound, so it cannot be captured weakly.  cancel() releases the
     // handler, which breaks the cycle; the caller always cancels.
-    nonisolated(unsafe) let watched = timer
+    #if canImport(Darwin)
+    let watched = timer
+    #else
+    nonisolated(unsafe) let watched = timer // not Sendable off macOS
+    #endif
     timer.setEventHandler {
         var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
         // macOS says a reader is gone with POLLHUP, Linux with POLLERR

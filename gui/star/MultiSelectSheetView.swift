@@ -10,7 +10,7 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     case someBefore = "some previous frames ending here"
     
     var localizedName: String {
-        localized("multi_selection.\(rawValue)")
+        localized("multi_selection.\(idName)")
     }
 
     /// "some frames" has a number the user types and no sentence under the choices.
@@ -311,6 +311,7 @@ struct MultiSelectSheetView: View {
         let end = endIndex ?? frames.count
         let frames: [FrameViewModel] = frames
         let currentIndex = currentIndex
+        let includingTrash = includingTrash
         Log.w("updateFrames(shouldRemove: \(shouldRemove), startIndex: \(startIndex), endIndex: \(String(describing: endIndex))")
         if let selectionStart = selectionStart,
            let selectionEnd = selectionEnd
@@ -322,10 +323,12 @@ struct MultiSelectSheetView: View {
                 {
                     let new_value = shouldRemove
                     Task {
-                        await frame.userSelectAllOutliers(toShouldRemove: new_value,
-                                                          between: selectionStart,
-                                                          and: selectionEnd,
-                                                          includingTrash: includingTrash)
+                        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
+                            try await frame.userSelectAllOutliers(toShouldRemove: new_value,
+                                                                  between: selectionStart,
+                                                                  and: selectionEnd,
+                                                                  includingTrash: includingTrash)
+                        }
                         // save outlier removeability changes here
                         await frame.writeOutliersRemoveReasons()
 

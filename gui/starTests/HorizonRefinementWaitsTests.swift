@@ -97,6 +97,65 @@ final class HorizonRefinementWaitsTests: XCTestCase {
         await frameGraphBuilder.cancelAllOperationsAndWait()
     }
 
+    /// Stop, then Start while an operation of the stopped run is still executing: the new run waits for it before it builds,
+    /// so it deletes nothing that operation may still be writing.  The window shows the Stop at once.
+    @MainActor
+    func testAStartAfterAStopWaitsForTheStoppedRunsOperations() async throws {
+        let (model, manager, dir) = try await threeFrameModel()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        await frameGraphBuilder.set(configManager: manager)
+        model.userPreferences.skipRenderPromptAfterProcessing = true
+
+        // An output with no record and no keypoints behind it: the next build's invalidation pass deletes or rebuilds it.
+        let accessor = try XCTUnwrap(model.frames[0].frame).imageAccessor
+        let output = try XCTUnwrap(accessor.nameForImage(frameIndex: 0, ofType: .final, atSize: .original))
+        try FileManager.default.createDirectory(atPath: (output as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
+        let stale = Data("stale".utf8)
+        try stale.write(to: URL(fileURLWithPath: output))
+
+        // The stopped run's operation: executing, and deaf to the cancel.
+        let release = DispatchSemaphore(value: 0)
+        let held = BlockOperation { release.wait() }
+        await frameGraphBuilder.add(operation: held)
+        defer { release.signal() }
+        for _ in 0..<500 where !held.isExecuting { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(held.isExecuting)
+        model.isProcessingFrames = true
+        model.processingModalShowing = true
+        let builds = frameGraphViewModel.graphBuildsCompleted
+
+        model.stopProcessing()
+
+        // no suspension since the Stop, so this is what the window shows before anything has been waited for
+        XCTAssertFalse(model.isProcessingFrames)
+        XCTAssertFalse(model.processingModalShowing)
+
+        model.updateSettingsAndProcess(reprocess: true)
+
+        XCTAssertTrue(model.isProcessingFrames)
+        // a pause asked for during the wait must not suspend the queue the cancelled operations are still on
+        model.pauseProcessing()
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        XCTAssertFalse(frameGraphBuilder.isPaused)
+        XCTAssertEqual(frameGraphViewModel.graphBuildsCompleted, builds, "the new run built while the old one was running")
+        XCTAssertEqual(try? Data(contentsOf: URL(fileURLWithPath: output)), stale, "deleted under the stopped run")
+        model.resumeProcessing()
+
+        release.signal()
+
+        let deadline = Date().addingTimeInterval(60)
+        while frameGraphViewModel.graphBuildsCompleted == builds && Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertGreaterThan(frameGraphViewModel.graphBuildsCompleted, builds, "the new run never built")
+        XCTAssertNotEqual(try? Data(contentsOf: URL(fileURLWithPath: output)), stale)
+
+        // nothing is left running for the next test
+        model.stopProcessing()
+        await model.pendingStop?.value
+    }
+
     /// A model over three small frames on disk, and the directory to remove afterwards.
     @MainActor
     private func threeFrameModel() async throws -> (ImageSequenceViewModel, ConfigManager, URL) {

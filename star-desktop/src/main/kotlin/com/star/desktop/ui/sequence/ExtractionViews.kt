@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /**
  * The band along the scrub slider showing which frames are extracted, as a video player shows what is buffered: where the user can go without
@@ -144,7 +144,7 @@ fun FrameWaitPanelContent(index: Int, seekable: Boolean, etaOf: suspend (Int) ->
                 if (e != null && e.known) {
                     if (now) {
                         Text(localized("ui.frame_extracting_now", ExtractionFormat.duration(e.seconds)), color = StarColors.white, fontSize = 13.sp)
-                        LinearProgressIndicator(Modifier.width(260.dp), color = StarColors.accent)
+                        StarIndeterminateBar(Modifier.width(260.dp), color = StarColors.accent)
                     } else {
                         Text(
                             localized("ui.frame_extraction_in_order", "%,d".format(e.sweepHead), ExtractionFormat.duration(e.seconds)),
@@ -154,7 +154,7 @@ fun FrameWaitPanelContent(index: Int, seekable: Boolean, etaOf: suspend (Int) ->
                     }
                 } else {
                     Text(localized("ui.frame_extraction_estimating"), color = StarColors.white, fontSize = 13.sp)
-                    LinearProgressIndicator(Modifier.width(260.dp), color = StarColors.accent)
+                    StarIndeterminateBar(Modifier.width(260.dp), color = StarColors.accent)
                 }
                 if (!now) Text(localized("ui.frame_extraction_in_order_reason"), color = StarColors.textSecondary, fontSize = 11.sp)
                 if (e != null && e.error.isNotEmpty()) Text(localized("ui.extraction_failed", e.error), color = StarColors.red, fontSize = 12.sp)
