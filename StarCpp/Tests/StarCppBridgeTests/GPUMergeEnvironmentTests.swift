@@ -17,6 +17,12 @@ final class GPUMergeEnvironmentTests: XCTestCase {
         }
     }
 
+    func testMergeOnByDefaultNeedsUnifiedMemory() {
+        XCTAssertTrue(GPUCapability.mergeOnByDefault(unifiedMemory: { true }))
+        XCTAssertFalse(GPUCapability.mergeOnByDefault(unifiedMemory: { false }), "a discrete GPU")
+        XCTAssertFalse(GPUCapability.mergeOnByDefault(unifiedMemory: { nil }), "no GPU")
+    }
+
     func testEffectiveUseGPU() {
         let off = [variable: "0"]
         XCTAssertFalse(GPUCapability.effectiveUseGPU(true, environment: off), "a caller's true is overridden")

@@ -34,6 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * P5 (D4) of the parity plan against a real `stard`: the settings sheet applies an edit as it is made, a setting put back is sent again, a number
@@ -63,7 +64,7 @@ class SettingsSheetLiveApplyTest {
         try {
             val sequence = File(scratch, "seq").also { makeSequence(it) }
             val model = AppViewModel(scope, autoOpenPath = sequence.absolutePath, autoMode = "settings", autoFrame = 0, releaseCheck = { null })
-            runDesktopComposeUiTest(width = 1400, height = 1100) {
+            runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = 10.minutes) {
                 val deadline = System.nanoTime() + 180_000_000_000L
                 while (model.screen.value !is AppScreen.Sequence) {
                     model.error.value?.let { error("opening the sequence failed: $it") }

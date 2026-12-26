@@ -49,7 +49,7 @@
   "cli.help.terminal_log_level": "star 直接输出到终端的日志级别。",
   "cli.help.tiff_compression": "从视频提取的帧的 TIFF 压缩：packbits（默认）或 none。未压缩的帧读取速度约快 1.5 到 2 倍；压缩的帧只有在画面中有大片单色区域（例如黑色地面）时才更小。",
   "cli.help.use": "star 可以使用这台 Mac 的多少资源：完整（默认）、均衡或轻量。\n完整会用尽机器的全部资源。均衡和轻量会限制内存、CPU、GPU 和\n磁盘的使用，并以较低优先级运行，让其他应用保持流畅。",
-  "cli.help.use_gpu": "对齐扭曲和中值合并内核使用 GPU（在支持的 Mac 上为 Metal）。默认启用；\n没有受支持 GPU 的机器无论此标志如何都会使用 CPU。--no-use-gpu 会关闭此功能\n并始终使用 CPU。与此处的其他标志一样保存在配置中，因此未重复该标志的\n恢复操作会保留相同的选择。",
+  "cli.help.use_gpu": "对齐扭曲和中值合并内核使用 GPU（在支持的 Mac 上为 Metal）。当 GPU 与 CPU 共享内存时（Apple silicon）默认启用，否则默认关闭；\n没有受支持 GPU 的机器无论此标志如何都会使用 CPU。--no-use-gpu 会关闭此功能\n并始终使用 CPU。与此处的其他标志一样保存在配置中，因此未重复该标志的\n恢复操作会保留相同的选择。",
   "cli.help.use_gpu_for_akaze": "使用从零编写、GPU 加速的 AKAZE 地面关键点检测重新实现，取代 OpenCV 自带的 cv::AKAZE。与 --use-gpu 不同，默认关闭：OpenCV 的 AKAZE 内部结构未通过任何公共 API 公开，因此这是一个从零开始的移植版本，针对真实的 cv::AKAZE 进行了验证，而不是直接调用它，并且比 --use-gpu 涵盖的扭曲/合并内核带来更大的行为偏差风险。无论此标志如何都需要 GPU 硬件。与此处的其他标志一样保存在配置中。",
   "cli.help.use_gpu_for_sift": "使用从零编写、GPU 加速的 SIFT 天空/星星关键点检测重新实现，取代 OpenCV 自带的 cv::SIFT。与 --use-gpu 不同，默认关闭：OpenCV 的 SIFT 内部结构未通过任何公共 API 公开，因此这是一个从零开始的移植版本，针对真实的 cv::SIFT 进行了验证，而不是直接调用它，并且比 --use-gpu 涵盖的扭曲/合并内核带来更大的行为偏差风险。无论此标志如何都需要 GPU 硬件。与此处的其他标志一样保存在配置中。",
   "cli.help.version": "显示版本号",

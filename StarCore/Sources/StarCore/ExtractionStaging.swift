@@ -34,6 +34,23 @@ enum ExtractionStaging {
         return (pid, String(fields[1]))
     }
 
+    /// Whether a star that is running has a staging folder under `root`, and so is extracting into the folder holding it.  Another
+    /// process's folder counts while that process is alive.  One of this process counts only when `ownToken` names the asking
+    /// source and the folder is another source's; with a nil token none of this process's count.  Folders that name no owner
+    /// are ignored, and a missing `root` has nobody in it.
+    static func hasLiveOwner(inRoot root: String,
+                             countingOwnProcessExcept ownToken: String?,
+                             ownPid: Int32 = ProcessInfo.processInfo.processIdentifier,
+                             isAlive: (Int32) -> Bool = { StaleTempFiles.processIsAlive($0) }) -> Bool
+    {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: root) else { return false }
+        return names.contains { name in
+            guard let owner = owner(ofFolderName: name) else { return false }
+            if owner.pid == ownPid { return ownToken != nil && owner.token != ownToken }
+            return isAlive(owner.pid)
+        }
+    }
+
     /// Removes what is under `root` that nobody is using, then `root` itself if that emptied it.  A folder with an owner goes
     /// if it is this source's (`ownToken`) or its owner is not running; another source of this process keeps its own.  A
     /// folder without an owner goes unless `isBeingWritten` says so; it is given those names all at once.

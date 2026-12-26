@@ -7,6 +7,8 @@ name: pr-gate
 # A push to develop also skips the `linux` and `macos` jobs that already passed on that exact commit
 # (MASON runs this workflow on mason/ci/<batch> and then fast-forwards develop to the commit it tested):
 # see the `changes` job and .github/scripts/already_proven.py.
+# On mason/ci/<batch> the macOS jobs are skipped: the macOS build and package tests run before landing on a MASON
+# node, in the batch tier (.mason/landing.toml). The push to develop runs them.
 # The slow workflows (Gherkin smoke, the installers, wgpu) are not part of this gate; they block a merge only
 # when they fail on a PR where develop passes them. The full Gherkin matrix is post-merge only.
 #
@@ -32,7 +34,8 @@ jobs:
   # ─── does the change touch the program at all? The one place that decides ─────────
   # The list mirrors paths-ignore in cli.yml (glob syntax there, `case` syntax here: `*` crosses `/`).
   # Only pull_request is narrowed by path: `program` and `macos` are true for a push to develop or a manual run,
-  # because develop's result is the baseline the pipeline's CI judge compares PRs with.
+  # because develop's result is the baseline the pipeline's CI judge compares PRs with. The exception is a run on
+  # a mason/ci/** landing branch, where `macos` is false (the batch tier ran those tests on a MASON node).
   # A push to develop may still skip `linux` or `macos`, each only when that very job passed on the same
   # SHA in an earlier run and develop holds the cache it would save (.github/scripts/already_proven.py; the job
   # log names the run). Any doubt runs it. A manual run (the proof itself) and a pull_request never skip for this.
@@ -58,6 +61,14 @@ jobs:
     with:
       platforms: linux
 
+  ffmpeg-macos:
+    name: ffmpeg (macos)
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    uses: ./.github/workflows/ffmpeg-gpu.yml
+    with:
+      platforms: macos
+
   opencv-macos:
     name: OpenCV (macos)
     needs: changes
@@ -78,7 +89,8 @@ jobs:
       linux_proven: ${{ steps.proven.outputs.linux_proven }}
       macos_proven: ${{ steps.proven.outputs.macos_proven }}
       program: ${{ steps.decide.outputs.program }}
-      # true on every event but a pull_request; on a PR only when it touches a macOS-specific path (.github/scripts/macos-paths.sh).
+      # false on a mason/ci/** landing branch. Otherwise true on every event but a pull_request; on a PR only when it touches a
+      # macOS-specific path (.github/scripts/macos-paths.sh).
       # Everything else the macOS jobs do, Linux does on the PR, and macOS runs post-merge on the push to develop.
       macos: ${{ steps.decide.outputs.macos }}
     steps:
@@ -108,6 +120,13 @@ jobs:
               if [ "$program" = true ]; then macos=$(.github/scripts/macos-paths.sh <<< "$files"); fi
             fi
           fi
+          # MASON's landing branch: its batch tier ran the macOS tests on a node before pushing it. Skipped is not
+          # proven (already_proven.py), so the push to develop still runs `macos`.
+          case "${GITHUB_REF:-}" in
+            refs/heads/mason/ci/*)
+              macos=false
+              echo "Landing batch ${GITHUB_REF#refs/heads/mason/ci/}: the macOS tests ran on a MASON node, in the batch tier (the suites this batch's diff selects). pr-gate's macOS jobs are skipped; the push to develop runs them." >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
           echo "program=$program"
           echo "macos=$macos"
           echo "program=$program" >> "$GITHUB_OUTPUT"
@@ -377,13 +396,14 @@ jobs:
   # commit, which says nothing about `macos`: that has its own proof.
   macos:
     name: macOS build + tests (macos-15)
-    needs: [changes, opencv-macos, linux]
+    needs: [changes, opencv-macos, ffmpeg-macos, linux]
     # `!cancelled()` stops a skipped `linux` (already proven on a push to develop) from skipping this job with it: a failed `linux` still does.
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
       && needs.changes.outputs.macos_proven != 'true'
       && needs.opencv-macos.result == 'success'
+      && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
     steps:
@@ -402,6 +422,21 @@ jobs:
         with:
           name: opencv-macos
           path: opencv
+
+      # ffmpeg/ffprobe for StarCore's video tests, which skip without them.
+      - name: Fetch ffmpeg/ffprobe
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ffmpeg-macos-universal
+          path: external_binaries/bin
+
+      # `-version` is not piped into head: a pipe would report head's exit status, or fail a working tool under pipefail.
+      - name: Make ffmpeg/ffprobe executable and point STAR_FFMPEG_DIR at them
+        run: |
+          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
+          external_binaries/bin/ffmpeg -hide_banner -version
+          external_binaries/bin/ffprobe -hide_banner -version
+          echo "STAR_FFMPEG_DIR=$GITHUB_WORKSPACE/external_binaries/bin" >> "$GITHUB_ENV"
 
       - name: Cache StarDecisionTrees
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -428,8 +463,17 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # run 48816234108: 1828 executed, 48 skipped
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 70 "macOS StarCore"
+          # run 51945342691, without ffmpeg: 2109 executed, 72 skipped, 60 of them video tests; ceiling ~2x the other 12
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "macOS StarCore"
+          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
+          # Matches both XCTest line formats.
+          for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do
+            grep -Eq "Test Case '[^']*$class[. ][^']*' passed" starcore-test.log ||
+              { echo "::error::no test of $class passed in starcore-test.log"; exit 1; }
+            if grep -E "Test Case '[^']*$class[. ][^']*' failed" starcore-test.log; then
+              echo "::error::a test of $class failed in starcore-test.log"; exit 1
+            fi
+          done
 
       - name: Keep the log
         if: always()

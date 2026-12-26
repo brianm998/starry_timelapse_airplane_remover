@@ -19,7 +19,7 @@ public actor ImageCache {
     private var cache: [String: WeakBox<MatWrapper>] = [:]
 
     // Strong in-flight loads (deduplication)
-    private var inFlight: [String: Task<MatWrapper?, Never>] = [:]
+    private var inFlight: [String: SharedLoad] = [:]
 
     private var cacheHits: UInt = 0
     private var cacheMisses: UInt = 0
@@ -78,10 +78,11 @@ public actor ImageCache {
         // Clean up dead weak entry
         cache[filename] = nil
 
-        // 2️⃣ In-flight deduplication
-        if let task = inFlight[filename] {
+        // 2️⃣ In-flight deduplication.  A load every caller of which was cancelled may have
+        // given up, so it is not joined: this caller starts another.
+        if let load = inFlight[filename], load.join() {
             cacheMisses += 1
-            if let mat = await task.value {
+            if let mat = await load.value() {
                 return PixelatedImage(mat: mat)
             } else {
                 return nil
@@ -97,29 +98,64 @@ public actor ImageCache {
         let size = DecodedFrameStore.fileSize(filename)
         let task: Task<MatWrapper?, Never> =
           Task.detached(priority: .userInitiated) { [filename] in
-              await IOWork.run(path: filename, bytes: size) { () -> MatWrapper? in
+              // nil too when cancelled while waiting for a stream: nothing is read
+              try? await IOWork.runUnlessCancelled(path: filename, bytes: size) { () -> MatWrapper? in
                   if let mat = MatWrapper.load(fromFilename: filename),
                      !mat.isEmpty { mat }
                   else { nil }
               }
           }
 
-        inFlight[filename] = task
+        let load = SharedLoad(task)
+        inFlight[filename] = load
 
         // 4️⃣ Await load
-        let mat = await task.value
+        let mat = await load.value()
 
         // 5️⃣ Commit result (weakly)
-        inFlight[filename] = nil
+        if inFlight[filename] === load { inFlight[filename] = nil }
 
         if let mat {
             cache[filename] = WeakBox(mat)
             imageLoadSuccess += 1
             return PixelatedImage(mat: mat)
         } else {
-            imageLoadFailures += 1
+            if !Task.isCancelled { imageLoadFailures += 1 }
             return nil
         }
     }
 
+}
+
+/// One read of a file, awaited by every caller that wants it meanwhile.  It is cancelled
+/// only when all of them have been: until a stream is free, so that a Stop reads nothing.
+private final class SharedLoad: @unchecked Sendable {
+    private let task: Task<MatWrapper?, Never>
+    private let lock = NSLock()
+    private var waiting = 1
+    private var abandoned = false
+
+    /// For the caller that started `task`; the others `join()`.
+    init(_ task: Task<MatWrapper?, Never>) { self.task = task }
+
+    func join() -> Bool {
+        lock.withLock {
+            if !abandoned { waiting += 1 }
+            return !abandoned
+        }
+    }
+
+    /// Each caller's one wait.
+    func value() async -> MatWrapper? {
+        await withTaskCancellationHandler { await task.value } onCancel: { leave() }
+    }
+
+    private func leave() {
+        let last = lock.withLock {
+            waiting -= 1
+            if waiting == 0 { abandoned = true }
+            return abandoned
+        }
+        if last { task.cancel() }
+    }
 }
