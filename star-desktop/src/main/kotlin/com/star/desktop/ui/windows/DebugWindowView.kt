@@ -41,14 +41,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.app.DebugLogSettings
+import com.star.desktop.ui.components.rememberCopyText
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.ui.theme.StarShapes
 import com.star.desktop.util.Log
@@ -91,7 +90,7 @@ fun DebugWindowView(settings: DebugLogSettings, engineLogPath: String) {
         if (follow && lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
     }
 
-    val clipboard = LocalClipboardManager.current
+    val copyText = rememberCopyText()
 
     Column(Modifier.fillMaxSize().background(StarColors.appBackground).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
@@ -99,7 +98,7 @@ fun DebugWindowView(settings: DebugLogSettings, engineLogPath: String) {
             LevelPicker(localized("ui.show"), show, onSelect = { show = it })
             Text(localized("ui.max_log_lines"), color = StarColors.textSecondary, fontSize = 12.sp)
             MaxLinesField()
-            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(LogBuffer.rawText())) }) { Text(localized("ui.copy_to_clipboard"), fontSize = 12.sp) }
+            OutlinedButton(onClick = { copyText(LogBuffer.rawText()) }) { Text(localized("ui.copy_to_clipboard"), fontSize = 12.sp) }
             OutlinedButton(
                 onClick = { follow = true },
                 enabled = !follow,
