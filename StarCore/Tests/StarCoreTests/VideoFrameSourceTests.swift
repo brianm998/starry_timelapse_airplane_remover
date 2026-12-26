@@ -420,6 +420,12 @@ final class VideoFrameSourceTests: XCTestCase {
 
     // MARK: jumps
 
+    /// The command lines a held fake ffmpeg has logged for extractions that seek: the jumps, until the sweep is released.
+    private func seeks(in log: String) -> [String] {
+        ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+          .map(String.init).filter { $0.contains(" -ss ") }
+    }
+
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {
         let video = try proRes("jump", frames: 60)
         let fake = try useHeldFFmpeg()
@@ -428,6 +434,11 @@ final class VideoFrameSourceTests: XCTestCase {
         source.prioritize([50], reason: .userViewing)
         try await source.waitUntilAvailable(50)
         XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep (\(source.progress.extracted) frames)")
+        XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+        // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+        let jumps = seeks(in: fake.log)
+        XCTAssertEqual(jumps.count, 1, "one jump: \(jumps)")
+        XCTAssertTrue(jumps.first?.contains("-start_number 51 ") == true, "\(jumps)")
         let inode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 50))[.systemFileNumber] as? Int)
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
@@ -624,6 +635,10 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilAvailable(50)
         XCTAssertFalse(source.isAvailable(1), "the jump did not run ahead of the sweep")
+        XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 2, "frame 0 and the jump")
+        let jumps = seeks(in: sweep.log)
+        XCTAssertEqual(jumps.count, 1, "one jump: \(jumps)")
+        XCTAssertTrue(jumps.first?.contains("-start_number 51 ") == true, "\(jumps)")
         XCTAssertTrue(FileManager.default.createFile(atPath: sweep.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "slowtable_reference")
@@ -1102,4 +1117,58 @@ final class ExtractionStagingTests: XCTestCase {
         XCTAssertFalse(written(["702 1 \(command)"]), "an orphan's star is gone")
         XCTAssertFalse(written(["700 1 /opt/star/star", "701 700 /opt/star/ffmpeg -i /v/a.mov /other/image_%04d.tiff"]))
     }
+
+    func testALiveOwnerIsAnotherLiveProcessOrAnotherSourceOfThisOne() throws {
+        func hasOwner(_ token: String?) -> Bool {
+            ExtractionStaging.hasLiveOwner(inRoot: root, countingOwnProcessExcept: token, ownPid: 500, isAlive: { $0 == 700 })
+        }
+        XCTAssertFalse(hasOwner("mine"), "an empty root")
+        try make(["900-dddddddd-0", "500-mine-0", "cccccccc-0", "12345678-0"])
+        XCTAssertFalse(hasOwner("mine"), "a dead owner, its own token and unowned names")
+        XCTAssertFalse(hasOwner(nil), "this process does not count without a token")
+        try make(["500-bbbbbbbb-1"])
+        XCTAssertTrue(hasOwner("mine"), "another source of this process")
+        XCTAssertFalse(hasOwner(nil))
+        try FileManager.default.removeItem(atPath: "\(root!)/500-bbbbbbbb-1")
+        try make(["700-aaaaaaaa-0"])
+        XCTAssertTrue(hasOwner("mine"), "another live process")
+        XCTAssertTrue(hasOwner(nil))
+    }
+
+    func testAMissingRootHasNoLiveOwner() {
+        XCTAssertFalse(ExtractionStaging.hasLiveOwner(inRoot: "\(root!)/nothing", countingOwnProcessExcept: "mine",
+                                                      isAlive: { _ in true }))
+    }
+
+    #if !os(Windows)
+    private func source(in folder: String, createdOutputFolder: Bool) -> VideoFrameSource {
+        VideoFrameSource(videoPath: "\(folder).mov", outputFolder: folder, format: .tiff16, frameCount: 1,
+                         countIsExact: true, accessKind: .seekable, times: nil, settings: .default, digits: 4,
+                         existingFrames: IndexSet(), createdOutputFolder: createdOutputFolder)
+    }
+
+    func testTakingBackTheFramesFolderKeepsItWhileAnotherStarExtractsIntoIt() throws {
+        let folder = "\(root!)/frames"
+        let staging = "\(folder)/\(VideoFrameSource.stagingFolderName)"
+        let frame = "\(folder)/image_0001.tiff"
+        // the parent of the test run is a live process that is not this one
+        let other = "\(staging)/\(ExtractionStaging.folderName(pid: getppid(), token: "aaaaaaaa", worker: 0))"
+        try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: URL(fileURLWithPath: frame))
+
+        XCTAssertTrue(source(in: folder, createdOutputFolder: true).takeBackOutputFolder())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: frame))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other))
+
+        try FileManager.default.removeItem(atPath: other)
+        let dead = "\(staging)/\(ExtractionStaging.folderName(pid: Int32.max - 1, token: "bbbbbbbb", worker: 0))"
+        try FileManager.default.createDirectory(atPath: dead, withIntermediateDirectories: true)
+
+        XCTAssertTrue(source(in: folder, createdOutputFolder: false).takeBackOutputFolder())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: frame), "a folder this source did not make stays")
+
+        XCTAssertTrue(source(in: folder, createdOutputFolder: true).takeBackOutputFolder())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder))
+    }
+    #endif
 }

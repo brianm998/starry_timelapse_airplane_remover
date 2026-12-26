@@ -4064,7 +4064,7 @@ public final class ImageSequenceViewModel {
             Task { @MainActor in
                 let frameView = self.frames[frameToClear.frameIndex]
                 frameView.dropOverlayImages()
-                frameView.outlierViews = nil
+                frameView.dropOutlierViews()
             }
         }.value
     }
@@ -4074,7 +4074,7 @@ public final class ImageSequenceViewModel {
         guard isAvailable(.frameReprocess) else { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
-        frameView.outlierViews = nil
+        frameView.dropOutlierViews()
             //frameView.loadingOutliersViews = true
         Task.detached(priority: .userInitiated) { [self] in
             do {
