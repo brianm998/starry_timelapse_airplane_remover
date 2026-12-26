@@ -3,7 +3,8 @@
 # Runs the mac gui's unit tests (starTests) without `xcodebuild test`, which hangs when
 # DTServiceHub's signing certificate has expired. Builds the tests, then launches the app with
 # XCTest's injection library. XCTestConfigurationFilePath is set so StarMain hosts the tests in a
-# background-only app with no windows. starUITests is never built or loaded.
+# background-only app with no windows. starUITests is never built or loaded
+# here; build-gui.sh compiles it without running it.
 #
 #   .mason/scripts/gui-tests.sh [-only-testing:starTests/<Class>[/<method>]]...
 #
