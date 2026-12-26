@@ -413,6 +413,62 @@ private final class ProgressCounter: @unchecked Sendable {
     }
 }
 
+/// The render settings an import starts with.  Needs no ffmpeg; named so that `--filter VideoConvertTests` runs it too.
+final class ImportedVideoConvertTests: XCTestCase {
+
+    private func imported(_ name: String, codec: FFmpegCodec = .h264,
+                          pixelFormat: FFmpegPixelFormat = .yuv420p) -> VideoInfo
+    {
+        VideoInfo.imported(from: "/videos/\(name)", frameRate: .fps_24, codec: codec,
+                           pixelFormat: pixelFormat, hasAudio: false)
+    }
+
+    func testTheContainerFollowsTheExtensionInAnyCase() {
+        let table: [(String, FFmpegMuxer)] = [
+          ("C0001.MP4", .mp4), ("c0001.mp4", .mp4), ("clip.mkv", .matroska), ("clip.MKV", .matroska),
+          ("clip.m4v", .mp4), ("clip.M4V", .mp4), ("clip.MOV", .mov), ("clip.avi", .avi),
+          ("take.2.mp4", .mp4),
+        ]
+        for (name, muxer) in table {
+            XCTAssertEqual(imported(name).muxer, muxer, name)
+        }
+        XCTAssertEqual(imported("clip.webm", codec: .vp9).muxer, .webm)
+        XCTAssertEqual(VideoInfo.importedMuxer(for: "/videos/clip.mpeg"), .mpeg)
+        XCTAssertEqual(VideoInfo.importedMuxer(for: "/videos/clip.mpg"), .mov)
+        XCTAssertEqual(VideoInfo.importedMuxer(for: "/videos.mp4/clip"), .mov)
+    }
+
+    func testASetThatGoesTogetherKeepsTheSourcesOwn() {
+        let info = imported("C0001.MP4")
+        XCTAssertEqual(info.codec, .h264)
+        XCTAssertEqual(info.pixelFormat, .yuv420p)
+        XCTAssertEqual(info.sourcePath, "/videos/C0001.MP4")
+    }
+
+    func testASourceCodecWithNoEncoderGivesAMatchingSet() throws {
+        XCTAssertTrue(FFmpegCodec.vc1.availableEncoders.isEmpty, "this needs a codec star cannot encode")
+        let info = imported("clip.mkv", codec: .vc1)
+        let encoder = try XCTUnwrap(info.encoder)
+        XCTAssertNotEqual(info.codec, .vc1)
+        XCTAssertTrue(info.codec.availableEncoders.contains(encoder), "\(info.codec) with \(encoder)")
+        XCTAssertTrue(encoder.usablePixelFormats.contains(info.pixelFormat))
+        XCTAssertTrue(encoder.supportedMuxers.contains(info.muxer))
+
+        var config = Config()
+        config.set(videoInfo: info)
+        XCTAssertTrue(config.codec.availableEncoders.contains(config.encoder), "\(config.codec) with \(config.encoder)")
+    }
+
+    /// A codec that can be encoded, from a pixel format its encoders cannot write, keeps the codec.
+    func testAPixelFormatNoEncoderTakesIsReplacedAndTheCodecKept() throws {
+        let info = imported("clip.mov", codec: .prores, pixelFormat: .yuv420p)
+        XCTAssertEqual(info.codec, .prores)
+        let encoder = try XCTUnwrap(info.encoder)
+        XCTAssertTrue(FFmpegCodec.prores.availableEncoders.contains(encoder))
+        XCTAssertTrue(encoder.usablePixelFormats.contains(info.pixelFormat))
+    }
+}
+
 /// Needs no ffmpeg, so it is apart from the tests above, which skip without one.
 final class FrameRateParsingTests: XCTestCase {
 
