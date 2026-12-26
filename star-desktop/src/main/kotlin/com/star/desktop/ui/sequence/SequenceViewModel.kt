@@ -578,7 +578,7 @@ class SequenceViewModel(
     }
 
     // ---- actions ----
-    fun setMode(m: InteractionMode) { _mode.value = m }
+    fun setMode(m: InteractionMode) { println("DIAG ${System.nanoTime() / 1000} setMode $m from ${_mode.value} on ${Thread.currentThread().name}"); _mode.value = m }
     fun setViewMode(m: FrameViewMode) { _viewMode.value = m }
     /**
      * Whether the current frame's clean method reviews outliers (macOS `currentFrameUsesOutliers`).

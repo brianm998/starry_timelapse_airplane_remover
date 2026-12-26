@@ -225,7 +225,7 @@ jobs:
     name: cli (ubuntu-24.04) · ${{ matrix.shard.label }}
     runs-on: ubuntu-24.04
     needs: [features, ffmpeg-linux, opencv-linux]
-    if: needs.features.outputs.cli != '[]' && inputs.windows != 'only' && inputs.linux != 'skip'
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -1216,7 +1216,7 @@ jobs:
       platforms: macos
 
   ffmpeg-windows:
-    if: false
+    if: true
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: windows
@@ -1242,7 +1242,7 @@ jobs:
 
   opencv-windows:
     name: OpenCV (windows)
-    if: false
+    if: true
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -1541,7 +1541,7 @@ jobs:
     name: desktop (ubuntu-24.04) · ${{ matrix.shard.label }}
     runs-on: ubuntu-24.04
     needs: [features, ffmpeg-linux, opencv-linux]
-    if: needs.features.outputs.desktop != '[]' && inputs.windows != 'only' && inputs.linux != 'skip'
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -1796,7 +1796,7 @@ jobs:
     name: desktop (windows-2022) · ${{ matrix.shard.label }}
     runs-on: windows-2022
     needs: [features, ffmpeg-windows, opencv-windows]
-    if: needs.features.outputs.desktop != '[]' && false
+    if: needs.features.outputs.desktop != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -2030,7 +2030,12 @@ jobs:
           STAR_FEATURE_TIMEOUT_SECONDS: ${{ matrix.shard.name == 'ui' && '1200' || '1500' }}
           STAR_HANG_WATCHDOG_SECONDS: '360'
         # cygpath -m: the JVM wants C:/... , not Git Bash's /d/a/...
-        run: gherkin/run-desktop-features.sh "$(cygpath -m "$GITHUB_WORKSPACE/daemon/.build/release/stard.exe")" ${{ matrix.shard.features }}
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            rm -rf star-desktop/build/gherkin-each
+            echo "DIAG ROUND $i"
+            gherkin/run-desktop-features.sh "$(cygpath -m "$GITHUB_WORKSPACE/daemon/.build/release/stard.exe")" ${{ matrix.shard.features }} || echo "DIAG ROUND $i had failures"
+          done
 
       # run-desktop-features.sh proves each feature itself (exactly one test, it ran, was not skipped, nothing failed); this reads its PASSED
       # markers after the last attempt: one row per feature in the job summary, one ::error:: per feature without one.

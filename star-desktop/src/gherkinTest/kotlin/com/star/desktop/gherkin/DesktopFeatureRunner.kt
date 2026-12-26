@@ -1799,9 +1799,12 @@ class DesktopFeatureRunner {
         waitFor(t, "the video import dialog", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists("videoimport.import") }
         // The box starts off for H.264 (the probe is not run here, so for every video): once, to go to the main screen while the frames are
         // still being extracted.
+        fun where(m: String) = println("DIAG ${System.nanoTime() / 1000} $m background=${t.onNodeWithTag("videoimport.background").fetchSemanticsNode().boundsInRoot} import=${t.onNodeWithTag("videoimport.import").fetchSemanticsNode().boundsInRoot}")
+        where("before background click")
         t.onNodeWithTag("videoimport.background").performClick()
+        where("after background click")
         t.onNodeWithTag("videoimport.import").performClick()
-        waitFor(t, "the sequence screen", OPEN_TIMEOUT_MS) { t.onAllNodesWithTagExists("frame.number") }
+        waitFor(t, "the sequence screen", 60_000L) { t.onAllNodesWithTagExists("frame.number") }
     }
 
     /** Lets the held frames come out: removes the file that held them. */

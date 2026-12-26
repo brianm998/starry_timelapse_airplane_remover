@@ -72,10 +72,10 @@ fun VideoImportDialog(
     var outputDir by remember { mutableStateOf<String?>(null) }
     var background by remember { mutableStateOf(false) }
     var backgroundChosen by remember { mutableStateOf(false) }
-    LaunchedEffect(info) { if (!backgroundChosen) background = VideoImport.extractInBackgroundByDefault(info) }
+    LaunchedEffect(info) { println("DIAG ${System.nanoTime() / 1000} probe info=${info != null} chosen=$backgroundChosen"); if (!backgroundChosen) background = VideoImport.extractInBackgroundByDefault(info) }
 
     // Return starts the import and Esc cancels; a click outside the card does neither.
-    val importNow = { onImport(VideoImportOptions(format, quality.toInt(), compression, background, outputDir)) }
+    val importNow = { println("DIAG ${System.nanoTime() / 1000} importNow background=$background info=${info != null}"); onImport(VideoImportOptions(format, quality.toInt(), compression, background, outputDir)) }
     Box(Modifier.fillMaxSize().background(StarColors.scrim).modalScrim().defaultAction(importNow, onEscape = onCancel), contentAlignment = Alignment.Center) {
         Column(
             modifier = Modifier
@@ -156,10 +156,10 @@ fun VideoImportDialog(
             // Start working while the frames are still being extracted. The help says why this is off for H.264 and the like.
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).testTag("videoimport.background")
-                    .clickable { background = !background; backgroundChosen = true },
+                    .clickable { println("DIAG ${System.nanoTime() / 1000} row toggled from $background"); background = !background; backgroundChosen = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = background, onCheckedChange = { background = it; backgroundChosen = true })
+                Checkbox(checked = background, onCheckedChange = { println("DIAG ${System.nanoTime() / 1000} checkbox set $it"); background = it; backgroundChosen = true })
                 Text(localized("ui.video_import_background"), color = StarColors.textPrimary, fontSize = 13.sp)
             }
             Text(localized("ui.video_import_background_help"), color = StarColors.textSecondary, fontSize = 11.sp)
