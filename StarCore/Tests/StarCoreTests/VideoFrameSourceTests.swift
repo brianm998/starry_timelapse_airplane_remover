@@ -600,6 +600,25 @@ final class VideoFrameSourceTests: XCTestCase {
         }
     }
 
+    /// A caller takes the folder back as soon as this returns, so no worker may still be about to remove its staging folder
+    /// from it: on Linux a recursive removal that has an entry go from underneath it throws.
+    func testStopAndWaitReturnsOnlyOnceTheWorkersHaveLeftTheFolder() async throws {
+        let video = try proRes("stopwait", frames: 24)
+        _ = try useHeldSweepFFmpeg()
+        let original = VideoFrameSource.workerExitGate
+        defer { VideoFrameSource.workerExitGate = original }
+        VideoFrameSource.workerExitGate = { try? await Task.sleep(nanoseconds: 500_000_000) }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        let staging = "\(source.outputFolder)/\(VideoFrameSource.stagingFolderName)"
+        let folders = { (try? FileManager.default.contentsOfDirectory(atPath: staging)) ?? [] }
+        let launched = await waitUntil(20) { !folders().isEmpty }
+        XCTAssertTrue(launched, "no worker was launched")
+
+        await source.stopAndWaitForTheWriters()
+        XCTAssertEqual(folders(), [], "a worker had yet to remove its staging folder")
+        try FileManager.default.removeItem(atPath: source.outputFolder)
+    }
+
     /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
     /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
     private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {

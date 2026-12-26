@@ -73,7 +73,7 @@ internal fun outlierWindowGroupIds(named: List<Int>?, groups: List<OutlierGroup>
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun OutlierWindowView(vm: SequenceViewModel) {
-    val current by vm.currentIndex.collectAsState()
+    val current by vm.restingIndex.collectAsState()
     val info by vm.infoRows.collectAsState()
     val windowFrame = info?.frameIndex ?: current
     val fvm = remember(windowFrame) { vm.frameVMFor(windowFrame) }

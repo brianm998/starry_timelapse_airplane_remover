@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
@@ -88,6 +89,25 @@ class PlaybackTest {
         v.startPlaybackForward()
         assertTrue(v.isPlaying.value, "starting playback again stopped it")
         v.stopPlayback()
+    }
+
+    /** The outlier window follows [SequenceViewModel.restingIndex]: playing moves it nowhere, stopping moves it once. */
+    @Test fun theOutlierWindowsFrameWaitsForPlaybackToStop() = runBlocking {
+        val v = vm(50)
+        v.setCurrentIndex(10)
+        assertTrue(until { v.restingIndex.value == 10 })
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val watching = scope.launch { v.restingIndex.collect { seen.add(it) } }
+        assertTrue(until { seen.isNotEmpty() })
+        v.setPlaybackFps(90)
+        v.playForward()
+        assertTrue(until { v.currentIndex.value >= 14 })
+        assertEquals(10, v.restingIndex.value)
+        v.stopPlayback()
+        val stopped = v.currentIndex.value
+        assertTrue(until { v.restingIndex.value == stopped && seen.size == 2 })
+        assertEquals(listOf(10, stopped), seen.toList())
+        watching.cancel()
     }
 
     @Test fun aSingleFrameCannotPlay() {

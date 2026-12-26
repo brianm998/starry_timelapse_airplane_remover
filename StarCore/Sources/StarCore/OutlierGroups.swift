@@ -649,6 +649,11 @@ public actor OutlierGroups {
         Log.d("frame \(frameIndex) wrote outlier group paint data to \(outlierGroupPaintDataFilename): \(contents)")
 
         // the small count summary beside it, so a client can show badges without loading groups
+        try await writeCounts(frameDir: frameDir)
+    }
+
+    /// Write `OutlierCounts.json` alone, for a frame whose decisions may not be saved.
+    func writeCounts(frameDir: String) async throws {
         let counts = await currentCounts()
         let countsData = try JSONEncoder().encode(counts)
         try countsData.write(to: URL(fileURLWithPath: OutlierCounts.path(frameDir: frameDir)),

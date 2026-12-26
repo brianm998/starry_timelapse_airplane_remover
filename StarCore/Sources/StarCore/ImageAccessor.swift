@@ -1177,28 +1177,33 @@ func uniqueTemporaryPath(beside destinationPath: String) -> String {
 ///
 /// POSIX rename(2) does that natively.  The Windows CRT's rename fails with EEXIST when
 /// the destination exists, so there it is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`
-/// — the same thing `std::filesystem::rename` does for `writeMatAtomically`.
+/// — the same thing `std::filesystem::rename` does for `writeMatAtomically`.  Windows
+/// refuses it while a reader holds the destination open without delete sharing, so there a
+/// sharing violation is retried for a bounded time before the error is thrown.
 public func renameReplacingDestination(
   from sourcePath: String,
   to destinationPath: String
 ) throws {
     #if os(Windows)
-    let success: Bool = sourcePath.withCString(encodedAs: UTF16.self) { srcW in
-        destinationPath.withCString(encodedAs: UTF16.self) { dstW in
-            MoveFileExW(srcW, dstW, DWORD(MOVEFILE_REPLACE_EXISTING))
+    // another process reading the destination makes the replace fail until it closes it
+    try Config.retryingSharingViolation {
+        let success: Bool = sourcePath.withCString(encodedAs: UTF16.self) { srcW in
+            destinationPath.withCString(encodedAs: UTF16.self) { dstW in
+                MoveFileExW(srcW, dstW, DWORD(MOVEFILE_REPLACE_EXISTING))
+            }
         }
-    }
-    if !success {
-        let win32err = Int(GetLastError())
-        throw NSError(
-            domain: "Win32",
-            code: win32err,
-            userInfo: [
-                NSLocalizedDescriptionKey:
-                    "MoveFileExW failed (GetLastError = \(win32err)) "
-                    + "replacing '\(destinationPath)' with '\(sourcePath)'"
-            ]
-        )
+        if !success {
+            let win32err = Int(GetLastError())
+            throw NSError(
+                domain: "Win32",
+                code: win32err,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "MoveFileExW failed (GetLastError = \(win32err)) "
+                        + "replacing '\(destinationPath)' with '\(sourcePath)'"
+                ]
+            )
+        }
     }
     #else
     if rename(sourcePath, destinationPath) != 0 {

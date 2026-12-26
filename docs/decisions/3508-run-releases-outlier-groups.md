@@ -1,7 +1,7 @@
 # 3508: A run releases a frame's outlier groups once no merge needs them
 
 Decision: StarCore releases on the completion path (`MergeOp` and `OutlierOp` `willFinish`) through
-`releaseOutlierGroups()`, which writes decisions first and refuses while the frame has an unsaved edit
+`releaseOutlierGroups()`, which keeps decisions first (saved, or held in memory: see 3677) and refuses while the frame has an unsaved edit
 or a save under way, a merge of it or a neighbour is pending, or a client holds it. All three front ends
 get this without code of their own.
 

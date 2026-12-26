@@ -276,6 +276,11 @@ public enum VideoDownload {
                 completionHandler(.cancel)
                 return
             }
+            // Known limit (#3908): swift-corelibs-foundation (seen with Swift 6.0.3 on Linux) converts
+            // curl's Double content length with Int64().  A Content-Length from Int64.max - 511 to
+            // Int64.max rounds to 2^63 and traps inside Foundation before this delegate is called, so
+            // star cannot refuse it.  macOS is not affected.  Windows uses the same corelibs code, so
+            // it is presumably affected too, but that is untested.
             let length = http.expectedContentLength
             let total: Int64? = length > 0 ? length : nil
             // an unknown size still needs the margin to start with
@@ -339,7 +344,8 @@ public enum VideoDownload {
         }
 
         /// Whether `bytes` more fit on the volume with the margin to spare; records the failure
-        /// when they do not.  `bytes` is whatever a server claimed, up to Int64.max.
+        /// when they do not.  `bytes` is whatever a server claimed, up to Int64.max (off Apple
+        /// platforms the very largest claims never get here: see the known limit at the content length).
         private func hasRoom(for bytes: Int64) -> Bool {
             guard let free = freeSpace(directory) else { return true }
             let available = Int64(clamping: free)

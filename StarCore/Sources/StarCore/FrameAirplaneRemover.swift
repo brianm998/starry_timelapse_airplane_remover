@@ -310,6 +310,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// `writeOutlierGroupFiles`, and otherwise only over a file that is already there, so
     /// that the image and the stored decisions agree without creating one (#458).
     private func savesDecisionsOnFinish(config: Config) -> Bool {
+        Self.savesDecisionsOnFinish(frameIndex: frameIndex, config: config)
+    }
+
+    /// Releasing a frame's outlier groups follows the same rule.
+    static func savesDecisionsOnFinish(frameIndex: Int, config: Config) -> Bool {
         config.writeOutlierGroupFiles ||
           FileManager.default.fileExists(
             atPath: OutputDecisions(frameIndex: frameIndex, config: config).paintDataPath)
