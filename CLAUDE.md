@@ -94,7 +94,7 @@ service is locked out and stops responding, and the machine has to be recovered.
 **Whenever a test (or any star run) is executed on this machine, ALWAYS use the CPU version of the
 median merge logic**: set `STAR_USE_GPU_FOR_MERGE=0` in the environment (also `false`, `no`,
 `off`). `ImageAligner` and `Config` honour it for every caller, whatever `config.json` or a test's own
-setup says (`GPUCapability.mergeForcedOff`); the default is otherwise on whenever a GPU is detected.
+setup says (`GPUCapability.mergeForcedOff`); the default is otherwise on only where the GPU shares memory with the CPU.
 (`~/.star.userprefs.json` is the gui's own preferences and does not do this; the cli ignores it.) Don't run GPU merge
 tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
 
