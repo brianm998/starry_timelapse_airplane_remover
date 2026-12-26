@@ -14,7 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "..", "workflows", "pr-gate.yml"), encoding="utf-8") as fh:
     YML = fh.read()
-MACOS_JOBS = ("opencv-macos", "macos")
+MACOS_JOBS = ("opencv-macos", "ffmpeg-macos", "macos")
 
 
 def jobs():
@@ -82,9 +82,9 @@ class LandingBranch(unittest.TestCase):
             got = decide("pull_request", "refs/pull/1/merge", changed)
             self.assertEqual(got, ({"program": program, "macos": macos}, ""), changed)
 
-    def test_both_macos_jobs_are_gated_on_the_macos_output(self):
+    def test_every_macos_job_is_gated_on_the_macos_output(self):
         for job_id in MACOS_JOBS:
-            condition = re.search(r"^    if: (?:>-\n)?((?:.*\n)+?)    (?:runs-on|permissions):", jobs()[job_id], re.M)
+            condition = re.search(r"^    if: (?:>-\n)?((?:.*\n)+?)    (?:runs-on|permissions|uses):", jobs()[job_id], re.M)
             self.assertIn("needs.changes.outputs.macos == 'true'", condition.group(1), job_id)
             self.assertNotIn("||", condition.group(1), job_id)
 
@@ -93,7 +93,14 @@ class LandingBranch(unittest.TestCase):
         for job_id, block in jobs().items():
             needs = re.search(r"^    needs: (.*)$", block, re.M)
             waits = set(re.findall(r"[\w-]+", needs.group(1))) if needs else set()
-            self.assertEqual(waits & set(MACOS_JOBS), {"opencv-macos"} if job_id == "macos" else set(), job_id)
+            self.assertEqual(waits & set(MACOS_JOBS), {"opencv-macos", "ffmpeg-macos"} if job_id == "macos" else set(), job_id)
+
+    def test_the_macos_tests_get_ffmpeg(self):
+        """Without it the video tests skip (#4140)."""
+        block = jobs()["macos"]
+        self.assertIn("needs.ffmpeg-macos.result == 'success'", block)
+        self.assertLess(block.index("name: ffmpeg-macos-universal"), block.index("- name: StarCore tests"))
+        self.assertLess(block.index('echo "STAR_FFMPEG_DIR='), block.index("- name: StarCore tests"))
 
 
 if __name__ == "__main__":
