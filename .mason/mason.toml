@@ -68,6 +68,7 @@ suites = [
   "build-StarCore",
   "build-cli",
   "build-daemon",
+  "build-linux",
   "build-trail_tools",
   "build-decision_tree_generator",
   "build-horizon_test_bench",
@@ -257,6 +258,19 @@ uses = { compile = 1 }
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path daemon -c release 2>&1 && echo BUILD-build-daemon-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-daemon-OK$"
+fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
+level = "t1"
+uses = { compile = 1 }
+
+# The one Linux build before landing CI: compile only, the Linux tests stay in pr-gate.yml (docs/decisions/3791).
+# mason-run.yml sets up Swift, OpenCV and StarDecisionTrees for the `ubuntu-24.04` label, which only this suite uses
+# (the Python checks use `ubuntu-latest`). No link-artifacts: a runner has no main checkout to link from.
+[suite.build-linux]
+runs_on = "ubuntu-24.04"
+timeout = "45m" # ~5 min with warm caches; a changed StarDecisionTrees or OpenCV key is built first
+command = "env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path cli 2>&1 && env STAR_USE_GPU_FOR_MERGE=0 swift build --disable-build-manifest-caching --package-path daemon 2>&1 && echo BUILD-build-linux-OK"
+parser = "regex"
+pass_regex = "^BUILD-build-linux-OK$"
 fail_regex = "(^|: )error: |Compiling failed|BUILD FAILED"
 level = "t1"
 uses = { compile = 1 }
@@ -557,6 +571,17 @@ uses = { test-suite = 1 }
 "gherkin/generated/**" = ["test-gherkin"]
 "daemon/**" = ["test-daemon", "build-daemon"]
 "daemon/proto/**" = ["build-desktop", "t0-proto-sync"]
+# What the Linux build compiles. Entries are unioned, so these only add build-linux to the Swift sources and manifests.
+"logging/Sources/**/*.swift" = ["build-linux"]
+"logging/Package.swift" = ["build-linux"]
+"StarCpp/Sources/**/*.swift" = ["build-linux"]
+"StarCpp/Package.swift" = ["build-linux"]
+"StarCore/Sources/**/*.swift" = ["build-linux"]
+"StarCore/Package.swift" = ["build-linux"]
+"cli/Sources/**/*.swift" = ["build-linux"]
+"cli/Package.swift" = ["build-linux"]
+"daemon/Sources/**/*.swift" = ["build-linux"]
+"daemon/Package.swift" = ["build-linux"]
 # gui/ is listed by subtree and file, not `gui/**`: the map is a union, so a gui/** entry would pull test-gui
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
 "gui/star/**" = ["test-gui", "build-gui"]
