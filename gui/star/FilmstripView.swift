@@ -157,6 +157,7 @@ struct FrameWaitPanelView: View {
           // dragged on a frame that is not there.
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(Color.black.opacity(0.35))
+          .showsSystemCursorOverHorizonPainter()
           .contentShape(Rectangle())
           .gesture(DragGesture(minimumDistance: 0))
           .accessibilityIdentifier("extraction.waitpanel")

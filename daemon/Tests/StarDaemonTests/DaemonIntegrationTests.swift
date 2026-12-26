@@ -75,62 +75,36 @@ final class DaemonIntegrationTests: XCTestCase {
         XCTAssertTrue(daemon.waitUntilTerminated())
     }
 
+#if !os(Windows)
     private enum ExitPath: String, CaseIterable { case shutdown, sigterm, stdinEOF }
 
-    /// Any ffmpeg whose command line names this video and the `.extracting` staging folder.
-    private func extractionFFmpegCount(forVideo video: String) -> Int {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/ps")
-        p.arguments = ["-axo", "command"]
-        let out = Pipe()
-        p.standardOutput = out
-        try? p.run()
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (String(data: data, encoding: .utf8) ?? "").split(separator: "\n")
-            .filter { $0.contains("ffmpeg") && $0.contains(".extracting") && $0.contains(video) }.count
-    }
-
+    /// The extraction's ffmpeg is `StubVideoTools`': it writes one frame and then never ends, so only the daemon stops it.
     func testEveryExitPathKillsTheExtractionFFmpeg() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let tools = root.appendingPathComponent("external_binaries/bin")
-        guard FileManager.default.isExecutableFile(atPath: tools.appendingPathComponent("ffmpeg").path) else {
-            throw XCTSkip("external_binaries/bin/ffmpeg is not here")
-        }
         guard FileManager.default.fileExists(atPath: Self.stardPath) else {
             throw XCTSkip("stard binary not found at \(Self.stardPath) — run `swift build` first")
         }
         let tmp = try makeScratchDir()
         defer { try? FileManager.default.removeItem(atPath: tmp) }
-        let clip = "\(tmp)/clip.mov"
-        let make = Process()
-        make.executableURL = tools.appendingPathComponent("ffmpeg")
-        make.arguments = ["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
-                          "-i", "testsrc2=size=1280x720:rate=24", "-frames:v", "2880", "-c:v", "prores_ks",
-                          "-profile:v", "0", "-pix_fmt", "yuv422p10le", clip]
-        make.standardInput = FileHandle.nullDevice
-        try make.run()
-        make.waitUntilExit()
-        XCTAssertEqual(make.terminationStatus, 0)
+        let tools = try StubVideoTools(in: URL(fileURLWithPath: tmp))
+        defer { tools.killAll() }
 
         for path in ExitPath.allCases {
-            // Each path extracts its own copy from the start.  Sharing one video, the later paths resumed what the earlier ones had
-            // extracted, and by the third there could be nothing left for an ffmpeg to do.
+            // Each path extracts its own copy from the start, not what an earlier one left.
             let video = "\(tmp)/clip-\(path.rawValue).mov"
-            try FileManager.default.copyItem(atPath: clip, toPath: video)
+            try FileManager.default.copyItem(atPath: tools.video, toPath: video)
             var env = ProcessInfo.processInfo.environment
-            env[ToolPaths.directoryOverrideVariable] = tools.path
+            env[ToolPaths.directoryOverrideVariable] = tools.directory.path
             let scratch = "\(tmp)/scratch-\(path.rawValue)"
             try FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
+            tools.forgetPids()
             let daemon = try DaemonProcess(binaryPath: Self.stardPath, scratchDir: scratch, environment: env)
+            defer { daemon.terminate() }
             var open = Star_V1_OpenVideoRequest()
             open.videoPath = video
             open.extractInBackground = true
             let result = try await daemon.stream(method: "Session.OpenVideo", request: open)
             XCTAssertNil(result.failure?.message, "\(path)")
-            XCTAssertGreaterThan(extractionFFmpegCount(forVideo: video), 0, "extraction was not running before \(path)")
+            XCTAssertFalse(tools.runningPids().isEmpty, "extraction was not running before \(path)")
 
             switch path {
             case .shutdown:
@@ -140,12 +114,13 @@ final class DaemonIntegrationTests: XCTestCase {
             }
             XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "\(path): the daemon did not exit")
             let deadline = Date().addingTimeInterval(2)
-            while extractionFFmpegCount(forVideo: video) > 0 && Date() < deadline {
+            while !tools.runningPids().isEmpty && Date() < deadline {
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
-            XCTAssertEqual(extractionFFmpegCount(forVideo: video), 0, "\(path) left an ffmpeg running")
+            XCTAssertEqual(tools.runningPids(), [], "\(path) left an ffmpeg running")
         }
     }
+#endif
 
     func testAGarbageFrameMakesTheDaemonExit() async throws {
         let daemon = try launchDaemon(scratchDir: try makeScratchDir())

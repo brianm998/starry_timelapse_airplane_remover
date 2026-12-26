@@ -107,6 +107,37 @@ final class VideoConvertTests: XCTestCase {
         XCTAssertGreaterThan(progressed.highest, 0, "no progress was reported")
     }
 
+    private func startWithGatedSound(_ gate: AudioGate) async throws -> (source: VideoFrameSource, videoInfo: VideoInfo) {
+        try await startVideoExtraction(named: try makeSourceVideo(), format: .tiff16, settings: .default,
+                                       framesParentFolder: nil, audioTools: gate.tools)
+    }
+
+    func testABackgroundExtractionDoesNotWaitForTheSound() async throws {
+        let gate = AudioGate()
+        let (source, info) = try await startWithGatedSound(gate)
+        XCTAssertTrue(info.hasAudio)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path(forFrame: 0)))
+        try await gate.waitUntilStarted()
+        XCTAssertFalse(gate.ended, "the sound is still being kept")
+        XCTAssertNil(AudioSidecar.path(in: source.outputFolder))
+        // the frames being done does not stop it
+        try await source.waitUntilFinished()
+        XCTAssertFalse(gate.ended)
+        gate.open()
+        try await AudioSidecar.waitForPending(in: source.outputFolder)
+        XCTAssertNotNil(AudioSidecar.path(in: source.outputFolder))
+    }
+
+    func testStoppingTheSourceStopsItsSound() async throws {
+        let gate = AudioGate()
+        let (source, _) = try await startWithGatedSound(gate)
+        try await gate.waitUntilStarted()
+        await source.stopAndWaitForTheWriters()
+        XCTAssertTrue(gate.ended, "returned before the audio job had ended")
+        let left = try FileManager.default.contentsOfDirectory(atPath: source.outputFolder)
+        XCTAssertEqual(left.filter { $0.hasPrefix("audio.") }, [])
+    }
+
     /// Each format the importer offers writes its own files, and the jpeg is smaller than the 8 bit tiff, which is
     /// smaller than the 16 bit one.
     func testDecodingInEachFrameFormat() async throws {
