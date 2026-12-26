@@ -742,7 +742,6 @@ internal val FIELD_ART: Map<String, StarArt> = mapOf(
     "Cloud-aware merge" to StarArt.ART_SETTING_CLOUDS,
     "Spike removal" to StarArt.ART_SETTING_SPIKES,
     "Memory budget" to StarArt.ART_SETTING_MEMORY,
-    "Ground horizon extension" to StarArt.ART_SETTING_HORIZON_EXTENSION,
     "Sky horizon extension" to StarArt.ART_SETTING_HORIZON_EXTENSION,
     "Keypoint detection divisor" to StarArt.ART_SETTING_KEYPOINT_SIZE,
     "Allow earth alignment" to StarArt.ART_GROUND_ALIGNMENT,
@@ -754,11 +753,9 @@ internal val FIELD_HELP: Map<String, List<String>> = mapOf(
     "Static neighbor frames" to listOf("setting_help.static_neighbor_frames"),
     "Pixel threshold" to listOf("setting_help.pixel_threshold"),
     "Max keypoints" to listOf("setting_help.max_keypoints"),
-    "Ground horizon extension" to listOf("setting_help.ground_horizon_extension"),
     "Sky horizon extension" to listOf("setting_help.sky_horizon_extension"),
     "Base image dilate size" to listOf("setting_help.base_image_dilation_size"),
     "Base image threshold" to listOf("setting_help.base_image_threshold"),
-    "Homography smoothing ε" to listOf("setting_help.homography_smoothing"),
     "Allow earth alignment" to listOf("setting_help.allow_earth_alignment"),
     "Keypoint detection divisor" to listOf("setting_help.keypoint_divisor"),
     "Write debug images" to listOf("setting_help.write_debug_images"),
@@ -860,7 +857,7 @@ private val NEEDS_MOVING_HORIZON: (SettingsEdit) -> Boolean = { !it.skyOnly && !
 /** The number fields a UI test can reach: the box's id and its message line's id (literals, for the id registry). */
 private val NUMBER_FIELD_TAGS: Map<String, Pair<String, String>> = mapOf("Max keypoints" to Pair("settings.alignment.maxkeypoints", "settings.alignment.maxkeypoints.message"))
 
-// The gui's order (P8): ... the base image threshold, the keypoint divisor, earth alignment, the debug images, and the smoothing last.
+// The gui's order (P8): ... the base image threshold, the keypoint divisor, earth alignment, and the debug images last.
 internal val ALIGNMENT_FIELDS: List<ExpertField> = listOf(
     IntField("Neighbor frames", "ui.neighbor_frame_count", { it.numberAlignedNeighborFrames }, { b, v -> b.setNumberAlignedNeighborFrames(v) }, 1, NeighborFrames.MAX, { it.hasNumberAlignedNeighborFrames() },
         maxForFrames = NeighborFrames::max),
@@ -871,7 +868,6 @@ internal val ALIGNMENT_FIELDS: List<ExpertField> = listOf(
     DoubleField("Pixel threshold", "ui.pixel_threshold", { it.pixelThreshold }, { b, v -> b.setPixelThreshold(v) }, { it.hasPixelThreshold() },
         min = 0.001, max = 10.0),
     IntField("Max keypoints", "ui.max_keypoints", { it.alignmentMaxKeypoints }, { b, v -> b.setAlignmentMaxKeypoints(v) }, 4, 10000, { it.hasAlignmentMaxKeypoints() }),
-    IntField("Ground horizon extension", "ui.ground_horizon_extension", { it.alignmentGroundHorizonExtension }, { b, v -> b.setAlignmentGroundHorizonExtension(v) }, 0, 10000, { it.hasAlignmentGroundHorizonExtension() }),
     IntField("Sky horizon extension", "ui.sky_horizon_extension", { it.alignmentSkyHorizonExtension }, { b, v -> b.setAlignmentSkyHorizonExtension(v) }, 0, 10000, { it.hasAlignmentSkyHorizonExtension() }),
     IntField("Base image dilate size", "ui.base_image_dilation_size", { it.alignmentBaseImageDilateSize }, { b, v -> b.setAlignmentBaseImageDilateSize(v) }, 4, 10000, { it.hasAlignmentBaseImageDilateSize() }),
     IntField("Base image threshold", "ui.base_image_threshold", { it.alignmentBaseImageThresholdValue }, { b, v -> b.setAlignmentBaseImageThresholdValue(v) }, 1, 255, { it.hasAlignmentBaseImageThresholdValue() }),
@@ -882,8 +878,6 @@ internal val ALIGNMENT_FIELDS: List<ExpertField> = listOf(
         min = 1.0, max = 8.0),
     BoolField("Allow earth alignment", "ui.allow_earth_alignment", { it.allowEarthAlignment }, { b, v -> b.setAllowEarthAlignment(v) }, { it.hasAllowEarthAlignment() }),
     BoolField("Write debug images", "ui.write_debug_images", { it.alignmentWriteDebugImages }, { b, v -> b.setAlignmentWriteDebugImages(v) }, { it.hasAlignmentWriteDebugImages() }),
-    DoubleField("Homography smoothing ε", "ui.homography_smoothing", { it.homographySmoothingEpsilon }, { b, v -> b.setHomographySmoothingEpsilon(v) }, { it.hasHomographySmoothingEpsilon() },
-        min = 0.0, max = 10.0, enabled = NEEDS_HORIZON),
 )
 
 internal val HORIZON_FIELDS: List<ExpertField> = listOf(

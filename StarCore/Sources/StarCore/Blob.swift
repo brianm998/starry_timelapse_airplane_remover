@@ -68,7 +68,10 @@ public actor Blob: CustomStringConvertible,
         self.frameIndex = frameIndex
         self.pixels = [ ]
 
-        if index+1 < persitentDataArray.count {
+        // nil when the data ends before the blob does: a short file never gives part of a blob
+        if index+1 < persitentDataArray.count,
+           index + 2 + Int(persitentDataArray[index + 1]) * 3 <= persitentDataArray.count
+        {
             self.id = Int32(persitentDataArray[index]) // convert from UInt16 to Int32
             index += 1
             
@@ -76,18 +79,13 @@ public actor Blob: CustomStringConvertible,
             index += 1
             
             for _ in 0..<pixelCount {
-                if index+3 <= persitentDataArray.count {
-                    self.pixels.update(with: SortablePixel(x: Int(persitentDataArray[index]),
-                                                      y: Int(persitentDataArray[index+1]),
-                                                      value: .sixteenBit(persitentDataArray[index+2])))
-                    index += 3
-                } else {
-                    let loadedId = self.id
-                    Log.w("frame \(frameIndex) blob \(loadedId) went out of range")
-                }
+                self.pixels.update(with: SortablePixel(x: Int(persitentDataArray[index]),
+                                                  y: Int(persitentDataArray[index+1]),
+                                                  value: .sixteenBit(persitentDataArray[index+2])))
+                index += 3
             }
         } else {
-            Log.w("cannot create blob index \(index) is too big for persitentDataArray count of \(persitentDataArray.count)")
+            Log.w("cannot create blob at index \(index): persitentDataArray count \(persitentDataArray.count) is too small")
             return nil
         }
     }

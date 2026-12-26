@@ -343,7 +343,8 @@ message Config {
   // default instead of being clobbered by a proto3 zero. The daemon applies only present fields.
   optional int32  number_aligned_neighbor_frames                       = 16;
   optional int32  number_static_neighbor_frames                        = 17;
-  optional double homography_smoothing_epsilon                         = 18;
+  // 18 was homography_smoothing_epsilon, a setting no algorithm read.
+  reserved 18;
   optional int32  keypoint_memory_multiplier                           = 19;
   optional int32  outlier_memory_multiplier                            = 20;
   optional int32  merge_memory_multiplier                              = 21;
@@ -377,7 +378,8 @@ message Config {
   optional bool   allow_earth_alignment                                = 38;
   optional int32  alignment_max_keypoints                              = 39;
   optional bool   alignment_write_debug_images                         = 40;
-  optional int32  alignment_ground_horizon_extension                   = 41;
+  // 41 was alignment_ground_horizon_extension, a setting that changed nothing.
+  reserved 41;
   optional int32  alignment_sky_horizon_extension                      = 42;
   optional int32  alignment_base_image_dilate_size                     = 43;
   optional int32  alignment_base_image_threshold_value                 = 44;

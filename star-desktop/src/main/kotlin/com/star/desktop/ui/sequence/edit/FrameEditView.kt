@@ -237,7 +237,14 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                 awaitEachGesture {
                     awaitFirstDown()
                     if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    // Under the UI-test probes a press is logged too, so a click that never completes can be told from one that never arrived.
+                    val probes = System.getProperty(PROBES_PROPERTY) != null
+                    if (probes) Log.i("FrameEdit") { "press on the frame, tool $currentTool" }
+                    val up = waitForUpOrCancellation()
+                    if (up == null) {
+                        if (probes) Log.i("FrameEdit") { "press on the frame ended without a click" }
+                        return@awaitEachGesture
+                    }
                     val pos = up.position
                     val tool = currentTool
                     val usesOutliers = currentUsesOutliers
@@ -246,7 +253,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     val gid = if (usesOutliers) fvm.hitAt(img.x, img.y, vm.info.imageWidth.toFloat(), vm.info.imageHeight.toFloat()) else 0
                     // Under the UI-test probes, say what the click found: a feature that clicks a group and sees no change (the Windows
                     // `uiOutlierClicks` leg) shows here whether the click arrived, on which group, and with which tool.
-                    if (System.getProperty(PROBES_PROPERTY) != null) {
+                    if (probes) {
                         val pg = com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize))
                         Log.i("FrameEdit") {
                             "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" +

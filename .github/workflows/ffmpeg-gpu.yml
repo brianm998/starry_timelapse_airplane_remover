@@ -260,8 +260,9 @@ jobs:
           msystem: MINGW64
           update: true
           # mingw-w64 supplies the Direct3D 11/12, DXVA2 and Media Foundation headers.
+          # libvpx's configure and make need perl. Name it: base-devel does not bring it, and path-type minimal hides the host's.
           install: >-
-            base-devel git curl xz diffutils file
+            base-devel git curl xz diffutils file perl
             mingw-w64-x86_64-toolchain mingw-w64-x86_64-nasm mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja mingw-w64-x86_64-meson mingw-w64-x86_64-pkgconf
 

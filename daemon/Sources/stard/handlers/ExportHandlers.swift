@@ -63,7 +63,7 @@ enum ExportHandlers {
                                 return
                             }
                             await session.usingOutliers(at: nil) {
-                                await ensureOutliersLoaded(frame)
+                                try? await ensureOutliersLoaded(frame) // the render loads them again, and fails there
                                 if await !session.renderNow(frame) {
                                     Log.e("Export.RenderSequence: frame \(frame.frameIndex) could not be rendered")
                                 }
