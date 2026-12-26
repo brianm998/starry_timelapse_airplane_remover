@@ -1,5 +1,7 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
+import StarCppTestSupport
 
 /// Which TIFF compression a frame is written with.
 ///
@@ -18,11 +20,11 @@ final class TiffCompressionTests: XCTestCase {
         scratch = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("TiffCompressionTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        unsetenv("STAR_TIFF_COMPRESSION")
+        setTestEnvironment("STAR_TIFF_COMPRESSION", nil)
     }
 
     override func tearDownWithError() throws {
-        unsetenv("STAR_TIFF_COMPRESSION")
+        setTestEnvironment("STAR_TIFF_COMPRESSION", nil)
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
     }
 
@@ -134,12 +136,12 @@ final class TiffCompressionTests: XCTestCase {
             return UInt16(v)
         }
 
-        setenv("STAR_TIFF_COMPRESSION", "lzw", 1)
+        setTestEnvironment("STAR_TIFF_COMPRESSION", "lzw")
         let forcedLZW = scratch.appendingPathComponent("forced-lzw.tiff").path
         XCTAssertTrue(noisy.write(to: forcedLZW))
         XCTAssertEqual(try compressionTag(forcedLZW), 5, "STAR_TIFF_COMPRESSION=lzw is what was written before")
 
-        setenv("STAR_TIFF_COMPRESSION", "none", 1)
+        setTestEnvironment("STAR_TIFF_COMPRESSION", "none")
         let forcedNone = scratch.appendingPathComponent("forced-none.tiff").path
         XCTAssertTrue(smooth.write(to: forcedNone))
         XCTAssertEqual(try compressionTag(forcedNone), 1)

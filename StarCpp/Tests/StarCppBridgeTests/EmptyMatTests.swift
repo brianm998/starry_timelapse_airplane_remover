@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// A wrapper that cannot make its result says so with nil. It must never hand a null ref

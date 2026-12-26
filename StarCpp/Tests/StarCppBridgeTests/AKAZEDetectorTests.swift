@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// Coverage for the from-scratch AKAZE port in `AKAZEDetector.cpp` — the

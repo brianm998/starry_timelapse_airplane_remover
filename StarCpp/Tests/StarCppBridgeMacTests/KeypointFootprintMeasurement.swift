@@ -1,6 +1,7 @@
 import XCTest
 import Darwin
 @testable import StarCppBridge
+import StarCppTestSupport
 
 /// Measures the peak memory of ONE real `ia_find_features` call, for sizing
 /// `Config.keypointMemoryMultiplier` per detector path (sky/SIFT, earth/AKAZE; GPU port or

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `Coord` and `DoubleCoord` are the two value types every geometric decision in star is

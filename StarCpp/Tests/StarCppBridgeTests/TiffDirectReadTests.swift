@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// Coverage for the direct-read path in `mat_wrapper_load`.

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 import StarCppBridge
 
 /// `STAR_USE_GPU_FOR_MERGE` forces the CPU median merge. The environment is injected as a

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// The descriptor matching of the alignment ops must return what OpenCV's BFMatcher returns.

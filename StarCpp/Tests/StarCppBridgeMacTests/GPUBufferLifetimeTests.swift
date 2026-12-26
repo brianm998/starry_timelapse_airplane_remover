@@ -1,6 +1,7 @@
 import XCTest
 import Darwin
 @testable import StarCppBridge
+import StarCppTestSupport
 
 /// GPU calls must not leave their buffers behind: not in an autorelease pool nobody drains, and
 /// not in the resource pools while memory is short.

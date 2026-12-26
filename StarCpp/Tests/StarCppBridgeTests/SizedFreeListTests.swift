@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// What the GPU pools keep, over fake sizes: the rule is the same with or without a GPU.

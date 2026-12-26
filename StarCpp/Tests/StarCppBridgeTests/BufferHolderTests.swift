@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `BufferHolder` owns the raw pixel bytes that star assembles a processed frame into before

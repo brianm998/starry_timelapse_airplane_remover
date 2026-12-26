@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// The majority vote over horizon mask files, where a mask of another size is left out.

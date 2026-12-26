@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// Coverage for the median-merge kernel that builds every star-aligned frame.

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// The CPU warp the merge uses for 16-bit frames must return what `cv::warpPerspective` returns,
