@@ -1874,14 +1874,6 @@ public final class ImageSequenceViewModel {
         }
     }
     
-    public var alignmentGroundHorizonExtension: Int {
-        didSet {
-            var realConfig = config.config()
-            realConfig.alignmentGroundHorizonExtension = alignmentGroundHorizonExtension
-            config.update(realConfig)
-        }
-    }
-    
     public var alignmentSkyHorizonExtension: Int {
         didSet {
             var realConfig = config.config()
@@ -2064,14 +2056,6 @@ public final class ImageSequenceViewModel {
         }
     }
 
-    var homographySmoothingEpsilon: Double {
-        didSet {
-            var realConfig = config.config()
-            realConfig.homographySmoothingEpsilon = homographySmoothingEpsilon
-            config.update(realConfig)
-        }
-    }
-    
     // the threshold used in goodPixels(thresholdFactor: )
     var pixelThreshold: Double = 1.2 {
         didSet {
@@ -2556,7 +2540,6 @@ public final class ImageSequenceViewModel {
         self.mergeMemoryMultiplier = config.mergeMemoryMultiplier
         self.horizonMemoryMultiplier = config.horizonMemoryMultiplier
         self.horizonReservationFloorMB = config.horizonReservationFloorMB
-        self.homographySmoothingEpsilon = config.homographySmoothingEpsilon
         self.pixelThreshold = config.pixelThreshold
         self.allowEarthAlignment = config.allowEarthAlignment
         self.useReferenceHorizonSmoothing = config.useReferenceHorizonSmoothing
@@ -2575,7 +2558,6 @@ public final class ImageSequenceViewModel {
         self.horizonSpikeWindowHalf = config.horizonSpikeWindowHalf
 
         self.alignmentMaxKeypoints = config.alignmentMaxKeypoints
-        self.alignmentGroundHorizonExtension = config.alignmentGroundHorizonExtension
         self.alignmentSkyHorizonExtension = config.alignmentSkyHorizonExtension
         self.alignmentBaseImageDilateSize = config.alignmentBaseImageDilateSize
         self.alignmentBaseImageThresholdValue = config.alignmentBaseImageThresholdValue

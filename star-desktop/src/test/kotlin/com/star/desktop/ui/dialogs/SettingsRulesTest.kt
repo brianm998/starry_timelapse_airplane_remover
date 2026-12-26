@@ -23,7 +23,7 @@ class SettingsRulesTest {
 
     private fun enabled(label: String, e: SettingsEdit) = field(label).enabled(e)
 
-    private val horizonRows = listOf("Canny edge detection", "Canny min threshold", "Canny max threshold", "Canny L2 gradient", "Homography smoothing ε")
+    private val horizonRows = listOf("Canny edge detection", "Canny min threshold", "Canny max threshold", "Canny L2 gradient")
     private val referenceRows = listOf(
         "Reference horizon smoothing", "Smoothing max distance", "Brightness refinement", "Refinement search radius", "Refinement hist buckets",
         "Neighborhood size", "Spike removal", "Spike max width", "Spike max deviation", "Spike window half",
@@ -160,8 +160,6 @@ class SettingsRulesTest {
         val canny = field("Canny min threshold") as DoubleField
         assertEquals(1.0, canny.min)
         assertEquals(300.0, canny.max)
-        val epsilon = field("Homography smoothing ε") as DoubleField
-        assertEquals(0.0 to 10.0, epsilon.min to epsilon.max)
         val spike = field("Spike max deviation") as DoubleField
         assertEquals(0.001 to 0.5, spike.min to spike.max)
     }

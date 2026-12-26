@@ -36,13 +36,11 @@ final class ConfigValidationTests: XCTestCase {
     func testAlignmentSizesFitInt32() {
         var raw = Config()
         raw.alignmentMaxKeypoints = Int(Int32.max) + 1
-        raw.alignmentGroundHorizonExtension = -1
         raw.alignmentSkyHorizonExtension = -1
         raw.alignmentBaseImageDilateSize = -7
         raw.alignmentBaseImageThresholdValue = Int.max
         let (v, _) = raw.validated()
         XCTAssertEqual(v.alignmentMaxKeypoints, Int(Int32.max))
-        XCTAssertEqual(v.alignmentGroundHorizonExtension, 0)
         XCTAssertEqual(v.alignmentSkyHorizonExtension, 0)
         XCTAssertEqual(v.alignmentBaseImageDilateSize, 0)
         XCTAssertEqual(v.alignmentBaseImageThresholdValue, Int(Int32.max))
