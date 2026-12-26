@@ -9,11 +9,12 @@ while IFS= read -r a; do optional+=("$a"); done < <(.mason/scripts/gui-prepare.s
 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
   -derivedDataPath .build/gui-dd ${optional[@]+"${optional[@]}"} build
 
-# Compiles the UI tests (starUITests), which the build above and starTests leave out: without this a rename in the app
-# breaks them unseen until Gherkin runs on GitHub. build-for-testing only, so no test runs and nothing appears on screen.
+# Compiles the UI tests (starUITests), which the build above leaves out: without this a rename in the app breaks them
+# unseen until Gherkin runs on GitHub. build-for-testing only, so no test runs and nothing appears on screen. It builds
+# both of the scheme's test bundles, with no -only-testing: a node's xcodebuild shim refuses any argument that names a
+# UI test bundle there, compile-only or not.
 .mason/scripts/xcodebuild-signed.sh -project gui/star.xcodeproj -scheme star -configuration Debug \
-  -derivedDataPath .build/gui-dd -destination 'platform=macOS' -only-testing:starUITests \
-  ${optional[@]+"${optional[@]}"} build-for-testing
+  -derivedDataPath .build/gui-dd -destination 'platform=macOS' ${optional[@]+"${optional[@]}"} build-for-testing
 echo "UITEST-COMPILE-OK"
 
 # Star.app must carry star's licence and the third-party notices (Copy Bundle Resources, gui/star/Licenses).
