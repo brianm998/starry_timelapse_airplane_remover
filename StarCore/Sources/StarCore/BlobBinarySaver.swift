@@ -29,6 +29,17 @@ You should have received a copy of the GNU General Public License along with sta
    ]
  ]
 */
+/// A saved outlier file that exists but cannot be read or decoded.  Whoever meets one reports it and
+/// leaves the file alone: detecting again would write over the saved groups (docs/decisions/3815).
+public struct OutlierFileUnreadable: LocalizedError, CustomStringConvertible, Equatable {
+    public let path: String
+
+    public init(path: String) { self.path = path }
+
+    public var description: String { localized("error.outlier_file_unreadable", path) }
+    public var errorDescription: String? { description }
+}
+
 public struct BlobBinaryLoader {
     // returns good blobs first, then the trash
     public func load(from dirname: String,
@@ -49,10 +60,17 @@ public struct BlobBinaryLoader {
                          with frameIndex: Int) async throws -> [Int32: Blob]
     {
         // a local file: read it directly. URLSession fails these loads with NSURLErrorUnsupportedURL (-1002) on Linux.
-        let data = try Data(contentsOf: URL(fileURLWithPath: filename, isDirectory: false))
+        let data: Data
+        do {
+            data = try Data(contentsOf: URL(fileURLWithPath: filename, isDirectory: false))
+        } catch {
+            Log.w("cannot read \(filename): \(error)")
+            throw OutlierFileUnreadable(path: filename)
+        }
         let blobDataArray = data.uInt16Array
         var index = 0
-        guard !blobDataArray.isEmpty else { return [:] }
+        // the saver always writes the count, so a file without one has been cut
+        guard !blobDataArray.isEmpty else { throw OutlierFileUnreadable(path: filename) }
         let numberOfBlobs = blobDataArray[index]
         index += 1
         var blobMap: [Int32:Blob] = [:]
@@ -66,8 +84,7 @@ public struct BlobBinaryLoader {
                 index += 2 + Int(blobDataArray[index + 1]) * 3
                 blobMap[blob.id] = blob
             } else {
-                Log.d("unable to load blob")
-                break  // the data ran out; there is nothing further to read
+                throw OutlierFileUnreadable(path: filename) // the data ran out: never part of a map
             }
         }
         return blobMap

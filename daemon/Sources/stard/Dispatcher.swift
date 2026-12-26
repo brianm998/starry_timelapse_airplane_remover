@@ -158,7 +158,7 @@ actor Dispatcher {
             await RequestTurn.$current.withValue(turn) { await handler(id, payload, transport) }
             if let turn {
                 turn.release()
-                await self.turnFinished(turn)
+                self.turnFinished(turn)
             }
         }
         activeTasks[id] = t

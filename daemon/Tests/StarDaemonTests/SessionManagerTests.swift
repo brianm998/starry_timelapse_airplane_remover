@@ -74,7 +74,7 @@ final class SessionManagerTests: XCTestCase {
 
         let fetched = await sessions.get(id: "abc")
         XCTAssertNotNil(fetched)
-        let fetchedID = await fetched?.sessionID
+        let fetchedID = fetched?.sessionID
         XCTAssertEqual(fetchedID, "abc")
     }
 
@@ -113,7 +113,7 @@ final class SessionManagerTests: XCTestCase {
 
         for id in ["one", "two", "three"] {
             let fetched = await sessions.get(id: id)
-            let fetchedID = await fetched?.sessionID
+            let fetchedID = fetched?.sessionID
             XCTAssertEqual(fetchedID, id, "\(id) came back as \(fetchedID ?? "nil")")
         }
     }
@@ -126,7 +126,7 @@ final class SessionManagerTests: XCTestCase {
 
         let all = await sessions.all
         var ids: [String] = []
-        for session in all { ids.append(await session.sessionID) }
+        for session in all { ids.append(session.sessionID) }
         XCTAssertEqual(ids.sorted(), ["a", "b", "c", "d"])
     }
 

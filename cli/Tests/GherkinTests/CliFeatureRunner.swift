@@ -217,7 +217,7 @@ final class CliFeatureRunner {
     private func runStar(on input: URL, to out: URL, logName: String, extractInBackground: Bool? = nil) throws {
         let s = try requireSettings()
         let log = scratch.appendingPathComponent(logName)
-        FileManager.default.createFile(atPath: log.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: log.path, contents: nil)
         let logHandle = try FileHandle(forWritingTo: log)
 
         // --keep-temp-files: the validator reads the run's config.json and outlier data from the temp directory.
