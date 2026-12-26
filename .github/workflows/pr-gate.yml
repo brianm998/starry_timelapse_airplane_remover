@@ -7,6 +7,8 @@ name: pr-gate
 # A push to develop also skips the `linux` and `macos` jobs that already passed on that exact commit
 # (MASON runs this workflow on mason/ci/<batch> and then fast-forwards develop to the commit it tested):
 # see the `changes` job and .github/scripts/already_proven.py.
+# On mason/ci/<batch> the macOS jobs are skipped: the macOS build and package tests run before landing on a MASON
+# node, in the batch tier (.mason/landing.toml). The push to develop runs them.
 # The slow workflows (Gherkin smoke, the installers, wgpu) are not part of this gate; they block a merge only
 # when they fail on a PR where develop passes them. The full Gherkin matrix is post-merge only.
 #
@@ -32,7 +34,8 @@ jobs:
   # ─── does the change touch the program at all? The one place that decides ─────────
   # The list mirrors paths-ignore in cli.yml (glob syntax there, `case` syntax here: `*` crosses `/`).
   # Only pull_request is narrowed by path: `program` and `macos` are true for a push to develop or a manual run,
-  # because develop's result is the baseline the pipeline's CI judge compares PRs with.
+  # because develop's result is the baseline the pipeline's CI judge compares PRs with. The exception is a run on
+  # a mason/ci/** landing branch, where `macos` is false (the batch tier ran those tests on a MASON node).
   # A push to develop may still skip `linux` or `macos`, each only when that very job passed on the same
   # SHA in an earlier run and develop holds the cache it would save (.github/scripts/already_proven.py; the job
   # log names the run). Any doubt runs it. A manual run (the proof itself) and a pull_request never skip for this.
@@ -78,7 +81,8 @@ jobs:
       linux_proven: ${{ steps.proven.outputs.linux_proven }}
       macos_proven: ${{ steps.proven.outputs.macos_proven }}
       program: ${{ steps.decide.outputs.program }}
-      # true on every event but a pull_request; on a PR only when it touches a macOS-specific path (.github/scripts/macos-paths.sh).
+      # false on a mason/ci/** landing branch. Otherwise true on every event but a pull_request; on a PR only when it touches a
+      # macOS-specific path (.github/scripts/macos-paths.sh).
       # Everything else the macOS jobs do, Linux does on the PR, and macOS runs post-merge on the push to develop.
       macos: ${{ steps.decide.outputs.macos }}
     steps:
@@ -108,6 +112,13 @@ jobs:
               if [ "$program" = true ]; then macos=$(.github/scripts/macos-paths.sh <<< "$files"); fi
             fi
           fi
+          # MASON's landing branch: its batch tier ran the macOS tests on a node before pushing it. Skipped is not
+          # proven (already_proven.py), so the push to develop still runs `macos`.
+          case "${GITHUB_REF:-}" in
+            refs/heads/mason/ci/*)
+              macos=false
+              echo "Landing batch ${GITHUB_REF#refs/heads/mason/ci/}: the macOS tests ran on a MASON node, in the batch tier (the suites this batch's diff selects). pr-gate's macOS jobs are skipped; the push to develop runs them." >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
           echo "program=$program"
           echo "macos=$macos"
           echo "program=$program" >> "$GITHUB_OUTPUT"
