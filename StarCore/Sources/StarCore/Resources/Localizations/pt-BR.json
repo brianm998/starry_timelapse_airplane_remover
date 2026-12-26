@@ -1365,5 +1365,9 @@
   "warning.title.nothing_to_align": "Quadro mantido sem alterações",
   "warning.nothing_to_align.message": "o star não tinha nenhum quadro vizinho que pudesse usar para limpar o quadro {0}, então manteve os pixels do próprio quadro, inclusive os aviões. Outros quadros assim são apenas anotados no log.",
   "warning.title.video_imported_short": "Vídeo importado incompleto",
-  "warning.video_imported_short.message": "{0} pode estar danificado ou incompleto: foram importados {1} quadros quando eram esperados {2}. Verifique o arquivo ou copie-o novamente antes de usar o resultado."
+  "warning.video_imported_short.message": "{0} pode estar danificado ou incompleto: foram importados {1} quadros quando eram esperados {2}. Verifique o arquivo ou copie-o novamente antes de usar o resultado.",
+  "cli.success": "O processamento do star foi concluído com sucesso",
+  "cli.success_output_folder": "O processamento do star foi concluído com sucesso, a sequência de saída está em {0}",
+  "cli.success_output_video": "O processamento do star foi concluído com sucesso, o vídeo de saída é {0}",
+  "ui.engine_death.not_found": "O programa do motor está ausente ou não pode ser executado. Reinstale o star e verifique se o antivírus não o bloqueou."
 }

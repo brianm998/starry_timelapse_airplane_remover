@@ -1365,5 +1365,9 @@
   "warning.title.nothing_to_align": "Klatka pozostawiona bez zmian",
   "warning.nothing_to_align.message": "star nie miał sąsiedniej klatki, której mógłby użyć do oczyszczenia klatki {0}, więc zachował jej własne piksele razem z samolotami. Kolejne takie klatki są tylko odnotowywane w dzienniku.",
   "warning.title.video_imported_short": "Film zaimportowany niekompletnie",
-  "warning.video_imported_short.message": "Plik {0} może być uszkodzony lub niekompletny: zaimportowano klatek: {1}, oczekiwano: {2}. Przed użyciem wyniku sprawdź plik lub skopiuj go ponownie."
+  "warning.video_imported_short.message": "Plik {0} może być uszkodzony lub niekompletny: zaimportowano klatek: {1}, oczekiwano: {2}. Przed użyciem wyniku sprawdź plik lub skopiuj go ponownie.",
+  "cli.success": "Przetwarzanie star zakończyło się powodzeniem",
+  "cli.success_output_folder": "Przetwarzanie star zakończyło się powodzeniem, sekwencja wyjściowa jest w {0}",
+  "cli.success_output_video": "Przetwarzanie star zakończyło się powodzeniem, wyjściowe wideo to {0}",
+  "ui.engine_death.not_found": "Brakuje programu silnika lub nie można go uruchomić. Zainstaluj star ponownie i sprawdź, czy program antywirusowy go nie zablokował."
 }
