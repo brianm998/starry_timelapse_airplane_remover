@@ -39,14 +39,11 @@ object KeypointDivisor {
     fun isTooHigh(divisor: Double): Boolean = divisor >= TOO_HIGH
 
     /**
-     * What the field holds as a value, or null while it is not one: the digits and points of [text], read as a number from 1 to [MAX].
-     * Every prefix of a number being typed is itself a number, so this can be applied on every keystroke, which it has to be: Start
-     * Processing is right below the field, and a value typed but not committed would be dropped when the button takes focus.
+     * What the field holds as a value, or null while it is not one: [text] read by the number fields' shared rule ([FieldInput], so a lone
+     * comma is a decimal point and nothing is stripped), from 1 to [MAX]. Applied on every keystroke, which it has to be: Start Processing
+     * is right below the field, and a value typed but not committed would be dropped when the button takes focus.
      */
-    fun parse(text: String): Double? {
-        val value = text.filter { it in '0'..'9' || it == '.' }.toDoubleOrNull() ?: return null
-        return value.takeIf { it >= 1.0 && it <= MAX }
-    }
+    fun parse(text: String): Double? = FieldInput.double(text, 1.0, MAX)
 
     /** "1", "1.5", "1.75": no trailing zeros, because this text goes in a field the user then edits. */
     fun format(value: Double): String =

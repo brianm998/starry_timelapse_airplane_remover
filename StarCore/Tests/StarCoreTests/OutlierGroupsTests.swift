@@ -444,6 +444,109 @@ final class OutlierGroupsTests: XCTestCase {
         XCTAssertEqual(data[500], 42)
     }
 
+    // MARK: - the id image follows the groups
+
+    func testTheOverlapQueriesSeeARazorCutMadeAfterTheImageWasBuilt() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 10, y: 10))
+        await outliers.calculateOutlierImageData()
+
+        _ = await outliers.applyRazor(in: rightHalf, includingTrash: false)
+
+        let onThePiece = group(id: 99, x: 12, y: 10, width: 2, height: 2)
+        let overlapping = await outliers.groups(overlapping: onThePiece)
+        XCTAssertEqual(overlapping.map(\.id), [2])
+        let beside = group(id: 99, x: 15, y: 10, width: 2, height: 2)
+        let nearby = await outliers.groups(nearby: beside, within: 6)
+        XCTAssertEqual(nearby.map(\.id).sorted(), [1, 2])
+    }
+
+    func testTheIdImageFollowsARedetectWithinBounds() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 10, y: 10))
+        await outliers.calculateOutlierImageData()
+
+        let blob = Blob([SortablePixel(x: 20, y: 20, value: .sixteenBit(1000))], id: 1, frameIndex: 0)
+        await outliers.add(blobs: [1: blob],
+                           within: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 30, y: 30)))
+
+        let data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[20 * 100 + 20], 2)
+        XCTAssertEqual(data[10 * 100 + 10], 0, "group 1 was wholly inside the bounds")
+    }
+
+    func testTheIdImageFollowsAddsDeletesAndClear() async {
+        let outliers = groups()
+        await outliers.add(group(id: 1, x: 10, y: 10))
+        await outliers.calculateOutlierImageData()
+
+        await outliers.add(group(id: 2, x: 30, y: 10))
+        var data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[10 * 100 + 30], 2, "a new group")
+
+        await outliers.add(group(id: 2, x: 50, y: 10))
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[10 * 100 + 30], 0, "the replaced instance")
+        XCTAssertEqual(data[10 * 100 + 50], 2, "its replacement")
+
+        await outliers.add([group(id: 3, x: 70, y: 10)])
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[10 * 100 + 70], 3, "a new group in an array")
+
+        await outliers.dumpInTrash(group(id: 4, x: 10, y: 40))
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[40 * 100 + 10], 4, "a new group in the trash")
+
+        await outliers.dumpInTrash([group(id: 5, x: 30, y: 40)])
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[40 * 100 + 30], 5, "a new group in an array for the trash")
+
+        await outliers.promoteFromTrash(group(id: 6, x: 50, y: 40))
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[40 * 100 + 50], 6, "a new group promoted")
+
+        await outliers.deleteOutliers(in: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 20, y: 20)))
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertEqual(data[10 * 100 + 10], 0, "a deleted group")
+
+        await outliers.clear()
+        data = await outliers.outlierImageDataFunc()
+        XCTAssertTrue(data.allSatisfy { $0 == 0 }, "cleared")
+    }
+
+    /// Bulk loops move groups one at a time and query in between, so a move must not cost a rebuild.
+    func testMovesAndNoOpEditsKeepTheIdImage() async {
+        let outliers = groups()
+        let held = group(id: 1, x: 10, y: 10)
+        await outliers.add(held)
+        await outliers.calculateOutlierImageData()
+
+        func assertKept(_ step: String, line: UInt = #line) async {
+            let data = await outliers.outlierImageData
+            XCTAssertFalse(data.isEmpty, step, line: line)
+        }
+
+        let elsewhere = BoundingBox(min: Coord(x: 60, y: 60), max: Coord(x: 70, y: 70))
+        await outliers.dumpInTrash(held)
+        await assertKept("dumpInTrash")
+        await outliers.promoteFromTrash(held)
+        await assertKept("promoteFromTrash")
+        await outliers.dumpInTrash([held])
+        await assertKept("dumpInTrash of an array")
+        await outliers.add(held)
+        await assertKept("add")
+        await outliers.dumpInTrash([held])
+        await outliers.add([held])
+        await assertKept("add of an array")
+        await outliers.dumpInTrash([held])
+        _ = await outliers.promoteDust(in: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 40, y: 40)))
+        await assertKept("promoteDust")
+        _ = await outliers.applyRazor(in: elsewhere, includingTrash: true)
+        await assertKept("a razor that cuts nothing")
+        await outliers.deleteOutliers(in: elsewhere)
+        await assertKept("a delete that removes nothing")
+    }
+
     // MARK: - overlap queries
 
     /// `groups(overlapping:)` is how the inter-frame features find what a group sits on top of.
@@ -592,7 +695,7 @@ final class OutlierGroupsTests: XCTestCase {
             let found = await assertSearchMatchesScan(outliers, probes, "seed \(seed)")
             XCTAssertGreaterThan(found, 100, "the fixture finds too little to compare anything")
 
-            // the id image is not rebuilt for these: both sides must read the same out of date one
+            // the adds drop the id image and the moves keep it: after either, search and scan must agree
             let late = (381...420).map { scattered(id: UInt16($0), width: width, height: height, random: &random) }
             await outliers.add(late)
             await outliers.dumpInTrash(Array(members[40 ..< 90]))

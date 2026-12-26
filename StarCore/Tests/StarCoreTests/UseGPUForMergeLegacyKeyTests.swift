@@ -33,9 +33,19 @@ final class UseGPUForMergeLegacyKeyTests: XCTestCase {
 
     func testAbsentKeysLeaveTheDefault() throws {
         let c = try decode(#"{"imageWidth": 100}"#)
-        XCTAssertEqual(c.useGPUForMerge, GPUCapability.isAvailable() && !GPUCapability.mergeForcedOff(), "defaults to on when a GPU is available")
+        XCTAssertEqual(c.useGPUForMerge, GPUCapability.mergeOnByDefault() && !GPUCapability.mergeForcedOff(), "defaults to on only with unified memory")
         XCTAssertEqual(c.useGPUForSIFT, GPUCapability.isAvailable())
         XCTAssertEqual(c.useGPUForAKAZE, GPUCapability.isAvailable())
+    }
+
+    /// The default is off on a discrete GPU, but a config that already says on stays on.
+    func testSavedTrueSurvivesARoundTrip() throws {
+        var saved = Config()
+        saved.useGPUForMerge = true
+        let decoder = JSONDecoder()
+        decoder.userInfo[Config.environmentUserInfoKey] = [String: String]()
+        let read = try decoder.decode(Config.self, from: JSONEncoder().encode(saved))
+        XCTAssertTrue(read.useGPUForMerge)
     }
 
     func testEnvironmentForcesCPU() throws {

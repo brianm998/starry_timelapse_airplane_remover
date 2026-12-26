@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -224,10 +225,11 @@ class AppViewModel(
     private val releaseCheck: suspend (running: String) -> com.star.desktop.util.GitHubRelease? = { com.star.desktop.util.ReleaseCheck.check(it) },
     /** Stands in for the engine's help RPCs, for tests. */
     helpRepository: com.star.desktop.data.HelpRepository? = null,
+    /** The engine; a test passes one that cannot start. */
+    val engine: EngineState = EngineState(scope),
+    /** Making the default reads and prunes the user's preferences file. */
+    val prefs: LocalPreferences = LocalPreferences(),
 ) {
-
-    val engine = EngineState(scope)
-    val prefs = LocalPreferences()
 
     /** The gate the horizon submission prompt is offered through, and the one-time question [StarApp] shows for it. */
     val horizonSubmissionQuestion = com.star.desktop.domain.HorizonSubmissionQuestion(prefs)
@@ -635,10 +637,12 @@ class AppViewModel(
     /** The panel that says the frames were deleted, over the start screen, in place of opening a sequence that cannot be opened; null when none is up. */
     val cleanedUp: StateFlow<com.star.desktop.domain.CleanedUpSequence?> = _cleanedUp.asStateFlow()
 
-    private suspend fun showCleanedUpPanel(configPath: String): Boolean {
+    private suspend fun showCleanedUpPanel(configPath: String, request: Long): Boolean {
         val inspect = runCatching { sessions.inspectConfig(configPath) }.getOrNull() ?: return false
+        if (request != openRequest) return false
         val cleaned = com.star.desktop.domain.CleanedUpSequence.of(configPath, inspect) ?: return false
         // what was open is replaced by this, as an open would
+        openJob?.cancel()
         unloadSession()
         _cleanedUp.value = cleaned
         return true
@@ -1174,6 +1178,12 @@ class AppViewModel(
     private fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true): Deferred<String?> =
         configEdits.edit { withRemovalChoices(it, cleanMethod, allowEarthAlignment) }
 
+    // Above `init`, which may already open something: an initializer further down would reset these after it had.
+    private var openJob: Job? = null
+
+    /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
+    private var openRequest = 0L
+
     init {
         scope.launch { engine.start() }
         // Once, when the engine has said what version this is.
@@ -1235,9 +1245,14 @@ class AppViewModel(
      * it would fail on it): the panel that says so is shown instead. Anything else, including a config that only lost its working files, opens.
      */
     fun openConfig(path: String, thenProcess: Boolean = false) {
+        val request = ++openRequest
         scope.launch {
             ensureConnected()
-            if (engine.client != null && showCleanedUpPanel(path)) {
+            // Another source was chosen while this one waited: it is the one to open.
+            if (request != openRequest) return@launch
+            val inspected = engine.client != null && showCleanedUpPanel(path, request)
+            if (request != openRequest) return@launch
+            if (inspected) {
                 _error.value = null
                 return@launch
             }
@@ -1329,8 +1344,6 @@ class AppViewModel(
         sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options)
     }
 
-    private var openJob: Job? = null
-
     /**
      * The loading screen's Cancel: give up on the source being opened and go back to the start screen. Cancelling the job is what stops the
      * daemon (it is told, stops ffmpeg if it was decoding, and leaves no session behind). Does nothing once the open has finished, so a click
@@ -1363,7 +1376,12 @@ class AppViewModel(
 
     /** Open a source from [source], which streams how it is going and ends with the session: shows that on the loading screen, then the sequence. */
     private fun launchOpen(path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, source: () -> Flow<OpenProgress>) {
+        openRequest++
+        // One open at a time: the one in flight is given up (the daemon is told), and has finished unwinding before this one starts.
+        val previous = openJob
+        previous?.cancel()
         openJob = scope.launch {
+            previous?.join()
             ensureConnected()
             if (engine.client == null) {
                 // Opening would only fail with "RPC error -1: engine not connected" — what the Windows
@@ -1399,6 +1417,7 @@ class AppViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                ensureActive() // a superseded or cancelled open has nothing to report
                 fail(e.message ?: localized(if (video) "ui.failed_to_import_video" else "ui.failed_to_open"))
             }
         }
@@ -1533,7 +1552,8 @@ class AppViewModel(
      */
     private suspend fun closeOpenSession() {
         teardownSequence()
-        val _ = runCatching { sessions.close() }
+        // Not to be cut short by a newer open: the session is forgotten here, so nothing would close it later.
+        withContext(NonCancellable) { val _ = runCatching { sessions.close() } }
     }
 
     /**

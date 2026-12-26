@@ -263,7 +263,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
 enum class ArtKind {{ CUTOUT, TILE, SCENE }}
@@ -281,7 +280,7 @@ fun ArtImage(art: StarArt, modifier: Modifier = Modifier, fitting: Int? = null) 
     val (w, h) = art.fittedSize(fitting)
     if (plainArt()) {{ PlainArtSpacer(modifier.size(w.dp, h.dp)); return }}
     Image(
-        painter = painterResource(art.resourcePath),
+        painter = resourcePainter(art.resourcePath),
         contentDescription = null,
         modifier = modifier.size(w.dp, h.dp),
     )
