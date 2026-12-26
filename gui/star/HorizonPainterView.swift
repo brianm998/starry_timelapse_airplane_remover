@@ -70,40 +70,6 @@ struct HorizonPainterView: View {
         // The paint surface, for the UI tests (gherkin/ui/ids.json).
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("painter.canvas")
-        .overlay(alignment: .topLeading) { testPaintButton }
-    }
-
-    /// UI tests only (`-StarUITestProbes YES`): paints the band through the same stroke path as a drag, for a CI runner whose synthesized
-    /// mouse events do not reach the gesture. It has no text, so a user never sees or reads it.
-    @ViewBuilder
-    private var testPaintButton: some View {
-        if ViewModel.uiTestProbes, paintState.phase == .bandSelection {
-            Button {
-                paintTestBand(via: "click")
-            } label: {
-                Color.clear.frame(width: 16, height: 16)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("painter.testpaint")
-            .background(testPaintKeyButton)
-        }
-    }
-
-    /// UI tests only: the same hook on a keyboard shortcut (⌘⌥⌃B), for a runner whose synthesized mouse events reach nothing. No text,
-    /// invisible, and only in band selection under `-StarUITestProbes`.
-    private var testPaintKeyButton: some View {
-        Button("") { paintTestBand(via: "key") }
-            .keyboardShortcut("b", modifiers: [.command, .option, .control])
-            .opacity(0)
-            .frame(width: 0, height: 0)
-            .accessibilityHidden(true)
-    }
-
-    private func paintTestBand(via how: String) {
-        paintState.zoomScale = max(0.01, viewModel.currentZoomScale)
-        paintState.paintTestBand(atNormalizedY: 0.4)
-        UITestTrace.note("painter test band painted (\(how)), strokes=\(paintState.strokes.count)")
-        completeBandIfSpanning()
     }
 
     /// Once a stroke ends in band selection: a band that spans the frame width starts the horizon search in it.

@@ -296,10 +296,12 @@ public actor Blob: CustomStringConvertible,
 
     public func remove(pixels: Set<SortablePixel>) {
         self.pixels.subtract(pixels)
+        reset()
     }
         
     public func remove(pixel: SortablePixel) {
         self.pixels.remove(pixel)
+        reset()
     }
         
     // mutates the blob by removing all pixels with lesser intensity
@@ -531,10 +533,12 @@ public actor Blob: CustomStringConvertible,
 
     public func absorb(_ pixels: Set<SortablePixel>) {
         self.pixels.formUnion(pixels)
+        reset()
     }
     
     public func absorb(_ pixels: [SortablePixel]) {
         self.pixels.formUnion(pixels)
+        reset()
     }
     
     public func absorb(_ otherBlob: Blob, always: Bool = false) async -> Bool {
