@@ -1361,5 +1361,8 @@
   "warning.title.nothing_to_align": "Khung hình được giữ nguyên",
   "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký.",
   "warning.title.video_imported_short": "Video được nhập không đầy đủ",
-  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả."
+  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả.",
+  "cli.success": "star đã xử lý thành công",
+  "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
+  "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}"
 }
