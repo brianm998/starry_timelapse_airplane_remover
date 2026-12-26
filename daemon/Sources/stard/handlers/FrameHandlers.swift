@@ -148,19 +148,7 @@ enum FrameHandlers {
                 var buf = [UInt16](repeating: 0, count: w * h)
 
                 for group in members.values {
-                    let gid = UInt16(group.id)
-                    let bb = group.bounds
-                    let pixels = group.pixels
-                    for py in bb.min.y..<bb.max.y {
-                        for px in bb.min.x..<bb.max.x {
-                            let lx = px - bb.min.x, ly = py - bb.min.y
-                            let lidx = ly * bb.width + lx
-                            guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
-                            let imgIdx = py * w + px
-                            guard imgIdx < buf.count else { continue }
-                            buf[imgIdx] = gid
-                        }
-                    }
+                    paint(group, as: UInt16(group.id), into: &buf, width: w, height: h)
                 }
 
                 // Write via MatWrapper — headless, no AppKit needed.
@@ -218,15 +206,7 @@ enum FrameHandlers {
                 let w = frame.width, h = frame.height
                 var buf = [UInt8](repeating: 0, count: w * h)
                 for group in await frame.outlierGroupTrashList() ?? [] {
-                    let bb = group.bounds
-                    let pixels = group.pixels
-                    for py in max(0, bb.min.y)..<min(h, bb.max.y) {
-                        for px in max(0, bb.min.x)..<min(w, bb.max.x) {
-                            let lidx = (py - bb.min.y) * bb.width + (px - bb.min.x)
-                            guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
-                            buf[py * w + px] = 255
-                        }
-                    }
+                    paint(group, as: 255, into: &buf, width: w, height: h)
                 }
                 try buf.withUnsafeMutableBytes { raw in
                     let mat = MatWrapper(width: w, height: h, cvType: 0 /* CV_8UC1 */, bytesPerRow: w,
@@ -243,6 +223,20 @@ enum FrameHandlers {
             }
         } catch {
             await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
+    /// Sets `value` at each of the group's pixels in `buf`, a `width` x `height` image.  `bounds.max` is inside the box, and
+    /// x and y are kept to the image, so that a pixel past the right edge does not wrap into the next row.
+    static func paint<Value>(_ group: OutlierGroup, as value: Value, into buf: inout [Value], width: Int, height: Int) {
+        let bb = group.bounds
+        let pixels = group.pixels
+        for py in stride(from: max(0, bb.min.y), through: min(height - 1, bb.max.y), by: 1) {
+            for px in stride(from: max(0, bb.min.x), through: min(width - 1, bb.max.x), by: 1) {
+                let lidx = (py - bb.min.y) * bb.width + (px - bb.min.x)
+                guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
+                buf[py * width + px] = value
+            }
         }
     }
 
@@ -329,12 +323,15 @@ final class LabelImageCache: @unchecked Sendable {
     private let lock = NSLock()
     private var versions: [String: UInt64] = [:]
 
+    /// Raise this when the same groups paint a different image, so that one painted the old way is not reused.
+    private static let formatVersion = 2
+
     /// A digest of the groups that decide the image: which ones exist, where they are and how big,
     /// and the frame's size. Their pixels never change after detection, so this is the image.
     static func version(of groups: [(UInt16, BoundingBox, Int)], width: Int, height: Int) -> UInt64 {
         var hash: UInt64 = 0xcbf29ce484222325
         func mix(_ value: Int) { hash ^= UInt64(truncatingIfNeeded: value); hash = hash &* 0x100000001b3 }
-        mix(width); mix(height); mix(groups.count)
+        mix(formatVersion); mix(width); mix(height); mix(groups.count)
         // order-independent: members come out of a dictionary
         var sum: UInt64 = 0
         for (id, bounds, size) in groups {
