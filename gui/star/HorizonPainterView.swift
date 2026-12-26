@@ -603,7 +603,7 @@ struct HorizonPainterToolbarView: View {
                 .fill(.regularMaterial)
                 .opacity(0.92)
         )
-        .background(HorizonBrushCursorBlocker(cursor: paintState.brushCursor))
+        .showsSystemCursorOverHorizonPainter()
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }

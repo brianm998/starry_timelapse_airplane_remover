@@ -128,7 +128,7 @@ struct FrameEditView: View {
             if viewModel.isShowingHorizonPainter,
                viewModel.horizonPainterMode == .startup
             {
-                HorizonPainterStartupInstructionsView(brushCursor: horizonPaintState?.brushCursor)
+                HorizonPainterStartupInstructionsView()
             }
         }
         // Create a fresh HorizonPaintState whenever the painter is opened,
@@ -593,9 +593,6 @@ struct HorizonPainterStartupInstructionsView: View {
     @State private var isDismissed = false
     @State private var dontShowAgain = false
 
-    /// The painter's cursor, which gives the mouse back its arrow over this panel.
-    var brushCursor: HorizonBrushCursor? = nil
-
     private var isMoving: Bool {
         viewModel.horizonPainterStartupFrameIndices.count > 1
     }
@@ -643,9 +640,7 @@ struct HorizonPainterStartupInstructionsView: View {
                 RoundedRectangle(cornerRadius: 12)
                   .fill(Color.black.opacity(0.75))
             )
-            .background {
-                if let brushCursor { HorizonBrushCursorBlocker(cursor: brushCursor) }
-            }
+            .showsSystemCursorOverHorizonPainter()
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .transition(.opacity)

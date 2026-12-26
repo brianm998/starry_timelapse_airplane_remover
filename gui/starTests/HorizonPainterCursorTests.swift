@@ -20,7 +20,7 @@ final class HorizonPainterCursorTests: XCTestCase {
     override func setUp() async throws {
         counts = Counts()
         center = NotificationCenter()
-        cursor = HorizonBrushCursor()
+        cursor = HorizonBrushCursor(blockers: HorizonBrushCursorBlockers())
         window = offScreenWindow()
         let counts = counts
         view = HorizonBrushCursorView(cursor: cursor,
@@ -221,9 +221,102 @@ final class HorizonPainterCursorTests: XCTestCase {
     func testTheCursorShowsUnderAViewLyingOverThePainter() throws {
         let toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: 60))
         window.contentView?.addSubview(toolbar)
-        cursor.blockers.add(toolbar)
+        cursor.blockers.areas.add(toolbar)
         try move(to: CGPoint(x: 100, y: 100))
         try move(to: CGPoint(x: 100, y: size.height - 20))
         assertBalanced(hidden: 1)
+    }
+
+    // MARK: - views lying over the painter
+
+    /// A painter with `over` on top of it, hosted the way the app lays one view over another, with
+    /// the mouse held at `mouse` in window coordinates.
+    private func host<Over: View>(_ over: Over,
+                                  mouse: CGPoint,
+                                  counts: Counts) async throws -> (NSWindow, HorizonBrushCursorView)
+    {
+        let cursor = HorizonBrushCursor()
+        var view: HorizonBrushCursorView?
+        let painter = Painter(cursor: cursor) {
+            view = HorizonBrushCursorView(cursor: cursor,
+                                          hide: { counts.hidden += 1 },
+                                          unhide: { counts.unhidden += 1 },
+                                          pointer: { _ in mouse })
+            return view!
+        }
+        let host = NSHostingView(rootView: ZStack {
+            painter
+            over
+        }.frame(width: size.width, height: size.height))
+        let window = offScreenWindow()
+        host.frame = CGRect(origin: .zero, size: size)
+        window.contentView?.addSubview(host)
+        for _ in 0..<50 where view == nil || view?.bounds.isEmpty == true {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        return (window, try XCTUnwrap(view))
+    }
+
+    private struct Painter: NSViewRepresentable {
+        let cursor: HorizonBrushCursor
+        let make: () -> HorizonBrushCursorView
+        func makeNSView(context: Context) -> HorizonBrushCursorView { make() }
+        func updateNSView(_ view: HorizonBrushCursorView, context: Context) {}
+    }
+
+    private func move(_ view: HorizonBrushCursorView, in window: NSWindow, to location: CGPoint) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+          with: .mouseMoved, location: location, modifierFlags: [], timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        view.mouseMoved(with: event)
+    }
+
+    /// The warning banner and the panel for a frame not extracted yet are put up over the painter
+    /// by views that know nothing of it.
+    func testTheCursorShowsUnderTheViewsTheAppPutsOverThePainter() async throws {
+        let manager = ConfigManager(configFilename: NSTemporaryDirectory() + "cursor-\(UUID().uuidString).json",
+                                    config: Config())
+        let model = ImageSequenceViewModel(viewModel: nil, configManager: manager,
+                                           trashLevel: 0.5, smallTrashMax: 0)
+        let banner = WarningBannerView(warning: StarWarning(kind: .memoryPressure,
+                                                            severity: .warning,
+                                                            message: "message")) {}
+          .frame(maxHeight: .infinity, alignment: .top)
+        let overlays: [(String, AnyView, CGPoint)] = [
+            ("banner", AnyView(banner), CGPoint(x: size.width / 2, y: size.height - 25)),
+            ("wait panel", AnyView(FrameWaitPanelView().environment(model)), CGPoint(x: 20, y: 20)),
+        ]
+        for (name, overlay, covered) in overlays {
+            let counts = Counts()
+            let (window, view) = try await host(overlay, mouse: covered, counts: counts)
+            try move(view, in: window, to: covered)
+            XCTAssertEqual(counts.hidden, 0, name)
+            XCTAssertTrue(view.ring.isHidden, name)
+            window.contentView = nil
+        }
+    }
+
+    /// An overlay that comes up under a mouse that is not moving gives the arrow back at once.
+    func testAViewAppearingUnderAStillMouseShowsTheCursor() async throws {
+        let counts = Counts()
+        let mouse = CGPoint(x: size.width / 2, y: size.height / 2)
+        let (window, view) = try await host(EmptyView(), mouse: mouse, counts: counts)
+        try move(view, in: window, to: mouse)
+        XCTAssertEqual(counts.hidden, 1)
+        XCTAssertFalse(view.ring.isHidden)
+
+        let late = NSHostingView(rootView: Color.clear.showsSystemCursorOverHorizonPainter())
+        late.frame = CGRect(origin: .zero, size: size)
+        window.contentView?.addSubview(late)
+        for _ in 0..<50 where counts.unhidden == 0 {
+            late.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(counts.unhidden, 1)
+        XCTAssertTrue(view.ring.isHidden)
+        window.contentView = nil
     }
 }

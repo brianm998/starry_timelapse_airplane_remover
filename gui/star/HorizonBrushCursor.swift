@@ -16,23 +16,47 @@ struct HorizonBrushCursorStyle: Equatable {
     var zoomScale: CGFloat = 1
 }
 
-/// What the rest of the painter holds on to: the tracking view, for a drag to move the ring, and
-/// the views lying over the image, under which the system cursor has to show.
+/// The views that can lie over the painter, under which the system cursor has to show.  A tracking
+/// area ignores what is on top of it, so each of them marks itself with
+/// `showsSystemCursorOverHorizonPainter()`, wherever in the app it is put up.
+@MainActor
+final class HorizonBrushCursorBlockers {
+    static let shared = HorizonBrushCursorBlockers()
+
+    let areas = NSHashTable<NSView>.weakObjects()
+    let listeners = NSHashTable<HorizonBrushCursorView>.weakObjects()
+
+    func covers(_ windowPoint: NSPoint, in window: NSWindow?) -> Bool {
+        areas.allObjects.contains {
+            $0.window === window && $0.convert($0.bounds, to: nil).contains(windowPoint)
+        }
+    }
+
+    /// An area appeared or moved, maybe under a mouse that is not moving.  Looked at on the next
+    /// turn of the run loop, when the layout that moved it is done.
+    func areasChanged() {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                self.listeners.allObjects.forEach { $0.followPointerAgain() }
+            }
+        }
+    }
+}
+
+/// What the rest of the painter holds on to: the tracking view, for a drag to move the ring.
 @MainActor
 final class HorizonBrushCursor {
     weak var view: HorizonBrushCursorView?
-    let blockers = NSHashTable<NSView>.weakObjects()
+    let blockers: HorizonBrushCursorBlockers
+
+    init(blockers: HorizonBrushCursorBlockers = .shared) {
+        self.blockers = blockers
+    }
 
     /// A drag sends no moves to a tracking area, so the paint gesture reports its position here,
     /// in the painter's own (top-left origin) coordinates.
     func drag(to location: CGPoint) {
         view?.follow(viewPoint: location)
-    }
-
-    func isBlocked(_ windowPoint: NSPoint, in window: NSWindow?) -> Bool {
-        blockers.allObjects.contains {
-            $0.window === window && $0.convert($0.bounds, to: nil).contains(windowPoint)
-        }
     }
 }
 
@@ -81,6 +105,7 @@ final class HorizonBrushCursorView: NSView {
         ring.isHidden = true
         addSubview(ring)
         cursor.view = self
+        cursor.blockers.listeners.add(self)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -110,10 +135,10 @@ final class HorizonBrushCursorView: NSView {
 
     private func follow(windowPoint: NSPoint) {
         let point = convert(windowPoint, from: nil)
-        // Outside what can be seen of the painter, or under a toolbar lying over it.
+        // Outside what can be seen of the painter, or under something lying over it.
         guard window != nil,
               visibleRect.intersection(bounds).contains(point),
-              !cursor.isBlocked(windowPoint, in: window)
+              !cursor.blockers.covers(windowPoint, in: window)
         else {
             stopFollowing()
             return
@@ -134,8 +159,8 @@ final class HorizonBrushCursorView: NSView {
         unhideCursor()
     }
 
-    /// A scroll or a zoom moves the painter under a mouse that has not moved.
-    private func followPointerAgain() {
+    /// A scroll, a zoom or an overlay changes what is under a mouse that has not moved.
+    func followPointerAgain() {
         guard position != nil, let point = pointer(self) else { return }
         follow(windowPoint: point)
     }
@@ -265,21 +290,45 @@ struct HorizonBrushCursorOverlay: NSViewRepresentable {
     }
 }
 
-/// Marks the area of a view lying over the painter, so the system cursor shows there.
+/// The area of a view lying over the painter.  It takes no events either.
 struct HorizonBrushCursorBlocker: NSViewRepresentable {
-    let cursor: HorizonBrushCursor
 
     private final class Area: NSView {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            changed()
+        }
+
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            changed()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            changed()
+        }
+
+        private func changed() {
+            HorizonBrushCursorBlockers.shared.areasChanged()
+        }
     }
 
     func makeNSView(context: Context) -> NSView {
         let view = Area()
-        cursor.blockers.add(view)
+        HorizonBrushCursorBlockers.shared.areas.add(view)
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        cursor.blockers.add(view)
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+extension View {
+    /// Over this view the horizon painter's ring stands down and the system cursor shows.  Every
+    /// view that can lie over the painter needs it.
+    func showsSystemCursorOverHorizonPainter() -> some View {
+        background(HorizonBrushCursorBlocker())
     }
 }
