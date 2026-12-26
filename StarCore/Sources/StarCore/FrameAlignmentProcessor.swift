@@ -479,7 +479,7 @@ final public actor FrameAlignmentProcessor {
         let homographyAlignmentType = alignmentType
         let homographyWidth = Int32(self.width)
         let homographyHeight = Int32(self.height)
-        let result = await NativeWork.run { [self] in
+        let result = try await NativeWork.runUnlessCancelled { [self] in
             ImageAligner.computeHomography(
              baseKeypoints: homographyKeypoints,
              frameIndex: Int32(homographyIndex),
@@ -708,7 +708,7 @@ final public actor FrameAlignmentProcessor {
         let featureConfig = config
         let featureIndex = self.frameIndex
         let featureAlignmentType = alignmentType
-        let results = await NativeWork.run {
+        let results = try await NativeWork.runUnlessCancelled {
             ImageAligner.findFeatures(
              baseImage: baseMat,
              frameIndex: Int32(featureIndex),

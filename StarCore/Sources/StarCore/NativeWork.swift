@@ -85,8 +85,11 @@ public enum NativeWork {
     private static var currentQoS: DispatchQoS { qosLock.withLock { qos } }
 
     /// Run `work` on a native thread, suspending the caller until it finishes.
+    ///
+    /// Runs `work` even for a cancelled task, in its turn: for short items, and for those whose
+    /// result the caller cannot do without.  Heavy work uses `runUnlessCancelled`.
     public static func run<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await gate.acquire()
+        await gate.acquireIgnoringCancellation()
         defer { gate.release() }
         let itemQoS = currentQoS
         return await withCheckedContinuation { continuation in
@@ -96,11 +99,19 @@ public enum NativeWork {
         }
     }
 
-    /// Throwing variant.
+    /// Throwing variant: see `runUnlessCancelled`.
     public static func run<T: Sendable>(
       _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        await gate.acquire()
+        try await runUnlessCancelled(work)
+    }
+
+    /// Throws `CancellationError`, without running `work`, when the calling task is cancelled
+    /// before a CPU slot is its.  The name picks this form for a closure that does not throw.
+    public static func runUnlessCancelled<T: Sendable>(
+      _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        guard await gate.acquire() else { throw CancellationError() }
         defer { gate.release() }
         let itemQoS = currentQoS
         return try await withCheckedThrowingContinuation { continuation in
