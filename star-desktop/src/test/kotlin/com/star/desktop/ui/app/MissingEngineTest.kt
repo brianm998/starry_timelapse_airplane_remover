@@ -40,14 +40,14 @@ class MissingEngineTest {
         }
     }
 
-    @Test fun startingWithNoBinaryFailsWithoutThrowing() = withScope { scope ->
+    @Test fun startingWithNoBinaryFailsWithoutThrowing(): Unit = withScope { scope ->
         val engine = missing(scope)
         assertFalse(engine.start())
         assertEquals(localized("ui.engine_death.not_found"), assertIs<EngineStatus.Failed>(engine.status.value).message)
         assertFalse(engine.restart(), "Restart looks again, and fails the same way")
     }
 
-    @Test fun theAppShowsTheEngineDownScreen() = withScope { scope ->
+    @Test fun theAppShowsTheEngineDownScreen(): Unit = withScope { scope ->
         val vm = AppViewModel(scope, releaseCheck = { null }, engine = missing(scope))
         val shown = withTimeout(10_000) { vm.engineDown.first { it != null } }
         assertEquals(localized("ui.engine_death.not_found"), shown)
