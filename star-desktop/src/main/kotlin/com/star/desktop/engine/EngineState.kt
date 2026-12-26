@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Connection lifecycle status surfaced to the UI. */
 sealed interface EngineStatus {
@@ -83,6 +84,9 @@ class EngineState(
     /** How many starts have run to an outcome: a caller that waited while one did takes that outcome instead of spawning again. */
     @Volatile
     private var finishedStarts = 0
+
+    /** How many shutdowns and restarts have been asked for, so that a start can tell that one arrived before it had anything to close. */
+    private val stopRequests = AtomicInteger()
 
     /** The engine's own log: what it wrote to stderr, which this client keeps beside its scratch directory (see [DaemonProcess.logFile]). */
     val engineLogPath: String get() = java.io.File(java.io.File(scratchDir, "logs"), "stard.log").absolutePath
@@ -155,6 +159,7 @@ class EngineState(
         }
         var started: DaemonProcess? = null
         var link: Link? = null
+        val asked = stopRequests.get()
         return try {
             val proc = DaemonProcess(binaryPath, scratchDir)
             started = proc
@@ -171,6 +176,7 @@ class EngineState(
             val up = Link(proc, conn, forwarder)
             link = up
             current = up
+            if (stopRequests.get() != asked) abort(up) // asked for while the process was being spawned
 
             val hello = withTimeoutOrNull(helloTimeoutMs) { cli.hello(clientVersion, Strings.currentCode) } ?: throw HelloTimeout()
 
@@ -289,8 +295,13 @@ class EngineState(
 
     /** A start still waiting on Hello holds [lifecycle] for up to [helloTimeoutMs]: closing its connection ends the wait. */
     private fun abortStart() {
+        stopRequests.incrementAndGet()
         val link = current ?: return
         if (_status.value !is EngineStatus.Connecting) return
+        abort(link)
+    }
+
+    private fun abort(link: Link) {
         link.stopping.set(true)
         link.connection.close()
     }
