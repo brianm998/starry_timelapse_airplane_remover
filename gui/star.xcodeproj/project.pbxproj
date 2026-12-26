@@ -60,7 +60,6 @@
 		D3636C522CDFBD8C00514D39 /* FindOutliersOnCurrentFrameButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3636C512CDFBD8C00514D39 /* FindOutliersOnCurrentFrameButton.swift */; };
 		D3636C562CE087B000514D39 /* ReProcessCurrentFrameButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3636C552CE087B000514D39 /* ReProcessCurrentFrameButton.swift */; };
 		D364FD7F2C1F4357006FB43A /* libStarDecisionTrees.a in Frameworks */ = {isa = PBXBuildFile; fileRef = D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */; };
-		D366BB3A2AF84766004C9125 /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = D366BB392AF84766004C9125 /* Info.plist */; };
 		D367B33E2F4DF65B00C2160A /* PreviewOp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D367B33D2F4DF65B00C2160A /* PreviewOp.swift */; };
 		D3A100012FB0000100000001 /* FrameImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A100012FB0000100000002 /* FrameImageLoader.swift */; };
 		D3A7A0022F5000010000A001 /* StarArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A7A0012F5000010000A001 /* StarArt.swift */; };
@@ -168,7 +167,6 @@
 		A8F1753A2B1C000100000001 /* HelpRequestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1753A2B1C000100000001 /* HelpRequestView.swift */; };
 		A8F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1415A2B1C000100000003 /* HorizonSubmissionPrompt.swift */; };
 		A8F1753A2B1C000100000002 /* HelpRequestViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F1753A2B1C000100000002 /* HelpRequestViewModel.swift */; };
-		D3B29C9E2B2FE23F00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29C9D2B2FE23F00754C10 /* StarCore */; };
 		D3B29CA42B2FE31800754C10 /* StarCppBridge in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CA32B2FE31800754C10 /* StarCppBridge */; };
 		D3B29CB12B2FE5BE00754C10 /* StarCore in Frameworks */ = {isa = PBXBuildFile; productRef = D3B29CB02B2FE5BE00754C10 /* StarCore */; };
 		D3B3730A2D50857400B56342 /* ProcessRemainingFramesButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B373092D50857400B56342 /* ProcessRemainingFramesButton.swift */; };
@@ -287,7 +285,6 @@
 		D35A28492E50E176007121E6 /* ZoomableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomableView.swift; sourceTree = "<group>"; };
 		D3636C512CDFBD8C00514D39 /* FindOutliersOnCurrentFrameButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindOutliersOnCurrentFrameButton.swift; sourceTree = "<group>"; };
 		D3636C552CE087B000514D39 /* ReProcessCurrentFrameButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReProcessCurrentFrameButton.swift; sourceTree = "<group>"; };
-		D366BB392AF84766004C9125 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = SOURCE_ROOT; };
 		D367B33D2F4DF65B00C2160A /* PreviewOp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewOp.swift; sourceTree = "<group>"; };
 		D3A100012FB0000100000002 /* FrameImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameImageLoader.swift; sourceTree = "<group>"; };
 		D3A7A0012F5000010000A001 /* StarArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarArt.swift; sourceTree = "<group>"; };
@@ -445,7 +442,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				D364FD7F2C1F4357006FB43A /* libStarDecisionTrees.a in Frameworks */,
-				D3B29C9E2B2FE23F00754C10 /* StarCore in Frameworks */,
 				D3B29CB12B2FE5BE00754C10 /* StarCore in Frameworks */,
 				D3B29CA42B2FE31800754C10 /* StarCppBridge in Frameworks */,
 				D30356DD2E6FDC8B0092140B /* LoggingObjC in Frameworks */,
@@ -615,7 +611,6 @@
 				D31F9FBE299736730001CD0C /* OutlierGroupView.swift */,
 				D31F9FBC299736730001CD0C /* ViewModel.swift */,
 				B1494A02C3D4E5F60718293A /* UITestTrace.swift */,
-				D366BB392AF84766004C9125 /* Info.plist */,
 				A7C0B1CE2F1B000100000001 /* COPYING */,
 				A7C0B1CE2F1B000100000002 /* THIRD-PARTY-NOTICES.txt */,
 				D310C6F329C8D8F40014FBA9 /* libStarDecisionTrees.a */,
@@ -771,12 +766,10 @@
 			);
 			dependencies = (
 				D3B29CAC2B2FE47D00754C10 /* PBXTargetDependency */,
-				D3B29CAE2B2FE47D00754C10 /* PBXTargetDependency */,
 				D3B29CAA2B2FE44E00754C10 /* PBXTargetDependency */,
 			);
 			name = Star;
 			packageProductDependencies = (
-				D3B29C9D2B2FE23F00754C10 /* StarCore */,
 				D3B29CA32B2FE31800754C10 /* StarCppBridge */,
 				D3B29CB02B2FE5BE00754C10 /* StarCore */,
 				D30356DC2E6FDC8B0092140B /* LoggingObjC */,
@@ -882,7 +875,6 @@
 				D386FA15298B617400878B56 /* Assets.xcassets in Resources */,
 				D5A1C0DE2F1A0001000ICN02 /* StarIcon.icon in Resources */,
 				D392EB152E0C48D60020E16A /* Assets.xcassets in Resources */,
-				D366BB3A2AF84766004C9125 /* Info.plist in Resources */,
 				A7C0B1CE2F1B000100000003 /* COPYING in Resources */,
 				A7C0B1CE2F1B000100000004 /* THIRD-PARTY-NOTICES.txt in Resources */,
 				D326F57E2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 in Resources */,
@@ -1129,10 +1121,6 @@
 		D3B29CAC2B2FE47D00754C10 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			productRef = D3B29CAB2B2FE47D00754C10 /* StarCore */;
-		};
-		D3B29CAE2B2FE47D00754C10 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			productRef = D3B29CAD2B2FE47D00754C10 /* Zoomable */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1465,10 +1453,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../logging-objc";
 		};
-		D3B29C9C2B2FE23F00754C10 /* XCLocalSwiftPackageReference "../StarCore" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../StarCore;
-		};
 		D3B29CA22B2FE31800754C10 /* XCLocalSwiftPackageReference "../StarCpp" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../StarCpp;
@@ -1483,25 +1467,10 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		D3B29C9F2B2FE2C400754C10 /* XCRemoteSwiftPackageReference "Zoomable" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "git@github.com:brianm998/Zoomable";
-			requirement = {
-				branch = main;
-				kind = branch;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
 /* Begin XCSwiftPackageProductDependency section */
 		D30356DC2E6FDC8B0092140B /* LoggingObjC */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoggingObjC;
-		};
-		D3B29C9D2B2FE23F00754C10 /* StarCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = StarCore;
 		};
 		D3B29CA32B2FE31800754C10 /* StarCppBridge */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1517,13 +1486,9 @@
 			package = D3B29CAF2B2FE5BE00754C10 /* XCLocalSwiftPackageReference "../StarCore" */;
 			productName = StarCore;
 		};
-		D3B29CAD2B2FE47D00754C10 /* Zoomable */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = D3B29C9F2B2FE2C400754C10 /* XCRemoteSwiftPackageReference "Zoomable" */;
-			productName = Zoomable;
-		};
 		D3B29CB02B2FE5BE00754C10 /* StarCore */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = D3B29CAF2B2FE5BE00754C10 /* XCLocalSwiftPackageReference "../StarCore" */;
 			productName = StarCore;
 		};
 		D3F00D022F00000100A00002 /* StarGherkinKernel */ = {
