@@ -520,4 +520,69 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertNotNil(view.positiveOutlierImage)
         XCTAssertNil(view.negativeOutlierImage)
     }
+
+    /// Holds the first load of a frame's outlier views between its read of the groups and its result.
+    private final class Hold {
+        var loads = 0
+        var release: CheckedContinuation<Void, Never>?
+        var firstReturned = false
+    }
+
+    // Load A starts, the groups change, load B starts, and A ends last: B's groups are what is shown,
+    // and neither call returns before the views are up.
+    func testAnOlderOutlierLoadEndingLastDoesNotReplaceANewerOne() async throws {
+        let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        let view = f.model.frames[0]
+        let maybeGroups = await f.frames[0].getOutlierGroups()
+        let groups = try XCTUnwrap(maybeGroups)
+        let before = await groups.getMembers()
+        let trashed = try XCTUnwrap(before[3])
+        view.dropOutlierViews()
+
+        let hold = Hold()
+        view.outlierViewsLoaded = {
+            hold.loads += 1
+            if hold.loads == 1 { await withCheckedContinuation { hold.release = $0 } }
+        }
+        let first = Task { @MainActor in
+            await view.setOutlierGroups()
+            hold.firstReturned = true
+            return view.outlierViews?.map(\.name).sorted()
+        }
+        try await waitUntil("the first load to be held") { hold.release != nil }
+        XCTAssertFalse(hold.firstReturned, "a call returns only after the outliers are set")
+        XCTAssertNil(view.outlierViews)
+
+        await groups.dumpInTrash([trashed])
+        let newer = before.keys.filter { $0 != 3 }.sorted()
+        await view.setOutlierGroups()
+        XCTAssertEqual(view.outlierViews?.map(\.name).sorted(), newer, "set by the time the call returns")
+        let shown = try XCTUnwrap(view.outlierViews)
+
+        hold.release?.resume()
+        let seenByFirst = await first.value
+        XCTAssertEqual(seenByFirst, newer)
+        XCTAssertEqual(view.outlierViews?.map(\.id), shown.map(\.id), "the older load puts nothing up")
+
+        // the views shown still hear of their groups' decisions
+        for outlier in shown {
+            _ = await outlier.group.shouldRemove(.userSelected(true))
+            XCTAssertEqual(outlier.willRemove, true)
+        }
+    }
+
+    // A load still running when the views are taken down puts nothing back.
+    func testAnOutlierLoadOvertakenByAnUnloadIsDropped() async throws {
+        let f = try await fixture(count: 1)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        let view = f.model.frames[0]
+        view.outlierViewsLoaded = { view.dropOutlierViews() }
+
+        await view.setOutlierGroups()
+
+        XCTAssertNil(view.outlierViews)
+    }
 }

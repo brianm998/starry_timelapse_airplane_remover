@@ -230,6 +230,13 @@ public actor OutlierGroup: CustomStringConvertible,
         self.removeObserver = removeObserver
     }
 
+    /// The observer this group already reports to, or else `new`, which it reports to from now on.
+    public func removeObserver(orSetting new: OutlierRemovalObserver) -> OutlierRemovalObserver {
+        if let removeObserver { return removeObserver }
+        removeObserver = new
+        return new
+    }
+
     // returns true if this new shouldRemove was different from before: the group was
     // undecided, the decision moved between the classifier and the user, or what will
     // happen to it flipped.  A classifier score that differs without flipping is the same.
