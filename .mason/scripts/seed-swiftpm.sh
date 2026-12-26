@@ -49,7 +49,10 @@ for url in wanted:
     # Copy beside the target and rename, so an interrupted copy never looks like a repository.
     tmp = tempfile.mkdtemp(prefix=".seed-", dir=dest)
     try:
-        shutil.copytree(os.path.join(where, name), tmp, symlinks=True, dirs_exist_ok=True)
+        # Lock files are skipped: another git or SwiftPM process using the cache creates and removes them
+        # mid-copy, which fails copytree, and a copied lock would be stale here.
+        shutil.copytree(os.path.join(where, name), tmp, symlinks=True, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("*.lock"))
         os.rename(tmp, target)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
