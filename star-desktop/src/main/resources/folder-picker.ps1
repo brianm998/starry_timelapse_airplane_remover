@@ -1,5 +1,6 @@
 # Explorer's folder picker (IFileOpenDialog with FOS_PICKFOLDERS), run by star-desktop's FolderPickers.kt.
-# Input: STAR_TITLE and STAR_START in the environment (not interpolated, so quoting cannot break it).
+# Input: STAR_TITLE, STAR_START and STAR_OWNER (the owner window's handle, decimal, may be empty) in the environment
+# (not interpolated, so quoting cannot break it).
 # Output: the chosen folder on stdout (UTF-8). Exit 0 chosen, 1 cancelled, 2 failed.
 $ErrorActionPreference = 'Stop'
 try {
@@ -47,12 +48,16 @@ public static class StarFolderPicker {
         [MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr bindContext,
         [MarshalAs(UnmanagedType.LPStruct)] Guid iid, out IShellItem item);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    private const uint GA_ROOT = 2;
+
     private const uint FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_PATHMUSTEXIST = 0x800;
     private const uint SIGDN_FILESYSPATH = 0x80058000;
     private const int CANCELLED = unchecked((int)0x800704C7);
 
     // The chosen folder, or null when the user cancelled.
-    public static string Pick(string title, string start) {
+    public static string Pick(string title, string start, IntPtr owner) {
         IFileDialog dialog = (IFileDialog)new FileOpenDialogClass();
         uint options;
         dialog.GetOptions(out options);
@@ -65,7 +70,9 @@ public static class StarFolderPicker {
                 dialog.SetFolder(folder);
             } catch (COMException) { }
         }
-        int hr = dialog.Show(IntPtr.Zero);
+        // The handle may be a child of star's window: the dialog's owner has to be the top-level one.
+        if (owner != IntPtr.Zero) owner = GetAncestor(owner, GA_ROOT);
+        int hr = dialog.Show(owner);
         if (hr == CANCELLED) return null;
         if (hr != 0) Marshal.ThrowExceptionForHR(hr);
         IShellItem result;
@@ -76,7 +83,9 @@ public static class StarFolderPicker {
     }
 }
 '@
-    $path = [StarFolderPicker]::Pick($env:STAR_TITLE, $env:STAR_START)
+    [long]$owner = 0
+    [void][long]::TryParse($env:STAR_OWNER, [ref]$owner)
+    $path = [StarFolderPicker]::Pick($env:STAR_TITLE, $env:STAR_START, [IntPtr]$owner)
     if ($null -eq $path) { exit 1 }
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     [Console]::Out.WriteLine($path)

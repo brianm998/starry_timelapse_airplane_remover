@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Renders the desktop client's screens to PNG files, to be looked at (by a person, or by an assistant that can read an image): the real Compose root
@@ -92,7 +93,7 @@ class UiSnapshotTest {
                 }
                 val model = AppViewModel(scope, autoOpenPath = sequence.absolutePath, autoMode = hook, autoFrame = 2, releaseCheck = { null })
                 try {
-                    runDesktopComposeUiTest(width = 1400, height = 1100) {
+                    runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = 10.minutes) {
                         // Nothing is composed until the sequence has opened: the start screen plays an ffmpeg video background.
                         val deadline = System.nanoTime() + 180_000_000_000L
                         while (model.screen.value !is AppScreen.Sequence) {

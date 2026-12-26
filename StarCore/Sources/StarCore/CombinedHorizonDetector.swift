@@ -131,7 +131,7 @@ public enum CombinedHorizonDetector {
         label: String = "image",
         params: Params = Params()
     ) async throws -> HorizonMask {
-        guard let working = await NativeWork.run({ TemporalHorizonDetector.workingImage(of: original) }),
+        guard let working = try await NativeWork.runUnlessCancelled({ TemporalHorizonDetector.workingImage(of: original) }),
               working.width < original.width
         else {
             return try await detect(image: original, params: params)
@@ -202,30 +202,30 @@ public enum CombinedHorizonDetector {
         // it awaits `horizonMask`, an async API of its own.
         async let otsuResult = runOtsu(scaled: scaled, image: image, prior: prior)
         let dpParams = bandedParams
-        async let dpResult = NativeWork.run {
+        async let dpResult = NativeWork.runUnlessCancelled {
             runDP(scaled: scaled, image: image, params: dpParams,
                   searchTopFraction: searchTop,
                   searchBottomFraction: searchBottom)
         }
-        async let sioxTask = NativeWork.run {
+        async let sioxTask = NativeWork.runUnlessCancelled {
             runSIOX(scaled: scaled, image: image, params: dpParams)
         }
-        async let gradTask = NativeWork.run {
+        async let gradTask = NativeWork.runUnlessCancelled {
             runGradProfile(scaled: scaled, image: image,
                            searchTopFraction: searchTop,
                            searchBottomFraction: searchBottom)
         }
-        async let texTask = NativeWork.run {
+        async let texTask = NativeWork.runUnlessCancelled {
             runTexture(scaled: scaled, image: image,
                        searchTopFraction: searchTop,
                        searchBottomFraction: searchBottom)
         }
 
         let otsuY = await otsuResult
-        let dpY = await dpResult
-        let sioxResult = await sioxTask
-        let gradResult = await gradTask
-        let texResult = await texTask
+        let dpY = try await dpResult
+        let sioxResult = try await sioxTask
+        let gradResult = try await gradTask
+        let texResult = try await texTask
 
         // Log base method results
         let otsuDefined = otsuY?.compactMap({ $0 }).count ?? 0
@@ -383,17 +383,17 @@ public enum CombinedHorizonDetector {
         let seedY = combinedY
         // Each brush yields its per-column horizon; the full-resolution mask is built only for the
         // winner, since scoring reads nothing but those columns.
-        let horizons: [[Int?]] = await withTaskGroup(of: (Int, [Int?]).self) { group in
+        let horizons: [[Int?]] = try await withThrowingTaskGroup(of: (Int, [Int?]).self) { group in
             for (index, brush) in radii.enumerated() {
                 group.addTask {
-                    (index, await NativeWork.run {
+                    (index, try await NativeWork.runUnlessCancelled {
                         runRandomWalker(image: image, baseHorizonY: seedY, brushRadius: brush,
                                         beta: rwBeta, maxWorkingWidth: rwWidth)
                     })
                 }
             }
             var collected: [(Int, [Int?])] = []
-            for await item in group { collected.append(item) }
+            for try await item in group { collected.append(item) }
             return collected.sorted { $0.0 < $1.0 }.map { $0.1 }
         }
 

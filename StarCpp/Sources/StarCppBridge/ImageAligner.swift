@@ -301,6 +301,7 @@ public enum ImageAligner {
 
     /// Load horizon masks from files and add them to an existing CV_32S accumulator.
     /// Pass nil for `accum` to start a fresh accumulation from the files only.
+    /// `accum` is added to in place, and the returned total shares its buffer.
     ///
     /// Returns the new total and, per file, whether it was actually loaded and added (a missing
     /// or wrong-sized file is skipped, and must not count towards a vote).

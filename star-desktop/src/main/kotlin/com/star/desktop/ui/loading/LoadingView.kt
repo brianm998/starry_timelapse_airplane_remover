@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.ui.theme.StarColors
+import com.star.desktop.ui.components.StarSpinner
 
 /** Loading state shown while a source opens (macOS `ImageSequenceLoadingView`). */
 @Composable
@@ -30,7 +30,7 @@ fun LoadingView(title: String, detail: String?, fraction: Float?, modifier: Modi
             if (fraction != null) {
                 LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             } else {
-                CircularProgressIndicator(color = StarColors.accent)
+                StarSpinner(color = StarColors.accent)
             }
             Text(title, color = StarColors.textPrimary, fontSize = 18.sp)
             if (detail != null) {
