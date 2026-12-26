@@ -932,6 +932,7 @@ struct StarCli: AsyncParsableCommand {
 
             // A run that failed keeps the video's sound too, for the resume.
             if let extractingSource { try? await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+            await leaveTheExitToShutdown()
 
             // Reached whether the run succeeded or threw: a failure that got as far as being
             // caught and logged is not a crash, and leaving the marker behind would have the

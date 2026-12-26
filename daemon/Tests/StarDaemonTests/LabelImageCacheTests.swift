@@ -47,6 +47,19 @@ final class LabelImageCacheTests: XCTestCase {
         XCTAssertFalse(cache.isCurrent(key: "s/1", version: 5, path: path), "another frame")
     }
 
+    /// The loop that left out each box's last row and column hashed these groups to 0x488852a90b458d4.
+    func testAnImageCachedByTheOldPaintingLoopIsNotReused() throws {
+        let dir = try temporaryDirectory("labelold")
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/frame_0_label.png"
+        XCTAssertTrue(FileManager.default.createFile(atPath: path, contents: Data([1])))
+        let cache = LabelImageCache()
+        cache.record(key: "s/0", version: 0x488852a90b458d4)
+
+        let version = LabelImageCache.version(of: [(1, box(0, 0, 4, 4), 10)], width: 100, height: 50)
+        XCTAssertFalse(cache.isCurrent(key: "s/0", version: version, path: path))
+    }
+
     func testAtomicWriteLeavesOnlyTheFinalFile() throws {
         let dir = NSTemporaryDirectory() + "labelwrite-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

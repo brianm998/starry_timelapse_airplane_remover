@@ -120,7 +120,7 @@ exclude = []
 # Build fail_regex anchors "error: " to a diagnostic (line start or after ": "): a bare "error:" matched
 # benign output (warning text, test names) and failed a build whose exit status was 0 (#598).
 # Machine classes (masond's own). `compile`: builds run side
-# by side. `test-suite`: two test suites at a time beside builds. `exclusive`: the whole machine (test-horizon-corpus only). A waiting
+# by side. `test-suite`: two test suites at a time beside builds. `exclusive`: the whole machine (no suite here asks for it). A waiting
 # exclusive request holds every other request behind it, for every project, until the machine is empty. The owner's resources.toml holds
 # the real counts; these are the counts the definition asks for.
 [resource.compile]
@@ -173,6 +173,7 @@ level = "t0"
 
 [suite.t0-i18n]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 && python3 i18n/check.py && echo T0-I18N-OK"
 parser = "regex"
 pass_regex = "^T0-I18N-OK$"
@@ -180,6 +181,7 @@ level = "t0"
 
 [suite.t0-xcodeproj]
 # Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
 parser = "regex"
 pass_regex = "^T0-XCODEPROJ-OK$"
@@ -205,6 +207,7 @@ uses = { compile = 1 }
 # horizon_corpus/'s own unit tests (nightly.py): the mason CLI and the eval are stubbed, no corpus needed.
 [suite.t0-horizon-corpus-tools]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
+runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 -m unittest discover horizon_corpus/tests 2>&1 && echo T0-HORIZON-CORPUS-TOOLS-OK"
 parser = "regex"
 pass_regex = "^T0-HORIZON-CORPUS-TOOLS-OK$"
@@ -523,14 +526,15 @@ whole_later = "ci" # pr-gate.yml:204 (desktop job, gradlew test on both OSes)
 # Star's shipped horizon detection scored on the owner's corpus (STAR_HORIZON_CORPUS, an NFS share only this Mac
 # reads) and judged against horizon_corpus/baseline.json by the horizon-corpus extension, which the owner approves
 # (`mason extension approve horizon-corpus --project star`) again whenever its files change. A missing corpus, an
-# empty manifest or a stale baseline is red, never a skip. Exclusive: a release build and a run over whole
-# sequences of large frames. docs/stages/s1425.md.
+# empty manifest or a stale baseline is red, never a skip. One test-suite slot, not the whole machine: the eval
+# uses about two cores and 3 GB, and passed 29 of 29 runs beside other work on 2026-12-25, once smbmounter no
+# longer force-unmounted the share. docs/stages/s1425.md.
 [suite.test-horizon-corpus]
 remote = false # needs the corpus on the owner's NAS, and the linked OpenCV/StarDecisionTrees artifacts
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 bash horizon_corpus/gate.sh 2>&1"
 parser = "plugin:horizon-corpus"
 level = "t1"
-uses = { exclusive = 1 }
+uses = { test-suite = 1 }
 
 # ---------------------------------------------------------------------------------------------
 # Impact map. Entries are unioned and an unmapped path selects every suite, so a package's path
@@ -592,7 +596,7 @@ uses = { exclusive = 1 }
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
-# The horizon corpus gate (exclusive: a release build of the bench and a run over the corpus) is selected only by
+# The horizon corpus gate (one test-suite slot: a release build of the bench and a run over the corpus) is selected only by
 # its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
 # run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's
 # README, drain/review/nightly/update_baseline or tests; those run their own suites (entries are unioned).
