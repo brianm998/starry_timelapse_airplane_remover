@@ -64,6 +64,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /**
  * Render Video sheet (macOS `RenderVideoSheetView`): cascading pickers driven by `Export.GetVideoCapabilities` (codec → encoder → pixel format and
@@ -349,7 +350,7 @@ internal fun AfterRenderView(state: RenderState.Succeeded, deleting: Boolean, cl
 internal fun DeletingView(state: RenderState.Succeeded) {
     renderStateArt(state)?.let { ArtImage(it, fitting = 96) }
     Text(localized("ui.deleting_intermediate_files"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.semantics(mergeDescendants = true) { testTag = "render.deleting" })
-    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = StarColors.green, trackColor = StarColors.cellDefault)
+    StarIndeterminateBar(modifier = Modifier.fillMaxWidth(), color = StarColors.green, trackColor = StarColors.cellDefault)
 }
 
 /** Why it failed: its own view, as on the Mac, with the message to read and copy. */

@@ -7,6 +7,6 @@
 Needs Python 3 with Pillow and numpy.
 
 Installer and README art, also written by `export.py`: `docs/readme-hero.jpg` (BR-7c, JPEG, at most 400 KB; the
-README's first image), and `star-desktop/packaging/dmg/{Star-background.png,Star-dmg-setup.scpt}` (BR-7a at 144 dpi,
+README's first image), and `star-desktop/packaging/dmg/{Star-background.tiff,Star-dmg-setup.scpt}` (BR-7a at 144 dpi,
 and the Finder layout that puts the app in the left third and the Applications link in the right third).
 BR-7b (Windows installer side panel) is not used: see `star-desktop/packaging/README.md`.

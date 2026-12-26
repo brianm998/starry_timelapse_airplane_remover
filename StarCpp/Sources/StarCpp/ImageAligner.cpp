@@ -974,31 +974,41 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
         std::vector<Group> groups;
         std::vector<std::pair<int, cv::Size>> skipped;
         const bool haveAccum = accum_ref && !accum_ref->mat.empty();
-        if (haveAccum) groups.push_back({accum_ref->mat.clone(), {}});
+        // Added to in place, as in ia_accumulate_one_horizon_mask: the header shares its buffer.
+        if (haveAccum) groups.push_back({accum_ref->mat, {}});
 
         for (int i = 0; i < count; ++i) {
-            MatWrapperRef ref = image_cache_load(filenames[i]);
-            if (!ref) continue;   // a mask that is not there is not in the vote
-            cv::Mat mat = ref->mat.clone();
-            mat_wrapper_release(ref);
+            // A mask that fails is left out on its own: the caller's total may already hold
+            // the ones before it, so the call must not fail as a whole.
+            try {
+                // The cached mask is shared, so it is only read.
+                std::unique_ptr<MatWrapperImpl, void (*)(MatWrapperRef)> ref(
+                    image_cache_load(filenames[i]), mat_wrapper_release);
+                if (!ref) continue;   // a mask that is not there is not in the vote
 
-            if (mat.channels() > 1) cv::cvtColor(mat, mat, cv::COLOR_BGR2GRAY);
-            cv::Mat binary;
-            cv::threshold(mat, binary, 0, 1, cv::THRESH_BINARY);
-            cv::Mat frame32s;
-            binary.convertTo(frame32s, CV_32S);
+                cv::Mat mask = ref->mat;
+                if (mask.channels() > 1) {
+                    cv::Mat grey;
+                    cv::cvtColor(mask, grey, cv::COLOR_BGR2GRAY);
+                    mask = grey;
+                }
+                cv::Mat binary;
+                cv::threshold(mask, binary, 0, 1, cv::THRESH_BINARY);
 
-            auto group = std::find_if(groups.begin(), groups.end(), [&](const Group &g) {
-                return g.total.size() == frame32s.size();
-            });
-            if (group != groups.end()) {
-                group->total += frame32s;
-                group->files.push_back(i);
-            } else if (haveAccum) {
-                skipped.emplace_back(i, frame32s.size());
-            } else {
-                groups.push_back({frame32s, {i}});
-            }
+                auto group = std::find_if(groups.begin(), groups.end(), [&](const Group &g) {
+                    return g.total.size() == binary.size();
+                });
+                if (group != groups.end()) {
+                    cv::add(group->total, binary, group->total, cv::noArray(), CV_32S);
+                    group->files.push_back(i);
+                } else if (haveAccum) {
+                    skipped.emplace_back(i, binary.size());
+                } else {
+                    cv::Mat total;
+                    binary.convertTo(total, CV_32S);
+                    groups.push_back({total, {i}});
+                }
+            } KHT_CATCH_LOG("ia_accumulate_from_files mask")
         }
         if (groups.empty()) return wrap(cv::Mat());
 
@@ -1016,6 +1026,7 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
                   size.width, size.height, best->total.cols, best->total.rows);
         }
         if (outLoaded) for (int i : best->files) outLoaded[i] = 1;
+        if (haveAccum) return new MatWrapperImpl(MatWrapperImpl::Alias{}, best->total);
         return wrap(best->total);
     } KHT_CATCH_LOG("ia_accumulate_from_files")
     return nullptr;

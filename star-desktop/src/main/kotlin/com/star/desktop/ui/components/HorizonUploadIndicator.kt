@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +46,7 @@ fun HorizonUploadIndicator(items: List<HorizonSubmissionUploads.Item>, onDismiss
                     .border(1.dp, StarColors.textSecondary.copy(alpha = 0.4f), RoundedCornerShape(8.dp)).padding(10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (!state.isTerminal) CircularProgressIndicator(Modifier.size(16.dp), color = StarColors.accent, strokeWidth = 2.dp)
+                if (!state.isTerminal) StarSpinner(Modifier.size(16.dp), color = StarColors.accent, strokeWidth = 2.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SelectionContainer {
                         Text(horizonUploadText(state), color = StarColors.textPrimary, fontSize = 13.sp, modifier = Modifier.testTag("horizon_upload.status"))

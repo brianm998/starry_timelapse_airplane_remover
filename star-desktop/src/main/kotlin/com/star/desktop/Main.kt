@@ -158,56 +158,68 @@ private fun runApp(args: Array<String>) = application {
         // The window follows the frame: its title names the frame its table lists (the same function the Gherkin runner reads).
         val listed by svm.infoRows.collectAsState()
         val looking by svm.restingIndex.collectAsState()
+        val windowState = rememberWindowState(size = SecondaryWindow.OUTLIER.size)
         Window(
             onCloseRequest = vm::closeOutlierWindow,
             title = com.star.desktop.ui.windows.outlierWindowTitle(listed?.frameIndex, looking),
-            state = rememberWindowState(size = SecondaryWindow.OUTLIER.size),
+            state = windowState,
         ) {
             // The menu and its shortcuts follow the focused window, as the macOS menu bar does (M9).
             StarMenuBar(vm)
-            SecondaryWindowContent(SecondaryWindow.OUTLIER, vm, svm)
+            CompositionLocalProvider(LocalWindowShowing provides (!windowState.isMinimized && !appHidden)) {
+                SecondaryWindowContent(SecondaryWindow.OUTLIER, vm, svm)
+            }
         }
     }
 
     // The Blob Processing window (a developer tool): the steps each detection type takes a frame's blobs through.
     val showBlob by vm.showBlobWindow.collectAsState()
     if (showBlob) {
+        val windowState = rememberWindowState(size = SecondaryWindow.BLOB.size)
         Window(
             onCloseRequest = vm::closeBlobWindow,
             title = localized("ui.star_blob_processing"),
-            state = rememberWindowState(size = SecondaryWindow.BLOB.size),
+            state = windowState,
         ) {
             // The menu and its shortcuts follow the focused window, as the macOS menu bar does (M9).
             StarMenuBar(vm)
-            SecondaryWindowContent(SecondaryWindow.BLOB, vm, svm)
+            CompositionLocalProvider(LocalWindowShowing provides (!windowState.isMinimized && !appHidden)) {
+                SecondaryWindowContent(SecondaryWindow.BLOB, vm, svm)
+            }
         }
     }
 
     // The Debug window: the log, live. Open from the Window menu on any screen, since an engine that will not start is the time it is wanted.
     val showDebug by vm.showDebugWindow.collectAsState()
     if (showDebug) {
+        val windowState = rememberWindowState(size = SecondaryWindow.DEBUG.size)
         Window(
             onCloseRequest = vm::closeDebugWindow,
             title = localized("ui.star_debug"),
-            state = rememberWindowState(size = SecondaryWindow.DEBUG.size),
+            state = windowState,
         ) {
             // The menu and its shortcuts follow the focused window, as the macOS menu bar does (M9).
             StarMenuBar(vm)
-            SecondaryWindowContent(SecondaryWindow.DEBUG, vm, svm)
+            CompositionLocalProvider(LocalWindowShowing provides (!windowState.isMinimized && !appHidden)) {
+                SecondaryWindowContent(SecondaryWindow.DEBUG, vm, svm)
+            }
         }
     }
 
     // Secondary Alignment diagnostics window.
     val showAlign by vm.showAlignmentWindow.collectAsState()
     if (showAlign && svm != null) {
+        val windowState = rememberWindowState(size = SecondaryWindow.ALIGNMENT.size)
         Window(
             onCloseRequest = vm::closeAlignmentWindow,
             title = localized("ui.star_alignment_info"),
-            state = rememberWindowState(size = SecondaryWindow.ALIGNMENT.size),
+            state = windowState,
         ) {
             // The menu and its shortcuts follow the focused window, as the macOS menu bar does (M9).
             StarMenuBar(vm)
-            SecondaryWindowContent(SecondaryWindow.ALIGNMENT, vm, svm)
+            CompositionLocalProvider(LocalWindowShowing provides (!windowState.isMinimized && !appHidden)) {
+                SecondaryWindowContent(SecondaryWindow.ALIGNMENT, vm, svm)
+            }
         }
     }
 }

@@ -23,6 +23,7 @@ import com.star.desktop.i18n.localized
 import com.star.desktop.ui.components.ScaledArtImage
 import com.star.desktop.ui.components.StarArt
 import com.star.desktop.ui.theme.StarColors
+import com.star.desktop.ui.components.StarSpinner
 
 private val LOADING_RING_SIZE = 260.dp
 private val LOADING_RING_STROKE = 14.dp
@@ -63,13 +64,13 @@ fun OpeningView(progress: LoadingProgress, onCancel: () -> Unit, modifier: Modif
                     ) {
                         ScaledArtImage(StarArt.ART_IMPORT, loadingRingArtSize(LOADING_RING_SIZE, LOADING_RING_STROKE))
                         Text(progress.caption, color = if (progress.isComplete) StarColors.green else StarColors.textPrimary, fontSize = 15.sp, textAlign = TextAlign.Center)
-                        if (progress.isComplete) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = StarColors.textSecondary, strokeWidth = 2.dp)
+                        if (progress.isComplete) StarSpinner(modifier = Modifier.size(24.dp), color = StarColors.textSecondary, strokeWidth = 2.dp)
                     }
                 }
             } else {
-                CircularProgressIndicator(modifier = Modifier.size(64.dp), color = StarColors.accent)
+                StarSpinner(modifier = Modifier.size(64.dp), color = StarColors.accent)
                 Text(progress.caption, color = if (progress.isComplete) StarColors.green else StarColors.textPrimary, fontSize = 15.sp)
-                if (progress.isComplete) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = StarColors.textSecondary, strokeWidth = 2.dp)
+                if (progress.isComplete) StarSpinner(modifier = Modifier.size(24.dp), color = StarColors.textSecondary, strokeWidth = 2.dp)
             }
             OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("loading.cancel")) { Text(localized("ui.cancel"), fontSize = 16.sp) }
         }

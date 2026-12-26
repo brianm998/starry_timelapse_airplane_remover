@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -64,6 +63,7 @@ import com.star.desktop.ui.theme.StarColors
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /** How many columns the horizon line is fetched at: enough for a smooth line at any realistic zoom on one screen. */
 private const val HORIZON_COLUMNS = 1024
@@ -457,7 +457,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(localized("ui.loading_outliers_for_this_frame"), color = StarColors.white, fontSize = 12.sp)
-                LinearProgressIndicator(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
+                StarIndeterminateBar(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
             }
         }
     }

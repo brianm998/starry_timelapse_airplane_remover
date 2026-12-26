@@ -35,6 +35,21 @@ enum OutlierHandlers {
         return await PreviewFiles.ref(for: frame, mode: .final)
     }
 
+    // Make an edit of one frame and record it as edited, also when the edit throws: it has been made
+    // in memory by then, and its decisions still want saving.
+    private static func edit(_ frame: FrameAirplaneRemover, of session: Session,
+                             _ body: () async throws -> Void) async throws {
+        do {
+            try await body()
+        } catch {
+            await frame.markAsChanged()
+            await session.frameEdited(frame)
+            throw error
+        }
+        await frame.markAsChanged()
+        await session.frameEdited(frame)
+    }
+
     // Re-run the decision-tree classifier over one frame's outlier groups.
     static func applyDecisionTree(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
@@ -48,13 +63,13 @@ enum OutlierHandlers {
             try await session.usingOutliers(at: Int(req.frameIndex)) {
                 await frame.loadOutliersWithNeighbours() // the features read them
                 let minSize = req.minimumSize > 0 ? Int(req.minimumSize) : nil
-                if req.autoOnly {
-                    await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: req.includingTrash, overwrite: req.overwrite, minimumSize: minSize)
-                } else {
-                    await frame.applyDecisionTreeToAllOutliers(overwrite: req.overwrite, minimumSize: minSize)
+                try await edit(frame, of: session) {
+                    if req.autoOnly {
+                        try await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: req.includingTrash, overwrite: req.overwrite, minimumSize: minSize)
+                    } else {
+                        await frame.applyDecisionTreeToAllOutliers(overwrite: req.overwrite, minimumSize: minSize)
+                    }
                 }
-                await frame.markAsChanged()
-                await session.frameEdited(frame)
                 var resp = Star_V1_ApplyDecisionTreeResponse()
                 resp.frame = await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups())
                 if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
@@ -80,13 +95,13 @@ enum OutlierHandlers {
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
                 await ensureOutliersLoaded(frame)
-                if req.undecidedOnly {
-                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
-                } else {
-                    _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                try await edit(frame, of: session) {
+                    if req.undecidedOnly {
+                        _ = try await frame.userSelectUndecidedOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                    } else {
+                        _ = try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                    }
                 }
-                await frame.markAsChanged()
-                await session.frameEdited(frame)
                 // frameEdited only warns when the decisions cannot be written: tell the client the edit failed
                 try await frame.saveOutliersRemoveReasons()
                 var resp = Star_V1_SetOutlierDecisionsResponse()
@@ -143,6 +158,7 @@ enum OutlierHandlers {
                 let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
+                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
@@ -154,7 +170,12 @@ enum OutlierHandlers {
                                 return true
                             }
                         } else {
-                            await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
+                            // a frame that cannot be written does not stop the others being edited
+                            do {
+                                try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
+                            } catch {
+                                failure = failure ?? error
+                            }
                         }
                         await frame.markAsChanged()
                         await session.frameEdited(frame)
@@ -162,6 +183,7 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
+                if let failure { throw failure }
                 // Every frame is changed before the first is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
