@@ -67,6 +67,42 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         XCTAssertEqual(GPUOps.texturePoolStats.heldBytes, 0)
     }
 
+    /// A very short graph can report before `build` has returned.
+    func testARunThatReportsBeforeBuildReturnsHasEmptiedThePools() async throws {
+        let h = try await FrameHarness.make(frameCount: 3, staticStars: true, named: "pooltrimearly") { config, _ in
+            config.useGPUForMerge = false
+        }
+        harness = h
+        let trims = Counter()
+        let builder = FrameGraphBuilder(trimGPUPools: {
+            GPUOps.trimTexturePool()
+            trims.bump()
+        })
+        await builder.set(configManager: h.configManager)
+
+        let completed = Counter()
+        let trimsAtReport = Counter()
+        let bytesEmptyAtReport = Counter()
+        // holds `build` after the enqueue until the run has reported
+        await builder.set(afterEnqueue: {
+            let deadline = Date().addingTimeInterval(120)
+            while completed.value == 0 && Date() < deadline {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+        })
+        await builder.build(frames: h.frames,
+                            closure: { _ in
+                                if trims.value > 0 { trimsAtReport.bump() }
+                                if GPUOps.texturePoolStats.heldBytes == 0 { bytesEmptyAtReport.bump() }
+                                completed.bump()
+                            },
+                            errorClosure: { _ in })
+
+        XCTAssertEqual(completed.value, 1, "the run did not report while `build` was held")
+        XCTAssertEqual(trimsAtReport.value, 1, "the run reported without emptying the GPU pools")
+        XCTAssertEqual(bytesEmptyAtReport.value, 1, "the run reported with the GPU pools still full")
+    }
+
     func testACancelledRunEmptiesThePoolsOnceItsOperationsStop() async throws {
         let trims = Counter()
         let builder = FrameGraphBuilder(trimGPUPools: { trims.bump() })

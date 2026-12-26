@@ -113,14 +113,26 @@ public enum IOWork {
 
     /// Run `work` against a file on `path`'s volume, holding one of that volume's streams.
     /// `bytes` is the size moved, counted per volume for the governor.
+    ///
+    /// Throws `CancellationError`, without running `work`, when the calling task is cancelled
+    /// before a stream is its.
     public static func run<T: Sendable>(
+      path: String,
+      bytes: Int = 0,
+      _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        try await runUnlessCancelled(path: path, bytes: bytes, work)
+    }
+
+    /// The same, under a name that picks it for a closure that does not throw.
+    public static func runUnlessCancelled<T: Sendable>(
       path: String,
       bytes: Int = 0,
       _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
         let volumeID = volume(of: path)
         let gate = gate(forVolume: volumeID)
-        await gate.acquire()
+        guard await gate.acquire() else { throw CancellationError() }
         defer { gate.release() }
         let (ioPolicy, itemQoS) = snapshot()
         let result: T = try await withCheckedThrowingContinuation { continuation in
@@ -136,7 +148,7 @@ public enum IOWork {
         return result
     }
 
-    /// Non-throwing variant.
+    /// Non-throwing variant: runs `work` even for a cancelled task, in its turn.
     public static func run<T: Sendable>(
       path: String,
       bytes: Int = 0,
@@ -144,7 +156,7 @@ public enum IOWork {
     ) async -> T {
         let volumeID = volume(of: path)
         let gate = gate(forVolume: volumeID)
-        await gate.acquire()
+        await gate.acquireIgnoringCancellation()
         defer { gate.release() }
         let (ioPolicy, itemQoS) = snapshot()
         let result: T = await withCheckedContinuation { continuation in

@@ -52,6 +52,40 @@ final class ExportSequenceTests: ExportEndToEndTestCase {
         }
     }
 
+    /// A frame for each of `names` of one sky: the same scattered stars, moved a little further in each frame.
+    private func makeStarSequence(_ names: [String], width: Int = 640, height: Int = 360) throws {
+        try FileManager.default.createDirectory(atPath: sequenceDirectory, withIntermediateDirectories: true)
+
+        var seed: UInt64 = 4055   // the same sky every run
+        func random() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        let stars = (0..<300).map { _ in
+            (x: random() * Double(width), y: random() * Double(height), peak: 80 + random() * 175, sigma: 0.8 + random())
+        }
+
+        for (index, name) in names.enumerated() {
+            var gray = [Double](repeating: 12, count: width * height)
+            for star in stars {
+                let x = star.x + Double(index) * 1.5, y = star.y + Double(index) * 0.5
+                // stride, not a range: a star that has drifted off the frame has nothing to draw
+                for row in stride(from: max(0, Int(y) - 4), to: min(height, Int(y) + 5), by: 1) {
+                    for column in stride(from: max(0, Int(x) - 4), to: min(width, Int(x) + 5), by: 1) {
+                        let distance = pow(Double(column) - x, 2) + pow(Double(row) - y, 2)
+                        gray[row * width + column] += star.peak * exp(-distance / (2 * star.sigma * star.sigma))
+                    }
+                }
+            }
+            let raw = "\(scratch)/frame.rgb"
+            try Data(gray.flatMap { value in Array(repeating: UInt8(min(255, value)), count: 3) })
+              .write(to: URL(fileURLWithPath: raw))
+            try run("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+                               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "\(width)x\(height)", "-i", raw,
+                               "-frames:v", "1", "-update", "1", "\(sequenceDirectory)/\(name)"])
+        }
+    }
+
     /// What a render leaves: each frame's image in the folder the config names, under the name the
     /// frame had.  The frames at the `skipping` places are not rendered.
     private func renderFrames(of info: Star_V1_SessionInfo, names: [String], skipping: Set<Int> = []) throws {
@@ -229,26 +263,12 @@ final class ExportSequenceTests: ExportEndToEndTestCase {
     /// sequence itself, which is where the claim that a frame is rendered under the name it had comes
     /// from, and exports what it made, with no output path, as the desktop does.
     ///
-    /// The frames are the first few of the repository's `test_data` sequence: processing stops when
-    /// it finds no star alignment between the frames ("no usable star alignment was found"), so a
-    /// synthetic clip, which has none, would leave nothing to export.
+    /// The frames are small synthetic star fields rather than the flat ones above: processing stops
+    /// when it finds no star alignment between the frames ("no usable star alignment was found").
     func testASequenceTheDaemonProcessedItselfExports() async throws {
         let count = 6
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("test_data/test_a7sii_10")
-        let available = ((try? FileManager.default.contentsOfDirectory(atPath: source.path)) ?? [])
-            .filter { $0.hasSuffix(".jpg") }.sorted()
-        try XCTSkipIf(available.count < count, "needs the frames in \(source.path)")
-
-        try FileManager.default.createDirectory(atPath: sequenceDirectory, withIntermediateDirectories: true)
-        for name in available.prefix(count) {
-            try FileManager.default.copyItem(atPath: source.appendingPathComponent(name).path,
-                                             toPath: "\(sequenceDirectory)/\(name)")
-        }
-        let inputNames = try FileManager.default.contentsOfDirectory(atPath: sequenceDirectory).sorted()
-        XCTAssertEqual(inputNames.count, count)
+        let inputNames = (1...count).map { String(format: "IMG_%04d.tif", $0) }
+        try makeStarSequence(inputNames)
 
         let daemon = try launchDaemon()
         let info = try await openSequence(daemon, sequenceDirectory)
