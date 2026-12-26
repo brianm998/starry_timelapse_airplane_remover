@@ -6,6 +6,8 @@ final class VideoFrameSourceTests: XCTestCase {
 
     private var scratch: URL!
     private var previousOverride: String?
+    /// How many frames a sweep held by `useHeldSweepFFmpeg` delivers before it waits.
+    private var heldSweepFirstFrames = 0
 
     private var shippedToolsDirectory: URL {
         URL(fileURLWithPath: #filePath)
@@ -369,15 +371,36 @@ final class VideoFrameSourceTests: XCTestCase {
 
     // MARK: jumps
 
+    /// The command lines a held-sweep fake has logged for extractions that seek: the jumps, until the sweep is released.
+    private func seeks(in log: String) -> [String] {
+        ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+          .map(String.init).filter { $0.contains(" -ss ") }
+    }
+
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {
         let video = try proRes("jump", frames: 360, size: "1280x720")
+        // The sweep is held while the frame is asked for, so it can only arrive by a jump however fast or slow this machine
+        // is.  Held for long enough that a slow jump cannot outlast it.
+        let fake: (log: String, release: String)?
+        #if os(Windows)
+        fake = nil
+        #else
+        fake = try useHeldSweepFFmpeg(holdSeconds: 120)
+        #endif
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .seekable)
         source.prioritize([350], reason: .userViewing)
         try await source.waitUntilAvailable(350)
-        let extractedWhenItLanded = source.progress.extracted
-        XCTAssertLessThan(extractedWhenItLanded, 340, "the jump did not run ahead of the sweep (\(extractedWhenItLanded) frames)")
+        if let fake {
+            XCTAssertFalse(source.isAvailable(0), "the held sweep delivered a frame")
+            XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+            // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+            let started = seeks(in: fake.log)
+            XCTAssertEqual(started.count, 1, "one jump: \(started)")
+            XCTAssertTrue(started.first?.contains("-start_number 351 ") == true, "\(started)")
+        }
         let inode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 350))[.systemFileNumber] as? Int)
+        if let fake { XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil)) }
         try await source.waitUntilFinished()
         XCTAssertEqual(files(in: source.outputFolder).count, 360)
         // the sweep ran into the jumped frames and left them as they were
@@ -482,6 +505,25 @@ final class VideoFrameSourceTests: XCTestCase {
         }
     }
 
+    // MARK: fake tools
+
+    /// Writes `script` as `tool` in a folder that otherwise links to the shipped ffmpeg and ffprobe, and points the tools there.
+    /// Both tools can be faked, one call each.  The link is removed before writing: a write through it would overwrite the
+    /// shipped binary.
+    private func install(fake script: String, as tool: String) throws {
+        let tools = scratch.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        for name in ["ffmpeg", "ffprobe"] where !FileManager.default.fileExists(atPath: tools.appendingPathComponent(name).path) {
+            try FileManager.default.createSymbolicLink(
+              at: tools.appendingPathComponent(name), withDestinationURL: shippedToolsDirectory.appendingPathComponent(name))
+        }
+        let path = tools.appendingPathComponent(tool).path
+        try FileManager.default.removeItem(atPath: path)
+        try script.write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+    }
+
     // MARK: a slow timestamp table
 
     /// Points the tools at a folder whose ffprobe, asked for the timestamp table, writes its pid and then waits until `release`
@@ -490,10 +532,6 @@ final class VideoFrameSourceTests: XCTestCase {
         #if os(Windows)
         throw XCTSkip("the fake ffprobe is a shell script")
         #else
-        let tools = scratch.appendingPathComponent("tools")
-        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-          at: tools.appendingPathComponent("ffmpeg"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffmpeg"))
         let pidFile = scratch.appendingPathComponent("ffprobe.pid").path
         let release = scratch.appendingPathComponent("ffprobe.release").path
         let real = shippedToolsDirectory.appendingPathComponent("ffprobe").path
@@ -508,10 +546,7 @@ final class VideoFrameSourceTests: XCTestCase {
           esac
           exec '\(real)' "$@"
           """
-        let ffprobe = tools.appendingPathComponent("ffprobe").path
-        try script.write(toFile: ffprobe, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffprobe)
-        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+        try install(fake: script, as: "ffprobe")
         return (pidFile, release)
         #endif
     }
@@ -533,6 +568,9 @@ final class VideoFrameSourceTests: XCTestCase {
     func testTheFirstFrameArrivesBeforeTheTimestampTableAndJumpsWorkOnceItIsThere() async throws {
         let video = try proRes("slowtable", frames: 360, size: "1280x720")
         let fake = try useSlowTableFFprobe()
+        // The sweep delivers frame 0 and is then held, so frame 350 can only arrive by a jump.
+        heldSweepFirstFrames = 1
+        let sweep = try useHeldSweepFFmpeg(holdSeconds: 120)
         let started = Date()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         try await source.waitUntilAvailable(0)
@@ -544,7 +582,12 @@ final class VideoFrameSourceTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilAvailable(350)
-        XCTAssertLessThan(source.progress.extracted, 340, "the jump did not run ahead of the sweep")
+        XCTAssertFalse(source.isAvailable(1), "the held sweep delivered a frame past the first")
+        XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 2, "frame 0 and the jump")
+        let jumps = seeks(in: sweep.log)
+        XCTAssertEqual(jumps.count, 1, "one jump: \(jumps)")
+        XCTAssertTrue(jumps.first?.contains("-start_number 351 ") == true, "\(jumps)")
+        XCTAssertTrue(FileManager.default.createFile(atPath: sweep.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "slowtable_reference")
         XCTAssertEqual(expected.count, 360)
@@ -620,34 +663,38 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
-    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
-    private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {
+    /// until `release` exists (`holdSeconds` at most), so whatever is decided while it is held is decided before any frame arrives.
+    private func useHeldSweepFFmpeg(holdSeconds: Int = 30) throws -> (log: String, release: String) {
         #if os(Windows)
         throw XCTSkip("the fake ffmpeg is a shell script")
         #else
-        let tools = scratch.appendingPathComponent("tools")
-        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-          at: tools.appendingPathComponent("ffprobe"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffprobe"))
+        // A first run of the same command, cut short: it is given `-frames:v` just before the output pattern, its last argument.
+        let firstRun = heldSweepFirstFrames == 0 ? ":" : """
+          [ -e '\(scratch.appendingPathComponent("ffmpeg.release").path)' ] || (
+            n=$#; i=0
+            for a in "$@"; do
+              i=$((i+1)); [ $i -eq $n ] && set -- "$@" -frames:v \(heldSweepFirstFrames); set -- "$@" "$a"
+            done
+            shift $n; '\(shippedToolsDirectory.appendingPathComponent("ffmpeg").path)' "$@" )
+          """
         let log = scratch.appendingPathComponent("ffmpeg.log").path
         let release = scratch.appendingPathComponent("ffmpeg.release").path
         let real = shippedToolsDirectory.appendingPathComponent("ffmpeg").path
+        let polls = holdSeconds * 20
         let script = """
           #!/bin/sh
           echo "$*" >> '\(log)'
           case "$*" in
           *' -ss '*) ;;
           *-fps_mode*)
+              \(firstRun)
               i=0
-              while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+              while [ ! -e '\(release)' ] && [ $i -lt \(polls) ]; do sleep 0.05; i=$((i+1)); done
               ;;
           esac
           exec '\(real)' "$@"
           """
-        let ffmpeg = tools.appendingPathComponent("ffmpeg").path
-        try script.write(toFile: ffmpeg, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffmpeg)
-        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+        try install(fake: script, as: "ffmpeg")
         return (log, release)
         #endif
     }
