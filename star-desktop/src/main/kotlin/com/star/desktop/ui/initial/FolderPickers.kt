@@ -35,18 +35,21 @@ internal class FolderDialogs(
     val swing: (String, File?) -> File?,
 )
 
-/** `zenity` (GTK, which reaches the desktop portal under Wayland) as a folder chooser. */
-internal fun zenityCommand(title: String, start: File?): List<String> =
+/** `zenity` (GTK, which reaches the desktop portal under Wayland) as a folder chooser, attached to the X11 window [owner]. */
+internal fun zenityCommand(title: String, start: File?, owner: Long? = null): List<String> =
     buildList {
         add("zenity"); add("--file-selection"); add("--directory"); add("--title=$title")
+        owner?.let { add("--modal"); add("--attach=$it") }
         // A trailing slash makes GTK open inside the folder rather than select it in its parent.
         start?.let { add("--filename=" + it.absolutePath.trimEnd('/') + "/") }
     }
 
-/** `kdialog`, for KDE desktops without zenity. */
-internal fun kdialogCommand(title: String, start: File?): List<String> =
+/** `kdialog`, for KDE desktops without zenity, attached to the X11 window [owner]. */
+internal fun kdialogCommand(title: String, start: File?, owner: Long? = null): List<String> =
     buildList {
-        add("kdialog"); add("--title"); add(title); add("--getexistingdirectory")
+        add("kdialog"); add("--title"); add(title)
+        owner?.let { add("--attach"); add(it.toString()) }
+        add("--getexistingdirectory")
         add(start?.absolutePath ?: System.getProperty("user.home").orEmpty().ifEmpty { "/" })
     }
 
@@ -70,8 +73,11 @@ internal fun folderResultOf(exitCode: Int, stdout: String): FolderResult {
     }
 }
 
+/** Runs a helper's argv with extra environment variables; [runHelper], or a fake in tests. */
+internal typealias HelperRunner = (command: List<String>, env: Map<String, String>) -> FolderResult
+
 /** Runs [command] and waits for the user to finish with the dialog it shows. A helper that cannot be started is [FolderResult.Unavailable]. */
-private fun runHelper(command: List<String>, env: Map<String, String> = emptyMap()): FolderResult {
+private fun runHelper(command: List<String>, env: Map<String, String>): FolderResult {
     val process = try {
         ProcessBuilder(command)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -91,17 +97,28 @@ private fun runHelper(command: List<String>, env: Map<String, String> = emptyMap
     }
 }
 
-/** Explorer's own folder picker, through PowerShell (which ships with Windows) hosting `IFileOpenDialog`. */
-internal fun windowsFolderDialog(title: String, start: File?): FolderResult {
+/**
+ * Explorer's own folder picker, through PowerShell (which ships with Windows) hosting `IFileOpenDialog`, owned by the window [owner]
+ * (an `HWND`). The window stays alive while it is open ([keepingTheWindowAlive]).
+ */
+internal fun windowsFolderDialog(title: String, start: File?, owner: Long?, run: HelperRunner = ::runHelper): FolderResult {
     val script = object {}.javaClass.getResourceAsStream("/folder-picker.ps1")?.use { it.readBytes().toString(Charsets.UTF_8) }
         ?: return FolderResult.Unavailable
-    val env = mapOf("STAR_TITLE" to title, "STAR_START" to (start?.absolutePath ?: ""))
-    return runHelper(powershellCommand(script), env)
+    val env = mapOf("STAR_TITLE" to title, "STAR_START" to (start?.absolutePath ?: ""), "STAR_OWNER" to (owner?.toString() ?: ""))
+    return keepingTheWindowAlive { run(powershellCommand(script), env) }
 }
 
-/** The desktop's folder chooser through zenity, else kdialog; [FolderResult.Unavailable] when neither is installed. */
-internal fun linuxFolderDialog(title: String, start: File?): FolderResult {
-    val viaZenity = runHelper(zenityCommand(title, start))
-    if (viaZenity != FolderResult.Unavailable) return viaZenity
-    return runHelper(kdialogCommand(title, start))
-}
+/**
+ * The desktop's folder chooser through zenity, else kdialog, attached to the X11 window [owner]; [FolderResult.Unavailable] when neither
+ * is installed. The window stays alive while it is open ([keepingTheWindowAlive]).
+ */
+internal fun linuxFolderDialog(title: String, start: File?, owner: Long?, run: HelperRunner = ::runHelper): FolderResult =
+    keepingTheWindowAlive {
+        // A helper that fails when given an owner (no such option, a stale id) is tried once without one, so the picker still appears.
+        fun attempt(command: (Long?) -> List<String>): FolderResult {
+            val owned = run(command(owner), emptyMap())
+            return if (owner != null && owned == FolderResult.Unavailable) run(command(null), emptyMap()) else owned
+        }
+        val viaZenity = attempt { zenityCommand(title, start, it) }
+        if (viaZenity != FolderResult.Unavailable) viaZenity else attempt { kdialogCommand(title, start, it) }
+    }
