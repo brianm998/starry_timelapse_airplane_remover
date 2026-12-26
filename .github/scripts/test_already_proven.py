@@ -24,7 +24,7 @@ NONE = {"linux": False, "macos": False}
 EVERY = {"linux": True, "macos": True}
 ENV = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/develop", "GITHUB_SHA": SHA,
        "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "999", "DT_HASH": HASH}
-CACHES = [("refs/heads/develop", f"dt-linux-{HASH}"), ("refs/heads/develop", f"dt-macos15-{HASH}")]
+CACHES = [("refs/heads/develop", ap.JOBS["linux"][1] + HASH), ("refs/heads/develop", f"dt-macos15-{HASH}")]
 
 
 def a_run(i=1, **over):

@@ -9,7 +9,7 @@ Linux CI and releases used Swift 6.0, so concurrency and Foundation fixes did no
 - Every Linux `setup-swift` step uses 6.4.4. Windows (6.1, compnerd) and macOS (Xcode) are unchanged.
 - The `dt-linux-*` cache keys name the Swift version, and `StarDecisionTrees/cache_key.sh` hashes
   `swift --version` on Linux, so no `.swiftmodule` from an older compiler is reused. Change the version in the
-  keys together with `swift-version`.
+  keys together with `swift-version`, and in the Linux cache prefix of `.github/scripts/already_proven.py`.
 - Swift 6.4 defaults to the swiftbuild build system. `release_linux.sh` asks `--show-bin-path` for the products,
   accepts a `.resources` or `.bundle` resource directory (the .deb still installs `.resources`), and leaves
   `cli/.build/release` pointing at the products.
