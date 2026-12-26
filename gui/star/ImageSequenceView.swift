@@ -107,6 +107,7 @@ struct ImageSequenceView: View {
                  viewModel.isProcessingFrames
               {
                   ProcessingModalView()
+                    .showsSystemCursorOverHorizonPainter()
               }
           }
         // Also an overlay, for the same reason — and because the sheets are attached
@@ -118,6 +119,7 @@ struct ImageSequenceView: View {
                  !viewModel.isProcessingFrames
               {
                   SequenceProgressModalView()
+                    .showsSystemCursorOverHorizonPainter()
               }
           }
           .alert(localized("ui.error"), isPresented: $viewModel.showErrorAlert) {

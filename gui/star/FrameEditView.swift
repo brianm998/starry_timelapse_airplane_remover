@@ -650,6 +650,7 @@ struct HorizonPainterStartupInstructionsView: View {
                 RoundedRectangle(cornerRadius: 12)
                   .fill(Color.black.opacity(0.75))
             )
+            .showsSystemCursorOverHorizonPainter()
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .transition(.opacity)
