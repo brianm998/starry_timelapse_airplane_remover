@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import com.star.desktop.i18n.localized
 import com.star.desktop.ui.components.rememberCopyText
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.util.OpenUrl
+import com.star.desktop.ui.components.StarSpinner
 
 /** "Get help with a problem" (macOS `HelpRequestView`). Esc cancels; Return does nothing, so a stray key never sends anything. */
 @Composable
@@ -110,7 +110,7 @@ fun HelpDialog(model: HelpRequestModel, openUrl: (String) -> Unit = { OpenUrl.br
                          modifier = Modifier.testTag("helpdialog.log_progress"))
                     Box(Modifier.padding(start = 10.dp))
                 }
-                if (sending) CircularProgressIndicator(Modifier.size(20.dp).testTag("helpdialog.progress"), strokeWidth = 2.dp)
+                if (sending) StarSpinner(Modifier.size(20.dp).testTag("helpdialog.progress"), strokeWidth = 2.dp)
                 Box(Modifier.padding(start = 10.dp))
                 OutlinedButton(onClick = model::close, modifier = Modifier.testTag("helpdialog.cancel")) { Text(localized("ui.cancel")) }
                 Box(Modifier.padding(start = 10.dp))
