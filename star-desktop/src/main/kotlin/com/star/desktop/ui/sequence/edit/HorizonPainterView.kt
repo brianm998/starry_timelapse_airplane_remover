@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +95,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.star.desktop.i18n.localized
+import com.star.desktop.ui.components.motionStands
+import com.star.desktop.ui.components.StarSpinner
 
 /**
  * Reference-horizon painter (macOS `HorizonPainterView` + `HorizonPainterToolbarView`). The user
@@ -285,13 +286,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
     }
 
     // Marching-ants dash animation (drives only the dash phase — the area path is memoized below).
-    val antsT = rememberInfiniteTransition(label = "ants")
-    val antsPhase by antsT.animateFloat(
-        initialValue = 0f, targetValue = ANT_DASH * 2f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 600, easing = LinearEasing), RepeatMode.Restart),
-        label = "antsPhase",
-    )
-
+    val antsPhase = rememberAntsPhase()
     // Rebuild the band/sky polygon only when the paint changes, the canvas resizes, or the phase
     // flips — NOT every 60fps animation tick (the ants animation just re-strokes this prebuilt path).
     val areaPath = remember(state.version, canvasSize, state.phase, transform.userZoom, transform.pan) {
@@ -442,7 +437,7 @@ fun HorizonPainterView(app: AppViewModel, vm: SequenceViewModel, modifier: Modif
                     // Marching ants: white dashes with offset black dashes between them.
                     // Not reading the animated phase while dragging is what stops it redrawing every tick: the outline still
                     // follows the brush, but the dashes do not crawl over a shape that changes with every event.
-                    val phase = if (dragging) 0f else antsPhase
+                    val phase = if (dragging) 0f else antsPhase()
                     drawPath(path, Color.White, style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ANT_DASH, ANT_DASH), phase)))
                     drawPath(path, Color.Black, style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ANT_DASH, ANT_DASH), phase + ANT_DASH)))
                 }
@@ -704,7 +699,7 @@ private fun HorizonControlBar(
         }
 
         if (phase == HorizonPhase.COMPUTING) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = StarColors.accent)
+            StarSpinner(Modifier.size(16.dp), strokeWidth = 2.dp, color = StarColors.accent)
             Text(localized("ui.computing_horizon"), color = StarColors.textSecondary, fontSize = 12.sp, modifier = Modifier.testTag("painter.computing"))
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onCancel) { Text(localized("ui.cancel")) }
@@ -757,7 +752,7 @@ private fun HorizonControlBar(
         Spacer(Modifier.weight(1f))
 
         if (refining > 0) {
-            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = StarColors.accent)
+            StarSpinner(Modifier.size(14.dp), strokeWidth = 2.dp, color = StarColors.accent)
             Text(localized("ui.detecting"), color = StarColors.textSecondary, fontSize = 11.sp)
         }
         errorText?.let { Text(it, color = StarColors.red, fontSize = 11.sp) }
@@ -772,7 +767,7 @@ private fun HorizonControlBar(
                 ) {
                     // the gui's order: saving first, then the startup Next/Continue, else the save label; the last two lead with a checkmark
                     if (saving) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                        StarSpinner(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
                         Spacer(Modifier.size(6.dp))
                         Text(localized("ui.saving"))
                     } else {
@@ -879,4 +874,20 @@ private fun DividerDot() {
 /** Returns once frame [index] is extracted: at once for an image sequence (nothing is being extracted) or a frame that is already there. */
 internal suspend fun awaitFrameExtracted(frames: StateFlow<com.star.desktop.domain.ExtractedFrames?>, index: Int) {
     frames.first { it?.contains(index) ?: true }
+}
+
+/**
+ * The marching ants' dash phase, read where the dashes are drawn. They stand still where a spinner would ([motionStands]), with no
+ * transition in the composition to keep the frame clock busy.
+ */
+@Composable
+internal fun rememberAntsPhase(): () -> Float {
+    if (motionStands()) return { 0f }
+    val ants = rememberInfiniteTransition(label = "ants")
+    val phase = ants.animateFloat(
+        initialValue = 0f, targetValue = ANT_DASH * 2f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 600, easing = LinearEasing), RepeatMode.Restart),
+        label = "antsPhase",
+    )
+    return { phase.value }
 }

@@ -119,9 +119,11 @@ actor HorizonAccumulator {
             // Reads every missing mask off disk and folds them in — off the
             // cooperative pool, like the rest of the native work.
             let running = accum
-            let outcome = await NativeWork.run {
-                ImageAligner.accumulateFromFiles(running, filenames: missingFilenames)
-            }
+            // Nil after a Stop: the vote would be short, so there is none.
+            guard let outcome = try? await NativeWork.runUnlessCancelled({
+                      ImageAligner.accumulateFromFiles(running, filenames: missingFilenames)
+                  })
+            else { return nil }
             // A failed call keeps the previous total instead of replacing it with nothing.
             if let total = outcome.total {
                 accum = total

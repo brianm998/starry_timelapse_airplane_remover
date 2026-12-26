@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,6 +23,7 @@ import com.star.desktop.domain.InteractionMode
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.components.HoverTip
 import com.star.desktop.ui.theme.StarColors
+import com.star.desktop.ui.components.StarSpinner
 
 /**
  * The number "N frames processing" says: the operations running now, over every step of the run, as the gui's `numberOfFramesProcessingNow`
@@ -50,7 +50,7 @@ fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
         localized("ui.processing_n_more_frames", (vm.frameCount - states.values.count(FrameState::isComplete)).coerceAtLeast(0))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(Modifier.size(16.dp), color = StarColors.white, strokeWidth = 2.dp)
+        StarSpinner(Modifier.size(16.dp), color = StarColors.white, strokeWidth = 2.dp)
         Text(text, color = StarColors.white, fontSize = 12.sp)
         HoverTip(localized(if (paused) "ui.resume_processing_help" else "ui.cancel_all_pending_processing_operations")) {
             Text(

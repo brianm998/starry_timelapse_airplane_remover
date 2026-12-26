@@ -207,7 +207,7 @@ actor HorizonConsensusBuild {
         }
         try Task.checkCancellation()
         let sources = lines
-        let line = await NativeWork.run { prepared.smoothed(target, unsmoothed: sources) }
+        let line = try await NativeWork.runUnlessCancelled { prepared.smoothed(target, unsmoothed: sources) }
         guard let line else {
             answer(nil, of: target, prepared: prepared)
             return false
@@ -344,7 +344,7 @@ actor HorizonConsensusBuild {
 
         let targets = self.targets
         let parameters = self.parameters
-        let prepared = await NativeWork.run {
+        let prepared = try await NativeWork.runUnlessCancelled {
             HorizonConsensus.prepare(lines: lines, similarityRecords: records, targets: targets,
                                      width: width, height: height, voterOrigin: origin,
                                      references: references, parameters: parameters)
@@ -417,7 +417,7 @@ actor HorizonConsensusBuild {
                     guard let mask = try await frame.imageAccessor.load(
                             frameIndex: frame.frameIndex, type: .horizon, atSize: .original)
                     else { return (frame.frameIndex, nil) }
-                    let columns = await NativeWork.run {
+                    let columns = try await NativeWork.runUnlessCancelled {
                         CombinedHorizonDetector.extractHorizonY(from: mask)
                     }
                     if let maskPath {
