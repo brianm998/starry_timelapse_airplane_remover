@@ -420,6 +420,12 @@ final class VideoFrameSourceTests: XCTestCase {
 
     // MARK: jumps
 
+    /// The command lines a held fake ffmpeg has logged for extractions that seek: the jumps, until the sweep is released.
+    private func seeks(in log: String) -> [String] {
+        ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+          .map(String.init).filter { $0.contains(" -ss ") }
+    }
+
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {
         let video = try proRes("jump", frames: 60)
         let fake = try useHeldFFmpeg()
@@ -428,6 +434,11 @@ final class VideoFrameSourceTests: XCTestCase {
         source.prioritize([50], reason: .userViewing)
         try await source.waitUntilAvailable(50)
         XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep (\(source.progress.extracted) frames)")
+        XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+        // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+        let jumps = seeks(in: fake.log)
+        XCTAssertEqual(jumps.count, 1, "one jump: \(jumps)")
+        XCTAssertTrue(jumps.first?.contains("-start_number 51 ") == true, "\(jumps)")
         let inode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 50))[.systemFileNumber] as? Int)
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
@@ -624,6 +635,10 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilAvailable(50)
         XCTAssertFalse(source.isAvailable(1), "the jump did not run ahead of the sweep")
+        XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 2, "frame 0 and the jump")
+        let jumps = seeks(in: sweep.log)
+        XCTAssertEqual(jumps.count, 1, "one jump: \(jumps)")
+        XCTAssertTrue(jumps.first?.contains("-start_number 51 ") == true, "\(jumps)")
         XCTAssertTrue(FileManager.default.createFile(atPath: sweep.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "slowtable_reference")
