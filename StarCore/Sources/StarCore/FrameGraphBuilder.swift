@@ -134,7 +134,8 @@ public final actor FrameGraphBuilder {
     @discardableResult
     private func trimGPUPoolsIfIdle() -> Bool {
         // a completion op only reports, and may still be on the queue while it does
-        guard buildsInProgress == 0,
+        // a build that has enqueued is covered by its operations; only one still being set up is not
+        guard buildsInProgress == buildsEnqueued,
               !queue.operations.contains(where: { !$0.isFinished && !($0 is GraphCompletionOp) })
         else { return false }
         trimGPUPools()
@@ -773,6 +774,9 @@ public final actor FrameGraphBuilder {
     private(set) var cancelGeneration = 0
     /// Builds and refinements currently between entry and enqueue, so a cancel-and-wait can wait for them.
     var buildsInProgress = 0
+    /// Those of `buildsInProgress` whose operations are already on the queue, and so no longer
+    /// hold off the GPU pool trim.
+    private var buildsEnqueued = 0
 
     /// Where the cancels have got to.  A caller with work of its own to do before it calls
     /// `build` or `enqueueHorizonRefinement` reads this first and passes it as `cancelledSince`,
@@ -782,6 +786,9 @@ public final actor FrameGraphBuilder {
     /// Test hook: awaited by `build` before its last pass over the frames.
     private var beforeFrameGates: (@Sendable () async -> Void)?
     func set(beforeFrameGates hook: (@Sendable () async -> Void)?) { beforeFrameGates = hook }
+    /// Test hook: awaited by `build` once its operations are on the queue, before it returns.
+    private var afterEnqueue: (@Sendable () async -> Void)?
+    func set(afterEnqueue hook: (@Sendable () async -> Void)?) { afterEnqueue = hook }
 
     public func build(
       frames: [FrameAirplaneRemover],
@@ -799,7 +806,11 @@ public final actor FrameGraphBuilder {
         if resumingPause { resume() }
         let generationOnEntry = cancelledSince ?? cancelGeneration
         buildsInProgress += 1
-        defer { buildsInProgress -= 1 }
+        var enqueued = false
+        defer {
+            buildsInProgress -= 1
+            if enqueued { buildsEnqueued -= 1 }
+        }
         guard let configManager else {
             errorClosure("cannot build without config manager")
             closure(["cannot build without config manager"])
@@ -1672,11 +1683,15 @@ public final actor FrameGraphBuilder {
             }
         }
 
+        // counted before the add, so no completion can find this build still holding off the trim
+        enqueued = true
+        buildsEnqueued += 1
         await withCheckedContinuation { continuation in
             frameAvailabilityQueue.addOperations(frameGates, waitUntilFinished: false)
             queue.addOperations(allOps, waitUntilFinished: false)
             continuation.resume()
         }
+        await afterEnqueue?()
 
         // A frame whose output is already written and still valid gets no merge op, which
         // on a resumed run is most of them.
@@ -1731,7 +1746,11 @@ public final actor FrameGraphBuilder {
         if resumingPause && queue.operationCount == 0 { resume() }
         let generationOnEntry = cancelledSince ?? cancelGeneration
         buildsInProgress += 1
-        defer { buildsInProgress -= 1 }
+        var enqueued = false
+        defer {
+            buildsInProgress -= 1
+            if enqueued { buildsEnqueued -= 1 }
+        }
         guard let configManager else {
             completion(["cannot enqueue horizon refinement without config manager"])
             return
@@ -1858,6 +1877,8 @@ public final actor FrameGraphBuilder {
             cancelledClosure?()
             return
         }
+        enqueued = true
+        buildsEnqueued += 1
         await withCheckedContinuation { continuation in
             queue.addOperations(allOps, waitUntilFinished: false)
             continuation.resume()
