@@ -110,10 +110,20 @@ class CheckWarningsTest(unittest.TestCase):
 
     def test_shipped_allow_list_parses_and_names_its_task(self):
         entries = check_warnings.read_allow(check_warnings.DEFAULT_ALLOW)
-        self.assertTrue(all("painterResource" in part for _, part in entries))
         root = os.path.join(os.path.dirname(__file__), "..", "..")
         for path, _ in entries:
-            self.assertTrue(os.path.isfile(os.path.join(root, path)), path)
+            exists = os.path.isdir if path.endswith("/") else os.path.isfile
+            self.assertTrue(exists(os.path.join(root, path)), path)
+
+    def test_allow_directory_covers_only_what_is_below_it(self):
+        allow = "star-desktop/src/test/ | fun runComposeUiTest( | a task\n"
+        line = "w: file://{}/star-desktop/src/{}:1:1 'fun {}(x: Int): Unit' is deprecated.\n"
+        code, out = self.run_check(LINUX, line.format(LINUX, "test/a/New.kt", "runComposeUiTest"), allow)
+        self.assertEqual(code, 0, out)
+        for path, name in (("main/A.kt", "runComposeUiTest"), ("testImpact/A.kt", "runComposeUiTest"),
+                           ("test/a/New.kt", "other")):
+            code, out = self.run_check(LINUX, line.format(LINUX, path, name), allow)
+            self.assertEqual(code, 1, out)
 
     def test_malformed_allow_line_fails(self):
         with self.assertRaises(SystemExit):

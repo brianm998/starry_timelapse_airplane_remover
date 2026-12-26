@@ -12,6 +12,9 @@ Warnings were cleared once (#259, #260) and came back, because nothing failed on
   vendored code (`opencv/`, `wgpu/`, `external_binaries/`, `StarCpp/Sources/kht/`, `StarCore/Sources/StarCoreSQLite/`).
   Linker and tool warnings with no line are ignored.
 - Exceptions go in `scripts/ci/warnings-allow.txt`, one per file and message, each naming the task that removes it.
+- One exception covers a whole directory: the Compose v1 UI test API, deprecated by the 1.13 upgrade and used in some
+  thirty test files. Its migration changes how tests schedule coroutines, so it is a task of its own, and until then
+  a new test written like its neighbours must not turn CI red.
 
 ## Why the logs checked come from real compiles
 

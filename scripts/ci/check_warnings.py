@@ -12,6 +12,7 @@ was compiled: a SwiftPM or Xcode target name, or a Gradle task (written `:compil
 rather than being UP-TO-DATE or FROM-CACHE. See docs/decisions/3533-ci-warning-gate.md.
 
 The allow list has one entry per line, `path | message substring | reason`; `#` starts a comment line.
+A path ending in `/` covers every file below that directory.
 """
 import argparse
 import os
@@ -136,7 +137,8 @@ def read_allow(path):
 
 def allowed(warning, entries):
     path, _, message = warning
-    return any(path == entry_path and part in message for entry_path, part in entries)
+    return any((path.startswith(entry_path) if entry_path.endswith("/") else path == entry_path) and part in message
+               for entry_path, part in entries)
 
 
 def escape(text):
