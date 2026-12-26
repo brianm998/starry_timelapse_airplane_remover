@@ -406,7 +406,6 @@ enum Mapping {
         // Expert settings (always present in the outgoing proto so the client dialog shows current values).
         out.numberAlignedNeighborFrames = Int32(clamping: c.numberAlignedNeighborFrames)
         out.numberStaticNeighborFrames = Int32(clamping: c.numberStaticNeighborFrames)
-        out.homographySmoothingEpsilon = c.homographySmoothingEpsilon
         out.keypointMemoryMultiplier = Int32(clamping: c.keypointMemoryMultiplier)
         out.outlierMemoryMultiplier = Int32(clamping: c.outlierMemoryMultiplier)
         out.mergeMemoryMultiplier = Int32(clamping: c.mergeMemoryMultiplier)
@@ -427,7 +426,6 @@ enum Mapping {
         out.allowEarthAlignment = c.allowEarthAlignment
         out.alignmentMaxKeypoints = Int32(clamping: c.alignmentMaxKeypoints)
         out.alignmentWriteDebugImages = c.alignmentWriteDebugImages
-        out.alignmentGroundHorizonExtension = Int32(clamping: c.alignmentGroundHorizonExtension)
         out.alignmentSkyHorizonExtension = Int32(clamping: c.alignmentSkyHorizonExtension)
         out.alignmentBaseImageDilateSize = Int32(clamping: c.alignmentBaseImageDilateSize)
         out.alignmentBaseImageThresholdValue = Int32(clamping: c.alignmentBaseImageThresholdValue)
@@ -467,7 +465,6 @@ enum Mapping {
     static func applyExpertConfig(_ c: inout Config, from p: Star_V1_Config) {
         if p.hasNumberAlignedNeighborFrames { c.numberAlignedNeighborFrames = Int(p.numberAlignedNeighborFrames) }
         if p.hasNumberStaticNeighborFrames { c.numberStaticNeighborFrames = Int(p.numberStaticNeighborFrames) }
-        if p.hasHomographySmoothingEpsilon { c.homographySmoothingEpsilon = p.homographySmoothingEpsilon }
         if p.hasOutputJpegQuality {
             c.outputJPEGQuality = p.outputJpegQuality <= 0 ? nil : min(Int(p.outputJpegQuality), 100)
         }
@@ -491,7 +488,6 @@ enum Mapping {
         if p.hasAllowEarthAlignment { c.allowEarthAlignment = p.allowEarthAlignment }
         if p.hasAlignmentMaxKeypoints { c.alignmentMaxKeypoints = Int(p.alignmentMaxKeypoints) }
         if p.hasAlignmentWriteDebugImages { c.alignmentWriteDebugImages = p.alignmentWriteDebugImages }
-        if p.hasAlignmentGroundHorizonExtension { c.alignmentGroundHorizonExtension = Int(p.alignmentGroundHorizonExtension) }
         if p.hasAlignmentSkyHorizonExtension { c.alignmentSkyHorizonExtension = Int(p.alignmentSkyHorizonExtension) }
         if p.hasAlignmentBaseImageDilateSize { c.alignmentBaseImageDilateSize = Int(p.alignmentBaseImageDilateSize) }
         if p.hasAlignmentBaseImageThresholdValue { c.alignmentBaseImageThresholdValue = Int(p.alignmentBaseImageThresholdValue) }

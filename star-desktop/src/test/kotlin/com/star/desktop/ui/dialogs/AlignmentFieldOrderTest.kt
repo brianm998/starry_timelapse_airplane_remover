@@ -17,14 +17,12 @@ class AlignmentFieldOrderTest {
             "staticNeighborFrameCountView" to "ui.static_neighbor_frame_count",
             "pixelThresholdView" to "ui.pixel_threshold",
             "alignmentMaxKeypointsView" to "ui.max_keypoints",
-            "alignmentGroundHorizonExtensionView" to "ui.ground_horizon_extension",
             "alignmentSkyHorizonExtensionView" to "ui.sky_horizon_extension",
             "alignmentBaseImageDilateSizeView" to "ui.base_image_dilation_size",
             "alignmentBaseImageThresholdValueView" to "ui.base_image_threshold",
             "alignmentKeypointDivisorView" to "ui.keypoint_divisor",
             "allowEarthAlignmentView" to "ui.allow_earth_alignment",
             "alignmentWriteDebugImagesViewValueView" to "ui.write_debug_images",
-            "homographySmoothingEpsilonView" to "ui.homography_smoothing",
         )
         assertEquals(byGuiView.keys.toList(), guiOrder, "the gui's alignment rows changed: update this table and the desktop's list")
         assertEquals(guiOrder.map { byGuiView.getValue(it) }, ALIGNMENT_FIELDS.map { it.labelKey })

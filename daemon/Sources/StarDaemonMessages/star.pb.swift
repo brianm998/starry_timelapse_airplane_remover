@@ -2254,15 +2254,6 @@ public struct Star_V1_Config: @unchecked Sendable {
   /// Clears the value of `numberStaticNeighborFrames`. Subsequent reads from it will return its default value.
   public mutating func clearNumberStaticNeighborFrames() {_uniqueStorage()._numberStaticNeighborFrames = nil}
 
-  public var homographySmoothingEpsilon: Double {
-    get {_storage._homographySmoothingEpsilon ?? 0}
-    set {_uniqueStorage()._homographySmoothingEpsilon = newValue}
-  }
-  /// Returns true if `homographySmoothingEpsilon` has been explicitly set.
-  public var hasHomographySmoothingEpsilon: Bool {_storage._homographySmoothingEpsilon != nil}
-  /// Clears the value of `homographySmoothingEpsilon`. Subsequent reads from it will return its default value.
-  public mutating func clearHomographySmoothingEpsilon() {_uniqueStorage()._homographySmoothingEpsilon = nil}
-
   public var keypointMemoryMultiplier: Int32 {
     get {_storage._keypointMemoryMultiplier ?? 0}
     set {_uniqueStorage()._keypointMemoryMultiplier = newValue}
@@ -2442,15 +2433,6 @@ public struct Star_V1_Config: @unchecked Sendable {
   public var hasAlignmentWriteDebugImages: Bool {_storage._alignmentWriteDebugImages != nil}
   /// Clears the value of `alignmentWriteDebugImages`. Subsequent reads from it will return its default value.
   public mutating func clearAlignmentWriteDebugImages() {_uniqueStorage()._alignmentWriteDebugImages = nil}
-
-  public var alignmentGroundHorizonExtension: Int32 {
-    get {_storage._alignmentGroundHorizonExtension ?? 0}
-    set {_uniqueStorage()._alignmentGroundHorizonExtension = newValue}
-  }
-  /// Returns true if `alignmentGroundHorizonExtension` has been explicitly set.
-  public var hasAlignmentGroundHorizonExtension: Bool {_storage._alignmentGroundHorizonExtension != nil}
-  /// Clears the value of `alignmentGroundHorizonExtension`. Subsequent reads from it will return its default value.
-  public mutating func clearAlignmentGroundHorizonExtension() {_uniqueStorage()._alignmentGroundHorizonExtension = nil}
 
   public var alignmentSkyHorizonExtension: Int32 {
     get {_storage._alignmentSkyHorizonExtension ?? 0}
@@ -7569,7 +7551,7 @@ extension Star_V1_ConfigChangePreview: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Config"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{3}homography_smoothing_epsilon\0\u{3}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{3}alignment_ground_horizon_extension\0\u{3}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{3}intermediate_data_deleted\0\u{c} \u{1}\u{c}%\u{1}\u{c}/\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{4}\u{2}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{4}\u{2}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{3}intermediate_data_deleted\0\u{c}\u{12}\u{1}\u{c} \u{1}\u{c}%\u{1}\u{c})\u{1}\u{c}/\u{1}")
 
   fileprivate class _StorageClass {
     var _outputPath: String = String()
@@ -7589,7 +7571,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
     var _starVersion: String = String()
     var _numberAlignedNeighborFrames: Int32? = nil
     var _numberStaticNeighborFrames: Int32? = nil
-    var _homographySmoothingEpsilon: Double? = nil
     var _keypointMemoryMultiplier: Int32? = nil
     var _outlierMemoryMultiplier: Int32? = nil
     var _mergeMemoryMultiplier: Int32? = nil
@@ -7610,7 +7591,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
     var _allowEarthAlignment: Bool? = nil
     var _alignmentMaxKeypoints: Int32? = nil
     var _alignmentWriteDebugImages: Bool? = nil
-    var _alignmentGroundHorizonExtension: Int32? = nil
     var _alignmentSkyHorizonExtension: Int32? = nil
     var _alignmentBaseImageDilateSize: Int32? = nil
     var _alignmentBaseImageThresholdValue: Int32? = nil
@@ -7669,7 +7649,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       _starVersion = source._starVersion
       _numberAlignedNeighborFrames = source._numberAlignedNeighborFrames
       _numberStaticNeighborFrames = source._numberStaticNeighborFrames
-      _homographySmoothingEpsilon = source._homographySmoothingEpsilon
       _keypointMemoryMultiplier = source._keypointMemoryMultiplier
       _outlierMemoryMultiplier = source._outlierMemoryMultiplier
       _mergeMemoryMultiplier = source._mergeMemoryMultiplier
@@ -7690,7 +7669,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       _allowEarthAlignment = source._allowEarthAlignment
       _alignmentMaxKeypoints = source._alignmentMaxKeypoints
       _alignmentWriteDebugImages = source._alignmentWriteDebugImages
-      _alignmentGroundHorizonExtension = source._alignmentGroundHorizonExtension
       _alignmentSkyHorizonExtension = source._alignmentSkyHorizonExtension
       _alignmentBaseImageDilateSize = source._alignmentBaseImageDilateSize
       _alignmentBaseImageThresholdValue = source._alignmentBaseImageThresholdValue
@@ -7757,7 +7735,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._starVersion) }()
         case 16: try { try decoder.decodeSingularInt32Field(value: &_storage._numberAlignedNeighborFrames) }()
         case 17: try { try decoder.decodeSingularInt32Field(value: &_storage._numberStaticNeighborFrames) }()
-        case 18: try { try decoder.decodeSingularDoubleField(value: &_storage._homographySmoothingEpsilon) }()
         case 19: try { try decoder.decodeSingularInt32Field(value: &_storage._keypointMemoryMultiplier) }()
         case 20: try { try decoder.decodeSingularInt32Field(value: &_storage._outlierMemoryMultiplier) }()
         case 21: try { try decoder.decodeSingularInt32Field(value: &_storage._mergeMemoryMultiplier) }()
@@ -7778,7 +7755,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         case 38: try { try decoder.decodeSingularBoolField(value: &_storage._allowEarthAlignment) }()
         case 39: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentMaxKeypoints) }()
         case 40: try { try decoder.decodeSingularBoolField(value: &_storage._alignmentWriteDebugImages) }()
-        case 41: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentGroundHorizonExtension) }()
         case 42: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentSkyHorizonExtension) }()
         case 43: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentBaseImageDilateSize) }()
         case 44: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentBaseImageThresholdValue) }()
@@ -7873,9 +7849,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       try { if let v = _storage._numberStaticNeighborFrames {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 17)
       } }()
-      try { if let v = _storage._homographySmoothingEpsilon {
-        try visitor.visitSingularDoubleField(value: v, fieldNumber: 18)
-      } }()
       try { if let v = _storage._keypointMemoryMultiplier {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 19)
       } }()
@@ -7935,9 +7908,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       } }()
       try { if let v = _storage._alignmentWriteDebugImages {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 40)
-      } }()
-      try { if let v = _storage._alignmentGroundHorizonExtension {
-        try visitor.visitSingularInt32Field(value: v, fieldNumber: 41)
       } }()
       try { if let v = _storage._alignmentSkyHorizonExtension {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 42)
@@ -8058,7 +8028,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         if _storage._starVersion != rhs_storage._starVersion {return false}
         if _storage._numberAlignedNeighborFrames != rhs_storage._numberAlignedNeighborFrames {return false}
         if _storage._numberStaticNeighborFrames != rhs_storage._numberStaticNeighborFrames {return false}
-        if _storage._homographySmoothingEpsilon != rhs_storage._homographySmoothingEpsilon {return false}
         if _storage._keypointMemoryMultiplier != rhs_storage._keypointMemoryMultiplier {return false}
         if _storage._outlierMemoryMultiplier != rhs_storage._outlierMemoryMultiplier {return false}
         if _storage._mergeMemoryMultiplier != rhs_storage._mergeMemoryMultiplier {return false}
@@ -8079,7 +8048,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         if _storage._allowEarthAlignment != rhs_storage._allowEarthAlignment {return false}
         if _storage._alignmentMaxKeypoints != rhs_storage._alignmentMaxKeypoints {return false}
         if _storage._alignmentWriteDebugImages != rhs_storage._alignmentWriteDebugImages {return false}
-        if _storage._alignmentGroundHorizonExtension != rhs_storage._alignmentGroundHorizonExtension {return false}
         if _storage._alignmentSkyHorizonExtension != rhs_storage._alignmentSkyHorizonExtension {return false}
         if _storage._alignmentBaseImageDilateSize != rhs_storage._alignmentBaseImageDilateSize {return false}
         if _storage._alignmentBaseImageThresholdValue != rhs_storage._alignmentBaseImageThresholdValue {return false}

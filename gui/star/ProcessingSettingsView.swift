@@ -267,7 +267,6 @@ struct ProcessingSettingsView: View {
 
 
     @State private var showAlignmentMaxKeypointsInfo = false
-    @State private var showAlignmentGroundHorizonExtensionInfo = false
     @State private var showAlignmentSkyHorizonExtensionInfo = false
     @State private var showAlignmentBaseImageDilateSizeInfo = false
     @State private var showAlignmentBaseImageThresholdValueInfo = false
@@ -291,7 +290,6 @@ struct ProcessingSettingsView: View {
     @State private var showMaxConcurrentKeypointsView = false
     @State private var showMaxConcurrentHomographiesView = false
     @State private var showMaxConcurrentMergesView = false
-    @State private var showHomographySmoothingEpsilon = false
 
     @State private var showMemoryBudgetFractionInfo = false
     @State private var showKeypointMultiplierInfo = false
@@ -320,7 +318,6 @@ struct ProcessingSettingsView: View {
         showStaticNeighborFrameInfo ||
         showMinAlignmentFramesInfo ||
         showAlignmentMaxKeypointsInfo ||
-        showAlignmentGroundHorizonExtensionInfo ||
         showAlignmentSkyHorizonExtensionInfo ||
         showAlignmentBaseImageDilateSizeInfo ||
         showAlignmentBaseImageThresholdValueInfo ||
@@ -342,7 +339,6 @@ struct ProcessingSettingsView: View {
         showMaxConcurrentKeypointsView ||
         showMaxConcurrentHomographiesView ||
         showMaxConcurrentMergesView ||
-        showHomographySmoothingEpsilon ||
         showMemoryBudgetFractionInfo ||
         showKeypointMultiplierInfo ||
         showOutlierMultiplierInfo ||
@@ -375,7 +371,6 @@ struct ProcessingSettingsView: View {
         showCannyMaxThresholdView = true
         showCannyL2GradientView = true
         showAlignmentMaxKeypointsInfo = true
-        showAlignmentGroundHorizonExtensionInfo = true
         showAlignmentSkyHorizonExtensionInfo = true
         showAlignmentBaseImageDilateSizeInfo = true
         showAlignmentBaseImageThresholdValueInfo = true
@@ -397,7 +392,6 @@ struct ProcessingSettingsView: View {
         showMaxConcurrentKeypointsView = true
         showMaxConcurrentHomographiesView = true
         showMaxConcurrentMergesView = true
-        showHomographySmoothingEpsilon = true
         showMemoryBudgetFractionInfo = true
         showKeypointMultiplierInfo = true
         showOutlierMultiplierInfo = true
@@ -430,7 +424,6 @@ struct ProcessingSettingsView: View {
         showCannyMaxThresholdView = false
         showCannyL2GradientView = false
         showAlignmentMaxKeypointsInfo = false
-        showAlignmentGroundHorizonExtensionInfo = false
         showAlignmentSkyHorizonExtensionInfo = false
         showAlignmentBaseImageDilateSizeInfo = false
         showAlignmentBaseImageThresholdValueInfo = false
@@ -452,7 +445,6 @@ struct ProcessingSettingsView: View {
         showMaxConcurrentKeypointsView = false
         showMaxConcurrentHomographiesView = false
         showMaxConcurrentMergesView = false
-        showHomographySmoothingEpsilon = false
         showMemoryBudgetFractionInfo = false
         showKeypointMultiplierInfo = false
         showOutlierMultiplierInfo = false
@@ -778,8 +770,6 @@ struct ProcessingSettingsView: View {
             Divider()
             self.alignmentMaxKeypointsView
             Divider()
-            self.alignmentGroundHorizonExtensionView
-            Divider()
             self.alignmentSkyHorizonExtensionView
             Divider()
             self.alignmentBaseImageDilateSizeView
@@ -791,8 +781,6 @@ struct ProcessingSettingsView: View {
             self.allowEarthAlignmentView
             Divider()
             self.alignmentWriteDebugImagesViewValueView
-            Divider()
-            self.homographySmoothingEpsilonView
         }
     }
 
@@ -1015,41 +1003,6 @@ struct ProcessingSettingsView: View {
                       textColor: .white,
                       focusedField: $focusedField,
                       focusField: .pixelThreshold,
-                      alwaysOpen: true            
-                    )
-                    Spacer()
-                }
-            }
-        }
-    }
-
-    private var alignmentGroundHorizonExtensionView: some View {
-        @Bindable var viewModel = viewModel
-        return InfoTextInstructionGridRow(
-          showInfo: $showAlignmentGroundHorizonExtensionInfo,
-          addSpacer: { addSpacer },
-          infoText: localized("setting_help.ground_horizon_extension"),
-          infoArt: .settingHorizonExtension
-        ) {
-            HStack {
-                HStack {
-                    Spacer()
-                    Text(localized("ui.ground_horizon_extension"))
-                      .font(.title2)
-                      .foregroundColor(.white)
-                      .opacity(0.6)
-                }
-                HStack {
-                    EditableNumberView(
-                      value: $viewModel.alignmentGroundHorizonExtension,
-                      minValue: 0,
-                      maxValue: 10000,
-                      fullTextProvider: { _ in "" },
-                      prefixText: "",
-                      suffixTextProvider: { _ in "" },
-                      textColor: .white,
-                      focusedField: $focusedField,
-                      focusField: .alignmentGroundHorizonExtension,
                       alwaysOpen: true            
                     )
                     Spacer()
@@ -1294,42 +1247,6 @@ struct ProcessingSettingsView: View {
             }
         }
           .disabled(viewModel.sceneType == .skyOnly || viewModel.useCannyForHorizonDetection == .no)
-    }
-    
-    private var homographySmoothingEpsilonView: some View {
-        @Bindable var viewModel = viewModel
-        return InfoTextInstructionGridRow(
-          showInfo: $showHomographySmoothingEpsilon,
-          addSpacer: { addSpacer },
-          infoText: localized("setting_help.homography_smoothing")
-        ) {
-            HStack {
-                HStack {
-                    Spacer()
-                    Text(localized("ui.homography_smoothing"))
-                      .font(.title2)
-                      .foregroundColor(.white)
-                      .opacity(0.6)
-                }
-                HStack {
-                    EditableNumberView(
-                      value: $viewModel.homographySmoothingEpsilon,
-                      minValue: 0,
-                      maxValue: 10,
-                      allowDecimal: true,
-                      fullTextProvider: { _ in "" },
-                      prefixText: "",
-                      suffixTextProvider: { _ in "" },
-                      textColor: .white,
-                      focusedField: $focusedField,
-                      focusField: .homographySmothingEpsilon,
-                      alwaysOpen: true            
-                    )
-                    Spacer()
-                }
-            }
-        }
-          .disabled(viewModel.sceneType == .skyOnly)
     }
     
     private var cannyMaxThresholdView: some View {

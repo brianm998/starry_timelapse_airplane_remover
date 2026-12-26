@@ -464,6 +464,7 @@ public final actor FrameGraphBuilder {
         }
 
         let main = await deleteArtifacts(of: stale,
+                                         discardEarthMerge: current.earthMergeIsStale(comparedTo: stored),
                                          horizonFrames: range.horizon,
                                          keypointFrames: range.keypoint,
                                          outputFrames: range.output,
@@ -495,6 +496,7 @@ public final actor FrameGraphBuilder {
     /// from disk and how many alignments were discarded; the caller posts the warning once.
     private func deleteArtifacts(
       of stale: Set<ArtifactStage>,
+      discardEarthMerge: Bool,
       horizonFrames: [Int],
       keypointFrames: [Int],
       outputFrames: [Int],
@@ -611,12 +613,12 @@ public final actor FrameGraphBuilder {
         if stale.contains(.alignedMerge) {
             var deleted = 0
             for frame in frames where outputSet.contains(frame.frameIndex) {
-                if frame.discardStarAlignedMerge() {
+                if frame.discardAlignedMerges(includingEarth: discardEarthMerge) {
                     deleted += 1
                     touched.insert(frame.frameIndex)
                 }
             }
-            Log.i("deleted \(deleted) stale star aligned merge(s); they will be merged " +
+            Log.i("deleted \(deleted) stale aligned merge(s); they will be merged " +
                   "again from the stored homographies")
         }
 
@@ -705,6 +707,8 @@ public final actor FrameGraphBuilder {
             Log.i("\(eo.count) frame(s) built by a partial run with other settings: " +
                   "rebuilding \(described)")
             let r = await deleteArtifacts(of: staleE,
+                                          discardEarthMerge: current.earthMergeIsStale(
+                                            comparedTo: entry.builtWith),
                                           horizonFrames: eh,
                                           keypointFrames: ek,
                                           outputFrames: eo,
