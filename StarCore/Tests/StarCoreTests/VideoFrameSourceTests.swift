@@ -677,11 +677,21 @@ final class VideoFrameSourceTests: XCTestCase {
             FFmpegRun.resetAfterTerminateForTesting()
             ChildCancellation.resetAfterTerminateForTesting()
         }
+        // For each read that has ended, whether it came back with no table: the fake answers by itself after 30 s, so only a
+        // read that was cut short has none.
+        let reads = LockedBox([Bool]())
+        let original = VideoFrameSource.timesReader
+        defer { VideoFrameSource.timesReader = original }
+        VideoFrameSource.timesReader = { path, expected in
+            let table = original(path, expected)
+            reads.withValue { $0.append(table == nil) }
+            return table
+        }
         let ends: [(String, (VideoFrameSource) -> Void)] = [
           ("stop", { $0.stop() }),
           ("quit", { _ in FFmpegProcesses.terminateAllNow() }),
         ]
-        for (name, end) in ends {
+        for (number, (name, end)) in ends.enumerated() {
             try? FileManager.default.removeItem(atPath: fake.pidFile)
             let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
             let ffprobe = try await pid(in: fake.pidFile)
@@ -689,8 +699,10 @@ final class VideoFrameSourceTests: XCTestCase {
             try await source.waitUntilAvailable(0)
             XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
             end(source)
-            let gone = await waitUntil(1) { !isAlive(ffprobe) }
-            XCTAssertTrue(gone, "\(name) left the ffprobe running")
+            // Not by the pid: a killed child answers `kill(pid, 0)` until it has been reaped.
+            let ended = await waitUntil { reads.get().count > number }
+            XCTAssertTrue(ended, "\(name) did not end the table read")
+            XCTAssertEqual(reads.get().last, true, "\(name) left the ffprobe to answer")
             await source.stopAndWaitForTheWriters()
             // Frames left behind would make the next `make` a resume, which waits for the table before it returns.
             try FileManager.default.removeItem(atPath: source.outputFolder)
