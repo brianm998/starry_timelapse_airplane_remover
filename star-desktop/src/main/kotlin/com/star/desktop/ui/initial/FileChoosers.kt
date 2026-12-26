@@ -92,15 +92,23 @@ private const val DIRECTORIES_PROPERTY = "apple.awt.fileDialogForDirectories"
 const val CHOOSE_PATH_PROPERTY = "star.ui.choosePath"
 
 /**
- * Folder chooser (image sequence by default, or a folder for [title]). Opens at [startAt] when that is a folder. Blocks on the EDT.
- * It is the platform's own: the Finder panel on a Mac, Explorer's folder picker on Windows, the desktop's chooser (zenity or kdialog) on
+ * Folder chooser (image sequence by default, or a folder for [title]). Opens at [startAt] when that is a folder. Returns when the dialog closes;
+ * called on the EDT, star's windows keep painting meanwhile and take no input. It is the platform's own: the Finder panel on a Mac, Explorer's folder picker on Windows, the desktop's chooser (zenity or kdialog) on
  * Linux, as the gui's `NSOpenPanel` is on a Mac. Swing's `JFileChooser` is the fallback where no native one is available.
  */
-fun chooseDirectory(title: String = localized("ui.open_image_sequence").trimEnd('…', '.'), startAt: String? = null): String? =
-    System.getProperty(CHOOSE_PATH_PROPERTY)?.takeIf { it.isNotEmpty() } ?: chooseDirectory(
-        System.getProperty("os.name").orEmpty(), title, startAt,
-        FolderDialogs(::nativeFolderDialog, ::windowsFolderDialog, ::linuxFolderDialog, ::swingFolderDialog),
+fun chooseDirectory(title: String = localized("ui.open_image_sequence").trimEnd('…', '.'), startAt: String? = null): String? {
+    System.getProperty(CHOOSE_PATH_PROPERTY)?.takeIf { it.isNotEmpty() }?.let { return it }
+    val os = System.getProperty("os.name").orEmpty()
+    return chooseDirectory(
+        os, title, startAt,
+        FolderDialogs(
+            mac = ::nativeFolderDialog,
+            windows = { t, start -> windowsFolderDialog(t, start, starWindowHandle(os)) },
+            linux = { t, start -> linuxFolderDialog(t, start, starWindowHandle(os)) },
+            swing = ::swingFolderDialog,
+        ),
     )
+}
 
 /** The platform choice behind [chooseDirectory], with the dialogs passed in so it can be tested without showing one. */
 internal fun chooseDirectory(osName: String, title: String, startAt: String?, dialogs: FolderDialogs): String? {
