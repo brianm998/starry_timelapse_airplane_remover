@@ -1365,5 +1365,8 @@
   "warning.title.nothing_to_align": "Frame ongewijzigd gelaten",
   "warning.nothing_to_align.message": "star had geen aangrenzend frame dat bruikbaar was om frame {0} op te schonen en heeft daarom de eigen pixels van dat frame behouden, inclusief vliegtuigen. Andere zulke frames worden alleen in het logboek vermeld.",
   "warning.title.video_imported_short": "Video onvolledig geïmporteerd",
-  "warning.video_imported_short.message": "{0} is mogelijk beschadigd of onvolledig: er zijn {1} frames geïmporteerd terwijl er {2} werden verwacht. Controleer het bestand of kopieer het opnieuw voordat u het resultaat gebruikt."
+  "warning.video_imported_short.message": "{0} is mogelijk beschadigd of onvolledig: er zijn {1} frames geïmporteerd terwijl er {2} werden verwacht. Controleer het bestand of kopieer het opnieuw voordat u het resultaat gebruikt.",
+  "cli.success": "De verwerking door star is geslaagd",
+  "cli.success_output_folder": "De verwerking door star is geslaagd, de uitvoerreeks staat in {0}",
+  "cli.success_output_video": "De verwerking door star is geslaagd, de uitvoervideo is {0}"
 }

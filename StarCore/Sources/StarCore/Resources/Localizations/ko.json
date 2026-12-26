@@ -1365,5 +1365,8 @@
   "warning.title.nothing_to_align": "프레임을 변경하지 않음",
   "warning.nothing_to_align.message": "star에 프레임 {0}을(를) 정리하는 데 사용할 수 있는 이웃 프레임이 없어, 비행기를 포함해 해당 프레임의 원래 픽셀을 그대로 두었습니다. 이런 다른 프레임은 로그에만 기록됩니다.",
   "warning.title.video_imported_short": "동영상을 불완전하게 가져옴",
-  "warning.video_imported_short.message": "{0} 파일이 손상되었거나 불완전할 수 있습니다. 예상 프레임은 {2}개인데 {1}개를 가져왔습니다. 결과를 사용하기 전에 파일을 확인하거나 다시 복사하세요."
+  "warning.video_imported_short.message": "{0} 파일이 손상되었거나 불완전할 수 있습니다. 예상 프레임은 {2}개인데 {1}개를 가져왔습니다. 결과를 사용하기 전에 파일을 확인하거나 다시 복사하세요.",
+  "cli.success": "star 처리가 완료되었습니다",
+  "cli.success_output_folder": "star 처리가 완료되었습니다. 출력 시퀀스 위치: {0}",
+  "cli.success_output_video": "star 처리가 완료되었습니다. 출력 비디오: {0}"
 }

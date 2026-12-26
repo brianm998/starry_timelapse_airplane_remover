@@ -1365,5 +1365,8 @@
   "warning.title.nothing_to_align": "Snímek ponechán beze změny",
   "warning.nothing_to_align.message": "star neměl k vyčištění snímku {0} žádný použitelný sousední snímek, a proto ponechal jeho vlastní pixely včetně letadel. Další takové snímky se zaznamenávají jen do protokolu.",
   "warning.title.video_imported_short": "Video importováno neúplně",
-  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte."
+  "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte.",
+  "cli.success": "Zpracování pomocí star proběhlo úspěšně",
+  "cli.success_output_folder": "Zpracování pomocí star proběhlo úspěšně, výstupní sekvence je v {0}",
+  "cli.success_output_video": "Zpracování pomocí star proběhlo úspěšně, výstupní video je {0}"
 }
