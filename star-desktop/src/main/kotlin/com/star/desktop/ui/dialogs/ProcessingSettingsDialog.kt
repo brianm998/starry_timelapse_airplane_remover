@@ -742,7 +742,6 @@ internal val FIELD_ART: Map<String, StarArt> = mapOf(
     "Cloud-aware merge" to StarArt.ART_SETTING_CLOUDS,
     "Spike removal" to StarArt.ART_SETTING_SPIKES,
     "Memory budget" to StarArt.ART_SETTING_MEMORY,
-    "Ground horizon extension" to StarArt.ART_SETTING_HORIZON_EXTENSION,
     "Sky horizon extension" to StarArt.ART_SETTING_HORIZON_EXTENSION,
     "Keypoint detection divisor" to StarArt.ART_SETTING_KEYPOINT_SIZE,
     "Allow earth alignment" to StarArt.ART_GROUND_ALIGNMENT,

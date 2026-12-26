@@ -27,6 +27,7 @@ class SettingsLiveApplyTest {
         .setAllowEarthAlignment(false)
         .setAlignmentKeypointDetectionDivisor(1.0)
         .setNumberAlignedNeighborFrames(5)
+        .setUseCannyForHorizonDetection(false)
         .build()
 
     private fun proposal(
