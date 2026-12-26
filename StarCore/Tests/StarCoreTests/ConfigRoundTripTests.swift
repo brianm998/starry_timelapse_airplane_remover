@@ -120,6 +120,7 @@ final class ConfigRoundTripTests: XCTestCase {
         let json = #"""
           {"imageSequenceDirname":"seq","imageSequencePath":"/tmp",
            "horizonStripWidth":1234,"horizonVerticalShiftAmount":8,
+           "homographySmoothingEpsilon":0.25,"alignmentGroundHorizonExtension":250,
            "alignmentMaxKeypoints":1500}
           """#
         let decoded = try JSONDecoder().decode(Config.self, from: Data(json.utf8))

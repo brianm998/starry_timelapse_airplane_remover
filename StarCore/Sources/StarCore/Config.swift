@@ -523,10 +523,6 @@ public struct Config: Codable, Sendable {
     // creating the subtraction image and calculating pixel values during removal
     public var numberAlignedNeighborFrames = 8 // total
 
-    // use when smoothing homography of moving videos
-    // smaller values give more smoothing
-    public var homographySmoothingEpsilon = 1e-2 // get this right
-
     // when camera is not moving, use this value instead of
     // numberAlignedNeighborFrames for calculating the merged horizon for each frame
     public var numberStaticNeighborFrames = 16 // total
@@ -1192,34 +1188,6 @@ public struct Config: Codable, Sendable {
 
     public var alignmentMaxKeypoints: Int = 2000
     public var alignmentWriteDebugImages: Bool = false
-    /// Distance, in pixels below the horizon, over which the earth detection mask is
-    /// ramped from 0 to 255 — and, as things stand, a knob with no effect.
-    ///
-    /// It does not do what its name says.  Nothing extends past the horizon: for earth,
-    /// `ia_find_features` inverts the horizon mask and hands it to
-    /// `createGradientMaskIntoSky`, which produces a mask that is 0 in the sky and ramps
-    /// up across the first N pixels of ground.  Both consumers of that mask —
-    /// `toGray8UWithMask`, which is a `cv::Mat::copyTo` with a mask, and the detection
-    /// mask AKAZE filters keypoints against — treat any non-zero value as "keep", so the
-    /// ramp is a binary mask with a boundary one pixel from where the un-ramped one
-    /// would be.  Setting this to 0, 100 or 1000 selects the same ground.
-    ///
-    /// Left inert deliberately rather than made to match its name, because the name
-    /// describes something measurably harmful.  Reaching past the horizon puts sky in
-    /// the earth detection region, and sky is exactly what earth alignment must not
-    /// lock onto.  It also costs twice: `toGray8UWithMask` sets the ground's contrast
-    /// stretch from the brightest and darkest pixel inside the mask, so admitting lit
-    /// sky compresses the real ground into a fraction of the 0-255 range on top of
-    /// offering AKAZE strong sky features to prefer.  Seen for real, from a horizon mask
-    /// that was wrong rather than from this setting: on a 33MP frame whose merged mask
-    /// had a block of Milky Way misclassified as ground, 1056 of the 2000 retained earth
-    /// keypoints piled into the eighth of the frame width holding that block, against
-    /// 374 in the worst eighth with the mask corrected.
-    ///
-    /// The mirror of this on the sky side, `alignmentSkyHorizonExtension`, is real and
-    /// does erode.
-    public var alignmentGroundHorizonExtension: Int = 100
-
     /// Pulls the sky detection region AWAY from the horizon.  `ia_find_features` erodes
     /// the sky region of the horizon mask by this many pixels before detecting on it.
     ///
@@ -1784,7 +1752,6 @@ public struct Config: Codable, Sendable {
 
         self.alignmentMaxKeypoints = try c.decodeIfPresent(Int.self, forKey: .alignmentMaxKeypoints) ?? self.alignmentMaxKeypoints
         self.alignmentWriteDebugImages = try c.decodeIfPresent(Bool.self, forKey: .alignmentWriteDebugImages) ?? self.alignmentWriteDebugImages
-        self.alignmentGroundHorizonExtension = try c.decodeIfPresent(Int.self, forKey: .alignmentGroundHorizonExtension) ?? self.alignmentGroundHorizonExtension
         self.alignmentSkyHorizonExtension = try c.decodeIfPresent(Int.self, forKey: .alignmentSkyHorizonExtension) ?? self.alignmentSkyHorizonExtension
         self.alignmentBaseImageDilateSize = try c.decodeIfPresent(Int.self, forKey: .alignmentBaseImageDilateSize) ?? self.alignmentBaseImageDilateSize
         self.alignmentBaseImageThresholdValue = try c.decodeIfPresent(Int.self, forKey: .alignmentBaseImageThresholdValue) ?? self.alignmentBaseImageThresholdValue
@@ -1829,7 +1796,6 @@ public struct Config: Codable, Sendable {
         self.numberFinalProcessingNeighborsNeeded = try c.decodeIfPresent(Int.self, forKey: .numberFinalProcessingNeighborsNeeded) ?? self.numberFinalProcessingNeighborsNeeded
         self.numberAlignedNeighborFrames = try c.decodeIfPresent(Int.self, forKey: .numberAlignedNeighborFrames) ?? self.numberAlignedNeighborFrames
         self.numberStaticNeighborFrames = try c.decodeIfPresent(Int.self, forKey: .numberStaticNeighborFrames) ?? self.numberStaticNeighborFrames        
-        self.homographySmoothingEpsilon = try c.decodeIfPresent(Double.self, forKey: .homographySmoothingEpsilon) ?? self.homographySmoothingEpsilon
         self.supportedImageFileTypes = try c.decodeIfPresent([String].self, forKey: .supportedImageFileTypes) ?? self.supportedImageFileTypes
 
         self.horizonSearchSize = try c.decodeIfPresent([Int].self, forKey: .horizonSearchSize) ?? self.horizonSearchSize

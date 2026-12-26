@@ -35,7 +35,6 @@ extension Config {
         clampInt("horizonMemoryMultiplier", \.horizonMemoryMultiplier, 0, Int.max)
 
         clampInt("alignmentMaxKeypoints", \.alignmentMaxKeypoints, 0, int32Max)
-        clampInt("alignmentGroundHorizonExtension", \.alignmentGroundHorizonExtension, 0, int32Max)
         clampInt("alignmentSkyHorizonExtension", \.alignmentSkyHorizonExtension, 0, int32Max)
         clampInt("alignmentBaseImageDilateSize", \.alignmentBaseImageDilateSize, 0, int32Max)
         clampInt("alignmentBaseImageThresholdValue", \.alignmentBaseImageThresholdValue, 0, int32Max)

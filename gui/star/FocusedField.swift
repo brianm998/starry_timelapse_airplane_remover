@@ -17,9 +17,7 @@ enum FocusedField: Hashable {
     case alignmentMaxKeypoints
     case alignmentBaseImageDilateSize
     case alignmentBaseImageThresholdValue
-    case alignmentGroundHorizonExtension
     case alignmentSkyHorizonExtension
-    case homographySmothingEpsilon
     case referenceHorizonSmoothingMaxDistance
     case referenceHorizonBrightnessRefinementSearchRadius
     case referenceHorizonBrightnessRefinementHistogramBuckets

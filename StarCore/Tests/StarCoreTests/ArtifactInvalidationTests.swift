@@ -282,12 +282,15 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
     /// Read while the homographies are fitted.  Everything after it was built from them.
     func testAnAlignmentSettingRedoesTheAlignmentAndEverythingAfterIt() async throws {
         let harness = try await makeHarness()
+        await harness.updateConfig { $0.tripodHeadWasMoving = true }
         try await plantEveryArtifact(in: harness)
 
-        var changed = harness.config
-        changed.homographySmoothingEpsilon += 0.5
+        var before = harness.config
+        before.tripodHeadWasMoving = true
+        var changed = before
+        changed.allowEarthAlignment.toggle()
 
-        try await invalidate(harness, builtWith: harness.config, nowUsing: changed)
+        try await invalidate(harness, builtWith: before, nowUsing: changed)
 
         let left = present(in: harness)
         XCTAssertNil(left[.alignment])
@@ -295,6 +298,35 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertNil(left[.output])
         XCTAssertEqual(left[.keypoints], 3, "the keypoints were not fitted, they were detected")
         XCTAssertEqual(left[.horizon], 3)
+    }
+
+    /// Both merges are median merged under it, and neither fit reads it.
+    func testThePixelThresholdRedoesBothMergesAndKeepsTheHomographies() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        let database = await harness.configManager.homographyDatabase
+        for frame in harness.frames {
+            try await database.write(
+              frameIndex: frame.frameIndex, type: .star,
+              results: HomographyResultsCodable(for: frame.frameIndex, with: []))
+        }
+
+        var changed = harness.config
+        changed.pixelThreshold += 0.5
+        try await invalidate(harness, builtWith: harness.config, nowUsing: changed)
+
+        let left = present(in: harness)
+        XCTAssertNil(left[.alignment])
+        XCTAssertNil(left[.output])
+        XCTAssertEqual(left[.keypoints], 3)
+        XCTAssertEqual(left[.mergedHorizon], 3)
+        for frame in harness.frames {
+            XCTAssertFalse(harness.imageAccessor.imageExists(frameIndex: frame.frameIndex,
+                                                             ofType: .earthAligned,
+                                                             atSize: .original))
+            let kept = try await database.read(frameIndex: frame.frameIndex, type: .star)
+            XCTAssertNotNil(kept)
+        }
     }
 
     /// A setting read only while the warped neighbours are combined: the star aligned merge

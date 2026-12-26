@@ -728,14 +728,15 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         return true
     }
 
-    /// Deletes this frame's star aligned merge and the subtraction image made from it, keeping
-    /// the homographies they were warped by, so the next merge rebuilds both from the stored
-    /// alignment.  Returns whether there was anything to delete.
+    /// Deletes this frame's star aligned merge and the subtraction image made from it, and the
+    /// earth aligned merge with `includingEarth`, keeping the homographies they were warped by,
+    /// so the next merge rebuilds them from the stored alignment.  Returns whether there was anything to delete.
     ///
     /// For the `alignedMerge` stage: a setting that changes how the warped neighbours are
     /// combined, which `invalidateAlignmentIfExists` would answer by refitting every one.
-    nonisolated public func discardStarAlignedMerge() -> Bool {
-        let types: [FrameViewMode] = [.starAligned, .subtraction]
+    nonisolated public func discardAlignedMerges(includingEarth: Bool) -> Bool {
+        var types: [FrameViewMode] = [.starAligned, .subtraction]
+        if includingEarth { types.append(.earthAligned) }
         guard types.contains(where: {
             imageAccessor.imageExists(frameIndex: frameIndex, ofType: $0, atSize: .original)
         }) else { return false }

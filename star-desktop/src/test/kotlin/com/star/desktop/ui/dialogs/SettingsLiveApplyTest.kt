@@ -27,7 +27,7 @@ class SettingsLiveApplyTest {
         .setAllowEarthAlignment(false)
         .setAlignmentKeypointDetectionDivisor(1.0)
         .setNumberAlignedNeighborFrames(5)
-        .setHomographySmoothingEpsilon(0.5)
+        .setUseCannyForHorizonDetection(false)
         .build()
 
     private fun proposal(
@@ -82,9 +82,10 @@ class SettingsLiveApplyTest {
     }
 
     @Test fun aRowThatDoesNotApplyIsNotSent() {
-        // A sky-only sequence has no horizon to smooth.
-        assertFalse(proposal(horizon = false, texts = mapOf("Homography smoothing ε" to "2")).hasHomographySmoothingEpsilon())
-        assertTrue(proposal(horizon = true, texts = mapOf("Homography smoothing ε" to "2")).hasHomographySmoothingEpsilon())
+        // A sky-only sequence has no horizon to detect.
+        val canny = mapOf("Canny edge detection" to true)
+        assertFalse(proposal(horizon = false, bools = canny).hasUseCannyForHorizonDetection())
+        assertTrue(proposal(horizon = true, bools = canny).hasUseCannyForHorizonDetection())
     }
 
     @Test fun theBasicChoicesAreSentWhenTheyChange() {

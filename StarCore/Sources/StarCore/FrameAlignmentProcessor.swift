@@ -132,6 +132,12 @@ final public actor FrameAlignmentProcessor {
 
     public var numberOfAlignedFrames: Int { alignmentFrames.count }
 
+    /// The `groundHorizonExtension` handed to `ImageAligner.findFeatures`: the pixels below the
+    /// horizon over which the earth detection mask is ramped from 0 to 255.  Its two consumers
+    /// (`toGray8UWithMask`'s `copyTo` and AKAZE's mask) keep any non-zero pixel, so the ramp
+    /// selects the same ground as a hard edge and there is nothing here to set.
+    static let groundMaskRamp: Int32 = 100
+
     public func getAlignmentFrameIndices() -> [Int] { alignmentFrames }
 
     public func getStaticNeighborFrames() -> [Int] { staticNeighborFrames }
@@ -717,7 +723,7 @@ final public actor FrameAlignmentProcessor {
              alignmentType: featureAlignmentType,
              maxKeypoints: Int32(featureConfig.alignmentMaxKeypoints),
              writeDebugImages: featureConfig.alignmentWriteDebugImages,
-             groundHorizonExtension: Int32(featureConfig.alignmentGroundHorizonExtension),
+             groundHorizonExtension: Self.groundMaskRamp,
              skyHorizonExtension: Int32(featureConfig.alignmentSkyHorizonExtension),
              baseImageDilateSize: Int32(featureConfig.alignmentBaseImageDilateSize),
              baseImageThresholdValue: Int32(featureConfig.alignmentBaseImageThresholdValue),
