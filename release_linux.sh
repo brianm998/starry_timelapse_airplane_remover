@@ -87,9 +87,6 @@ strip "$BINARY"
 
 echo ""
 echo "==> Build complete: $BINARY"
-# The newest glibc symbol version the binary needs: the oldest Linux it can run on. Report only.
-GLIBC_NEEDED=$(objdump -T "$BINARY" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1) || GLIBC_NEEDED=unknown
-echo "==> Needs glibc: ${GLIBC_NEEDED}"
 
 # ── 4. .deb package ───────────────────────────────────────────────────────────
 echo "==> Creating .deb package..."

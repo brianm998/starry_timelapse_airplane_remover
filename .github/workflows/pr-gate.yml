@@ -344,21 +344,23 @@ jobs:
             cd StarDecisionTrees && bash release.sh
           fi
 
+      # --verbose: swiftbuild (the default from Swift 6.4) names the modules it compiles only then, and the warning
+      # check at the end needs that proof. The same goes for the two test steps.
       - name: Build cli and daemon
         shell: bash
         run: |
-          swift build --package-path cli 2>&1 | tee cli-build.log
-          swift build --package-path daemon 2>&1 | tee daemon-build.log
+          swift build --verbose --package-path cli 2>&1 | tee cli-build.log
+          swift build --verbose --package-path daemon 2>&1 | tee daemon-build.log
 
       # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
       - name: StarCore tests
         shell: bash
-        run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
+        run: swift test --verbose --package-path StarCore 2>&1 | tee starcore-test.log
 
       - name: Daemon tests
         shell: bash
-        run: swift test --package-path daemon 2>&1 | tee daemon-test.log
+        run: swift test --verbose --package-path daemon 2>&1 | tee daemon-test.log
 
       # The red feedback keeps only the tail of the job log, so name the failed tests there.
       - name: List failed tests

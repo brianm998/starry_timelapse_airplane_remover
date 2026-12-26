@@ -17,16 +17,19 @@ Linux CI and releases used Swift 6.0, so concurrency and Foundation fixes did no
   OpenCV include and library paths as absolute paths (`cli` and `daemon` already did for the decision trees).
   We fix such paths rather than pass `--build-system native`, which is deprecated.
 
+- swiftbuild prints no `Compiling` lines unless asked, so the pr-gate Linux job builds and tests with `--verbose`
+  for the warning check (3533) to see what was compiled.
+
 ## Oldest supported Linux
 
 The release is built on ubuntu-24.04 (glibc 2.39) in no container, so that is the supported floor, as before.
-`release_linux.sh` prints the newest `GLIBC_x.y` the binary needs. The .deb's `Depends: libc6 (>= 2.17)`
-understates it and is left for its own change.
+`release_linux.sh` reads the oldest glibc the binary can load with (`scripts/deb-glibc-floor.sh`), prints it as
+`Requires libc6 >= x.y` and puts it in the .deb's `Depends`.
 
 ## Seen only after landing
 
 MASON's CI runs the base branch's workflows, and the release jobs need the release-signing environment:
 
-- `cli.yml` Linux job: the .deb build, its smoke test and the `Needs glibc:` line.
+- `cli.yml` Linux job: the .deb build, its smoke test and the `Requires libc6 >=` line.
 - `kotlin-client.yml` Linux job: the desktop .deb.
 - The full Gherkin matrix (nightly), and `wgpu.yml` and `removal-measure.yml` when next run.

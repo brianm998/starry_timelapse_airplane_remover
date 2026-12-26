@@ -139,6 +139,12 @@ class CheckWarningsTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("StarCore was compiled", out)
 
+    def test_swiftbuild_compile_evidence(self):
+        self.assertEqual(self.run_check(LINUX, "Emitting module for StarCore\n", must=["StarCore"])[0], 0)
+        # A progress line or a product's name is not a compile: without --verbose there is no proof.
+        for log in ("[95 / 155] StarCore\n", "[9 / 9] StarCore-product\n", "Emitting module for StarCoreTests\n"):
+            self.assertEqual(self.run_check(LINUX, log, must=["StarCore"])[0], 1, log)
+
     def test_xcode_compile_evidence(self):
         line = "SwiftCompile normal arm64 Compiling\\ A.swift /x/A.swift (in target '{}' from project 'star')\n"
         self.assertEqual(self.run_check(MAC, line.format("Star"), must=["Star"])[0], 0)
