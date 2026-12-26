@@ -1369,5 +1369,6 @@
   "cli.success": "Pemrosesan star berhasil",
   "cli.success_output_folder": "Pemrosesan star berhasil, urutan keluaran ada di {0}",
   "cli.success_output_video": "Pemrosesan star berhasil, video keluaran adalah {0}",
-  "ui.engine_death.not_found": "Program mesin tidak ada atau tidak dapat dijalankan. Instal ulang star, dan periksa apakah perangkat lunak antivirus telah memblokirnya."
+  "ui.engine_death.not_found": "Program mesin tidak ada atau tidak dapat dijalankan. Instal ulang star, dan periksa apakah perangkat lunak antivirus telah memblokirnya.",
+  "error.outlier_file_unreadable": "Berkas pencilan tersimpan {0} tidak dapat dibaca. star membiarkannya tanpa perubahan dan tidak mencari ulang pencilan bingkai ini."
 }

@@ -46,7 +46,7 @@ class OpenWhileOpeningTest {
         conn.start()
         // Opens are left unanswered, for the test to answer; anything else is refused.
         thread(isDaemon = true) {
-            runCatching {
+            try {
                 while (true) {
                     val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                     received += env
@@ -54,13 +54,16 @@ class OpenWhileOpeningTest {
                         send(Envelope.newBuilder().setId(env.id).setKind(Envelope.Kind.ERROR).setErrorCode(500).setError("not here"))
                     }
                 }
+            } catch (_: java.io.IOException) {
+                // the pipe closed at the end of the test
             }
         }
     }
 
     @AfterTest fun tearDown() {
         conn.close()
-        runCatching { toDaemon.close() }; runCatching { toClient.close() }
+        toDaemon.close()
+        toClient.close()
         System.setProperty("user.home", realHome)
         if (realStard == null) System.clearProperty("star.stard.path") else System.setProperty("star.stard.path", realStard)
         home.deleteRecursively()

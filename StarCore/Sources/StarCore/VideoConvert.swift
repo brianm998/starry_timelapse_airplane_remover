@@ -105,22 +105,45 @@ func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
         pixFmt = value
     }
 
-    var muxer: FFmpegMuxer = .mov
-    if let ext = inputPath.components(separatedBy: ".").last,
-       let value = FFmpegMuxer(rawValue: ext)
+    return VideoInfo.imported(from: inputPath, frameRate: frameRate, codec: codec, pixelFormat: pixFmt, hasAudio: hasAudio)
+}
+
+extension VideoInfo {
+    /// What an imported video's render starts with: its own codec, pixel format and container where they go together, and
+    /// otherwise the nearest set that does (`FFmpegCodec.consistentSettings`), since a render uses these as they are.
+    static func imported(from path: String, frameRate: FrameRate, codec: FFmpegCodec,
+                         pixelFormat: FFmpegPixelFormat, hasAudio: Bool) -> VideoInfo
     {
-        muxer = value
+        let muxer = importedMuxer(for: path)
+        // A codec nothing takes this pixel format to still has its own first encoder, with another pixel format.
+        let wanted = codec.encoder(for: pixelFormat) ?? codec.availableEncoders.first
+        // The placeholder is only for a codec with no encoder at all, which is replaced along with it.
+        let settings = FFmpegCodec.consistentSettings(codec: codec, encoder: wanted ?? .prores_ks,
+                                                      pixelFormat: pixelFormat, muxer: muxer)
+        return VideoInfo(
+          frameRate: frameRate,
+          codec: settings?.codec ?? codec,
+          encoder: settings?.encoder ?? wanted,
+          pixelFormat: settings?.pixelFormat ?? pixelFormat,
+          muxer: settings?.muxer ?? muxer,
+          hasAudio: hasAudio,
+          sourcePath: path
+        )
     }
 
-    return VideoInfo(
-      frameRate: frameRate,
-      codec: codec,
-      encoder: codec.encoder(for: pixFmt),
-      pixelFormat: pixFmt,
-      muxer: muxer,
-      hasAudio: hasAudio,
-      sourcePath: inputPath
-    )
+    /// The container a video file's extension means, in any case.  Not always the muxer of that name: ffmpeg's `m4v` is
+    /// a raw MPEG-4 stream, and it has no `mkv`.
+    static func importedMuxer(for path: String) -> FFmpegMuxer {
+        let ext = path.pathFileExtension.lowercased()
+        switch ext {
+        case "mp4", "m4v": return .mp4
+        case "mov":        return .mov
+        case "mkv":        return .matroska
+        case "webm":       return .webm
+        case "avi":        return .avi
+        default:           return FFmpegMuxer(rawValue: ext) ?? .mov
+        }
+    }
 }
 
 /// Process a video: extract frames and audio and video information, and return once all of it is on disk.
