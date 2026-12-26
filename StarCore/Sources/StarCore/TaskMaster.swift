@@ -8,17 +8,21 @@ public actor TaskMaster {
     private var mediumPrioTasks: [TaskEnabler] = []
     private var lowPrioTasks: [TaskEnabler] = []
 
-    public var numberRunning = NumberRunning()
+    // The running count and the pending lists are both owned by this actor, and
+    // neither `register` nor `finished` may suspend between checking for a free
+    // slot and acting on it.  A suspension there lets the last running task
+    // finish before the new one is queued, which then never gets enabled.
+    private(set) var runningCount: UInt = 0
     private let maxConcurrentTasks: UInt
     
     public init(maxConcurrentTasks: UInt) {
         self.maxConcurrentTasks = maxConcurrentTasks
-        Task { await self.numberRunning.set(taskMaster: self) }
     }
     
-    public func register(_ enabler: TaskEnabler) async {
-        if await numberRunning.startOnIncrement(to: maxConcurrentTasks) {
+    public func register(_ enabler: TaskEnabler) {
+        if runningCount < maxConcurrentTasks {
             // let it run right now
+            runningCount += 1
             enabler.enable()
         } else {
             // register to run it later
@@ -41,27 +45,28 @@ public actor TaskMaster {
         }
     }
 
-    private func pendingTaskCount() -> Int {
+    func pendingTaskCount() -> Int {
         highPrioTasks.count + 
         mediumPrioTasks.count + 
         lowPrioTasks.count
     }
-    
-    public func enableTask() async {
-        while self.pendingTaskCount() > 0,
-              await self.numberRunning.startOnIncrement(to: maxConcurrentTasks)
-        {
-            // we can start another task, look for one
-            if highPrioTasks.count > 0 {
+
+    // a running task is done, give its slot to the highest priority pending one
+    public func finished() {
+        guard runningCount > 0 else {
+            Log.e("cannot decrement past zero")
+            return
+        }
+        runningCount -= 1
+
+        while runningCount < maxConcurrentTasks, pendingTaskCount() > 0 {
+            runningCount += 1
+            if !highPrioTasks.isEmpty {
                 highPrioTasks.removeFirst().enable()
-            } else if mediumPrioTasks.count > 0 {
+            } else if !mediumPrioTasks.isEmpty {
                 mediumPrioTasks.removeFirst().enable()
-            } else if lowPrioTasks.count > 0 {
-                lowPrioTasks.removeFirst().enable()
             } else {
-                // no tasks found to run,
-                // decrement number running after increment above
-                await numberRunning.decrement()
+                lowPrioTasks.removeFirst().enable()
             }
         }
     }
