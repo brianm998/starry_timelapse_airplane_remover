@@ -184,8 +184,10 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
             .pointerHoverIcon(cursorIcon, overrideDescendants = true)
             .onSizeChanged { canvasSize = it.toSize(); transform.canvasChanged(canvasSize) }
             .zoomAndPan(transform) { canvasSize }
-            .pointerInput(tool, canvasSize) {
-                // The finally clears transient drag state if this gesture is cancelled because `tool`/`canvasSize`
+            // Keyed on the frame too: the handler edits through `fvm`, and a box held across a change of frame applies to neither.
+            // Nothing that loads asynchronously is a key, as that would drop a drag in progress.
+            .pointerInput(vm, fvm, tool, canvasSize) {
+                // The finally clears transient drag state if this gesture is cancelled because a key
                 // changed mid-drag (Compose disposes the pointerInput then; onDragEnd/Cancel may not run), so the
                 // pointing cursor and rubber-band rectangle can't get stuck.
                 try {
