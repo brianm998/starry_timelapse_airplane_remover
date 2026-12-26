@@ -279,6 +279,9 @@ MatWrapperRef ia_accumulate_one_horizon_mask(MatWrapperRef accum, MatWrapperRef 
 
 // Load horizon masks from files and add them to an existing CV_32S accumulator.
 // Pass NULL for `accum` to start a fresh accumulation from files only.
+// `accum` is updated IN PLACE and the returned ref shares its buffer, as in
+// ia_accumulate_one_horizon_mask: the caller must not use `accum` concurrently with this call.
+// A missing, wrong-sized or unreadable mask is left out and adds nothing to it.
 // Caller must release the returned ref.
 // `outLoaded`, if non-NULL, is `count` bytes: 1 for each file that actually loaded and was added,
 // 0 for each that was missing or of another size (logged). The vote has to be against the masks
