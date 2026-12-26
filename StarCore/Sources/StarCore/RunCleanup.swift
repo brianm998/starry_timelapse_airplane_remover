@@ -319,7 +319,10 @@ public enum RunCleanup {
         return names
     }
 
-    private static var audioFilenames: [String] { [AudioSidecar.aacFilename, AudioSidecar.losslessFilename] }
+    /// The partial names too: a star that was killed while keeping the sound leaves one.
+    private static var audioFilenames: [String] {
+        [AudioSidecar.aacFilename, AudioSidecar.losslessFilename] + AudioSidecar.partialFilenames
+    }
 
     private static let extractionStagingName = VideoFrameSource.stagingFolderName
 

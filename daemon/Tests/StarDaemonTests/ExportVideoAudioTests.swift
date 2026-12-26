@@ -58,9 +58,11 @@ final class ExportVideoAudioTests: ExportEndToEndTestCase {
     /// Opens a video in the daemon and returns the session it reports.  A stream that ends without
     /// `.done` is a failure of the open, not a reason to skip: a skip kept the suite green while
     /// none of these tests ran.
-    private func openVideo(_ daemon: DaemonProcess, _ path: String) async throws -> Star_V1_SessionInfo {
+    private func openVideo(_ daemon: DaemonProcess, _ path: String,
+                           inBackground: Bool = false) async throws -> Star_V1_SessionInfo {
         var request = Star_V1_OpenVideoRequest()
         request.videoPath = path
+        request.extractInBackground = inBackground
         let result = try await daemon.stream(method: "Session.OpenVideo", request: request)
         if let failure = result.failure {
             XCTFail("Session.OpenVideo failed: \(failure.message)")
@@ -101,6 +103,27 @@ final class ExportVideoAudioTests: ExportEndToEndTestCase {
         let facts = try videoFacts(of: output)
         XCTAssertEqual(facts.frames, frameCount, "every frame is in the video")
         XCTAssertEqual(facts.frameRate, "24/1")
+    }
+
+    /// Opened with the frames coming out in the background, the sound is still being kept when the session is reported: the
+    /// export waits for it.
+    func testAnExportFromABackgroundExtractionHasTheSourcesSound() async throws {
+        let video = try makeVideo("source.mov")
+        let daemon = try launchDaemon()
+        let info = try await openVideo(daemon, video, inBackground: true)
+        XCTAssertTrue(info.sourceVideoInfo.hasAudio_p)
+        // the open answers on the first frame: the rest are copied below
+        let decoded = URL(fileURLWithPath: video).deletingPathExtension().path
+        for _ in 0..<600 where FrameExtractionSidecar.read(inFolder: decoded)?.complete != true {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try renderFrames(of: info, from: video)
+
+        let output = "\(scratch)/out.mov"
+        try await export(daemon, session: info, to: output, with: nil)
+
+        XCTAssertEqual(try codec(ofFirst: "a", in: output), "pcm_s16le")
+        XCTAssertEqual(try videoFacts(of: output).frames, frameCount)
     }
 
     /// MP4 is where ffmpeg will write PCM that almost nothing plays, so there it is AAC.
