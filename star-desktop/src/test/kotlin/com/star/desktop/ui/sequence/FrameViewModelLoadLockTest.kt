@@ -114,7 +114,7 @@ class FrameViewModelLoadLockTest {
         try {
             conn.start()
             thread(isDaemon = true) {
-                runCatching {
+                val _ = runCatching {
                     while (true) {
                         val env = Envelope.parseFrom(Framing.readFrame(daemonIn) ?: break)
                         if (env.kind != Envelope.Kind.REQUEST) continue
@@ -145,8 +145,8 @@ class FrameViewModelLoadLockTest {
             release.countDown()
             conn.close()
             scope.cancel()
-            runCatching { clientToDaemonSink.close() }
-            runCatching { daemonToClientSink.close() }
+            val _ = runCatching { clientToDaemonSink.close() }
+            val _ = runCatching { daemonToClientSink.close() }
             labels.delete()
         }
     }
