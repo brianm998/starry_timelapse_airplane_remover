@@ -477,7 +477,13 @@ final class VideoFrameSourceTests: XCTestCase {
 
     func testALongGOPVideoJumpsOnlyForTheUsersFrameAndNotForThePipeline() async throws {
         let video = try h264("gop", frames: 60)
-        let fake = try useHeldFFmpeg()
+        // Windows cannot run the fake ffmpeg: the rest of the test runs there without it.
+        let fake: (log: String, release: String)?
+        #if os(Windows)
+        fake = nil
+        #else
+        fake = try useHeldFFmpeg()
+        #endif
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .longGOP)
         source.prioritize([50], reason: .pipeline)
@@ -489,8 +495,15 @@ final class VideoFrameSourceTests: XCTestCase {
 
         source.prioritize([45], reason: .userViewing)
         try await source.waitUntilAvailable(45)
-        XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep")
-        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        if let fake {
+            XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep")
+            XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+            // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+            let jumps = seeks(in: fake.log)
+            XCTAssertEqual(jumps.count, 1, "one jump, for the user's frame: \(jumps)")
+            XCTAssertTrue(jumps.first?.contains("-start_number 46 ") == true, "\(jumps)")
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        }
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "gop_reference")
         for file in files(in: source.outputFolder) {
