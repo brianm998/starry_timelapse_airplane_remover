@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -64,6 +63,7 @@ import com.star.desktop.ui.theme.StarColors
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /** How many columns the horizon line is fetched at: enough for a smooth line at any realistic zoom on one screen. */
 private const val HORIZON_COLUMNS = 1024
@@ -217,7 +217,9 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     dragging = false; selStartImg = null; selEndImg = null
                 }
             }
-            .pointerInput(tool, labelMap, groups, usesOutliers, multiChoiceMode) {
+            // Keyed on what the handler captures, never on what a load publishes (the groups, the label map): a restart drops a press
+            // that is still held, and a frame's reload would swallow the click. The handler reads the loaded data when it needs it.
+            .pointerInput(fvm, tool, usesOutliers, multiChoiceMode) {
                 // A click on a group acts at once (macOS puts the tap on the group's own view); only a click on nothing can start
                 // a double-click, which toggles fit and actual size (macOS `ZoomableModifier.doubleTapGesture`), keeping the
                 // clicked point still. Waiting out a possible second click on a group made every click on one lag.
@@ -225,13 +227,20 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                 awaitEachGesture {
                     awaitFirstDown()
                     if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    // Under the UI-test probes a press is logged too, so a click that never completes can be told from one that never arrived.
+                    val probes = System.getProperty(PROBES_PROPERTY) != null
+                    if (probes) Log.i("FrameEdit") { "press on the frame, tool $tool" }
+                    val up = waitForUpOrCancellation()
+                    if (up == null) {
+                        if (probes) Log.i("FrameEdit") { "press on the frame ended without a click" }
+                        return@awaitEachGesture
+                    }
                     val pos = up.position
                     val img = transform.canvasToImage(pos, canvasSize)
                     val gid = if (usesOutliers) fvm.hitAt(img.x, img.y, vm.info.imageWidth.toFloat(), vm.info.imageHeight.toFloat()) else 0
                     // Under the UI-test probes, say what the click found: a feature that clicks a group and sees no change (the Windows
                     // `uiOutlierClicks` leg) shows here whether the click arrived, on which group, and with which tool.
-                    if (System.getProperty(PROBES_PROPERTY) != null) {
+                    if (probes) {
                         val pg = com.star.desktop.domain.OutlierHit.probeTarget(groups, transform.scale(canvasSize))
                         Log.i("FrameEdit") {
                             "click at image (${img.x.roundToInt()}, ${img.y.roundToInt()}) found group $gid, tool $tool, outliers=$usesOutliers" +
@@ -457,7 +466,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(localized("ui.loading_outliers_for_this_frame"), color = StarColors.white, fontSize = 12.sp)
-                LinearProgressIndicator(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
+                StarIndeterminateBar(Modifier.weight(1f), color = StarColors.white, trackColor = StarColors.cellDefault)
             }
         }
     }

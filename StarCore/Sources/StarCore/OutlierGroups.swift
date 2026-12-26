@@ -174,7 +174,11 @@ public actor OutlierGroups {
         if changed { releaseOutlierImageData() }
     }
 
+    /// Set while a group taken out of the trash is not yet in that state on disk.
+    public private(set) var hasUnwrittenPromotions = false
+
     public func promoteFromTrash(_ member: OutlierGroup) {
+        hasUnwrittenPromotions = true
         let moved = isHeld(member)
         members[member.id] = member
         trash.removeValue(forKey: member.id)
@@ -334,9 +338,19 @@ public actor OutlierGroups {
         let blobBinaryLoader = BlobBinaryLoader()
         let blobs = try await blobBinaryLoader.load(from: outlierDir, with: frameIndex)
         Log.i("frame \(frameIndex) loaded \(blobs.count) blobs")
-        let trashBlobs = try? await blobBinaryLoader.loadTrash(from: outlierDir, with: frameIndex)
+        // no trash file is no trash; one that cannot be read would be written over by the next save
+        let trashPath = "\(outlierDir)/\(BlobBinarySaver.trashBinaryFilename)"
+        let trashBlobs = FileManager.default.fileExists(atPath: trashPath)
+          ? try await blobBinaryLoader.loadTrash(from: outlierDir, with: frameIndex)
+          : nil
         let outlierGroupPaintDataFilename = "\(outlierDir)/\(OutlierGroups.outlierGroupPaintJsonFilename)"
-        let outlierGroupPaintData = try await OutlierGroups.loadOutlierGroupPaintData(from: outlierGroupPaintDataFilename)
+        let outlierGroupPaintData: [UInt16:RemoveReason]?
+        do {
+            outlierGroupPaintData = try await OutlierGroups.loadOutlierGroupPaintData(from: outlierGroupPaintDataFilename)
+        } catch {
+            Log.w("frame \(frameIndex) cannot read \(outlierGroupPaintDataFilename): \(error)")
+            throw OutlierFileUnreadable(path: outlierGroupPaintDataFilename)
+        }
         self.members = [:]
         self.trash = [:]
         
@@ -597,6 +611,24 @@ public actor OutlierGroups {
         Log.d("frame \(frameIndex) writing \(self.members.count) outliers to file")
         mkdir(dirname)
 
+        // cleared before the writes, which suspend: a promotion made while they run stays flagged
+        let hadUnwrittenPromotions = hasUnwrittenPromotions
+        hasUnwrittenPromotions = false
+        do {
+            try await writeBothBinaries(to: dirname)
+        } catch {
+            if hadUnwrittenPromotions { hasUnwrittenPromotions = true }
+            throw error
+        }
+    }
+
+    /// Rewrite the binaries only if a group was taken out of the trash since they were last written.
+    public func writePromotions(to dirname: String) async throws {
+        if hasUnwrittenPromotions { try await writeOutliersBinary(to: dirname) }
+    }
+
+    /// Members first: a failure between the two leaves a promoted group in both files, never in neither.
+    private func writeBothBinaries(to dirname: String) async throws {
         // save members
         try await self.writeBinary(
           outlierMap: self.members,

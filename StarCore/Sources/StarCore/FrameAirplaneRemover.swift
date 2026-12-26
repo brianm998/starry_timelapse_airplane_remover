@@ -362,10 +362,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
     /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
     func loadOutliersForMerge() async throws {
-        try await loadOutliers(loadOnly: true)
-        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
-        try await getNextFrame()?.loadOutliers(loadOnly: true)
         do {
+            try await loadOutliers(loadOnly: true)
+            // a neighbour whose file cannot be read fails its own frame, not this one
+            for neighbour in [getPreviousFrame(), getNextFrame()].compactMap({ $0 }) {
+                do {
+                    try await neighbour.loadOutliers(loadOnly: true)
+                } catch is OutlierFileUnreadable {
+                    Log.w("frame \(frameIndex) is judged without the groups of frame \(neighbour.frameIndex)")
+                }
+            }
             _ = try await requireOutlierGroups()
         } catch {
             set(state: .unprocessed)
@@ -728,14 +734,15 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         return true
     }
 
-    /// Deletes this frame's star aligned merge and the subtraction image made from it, keeping
-    /// the homographies they were warped by, so the next merge rebuilds both from the stored
-    /// alignment.  Returns whether there was anything to delete.
+    /// Deletes this frame's star aligned merge and the subtraction image made from it, and the
+    /// earth aligned merge with `includingEarth`, keeping the homographies they were warped by,
+    /// so the next merge rebuilds them from the stored alignment.  Returns whether there was anything to delete.
     ///
     /// For the `alignedMerge` stage: a setting that changes how the warped neighbours are
     /// combined, which `invalidateAlignmentIfExists` would answer by refitting every one.
-    nonisolated public func discardStarAlignedMerge() -> Bool {
-        let types: [FrameViewMode] = [.starAligned, .subtraction]
+    nonisolated public func discardAlignedMerges(includingEarth: Bool) -> Bool {
+        var types: [FrameViewMode] = [.starAligned, .subtraction]
+        if includingEarth { types.append(.earthAligned) }
         guard types.contains(where: {
             imageAccessor.imageExists(frameIndex: frameIndex, ofType: $0, atSize: .original)
         }) else { return false }
@@ -1010,6 +1017,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                                      atSize: .original))
         }
 
+        // a Stop, not a bad file, is why a cancelled task gets no image
+        if image == nil { try Task.checkCancellation() }
         guard var image = image
         else { throw "couldn't load original file for finishing" }
         
@@ -1309,7 +1318,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // Outlier setup / loading / detection
     public func setupOutliers() async throws { try await outlierProcessor.setupOutliers() }
     public func getUserSlices() async -> [BoundingBox] { await outlierProcessor.getUserSlices() }
-    public func loadOutliersFromFile() async -> OutlierGroups? { await outlierProcessor.loadOutliersFromFile() }
+    public func loadOutliersFromFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromFile() }
     public func loadOutliersFromBinaryFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromBinaryFile() }
     public func loadOutliers(loadOnly: Bool = false) async throws { try await outlierProcessor.loadOutliers(loadOnly: loadOnly) }
     public func initializeEmptyOutlierGroups() async { await outlierProcessor.initializeEmptyOutlierGroups() }
@@ -1319,8 +1328,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func applyDecisionTreeToAllOutliers(overwrite: Bool = true, keepingUserDecisions: Bool = false, minimumSize: Int? = nil) async {
         await outlierProcessor.applyDecisionTreeToAllOutliers(overwrite: overwrite, keepingUserDecisions: keepingUserDecisions, minimumSize: minimumSize)
     }
-    public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool, overwrite: Bool = false, minimumSize: Int? = nil) async {
-        await outlierProcessor.applyDecisionTreeToAutoSelectedOutliers(includingTrash: includingTrash, overwrite: overwrite, minimumSize: minimumSize)
+    public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool, overwrite: Bool = false, minimumSize: Int? = nil) async throws {
+        try await outlierProcessor.applyDecisionTreeToAutoSelectedOutliers(includingTrash: includingTrash, overwrite: overwrite, minimumSize: minimumSize)
     }
     public func clearOutlierGroupValueCaches(includingTrash: Bool) async {
         await outlierProcessor.clearOutlierGroupValueCaches(includingTrash: includingTrash)
@@ -1343,17 +1352,17 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
 
     // User-selection methods
-    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async -> Bool {
-        await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
+    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async throws -> Bool {
+        try await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
     }
-    public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async -> Bool {
-        await outlierProcessor.userSelectUndecidedOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
+    public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async throws -> Bool {
+        try await outlierProcessor.userSelectUndecidedOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
     }
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, overlapping group: OutlierGroup) async -> Bool {
         await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, overlapping: group)
     }
-    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async {
-        await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, between: startLocation, and: endLocation, includingTrash: includingTrash)
+    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async throws {
+        try await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, between: startLocation, and: endLocation, includingTrash: includingTrash)
     }
 
     // Manipulation
@@ -1593,7 +1602,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         let pixelSets = selected
         let width = self.width
         let height = self.height
-        let (alphaLevels, alphaYAxis) = await NativeWork.run {
+        let (alphaLevels, alphaYAxis) = try await NativeWork.runUnlessCancelled {
             RemovalKernel.buildMask(pixelSets: pixelSets, mask: removeMask,
                                     width: width, height: height)
         }
@@ -1642,11 +1651,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
       horizon: PixelatedImage
     ) async throws -> PixelatedImage {
         let skyMask = await alignmentProcessor.starAlignedHorizonMask(from: horizon)
-        let feathered = await NativeWork.run {
+        let feathered = try await NativeWork.runUnlessCancelled {
             skyMask.raiseMaskBy(Self.horizonFeatherPixels)
         }
         if let feathered,
-           let blended = await NativeWork.run({
+           let blended = try await NativeWork.runUnlessCancelled({
                try? starAligned.blend(mask: feathered, with: earthAligned)
            })
         {
@@ -1767,13 +1776,13 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     let starAlignedMask =
                       await alignmentProcessor.starAlignedHorizonMask(from: finalMask)
                     let featherInput = starAlignedMask
-                    let feathered = await NativeWork.run {
+                    let feathered = try await NativeWork.runUnlessCancelled {
                         featherInput.raiseMaskBy(Self.horizonFeatherPixels)
                     }
                     precomputedMasks = (starAlignedMask, feathered)
                     precomputedFromMergedMask = bandFromMergedMask
                     if let feathered {
-                        let firstRow = await NativeWork.run {
+                        let firstRow = try await NativeWork.runUnlessCancelled {
                             ImageAligner.firstRow(of: feathered.mat, below: 255)
                         }
                         if firstRow > 0 {
@@ -1850,14 +1859,14 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                         featheredMask = precomputedMasks.feathered
                     } else {
                         let featherMask = starAlignedMask
-                        featheredMask = await NativeWork.run {
+                        featheredMask = try await NativeWork.runUnlessCancelled {
                             featherMask.raiseMaskBy(Self.horizonFeatherPixels)
                         }
                     }
                     // The blend is a full-frame pixel loop: native thread, CPU gate.
                     let blendBase = skyImage
                     if let feathered = featheredMask,
-                       let blended = await NativeWork.run({
+                       let blended = try await NativeWork.runUnlessCancelled({
                            try? blendBase.blend(mask: feathered, with: earthImage)
                        })
                     {
@@ -2340,6 +2349,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                                             as: .subtraction,
                                             atSize: .preview,
                                             overwrite: true)
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     Log.e("frame \(frameIndex) can't write subtraction image: \(error)")
                 }
@@ -2426,13 +2437,13 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                       await alignmentProcessor.starAlignedHorizonMask(from: horizon)
                     skyMask = starAlignedMask
                     let featherMask = starAlignedMask
-                    let featheredMask = await NativeWork.run {
+                    let featheredMask = try await NativeWork.runUnlessCancelled {
                         featherMask.raiseMaskBy(FrameAirplaneRemover.horizonFeatherPixels)
                     }
                     // The blend is a full-frame pixel loop: native thread, CPU gate.
                     let blendBase = skyImage
                     if let feathered = featheredMask,
-                       let blended = await NativeWork.run({
+                       let blended = try await NativeWork.runUnlessCancelled({
                            try? blendBase.blend(mask: feathered, with: earth)
                        })
                     {

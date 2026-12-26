@@ -24,6 +24,7 @@ public actor ImageLoader {
         if let image = await imageCache.loadImage(filename: filename) {
             return image
         }
+        try Task.checkCancellation()
         throw "could not load image from \(filename)"
     }
 }

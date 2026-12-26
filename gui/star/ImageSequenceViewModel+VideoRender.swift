@@ -92,8 +92,10 @@ extension ImageSequenceViewModel {
 
                 // What the container will take of the video's own sound: as it is, AAC, Opus, or
                 // nothing (see AudioSidecar).  Worked out here, off the main actor, because it asks ffmpeg.
+                // Waits first for sound that is still being kept from a video just imported.
                 let audio = info.hasAudio
-                  ? AudioSidecar.plan(in: audioDirectory, formatArguments: ["-f", muxer.rawValue], outputExtension: "")
+                  ? try await AudioSidecar.planWhenReady(in: audioDirectory, sourceVideoPath: realConfig.sourceVideoPath,
+                                                         formatArguments: ["-f", muxer.rawValue], outputExtension: "")
                   : AudioPlan.none("this video has none")
 
                 let frameCount = found.files.count

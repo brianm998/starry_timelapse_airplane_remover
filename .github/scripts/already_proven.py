@@ -3,7 +3,8 @@
 """already-proven: on a push to develop, which of pr-gate's heavy jobs already passed on this exact commit?
 
 MASON lands by running pr-gate (workflow_dispatch) on `mason/ci/<batch>` and then fast-forwarding develop to that
-very commit, so the push run would do the same work on the same SHA again (and wait for a scarce macOS runner).
+very commit, so the push run would do the same work on the same SHA again. A landing run skips `macos` (its tests ran
+on a MASON node), so the push run is where macOS runs on GitHub.
 
 Run by pr-gate.yml's `changes` job. Input (env): GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY,
 GITHUB_RUN_ID, GH_TOKEN, DT_HASH (hashFiles of the StarDecisionTrees sources, as in the jobs' cache keys).

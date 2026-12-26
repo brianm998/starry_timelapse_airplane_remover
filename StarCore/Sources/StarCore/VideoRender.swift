@@ -44,7 +44,8 @@ public func renderOutputVideo(
 
     let decodedDir = (sourceFilenames.first.map { $0.pathDeletingLastComponent }) ?? config.outputPath
     let audio = videoInfo.hasAudio
-      ? AudioSidecar.plan(in: decodedDir, formatArguments: ["-f", videoInfo.muxer.rawValue], outputExtension: "")
+      ? try await AudioSidecar.planWhenReady(in: decodedDir, sourceVideoPath: config.sourceVideoPath,
+                                             formatArguments: ["-f", videoInfo.muxer.rawValue], outputExtension: "")
       : AudioPlan.none("the video has none")
 
     try FileManager.default.createDirectory(

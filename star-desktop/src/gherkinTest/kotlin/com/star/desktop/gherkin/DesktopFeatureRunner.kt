@@ -65,6 +65,7 @@ import com.star.desktop.domain.RenderState
 import com.star.desktop.ui.dialogs.FREE_SPACE_READ_ONCE
 import com.star.desktop.ui.dialogs.VideoImportDialog
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Runs a generated [Feature] against the real Compose root ([StarApp]) with a real `stard`, offscreen
@@ -349,7 +350,7 @@ class DesktopFeatureRunner {
             // A feature's step (every feature, since ticket #1562) that never returns (a wait with no deadline of its own, a blocked UI thread, a waitForIdle that never goes
             // idle) would hold the job until its timeout: the watchdog dumps every thread and ends the JVM instead (ticket #415).
             watchdog = StepWatchdog(Thread.currentThread()).also { it.start() }
-            runDesktopComposeUiTest(width = 1400, height = 1100) {
+            runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = FEATURE_TEST_TIMEOUT) {
                 try {
                     for (step in feature.steps) {
                         val method = methodMap[step.action] ?: throw RunnerError(
@@ -1904,6 +1905,9 @@ class DesktopFeatureRunner {
         const val STALL_LIMIT_MS = 10L * 60_000   // longest a processing wait may sit on one progress line; see the survey in the commit message
         const val RENDER_TIMEOUT_MS = 10L * 60_000
         const val HANG_MARGIN_MS = 2L * 60_000   // a step is hung this long after the longest wait it contains should have timed out
+        // Compose's default limit (1 minute) would cut a whole feature off. Hangs are caught by StepWatchdog and
+        // STAR_FEATURE_TIMEOUT_SECONDS, which name the step.
+        val FEATURE_TEST_TIMEOUT = 3.hours
         val REMOVAL_ACTIONS = setOf(StepAction.AIRPLANES_REMOVED, StepAction.SATELLITES_REMOVED, StepAction.STARS_PRESERVED, StepAction.NOTHING_ELSE_CHANGED)
         val VIDEO_EXTS = setOf("mov", "mp4", "m4v", "avi", "mkv", "mpg", "mpeg")
     }

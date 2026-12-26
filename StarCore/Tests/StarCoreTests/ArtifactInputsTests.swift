@@ -405,7 +405,6 @@ final class ArtifactInputsTests: XCTestCase {
         let base = config()
         let mutations: [(String, (inout Config) -> Void)] = [
             ("alignmentMaxKeypoints",            { $0.alignmentMaxKeypoints = 4000 }),
-            ("alignmentGroundHorizonExtension",  { $0.alignmentGroundHorizonExtension = 250 }),
             ("alignmentSkyHorizonExtension",     { $0.alignmentSkyHorizonExtension = 0 }),
             ("alignmentBaseImageDilateSize",     { $0.alignmentBaseImageDilateSize = 33 }),
             ("alignmentBaseImageThresholdValue", { $0.alignmentBaseImageThresholdValue = 55 }),
@@ -428,11 +427,8 @@ final class ArtifactInputsTests: XCTestCase {
         var base = config()
         base.tripodHeadWasMoving = true
         let mutations: [(String, (inout Config) -> Void)] = [
-            ("pixelThreshold",               { $0.pixelThreshold = 2.5 }),
             ("numberAlignedNeighborFrames",  { $0.numberAlignedNeighborFrames = 12 }),
-            ("numberStaticNeighborFrames",   { $0.numberStaticNeighborFrames = 20 }),
             ("alignedNeighborFrameOverrides", { $0.alignedNeighborFrameOverrides = [3: 4] }),
-            ("staticNeighborFrameOverrides", { $0.staticNeighborFrameOverrides = [3: 4] }),
             ("useReferenceHorizonSmoothing", { $0.useReferenceHorizonSmoothing = false }),
             ("referenceHorizonNeighborhoodSize", { $0.referenceHorizonNeighborhoodSize = 9 }),
         ]
@@ -460,8 +456,6 @@ final class ArtifactInputsTests: XCTestCase {
             // `true` here mutated nothing and the assertion below passed on an unchanged
             // config. What matters is that the setting *changed*, not which way.
             ("allowEarthAlignment",        { $0.allowEarthAlignment.toggle() }),
-            ("homographySmoothingEpsilon", { $0.homographySmoothingEpsilon = 0.25 }),
-            ("pixelThreshold",             { $0.pixelThreshold = 2.5 }),
             ("numberAlignedNeighborFrames", { $0.numberAlignedNeighborFrames = 12 }),
             ("horizonDetectionEnabled",    { $0.horizonDetectionEnabled = false }),
         ]
@@ -478,6 +472,102 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    // MARK: - settings only the merges read
+
+    /// A record as the star before this one wrote it: the merge settings under `alignment`
+    /// and the mask merge, and the two settings that changed nothing.
+    private func recordWithRetiredKeys(_ config: Config) -> ArtifactInputs {
+        var stages = ArtifactInputs.current(from: config).stages
+        let merge = ArtifactStage.alignedMerge.rawValue
+        stages[merge]?.removeValue(forKey: "pixelThreshold")
+        stages[merge]?.removeValue(forKey: "numberStaticNeighborFrames")
+        stages[merge]?.removeValue(forKey: "staticNeighborFrameOverrides")
+        for stage in [ArtifactStage.mergedHorizon, .alignment] {
+            stages[stage.rawValue]?["pixelThreshold"] = "1.2"
+            stages[stage.rawValue]?["numberStaticNeighborFrames"] = "16"
+            stages[stage.rawValue]?["staticNeighborFrameOverrides"] = "[]"
+        }
+        stages[ArtifactStage.keypoints.rawValue]?["alignmentGroundHorizonExtension"] = "250"
+        stages[ArtifactStage.alignment.rawValue]?["homographySmoothingEpsilon"] = "0.25"
+        return ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+    }
+
+    func testARecordWithTheRetiredKeysHasNoStaleStage() throws {
+        var moving = config()
+        moving.tripodHeadWasMoving = true
+        var fixed = config()
+        fixed.tripodHeadWasMoving = false
+        var noHorizon = fixed
+        noHorizon.horizonDetectionEnabled = false
+
+        for c in [moving, fixed, noHorizon] {
+            defer { tearDownPath(c.tempOutputPath) }
+            let current = ArtifactInputs.current(from: c)
+            let old = recordWithRetiredKeys(c)
+            // as `PartialBuilds` decodes it, and as `load` hands it back
+            XCTAssertEqual(current.differences(from: old), [:])
+            try old.save(toTempOutputPath: c.tempOutputPath)
+            let loaded = try XCTUnwrap(ArtifactInputs.load(fromTempOutputPath: c.tempOutputPath))
+            XCTAssertEqual(current.differences(from: loaded), [:])
+            XCTAssertFalse(current.earthMergeIsStale(comparedTo: loaded))
+        }
+    }
+
+    /// The value a record kept under `alignment` is still compared, under the merge.
+    func testAMergeSettingChangedSinceAnOlderRecordRedoesOnlyTheMerges() {
+        var fixed = config()
+        fixed.tripodHeadWasMoving = false
+        let old = recordWithRetiredKeys(fixed)
+        for mutate: (inout Config) -> Void in [{ $0.pixelThreshold = 2.5 },
+                                               { $0.numberStaticNeighborFrames = 20 }] {
+            var after = fixed
+            mutate(&after)
+            let current = ArtifactInputs.current(from: after)
+            XCTAssertEqual(current.staleStages(comparedTo: old), [.alignedMerge, .outliers, .output])
+            XCTAssertTrue(current.earthMergeIsStale(comparedTo: old))
+        }
+    }
+
+    func testAMergeSettingMakesTheMergeStaleAndLeavesTheAlignment() {
+        var moving = config()
+        moving.tripodHeadWasMoving = true
+        var fixed = config()
+        fixed.tripodHeadWasMoving = false
+        let mutations: [(String, Config, (inout Config) -> Void)] = [
+            ("pixelThreshold, moving",      moving, { $0.pixelThreshold = 2.5 }),
+            ("pixelThreshold, fixed",       fixed,  { $0.pixelThreshold = 2.5 }),
+            ("numberStaticNeighborFrames",   fixed, { $0.numberStaticNeighborFrames = 20 }),
+            ("staticNeighborFrameOverrides", fixed, { $0.staticNeighborFrameOverrides = [3: 4] }),
+        ]
+        for (name, base, mutate) in mutations {
+            var after = base
+            mutate(&after)
+            let current = ArtifactInputs.current(from: after)
+            let stored = ArtifactInputs.current(from: base)
+            XCTAssertEqual(current.staleStages(comparedTo: stored),
+                           [.alignedMerge, .outliers, .output], name)
+            XCTAssertTrue(current.earthMergeIsStale(comparedTo: stored), name)
+        }
+    }
+
+    /// A moving camera has no static earth merge, so the static counts say nothing there.
+    func testTheStaticCountsAreNothingToAMovingCamera() {
+        var moving = config()
+        moving.tripodHeadWasMoving = true
+        var after = moving
+        after.numberStaticNeighborFrames = 20
+        after.staticNeighborFrameOverrides = [3: 4]
+        XCTAssertEqual(ArtifactInputs.current(from: after)
+                         .staleStages(comparedTo: ArtifactInputs.current(from: moving)), [])
+    }
+
+    func testTheCloudAwareMergeLeavesTheEarthMergeAlone() {
+        var on = config()
+        on.cloudAwareMerge = true
+        XCTAssertFalse(ArtifactInputs.current(from: on)
+                         .earthMergeIsStale(comparedTo: ArtifactInputs.current(from: config())))
+    }
+
     /// The cloud-aware merge is the merge stage's input, and both ways round: turning it off
     /// again redoes the merges it made.
     func testCloudAwareMergeIsTheMergeStagesInput() {
@@ -487,8 +577,12 @@ final class ArtifactInputsTests: XCTestCase {
         onConfig.cloudAwareMerge = true
         let on = ArtifactInputs.current(from: onConfig)
 
-        XCTAssertEqual(off.stages[merge], ["cloudAwareMerge": "false"])
+        XCTAssertEqual(off.stages[merge]?["cloudAwareMerge"], "false")
+        XCTAssertNil(off.stages[merge]?["cloudAwareMergeAlgorithmVersion"])
         XCTAssertEqual(on.stages[merge], ["cloudAwareMerge": "true",
+                                          "pixelThreshold": "1.2",
+                                          "numberStaticNeighborFrames": "16",
+                                          "staticNeighborFrameOverrides": "[]",
                                           "cloudAwareMergeAlgorithmVersion":
                                             String(ArtifactInputs.cloudAwareMergeAlgorithmVersion)])
         XCTAssertNil(on.stages[ArtifactStage.alignment.rawValue]?["cloudAwareMerge"],
@@ -526,7 +620,7 @@ final class ArtifactInputsTests: XCTestCase {
         offConfig.cloudAwareMerge = false
 
         func legacy(_ config: Config) -> ArtifactInputs {
-            var stages = ArtifactInputs.current(from: config).stages
+            var stages = recordWithRetiredKeys(config).stages
             // recorded then only while on
             stages.removeValue(forKey: merge)
             if config.cloudAwareMerge { stages[alignment]?["cloudAwareMerge"] = "true" }
@@ -694,6 +788,101 @@ final class ArtifactInputsTests: XCTestCase {
 
         XCTAssertEqual(ArtifactInputs.current(from: one).stages,
                        ArtifactInputs.current(from: two).stages)
+    }
+
+    // MARK: - outlier detection code and custom steps
+
+    private func customConfig() -> Config {
+        var c = config()
+        c.cleanMethod = .selective
+        c.detectionType = .custom
+        return c
+    }
+
+    /// Never saved, so the user's own steps file is left alone.
+    private func processor(_ source: AbstractBlobProcessor) -> CustomBlobProcessor {
+        let ret = CustomBlobProcessor()
+        ret.copySteps(from: source)
+        return ret
+    }
+
+    private func record(_ inputs: ArtifactInputs,
+                        withOutlierInput key: String,
+                        setTo value: String?) -> ArtifactInputs {
+        var stages = inputs.stages
+        stages[ArtifactStage.outliers.rawValue]?[key] = value
+        return ArtifactInputs(version: inputs.version, stages: stages)
+    }
+
+    func testChangingACustomStepInvalidatesTheOutliersAndNothingBeforeThem() {
+        let c = customConfig()
+        let custom = processor(MildBlobProcessor())
+        let before = ArtifactInputs.current(from: c, customProcessor: custom)
+        func stale() -> Set<ArtifactStage> {
+            ArtifactInputs.current(from: c, customProcessor: custom).staleStages(comparedTo: before)
+        }
+        XCTAssertEqual(stale(), [])
+        XCTAssertEqual(ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+                         .staleStages(comparedTo: before), [],
+                       "the same steps in another processor record the same")
+
+        // different steps
+        custom.copySteps(from: StrongBlobProcessor())
+        XCTAssertEqual(stale(), [.outliers, .output])
+
+        // one parameter of one step
+        custom.copySteps(from: MildBlobProcessor())
+        guard let index = custom.steps.firstIndex(where: {
+                  if case .smallBlobRemover = $0 { true } else { false }
+              }),
+              case .smallBlobRemover(let args) = custom.steps[index]
+        else { return XCTFail("no small blob remover to edit") }
+        custom.steps[index] = .smallBlobRemover(.init(minBlobSize: args.minBlobSize + 1,
+                                                      intensityFloor: args.intensityFloor))
+        XCTAssertEqual(stale(), [.outliers, .output])
+
+        // a disabled flag, and clearing it again
+        custom.copySteps(from: MildBlobProcessor())
+        custom.setDisabled(true, atIndex: index)
+        XCTAssertEqual(stale(), [.outliers, .output])
+        custom.setDisabled(false, atIndex: index)
+        XCTAssertEqual(stale(), [])
+    }
+
+    func testTheCustomStepsAreRecordedOnlyForTheCustomType() {
+        var c = customConfig()
+        c.detectionType = .strong
+        let before = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+        XCTAssertNil(before.stages[ArtifactStage.outliers.rawValue]?["customStepsDigest"])
+        XCTAssertEqual(ArtifactInputs.current(from: c, customProcessor: processor(StrongBlobProcessor()))
+                         .staleStages(comparedTo: before), [])
+    }
+
+    func testARecordWithoutTheNewOutlierKeysStillMatches() {
+        for type in DetectionType.allCases {
+            var c = customConfig()
+            c.detectionType = type
+            let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+            XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
+                           "\(ArtifactInputs.outlierAlgorithmVersion)")
+            var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+            old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: old), [], "\(type)")
+        }
+    }
+
+    /// The constant cannot be raised from a test, so the current record is edited to the raised value.
+    func testRaisingTheOutlierVersionInvalidatesTheOutliersAndOutputOnly() {
+        var c = customConfig()
+        c.detectionType = .strong
+        let current = ArtifactInputs.current(from: c)
+        let raised = record(current, withOutlierInput: "outlierAlgorithmVersion",
+                            setTo: "\(ArtifactInputs.outlierAlgorithmVersion + 1)")
+        XCTAssertEqual(raised.staleStages(comparedTo: current), [.outliers, .output])
+
+        let unversioned = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+        XCTAssertEqual(raised.staleStages(comparedTo: unversioned), [.outliers, .output],
+                       "a record from before the key was made by version 1")
     }
 
     // MARK: - settings that must NOT invalidate

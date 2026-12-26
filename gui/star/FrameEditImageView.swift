@@ -70,8 +70,18 @@ public struct FrameEditImageView: View {
                     let FU = viewModel
                     Task.detached(priority: .userInitiated) {
                         Log.d("maybeLoadOutliers actually loading in background")
-                        let _ = try await frame.loadOutliers(loadOnly: true)
+                        do {
+                            try await frame.loadOutliers(loadOnly: true)
+                        } catch {
+                            await MainActor.run {
+                                frameViewModel.loadingOutlierViews = false
+                                FU.loadingOutliers = FU.loadingOutlierGroups
+                                FU.reportOutlierLoadFailure(frameIndex: frame.frameIndex, error: error)
+                            }
+                            return
+                        }
                         Task { @MainActor in
+                            FU.outlierLoadSucceeded()
                             Log.d("maybeLoadOutliers done loading, putting outliers in view")
                             await frameViewModel.setOutlierGroups(forced: force)
                             frameViewModel.loadingOutlierViews = false

@@ -27,6 +27,16 @@ class NumberInputVectorTest {
         }
     }
 
+    @Test fun keypointDivisorField() {
+        val cases = doc.getAsJsonArray("keypointDivisor")
+        assertTrue(cases.size() > 5)
+        for (e in cases) {
+            val c = e.asJsonObject
+            val text = c["text"].asString
+            assertEquals(if (c["expected"].isJsonNull) null else c["expected"].asDouble, KeypointDivisor.parse(text), "\"$text\"")
+        }
+    }
+
     @Test fun format() {
         for (e in doc.getAsJsonArray("format")) {
             val c = e.asJsonObject

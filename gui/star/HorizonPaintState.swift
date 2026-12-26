@@ -79,6 +79,9 @@ enum HorizonPainterPhase: Sendable {
 @MainActor @Observable
 final class HorizonPaintState {
 
+    /// The brush ring that follows the mouse.
+    @ObservationIgnored let brushCursor = HorizonBrushCursor()
+
     // MARK: - Phase
 
     /// Current phase of the three-step workflow: band → compute → refine.

@@ -13,9 +13,11 @@ import logging
 // disk). Mirrors the macOS app reloading outliers via FrameViewModel.setOutlierGroups when entering a frame.
 // Shared by the Outlier.* and Frame.GetOutlierLabelImage handlers. Call it inside `Session.usingOutliers`,
 // so they are not released while in use.
-func ensureOutliersLoaded(_ frame: FrameAirplaneRemover) async {
+// Throws when the saved file is there and cannot be read (`OutlierFileUnreadable`), which the client is told as
+// an error: "not ready" would have it ask again for ever.
+func ensureOutliersLoaded(_ frame: FrameAirplaneRemover) async throws {
     if await frame.getOutlierGroups() == nil {
-        try? await frame.loadOutliers(loadOnly: true)
+        try await frame.loadOutliers(loadOnly: true)
     }
 }
 
@@ -30,9 +32,24 @@ enum OutlierHandlers {
     // Write the frame's finished image from its current decisions (the macOS "Render this frame") and
     // return the preview of what was written.  nil if it could not be written.
     private static func renderPreview(session: Session, frame: FrameAirplaneRemover) async -> Star_V1_ImageRef? {
-        await ensureOutliersLoaded(frame)
+        try? await ensureOutliersLoaded(frame) // the save loads them again, and fails there
         guard await session.renderNow(frame) else { return nil }
         return await PreviewFiles.ref(for: frame, mode: .final)
+    }
+
+    // Make an edit of one frame and record it as edited, also when the edit throws: it has been made
+    // in memory by then, and its decisions still want saving.
+    private static func edit(_ frame: FrameAirplaneRemover, of session: Session,
+                             _ body: () async throws -> Void) async throws {
+        do {
+            try await body()
+        } catch {
+            await frame.markAsChanged()
+            await session.frameEdited(frame)
+            throw error
+        }
+        await frame.markAsChanged()
+        await session.frameEdited(frame)
     }
 
     // Re-run the decision-tree classifier over one frame's outlier groups.
@@ -46,15 +63,16 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
+                try await ensureOutliersLoaded(frame)
                 await frame.loadOutliersWithNeighbours() // the features read them
                 let minSize = req.minimumSize > 0 ? Int(req.minimumSize) : nil
-                if req.autoOnly {
-                    await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: req.includingTrash, overwrite: req.overwrite, minimumSize: minSize)
-                } else {
-                    await frame.applyDecisionTreeToAllOutliers(overwrite: req.overwrite, minimumSize: minSize)
+                try await edit(frame, of: session) {
+                    if req.autoOnly {
+                        try await frame.applyDecisionTreeToAutoSelectedOutliers(includingTrash: req.includingTrash, overwrite: req.overwrite, minimumSize: minSize)
+                    } else {
+                        await frame.applyDecisionTreeToAllOutliers(overwrite: req.overwrite, minimumSize: minSize)
+                    }
                 }
-                await frame.markAsChanged()
-                await session.frameEdited(frame)
                 var resp = Star_V1_ApplyDecisionTreeResponse()
                 resp.frame = await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups())
                 if req.rerender, let ref = await renderPreview(session: session, frame: frame) {
@@ -79,14 +97,14 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
-                if req.undecidedOnly {
-                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
-                } else {
-                    _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                try await ensureOutliersLoaded(frame)
+                try await edit(frame, of: session) {
+                    if req.undecidedOnly {
+                        _ = try await frame.userSelectUndecidedOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                    } else {
+                        _ = try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, includingTrash: req.includingTrash)
+                    }
                 }
-                await frame.markAsChanged()
-                await session.frameEdited(frame)
                 // frameEdited only warns when the decisions cannot be written: tell the client the edit failed
                 try await frame.saveOutliersRemoveReasons()
                 var resp = Star_V1_SetOutlierDecisionsResponse()
@@ -143,10 +161,17 @@ enum OutlierHandlers {
                 let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
+                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
-                        await ensureOutliersLoaded(frame)
+                        // a frame that cannot be read does not stop the others being edited
+                        do {
+                            try await ensureOutliersLoaded(frame)
+                        } catch {
+                            failure = failure ?? error
+                            continue
+                        }
                         if req.overlapping {
                             // For each group touching the area, propagate the decision to groups overlapping it.
                             _ = await frame.foreachOutlierGroupMulti(between: a, and: b, includingTrash: req.includingTrash) { group, _ in
@@ -154,7 +179,12 @@ enum OutlierHandlers {
                                 return true
                             }
                         } else {
-                            await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
+                            // a frame that cannot be written does not stop the others being edited
+                            do {
+                                try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
+                            } catch {
+                                failure = failure ?? error
+                            }
                         }
                         await frame.markAsChanged()
                         await session.frameEdited(frame)
@@ -162,6 +192,7 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
+                if let failure { throw failure }
                 // Every frame is changed before the first is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
@@ -186,7 +217,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "reference frame out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.referenceFrame)) {
-                await ensureOutliersLoaded(refFrame)
+                try await ensureOutliersLoaded(refFrame)
                 // a group id is 16 bits on disk; the wire field is 32, so a larger one cannot name a group
                 guard let refGroupID = UInt16(exactly: req.referenceGroupID) else {
                     await transport.sendError(id: id, message: "reference outlier group id out of range", code: 400); return
@@ -199,10 +230,17 @@ enum OutlierHandlers {
                 let start = max(0, Int(req.startIndex)), end = min(count - 1, Int(req.endIndex))
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
+                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
-                        await ensureOutliersLoaded(frame)
+                        // a frame that cannot be read does not stop the others being edited
+                        do {
+                            try await ensureOutliersLoaded(frame)
+                        } catch {
+                            failure = failure ?? error
+                            continue
+                        }
                         _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup)
                         await frame.markAsChanged()
                         await session.frameEdited(frame)
@@ -210,6 +248,7 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
+                if let failure { throw failure }
                 // Every frame is changed before the first is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
@@ -235,7 +274,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                try await ensureOutliersLoaded(frame)
                 let a = CGPoint(x: req.startLocation.x, y: req.startLocation.y)
                 let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
                 let bounds = BoundingBox(between: a, and: b)
@@ -320,7 +359,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                try await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }
@@ -346,6 +385,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
+                try await ensureOutliersLoaded(frame)
                 await frame.loadOutliersWithNeighbours() // the features read them
                 guard let groups = await frame.getOutlierGroups() else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
@@ -399,7 +439,7 @@ enum OutlierHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                try await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
                 }

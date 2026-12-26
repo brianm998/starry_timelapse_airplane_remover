@@ -73,14 +73,19 @@ public class UpdatableLogLine {
         self.value2 = value2
     }
 
-    var printableLength: Int {
-        var printable_message = message
+    /// The message without its colour codes.
+    var uncoloredMessage: String {
+        var uncolored = message
         for type in ConsoleColor.allCases {
-            printable_message = printable_message.replacingOccurrences(
-              of: type.rawValue, with: "")
+            uncolored = uncolored.replacingOccurrences(of: type.rawValue, with: "")
         }
-        return printable_message.count
+        return uncolored
     }
+
+    var printableLength: Int { uncoloredMessage.count }
+
+    /// The row as plain output prints it: one line, no colour codes, none of the padding that lines bars up on screen.
+    var plainLine: String { uncoloredMessage.trimmingCharacters(in: .whitespaces) + "\n" }
 
     func copyFrom(other: UpdatableLogLine) {
         self.message = other.message
@@ -103,6 +108,9 @@ public actor UpdatableLog {
     /// update made the terminal the bottleneck of the run it was reporting on.
     public static let defaultRedrawInterval: TimeInterval = 0.25
 
+    /// How often changed rows are printed when the output is not a terminal (`plain`), where every print stays in the file.
+    public static let plainRedrawInterval: TimeInterval = 10
+
     /// The most event rows (log messages, as opposed to named progress rows) kept on screen. Each
     /// distinct message used to be a row for good, so a run with many errors redrew a longer and
     /// longer list every time.
@@ -116,13 +124,26 @@ public actor UpdatableLog {
     private var trailingDrawScheduled = false
     private var batchDepth = 0
 
+    /// Plain output, for a pipe or a file: no cursor or colour codes.  A new row is printed as it arrives, a changed one at
+    /// most once every `redrawInterval`, each as a line of its own.
+    private let plain: Bool
+    private var changedRowNames: Set<String> = []
+    /// The row `finish` ended the display with.
+    private var finalRowName: String?
+
     /// How many times the display has been drawn, for tests.
     public private(set) var drawCount = 0
 
     public init(redrawInterval: TimeInterval = UpdatableLog.defaultRedrawInterval,
                 maxEventRows: Int = UpdatableLog.defaultMaxEventRows,
-                output: @escaping @Sendable (String) -> Void = { print($0, terminator: "") })
+                plain: Bool = false,
+                output: @escaping @Sendable (String) -> Void = {
+                    print($0, terminator: "")
+                    // stdout is block buffered into a pipe or a file, where progress would otherwise arrive hours late
+                    fflush(nil)
+                })
     {
+        self.plain = plain
         self.redrawInterval = redrawInterval
         self.maxEventRows = maxEventRows
         self.output = output
@@ -171,8 +192,22 @@ public actor UpdatableLog {
         return frame
     }
 
+    /// The rows that changed since they were last printed, then the final line again if there was one, so that it stays
+    /// the last thing in the output.
+    private func renderPlain() -> String {
+        var lines = self.list.filter { changedRowNames.contains($0.name) }.map(\.plainLine).joined()
+        changedRowNames.removeAll()
+        if !lines.isEmpty { lines += finalLine }
+        return lines
+    }
+
+    private var finalLine: String {
+        self.list.first { $0.name == finalRowName }?.plainLine ?? ""
+    }
+
     func redraw() {
-        output(render())
+        let frame = plain ? renderPlain() : render()
+        if !frame.isEmpty { output(frame) }
         drawCount += 1
         lastDraw = Date()
         dirty = false
@@ -222,14 +257,39 @@ public actor UpdatableLog {
         if dirty || lastDraw == nil { redraw() }
     }
 
+    /// Ends the display with `message` as its last line, drawn before this returns.  Anything logged later is still shown,
+    /// but above it, and the row `name` can no longer be changed.
+    public func finish(name: String, message: String) {
+        let row = UpdatableLogLine(name: name, message: message, value: .greatestFiniteMagnitude)
+        let isNew = !list.contains { $0.name == name }
+        list.removeAll { $0.name == name }
+        changedRowNames.remove(name)
+        sort()
+        if plain {
+            // what is still unprinted goes above the final line
+            let pending = renderPlain()
+            list.append(row)
+            finalRowName = name
+            output(pending + row.plainLine)
+            dirty = false
+        } else {
+            if isNew { output("\n") }
+            list.append(row)
+            finalRowName = name
+            redraw()
+        }
+    }
+
     private func upsert(name: String, message: String, value: Double, value2: Double?) {
+        guard name != finalRowName else { return }
         let new_logline = UpdatableLogLine(name: name, message: message, value: value, value2: value2)
         if let existing = list.first(where: { $0.name == name }) {
+            if plain && existing.message != message { changedRowNames.insert(name) }
             existing.copyFrom(other: new_logline)
         } else {
-            // add to end of list by printing a blank line here
             list.append(new_logline)
-            output("\n")
+            // on a terminal, add to end of list by printing a blank line here
+            output(plain ? new_logline.plainLine + finalLine : "\n")
         }
     }
 
