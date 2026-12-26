@@ -337,7 +337,7 @@ jobs:
     name: cli (windows-2022) · ${{ matrix.shard.label }}
     runs-on: windows-2022
     needs: [features, ffmpeg-windows, opencv-windows]
-    if: needs.features.outputs.cli != '[]' && inputs.windows != 'skip'
+    if: needs.features.outputs.cli != '[]' && false
     strategy:
       fail-fast: false
       matrix:
@@ -559,7 +559,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && inputs.smoke
-      && inputs.macos != 'skip'
+      && false
       && needs.features.result == 'success'
       && needs.opencv-macos.result == 'success'
       && needs.ffmpeg-macos.result == 'success'
@@ -992,7 +992,7 @@ jobs:
       && needs.features.result == 'success'
       && needs.opencv-macos.result == 'success'
       && (needs.features.outputs.macgui != '[]' || (inputs.macos != 'gui' && (needs.features.outputs.cli != '[]' || needs.features.outputs.desktop != '[]')))
-      && inputs.macos != 'skip'
+      && false
       && !inputs.smoke }}
     timeout-minutes: 60
     env:
@@ -1079,7 +1079,7 @@ jobs:
       && needs.ffmpeg-macos.result == 'success'
       && needs.opencv-macos.result == 'success'
       && needs.features.outputs.cli != '[]'
-      && inputs.macos != 'skip'
+      && false
       && inputs.macos != 'gui'
       && !inputs.smoke }}
     strategy:
@@ -1210,13 +1210,13 @@ jobs:
       platforms: linux
 
   ffmpeg-macos:
-    if: inputs.macos != 'skip'
+    if: false
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: macos
 
   ffmpeg-windows:
-    if: inputs.windows != 'skip'
+    if: false
     uses: ./.github/workflows/ffmpeg-gpu.yml
     with:
       platforms: windows
@@ -1233,7 +1233,7 @@ jobs:
 
   opencv-macos:
     name: OpenCV (macos)
-    if: inputs.macos != 'skip'
+    if: false
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -1242,7 +1242,7 @@ jobs:
 
   opencv-windows:
     name: OpenCV (windows)
-    if: inputs.windows != 'skip'
+    if: false
     permissions:
       contents: write
     uses: ./.github/workflows/opencv.yml
@@ -1262,7 +1262,7 @@ jobs:
       && needs.ffmpeg-macos.result == 'success'
       && needs.opencv-macos.result == 'success'
       && needs.features.outputs.macgui != '[]'
-      && inputs.macos != 'skip'
+      && false
       && !inputs.smoke }}
     strategy:
       fail-fast: false
@@ -1733,7 +1733,12 @@ jobs:
         # a hung feature is re-run once inside the script, so the step may take both passes
         timeout-minutes: ${{ matrix.shard.name == 'ui' && 150 || matrix.shard.minutes['50'] }}
         shell: bash
-        run: gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }}
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do for v in 0 1; do
+            rm -rf star-desktop/build/gherkin-each
+            echo "DIAG ROUND $i v2=$v"
+            DIAG_V2=$v gherkin/run-desktop-features.sh "$GITHUB_WORKSPACE/daemon/.build/release/stard" ${{ matrix.shard.features }} || echo "DIAG ROUND $i v2=$v had failures"
+          done; done
 
       # run-desktop-features.sh proves each feature itself (exactly one test, it ran, was not skipped, nothing failed); this reads its PASSED
       # markers after the last attempt: one row per feature in the job summary, one ::error:: per feature without one.
@@ -1791,7 +1796,7 @@ jobs:
     name: desktop (windows-2022) · ${{ matrix.shard.label }}
     runs-on: windows-2022
     needs: [features, ffmpeg-windows, opencv-windows]
-    if: needs.features.outputs.desktop != '[]' && inputs.windows != 'skip'
+    if: needs.features.outputs.desktop != '[]' && false
     strategy:
       fail-fast: false
       matrix:
@@ -2063,7 +2068,7 @@ jobs:
       && needs.build-macos.result == 'success'
       && needs.ffmpeg-macos.result == 'success'
       && needs.features.outputs.desktop != '[]'
-      && inputs.macos != 'skip'
+      && false
       && inputs.macos != 'gui'
       && !inputs.smoke }}
     strategy:

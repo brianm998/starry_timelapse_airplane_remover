@@ -222,10 +222,15 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                 // a double-click, which toggles fit and actual size (macOS `ZoomableModifier.doubleTapGesture`), keeping the
                 // clicked point still. Waiting out a possible second click on a group made every click on one lag.
                 var lastEmptyClick: ClickRules.EmptyClick? = null
-                awaitEachGesture {
+                fun dbg(m: String) = println("DIAG ${System.nanoTime() / 1000} [${Thread.currentThread().name}] tap: $m")
+                dbg("handler START tool=$tool labels=${System.identityHashCode(labelMap)} groups=${System.identityHashCode(groups)}/${groups.size} uses=$usesOutliers multi=$multiChoiceMode")
+                try { awaitEachGesture {
                     awaitFirstDown()
+                    dbg("DOWN buttons=${currentEvent.buttons.isPrimaryPressed}")
                     if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    val up = waitForUpOrCancellation()
+                    if (up == null) { dbg("CANCELLED size=$size type=${currentEvent.type} changes=${currentEvent.changes.map { "${it.position} consumed=${it.isConsumed} pressed=${it.pressed}" }}"); return@awaitEachGesture }
+                    dbg("UP")
                     val pos = up.position
                     val img = transform.canvasToImage(pos, canvasSize)
                     val gid = if (usesOutliers) fvm.hitAt(img.x, img.y, vm.info.imageWidth.toFloat(), vm.info.imageHeight.toFloat()) else 0
@@ -264,7 +269,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     } else {
                         lastEmptyClick = ClickRules.EmptyClick(up.uptimeMillis, pos.x, pos.y)
                     }
-                }
+                } } catch (e: Throwable) { dbg("handler END ${e::class.simpleName}: ${e.message}"); throw e }
             }
             // Hover tracking drives arrow/line color + visibility (macOS `arrowSelected`).
             .onPointerEvent(PointerEventType.Move) { ev ->

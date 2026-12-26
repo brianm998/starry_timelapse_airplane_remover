@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
@@ -350,7 +351,13 @@ class DesktopFeatureRunner {
             // A feature's step (every feature, since ticket #1562) that never returns (a wait with no deadline of its own, a blocked UI thread, a waitForIdle that never goes
             // idle) would hold the job until its timeout: the watchdog dumps every thread and ends the JVM instead (ticket #415).
             watchdog = StepWatchdog(Thread.currentThread()).also { it.start() }
-            runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = FEATURE_TEST_TIMEOUT) {
+            val v2 = System.getenv("DIAG_V2") == "1"
+            println("DIAG api=${if (v2) "v2" else "v1"}")
+            val run: (suspend androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit) -> Unit = { body ->
+                if (v2) androidx.compose.ui.test.v2.runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = FEATURE_TEST_TIMEOUT, block = body)
+                else runDesktopComposeUiTest(width = 1400, height = 1100, testTimeout = FEATURE_TEST_TIMEOUT, block = body)
+            }
+            run {
                 try {
                     for (step in feature.steps) {
                         val method = methodMap[step.action] ?: throw RunnerError(
@@ -544,7 +551,15 @@ class DesktopFeatureRunner {
     private fun KeyHost(model: AppViewModel, content: @androidx.compose.runtime.Composable () -> Unit) {
         val focus = hostFocus
         androidx.compose.foundation.layout.Box(
-            androidx.compose.ui.Modifier.focusRequester(focus).focusable().onKeyEvent { com.star.desktop.ui.app.handleGlobalKey(it, model) },
+            androidx.compose.ui.Modifier.focusRequester(focus).focusable().onKeyEvent { com.star.desktop.ui.app.handleGlobalKey(it, model) }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            println("DIAG ${System.nanoTime() / 1000} [${Thread.currentThread().name}] root: ${e.type} ${e.changes.map { "${it.position} pressed=${it.pressed} consumed=${it.isConsumed}" }}")
+                        }
+                    }
+                },
         ) { content() }
         androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     }
@@ -589,6 +604,7 @@ class DesktopFeatureRunner {
         t.waitForIdle()
         val node = t.onAllNodes(hasTestTag(id))[0]
         val config = node.fetchSemanticsNode().config
+        println("DIAG ${System.nanoTime() / 1000} [${Thread.currentThread().name}] click $id clock=${t.mainClock.currentTime} bounds=${node.fetchSemanticsNode().boundsInRoot} roots=${t.onAllNodes(isRoot()).fetchSemanticsNodes().size}")
         // A button or a switch is pressed through its own action: a pointer click on the ones in the right panel (under a hover tip) did not
         // reach them in the test host. A field, or a spot on the frame that has no action, needs the pointer, which is what a user's click is.
         val role = config.getOrNull(SemanticsProperties.Role)
