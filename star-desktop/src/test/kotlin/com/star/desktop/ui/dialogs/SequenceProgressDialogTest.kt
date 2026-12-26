@@ -69,7 +69,7 @@ class SequenceProgressDialogTest {
 
     @Test fun aConfigIsInspectedBeforeItIsOpened() {
         val open = source("ui/app/AppViewModel.kt").substringAfter("fun openConfig(path: String, thenProcess: Boolean = false) {").substringBefore("fun restartAbandonedRun")
-        val inspect = open.indexOf("showCleanedUpPanel(path)")
+        val inspect = open.indexOf("showCleanedUpPanel(path,")
         val launch = open.indexOf("launchOpen(")
         assertTrue(inspect in 0 until launch, "the daemon would fail on the missing frames folder before the panel is shown: $open")
     }
