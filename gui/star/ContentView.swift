@@ -30,9 +30,9 @@ struct ContentView: View {
                 }
             }
             // these may show on top
-            if viewModel.showInfoDialog { InfoDialogView() }
-            if viewModel.showErrorAlert { self.errorAlert }
-            if viewModel.showCloseConfirmation { self.closeConfirmationAlert }
+            if viewModel.showInfoDialog { InfoDialogView().showsSystemCursorOverHorizonPainter() }
+            if viewModel.showErrorAlert { self.errorAlert.showsSystemCursorOverHorizonPainter() }
+            if viewModel.showCloseConfirmation { self.closeConfirmationAlert.showsSystemCursorOverHorizonPainter() }
         }
         .sheet(isPresented: $bindableViewModel.showUserPreferencesSheet) {
             UserPreferencesEditingView(viewModel: viewModel)
@@ -519,6 +519,7 @@ struct WarningBannerView: View {
                         ? Color.red.opacity(0.94)
                         : Color.yellow.opacity(0.94))
           .cornerRadius(10)
+          .showsSystemCursorOverHorizonPainter()
           .padding(.top, 10)
     }
 }

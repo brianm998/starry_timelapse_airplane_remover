@@ -49,7 +49,7 @@
   "cli.help.terminal_log_level": "Mức nhật ký mà star sẽ xuất thẳng ra cửa sổ dòng lệnh.",
   "cli.help.tiff_compression": "Nén TIFF cho các khung hình trích xuất từ video: packbits (mặc định) hoặc none. Khung hình không nén được đọc nhanh hơn khoảng 1,5 đến 2 lần; khung hình có nén chỉ nhỏ hơn khi khung hình có vùng phẳng lớn, như mặt đất màu đen.",
   "cli.help.use": "star được phép dùng bao nhiêu tài nguyên của máy Mac này: đầy đủ (mặc định), cân bằng hoặc nhẹ.\nĐầy đủ dùng mọi thứ máy có. Cân bằng và Nhẹ giới hạn mức dùng bộ nhớ, CPU, GPU và\nổ đĩa, đồng thời chạy ở mức ưu tiên thấp hơn để các ứng dụng khác vẫn mượt.",
-  "cli.help.use_gpu": "Sử dụng GPU (Metal, trên các Mac được hỗ trợ) cho các nhân xử lý biến dạng\ncăn chỉnh và hợp nhất trung vị. Bật theo mặc định; máy không có GPU được hỗ trợ\nsẽ vẫn dùng CPU bất kể cờ này. --no-use-gpu sẽ tắt tính năng này và luôn dùng\nCPU. Được lưu vào cấu hình như mọi cờ khác ở đây, vì vậy việc tiếp tục mà\nkhông lặp lại cờ này sẽ giữ nguyên lựa chọn tương tự.",
+  "cli.help.use_gpu": "Sử dụng GPU (Metal, trên các Mac được hỗ trợ) cho các nhân xử lý biến dạng\ncăn chỉnh và hợp nhất trung vị. Bật theo mặc định khi GPU dùng chung bộ nhớ với CPU\n(Apple silicon), ngược lại thì tắt; máy không có GPU được hỗ trợ\nsẽ vẫn dùng CPU bất kể cờ này. --no-use-gpu sẽ tắt tính năng này và luôn dùng\nCPU. Được lưu vào cấu hình như mọi cờ khác ở đây, vì vậy việc tiếp tục mà\nkhông lặp lại cờ này sẽ giữ nguyên lựa chọn tương tự.",
   "cli.help.use_gpu_for_akaze": "Sử dụng phiên bản triển khai lại AKAZE được viết từ đầu và tăng tốc bằng GPU để phát hiện điểm đặc trưng mặt đất, thay cho cv::AKAZE gốc của OpenCV. Tắt theo mặc định, khác với --use-gpu: phần nội bộ của AKAZE trong OpenCV không được công khai qua bất kỳ API công khai nào, vì vậy đây là một bản chuyển đổi hoàn toàn mới được xác thực so với cv::AKAZE thực thay vì gọi đến nó, và nó mang rủi ro sai lệch hành vi lớn hơn so với các nhân warp/hợp nhất mà --use-gpu bao phủ. Yêu cầu phần cứng GPU bất kể cờ này. Được lưu vào cấu hình như mọi cờ khác ở đây.",
   "cli.help.use_gpu_for_sift": "Sử dụng phiên bản triển khai lại SIFT được viết từ đầu và tăng tốc bằng GPU để phát hiện điểm đặc trưng bầu trời/ngôi sao, thay cho cv::SIFT gốc của OpenCV. Tắt theo mặc định, khác với --use-gpu: phần nội bộ của SIFT trong OpenCV không được công khai qua bất kỳ API công khai nào, vì vậy đây là một bản chuyển đổi hoàn toàn mới được xác thực so với cv::SIFT thực thay vì gọi đến nó, và nó mang rủi ro sai lệch hành vi lớn hơn so với các nhân warp/hợp nhất mà --use-gpu bao phủ. Yêu cầu phần cứng GPU bất kể cờ này. Được lưu vào cấu hình như mọi cờ khác ở đây.",
   "cli.help.version": "Hiện số phiên bản",
@@ -1365,5 +1365,9 @@
   "warning.title.nothing_to_align": "Khung hình được giữ nguyên",
   "warning.nothing_to_align.message": "star không có khung hình lân cận nào dùng được để làm sạch khung hình {0}, nên đã giữ nguyên điểm ảnh của chính khung hình đó, kể cả máy bay. Các khung hình khác như vậy chỉ được ghi vào nhật ký.",
   "warning.title.video_imported_short": "Video được nhập không đầy đủ",
-  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả."
+  "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả.",
+  "cli.success": "star đã xử lý thành công",
+  "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
+  "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}",
+  "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không."
 }

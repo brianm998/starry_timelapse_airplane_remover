@@ -7,13 +7,13 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import com.star.desktop.domain.FieldInput
 import com.star.desktop.ui.components.ArtImage
 import com.star.desktop.ui.components.StarArt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +41,7 @@ import com.star.desktop.domain.KeypointDivisor
 import com.star.desktop.domain.KeypointDivisorDraft
 import com.star.desktop.ui.components.modalScrim
 import com.star.desktop.ui.components.HoverTip
+import com.star.desktop.ui.components.resourcePainter
 import com.star.proto.KeypointDivisorAdvice
 import kotlin.math.abs
 import androidx.compose.material3.Button
@@ -284,7 +285,7 @@ private fun WithTile(art: StarArt, side: Int, alignment: Alignment, modifier: Mo
         Box(Modifier.padding(start = (side + 10).dp)) { content() }
         Box(Modifier.matchParentSize()) {
             Image(
-                painter = painterResource(art.resourcePath),
+                painter = resourcePainter(art.resourcePath),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alignment = alignment,
@@ -426,6 +427,7 @@ fun SpeedSharpnessDialog(initial: Double, advice: KeypointDivisorAdvice?, onCanc
                     Text(localized(preset.blurbKey), color = StarColors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(start = 88.dp))
                 }
             }
+            val customIsWrong = KeypointDivisor.parse(customText) == null
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(localized("ui.or_use"), color = StarColors.textSecondary, fontSize = 15.sp)
                 BasicTextField(
@@ -442,10 +444,17 @@ fun SpeedSharpnessDialog(initial: Double, advice: KeypointDivisorAdvice?, onCanc
                     modifier = Modifier
                         .width(70.dp)
                         .background(StarColors.sidePanel)
+                        .border(1.dp, if (customIsWrong) StarColors.red else StarColors.cellDefault)
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .onFocusChanged { customFocused = it.isFocused },
                 )
                 Text(localized("ui.any_number_from_1_to_8_1_is_full_size_2_is"), color = StarColors.textDisabled, fontSize = 11.sp)
+            }
+            if (customIsWrong) {
+                Text(
+                    localized("ui.enter_a_number_from_a_to_b", FieldInput.bound(1.0), FieldInput.bound(KeypointDivisor.MAX)),
+                    color = StarColors.red, fontSize = 11.sp,
+                )
             }
             if (KeypointDivisor.isTooHigh(divisor)) {
                 Text(localized("ui.keypoint_too_high", KeypointDivisor.format(divisor)), color = StarColors.yellow, fontSize = 13.sp)

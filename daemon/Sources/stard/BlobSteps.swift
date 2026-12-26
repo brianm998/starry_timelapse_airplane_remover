@@ -127,8 +127,9 @@ enum BlobSteps {
 
     private static func setParameter(_ change: Star_V1_BlobStepArgChange, on processor: CustomBlobProcessor) throws {
         let index = Int(change.stepIndex)
-        guard processor.steps.indices.contains(index) else { throw Failure.noSuchStep(index) }
-        switch processor.steps[index] {
+        let steps = processor.steps
+        guard steps.indices.contains(index) else { throw Failure.noSuchStep(index) }
+        switch steps[index] {
         case .findBlobs(let args):                    try update(args, change, processor)
         case .smallBlobRemover(let args):             try update(args, change, processor)
         case .linearBlobConnector(let args):          try update(args, change, processor)

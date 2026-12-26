@@ -35,7 +35,8 @@ public enum GPUCapability: Sendable {
     /// `useGPUForAKAZE` stand for, and has been measured well enough to be on by default. That is the
     /// Metal backend and only that: the wgpu-native one does the warp and the aligned merge, not the
     /// keypoint pyramids, and is opt-in until it has been timed on real hardware. `Config` defaults
-    /// the three flags, and sizes its keypoint memory estimates, from this rather than from
+    /// the two keypoint flags, and sizes its keypoint memory estimates, from this (the merge flag
+    /// is narrower: `mergeOnByDefault`) rather than from
     /// `isAvailable()`, so a merge-only backend cannot make it believe the keypoints are on the GPU too.
     public static func hasFullAcceleration() -> Bool {
         #if canImport(Metal) && os(macOS)
@@ -43,6 +44,25 @@ public enum GPUCapability: Sendable {
         #else
         return false
         #endif
+    }
+
+    /// Whether the system's default Metal device shares memory with the CPU (true on Apple silicon,
+    /// false for a discrete card), or nil when there is no Metal device.
+    public static func deviceHasUnifiedMemory() -> Bool? {
+        #if canImport(Metal) && os(macOS)
+        return MTLCreateSystemDefaultDevice()?.hasUnifiedMemory
+        #else
+        return nil
+        #endif
+    }
+
+    /// Whether a new configuration has GPU merge (`Config.useGPUForMerge`) on: only with a Metal
+    /// device that has unified memory. The merge has not been measured on a discrete GPU and can
+    /// lock one up, so there it is a choice the user makes. `unifiedMemory` is nil for no device,
+    /// and injectable so tests never depend on the machine.
+    public static func mergeOnByDefault(
+        unifiedMemory: () -> Bool? = { GPUCapability.deviceHasUnifiedMemory() }) -> Bool {
+        unifiedMemory() == true
     }
 
     /// Name of the environment variable that forces the CPU median merge from outside the process.
