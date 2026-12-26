@@ -113,7 +113,7 @@ x86_64 targets (without it the codecs fall back to C and encode several times sl
 |---|---|
 | macOS | Xcode command line tools, `brew install nasm pkgconf meson ninja cmake`. An arm64 Mac cross-compiles the x86_64 slice. |
 | Linux | `sudo apt-get install build-essential nasm pkg-config cmake meson ninja-build git curl xz-utils` |
-| Windows | an MSYS2 **MINGW64** shell with `base-devel git curl xz diffutils file` and the `mingw-w64-x86_64-` `toolchain nasm cmake ninja meson pkgconf` packages |
+| Windows | an MSYS2 **MINGW64** shell with `base-devel git curl xz diffutils file perl` and the `mingw-w64-x86_64-` `toolchain nasm cmake ninja meson pkgconf` packages |
 
 `start_development.sh` builds it for the active architecture; `release_darwin.sh` builds the universal one;
 `preflight.sh` stops `gui/release.sh` and `gui/local_release.sh` up front if it is missing or lacks a slice.

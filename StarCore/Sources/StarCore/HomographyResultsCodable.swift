@@ -40,13 +40,16 @@ public struct HomographyResultsCodable: Codable, Sendable {
         return ret
     }
 
-    // the average of the deviation of neighbors by frame distance
+    // the average of the deviation of neighbors by frame distance.  NaN when no neighbor
+    // has a matrix; an entry for this frame itself has no distance and is not counted.
     public var compositeDeviation: Double {
         var ret: Double = 0
         var count: Double = 0
         
         for homographyInfo in neighborHomography {
-            if let homography = homographyInfo.homography {
+            if let homography = homographyInfo.homography,
+               homographyInfo.frameIndex != frameIndex
+            {
                 let offset = Double(abs(homographyInfo.frameIndex - frameIndex))
                 ret += homographyDeviation(homography)/offset
                 count += 1
@@ -84,17 +87,20 @@ public struct HomographyResultsCodable: Codable, Sendable {
     /// checks, same thresholds — `alignmentLooksOk` is defined in terms of this.
     public func partitionWarps() -> WarpPartition {
 
-        var slopes: [Double] = []
+        // A warp to this frame itself has no distance to take a slope over, and says
+        // nothing about a neighbor, so it is in neither half of the split.
+        let neighbors = neighborHomography.filter { $0.frameIndex != frameIndex }
 
-        for homography in neighborHomography {
-            let frameDistance = abs(self.frameIndex-Int(homography.frameIndex))
-            slopes.append(homography.deviation/Double(frameDistance))
-        }
+        // Only measured warps have a say in the median.  A failed one carries deviation 0,
+        // and counting that as a slope dragged the median down, to zero once more than half
+        // of the set had failed, which condemned the good warps beside it.
+        let slopes = neighbors.compactMap { warp -> Double? in
+            guard warp.homography != nil else { return nil }
+            return warp.deviation/Double(abs(frameIndex - warp.frameIndex))
+        }.sorted()
 
         var goodWarps: [AlignmentWarpInfoCodable] = []
         var badWarps: [AlignmentWarpInfoCodable] = []
-
-        slopes.sort(by: { $0 < $1 })
 
         // Translation smoothness check: in a well-aligned moving timelapse,
         // each neighbor's tx and ty should track a roughly linear function of
@@ -110,7 +116,7 @@ public struct HomographyResultsCodable: Codable, Sendable {
         // We need a meaningful regression to do this; with fewer than four
         // points the line is over-fit and we skip the check.
         let translationPoints: [(d: Double, tx: Double, ty: Double)] =
-          neighborHomography.compactMap { h in
+          neighbors.compactMap { h in
               guard let m = h.homography, m.count >= 6 else { return nil }
               let d = Double(h.frameIndex - self.frameIndex)
               return (d: d, tx: m[2], ty: m[5])
@@ -130,63 +136,69 @@ public struct HomographyResultsCodable: Codable, Sendable {
         // RANSAC outlier signatures we want to catch.
         let maxTranslationResidual: Double = 3.0
 
-        let medianIndex = slopes.count/2
-        if medianIndex < slopes.count {
-            let medianSlope = slopes[medianIndex]
-            //Log.d("frame \(frameIndex) got medianSlope \(medianSlope)")
-            for homography in neighborHomography {
-                let frameDistance = abs(self.frameIndex-Int(homography.frameIndex))
-                let alignmentSlope = homography.deviation/Double(frameDistance)
-                /*
-                 three checks here:
-                 - deviation isn't too large in general
-                   fast clouds without stars can get large deviation
-                 - alignment slope is close to constant
-                   deviation should be evenly spaced by frame distance
-                 - tx and ty are close to the line fit through all neighbors,
-                   to catch RANSAC outliers whose deviation magnitude is in
-                   range but whose translation direction is wrong
-                 */
+        // A sky that does not move between frames gives a median of (nearly) zero, and a
+        // ±8% band around that is narrower than the noise of the fit: identity warps would
+        // all fail it.  There the other checks decide alone.
+        let minimumMedianSlope: Double = 0.1
 
+        // With no measured warp there is no median and nothing to trust: all are suspect.
+        //
+        // Deliberately not logged.  The gui's alignment deviation chart partitions every
+        // frame of the sequence each time it redraws, and every frame not yet aligned
+        // lands here — so a line here was two thousand lines per redraw at `.debug`,
+        // 2.4 million of the 2.6 million lines in one session's log, and a log writer
+        // that fell twenty minutes behind trying to keep up.
+        let medianSlope = slopes.isEmpty ? 0 : slopes[slopes.count/2]
+        let slopeTestApplies = medianSlope >= minimumMedianSlope
 
-                let maxHomographyDivergence: Double = 20 // XXX make this a parameter
-                let maxSlopeDivergence: Double = 1.08    // XXX make this a parameter
+        for homography in neighbors {
+            guard homography.homography != nil else {
+                badWarps.append(homography)
+                continue
+            }
+            let frameDistance = abs(self.frameIndex-Int(homography.frameIndex))
+            let alignmentSlope = homography.deviation/Double(frameDistance)
+            /*
+             three checks here:
+             - deviation isn't too large in general
+               fast clouds without stars can get large deviation
+             - alignment slope is close to constant
+               deviation should be evenly spaced by frame distance
+             - tx and ty are close to the line fit through all neighbors,
+               to catch RANSAC outliers whose deviation magnitude is in
+               range but whose translation direction is wrong
+             */
 
-                var translationOk = true
-                if let translationFit,
-                   let m = homography.homography,
-                   m.count >= 6
-                {
-                    let d = Double(homography.frameIndex - self.frameIndex)
-                    let predictedTx = translationFit.txLine.a * d + translationFit.txLine.b
-                    let predictedTy = translationFit.tyLine.a * d + translationFit.tyLine.b
-                    if abs(m[2] - predictedTx) > maxTranslationResidual ||
-                       abs(m[5] - predictedTy) > maxTranslationResidual {
-                        translationOk = false
-                    }
-                }
+            let maxHomographyDivergence: Double = 20 // XXX make this a parameter
+            let maxSlopeDivergence: Double = 1.08    // XXX make this a parameter
 
-                if homography.deviation < maxHomographyDivergence*Double(frameDistance),
-                   alignmentSlope < medianSlope * maxSlopeDivergence,
-                   alignmentSlope > medianSlope / maxSlopeDivergence,
-                   translationOk
-                {
-                    // rough estimate
-                    goodWarps.append(homography)
-                } else {
-                    badWarps.append(homography)
+            let slopeOk = !slopeTestApplies ||
+              (alignmentSlope < medianSlope * maxSlopeDivergence &&
+               alignmentSlope > medianSlope / maxSlopeDivergence)
+
+            var translationOk = true
+            if let translationFit,
+               let m = homography.homography,
+               m.count >= 6
+            {
+                let d = Double(homography.frameIndex - self.frameIndex)
+                let predictedTx = translationFit.txLine.a * d + translationFit.txLine.b
+                let predictedTy = translationFit.tyLine.a * d + translationFit.tyLine.b
+                if abs(m[2] - predictedTx) > maxTranslationResidual ||
+                   abs(m[5] - predictedTy) > maxTranslationResidual {
+                    translationOk = false
                 }
             }
-        } else {
-            // ALL FAIL :(
-            // here we don't know the median, so all are bad :(
-            //
-            // Deliberately not logged.  The gui's alignment deviation chart partitions every
-            // frame of the sequence each time it redraws, and every frame not yet aligned
-            // lands here — so a line here was two thousand lines per redraw at `.debug`,
-            // 2.4 million of the 2.6 million lines in one session's log, and a log writer
-            // that fell twenty minutes behind trying to keep up.
-            badWarps = neighborHomography
+
+            if homography.deviation < maxHomographyDivergence*Double(frameDistance),
+               slopeOk,
+               translationOk
+            {
+                // rough estimate
+                goodWarps.append(homography)
+            } else {
+                badWarps.append(homography)
+            }
         }
 
         return WarpPartition(good: goodWarps, suspect: badWarps)
