@@ -216,7 +216,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     /// The sweep decodes from the first frame and needs no table, so it is never restarted.  A table that disagrees with the count
     /// it is working to is of something else: the video then goes without jumps.
     private func adopt(_ table: VideoFrameTimes?) {
-        guard !stopped, !completionRecorded, book.error == nil else { return }
+        // A cancelled read can come back before `stop()`'s own block has run.
+        guard !stopped, !tableRead.isCancelled, !completionRecorded, book.error == nil else { return }
         guard let table, table.count == book.frameCount else {
             Log.w("no timestamp table for \(videoPath) matching its \(book.frameCount) frames: extracting in order only")
             return
@@ -289,10 +290,11 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
     /// Stops every ffmpeg.  What is already extracted stays, and the sidecar says the folder is not complete, so a reopen resumes.
     public func stop() {
+        // Now, not behind whatever the queue is busy with: it has its own lock.
+        tableRead.cancel()
         queue.async {
             guard !self.stopped else { return }
             self.stopped = true
-            self.tableRead.cancel()
             self.unregister()
             self.pendingUserWork?.cancel()
             for worker in self.allWorkers { self.stop(worker) }
@@ -531,8 +533,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             return Array(state.runs.values)
         }
         for run in runs { run.killNow() }
-        tableRead.cancel()
-        // The queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on the queue, not here.
+        // Cancels the table read at once; the queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on
+        // the queue, not here.
         stop()
     }
 
