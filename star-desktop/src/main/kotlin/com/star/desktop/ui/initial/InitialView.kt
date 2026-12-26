@@ -49,7 +49,6 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import com.star.desktop.ui.components.ArtImage
 import com.star.desktop.ui.components.StarArt
@@ -67,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.ui.components.HoverTip
 import com.star.desktop.ui.app.AppViewModel
+import com.star.desktop.ui.components.resourcePainter
 import com.star.desktop.ui.theme.StarColors
 import java.io.File
 import com.star.desktop.ui.theme.StarType
@@ -100,7 +100,7 @@ fun InitialView(vm: AppViewModel, modifier: Modifier = Modifier) {
     ) {
         // The night-sky still, cropped (never stretched); the intro video covers it when it plays, and draws nothing when it is missing.
         Image(
-            painter = painterResource(StarArt.ART_WELCOME_BACKGROUND.resourcePath),
+            painter = resourcePainter(StarArt.ART_WELCOME_BACKGROUND.resourcePath),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

@@ -13,7 +13,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +40,7 @@ import com.star.desktop.domain.KeypointDivisor
 import com.star.desktop.domain.KeypointDivisorDraft
 import com.star.desktop.ui.components.modalScrim
 import com.star.desktop.ui.components.HoverTip
+import com.star.desktop.ui.components.resourcePainter
 import com.star.proto.KeypointDivisorAdvice
 import kotlin.math.abs
 import androidx.compose.material3.Button
@@ -284,7 +284,7 @@ private fun WithTile(art: StarArt, side: Int, alignment: Alignment, modifier: Mo
         Box(Modifier.padding(start = (side + 10).dp)) { content() }
         Box(Modifier.matchParentSize()) {
             Image(
-                painter = painterResource(art.resourcePath),
+                painter = resourcePainter(art.resourcePath),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alignment = alignment,

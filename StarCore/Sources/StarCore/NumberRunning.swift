@@ -13,32 +13,12 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 public actor NumberRunning {
-    private var count: UInt = 0 {
-        didSet(newValue) {
-            if let updateCallback {
-                updateCallback(newValue)
-            }
-        }
-    }
-    private var updateCallback: ((UInt)->Void)?
+    private var count: UInt = 0
 
-    private weak var taskMaster: TaskMaster?
-    
     public init() { }
-
-    public func set(taskMaster: TaskMaster) {
-        self.taskMaster = taskMaster
-    }
-    
-    public func updateCallback(updateCallback: @escaping (UInt)->Void) {
-        self.updateCallback = updateCallback
-        updateCallback(count)
-    }
 
     public func decrement() {
         if count > 0 {count -= 1} else { Log.e("cannot decrement past zero") }
-        // let the task master know that it can maybe start a pending task
-        Task { await taskMaster?.enableTask() }
     }
 
     public func startOnIncrement(to max: UInt) -> Bool {

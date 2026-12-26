@@ -1,6 +1,6 @@
 package com.star.desktop.ui.dialogs
 
-import androidx.compose.ui.graphics.ImageBitmap
+import com.star.desktop.util.plainBitmap
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,8 +8,8 @@ import kotlin.test.assertNull
 
 /** The modal's newest-frame picture asks for the thumbnail size first and falls back to the full preview (ticket #1606). */
 class ProcessingNewestLoaderTest {
-    private val small = ImageBitmap(4, 3)
-    private val full = ImageBitmap(40, 30)
+    private val small = plainBitmap(4, 3)
+    private val full = plainBitmap(40, 30)
 
     @Test fun thumbnailPreferred() = runTest {
         val asked = mutableListOf<Boolean>()
@@ -30,7 +30,7 @@ class ProcessingNewestLoaderTest {
     }
 
     @Test fun bigPreviewIsDecodedToTheBox() = runTest {
-        val got = newestPictureLoader { _, _ -> ImageBitmap(1617, 1080) }(7)!!
+        val got = newestPictureLoader { _, _ -> plainBitmap(1617, 1080) }(7)!!
         assertEquals(true, got.width <= 192 && got.height <= 128)
         assertEquals("${got.width}x${got.height}", ProcessingThumbnailDebug.lastSize)
     }

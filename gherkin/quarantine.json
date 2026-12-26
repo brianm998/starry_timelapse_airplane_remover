@@ -1,12 +1,5 @@
 {
-  "mac-gui": {
-    "uiPainterOpens": {
-      "kind": "unknown",
-      "reason": "When I paint a band across \"painter.canvas\": the band painted across painter.canvas did not take (GuiFeatureRunner.swift ~212-215); product or XCUITest drag on a hosted VM, not settled",
-      "ticket": "needed",
-      "since": "2026-12-07"
-    }
-  },
+  "mac-gui": {},
   "desktop": {
     "uiMultiChoiceOtherFrames": {
       "os": ["linux", "windows"],
