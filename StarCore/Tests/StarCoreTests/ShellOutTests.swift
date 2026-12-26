@@ -44,6 +44,9 @@ final class ShellOutTests: XCTestCase {
             guard let pid = pid_t(failure.output.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 return XCTFail("no pid in \(failure.output)")
             }
+            // On Linux the dead child can be waiting a moment to be reaped, which `kill` counts as there.
+            let deadline = Date().addingTimeInterval(5)
+            while kill(pid, 0) == 0, Date() < deadline { usleep(10_000) }
             XCTAssertNotEqual(kill(pid, 0), 0, "the child is still there")
         }
     }
