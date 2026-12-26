@@ -51,8 +51,13 @@ let bridgeCXXSettings: [CXXSetting] = starcppCXXSettings + [
 ]
 
 #elseif os(Linux)
-let opencvLibPath = "../opencv/lib/linux"
-let opencvLib    = "../opencv/lib/linux/libopencv2.a"
+// Absolute, not "../opencv/...": a relative path in unsafeFlags is resolved against whatever working
+// directory the build system gives the tool. swiftbuild (the `swift build` default from Swift 6.4) runs
+// clang from the common ancestor of the local packages, the repo root, so "../opencv/include" pointed
+// beside the checkout and <opencv2/core.hpp> was not found. (cli/Package.swift does the same for dtRoot.)
+let opencvRoot = "\(Context.packageDirectory)/../opencv"
+let opencvLibPath = "\(opencvRoot)/lib/linux"
+let opencvLib    = "\(opencvRoot)/lib/linux/libopencv2.a"
 
 // Swift's bundled Clang on Linux doesn't automatically find the system GCC
 // C++ standard library headers (libstdc++).  We list several GCC versions so
@@ -119,7 +124,7 @@ let starcppCXXSettings: [CXXSetting] = [
     ]),
 ]
 let bridgeCXXSettings: [CXXSetting] = starcppCXXSettings + [
-    .unsafeFlags(["-I../opencv/include"]),  // same relative base as linker's ../opencv/lib/linux
+    .unsafeFlags(["-I\(opencvRoot)/include"]),
 ]
 
 #elseif os(Windows)

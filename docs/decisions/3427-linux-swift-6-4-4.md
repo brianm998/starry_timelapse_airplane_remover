@@ -13,6 +13,9 @@ Linux CI and releases used Swift 6.0, so concurrency and Foundation fixes did no
 - Swift 6.4 defaults to the swiftbuild build system. `release_linux.sh` asks `--show-bin-path` for the products,
   accepts a `.resources` or `.bundle` resource directory (the .deb still installs `.resources`), and leaves
   `cli/.build/release` pointing at the products.
+- swiftbuild runs the compiler from the repo root, not the package, so `StarCpp/Package.swift` gives its Linux
+  OpenCV include and library paths as absolute paths (`cli` and `daemon` already did for the decision trees).
+  We fix such paths rather than pass `--build-system native`, which is deprecated.
 
 ## Oldest supported Linux
 
