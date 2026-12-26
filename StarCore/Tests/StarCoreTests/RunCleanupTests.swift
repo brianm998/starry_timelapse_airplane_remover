@@ -222,6 +222,42 @@ final class RunCleanupTests: XCTestCase {
         XCTAssertTrue(exists(tree.rendered.videoPath))
     }
 
+    #if !os(Windows)
+    func testAnotherStarExtractingKeepsEveryFrame() throws {
+        let tree = try makeTree()
+        // the parent of the test run is a live process that is not this one
+        let staged = "\(tree.framesDir)/.extracting/\(getppid())-aaaaaaaa-0/image_0001.tiff"
+        try write(staged)
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
+
+        XCTAssertFalse(RunCleanup.removesFrames(tree.config, rendered: tree.rendered))
+        let outcome = try RunCleanup.runAndMark(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertEqual(outcome.plan.outputFrames, [])
+        XCTAssertEqual(outcome.plan.extractedFiles, [])
+        XCTAssertEqual(outcome.plan.workingDirectories, [])
+        XCTAssertEqual(outcome.plan.directoriesIfEmpty, [])
+        assertOutputKept(tree)
+        assertInputFramesKept(tree)
+        XCTAssertTrue(exists(staged))
+        XCTAssertTrue(exists("\(tree.framesDir)/\(AudioSidecar.losslessFilename)"))
+        XCTAssertTrue(exists("\(tree.framesDir)/\(FrameExtractionSidecar.fileName)"))
+        try assertOnlyConfigInTemp(tree)
+        XCTAssertEqual(RunCleanup.State.of(try Config.read(fromJsonFilename: tree.configPath)), .workingFilesDeleted)
+    }
+    #endif
+
+    func testADeadStarsStagingGoesWithTheFrames() throws {
+        let tree = try makeTree()
+        try write("\(tree.framesDir)/.extracting/\(Int32.max - 1)-aaaaaaaa-0/image_0001.tiff")
+
+        XCTAssertTrue(RunCleanup.removesFrames(tree.config, rendered: tree.rendered))
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertFalse(exists(tree.outputDir))
+        XCTAssertFalse(exists(tree.framesDir))
+    }
+
     func testPlanningDeletesNothing() throws {
         let tree = try makeTree()
 

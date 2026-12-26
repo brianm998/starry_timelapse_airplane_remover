@@ -6,7 +6,8 @@ import Foundation
 /// The temp working files always go, apart from the saved config.  When the sequence came from a video
 /// (`Config.sourceVideoPath`) and its output video was rendered, the output frames and the frames extracted from the video go
 /// too: the video that went in and the video that came out are what is left.  An image sequence the user brought keeps its
-/// images, input and output.  A video that left frames out takes no frames with it.
+/// images, input and output.  A video that left frames out takes no frames with it, and neither does a run whose frames folder
+/// another star is extracting into: only its temp working files go.
 ///
 /// The output and extracted-frame folders are never removed wholesale, since either can be a folder the user chose or already
 /// had: only the files star writes there are deleted, and a folder goes once it is empty.  In the frames folder those are the
@@ -113,12 +114,17 @@ public enum RunCleanup {
         try config.writeJson(named: configPath, overwrite: true)
     }
 
-    /// Whether a successful render of this sequence takes the output and extracted frames with it.
+    /// Whether a successful render of this sequence takes the output and extracted frames with it.  It does not while another
+    /// process has a staging folder in the frames folder.  Only other processes count: callers ask before stopping their own
+    /// extraction, which must not keep the frames.
     public static func removesFrames(_ config: Config, rendered: Rendered?) -> Bool {
         // a video that left frames out does not stand in for them, nor for the work done on them
         guard config.sourceVideoPath != nil, let rendered, rendered.missingFrames == 0 else { return false }
         // nothing is given up for a video that is not there
-        return FileManager.default.fileExists(atPath: rendered.videoPath)
+        guard FileManager.default.fileExists(atPath: rendered.videoPath) else { return false }
+        // nor from under a star that is extracting the same video, which also shares the output folder
+        return !ExtractionStaging.hasLiveOwner(inRoot: "\(extractedFramesDirectory(config))/\(extractionStagingName)",
+                                               countingOwnProcessExcept: nil)
     }
 
     /// - Parameters:

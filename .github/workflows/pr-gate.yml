@@ -61,6 +61,14 @@ jobs:
     with:
       platforms: linux
 
+  ffmpeg-macos:
+    name: ffmpeg (macos)
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    uses: ./.github/workflows/ffmpeg-gpu.yml
+    with:
+      platforms: macos
+
   opencv-macos:
     name: OpenCV (macos)
     needs: changes
@@ -388,13 +396,14 @@ jobs:
   # commit, which says nothing about `macos`: that has its own proof.
   macos:
     name: macOS build + tests (macos-15)
-    needs: [changes, opencv-macos, linux]
+    needs: [changes, opencv-macos, ffmpeg-macos, linux]
     # `!cancelled()` stops a skipped `linux` (already proven on a push to develop) from skipping this job with it: a failed `linux` still does.
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
       && needs.changes.outputs.macos_proven != 'true'
       && needs.opencv-macos.result == 'success'
+      && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
     steps:
@@ -413,6 +422,21 @@ jobs:
         with:
           name: opencv-macos
           path: opencv
+
+      # ffmpeg/ffprobe for StarCore's video tests, which skip without them.
+      - name: Fetch ffmpeg/ffprobe
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ffmpeg-macos-universal
+          path: external_binaries/bin
+
+      # `-version` is not piped into head: a pipe would report head's exit status, or fail a working tool under pipefail.
+      - name: Make ffmpeg/ffprobe executable and point STAR_FFMPEG_DIR at them
+        run: |
+          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
+          external_binaries/bin/ffmpeg -hide_banner -version
+          external_binaries/bin/ffprobe -hide_banner -version
+          echo "STAR_FFMPEG_DIR=$GITHUB_WORKSPACE/external_binaries/bin" >> "$GITHUB_ENV"
 
       - name: Cache StarDecisionTrees
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -439,8 +463,17 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # run 48816234108: 1828 executed, 48 skipped
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 70 "macOS StarCore"
+          # run 51945342691, without ffmpeg: 2109 executed, 72 skipped, 60 of them video tests; ceiling ~2x the other 12
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "macOS StarCore"
+          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
+          # Matches both XCTest line formats.
+          for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do
+            grep -Eq "Test Case '[^']*$class[. ][^']*' passed" starcore-test.log ||
+              { echo "::error::no test of $class passed in starcore-test.log"; exit 1; }
+            if grep -E "Test Case '[^']*$class[. ][^']*' failed" starcore-test.log; then
+              echo "::error::a test of $class failed in starcore-test.log"; exit 1
+            fi
+          done
 
       - name: Keep the log
         if: always()
