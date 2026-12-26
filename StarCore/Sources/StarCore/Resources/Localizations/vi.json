@@ -1369,5 +1369,6 @@
   "cli.success": "star đã xử lý thành công",
   "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
   "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}",
-  "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không."
+  "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không.",
+  "error.outlier_file_unreadable": "Không thể đọc tệp ngoại lai đã lưu {0}. star giữ nguyên tệp và không tìm lại các ngoại lai của khung này."
 }

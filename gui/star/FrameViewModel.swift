@@ -542,9 +542,9 @@ public class FrameViewModel {
     }
 
     /// Load this frame's full outlier groups and build their views.
-    func loadFullOutliers() async {
+    func loadFullOutliers() async throws {
         guard let frame else { return }
-        try? await frame.loadOutliers(loadOnly: true)
+        try await frame.loadOutliers(loadOnly: true)
         if outlierViews == nil {
             await setOutlierGroups()
         }

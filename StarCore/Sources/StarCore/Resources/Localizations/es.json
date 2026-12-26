@@ -1369,5 +1369,6 @@
   "cli.success": "El procesamiento de star se completó correctamente",
   "cli.success_output_folder": "El procesamiento de star se completó correctamente, la secuencia de salida está en {0}",
   "cli.success_output_video": "El procesamiento de star se completó correctamente, el vídeo de salida es {0}",
-  "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado."
+  "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado.",
+  "error.outlier_file_unreadable": "No se puede leer el archivo de atípicos guardado {0}. star lo ha dejado sin cambios y no ha vuelto a buscar los atípicos de este fotograma."
 }

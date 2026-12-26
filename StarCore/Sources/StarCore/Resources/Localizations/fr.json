@@ -1369,5 +1369,6 @@
   "cli.success": "Le traitement par star a réussi",
   "cli.success_output_folder": "Le traitement par star a réussi, la séquence de sortie se trouve dans {0}",
   "cli.success_output_video": "Le traitement par star a réussi, la vidéo de sortie est {0}",
-  "ui.engine_death.not_found": "Le programme du moteur est introuvable ou ne peut pas être exécuté. Réinstallez star et vérifiez que votre antivirus ne l'a pas bloqué."
+  "ui.engine_death.not_found": "Le programme du moteur est introuvable ou ne peut pas être exécuté. Réinstallez star et vérifiez que votre antivirus ne l'a pas bloqué.",
+  "error.outlier_file_unreadable": "Impossible de lire le fichier d'aberrants enregistré {0}. star l'a laissé intact et n'a pas recherché à nouveau les aberrants de cette image."
 }

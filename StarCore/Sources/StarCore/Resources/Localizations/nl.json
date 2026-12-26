@@ -1369,5 +1369,6 @@
   "cli.success": "De verwerking door star is geslaagd",
   "cli.success_output_folder": "De verwerking door star is geslaagd, de uitvoerreeks staat in {0}",
   "cli.success_output_video": "De verwerking door star is geslaagd, de uitvoervideo is {0}",
-  "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd."
+  "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd.",
+  "error.outlier_file_unreadable": "Het opgeslagen uitschieterbestand {0} kan niet worden gelezen. star heeft het ongewijzigd gelaten en de uitschieters van dit beeld niet opnieuw gezocht."
 }

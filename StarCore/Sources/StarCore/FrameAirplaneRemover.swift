@@ -362,10 +362,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
     /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
     func loadOutliersForMerge() async throws {
-        try await loadOutliers(loadOnly: true)
-        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
-        try await getNextFrame()?.loadOutliers(loadOnly: true)
         do {
+            try await loadOutliers(loadOnly: true)
+            // a neighbour whose file cannot be read fails its own frame, not this one
+            for neighbour in [getPreviousFrame(), getNextFrame()].compactMap({ $0 }) {
+                do {
+                    try await neighbour.loadOutliers(loadOnly: true)
+                } catch is OutlierFileUnreadable {
+                    Log.w("frame \(frameIndex) is judged without the groups of frame \(neighbour.frameIndex)")
+                }
+            }
             _ = try await requireOutlierGroups()
         } catch {
             set(state: .unprocessed)
@@ -1311,7 +1317,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // Outlier setup / loading / detection
     public func setupOutliers() async throws { try await outlierProcessor.setupOutliers() }
     public func getUserSlices() async -> [BoundingBox] { await outlierProcessor.getUserSlices() }
-    public func loadOutliersFromFile() async -> OutlierGroups? { await outlierProcessor.loadOutliersFromFile() }
+    public func loadOutliersFromFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromFile() }
     public func loadOutliersFromBinaryFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromBinaryFile() }
     public func loadOutliers(loadOnly: Bool = false) async throws { try await outlierProcessor.loadOutliers(loadOnly: loadOnly) }
     public func initializeEmptyOutlierGroups() async { await outlierProcessor.initializeEmptyOutlierGroups() }

@@ -314,6 +314,20 @@ public final class ImageSequenceViewModel {
         topViewModel?.report(error: error)
     }
 
+    /// The load failures already shown, so that going back to a frame does not raise the same alert again.
+    private var reportedOutlierLoadFailures: Set<String> = []
+
+    /// A frame's saved outliers could not be read: say so once, as the desktop client does.
+    func reportOutlierLoadFailure(frameIndex: Int, error: Error) {
+        if error is CancellationError { return }
+        Log.w("frame \(frameIndex) could not load its outliers: \(error)")
+        if reportedOutlierLoadFailures.insert("\(error)").inserted {
+            report(error: localized("ui.error_processing_frame", frameIndex, error))
+        }
+    }
+
+    func outlierLoadSucceeded() { reportedOutlierLoadFailures = [] }
+
     var initialLoadInProgress = false
     var loadingAllOutliers = false
     var loadingOutliers = false
@@ -4064,6 +4078,8 @@ public final class ImageSequenceViewModel {
             //frameView.loadingOutliersViews = true
         Task.detached(priority: .userInitiated) { [self] in
             do {
+                // a saved file that cannot be read throws here: finding again would write over it
+                try await frame.loadOutliers(loadOnly: true)
                 await frame.initializeEmptyOutlierGroups()
                 try await frame.findOutliers()
 
@@ -4184,7 +4200,12 @@ public final class ImageSequenceViewModel {
                 let view = self.frames[index]
                 guard view.frame != nil else { continue }
                 if await view.frame?.getOutlierGroups() == nil || view.outlierViews == nil {
-                    await view.loadFullOutliers()
+                    do {
+                        try await view.loadFullOutliers()
+                        self.outlierLoadSucceeded()
+                    } catch {
+                        self.reportOutlierLoadFailure(frameIndex: index, error: error)
+                    }
                 }
             }
             let keep = self.currentIndex

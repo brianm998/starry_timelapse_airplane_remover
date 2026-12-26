@@ -864,6 +864,8 @@ actor Session {
             frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: type)
             try? await frame.deleteOutliers()
         }
+        // a saved file that cannot be read throws here: finding again would write over it
+        try await frame.loadOutliers(loadOnly: true)
         await frame.initializeEmptyOutlierGroups()
         try await frame.findOutliers()
         await frame.set(state: .secondClassification)
