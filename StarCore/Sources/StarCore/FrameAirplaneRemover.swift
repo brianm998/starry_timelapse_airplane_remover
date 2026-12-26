@@ -1319,8 +1319,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func applyDecisionTreeToAllOutliers(overwrite: Bool = true, keepingUserDecisions: Bool = false, minimumSize: Int? = nil) async {
         await outlierProcessor.applyDecisionTreeToAllOutliers(overwrite: overwrite, keepingUserDecisions: keepingUserDecisions, minimumSize: minimumSize)
     }
-    public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool, overwrite: Bool = false, minimumSize: Int? = nil) async {
-        await outlierProcessor.applyDecisionTreeToAutoSelectedOutliers(includingTrash: includingTrash, overwrite: overwrite, minimumSize: minimumSize)
+    public func applyDecisionTreeToAutoSelectedOutliers(includingTrash: Bool, overwrite: Bool = false, minimumSize: Int? = nil) async throws {
+        try await outlierProcessor.applyDecisionTreeToAutoSelectedOutliers(includingTrash: includingTrash, overwrite: overwrite, minimumSize: minimumSize)
     }
     public func clearOutlierGroupValueCaches(includingTrash: Bool) async {
         await outlierProcessor.clearOutlierGroupValueCaches(includingTrash: includingTrash)
@@ -1343,17 +1343,17 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
 
     // User-selection methods
-    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async -> Bool {
-        await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
+    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async throws -> Bool {
+        try await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
     }
-    public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async -> Bool {
-        await outlierProcessor.userSelectUndecidedOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
+    public func userSelectUndecidedOutliers(toShouldRemove shouldRemove: Bool, includingTrash: Bool) async throws -> Bool {
+        try await outlierProcessor.userSelectUndecidedOutliers(toShouldRemove: shouldRemove, includingTrash: includingTrash)
     }
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, overlapping group: OutlierGroup) async -> Bool {
         await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, overlapping: group)
     }
-    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async {
-        await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, between: startLocation, and: endLocation, includingTrash: includingTrash)
+    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async throws {
+        try await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, between: startLocation, and: endLocation, includingTrash: includingTrash)
     }
 
     // Manipulation
