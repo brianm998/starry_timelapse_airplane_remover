@@ -35,15 +35,29 @@ public actor OutlierGroups {
 
     public func add(_ member: OutlierGroup) {
         // a group is in exactly one of members and trash, same as add([_])
+        let moved = isHeld(member)
         members[member.id] = member
         trash.removeValue(forKey: member.id)
+        if !moved { releaseOutlierImageData() }
     }
 
     public func add(_ newMembers: [OutlierGroup]) {
+        var changed = false
         for member in newMembers {
+            if !isHeld(member) { changed = true }
             self.members[member.id] = member
             self.trash.removeValue(forKey: member.id)
         }
+        if changed { releaseOutlierImageData() }
+    }
+
+    /// Whether this same instance is already what is held under its id, so that putting it in
+    /// members or trash only moves it, and the id image still holds.
+    private func isHeld(_ group: OutlierGroup) -> Bool {
+        let member = members[group.id]
+        let trashed = trash[group.id]
+        guard member != nil || trashed != nil else { return false }
+        return (member.map { $0 === group } ?? true) && (trashed.map { $0 === group } ?? true)
     }
 
     public var maxID: UInt16 {
@@ -137,25 +151,34 @@ public actor OutlierGroups {
 
         self.members = newMembers
         self.trash = newTrash
+        // after the awaits above, so a query that ran during them leaves no old image behind
+        releaseOutlierImageData()
         Log.i("frame \(frameIndex) after adding \(blobs.count) blobs we have \(members.count) blobs")
     }
     
     public func get(with id: UInt16) -> OutlierGroup? { members[id] }
     
     public func dumpInTrash(_ member: OutlierGroup) {
+        let moved = isHeld(member)
         trash[member.id] = member
+        if !moved { releaseOutlierImageData() }
     }
 
     public func dumpInTrash(_ newMembers: [OutlierGroup]) {
+        var changed = false
         for member in newMembers {
+            if !isHeld(member) { changed = true }
             self.trash[member.id] = member
             self.members.removeValue(forKey: member.id)
         }
+        if changed { releaseOutlierImageData() }
     }
 
     public func promoteFromTrash(_ member: OutlierGroup) {
+        let moved = isHeld(member)
         members[member.id] = member
         trash.removeValue(forKey: member.id)
+        if !moved { releaseOutlierImageData() }
     }
 
     public func asyncHash(into hasher: inout Hasher) async {
@@ -207,6 +230,10 @@ public actor OutlierGroups {
     }
 
     /// Drop the cached outlier-id image.
+    ///
+    /// Every change to which groups are held drops it (docs/decisions/3747). Moving a held group
+    /// between `members` and `trash` does not, so where a member and a trashed group share pixels
+    /// the image keeps the winner it was built with.
     ///
     /// This is a cache, not state: `outlierImageDataFunc()` rebuilds it from `members`
     /// and `trash`, which are untouched here, so dropping it loses nothing. Callers that
@@ -293,6 +320,7 @@ public actor OutlierGroups {
     public func clear() {
         self.members = [:]
         self.trash = [:]
+        releaseOutlierImageData()
     }
 
     // uses the newer binary blob format
@@ -534,12 +562,15 @@ public actor OutlierGroups {
             trash.removeValue(forKey: id)
         }
         for group in newGroups { members[group.id] = group }
+        // no await since the groups changed
+        if !cutIds.isEmpty { releaseOutlierImageData() }
 
         return !cutIds.isEmpty
     }
 
     public func promoteDust(in gestureBounds: BoundingBox) -> [OutlierGroup] {
         var ret: [OutlierGroup] = []
+        // only moves held groups, so the id image is kept
         for (key, group) in trash {
             if gestureBounds.contains(group.bounds) {
                 trash.removeValue(forKey: key)
@@ -551,11 +582,14 @@ public actor OutlierGroups {
     }
     
     public func deleteOutliers(in gestureBounds: BoundingBox) {
+        var removed = false
         for (key, group) in members {
             if gestureBounds.contains(group.bounds) {
                 members.removeValue(forKey: key)
+                removed = true
             }
         }
+        if removed { releaseOutlierImageData() }
     }
 
     // hopefully faster version to just write out what we need
