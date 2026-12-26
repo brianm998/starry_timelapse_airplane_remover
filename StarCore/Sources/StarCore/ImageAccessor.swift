@@ -218,36 +218,6 @@ public struct ImageAccessor: Sendable {
         }
     }
 
-    // load for display as SwiftUI Image
-    #if canImport(SwiftUI) && canImport(AppKit)
-    nonisolated public func loadImage(
-      frameIndex: Int,
-      type imageType: FrameViewMode,
-      atSize size: ImageDisplaySize
-    ) async -> Image? {
-        if let filename = nameForImage(
-             frameIndex: frameIndex,
-             ofType: imageType,
-             atSize: size
-           ),
-           let image = PixelatedImage(filename: filename),
-           let nsImage = image.nsImage
-        {
-            return Image(nsImage: nsImage)
-        } else if let image = try? await makeMissingImage(
-                    frameIndex: frameIndex,
-                    ofType: imageType,
-                    andSize: size),
-                  let nsImage = image.nsImage
-        {
-            return Image(nsImage: nsImage)
-        } else {
-            Log.w("cannot load image of type \(imageType) at size \(size)")
-        }
-        return nil
-    }
-    #endif
-
     public func urlForImage(frameIndex: Int,
                             ofType imageType: FrameViewMode,
                             atSize size: ImageDisplaySize) -> URL?
@@ -1061,76 +1031,6 @@ public struct ImageAccessor: Sendable {
         }
     }
 
-    public func writeMissingImages(
-      _ closure: @Sendable @escaping (Int) async -> Void
-    ) async throws {
-        Log.d("write missing images")
-        let imageSequenceSize = imageSequence.filenames.count
-        if self.imageExists(frameIndex: 0,
-                            ofType: .original,
-                            atSize: .preview),
-           self.imageExists(frameIndex: imageSequenceSize-1,
-                            ofType: .original,
-                            atSize: .preview),
-           self.imageExists(frameIndex: 0,
-                            ofType: .original,
-                            atSize: .thumbnail),
-           self.imageExists(frameIndex: imageSequenceSize-1,
-                            ofType: .original,
-                            atSize: .thumbnail)
-        {
-            // nop
-            Log.i("found previews and thumbnails for end of sequence, did nothing")
-        } else {
-            try await withThrowingTaskGroup(of: Void.self) { taskGroup in
-            for frameIndex in farthestFirstOrder(range: 0..<imageSequenceSize) {
-                    // A frame of a video that is still being extracted gets its previews when it arrives (`FramePreviewWriter`).
-                    if !imageSequence.source.isAvailable(frameIndex) { continue }
-                    Log.d("frame \(frameIndex) checking for missing images")
-                    guard let filename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .original
-                          ),
-                          let previewFilename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .preview
-                          ),
-                          let thumbnailFilename = self.nameForImage(
-                            frameIndex: frameIndex,
-                            ofType: .original,
-                            atSize: .thumbnail
-                          )
-                    else { continue }
-                    Log.d("frame \(frameIndex) got names for missing images: \(previewFilename) \(thumbnailFilename)")
-
-                    let previewExists = FileManager.default.fileExists(atPath: previewFilename)
-                    let thumbnailExists = FileManager.default.fileExists(atPath: thumbnailFilename)
-                    if !previewExists || !thumbnailExists {
-                        Log.d("frame \(frameIndex) is missing images")
-                        taskGroup.addTask() { [self] in
-                            Log.d("making missing image for frame \(frameIndex)")
-                            try await self.writeMissingImages(
-                              frameIndex: frameIndex,
-                              filename: filename,
-                              previewFilename: previewFilename,
-                              thumbnailFilename: thumbnailFilename,
-                              previewExists: previewExists,
-                              thumbnailExists: thumbnailExists
-                            )
-                             await closure(frameIndex)
-                             //                            return
-                        }
-                    } else {
-                        await closure(frameIndex)
-                    }
-                }
-                try await taskGroup.waitForAll()
-            }
-        }
-    }
-
     /// The preview and the thumbnail of one frame, if either is missing.  For a frame that is on disk: it does not wait for one.
     public func writeMissingImages(forFrame frameIndex: Int) async throws {
         guard let filename = nameForImage(frameIndex: frameIndex, ofType: .original, atSize: .original),
@@ -1277,28 +1177,33 @@ func uniqueTemporaryPath(beside destinationPath: String) -> String {
 ///
 /// POSIX rename(2) does that natively.  The Windows CRT's rename fails with EEXIST when
 /// the destination exists, so there it is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`
-/// — the same thing `std::filesystem::rename` does for `writeMatAtomically`.
-private func renameReplacingDestination(
+/// — the same thing `std::filesystem::rename` does for `writeMatAtomically`.  Windows
+/// refuses it while a reader holds the destination open without delete sharing, so there a
+/// sharing violation is retried for a bounded time before the error is thrown.
+public func renameReplacingDestination(
   from sourcePath: String,
   to destinationPath: String
 ) throws {
     #if os(Windows)
-    let success: Bool = sourcePath.withCString(encodedAs: UTF16.self) { srcW in
-        destinationPath.withCString(encodedAs: UTF16.self) { dstW in
-            MoveFileExW(srcW, dstW, DWORD(MOVEFILE_REPLACE_EXISTING))
+    // another process reading the destination makes the replace fail until it closes it
+    try Config.retryingSharingViolation {
+        let success: Bool = sourcePath.withCString(encodedAs: UTF16.self) { srcW in
+            destinationPath.withCString(encodedAs: UTF16.self) { dstW in
+                MoveFileExW(srcW, dstW, DWORD(MOVEFILE_REPLACE_EXISTING))
+            }
         }
-    }
-    if !success {
-        let win32err = Int(GetLastError())
-        throw NSError(
-            domain: "Win32",
-            code: win32err,
-            userInfo: [
-                NSLocalizedDescriptionKey:
-                    "MoveFileExW failed (GetLastError = \(win32err)) "
-                    + "replacing '\(destinationPath)' with '\(sourcePath)'"
-            ]
-        )
+        if !success {
+            let win32err = Int(GetLastError())
+            throw NSError(
+                domain: "Win32",
+                code: win32err,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "MoveFileExW failed (GetLastError = \(win32err)) "
+                        + "replacing '\(destinationPath)' with '\(sourcePath)'"
+                ]
+            )
+        }
     }
     #else
     if rename(sourcePath, destinationPath) != 0 {
@@ -1354,60 +1259,6 @@ private func createHardLink(
         )
     }
     #endif
-}
-
-func farthestFirstOrder(range: Range<Int>) -> [Int] {
-    let count = range.count
-    guard count > 0 else { return [] }
-    if count == 1 { return [range.lowerBound] }
-
-    var result: [Int] = []
-    result.reserveCapacity(count)
-
-    // Each interval is inclusive
-    struct Interval {
-        let low: Int
-        let high: Int
-    }
-
-    // Queue of intervals to process
-    var queue: [Interval] = []
-    queue.reserveCapacity(count)
-
-    let low = range.lowerBound
-    let high = range.upperBound - 1
-
-    // Seed with first and last
-    result.append(low)
-    if high != low {
-        result.append(high)
-    }
-
-    // Remaining interval after removing endpoints
-    if low + 1 <= high - 1 {
-        queue.append(Interval(low: low + 1, high: high - 1))
-    }
-
-    var index = 0
-    while index < queue.count {
-        let interval = queue[index]
-        index += 1
-
-        let mid = (interval.low + interval.high) / 2
-        result.append(mid)
-
-        // Left subinterval
-        if interval.low <= mid - 1 {
-            queue.append(Interval(low: interval.low, high: mid - 1))
-        }
-
-        // Right subinterval
-        if mid + 1 <= interval.high {
-            queue.append(Interval(low: mid + 1, high: interval.high))
-        }
-    }
-
-    return result
 }
 
 /// Ensures that all parent directories for the given file path exist.

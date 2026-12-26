@@ -19,7 +19,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
     private func breakFolder(_ h: FrameHarness, for type: FrameViewMode) throws {
         let dir = try XCTUnwrap(h.config.dirForImage(ofType: type, atSize: .original))
         try? FileManager.default.removeItem(atPath: dir)
-        FileManager.default.createFile(atPath: dir, contents: Data([0]))
+        XCTAssertTrue(FileManager.default.createFile(atPath: dir, contents: Data([0])))
     }
 
     func testAutoSelectiveWriteFailureFailsTheFrame() async throws {
@@ -29,6 +29,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         try h.plantImage(FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
                          ofType: .autoProcessed)
         try breakFolder(h, for: .autoSelectiveProcessed)
+        await h.frame.initializeEmptyOutlierGroups()
 
         do {
             try await h.frame.finishAuto(useOutliers: true)
@@ -51,6 +52,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         try h.plantImage(FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
                          ofType: .starAligned)
         try breakFolder(h, for: .selectiveProcessed)
+        await h.frame.initializeEmptyOutlierGroups()
 
         do {
             try await h.frame.finishSelective()
@@ -71,6 +73,7 @@ final class FrameOutputWriteFailureTests: FrameHarnessTestCase {
         for f in try FileManager.default.contentsOfDirectory(atPath: h.sequenceDir.path) {
             try FileManager.default.removeItem(atPath: h.sequenceDir.appendingPathComponent(f).path)
         }
+        await h.frame.initializeEmptyOutlierGroups()
         do {
             try await h.frame.finishAuto(useOutliers: true)
             XCTFail("finishAuto should throw")

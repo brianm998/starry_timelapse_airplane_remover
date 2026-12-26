@@ -180,6 +180,8 @@ public final class ImageSequenceViewModel {
 
     /// The question put up after a video render that wrote its video: delete the intermediate files?  nil when none is up.
     var cleanupPrompt: CleanupPrompt?
+    /// What the last written video left out, for the render sheet to say; nil when it has every frame.
+    var renderedLeftOut: FramesLeftOut?
     /// True for the length of `deleteIntermediateData`: the render sheet says it is deleting, with no buttons.
     var cleanupInProgress = false
     /// A Delete finished (even with an error): the sequence is no longer usable, and closing the render sheet closes it too.
@@ -197,7 +199,7 @@ public final class ImageSequenceViewModel {
     var frameStateMap: [FrameProcessingState: Set<FrameAirplaneRemover>] = [:]
 
     // bumped on Stop so in-flight processAll closures know to ignore their final state write
-    private var processingGeneration = 0
+    private(set) var processingGeneration = 0
 
     /// The highest-numbered frame index among `indexes`; nil when there are none.
     nonisolated static func newest(of indexes: some Sequence<Int>) -> Int? {
@@ -395,6 +397,7 @@ public final class ImageSequenceViewModel {
     var hasPendingWork: Bool {
         isProcessingFrames ||
         isRenderingVideo ||
+        isApplyingDecisionTree ||
         frameSaveQueue.savingCount > 0 ||
         frameSaveQueue.pendingSavingCount > 0 ||
         frameSaveQueue.purgatoryCount > 0
@@ -402,7 +405,8 @@ public final class ImageSequenceViewModel {
 
     var pendingWorkDescription: String {
         var parts: [String] = []
-        if isProcessingFrames { parts.append(localized("ui.pending.processing_frames")) }
+        // classifying every frame is the same kind of work to the person closing, and has no words of its own
+        if isProcessingFrames || isApplyingDecisionTree { parts.append(localized("ui.pending.processing_frames")) }
         if isRenderingVideo { parts.append(localized("ui.pending.rendering_video")) }
         let saving = frameSaveQueue.savingCount + frameSaveQueue.pendingSavingCount + frameSaveQueue.purgatoryCount
         if saving > 0 {
@@ -419,7 +423,21 @@ public final class ImageSequenceViewModel {
 
     var trashOpacity = 0.7
 
-    var interactionMode: InteractionMode = .scrub
+    var interactionMode: InteractionMode = .scrub {
+        didSet { updateFullSizeLinesFrame() }
+    }
+
+    /// The one frame view holding full-size horizon lines: the current frame while the edit view is up.
+    @ObservationIgnored private weak var fullSizeLinesFrame: FrameViewModel?
+
+    /// Moves the full-size horizon lines to the frame the edit view shows, dropping the last one's.
+    private func updateFullSizeLinesFrame() {
+        let view = interactionMode == .edit && frames.indices.contains(currentIndex) ? frames[currentIndex] : nil
+        guard view !== fullSizeLinesFrame else { return }
+        fullSizeLinesFrame?.isCurrentFrame = false
+        fullSizeLinesFrame = view
+        view?.isCurrentFrame = true
+    }
 
     // Multi-frame selection. Always contains currentIndex when non-empty.
     // Count > 1 means a genuine multi-selection is active.
@@ -669,7 +687,8 @@ public final class ImageSequenceViewModel {
             config.update(cfg)
             // Refresh every frame so the filmstrip thumbnails and the main
             // frame edit view both pick up the global reference horizon and
-            // display it as a blue line.
+            // display it as a blue line.  (Only the current frame makes full-size
+            // lines, here and wherever else they are asked for.)
 
             for frameView in frames {
                 frameView.refreshHorizonOverlay()
@@ -985,8 +1004,9 @@ public final class ImageSequenceViewModel {
     private func queueMissingPreviews(for indices: IndexSet) {
         let wanted = indices.filter { $0 < frames.count }.map { frames[$0] }
         guard !wanted.isEmpty else { return }
-        Task.detached(priority: .utility) { [wanted] in
+        let task = Task.detached(priority: .utility) { [wanted] in
             for frameView in wanted {
+                if Task.isCancelled { return }
                 guard let frame = await frameView.frame else { continue }
                 let imageAccessor = frame.imageAccessor
                 let previewUnit = await frame.configManager.config().workingFrameBytes
@@ -1009,6 +1029,11 @@ public final class ImageSequenceViewModel {
                 }
             }
         }
+        keepPreviewTask(task)
+    }
+
+    private func keepPreviewTask(_ task: Task<Void, Never>) {
+        if isDisabled { task.cancel() } else { previewTasks.append(task) }
     }
 
     // the frame number of the frame we're currently showing
@@ -1027,6 +1052,7 @@ public final class ImageSequenceViewModel {
             }
             if oldValue != currentIndex { prioritizeForUser() }
             if oldValue != currentIndex { updateOutlierWindow() }
+            updateFullSizeLinesFrame()
             if currentIndex >= 0,
                currentIndex < self.frames.count
             {
@@ -1726,7 +1752,12 @@ public final class ImageSequenceViewModel {
         // `mergeIndices` by value: captured as the variable, Swift 6.4 refuses to let the
         // main-actor task at the end read it ("sending 'mergeIndices' risks causing data
         // races"), though nothing changes it once the loop above is done.
+        let stop = pendingStop
+        pendingStop = nil
         Task.detached(priority: .userInitiated) { [self, mergeIndices] in
+            // An earlier Stop's cancel has to have landed before the mark is read, or it would drop this run.
+            await stop?.value
+            let cancelMark = await frameGraphBuilder.cancelMark
             // The only part that touches the disk: delete the output the old horizon went
             // into so each frame is re-composited with the new one.  Alignment output is
             // preserved.  The frames do not have to wait for each other to do it.
@@ -1764,21 +1795,42 @@ public final class ImageSequenceViewModel {
                   }
               },
               errorClosure: { errorString in Log.e(errorString) },
-              completion: { _ in
+              completion: { errors in
                 Task { @MainActor in
-                    for i in mergeIndices where i < self.frames.count {
-                        self.frames[i].isPendingHorizonRefinement = false
-                    }
-                    Log.i("horizon refinement finished")
-                    // This run finished, so it keeps what it claimed.  Only a stopped one
-                    // gives it back, and a stopped one never reaches here — the completion
-                    // op is cancelled with the rest.
-                    self.horizonRefinement.finishClaim()
-                    self.isProcessingFrames = false
+                    self.horizonRefinementEnded(generation: capturedGeneration, errors: errors, mergeIndices: mergeIndices)
                 }
               },
+              cancelledClosure: {
+                  Task { @MainActor in self.processingRunDropped(generation: capturedGeneration) }
+              },
+              cancelledSince: cancelMark,
               resumingPause: false)
         }
+    }
+
+    /// The operations of the run `generation` were dropped by a cancel before they were queued, so no completion is coming:
+    /// leave the processing state, for this run only.  A cancelled run sets no menu bar outcome.
+    func processingRunDropped(generation: Int) {
+        guard processingGeneration == generation else { return }
+        Log.i("processing run dropped by a cancel")
+        leaveProcessingState(generation: generation)
+        returnInFlightHorizonRefinement()
+    }
+
+    /// The end of a horizon refinement that ran: `errors` are the failures of its operations.  The pending marks are cleared
+    /// either way; a failed frame is reported, not kept marked.
+    func horizonRefinementEnded(generation: Int, errors: [String], mergeIndices: [Int]) {
+        for i in mergeIndices where i < frames.count {
+            frames[i].isPendingHorizonRefinement = false
+        }
+        Log.i("horizon refinement finished with \(errors.count) error(s)")
+        // This run finished, so it keeps what it claimed.  Only a stopped one
+        // gives it back, and a stopped one never reaches here — the completion
+        // op is cancelled with the rest.
+        horizonRefinement.finishClaim()
+        endProcessingRun(generation: generation,
+                         state: errors.isEmpty ? .done : .error(errors.joined(separator: "\n")),
+                         wholeSequence: false)
     }
 
     public var alignmentMaxKeypoints: Int {
@@ -2358,6 +2410,11 @@ public final class ImageSequenceViewModel {
     }
 
     public func disable() {
+        isDisabled = true
+        // the handle stays, so `flushSaves` can wait for the frame being classified
+        decisionTreeTask?.cancel()
+        for task in previewTasks { task.cancel() }
+        previewTasks = []
         sleepHold.release()
         // What is extracted stays, and the folder says it is not complete, so reopening carries on.
         extractionWatch?.cancel()
@@ -2367,6 +2424,8 @@ public final class ImageSequenceViewModel {
         matInstancesTask = nil
         fastAdvanceTask?.cancel()
         fastAdvanceTask = nil
+        // closing a playing sequence stops the video first, which starts a window update
+        outlierWindowTask?.cancel()
     }
     
     deinit {
@@ -2375,6 +2434,29 @@ public final class ImageSequenceViewModel {
     }
     
     private var matInstancesTask: Task<Void,Never>? = nil
+
+    /// Set by `disable()`: the sequence is closed, and nothing more is started for it.
+    @ObservationIgnored private var isDisabled = false
+
+    /// The surveys that queue missing previews, cancelled by `disable()`.
+    @ObservationIgnored private var previewTasks: [Task<Void, Never>] = []
+
+    /// "Decision Tree, All Frames" while it runs.
+    private(set) var isApplyingDecisionTree = false
+    @ObservationIgnored private var decisionTreeTask: Task<Void, Never>?
+    /// Which run `decisionTreeTask` is, so a replaced one does not put the flag down under its successor.
+    @ObservationIgnored private var decisionTreeRun = 0
+
+    /// Calls `pass` until the task is cancelled, `pause` throws, or `pass` says there is nothing left to report to.
+    static func pollStatus(
+      pause: @Sendable () async throws -> Void = { try await Task.sleep(nanoseconds: 2_000_000_000) },
+      pass: () -> Bool) async
+    {
+        while !Task.isCancelled {
+            guard pass() else { return }
+            do { try await pause() } catch { return }
+        }
+    }
 
     /// Holds off system sleep while a run, a video render or a frame extraction is going, and not merely because a
     /// sequence is open.  Fed by the `didSet`s of `isProcessingFrames`, `isRenderingVideo`, `extractionProgress` and
@@ -2551,6 +2633,7 @@ public final class ImageSequenceViewModel {
         // this the "could not write output" warning fires once ever, so a failure on the
         // second sequence a user opens would be recorded silently.
         await OutputWriteFailures.shared.reset()
+        await UnalignedFrames.shared.reset()
 
         let markerConfig = self.config.config()
         await RunMarkerStore.shared.describe(
@@ -2571,25 +2654,24 @@ public final class ImageSequenceViewModel {
         // The Light profile asks for the weaker, background activity; read each time work begins.
         sleepHold.light = { configManager.config().resourceProfile == .light }
         
-        self.matInstancesTask = Task { [weak self] in 
-            while(self != nil) { 
+        self.matInstancesTask = Task { [weak self] in
+            await ImageSequenceViewModel.pollStatus { [weak self] in
+                guard let self else { return false }
                 let instances = MatWrapper.totalInstances
                 let bytes = MatWrapper.totalBytes
-                Task { @MainActor in
-                    if instances < Int.max {
-                        self?.totalMatInstances = Int(instances)
-                    }
-                    if bytes < Int.max {
-                        self?.totalMatBytes = Int(bytes)
-                    }
+                if instances < Int.max {
+                    self.totalMatInstances = Int(instances)
                 }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if bytes < Int.max {
+                    self.totalMatBytes = Int(bytes)
+                }
+                return true
             }
         }
 
         // finish setup off the main thread
-        await Task {
-            do {
+        do {
+            try await Task {
                 try await self.setup(
                   with: imageSequence,
                   and: callbacks,
@@ -2597,10 +2679,13 @@ public final class ImageSequenceViewModel {
                   config: config,
                   closure: closure
                 )
-            } catch {
-                Log.e("startup error: \(error)")
-            }
-        }.value
+            }.value
+        } catch {
+            // This sequence will not be opened: stop what it had started.
+            Log.e("startup error: \(error)")
+            self.disable()
+            throw error
+        }
         // Frames that are still arriving: say which are there, and mark the ones that are not.
         self.startWatchingExtraction()
     }
@@ -2784,9 +2869,10 @@ public final class ImageSequenceViewModel {
             }
         }
 
-        Task.detached(priority: .utility) { [separateFrames] in
+        let survey = Task.detached(priority: .utility) { [separateFrames] in
             // make sure we have all previews for all existing original images
             for frameView in separateFrames {
+                if Task.isCancelled { return }
                 Log.d("frame \(frameView.frameIndex) checking for missing images")
                 if let frame = await frameView.frame {
                     // Preview ops load a full-resolution image to downscale it, so they
@@ -2795,6 +2881,7 @@ public final class ImageSequenceViewModel {
                     // run concurrently on the preview queue, entirely ungated.
                     let previewUnit = await frame.configManager.config().workingFrameBytes
                     for mode in FrameViewMode.allCases {
+                        if Task.isCancelled { return }
                         // nameForImage does not log; urlForImage warns for a type with no
                         // original-size file (.blobs), which is not an error here.
                         if imageAccessor.nameForImage(
@@ -2848,6 +2935,7 @@ public final class ImageSequenceViewModel {
             }
             Log.d("done checking for missing images")
         }
+        await MainActor.run { self.keepPreviewTask(survey) }
     }
 
     func makeCallbacks() -> Callbacks {
@@ -3065,12 +3153,14 @@ public final class ImageSequenceViewModel {
             i in FrameViewModel(config, i)
         }
         for frame in frames {
+            frame.sequence = self
             frame.onImageAvailabilityChange = { [weak self] added, removed in
                 guard let self else { return }
                 if removed { self.recomputeAvailableModes() } else { self.availableModes.formUnion(added) }
             }
         }
         recomputeAvailableModes()
+        updateFullSizeLinesFrame()
     }
 
     /// The image types at least one frame has (or can produce): what the grid's mode picker offers.
@@ -3393,11 +3483,17 @@ public final class ImageSequenceViewModel {
                     self.applyPauseToBuilder()
                 }
                 guard self.processingGeneration == capturedGen else { return }
-                guard let frame = self.frames.first?.frame else { return }
+                guard let frame = self.frames.first?.frame else {
+                    Log.e("no frames")
+                    self.leaveProcessingState(generation: capturedGen)
+                    return
+                }
                 // Before the graph is built, which surveys the disk: a horizon reference
                 // the user painted and put off applying is taken on by this run, so
                 // pressing "Process Frames" is a way through it and not a way around it.
                 await self.applyPendingHorizonRefinementToRun()
+                // Read before the generation check: a Stop after the check cancels after this mark, so the build is dropped.
+                let cancelMark = await frameGraphBuilder.cancelMark
                 // Stopped or replaced while that was going: build nothing.  Otherwise a pause asked for meanwhile holds.
                 guard self.processingGeneration == capturedGen else { return }
                 self.applyPauseToBuilder()
@@ -3406,32 +3502,41 @@ public final class ImageSequenceViewModel {
                   closure: { processingState in
                     Log.d("beginProcessing")
                     Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        self.isProcessingFrames = false
-                        switch processingState {
-                        case .done:
-                            self.topViewModel?.menuBarOutcome.runEnded(.finished)
-                            self.handleProcessingDone()
-                        case .error(let errorString):
-                            Log.e("Error: \(errorString)")
-                            self.topViewModel?.menuBarOutcome.runEnded(.failed)
-                            self.topViewModel?.report(error: errorString)
-                        default:
-                            break
-                        }
+                        self.endProcessingRun(generation: capturedGen, state: processingState, wholeSequence: true)
                     }
                 }, cancelled: {
-                    // the build was dropped by a cancel: leave the processing state, for this
-                    // run only.  A cancelled run sets no menu bar outcome.
-                    Task { @MainActor in
-                        guard self.processingGeneration == capturedGen else { return }
-                        Log.i("processing run dropped by a cancel")
-                        self.isProcessingFrames = false
-                        self.processingModalShowing = false
-                        self.processingStatusText = nil
-                    }
-                })
+                    Task { @MainActor in self.processingRunDropped(generation: capturedGen) }
+                }, cancelledSince: cancelMark)
             }
+        }
+    }
+
+    /// Takes down the run state of a run that built nothing.  Nothing for one since replaced.
+    private func leaveProcessingState(generation: Int) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        processingModalShowing = false
+        processingStatusText = nil
+    }
+
+    /// How every processing run ends: over the whole sequence, over part of it, or a horizon refinement.
+    ///
+    /// Nothing happens for a run that was stopped or replaced, whose `generation` is no longer the current one: the run state
+    /// is the newer run's (or `cancelProcessing`'s).  Only a `wholeSequence` run goes on to the video
+    /// (`handleProcessingDone`); one over some of the frames does not ask about rendering.
+    func endProcessingRun(generation: Int, state: SequenceProcessingState, wholeSequence: Bool) {
+        guard processingGeneration == generation else { return }
+        isProcessingFrames = false
+        switch state {
+        case .done:
+            topViewModel?.menuBarOutcome.runEnded(.finished)
+            if wholeSequence { handleProcessingDone() }
+        case .error(let errorString):
+            Log.e("Error: \(errorString)")
+            topViewModel?.menuBarOutcome.runEnded(.failed)
+            topViewModel?.report(error: errorString)
+        default:
+            break
         }
     }
 
@@ -3475,7 +3580,8 @@ public final class ImageSequenceViewModel {
       startIndex: Int = 0,
       endIndex: Int? = nil,      // will be last index of frames
       closure: @Sendable @escaping (SequenceProcessingState) -> Void,
-      cancelled: @Sendable @escaping () -> Void = {}
+      cancelled: @Sendable @escaping () -> Void = {},
+      cancelledSince: Int? = nil
     ) async {
         Log.d("processAll")
         await frame.process(
@@ -3483,6 +3589,7 @@ public final class ImageSequenceViewModel {
           endIndex: endIndex,
           progressClosure: closure,
           cancelledClosure: cancelled,
+          cancelledSince: cancelledSince,
           // the caller has set the builder's pause to the run's (`applyPauseToBuilder`)
           resumingPause: false
         )
@@ -3496,17 +3603,15 @@ public final class ImageSequenceViewModel {
     /// which is 56 ms of main-thread blocking across a 500 frame sequence and
     /// considerably worse on a network volume.
     private nonisolated static func existingImages(
-      for frame: FrameAirplaneRemover
+      for frame: FrameAirplaneRemover,
+      imageExists: @escaping @Sendable (ImageAccessor, Int, FrameViewMode) -> Bool
     ) async -> Set<FrameViewMode> {
         let acc = frame.imageAccessor
         let frameIndex = frame.frameIndex
         return await Task.detached(priority: .utility) {
             var existing: Set<FrameViewMode> = []
             for type in FrameViewMode.allCases {
-                if acc.imageExists(frameIndex: frameIndex,
-                                   ofType: type,
-                                   atSize: .original)
-                {
+                if imageExists(acc, frameIndex, type) {
                     existing.insert(type)
                 }
             }
@@ -3523,8 +3628,9 @@ public final class ImageSequenceViewModel {
 
         // let outlierTask: Task<Void,Never>?
 
-        self.frames[frame.frameIndex].existingImages =
-          await ImageSequenceViewModel.existingImages(for: frame)
+        let view = self.frames[frame.frameIndex]
+        view.existingImages =
+          await ImageSequenceViewModel.existingImages(for: frame, imageExists: view.imageExists)
 
         //Log.d("done refreshing frame \(frame.frameIndex)")
     }
@@ -3668,15 +3774,12 @@ public final class ImageSequenceViewModel {
     //    let reason = RemoveReason.userSelected(shouldRemove)
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
-                _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                        includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3691,19 +3794,47 @@ public final class ImageSequenceViewModel {
         Log.d("setAllFrameOutliers in frame \(frameView.frameIndex) to should remove \(shouldRemove)")
         
         if let frame = frameView.frame {
+            let includingTrash = shouldShowTrash
             // update the real actor in the background
             Task.detached {
-                _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                  includingTrash: self.shouldShowTrash)
-
-                if renderImmediately {
-                    // XXX make render here an option in settings
-                    try await self.render(frame: frame) {
-                    }
+                await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
+                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                          includingTrash: includingTrash)
                 }
             }
         } else {
             Log.w("frame \(frameView.frameIndex) has no frame")
+        }
+    }
+
+    /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
+    private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
+                                            renderImmediately: Bool,
+                                            _ select: @escaping @Sendable () async -> Void) async
+    {
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            await select()
+            // the frame's own save of the decisions only warns in the banner when it cannot write
+            try await frame.saveOutliersRemoveReasons()
+            if renderImmediately {
+                // XXX make render here an option in settings
+                try await self.render(frame: frame) {
+                }
+            }
+        }
+    }
+
+    /// The razor tool on `frameView`: cuts the outliers at `bounds`, then drops the selection box, whether or not it worked.
+    func razor(_ frameView: FrameViewModel, in bounds: BoundingBox) async {
+        defer {
+            selectionStart = nil
+            selectionEnd = nil
+        }
+        guard let frame = frameView.frame else { return }
+        let includingTrash = shouldShowTrash
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
+            try await frame.applyRazor(in: bounds, includingTrash: includingTrash)
+            await frameView.setOutlierGroups()
         }
     }
 
@@ -3836,6 +3967,8 @@ public final class ImageSequenceViewModel {
             // above has nothing to wait for then) bumped the generation: this run must not build
             // a graph over its range, or it would finish frames the newer run (or the Stop) meant
             // to leave alone. The newer run, or cancelProcessing, owns the run state.
+            // Read before that check: a Stop after it cancels after this mark, so the build is dropped.
+            let cancelMark = await frameGraphBuilder.cancelMark
             let stillCurrent = await MainActor.run { () -> Bool in
                 guard self.processingGeneration == runGeneration else { return false }
                 // a pause asked for while this run was being prepared holds
@@ -3847,7 +3980,7 @@ public final class ImageSequenceViewModel {
                 return
             }
 
-            if let frame = await frames[0].frame {
+            if let frame = await frames.first?.frame {
                 await self.process(
                   frame: frame,
                   startIndex: startIndex,
@@ -3856,19 +3989,14 @@ public final class ImageSequenceViewModel {
                     Task { @MainActor in
                         // only the current run's end ends the run state: a superseded run finishing
                         // (or being cancelled) must not clear it under the one that replaced it
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
+                        self.endProcessingRun(generation: runGeneration, state: processingState, wholeSequence: false)
                     }
                 }, cancelled: {
-                    Task { @MainActor in
-                        if self.processingGeneration == runGeneration {
-                            self.isProcessingFrames = false
-                        }
-                    }
-                })
+                    Task { @MainActor in self.processingRunDropped(generation: runGeneration) }
+                }, cancelledSince: cancelMark)
             } else {
                 Log.e("no frames")
+                await self.leaveProcessingState(generation: runGeneration)
             }
         }
     }
@@ -3917,9 +4045,7 @@ public final class ImageSequenceViewModel {
 
             Task { @MainActor in
                 let frameView = self.frames[frameToClear.frameIndex]
-                frameView.trashImage = nil
-                frameView.positiveOutlierImage = nil
-                frameView.negativeOutlierImage = nil
+                frameView.dropOverlayImages()
                 frameView.outlierViews = nil
             }
         }.value
@@ -4010,11 +4136,13 @@ public final class ImageSequenceViewModel {
     }
 
     /// Frames within this many of the current one (and the grid selection) hold their full outlier
-    /// groups. At least 2, so the neighbours that a loaded frame's decision tree features read stay
-    /// loaded: groups are released only outside radius + 1.
-    nonisolated static let outlierWindowRadius = 3
+    /// groups; they are released only outside `OutlierMemoryWindow.keepRadius`.
+    nonisolated static let outlierWindowRadius = OutlierMemoryWindow.radius
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
+
+    /// How many window updates have been started (read by the tests).
+    @ObservationIgnored private(set) var outlierWindowUpdates = 0
 
     /// The running fast-advancement scan, if any (see `transition(until:forwards:)`).
     @ObservationIgnored private var fastAdvanceTask: Task<Void, Never>?
@@ -4031,10 +4159,18 @@ public final class ImageSequenceViewModel {
 
     /// Load full groups for the frames in the window, nearest first, and release those well outside it
     /// (a frame with an unsaved edit refuses to release). One task at a time, so quick moves don't interleave.
+    /// Nothing while the video plays, which draws no outliers: `stopVideo` catches the window up.
     func updateOutlierWindow() {
+        guard !videoPlaying else { return }
+        outlierWindowUpdates += 1
         outlierWindowTask?.cancel()
         let previous = outlierWindowTask
         let center = currentIndex
+        // said at once, not in the task: a run releases groups no client holds
+        for (index, view) in frames.enumerated() {
+            view.frame?.setHoldsOutlierGroups(abs(index - center) <= Self.outlierWindowRadius + 1
+                                                || selectedFrameIndices.contains(index))
+        }
         outlierWindowTask = Task { @MainActor [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled else { return }
@@ -4048,7 +4184,7 @@ public final class ImageSequenceViewModel {
                 }
             }
             let keep = self.currentIndex
-            let keepRadius = Self.outlierWindowRadius + 1
+            let keepRadius = OutlierMemoryWindow.keepRadius
             for (index, view) in self.frames.enumerated() {
                 if Task.isCancelled { return }
                 if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index) { continue }
@@ -4169,11 +4305,15 @@ public final class ImageSequenceViewModel {
         let frameView = currentFrameView
         guard let frame = frameView.frame, let views = frameView.outlierViews else { return }
         if outlierGroupWindowFrame?.frameIndex == frame.frameIndex, !outlierGroupTableRows.isEmpty { return }
+        await frame.loadOutliersWithNeighbours() // the features read them
         var rows: [OutlierGroupTableRow] = []
         for view in views where view.group.size > 40 { // the size the frame draws, and the desktop window's OutlierOverlay.isLarge
             rows.append(await OutlierGroupTableRow(view.group))
         }
         rows.sort { $0.size > $1.size }
+        // the frame may have changed, or an Information drag filled the table, while this one was loading
+        guard !Task.isCancelled else { return }
+        if outlierGroupWindowFrame?.frameIndex == frame.frameIndex, !outlierGroupTableRows.isEmpty { return }
         outlierGroupWindowFrame = frame
         outlierGroupTableRows = rows
     }
@@ -4182,51 +4322,49 @@ public final class ImageSequenceViewModel {
     /// "Decision Tree, All Frames", which the gui now has too).  Each frame it changes is marked as changed, which queues its save and
     /// with it the new final image, as the daemon does for the same command.
     /// A frame the tree changed nothing on is not marked, so it is not saved again and can be released behind the sweep.
+    /// `disable()` cancels it, and it then ends after the frame it is on.  `visited` is told of each frame judged.
     @discardableResult
-    func applyDecisionTreeToAllFrames() -> Task<Void, Never> {
-        guard isAvailable(.decisionTree) else { return Task {} }
+    func applyDecisionTreeToAllFrames(
+      visited: @escaping @Sendable (_ frameIndex: Int) async -> Void = { _ in }) -> Task<Void, Never>
+    {
+        guard !isDisabled, isAvailable(.decisionTree) else { return Task {} }
         let overwrite = !classifyOnlyUnclassified
         let minimumSize = minimumClassificationSize
-        return Task.detached(priority: .userInitiated) { [self] in
+        let previous = decisionTreeTask
+        previous?.cancel()
+        decisionTreeRun += 1
+        let run = decisionTreeRun
+        isApplyingDecisionTree = true
+        let task = Task.detached(priority: .userInitiated) { [self] in
+            await previous?.value
             let all = await MainActor.run { self.frames.compactMap { $0.frame } }
-            for frame in all {
-                // features read the neighbours' groups: have them loaded around this frame
-                let index = frame.frameIndex
-                let views = await MainActor.run { self.frames.map { $0.frame } }
-                for near in max(0, index - 1)...min(views.count - 1, index + 1) {
-                    if let nearFrame = views[near], await nearFrame.getOutlierGroups() == nil {
-                        try? await nearFrame.loadOutliers(loadOnly: true)
-                    }
-                }
-                if let groups = await frame.getOutlierGroups() { // no outliers on disk: nothing to decide
-                    let before = await Self.decisions(of: groups)
-                    await frame.applyDecisionTreeToAllOutliers(overwrite: overwrite, minimumSize: minimumSize)
-                    if await Self.decisions(of: groups) != before { await frame.markAsChanged() }
-                }
-                // release the frames left behind (edited ones refuse), one frame at a time
-                let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
-                let behind = index - 2
-                if behind >= 0, abs(behind - center) > Self.outlierWindowRadius + 1, !selected.contains(behind) {
-                    _ = await views[behind]?.releaseOutlierGroups()
-                }
+            await applyDecisionTreeSweep(
+              over: all, overwrite: overwrite, minimumSize: minimumSize,
+              mayRelease: { frame, _ in
+                  // keep the frames around the current one, and the selected ones
+                  let (center, selected) = await MainActor.run { (self.currentIndex, self.selectedFrameIndices) }
+                  return abs(frame.frameIndex - center) > OutlierMemoryWindow.keepRadius
+                    && !selected.contains(frame.frameIndex)
+              },
+              visited: { frame, _ in await visited(frame.frameIndex) }) // a changed frame is marked, which queues its save
+            // nothing of a closed sequence is loaded again
+            if !Task.isCancelled {
+                await MainActor.run { self.updateOutlierWindow() }
+                let current = await MainActor.run { self.currentFrameView }
+                await current.setOutlierGroups(forced: true)
             }
-            await MainActor.run { self.updateOutlierWindow() }
-            let current = await MainActor.run { self.currentFrameView }
-            await current.setOutlierGroups(forced: true)
+            await MainActor.run {
+                if self.decisionTreeRun == run { self.isApplyingDecisionTree = false }
+            }
         }
-    }
-
-    /// Every group's decision, by id, to tell whether the decision tree changed a frame.
-    nonisolated private static func decisions(of groups: OutlierGroups) async -> [UInt16: String] {
-        var result: [UInt16: String] = [:]
-        for (id, group) in await groups.getMembers() {
-            result[id] = String(describing: await group.shouldRemove())
-        }
-        return result
+        decisionTreeTask = task
+        return task
     }
 
     /// Write out every edit still waiting for its save (the sequence is being closed), and return once they are on disk.
     func flushSaves() async {
+        // a frame being classified may still be marked as changed
+        await decisionTreeTask?.value
         let edited = self.frames.compactMap { $0.frame }
         await frameSaveQueue.flush(frames: edited, includeUnqueuedEdits: true)
     }
@@ -4245,8 +4383,10 @@ public final class ImageSequenceViewModel {
 
     // starts or stops video from playing
     func togglePlay() {
-        self.videoPlaying = !self.videoPlaying
-        if self.videoPlaying {
+        if !self.videoPlaying {
+            self.videoPlaying = true
+            // an update already running would go on loading under the playback
+            outlierWindowTask?.cancel()
 
             self.previousInteractionMode = self.interactionMode
             // cannot edit while playing video
@@ -4312,6 +4452,7 @@ public final class ImageSequenceViewModel {
     }
 
     func stopVideo() {
+        let wasPlaying = self.videoPlaying
         videoPlaybackTask?.cancel()
         videoPrefetchCache.removeAll()
 
@@ -4322,6 +4463,8 @@ public final class ImageSequenceViewModel {
 
         self.videoPlaying = false
         self.backgroundColor = ViewModel.defaultBackgroundColor
+        // not when nothing was playing: closing a sequence stops the video too, and must start no loads
+        if wasPlaying { updateOutlierWindow() }
     }
 
     private func prefetchVideoFrame(_ index: Int) {
@@ -4561,5 +4704,19 @@ actor IndexDistributor {
         guard next < max else { return nil }
         defer { next += 1 }
         return next
+    }
+}
+
+/// Runs an outlier edit of a frame. A failure is logged and reported, so that an edit which could not be written does not
+/// look done (it would be back, or missing, when the sequence is reopened).
+func runOutlierEdit(frameIndex: Int,
+                    reportingTo sequence: ImageSequenceViewModel?,
+                    _ edit: @Sendable () async throws -> Void) async
+{
+    do {
+        try await edit()
+    } catch {
+        Log.e("error editing outliers of frame \(frameIndex): \(error)")
+        await sequence?.report(error: localized("ui.error_processing_frame", frameIndex, error))
     }
 }

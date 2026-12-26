@@ -61,21 +61,13 @@ enum DaemonHandlers {
     static func shutdown(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         // Close every open session before answering: the answer is the client's cue that it is
         // safe to exit, and an edit still waiting for its save timer is lost if the process goes.
-        for session in await sessions.all {
-            await session.close()
-        }
+        await DeliberateStop.closing(sessions)
         do {
             let resp = Star_V1_ShutdownResponse()
             try await transport.respond(id: id, payload: resp.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
-        // An explicit shutdown is the daemon's other clean exit besides stdin EOF, so it
-        // has to clear the run marker too — otherwise every normal quit would have the
-        // next daemon report a crash that never happened.
-        await RunMarkerStore.shared.finish()
-        // Sessions are closed; whatever ffmpeg is left (extraction, an export) must not outlive us.
-        FFmpegProcesses.terminateAllNow()
         // Give the response time to flush, then exit.
         try? await Task.sleep(nanoseconds: 100_000_000)
         Foundation.exit(0)

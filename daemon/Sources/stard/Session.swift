@@ -6,8 +6,11 @@ import Semaphore
 
 // Mirrors cli/Processor but lives in the daemon and stays resident.
 actor Session {
-    let sessionID: String
+    nonisolated let sessionID: String
     nonisolated let scratchSessionDir: String
+
+    /// The full-size JPEG copies made for a zoomed-in client, in `fullres/` under `scratchSessionDir`.
+    nonisolated let fullSizeCopies: FullSizeCopies
 
     /// Where this session's config.json is, which is what a client hands back to
     /// `Session.OpenConfig` to resume it.  Not always under `scratchSessionDir`: a session
@@ -43,12 +46,17 @@ actor Session {
 
     /// The video this session last exported successfully (standardized path); the only one a cleanup may trust.
     private(set) var lastExportedVideoPath: String?
+    /// How many frames that video left out for want of a finished image.
+    private(set) var lastExportMissingFrames = 0
     /// Video exports in flight; a cleanup is refused while it is above zero.
     private(set) var exportsRunning = 0
     func exportStarted() { exportsRunning += 1 }
-    func exportEnded(writing path: String?) {
+    func exportEnded(writing path: String?, missingFrames: Int = 0) {
         exportsRunning = max(0, exportsRunning - 1)
-        if let path { lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path }
+        if let path {
+            lastExportedVideoPath = URL(fileURLWithPath: path).standardizedFileURL.path
+            lastExportMissingFrames = missingFrames
+        }
     }
 
     /// The task that builds the frame graph for `activeRun`; a stop waits for it so it never
@@ -83,6 +91,30 @@ actor Session {
     /// is main-actor isolated.
     private var saveQueue: FrameSaveQueue?
 
+    /// Which frames' outlier groups stay in memory (`SessionOutlierWindow.swift`).
+    var outlierWindow = OutlierWindowState()
+
+    /// What StarCore's callbacks report, in the order they were called.  The callbacks only yield here, and one consumer hands the events to
+    /// this actor one at a time: a task per callback let a later state overtake an earlier one, leaving a finished frame "not complete".
+    private enum SessionEvent: Sendable {
+        case frameState(FrameAirplaneRemover, FrameProcessingState)
+        case savingState(FrameAirplaneRemover, old: FrameSavingState, new: FrameSavingState)
+        case existingFrameState(Int)
+        case outliersLoaded(Int, OutlierLoadingState)
+        case imageSaved(Int, FrameViewMode)
+        case horizonChanged(Int)
+        /// Resumed once everything before it has been handled.
+        case barrier(CheckedContinuation<Void, Never>)
+        /// Every frame's latest state again, then resumed.
+        case resendFrameStates(CheckedContinuation<Void, Never>)
+    }
+    private nonisolated let events: AsyncStream<SessionEvent>.Continuation
+
+    /// Each frame's state as the last callback handled said it.
+    private var lastStates: [Int: FrameProcessingState] = [:]
+
+    deinit { events.finish() }
+
     init(
         sessionID: String,
         scratchSessionDir: String,
@@ -94,6 +126,7 @@ actor Session {
     ) {
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
+        self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
         self.configJsonPath = configJsonPath
         self.configManager = configManager
         self.imageSequence = imageSequence
@@ -101,6 +134,73 @@ actor Session {
         self.videoInfo = videoInfo
         let source = imageSequence.source
         self.extractionSource = source.progress.isComplete ? nil : source
+        let (stream, continuation) = AsyncStream<SessionEvent>.makeStream()
+        self.events = continuation
+        Task { [weak self] in
+            for await event in stream {
+                switch event {
+                case .barrier(let done):
+                    done.resume()
+                case .resendFrameStates(let done):
+                    await self?.emitLastStates()
+                    done.resume()
+                default:
+                    await self?.handle(event)
+                }
+            }
+        }
+    }
+
+    private func handle(_ event: SessionEvent) {
+        switch event {
+        case .frameState(let frame, let state): onFrameStateChange(frame: frame, state: state)
+        case .savingState(let frame, let old, let new): onFrameSavingStateChange(frame: frame, old: old, new: new)
+        case .existingFrameState(let index): onExistingFrameStateChange(frameIndex: index)
+        case .outliersLoaded(let index, let state): onOutliersLoaded(frameIndex: index, state: state)
+        case .imageSaved(let index, let type): onImageSaved(frameIndex: index, type: type)
+        case .horizonChanged(let index): horizonRefined(frameIndex: index)
+        case .barrier, .resendFrameStates: break   // the consumer's own
+        }
+    }
+
+    /// Return once every callback made so far has been handled.  At once after `close()`.
+    func drainEvents() async {
+        await withCheckedContinuation { done in
+            if case .terminated = events.yield(.barrier(done)) { done.resume() }
+        }
+    }
+
+    /// Send every frame's latest state again, behind every callback made so far.
+    private func resendFrameStates() async {
+        await withCheckedContinuation { done in
+            if case .terminated = events.yield(.resendFrameStates(done)) { done.resume() }
+        }
+    }
+
+    private func emitLastStates() {
+        for (index, state) in lastStates.sorted(by: { $0.key < $1.key }) {
+            emit(Session.frameStateEvent(index, state))
+        }
+    }
+
+    private static func frameStateEvent(_ index: Int, _ state: FrameProcessingState) -> Star_V1_ProgressEvent {
+        var ev = Star_V1_FrameStateEvent()
+        ev.frameIndex = Int32(index)
+        ev.state = Mapping.frameProcessingState(state)
+        var prog = Star_V1_ProgressEvent()
+        prog.kind = .frameState(ev)
+        return prog
+    }
+
+    /// The callbacks this session's frames report through: each only queues what it was told.
+    nonisolated func makeCallbacks() -> Callbacks {
+        let events = events
+        var callbacks = Callbacks()
+        callbacks.frameStateChangeCallback = { frame, state in events.yield(.frameState(frame, state)) }
+        callbacks.frameSavingStateChangeCallback = { frame, old, new in events.yield(.savingState(frame, old: old, new: new)) }
+        callbacks.exisingFrameStateChangeCallback = { index in events.yield(.existingFrameState(index)) }
+        callbacks.frameOutliersLoadedCallback = { index, state in events.yield(.outliersLoaded(index, state)) }
+        return callbacks
     }
 
     // Build FrameAirplaneRemover graph (does not start processing).  `report` is told how many frames have been loaded (a screen is
@@ -117,7 +217,7 @@ actor Session {
         sourceJPEGQuality = JPEGQuality.ofSequence(folder: firstFrame.map { $0.pathDeletingLastComponent },
                                                    firstFramePath: firstFrame)
 
-        let weakSelf = WeakSessionRef(self)
+        let events = events
         // Told whenever a preview is written, which is how a client learns that the picture it has is old.
         var imageAccessor = ImageAccessor(
             config: config,
@@ -125,27 +225,15 @@ actor Session {
             frameIndexToBaseNameMap: frameIndexToBaseNameMap
         ) { _, frameIndex, type, size in
             guard size == .preview else { return }
-            Task { await weakSelf.session?.onImageSaved(frameIndex: frameIndex, type: type) }
+            events.yield(.imageSaved(frameIndex, type))
         }
         outputQualityOverride = imageAccessor.outputQualityOverride
         // Told whenever a frame's horizon lines change, so the client draws them again.
         imageAccessor.horizonChangedClosure = { frameIndex in
-            Task { await weakSelf.session?.horizonRefined(frameIndex: frameIndex) }
+            events.yield(.horizonChanged(frameIndex))
         }
 
-        var callbacks = Callbacks()
-        callbacks.frameStateChangeCallback = { frame, state in
-            Task { await weakSelf.session?.onFrameStateChange(frame: frame, state: state) }
-        }
-        callbacks.frameSavingStateChangeCallback = { frame, old, new in
-            Task { await weakSelf.session?.onFrameSavingStateChange(frame: frame, old: old, new: new) }
-        }
-        callbacks.exisingFrameStateChangeCallback = { frameIndex in
-            Task { await weakSelf.session?.onExistingFrameStateChange(frameIndex: frameIndex) }
-        }
-        callbacks.frameOutliersLoadedCallback = { frameIndex, loadingState in
-            Task { await weakSelf.session?.onOutliersLoaded(frameIndex: frameIndex, state: loadingState) }
-        }
+        let callbacks = makeCallbacks()
 
         saveQueue = await MainActor.run { FrameSaveQueue() }
 
@@ -231,8 +319,7 @@ actor Session {
     /// Apply the settings a client sent (`Sequence.UpdateConfig`) and persist them.  Returns the
     /// config as it now stands.
     func updateConfig(from proto: Star_V1_Config) async -> Config {
-        let config = Session.applying(proto, to: await configManager.config())
-        await configManager.update(config)
+        let config = await configManager.mutate { $0 = Session.applying(proto, to: $0) }
         outputQualityOverride?.value = config.outputJPEGQuality
         // The client is told the config is applied; make that include the
         // file, since update() writes asynchronously now.
@@ -305,6 +392,17 @@ actor Session {
             isProcessingFrames: isProcessing, completeFrameCount: complete, userModifiedFrameCount: userModified,
             openedSequenceWasUntouched: openedSequenceWasUntouched, changedStages: stale)
         return out
+    }
+
+    /// The extraction the open of this session started, kept until the client has the session (see `abandonOpen()`).
+    private var extractionStartedByOpen: VideoFrameSource?
+
+    func setExtractionStartedByOpen(_ source: VideoFrameSource) { extractionStartedByOpen = source }
+
+    /// The client gave up on an open that had already made this session: close it, and take back what the open made.
+    func abandonOpen() async {
+        await close()
+        if let source = extractionStartedByOpen { await Session.giveUpExtraction(source) }
     }
 
     /// For tests: stand in for the survey `didOpen()` takes.
@@ -397,9 +495,7 @@ actor Session {
 
     // Set/clear the static reference-horizon flag and persist config.json (resume/interop).
     func setStaticReferenceHorizon(_ enabled: Bool) async {
-        var cfg = await configManager.config()
-        cfg.hasStaticReferenceHorizon = enabled
-        await configManager.update(cfg)   // saves to configJsonPath
+        await configManager.mutate { $0.hasStaticReferenceHorizon = enabled }   // saves to configJsonPath
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }       // ...asynchronously, so wait for it
     }
 
@@ -410,17 +506,16 @@ actor Session {
         guard !closed, activeRun == nil else { return }
         await frameGraphBuilder.set(configManager: configManager)
         // The stop that was awaited above, or a concurrent start, may have got in while this
-        // was suspended on the builder.
-        guard !closed, activeRun == nil else { return }
+        // was suspended on the builder; and a Stop that arrived after the request that asked
+        // for this run covers it too (see RequestTurn).
+        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return }
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
         frameGraphBuilder.resume()   // a new run is not paused
         // A run makes the working files a cleanup after a render deleted, so what needed them is back.
-        var started = await configManager.config()
-        if started.intermediateDataDeleted {
-            started.intermediateDataDeleted = false
-            await configManager.update(started, save: true)
+        if await configManager.config().intermediateDataDeleted {
+            await configManager.mutate { $0.intermediateDataDeleted = false }
         }
         // The run adopts whatever the settings now are, so this is the baseline the next settings change is compared against: for a run of the
         // whole sequence, as the macOS gui takes it in `beginProcessing` (Process All). A run of some of the frames (process from here, a frame
@@ -462,7 +557,7 @@ actor Session {
         }
     }
 
-    /// The build was dropped by a cancel before it enqueued.  If it is still this session's
+    /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
     /// current run nothing announced the end, so do that; a stale drop was announced by stopRun.
     private func runDropped(generation: Int) async {
         guard activeRun == generation else {
@@ -470,6 +565,13 @@ actor Session {
             return
         }
         await endStepReports(generation: generation)
+        await resendFrameStates()
+        // A stop that came in while those were awaited has announced the end itself.
+        guard activeRun == generation else { return }
+        // A dropped horizon refinement gives back what it claimed, as a stopped one does.
+        if let affected = horizonRefinement.returnInFlight() {
+            refinementMarks.formUnion(affected)
+        }
         activeRun = nil
         buildTask = nil
         endPause()
@@ -484,6 +586,8 @@ actor Session {
             return
         }
         await endStepReports(generation: generation)
+        await resendFrameStates()
+        guard activeRun == generation else { return }
         whenCurrent?()
         activeRun = nil
         buildTask = nil
@@ -510,7 +614,10 @@ actor Session {
     private func stopRun(announce: Bool) async {
         if let inFlight = stopTask {
             await inFlight.value
-            if announce { emitSequenceState("cancelled") }
+            if announce {
+                await resendFrameStates()
+                if activeRun == nil { emitSequenceState("cancelled") }
+            }
             return
         }
         // From here nothing the old run reports counts, whatever order it arrives in.
@@ -533,11 +640,15 @@ actor Session {
             // Let the build finish putting its operations on the queue before cancelling it.
             await building?.value
             await frameGraphBuilder.cancelAllOperationsAndWait()
+            // Announced from inside the task: a start waiting on it must not get in before the old run's last word.
+            if announce {
+                await resendFrameStates()
+                emitSequenceState("cancelled")
+            }
         }
         stopTask = stop
         await stop.value
         stopTask = nil
-        if announce { emitSequenceState("cancelled") }
     }
 
     /// `Processing.Pause`: the run in progress starts no more operations until it is resumed; the ones running finish
@@ -583,7 +694,7 @@ actor Session {
     /// `Processing.Restart`: stop the run in progress, wait until it has stopped, and start over the same range with whatever the settings now
     /// are.  The stop is not announced: to a client watching, a restart is not a run that was cancelled.  Without a run it is a start.
     func restartProcessing(startIndex: Int = 0, endIndex: Int? = nil) async {
-        guard !closed else { return }
+        guard !closed, !RequestTurn.isStopped else { return }
         await stopRun(announce: false)
         await startProcessing(startIndex: startIndex, endIndex: endIndex)
     }
@@ -601,8 +712,10 @@ actor Session {
 
     // Force-reprocess a contiguous range: reset the frames, then run the graph over [start, end].
     func forceReprocess(startIndex: Int, endIndex: Int?) async {
-        guard !closed else { return }
+        guard !closed, !RequestTurn.isStopped else { return }
         await stopRun(announce: false)
+        // Nothing is deleted for a run that is not going to happen.
+        guard !RequestTurn.isStopped else { return }
         let lo = max(0, startIndex)
         let hi = min(frames.count - 1, endIndex ?? (frames.count - 1))
         guard lo <= hi else { return }
@@ -613,8 +726,9 @@ actor Session {
     // Granular reprocess of a specific (possibly non-contiguous) set of frames. Untouched .complete
     // frames in [min,max] are skipped by the ops' state check, so only the reset frames recompute.
     func reprocessFrames(indices: [Int], type: FrameReprocessingType) async {
-        guard !closed, !indices.isEmpty else { return }
+        guard !closed, !indices.isEmpty, !RequestTurn.isStopped else { return }
         await stopRun(announce: false)
+        guard !RequestTurn.isStopped else { return }
         await resetFrames(indices: indices, type: type)
         await startProcessing(startIndex: indices.min()!, endIndex: indices.max()!)
     }
@@ -692,6 +806,9 @@ actor Session {
         stepReports = nil
     }
 
+    /// Whether a run is going (read by the tests).
+    var isRunInProgress: Bool { activeRun != nil }
+
     /// Whether `frameIndex` is waiting for horizon refinement.
     func isRefinementPending(_ frameIndex: Int) -> Bool { refinementMarks.contains(frameIndex) }
 
@@ -724,13 +841,15 @@ actor Session {
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
         let state = await frame.processingState()
         let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
-        await frame.set(cleanMethod: method, process: atRest)
-        var config = await configManager.config()
-        config.pixelReplacementOverrides[frame.frameIndex] = method
-        await configManager.update(config)
+        // A render that needs the groups loads them itself; none may be released while it works with them.
+        await beginOutlierUse(at: nil)
+        let madeFinal = await frame.set(cleanMethod: method, process: atRest)
+        await endOutlierUse()
+        let index = frame.frameIndex
+        await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // `ImageAccessor` announces a write only at preview size, and previews are an option.
-        if atRest { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
+        if madeFinal { onImageSaved(frameIndex: frame.frameIndex, type: .final) }
     }
 
     /// "Find outliers for this frame" and "Re-process this frame from the start", inline, as the macOS gui does them (`findOutliersAndRender`, and
@@ -769,13 +888,13 @@ actor Session {
     /// it had one the frame is processed again: true when that is under way.  A new static count builds the merged horizon again if
     /// there was one.
     func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async -> Bool {
-        var config = await configManager.config()
         let index = frame.frameIndex
-        switch kind {
-        case .aligned: config.alignedNeighborFrameOverrides[index] = count
-        case .static:  config.staticNeighborFrameOverrides[index] = count
+        await configManager.mutate {
+            switch kind {
+            case .aligned: $0.alignedNeighborFrameOverrides[index] = count
+            case .static:  $0.staticNeighborFrameOverrides[index] = count
+            }
         }
-        await configManager.update(config)
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
 
         switch kind {
@@ -877,7 +996,9 @@ actor Session {
     @discardableResult
     func runHorizonRefinement() async -> Bool {
         await stopTask?.value
-        guard !closed else { return false }
+        await frameGraphBuilder.set(configManager: configManager)
+        // No await from here until `activeRun` is set.
+        guard !closed, !RequestTurn.isStopped else { return false }
         guard activeRun == nil else {
             Log.w("stard: not starting a horizon refinement while a processing run is going")
             return false
@@ -909,7 +1030,6 @@ actor Session {
             return false
         }
 
-        await frameGraphBuilder.set(configManager: configManager)
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
@@ -929,6 +1049,7 @@ actor Session {
         let refining = refinementFrames
         let merged = mergeIndices
         let build = Task {
+            let cancelMark = await frameGraphBuilder.cancelMark
             await HorizonRefinementEffects.prepareRerun(references: toInvalidate, mergeFrames: merging)
             guard !Task.isCancelled else { return }
             Log.i("stard: horizon refinement: \(refining.count) horizons and \(merging.count) merges to queue")
@@ -943,6 +1064,10 @@ actor Session {
               completion: { errors in
                   Task { await weakSelf.session?.refinementCompleted(generation: generation, errors: errors, mergedFrames: merged) }
               },
+              cancelledClosure: {
+                  Task { await weakSelf.session?.runDropped(generation: generation) }
+              },
+              cancelledSince: cancelMark,
               // A pause that arrived while the run was being prepared must hold.
               resumingPause: false)
             await weakSelf.session?.stepsQueued(generation: generation)
@@ -994,6 +1119,9 @@ actor Session {
         if activeRun != nil || stopTask != nil {
             await stopRun(announce: false)
         }
+        // A closed sequence's GPU pools are not the next one's. Left to another session's run
+        // to do, if one is going.
+        await frameGraphBuilder.trimGPUPoolsWhenIdle()
         await flushSaves()
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
@@ -1002,6 +1130,8 @@ actor Session {
         // This sequence's cached reference statistics must not outlive it (another session may
         // open a sequence whose frames share these indices).
         await ReferenceHorizonStatsRegistry.shared.removeAll()
+        await drainEvents()
+        events.finish()
         let subscribers = progressSubscribers.values
         progressSubscribers.removeAll()
         for cont in subscribers { cont.finish() }
@@ -1065,6 +1195,8 @@ actor Session {
     func renderNow(_ frame: FrameAirplaneRemover, timeout: Duration = .seconds(600)) async -> Bool {
         // A closed session has no save queue worth feeding, and a cancelled caller no longer wants this.
         if closed || Task.isCancelled { return false }
+        // The change this request made is made; the next one need not wait for the picture.
+        RequestTurn.current?.release()
         let deadline = ContinuousClock.now + timeout
         guard await waitForSave(of: frame, until: deadline) else { return false }
         guard await beginSave(frame) else { return false }
@@ -1076,31 +1208,12 @@ actor Session {
     }
 
     /// Save every frame whose edits are still waiting (in purgatory, or already queued or being
-    /// saved) and return once they have all been written.  A frame is never saved twice: one
-    /// that is already past purgatory is only waited for.  Gives up after `timeout` rather than
-    /// holding a close or a shutdown hostage to a save that never ends.
+    /// saved) and return once they have all been written, including any edit made while its frame
+    /// was being saved (`FrameSaveQueue.flush`).  Gives up after `timeout` rather than holding a
+    /// close or a shutdown hostage to a save that never ends.
     func flushSaves(timeout: Duration = .seconds(120)) async {
-        var waiting: [FrameAirplaneRemover] = []
-        for frame in frames {
-            switch await frame.savingState() {
-            case .notSaving:
-                continue
-            case .inPurgatory:
-                _ = await beginSave(frame)
-            case .savePending, .saving:
-                break
-            }
-            waiting.append(frame)
-        }
-        guard !waiting.isEmpty else { return }
-        Log.i("stard: waiting for \(waiting.count) frame(s) to finish saving")
-        let deadline = ContinuousClock.now + timeout
-        for frame in waiting {
-            guard await waitForSave(of: frame, until: deadline) else {
-                Log.e("stard: gave up waiting for frame \(frame.frameIndex) to finish saving")
-                return
-            }
-        }
+        guard let saveQueue else { return }
+        await saveQueue.flush(frames: frames, timeout: timeout / .seconds(1))
     }
 
     /// Start saving `frame` at once, without waiting for it.  False if there is nothing to start: no
@@ -1181,13 +1294,16 @@ actor Session {
             prog.kind = .stepProgress(report)
             cont.yield(prog)
         }
+        // Read the frames no callback has spoken for, then catch up with the callbacks, and send from one actor step: a state
+        // sent here is then never older than a live one the stream already got.
+        var read: [Int: FrameProcessingState] = [:]
+        for frame in frames where lastStates[frame.frameIndex] == nil {
+            read[frame.frameIndex] = await frame.processingState()
+        }
+        await drainEvents()
         for frame in frames {
-            var ev = Star_V1_FrameStateEvent()
-            ev.frameIndex = Int32(frame.frameIndex)
-            ev.state = Mapping.frameProcessingState(await frame.processingState())
-            var prog = Star_V1_ProgressEvent()
-            prog.kind = .frameState(ev)
-            cont.yield(prog)
+            guard let state = lastStates[frame.frameIndex] ?? read[frame.frameIndex] else { continue }
+            cont.yield(Session.frameStateEvent(frame.frameIndex, state))
         }
     }
 
@@ -1196,12 +1312,8 @@ actor Session {
     private func onFrameStateChange(frame: FrameAirplaneRemover, state: FrameProcessingState) {
         // Progress into the run marker, so a report of a killed run can say how far it got (what the macOS app records as it goes).
         Task { await RunMarkerStore.shared.note(phase: "\(state)", frameCompleted: state == .complete ? frame.frameIndex : nil) }
-        var ev = Star_V1_FrameStateEvent()
-        ev.frameIndex = Int32(frame.frameIndex)
-        ev.state = Mapping.frameProcessingState(state)
-        var prog = Star_V1_ProgressEvent()
-        prog.kind = .frameState(ev)
-        emit(prog)
+        lastStates[frame.frameIndex] = state
+        emit(Session.frameStateEvent(frame.frameIndex, state))
     }
 
     func onFrameSavingStateChange(frame: FrameAirplaneRemover, old: FrameSavingState, new: FrameSavingState) {
@@ -1384,7 +1496,7 @@ extension Session {
         report(OpenEvents.stage(.examiningVideo, name: videoName))
         let sequenceDir: String
         let vi: VideoInfo
-        let frameSource: FrameSource?
+        let frameSource: VideoFrameSource?
         if extractInBackground {
             // Answer once the first frame is out: the rest arrive while the session is open, and extraction belongs to the session
             // (it outlives this call), which stops it when it closes.  Cancelling the open still stops it and takes the folder back.
@@ -1410,6 +1522,38 @@ extension Session {
             vi = info
             frameSource = nil
         }
+        // From here a background extraction is running and only this open knows about it: if the open fails or is cancelled, stop it.
+        do {
+            let session = try await openDecodedVideo(
+              sessionID: sessionID, scratchSessionDir: scratchSessionDir, sequenceDir: sequenceDir, videoInfo: vi,
+              frameSource: frameSource, protoConfig: protoConfig, report: report)
+            if let frameSource { await session.setExtractionStartedByOpen(frameSource) }
+            return session
+        } catch {
+            if let frameSource { await Session.giveUpExtraction(frameSource) }
+            throw error
+        }
+    }
+
+    /// Stop an extraction an open started and wait for its writers, then take back the frames folder if that open made it.  A folder
+    /// that was already there (a resumed extraction) keeps its frames.
+    private static func giveUpExtraction(_ source: VideoFrameSource) async {
+        // A finished extraction into a folder that stays has nothing to stop, and stopping would mark the folder incomplete.
+        guard source.createdOutputFolder || !source.progress.isComplete else { return }
+        await source.stopAndWaitForTheWriters()
+        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+    }
+
+    // The rest of `openVideo`, once the frames are decoded or on their way.
+    private static func openDecodedVideo(
+        sessionID: String,
+        scratchSessionDir: String,
+        sequenceDir: String,
+        videoInfo vi: VideoInfo,
+        frameSource: FrameSource?,
+        protoConfig: Star_V1_Config,
+        report: @escaping OpenReport
+    ) async throws -> Session {
         report(OpenEvents.stage(.loadingFrames))
 
         // Originals live in the decoded-frames directory, not next to the source video — derive the

@@ -416,13 +416,14 @@ struct FrameEditView: View {
                           if let frame = frameView.frame {
                               // recompute small outlier images after the shovel
                               Task { 
-                                  frameView.computeSmallOutlierImage()
+                                  // mark first: an unmarked frame may be released meanwhile
                                   await frame.markAsChanged()
-                              }
-                              
-                              // if we are showing the trash, recompute the image after the shovel
-                              if viewModel.shouldShowTrash {
-                                  frameView.computeTrashImage()
+                                  await frameView.computeSmallOutlierImage()
+                                  
+                                  // if we are showing the trash, recompute the image after the shovel
+                                  if viewModel.shouldShowTrash {
+                                      await frameView.computeTrashImage()
+                                  }
                               }
                           }
                       }
@@ -432,16 +433,7 @@ struct FrameEditView: View {
                                  between: selectionStart,
                                  and: end_location)
 
-                     
-                          // recompute small outlier images after the razor
-                          frameView.computeSmallOutlierImage()
-                          
-                          // if we are showing the trash, recompute the image after the razor
-                          if viewModel.shouldShowTrash {
-                              frameView.computeTrashImage()
-                          }
-                      
-                      
+
                   case .trash:
                       dumpInTrash(from: frameView,
                                     between: selectionStart,
@@ -459,6 +451,7 @@ struct FrameEditView: View {
                           Task {
                               //var new_outlier_info: [OutlierGroup] = []
                               let _outlierGroupTableRows = ArrayActor<OutlierGroupTableRow>()
+                              await frame.loadOutliersWithNeighbours() // the features read them
                               
                               _ = await frame.foreachOutlierGroupMulti(between: selectionStart,
                                                                    and: end_location,
@@ -522,19 +515,13 @@ struct FrameEditView: View {
     {
         let gestureBounds = BoundingBox(between: selectionStart, and: end_location)
 
-        if let frame = frameView.frame {
-            Task.detached(priority: .userInitiated) {
-                try await frame.applyRazor(in: gestureBounds,
-                                           includingTrash: viewModel.shouldShowTrash)
-                await frameView.setOutlierGroups()
-                await MainActor.run {
-                    viewModel.selectionStart = nil
-                    viewModel.selectionEnd = nil
-                }
+        Task(priority: .userInitiated) {
+            await viewModel.razor(frameView, in: gestureBounds)
+            // recompute the overlay images after the razor
+            await frameView.computeSmallOutlierImage()
+            if viewModel.shouldShowTrash {
+                await frameView.computeTrashImage()
             }
-        } else {
-            viewModel.selectionStart = nil
-            viewModel.selectionEnd = nil
         }
     }
 
@@ -572,16 +559,16 @@ struct FrameEditView: View {
                                                   includingTrash: viewModel.shouldShowTrash)
                 await frameView.setOutlierGroups()
                 
+                await MainActor.run {
+                    viewModel.selectionStart = nil
+                    viewModel.selectionEnd = nil
+                }
+
                 await frameView.computeSmallOutlierImage()
                 
                 // if we are showing the trash, recompute the image
                 if await viewModel.shouldShowTrash {
                     await frameView.computeTrashImage()
-                }
-                
-                await MainActor.run {
-                    viewModel.selectionStart = nil
-                    viewModel.selectionEnd = nil
                 }
             }
         } else {
@@ -666,7 +653,7 @@ func shovelFrame(to frame: FrameAirplaneRemover,
                  with viewModel: ImageSequenceViewModel) async
 {
     Log.d("shovel frame \(frame.frameIndex)")
-    do {
+    await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
         // discards any existing outlier pixels that are within the given bounds
         try await frame.findOutliers(within: gestureBounds)
         await Task { @MainActor in
@@ -676,8 +663,5 @@ func shovelFrame(to frame: FrameAirplaneRemover,
             await frameView.setOutlierGroups()
         }.value
         await frame.set(state: .complete)
-    } catch {
-        Log.e("error finding outliers for frame \(frame.frameIndex): \(error)")
     }
-
 }

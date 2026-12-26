@@ -31,9 +31,7 @@
 #include <filesystem>
 #include <system_error>
 #include <thread>
-#include <queue>
 #include <mutex>
-#include <condition_variable>
 #include <chrono>
 #include <ctime>
 #include <cmath>
@@ -173,29 +171,39 @@ namespace {
 struct MergeSource {
     cv::Mat mat;
     bool present = false;
+    bool unreadable = false;   // a file that is there and would not load
     std::string note;      // logged by the caller, in source order
 };
 
-// Runs body(i) for every i in [0, count), on at most `concurrency` threads.
-// A body that throws loses its source rather than the process: nothing may escape
-// a std::thread, and one unreadable neighbour is not worth aborting a merge over.
-// That one line does go to the log from the worker, unlike the routine notes the
+// Runs body(i) for every i in [0, count), on at most `concurrency` threads, and
+// returns what the first body to throw said, or an empty string when none did.
+// Nothing may escape a std::thread, so the exception is caught here and the caller
+// fails the merge with it: an exception (out of memory, an OpenCV error) is a
+// merge that broke, not a neighbour there is nothing to take from.
+// The line goes to the log from the worker, unlike the routine notes the
 // caller collects — an exception is rare enough to be worth reading interleaved,
 // and losing it to keep the log tidy would be the wrong trade.
 template <typename Body>
-static void forEachMergeSource(int count, int concurrency, Body &&body) {
-    if (count <= 0) return;
+static std::string forEachMergeSource(int count, int concurrency, Body &&body) {
+    std::string failure;
+    if (count <= 0) return failure;
     const int workers = std::max(1, std::min(concurrency, count));
 
-    auto guarded = [&body](int i) {
+    std::mutex failureMutex;
+    auto failed = [&](int i, const char *what) {
+        Log_e("merge source %d: %s", i, what);
+        std::lock_guard<std::mutex> lock(failureMutex);
+        if (failure.empty()) failure = std::string("merge source failed: ") + what;
+    };
+    auto guarded = [&](int i) {
         try { body(i); }
-        catch (const std::exception &e) { Log_e("merge source %d: %s", i, e.what()); }
-        catch (...) { Log_e("merge source %d: unknown exception", i); }
+        catch (const std::exception &e) { failed(i, e.what()); }
+        catch (...) { failed(i, "unknown exception"); }
     };
 
     if (workers == 1) {
         for (int i = 0; i < count; ++i) guarded(i);
-        return;
+        return failure;
     }
 
     std::atomic<int> next{0};
@@ -207,6 +215,35 @@ static void forEachMergeSource(int count, int concurrency, Body &&body) {
         });
     }
     for (auto &t : pool) t.join();
+    return failure;
+}
+
+// Whether a source that did not load is a failure: its file is there (or cannot
+// even be asked about), so it should have decoded.  A file that is not there is
+// simply a neighbour the merge does not have.
+static bool sourceShouldHaveLoaded(const char *filename) {
+    std::error_code ec;
+    return std::filesystem::exists(filename, ec) || ec;
+}
+
+// The message behind an `errorMsg` that is not a string literal: valid until this
+// thread's next merge, and the caller reads it as soon as the call returns.
+static const char *mergeErrorText(const std::string &what) {
+    static thread_local std::string last;
+    last = what;
+    return last.c_str();
+}
+
+static const char *const kUnreadableSources = "no neighboring frame could be read";
+
+// A merge that could not be made comes back from the kernels as an empty image.
+// No caller may take that for a result: it is a null plus an error.
+static MatWrapperRef mergeOrError(MatWrapperRef merged, const char **errorMsg,
+                                  const char *what) {
+    if (merged && !merged->mat.empty()) return merged;
+    if (merged) mat_wrapper_release(merged);
+    if (errorMsg) *errorMsg = what;
+    return nullptr;
 }
 
 } // namespace
@@ -413,22 +450,28 @@ private:
 } // namespace
 
 // residentMats stay in RAM (there is at most one, the base image); every
-// filename is decoded, spilled and released one at a time.  Returns an empty
-// wrapper on geometry mismatch or I/O failure, matching medianImageFromMats'
-// behaviour.
+// filename is decoded, spilled and released one at a time.  Returns null with
+// `errorMsg` set on a geometry mismatch or I/O failure, and null without it when
+// there were filenames but not one of them is a source this merge can use.
 static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMats,
                                           const char **filenames, int fileCount,
                                           double k, bool includeAll,
                                           const char *scratchDir,
+                                          const char **errorMsg,
                                           const cv::Mat &misses = cv::Mat())
 {
     MergeSpiller spiller(scratchDir);
     if (!residentMats.empty()) spiller.expect(residentMats[0]);
 
+    int used = 0;
+    bool unreadable = false;
     for (int i = 0; i < fileCount; ++i) {
         MatWrapperRef img = image_cache_load(filenames[i]);
-        if (!img) continue;                        // skip unreadable, as before
-        if (img->mat.empty()) { mat_wrapper_release(img); continue; }
+        if (!img || img->mat.empty()) {            // skip unreadable, as before
+            if (img) mat_wrapper_release(img);
+            if (sourceShouldHaveLoaded(filenames[i])) unreadable = true;
+            continue;
+        }
 
         if (spiller.hasGeometry() && !spiller.matches(img->mat)) {
             Log_w("median merge: skipping %s: %dx%d type %d does not match the base geometry",
@@ -439,10 +482,19 @@ static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMa
 
         const bool spilled = spiller.add(img->mat);
         mat_wrapper_release(img);       // decoded frame released; only the file remains
-        if (!spilled) return wrap(cv::Mat());
+        if (!spilled) {
+            if (errorMsg) *errorMsg = "cannot write a merge scratch file";
+            return nullptr;
+        }
+        used++;
     }
 
-    return spiller.merge(residentMats, k, includeAll, misses);
+    if (fileCount > 0 && used == 0) {
+        if (unreadable && errorMsg) *errorMsg = kUnreadableSources;
+        return nullptr;
+    }
+    return mergeOrError(spiller.merge(residentMats, k, includeAll, misses), errorMsg,
+                        "median merge failed reading back its scratch files");
 }
 
 // --- Gradient masks ---
@@ -458,6 +510,9 @@ static MatWrapperRef createGradientMaskIntoSky(const cv::Mat &binaryMask, int gr
     } else {
         skyMask8u = skyMask;
     }
+    // No ramp means a hard edge.  The rescale below would divide by zero: every
+    // clamped distance becomes 0 * inf = NaN, which converts to an empty mask.
+    if (gradientDistance <= 0) return wrap(skyMask8u);
     cv::Mat dist;
     cv::distanceTransform(skyMask8u, dist, cv::DIST_L2, 3);
     // Clamp to the gradient distance and rescale to 0..255 in two passes rather
@@ -477,39 +532,6 @@ static MatWrapperRef createGradientMaskIntoSky(const cv::Mat &binaryMask, int gr
     cv::Mat gradientMask;
     dist.convertTo(gradientMask, CV_8UC1, 255.0 / (double)gradientDistance);
     cv::Mat output = cv::min(skyMask8u, gradientMask);
-    return wrap(output);
-}
-
-static MatWrapperRef createGradientMaskIntoGround(const cv::Mat &binaryMask, int gradientDistance) {
-    cv::Mat earthMask;
-    cv::threshold(binaryMask, earthMask, 1, 255, cv::THRESH_BINARY);
-    // distanceTransform requires CV_8UC1; convert regardless of input depth/channels
-    cv::Mat earthMask8u;
-    if (earthMask.type() != CV_8UC1) {
-        if (earthMask.channels() > 1) cv::cvtColor(earthMask, earthMask, cv::COLOR_BGR2GRAY);
-        earthMask.convertTo(earthMask8u, CV_8U);
-    } else {
-        earthMask8u = earthMask;
-    }
-    cv::Mat inverted;
-    cv::bitwise_not(earthMask8u, inverted);
-    cv::Mat dist;
-    cv::distanceTransform(inverted, dist, cv::DIST_L2, 3);
-    // Deliberately *not* the fused form used on the sky side.  Folding this
-    // ramp into the convert as `-x*(255/D) + 255` is not bit-identical to
-    // `(1 - x/D)*255`: swept over a wavy horizon it agreed everywhere except
-    // D=121, where 33 pixels came out one value different.  So this keeps the
-    // original arithmetic in its original order and only drops what was free —
-    // the no-op CV_32F copy of an already-CV_32F distance map, the full-frame
-    // temporary behind each of min/divide/subtract/multiply, and a `cv::Canny`
-    // that computed a whole frame of edges into a local nothing ever read.
-    cv::min(dist, (float)gradientDistance, dist);
-    dist /= (float)gradientDistance;
-    dist = 1.0f - dist;
-    dist *= 255.0f;
-    cv::Mat gradientMask;
-    dist.convertTo(gradientMask, CV_8UC1);
-    cv::Mat output = cv::max(earthMask8u, gradientMask);
     return wrap(output);
 }
 
@@ -795,12 +817,17 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                                                     int64_t streamingThresholdBytes,
                                                     int loadConcurrency,
                                                     bool useGPU,
-                                                    int rowStart, int rowEnd) {
+                                                    int rowStart, int rowEnd,
+                                                    const char **errorMsg) {
+    if (!baseImage || baseImage->mat.empty()) {
+        if (errorMsg) *errorMsg = "null base image";
+        return nullptr;
+    }
     try {
         // The all-resident path below holds every source at once.  When that would
         // exceed the threshold, stream from scratch files instead: same result,
         // bounded memory, at the cost of writing and re-reading each source once.
-        if (streamingThresholdBytes > 0 && baseImage && !baseImage->mat.empty()) {
+        if (streamingThresholdBytes > 0) {
             const uint64_t frameBytes =
                 (uint64_t)baseImage->mat.total() * baseImage->mat.elemSize();
             const uint64_t residentBytes = frameBytes * (uint64_t)(count + 1);
@@ -812,36 +839,42 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                       (unsigned long long)((uint64_t)streamingThresholdBytes / (1024 * 1024)));
                 std::vector<cv::Mat> resident{baseImage->mat};
                 return medianImageStreaming(resident, filenames, count,
-                                            outlierThreshold, includeAll, scratchDir);
+                                            outlierThreshold, includeAll, scratchDir,
+                                            errorMsg);
             }
         }
 
         std::vector<cv::Mat> mats;
         mats.reserve((size_t)std::max(count, 0) + 1);
-        if (baseImage) mats.push_back(baseImage->mat);
+        mats.push_back(baseImage->mat);
 
         std::vector<MergeSource> sources((size_t)std::max(count, 0));
-        forEachMergeSource(count, loadConcurrency, [&](int i) {
+        const std::string failure = forEachMergeSource(count, loadConcurrency, [&](int i) {
             MatWrapperRef img = image_cache_load(filenames[i]);
             // Shallow copy, matching baseImage above and ia_median_merge below: the
             // slot's cv::Mat keeps the buffer alive past the release, and
             // medianImageFromMats only reads its inputs.
-            if (!img) return;
+            if (!img || img->mat.empty()) {
+                if (img) mat_wrapper_release(img);
+                sources[(size_t)i].unreadable = sourceShouldHaveLoaded(filenames[i]);
+                return;
+            }
             sources[(size_t)i].mat = img->mat;
             sources[(size_t)i].present = true;
             mat_wrapper_release(img);
         });
+        if (!failure.empty()) {
+            if (errorMsg) *errorMsg = mergeErrorText(failure);
+            return nullptr;
+        }
         // in index order, so the merge sees what the serial loop handed it
         // A source of another size or depth cannot join the merge; leave it out
         // (with a log line) rather than lose the whole merge.
         for (int i = 0; i < count; ++i) {
             auto &src = sources[(size_t)i];
             if (!src.present) continue;
-            const cv::Mat *ref = nullptr;
-            if (baseImage) ref = &baseImage->mat;
-            else if (!mats.empty()) ref = &mats[0];
-            if (ref && !ref->empty() &&
-                (src.mat.rows != ref->rows || src.mat.cols != ref->cols ||
+            const cv::Mat *ref = &baseImage->mat;
+            if ((src.mat.rows != ref->rows || src.mat.cols != ref->cols ||
                  src.mat.type() != ref->type())) {
                 Log_w("median merge: skipping %s: %dx%d type %d, base is %dx%d type %d",
                       filenames[i], src.mat.cols, src.mat.rows, src.mat.type(),
@@ -851,11 +884,22 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             mats.push_back(src.mat);
         }
 
+        // There were neighbours to merge and not one of them can be: that is nothing to
+        // merge, unless one of them should have loaded.
+        if (count > 0 && mats.size() == 1) {
+            for (const auto &src : sources)
+                if (src.unreadable) {
+                    if (errorMsg) *errorMsg = kUnreadableSources;
+                    break;
+                }
+            return nullptr;
+        }
+
         // Only a band of rows was asked for: merge those rows of every source — the kernel works
         // per pixel, so each is the row the whole merge gives — and hand back the base with the
         // band replaced.  A set whose geometry does not agree goes to the whole merge, which says
         // what it always said about that.
-        if (baseImage && !mats.empty() && rowStart >= 0 && rowEnd > rowStart &&
+        if (rowStart >= 0 && rowEnd > rowStart &&
             rowEnd <= baseImage->mat.rows && (rowStart > 0 || rowEnd < baseImage->mat.rows) &&
             !useGPU) {
             bool agrees = true;
@@ -866,8 +910,9 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                 std::vector<cv::Mat> band;
                 band.reserve(mats.size());
                 for (const cv::Mat &m : mats) band.push_back(m.rowRange(rowStart, rowEnd));
-                MatWrapperRef merged = medianImageFromMats(band, outlierThreshold, includeAll,
-                                                           cv::Mat(), false);
+                MatWrapperRef merged = mergeOrError(
+                    medianImageFromMats(band, outlierThreshold, includeAll, cv::Mat(), false),
+                    errorMsg, "median merge produced no image");
                 if (!merged) return nullptr;
                 cv::Mat whole = baseImage->mat.clone();
                 merged->mat.copyTo(whole.rowRange(rowStart, rowEnd));
@@ -876,80 +921,18 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             }
         }
 
-        return medianImageFromMats(mats, outlierThreshold, includeAll, cv::Mat(), useGPU);
-    } KHT_CATCH_LOG("ia_median_merge_image_with_filenames")
+        return mergeOrError(
+            medianImageFromMats(mats, outlierThreshold, includeAll, cv::Mat(), useGPU),
+            errorMsg, "median merge produced no image");
+    } catch (const std::exception &e) {
+        if (errorMsg) *errorMsg = mergeErrorText(e.what());
+        Log_e("median merge: %s", e.what());
+    } catch (...) {
+        if (errorMsg) *errorMsg = "Unknown exception";
+    }
     return nullptr;
 }
 
-
-MatWrapperRef ia_accumulate_horizon_masks(const char **filenames, int count) {
-    if (count <= 0) return wrap(cv::Mat());
-    try {
-        // Queue shared between reader thread and accumulator (this thread).
-        struct SharedQueue {
-            std::queue<cv::Mat> items;
-            std::mutex          mtx;
-            std::condition_variable cv;
-            bool                readerDone = false;
-        } q;
-        constexpr size_t kMaxQueueSize = 8;
-
-        // Reader thread: load each mask, normalise to single-channel, push onto queue.
-        std::thread reader([&]() {
-            for (int i = 0; i < count; ++i) {
-                MatWrapperRef ref = image_cache_load(filenames[i]);
-                if (!ref) continue;
-                cv::Mat mat = ref->mat.clone();
-                mat_wrapper_release(ref);
-
-                if (mat.channels() > 1) cv::cvtColor(mat, mat, cv::COLOR_BGR2GRAY);
-
-                // Binary 0/1 frame ready for accumulation
-                cv::Mat binary;
-                cv::threshold(mat, binary, 0, 1, cv::THRESH_BINARY);
-                cv::Mat frame;
-                binary.convertTo(frame, CV_16U);
-
-                std::unique_lock<std::mutex> lock(q.mtx);
-                q.cv.wait(lock, [&] { return q.items.size() < kMaxQueueSize; });
-                q.items.push(std::move(frame));
-                lock.unlock();
-                q.cv.notify_one();
-            }
-            {
-                std::lock_guard<std::mutex> lock(q.mtx);
-                q.readerDone = true;
-            }
-            q.cv.notify_all();
-        });
-
-        // Accumulator (this thread): sum per-pixel counts in a 32-bit mat.
-        cv::Mat total;
-        while (true) {
-            std::unique_lock<std::mutex> lock(q.mtx);
-            q.cv.wait(lock, [&] { return !q.items.empty() || q.readerDone; });
-            if (q.items.empty()) { lock.unlock(); break; }
-            cv::Mat frame = std::move(q.items.front());
-            q.items.pop();
-            lock.unlock();
-            q.cv.notify_one();
-
-            if (total.empty()) total = cv::Mat::zeros(frame.size(), CV_32S);
-            cv::Mat frame32s;
-            frame.convertTo(frame32s, CV_32S);
-            total += frame32s;
-        }
-        reader.join();
-
-        if (total.empty()) return wrap(cv::Mat());
-
-        // Pixels seen in more than half the frames → sky (255), rest → ground (0).
-        cv::Mat result;
-        cv::compare(total, cv::Scalar(count / 2), result, cv::CMP_GT);
-        return wrap(result);
-    } KHT_CATCH_LOG("ia_accumulate_horizon_masks")
-    return nullptr;
-}
 
 MatWrapperRef ia_accumulate_one_horizon_mask(MatWrapperRef accum_ref, MatWrapperRef mask_ref) {
     if (!mask_ref) return accum_ref ? wrap(accum_ref->mat.clone()) : wrap(cv::Mat());
@@ -983,10 +966,16 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
                                        uint8_t *outLoaded) {
     try {
         if (outLoaded) for (int i = 0; i < count; ++i) outLoaded[i] = 0;
-        cv::Mat total;
-        if (accum_ref && !accum_ref->mat.empty()) {
-            total = accum_ref->mat.clone();
-        }
+
+        // Masks of different sizes cannot be added together, so each size found has its own total.
+        // A running total passed in settles the size; without one, the size most masks have wins,
+        // wherever the odd one comes in the list.
+        struct Group { cv::Mat total; std::vector<int> files; };
+        std::vector<Group> groups;
+        std::vector<std::pair<int, cv::Size>> skipped;
+        const bool haveAccum = accum_ref && !accum_ref->mat.empty();
+        if (haveAccum) groups.push_back({accum_ref->mat.clone(), {}});
+
         for (int i = 0; i < count; ++i) {
             MatWrapperRef ref = image_cache_load(filenames[i]);
             if (!ref) continue;   // a mask that is not there is not in the vote
@@ -999,14 +988,35 @@ MatWrapperRef ia_accumulate_from_files(MatWrapperRef accum_ref, const char **fil
             cv::Mat frame32s;
             binary.convertTo(frame32s, CV_32S);
 
-            if (total.empty()) {
-                total = frame32s;
+            auto group = std::find_if(groups.begin(), groups.end(), [&](const Group &g) {
+                return g.total.size() == frame32s.size();
+            });
+            if (group != groups.end()) {
+                group->total += frame32s;
+                group->files.push_back(i);
+            } else if (haveAccum) {
+                skipped.emplace_back(i, frame32s.size());
             } else {
-                total += frame32s;
+                groups.push_back({frame32s, {i}});
             }
-            if (outLoaded) outLoaded[i] = 1;
         }
-        return total.empty() ? wrap(cv::Mat()) : wrap(total);
+        if (groups.empty()) return wrap(cv::Mat());
+
+        // the first of equals
+        const auto best = std::max_element(groups.begin(), groups.end(),
+                                           [](const Group &a, const Group &b) {
+            return a.files.size() < b.files.size();
+        });
+        for (auto group = groups.begin(); group != groups.end(); ++group) {
+            if (group == best) continue;
+            for (int i : group->files) skipped.emplace_back(i, group->total.size());
+        }
+        for (const auto &[i, size] : skipped) {
+            Log_w("horizon mask %s is %dx%d, not %dx%d: skipped", filenames[i],
+                  size.width, size.height, best->total.cols, best->total.rows);
+        }
+        if (outLoaded) for (int i : best->files) outLoaded[i] = 1;
+        return wrap(best->total);
     } KHT_CATCH_LOG("ia_accumulate_from_files")
     return nullptr;
 }
@@ -1064,7 +1074,7 @@ OCVFeatureSetRef ia_find_features(MatWrapperRef baseImage, int frameIndex,
             // brightness.  Only some: the erosion has to exceed the mask's error to
             // reach past it, so this is margin, not a defence against a bad mask.
             //
-            // Erosion, not createGradientMaskIntoGround: a gradient would feather the
+            // Erosion, not a gradient ramp: a gradient would feather the
             // edge rather than remove it, and toGray8UWithMask treats any non-zero
             // mask value as "keep", so a feathered mask still admits the whole band.
             //
@@ -3961,12 +3971,14 @@ extern "C" void ia_debug_set_cloud_region_restriction(bool restrict) {
 //
 // Returns false, having done nothing, when the exact warp does not cover these inputs: the
 // caller then merges the whole frame.  Otherwise true, with `*out` the frame (null when no
-// neighbour could be merged, as the whole path answers).
+// neighbour could be merged, and also with `*errorMsg` set when the merge failed, as the whole
+// path answers).
 static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
                               const AlignmentNeighborData *neighbors, int neighborCount,
                               const int *homographyKeys, MatWrapperRef *homographyValues,
                               int homographyCount, double outlierThreshold, int loadConcurrency,
-                              int rowStart, int rowEnd, int *outWarpCount, MatWrapperRef *out)
+                              int rowStart, int rowEnd, int *outWarpCount, MatWrapperRef *out,
+                              const char **errorMsg)
 {
     std::vector<MatWrapperRef> homographies((size_t)std::max(neighborCount, 0), nullptr);
     bool any = false;
@@ -3984,12 +3996,16 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
     cv::Mat misses = cv::Mat::zeros(bandRows, base.cols, CV_8U);
     std::mutex missesMutex;
     std::vector<MergeSource> sources((size_t)std::max(neighborCount, 0));
-    forEachMergeSource(neighborCount, loadConcurrency, [&](int i) {
+    const std::string failure = forEachMergeSource(neighborCount, loadConcurrency, [&](int i) {
         MergeSource &source = sources[(size_t)i];
         MatWrapperRef H = homographies[(size_t)i];
         if (!H) return;
         MatWrapperRef neighbor = image_cache_load(neighbors[i].filename);
-        if (!neighbor) return;
+        if (!neighbor || neighbor->mat.empty()) {
+            if (neighbor) mat_wrapper_release(neighbor);
+            source.unreadable = sourceShouldHaveLoaded(neighbors[i].filename);
+            return;
+        }
         const cv::Mat &nm = neighbor->mat;
         if (nm.rows != base.rows || nm.cols != base.cols || nm.type() != base.type()) {
             source.note = std::string("aligned merge: warp of ") + neighbors[i].filename +
@@ -4009,6 +4025,11 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
         source.mat = warped;
         source.present = true;
     });
+    *out = nullptr;
+    if (!failure.empty()) {
+        if (errorMsg) *errorMsg = mergeErrorText(failure);
+        return true;
+    }
 
     std::vector<cv::Mat> mats;
     mats.reserve(sources.size() + 1);
@@ -4021,10 +4042,18 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
         warpCount++;
     }
     if (outWarpCount) *outWarpCount = warpCount;
-    *out = nullptr;
-    if (warpCount == 0) return true;
+    if (warpCount == 0) {
+        for (const auto &source : sources)
+            if (source.unreadable) {
+                if (errorMsg) *errorMsg = kUnreadableSources;
+                break;
+            }
+        return true;
+    }
 
-    MatWrapperRef merged = medianImageFromMats(mats, outlierThreshold, false, misses, false);
+    MatWrapperRef merged = mergeOrError(
+        medianImageFromMats(mats, outlierThreshold, false, misses, false),
+        errorMsg, "median merge produced no image");
     if (!merged) return true;
     cv::Mat whole = base.clone();
     merged->mat.copyTo(whole.rowRange(rowStart, rowEnd));
@@ -4070,7 +4099,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         if (errorMsg) *errorMsg = "null base image";
         return nullptr;
     }
-    if (!neighbors) {
+    if (!neighbors && neighborCount > 0) {
         if (errorMsg) *errorMsg = "no neighbors to align";
         return nullptr;
     }
@@ -4089,7 +4118,8 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             MatWrapperRef banded = nullptr;
             if (alignAndMergeBand(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
                                   homographyValues, homographyCount, outlierThreshold,
-                                  loadConcurrency, rowStart, rowEnd, outWarpCount, &banded))
+                                  loadConcurrency, rowStart, rowEnd, outWarpCount, &banded,
+                                  errorMsg))
                 return banded;
         }
 #endif
@@ -4171,7 +4201,11 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             if (!H) return;
 
             MatWrapperRef neighbor = image_cache_load(neighbors[i].filename);
-            if (!neighbor) return;
+            if (!neighbor || neighbor->mat.empty()) {
+                if (neighbor) mat_wrapper_release(neighbor);
+                out.unreadable = sourceShouldHaveLoaded(neighbors[i].filename);
+                return;
+            }
 
             // Where the warp landed, when the warp itself can say: the CPU's exact warp
             // marks the pixels it writes as it goes, which saves the second pass over the
@@ -4215,6 +4249,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         };
 
         int warpCount = 0;
+        bool unreadable = false;   // a neighbour that should have loaded did not
         if (stream) {
             // Serial on purpose.  Each warp is spilled and freed within the iteration
             // that produced it — that release is the whole point of fusing the merge
@@ -4229,6 +4264,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                 MergeSource src;
                 warpNeighbour(i, src, useGPU);
                 if (!src.note.empty()) Log_w("%s", src.note.c_str());
+                if (src.unreadable) unreadable = true;
                 if (!src.present) continue;
                 if (!spiller.add(src.mat)) {   // logs its own failure
                     if (errorMsg) *errorMsg = "cannot spill warped frame to scratch";
@@ -4264,18 +4300,26 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                       homographyKeys, homographyValues, homographyCount,
                       outlierThreshold, includeAll, loadConcurrency, &gpuWarpCount)) {
                     if (outWarpCount) *outWarpCount = gpuWarpCount;
-                    return refineClouds(gpuResult, cv::Mat());
+                    return refineClouds(mergeOrError(gpuResult, errorMsg,
+                                                     "median merge produced no image"),
+                                        cv::Mat());
                 }
             }
 
             // The resident path is going to hold every warp anyway, so producing them
             // concurrently costs only the sources in flight.
             std::vector<MergeSource> sources((size_t)std::max(neighborCount, 0));
-            forEachMergeSource(neighborCount, loadConcurrency, [&](int i) {
-                warpNeighbour(i, sources[(size_t)i], /*useGPUForThisWarp=*/false);
-            });
+            const std::string failure =
+              forEachMergeSource(neighborCount, loadConcurrency, [&](int i) {
+                  warpNeighbour(i, sources[(size_t)i], /*useGPUForThisWarp=*/false);
+              });
+            if (!failure.empty()) {
+                if (errorMsg) *errorMsg = mergeErrorText(failure);
+                return nullptr;
+            }
             for (auto &src : sources) {
                 if (!src.note.empty()) Log_w("%s", src.note.c_str());
+                if (src.unreadable) unreadable = true;
                 if (!src.present) continue;
                 warps.push_back(src.mat);
                 warpCount++;
@@ -4283,10 +4327,18 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         }
 
         if (outWarpCount) *outWarpCount = warpCount;
-        if (warpCount == 0) return nullptr;   // caller falls back to the original frame
+        if (warpCount == 0) {
+            // Nothing to align, and the caller falls back to the original frame, unless a
+            // neighbour that should have been there would not load.
+            if (unreadable && errorMsg) *errorMsg = kUnreadableSources;
+            return nullptr;
+        }
 
         if (stream) {
-            return refineClouds(spiller.merge({base}, outlierThreshold, includeAll, misses),
+            return refineClouds(mergeOrError(
+                                    spiller.merge({base}, outlierThreshold, includeAll, misses),
+                                    errorMsg,
+                                    "median merge failed reading back its scratch files"),
                                 misses);
         }
 
@@ -4296,7 +4348,9 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             mats.reserve(warps.size() + 1);
             mats.push_back(base);
             mats.insert(mats.end(), warps.begin(), warps.end());
-            merged = medianImageFromMats(mats, outlierThreshold, includeAll, misses, useGPU);
+            merged = mergeOrError(
+                medianImageFromMats(mats, outlierThreshold, includeAll, misses, useGPU),
+                errorMsg, "median merge produced no image");
         }
         // The star warps have done their job.  The cloud-aware stage reads the originals
         // again (decoded once already, so a cache hit while the frame's decodes are
@@ -4308,7 +4362,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         if (errorMsg) *errorMsg = "OpenCV exception in aligned merge";
         Log_e("Error: %s", e.what());
     } catch (const std::exception &e) {
-        if (errorMsg) *errorMsg = e.what();
+        if (errorMsg) *errorMsg = mergeErrorText(e.what());
         Log_e("Error: %s", e.what());
     } catch (...) {
         if (errorMsg) *errorMsg = "Unknown exception";
@@ -4321,14 +4375,6 @@ MatWrapperRef ia_gradient_mask_into_sky(MatWrapperRef binaryMask, int gradientDi
     try {
         return createGradientMaskIntoSky(binaryMask->mat, gradientDistance);
     } KHT_CATCH_LOG("ia_gradient_mask_into_sky")
-    return nullptr;
-}
-
-MatWrapperRef ia_gradient_mask_into_ground(MatWrapperRef binaryMask, int gradientDistance) {
-    if (!binaryMask) return nullptr;
-    try {
-        return createGradientMaskIntoGround(binaryMask->mat, gradientDistance);
-    } KHT_CATCH_LOG("ia_gradient_mask_into_ground")
     return nullptr;
 }
 

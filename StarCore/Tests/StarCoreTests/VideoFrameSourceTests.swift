@@ -96,6 +96,25 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: "\(directory)/.extracting"))
     }
 
+    func testOpeningLeavesALiveStarsStagingFolderAndRemovesADeadOnes() async throws {
+        let video = try proRes("shared", frames: 12)
+        let staging = VideoFrameSource.outputFolder(forVideoAt: video, in: nil) + "/.extracting"
+        // another process that is certainly running, and a pid that is certainly not
+        let live = "\(staging)/\(getppid())-abcd1234-0"
+        let dead = "\(staging)/2000000000-abcd1234-0"
+        let unowned = "\(staging)/abcd1234-0"
+        for folder in [live, dead, unowned] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try "x".write(toFile: folder + "/image_0001.tiff", atomically: true, encoding: .utf8)
+        }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await source.waitUntilFinished()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live + "/image_0001.tiff"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dead))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unowned))
+        XCTAssertEqual(files(in: source.outputFolder).count, 12)
+    }
+
     // MARK: classification
 
     func testProResAndAllIntraH264AreSeekableAndLongGOPH264IsNot() throws {
@@ -103,6 +122,8 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertEqual(VideoAccess.isIntraOnly(videoAt: try h264("b", frames: 60, gop: 1)), true,
                        "all-intra H.264 is seekable by the packet probe though its codec name says otherwise")
         XCTAssertEqual(VideoAccess.isIntraOnly(videoAt: try h264("c", frames: 60, gop: 1000)), false)
+        XCTAssertLessThanOrEqual(VideoAccess.packetsToExamine, 60)
+        XCTAssertEqual(VideoAccess.isIntraOnly(videoAt: try h264("g", frames: 120, gop: 60)), false)
         XCTAssertEqual(VideoAccess.accessKind(videoAt: try h264("d", frames: 60), codecName: "h264"), .longGOP)
         XCTAssertEqual(VideoAccess.guess(fromCodecName: "prores"), .seekable)
         XCTAssertEqual(VideoAccess.guess(fromCodecName: "hevc"), .longGOP)
@@ -264,6 +285,88 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertEqual(files(in: folder).count, 24)
     }
 
+    // MARK: damaged videos
+
+    private final class Posted: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [StarWarning] = []
+        func add(_ warning: StarWarning) { lock.lock(); list.append(warning); lock.unlock() }
+        var imports: [StarWarning] {
+            lock.lock(); defer { lock.unlock() }
+            return list.filter { $0.kind == .videoImportedShort }
+        }
+    }
+
+    private func collectWarnings() async -> Posted {
+        let posted = Posted()
+        await StarWarnings.shared.reset()
+        await StarWarnings.shared.set { posted.add($0) }
+        return posted
+    }
+
+    private func stopCollectingWarnings() async {
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.reset()
+    }
+
+    func testATruncatedClipWarnsWithBothCountsAndAReopenDoesNotRepeatIt() async throws {
+        // the header (with its frame count) first, so that half a file still opens
+        let video = try makeVideo("cut", frames: 60, codec: ["-c:v", "prores_ks", "-profile:v", "0", "-pix_fmt", "yuv422p10le",
+                                                             "-movflags", "+faststart"])
+        let whole = try XCTUnwrap(FileManager.default.contents(atPath: video))
+        try whole.prefix(whole.count / 2).write(to: URL(fileURLWithPath: video))
+
+        let posted = await collectWarnings()
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        XCTAssertEqual(source.frameCount, 60)
+        try await source.waitUntilFinished()
+        let imported = source.frameCount
+        XCTAssertLessThan(imported, 60)
+        XCTAssertEqual(files(in: source.outputFolder).count, imported, "what was decoded is kept")
+        XCTAssertEqual(posted.imports.map(\.message),
+                       [localized("warning.video_imported_short.message", "clip.mov", imported, 60)])
+        let sidecar = FrameExtractionSidecar.read(inFolder: source.outputFolder)
+        XCTAssertEqual(sidecar?.complete, true)
+        XCTAssertEqual(sidecar?.countIsExact, false)
+
+        await StarWarnings.shared.reset()
+        let opened = try await FrameSourceFactory.open(directory: source.outputFolder, supportedImageFileTypes: [".tiff"])
+        XCTAssertTrue(opened is DirectoryFrameSource)
+        let again = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        try await again.waitUntilFinished()
+        XCTAssertEqual(again.frameCount, imported)
+        XCTAssertEqual(posted.imports.count, 1, "a finished folder does not warn again")
+        await stopCollectingWarnings()
+    }
+
+    func testAWholeClipAndAnEstimatedCountDoNotWarn() async throws {
+        let posted = await collectWarnings()
+        let whole = try await VideoFrameSource.make(videoPath: try proRes("whole", frames: 24), settings: .sweepOnly)
+        try await whole.waitUntilFinished()
+        XCTAssertEqual(whole.frameCount, 24)
+
+        let video = try h264("estimate", frames: 24)
+        let folder = scratch.appendingPathComponent("estimate_frames").path
+        let source = VideoFrameSource(videoPath: video, outputFolder: folder, format: .tiff16, frameCount: 30, countIsExact: false,
+                                      accessKind: .longGOP, times: nil, settings: .sweepOnly, digits: 4,
+                                      existingFrames: IndexSet(), createdOutputFolder: false)
+        source.start()
+        try await source.waitUntilFinished()
+        XCTAssertEqual(source.frameCount, 24)
+        XCTAssertEqual(posted.imports.map(\.message), [])
+        await stopCollectingWarnings()
+    }
+
+    func testOnlyLinesTaggedAsErrorsCountAsDecodeErrors() {
+        let lines = FFmpegErrorLines()
+        lines.append(Data("[info] Input #0\nframe=    1\r[prores @ 0x1] [warning] odd\n".utf8))
+        lines.append(Data("[h264 @ 0x1] [error] Failed setup for hwaccel\n[prores @ 0x1] [err".utf8))
+        XCTAssertFalse(lines.seen)
+        lines.append(Data("or] ac tex damaged".utf8))
+        lines.finish()
+        XCTAssertTrue(lines.seen, "a line split across reads is still one line")
+    }
+
     // MARK: jumps
 
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {
@@ -376,6 +479,219 @@ final class VideoFrameSourceTests: XCTestCase {
             try await source.waitUntilFinished()
             XCTAssertLessThanOrEqual(peak, 1 + limit, "limit \(limit)")
             XCTAssertEqual(processCount(containing: source.outputFolder), 0, "an idle source has no ffmpeg")
+        }
+    }
+
+    // MARK: a slow timestamp table
+
+    /// Points the tools at a folder whose ffprobe, asked for the timestamp table, writes its pid and then waits until `release`
+    /// exists (30 s at most) before answering as the real one would.  Everything else it answers at once.
+    private func useSlowTableFFprobe() throws -> (pidFile: String, release: String) {
+        #if os(Windows)
+        throw XCTSkip("the fake ffprobe is a shell script")
+        #else
+        let tools = scratch.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+          at: tools.appendingPathComponent("ffmpeg"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffmpeg"))
+        let pidFile = scratch.appendingPathComponent("ffprobe.pid").path
+        let release = scratch.appendingPathComponent("ffprobe.release").path
+        let real = shippedToolsDirectory.appendingPathComponent("ffprobe").path
+        let script = """
+          #!/bin/sh
+          case "$*" in
+          *packet=pts_time*)
+              echo $$ > '\(pidFile).tmp' && mv '\(pidFile).tmp' '\(pidFile)'
+              i=0
+              while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+              ;;
+          esac
+          exec '\(real)' "$@"
+          """
+        let ffprobe = tools.appendingPathComponent("ffprobe").path
+        try script.write(toFile: ffprobe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffprobe)
+        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+        return (pidFile, release)
+        #endif
+    }
+
+    private func pid(in file: String) async throws -> Int32 {
+        let written = await waitUntil(20) { FileManager.default.fileExists(atPath: file) }
+        XCTAssertTrue(written, "the timestamp table was not asked for")
+        return try XCTUnwrap(Int32(String(contentsOfFile: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
+    private func isAlive(_ pid: Int32) -> Bool {
+        #if os(Windows)
+        return false
+        #else
+        return kill(pid, 0) == 0
+        #endif
+    }
+
+    func testTheFirstFrameArrivesBeforeTheTimestampTableAndJumpsWorkOnceItIsThere() async throws {
+        let video = try proRes("slowtable", frames: 360, size: "1280x720")
+        let fake = try useSlowTableFFprobe()
+        let started = Date()
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
+        try await source.waitUntilAvailable(0)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "waited for the timestamp table")
+        let ffprobe = try await pid(in: fake.pidFile)
+        source.prioritize([350], reason: .userViewing)
+        XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
+        XCTAssertFalse(source.isBeingJumpedTo(350), "no jump without a table")
+
+        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        try await source.waitUntilAvailable(350)
+        XCTAssertLessThan(source.progress.extracted, 340, "the jump did not run ahead of the sweep")
+        try await source.waitUntilFinished()
+        let expected = try await reference(of: video, copyAs: "slowtable_reference")
+        XCTAssertEqual(expected.count, 360)
+        for file in files(in: source.outputFolder) {
+            XCTAssertEqual(FileManager.default.contents(atPath: "\(source.outputFolder)/\(file)"), expected[file], file)
+        }
+    }
+
+    /// An mkv has no frame count in its header, so `make` has to wait for the table.
+    func testCancellingWhileTheTimestampTableIsReadReturnsAtOnceAndEndsTheChild() async throws {
+        let video = try makeVideo("cancel", frames: 24, container: "mkv",
+                                  codec: ["-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj422p"])
+        let fake = try useSlowTableFFprobe()
+        let making = Task { try await VideoFrameSource.make(videoPath: video, settings: .default) }
+        let ffprobe = try await pid(in: fake.pidFile)
+        let cancelled = Date()
+        making.cancel()
+        do {
+            _ = try await making.value
+            XCTFail("a cancelled make returns no source")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(cancelled), 1)
+        XCTAssertFalse(isAlive(ffprobe))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: VideoFrameSource.outputFolder(forVideoAt: video)))
+    }
+
+    func testStoppingAndQuittingEndTheBackgroundTableRead() async throws {
+        let video = try proRes("stoptable", frames: 360, size: "1280x720")
+        let fake = try useSlowTableFFprobe()
+        defer {
+            FFmpegRun.resetAfterTerminateForTesting()
+            ChildCancellation.resetAfterTerminateForTesting()
+        }
+        let ends: [(String, (VideoFrameSource) -> Void)] = [
+          ("stop", { $0.stop() }),
+          ("quit", { _ in FFmpegProcesses.terminateAllNow() }),
+        ]
+        for (name, end) in ends {
+            try? FileManager.default.removeItem(atPath: fake.pidFile)
+            let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
+            let ffprobe = try await pid(in: fake.pidFile)
+            // Ended with a frame already in the folder, however slow the machine.
+            try await source.waitUntilAvailable(0)
+            XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
+            end(source)
+            let gone = await waitUntil(1) { !isAlive(ffprobe) }
+            XCTAssertTrue(gone, "\(name) left the ffprobe running")
+            await source.stopAndWaitForTheWriters()
+            // Frames left behind would make the next `make` a resume, which waits for the table before it returns.
+            try FileManager.default.removeItem(atPath: source.outputFolder)
+        }
+    }
+
+    /// A caller takes the folder back as soon as this returns, so no worker may still be about to remove its staging folder
+    /// from it: on Linux a recursive removal that has an entry go from underneath it throws.
+    func testStopAndWaitReturnsOnlyOnceTheWorkersHaveLeftTheFolder() async throws {
+        let video = try proRes("stopwait", frames: 24)
+        _ = try useHeldSweepFFmpeg()
+        let original = VideoFrameSource.workerExitGate
+        defer { VideoFrameSource.workerExitGate = original }
+        VideoFrameSource.workerExitGate = { try? await Task.sleep(nanoseconds: 500_000_000) }
+        let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
+        let staging = "\(source.outputFolder)/\(VideoFrameSource.stagingFolderName)"
+        let folders = { (try? FileManager.default.contentsOfDirectory(atPath: staging)) ?? [] }
+        let launched = await waitUntil(20) { !folders().isEmpty }
+        XCTAssertTrue(launched, "no worker was launched")
+
+        await source.stopAndWaitForTheWriters()
+        XCTAssertEqual(folders(), [], "a worker had yet to remove its staging folder")
+        try FileManager.default.removeItem(atPath: source.outputFolder)
+    }
+
+    /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
+    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
+    private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {
+        #if os(Windows)
+        throw XCTSkip("the fake ffmpeg is a shell script")
+        #else
+        let tools = scratch.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+          at: tools.appendingPathComponent("ffprobe"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffprobe"))
+        let log = scratch.appendingPathComponent("ffmpeg.log").path
+        let release = scratch.appendingPathComponent("ffmpeg.release").path
+        let real = shippedToolsDirectory.appendingPathComponent("ffmpeg").path
+        let script = """
+          #!/bin/sh
+          echo "$*" >> '\(log)'
+          case "$*" in
+          *' -ss '*) ;;
+          *-fps_mode*)
+              i=0
+              while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+              ;;
+          esac
+          exec '\(real)' "$@"
+          """
+        let ffmpeg = tools.appendingPathComponent("ffmpeg").path
+        try script.write(toFile: ffmpeg, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffmpeg)
+        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+        return (log, release)
+        #endif
+    }
+
+    /// The wrong table is long enough to seek to the frame asked for, five frames off, so using it would start a jump.  The
+    /// right table goes first, to show that a jump is seen here when a table is used.
+    func testATimestampTableThatDisagreesWithTheCountIsIgnored() async throws {
+        let right = try proRes("agree", frames: 120, size: "1280x720")
+        let wrong = try proRes("disagree", frames: 120, size: "1280x720")
+        let table = try XCTUnwrap(VideoFrameTimes.read(videoAt: right, expectedFrames: 120))
+        let short = VideoFrameTimes(times: Array(table.times.dropFirst(5)), startTime: table.startTime)
+        XCTAssertEqual(short.count, 115)
+        let fake = try useHeldSweepFFmpeg()
+        let original = VideoFrameSource.timesReader
+        defer { VideoFrameSource.timesReader = original }
+
+        for (video, answer, used) in [(right, table, true), (wrong, short, false)] {
+            try? FileManager.default.removeItem(atPath: fake.log)
+            try? FileManager.default.removeItem(atPath: fake.release)
+            let asked = LockedBox(false)
+            VideoFrameSource.timesReader = { _, _ in
+                asked.set(true)
+                return answer
+            }
+            let jumped: () -> Bool = { (try? String(contentsOfFile: fake.log, encoding: .utf8))?.contains(" -ss ") == true }
+            let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
+            let wasAsked = await waitUntil(20) { asked.get() }
+            XCTAssertTrue(wasAsked)
+            source.prioritize([110], reason: .userViewing)
+            // With the sweep held, only the table decides whether there is a jump.
+            let sawJump = await waitUntil(used ? 20 : 2, jumped)
+            XCTAssertEqual(sawJump, used, used ? "the jump was not seen" : "jumped by a table of another length")
+
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+            try await source.waitUntilFinished()
+            XCTAssertEqual(source.frameCount, 120)
+            XCTAssertEqual(files(in: source.outputFolder).count, 120)
+            XCTAssertNil(source.progress.error)
+            XCTAssertEqual(jumped(), used)
+        }
+        let expected = try await reference(of: wrong, copyAs: "disagree_reference")
+        let folder = VideoFrameSource.outputFolder(forVideoAt: wrong)
+        for file in files(in: folder) {
+            XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
         }
     }
 
@@ -629,5 +945,61 @@ final class OrphanedFFmpegDecisionTests: XCTestCase {
             "  706     1 /usr/bin/vi /frames/.extracting/notes",   // not an ffmpeg
         ].joined(separator: "\n")
         XCTAssertEqual(VideoFrameSource.orphanedFFmpegPids(inListing: listing, stagingMarker: marker, ownPid: me), [702, 703, 704])
+    }
+}
+
+/// Which staging folders are taken for abandoned.  Needs no ffmpeg.
+final class ExtractionStagingTests: XCTestCase {
+
+    private var root: String!
+
+    override func setUpWithError() throws {
+        root = NSTemporaryDirectory() + "staging-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: root)
+    }
+
+    private func make(_ names: [String]) throws {
+        for name in names {
+            try FileManager.default.createDirectory(atPath: "\(root!)/\(name)", withIntermediateDirectories: true)
+        }
+    }
+
+    private func left() -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
+    }
+
+    func testOnlyOwnDeadAndUnwrittenFoldersAreRemoved() throws {
+        let kept = ["700-aaaaaaaa-0",     // another live star
+                    "500-bbbbbbbb-1",     // another source of this process
+                    "cccccccc-0"]         // no owner, but being written
+        try make(kept + ["500-mine-0", "900-dddddddd-0", "12345678-0"])
+        var asked: [String] = []
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { $0 == 700 }) { names in
+            asked = names
+            return ["cccccccc-0"]
+        }
+        XCTAssertEqual(left(), Set(kept))
+        XCTAssertEqual(Set(asked), ["cccccccc-0", "12345678-0"])
+    }
+
+    func testTheRootGoesOnceNothingIsLeftInIt() throws {
+        try make(["900-dddddddd-0"])
+        ExtractionStaging.removeAbandoned(inRoot: root, ownToken: "mine", ownPid: 500, isAlive: { _ in false }) { _ in [] }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root))
+    }
+
+    func testAnUnownedFolderIsInUseOnlyWhileALiveStarsFFmpegWritesThere() {
+        let marker = "/frames/.extracting/cccccccc-0/"
+        let command = "/opt/star/ffmpeg -i /v/a.mov \(marker)image_%04d.tiff"
+        func written(_ lines: [String]) -> Bool {
+            VideoFrameSource.isBeingWritten(inListing: lines.joined(separator: "\n"), stagingMarker: marker, ownPid: 500)
+        }
+        XCTAssertTrue(written(["700 1 /opt/star/star", "701 700 \(command)"]))
+        XCTAssertFalse(written(["702 1 \(command)"]), "an orphan's star is gone")
+        XCTAssertFalse(written(["700 1 /opt/star/star", "701 700 /opt/star/ffmpeg -i /v/a.mov /other/image_%04d.tiff"]))
     }
 }

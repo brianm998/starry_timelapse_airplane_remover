@@ -687,6 +687,13 @@ enum Mapping {
             fi.numUndecidedOutliers = Int32(und)
             fi.numTrashOutliers     = Int32(await groups.getTrash().count)
             fi.outliersLoaded       = true
+        } else if let counts = await frame.releasedOutlierCounts() {
+            // released by a run: the counts are still known, and the client shows them
+            fi.numPositiveOutliers  = Int32(counts.positive)
+            fi.numNegativeOutliers  = Int32(counts.negative)
+            fi.numUndecidedOutliers = Int32(counts.undecided)
+            fi.numTrashOutliers     = Int32(counts.trash)
+            fi.outliersLoaded       = true
         }
         fi.notExtracted = !frame.imageAccessor.imageSequence.source.isAvailable(frame.frameIndex)
         fi.availableModes = await availableModes(of: frame)

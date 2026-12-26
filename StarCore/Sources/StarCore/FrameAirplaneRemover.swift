@@ -96,9 +96,17 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
     
     public func set(state: FrameProcessingState) {
+        // An edit made since the running save began is not in the image that save is writing: its
+        // progress, and above all its `.complete`, do not describe this frame any more.
+        if hasEditsNewerThanRunningSave() {
+            Log.i("frame \(frameIndex) edited during its save, staying .userModified instead of \(state)")
+            self.state = .userModified
+            return
+        }
         Log.i("frame \(frameIndex) transitioning to state \(state)")
         self.state = state
         if state == .complete {
+            handledEditCount = editCount
             Task { await self.releaseRecomputableState(alsoNudgingNeighbours: true) }
         }
     }
@@ -281,13 +289,49 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     /// True when this frame's finished output image is already on disk.
     ///
-    /// The test `init` makes to start a frame off `.complete`, and the one `MergeOp` skips
-    /// on.  Existence only, like the rest of these: what makes a written output *stale* is
-    /// a user edit or a reprocess, and both of those delete it.
+    /// With `outputPredatesDecisions`, the test `init` makes to start a frame off
+    /// `.complete`.  Existence only, like the rest of these: a reprocess deletes the output,
+    /// but a user edit leaves it until the frame is saved again, which a forced quit can
+    /// prevent.
     nonisolated public func outputFileExistsOnDisk() -> Bool {
         imageAccessor.imageExists(frameIndex: frameIndex,
                                   ofType: .final,
                                   atSize: .original)
+    }
+
+    /// True when the outlier decisions stored for this frame changed after its output image
+    /// was made from them.  See `OutputDecisions`.
+    nonisolated public func outputPredatesDecisions(config: Config) -> Bool {
+        OutputDecisions(frameIndex: frameIndex, config: config)
+          .isStale(cleanMethod: config.cleanMethod(for: frameIndex))
+    }
+
+    /// Whether a render should save the decisions it is about to use: always with
+    /// `writeOutlierGroupFiles`, and otherwise only over a file that is already there, so
+    /// that the image and the stored decisions agree without creating one (#458).
+    private func savesDecisionsOnFinish(config: Config) -> Bool {
+        Self.savesDecisionsOnFinish(frameIndex: frameIndex, config: config)
+    }
+
+    /// Releasing a frame's outlier groups follows the same rule.
+    static func savesDecisionsOnFinish(frameIndex: Int, config: Config) -> Bool {
+        config.writeOutlierGroupFiles ||
+          FileManager.default.fileExists(
+            atPath: OutputDecisions(frameIndex: frameIndex, config: config).paintDataPath)
+    }
+
+    /// What a render about to use the loaded groups is made from, nil without groups.
+    private func outputDecisionsEntry(selecting selection: RemovalMaskSelection,
+                                      config: Config) async -> OutputDecisions.Entry?
+    {
+        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else { return nil }
+        var ids: [UInt16] = []
+        for (id, group) in await outlierGroups.getMembers() {
+            if let reason = await group.shouldRemove(), selection.covers(reason) {
+                ids.append(id)
+            }
+        }
+        return OutputDecisions(frameIndex: frameIndex, config: config).entry(ids: ids)
     }
 
     /// True when anything `deleteMergeOutput` deletes is on disk: the output image, or any
@@ -311,8 +355,53 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     public func getOutlierGroups() async -> OutlierGroups? { await outlierProcessor.getOutlierGroups() }
     
+    /// The merges built for this frame: see `PendingMerges`.
+    nonisolated let pendingMerges = PendingMerges()
+
+    /// What a merge needs in memory before it classifies: this frame's saved outlier groups and both
+    /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
+    /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
+    func loadOutliersForMerge() async throws {
+        try await loadOutliers(loadOnly: true)
+        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
+        try await getNextFrame()?.loadOutliers(loadOnly: true)
+        do {
+            _ = try await requireOutlierGroups()
+        } catch {
+            set(state: .unprocessed)
+            throw error
+        }
+    }
+
+    /// This frame's outlier groups.  Without them nothing can be removed, so rather than let the frame
+    /// be written and marked complete with its airplanes in, this throws.  Whoever runs the finish posts
+    /// `frameFinishFailed` with the reason: `MergeOp`, `FrameSaveQueue` and `set(cleanMethod:)`.
+    private func requireOutlierGroups() async throws -> OutlierGroups {
+        if let groups = await outlierProcessor.getOutlierGroups() { return groups }
+        throw "its outlier groups were not loaded, so no airplanes were removed"
+    }
+
     /// See `FrameOutlierProcessor.releaseOutlierGroups()`.
     public func releaseOutlierGroups() async -> Bool { await outlierProcessor.releaseOutlierGroups() }
+
+    nonisolated private let outlierGroupsHold = OutlierGroupsHold()
+
+    /// A client says whether it holds this frame's groups (the mac gui, for the frames its window shows).
+    /// `releaseOutlierGroups()` refuses while it does.
+    nonisolated public func setHoldsOutlierGroups(_ held: Bool) { outlierGroupsHold.isHeld = held }
+    nonisolated public var holdsOutlierGroups: Bool { outlierGroupsHold.isHeld }
+
+    /// A run's merge of this frame is done: release whichever of this frame and its neighbours no
+    /// merge still has to read, so a run's memory does not grow with every frame.
+    func releaseOutlierGroupsNoLongerMerged() async {
+        for frame in [previousFrame, self, nextFrame].compactMap({ $0 }) {
+            _ = await frame.releaseOutlierGroups()
+        }
+    }
+
+    /// The decision counts this frame had when its groups were released, nil while they are loaded or
+    /// if they never were.
+    public func releasedOutlierCounts() async -> OutlierCounts? { await outlierProcessor.releasedCounts }
 
     /// See `FrameOutlierProcessor.loadCountsFromSummary()`.
     @discardableResult
@@ -321,6 +410,44 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // Goes through set(state:) rather than assigning directly so the completion hook
     // that releases this frame's recomputable buffers actually fires.
     public func changesHandled() { self.set(state: .complete) }
+
+    // bumped by every `markAsChanged()`
+    private var editCount = 0
+    // `editCount` when the frame was last `.complete`
+    private var handledEditCount = 0
+    // `editCount` when the latest save read this frame's decisions
+    private var savedEditCount = 0
+    // the same, only while that save is running
+    private var savingEditCount: Int?
+
+    /// True while a save is reading this frame's decisions and groups.
+    func isSaving() -> Bool { savingEditCount != nil }
+
+    private func hasEditsNewerThanRunningSave() -> Bool {
+        if let savingEditCount { return savingEditCount != editCount }
+        return false
+    }
+
+    /// `FrameSaveQueue` calls this just before it reads the decisions it is going to save.
+    func saveWillReadEdits() {
+        savingEditCount = editCount
+        savedEditCount = editCount
+    }
+
+    /// The save announced by `saveWillReadEdits()` is over.  The frame is only handled if the save
+    /// `succeeded` and nothing was edited since it read the decisions.
+    func saveEnded(succeeded: Bool) {
+        let stale = hasEditsNewerThanRunningSave()
+        savingEditCount = nil
+        if stale {
+            self.state = .userModified
+        } else if succeeded {
+            changesHandled()
+        }
+    }
+
+    /// True when an edit has been made that no save, running or finished, has read.
+    func hasEditsSinceLastSave() -> Bool { editCount != savedEditCount }
 
     /// The frame's decision counts, or nil when its outlier groups are not loaded.
     public func decisionCounts() async -> (positive: Int, negative: Int, undecided: Int, trash: Int)? {
@@ -371,6 +498,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             try? await Task.sleep(nanoseconds: UInt64(waitTime*1_000_000_000))
             try Task.checkCancellation()
             try await closure()
+          } catch is CancellationError {
+            // a later edit superseded this one
           } catch {
             Log.e("error: \(error)")
           }
@@ -386,6 +515,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if let saveTimerTask { saveTimerTask.cancel() }
         
         //Log.d("mark as changed")
+        editCount += 1
         self.state = .userModified
         callbacks.frameEditedCallback?(self)
         //Task { await self.updateCombineSubjects() }
@@ -393,6 +523,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     }
 
     public func hasChanges() -> Bool { self.state == .userModified }
+
+    /// Whether this frame holds an edit that is not on disk yet.  Narrower than `hasChanges()`: a frame
+    /// of a reopened sequence whose image is missing or older than its decisions is `.userModified` too,
+    /// but what it holds was read from disk.
+    public func hasUnsavedEdits() -> Bool { hasChanges() && editCount != handledEditCount }
 
     public let outputFilename: String
 
@@ -509,7 +644,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // apart.  Also drops an actor hop per frame: `outlierProcessor.outliersDirname` is
         // `async`, and this is on the path every frame of every sequence takes.
         if outputFileExistsOnDisk() {
-            self.state = .complete
+            self.state = outputPredatesDecisions(config: initialConfig) ? .userModified : .complete
         } else if outliersExistOnDisk(config: initialConfig) {
             // if we have outliers, mark it as userModified (classified),
             // even if some are not classified
@@ -630,7 +765,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// after an invalidation and its state on the next open cannot disagree.
     public func resetStateFromDisk(config: Config) {
         if outputFileExistsOnDisk() {
-            self.set(state: .complete)
+            self.set(state: outputPredatesDecisions(config: config) ? .userModified : .complete)
         } else if outliersExistOnDisk(config: config) {
             self.set(state: .userModified)
         } else {
@@ -644,6 +779,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
       endIndex: Int? = nil,      // will be last index of frames
       progressClosure: @Sendable @escaping (SequenceProcessingState) -> Void,
       cancelledClosure: @Sendable @escaping () -> Void = {},
+      cancelledSince: Int? = nil,   // a `FrameGraphBuilder.cancelMark`
       resumingPause: Bool = true
     ) async {
         Log.d("processAll")
@@ -667,7 +803,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 Log.e("handle this error: \(errorString)")
             }, cancelledClosure: {
                 cancelledClosure()
-            }, resumingPause: resumingPause)
+            }, cancelledSince: cancelledSince, resumingPause: resumingPause)
         }
     }
 
@@ -837,7 +973,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // edits always save (testADecisionIsSavedWithoutWriteOutlierGroupFiles). The gherkin
         // features uiFindOutliersInline, uiOutlierClickUndecided and uiOutlierInformationClick
         // open a cli-made sequence and expect '0 will keep'.
-        if config.writeOutlierGroupFiles {
+        if savesDecisionsOnFinish(config: config) {
             await outlierProcessor.writeOutliersRemoveReasons()
         }
 
@@ -935,6 +1071,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
         let format = image.imageData
 
+        // read before the removal, so an edit made during it reads as newer than the image
+        let decisions = await outputDecisionsEntry(selecting: .remove, config: config)
+
         switch format {
         case .thirtyTwoBit(_):
             throw "frame \(self.frameIndex) cannot load 32 bit image here now"
@@ -1010,6 +1149,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                 throw "frame \(self.frameIndex): unable to make new processed image buffer"
             }
         }
+        OutputDecisions(frameIndex: frameIndex, config: config)
+          .record(decisions, for: .selectiveProcessed)
         self.set(state: .complete)
         await MemoryMonitor.shared.memoryFreed()
         if let completion { await completion() }
@@ -1233,6 +1374,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // File output
     public func writeOutlierValuesCSV() async throws { try await outlierProcessor.writeOutlierValuesCSV() }
     public func writeOutliersRemoveReasons() async { await outlierProcessor.writeOutliersRemoveReasons() }
+    public func saveOutliersRemoveReasons() async throws { try await outlierProcessor.saveOutliersRemoveReasons() }
 
     // MARK: - Alignment forwarding
     // All callers use `await` (actor isolation), so adding async here is a no-op for them.
@@ -1319,24 +1461,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         if shouldRemove {
             self.set(state: .assemblingProcessedFrame)
-            for y in 0 ..< height {
-                if alphaYAxis[y] == 0 { continue }
-                for x in 0 ..< width {
-                    var alpha = alphaLevels[y*width+x]
-                    if alpha > 0 {
-                        if alpha > 1 { alpha = 1 }
-
-
-                        try self.updatePixel(
-                          x: x, y: y,
-                          alpha: alpha,
-                          toData: &data,
-                          image: image,
-                          with: try originalImage.readPixel(atX: x, andY: y)
-                        )
-                    }
-                }
-            }
+            try await blend(alphaLevels, rows: alphaYAxis, toData: data,
+                            image: image, with: originalImage)
         } else {
             Log.i("frame \(frameIndex) NOT removing bad pixels")
         }
@@ -1378,13 +1504,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         // remove every outlier in the list with pixels from the adjecent frames
-        guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            await StarWarnings.shared.post(
-              .frameFinishFailed(frameIndex: frameIndex,
-                                 reason: "its outlier groups were not loaded, so no airplanes were removed"))
-            return
-        }
+        let outlierGroups = try await requireOutlierGroups()
 
         guard await outlierGroups.getMembers().count > 0 else {
             Log.v("no outliers, not removing")
@@ -1413,37 +1533,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             
             // then actually remove each non zero alpha pixel,
             // replacing it with one calculated from other frames
-            for y in 0 ..< height {
-                if alphaYAxis[y] == 0 { continue }
-                for x in 0 ..< width {
-                    var alpha = alphaLevels[y*width+x]
-                    if alpha > 0 {
-                        if alpha > 1 { alpha = 1 }
-
-                        try updatePixel(
-                          x: x,
-                          y: y,
-                          alpha: alpha,
-                          toData: &data,
-                          image: image,
-                          with: try replacement.readPixel(atX: x, andY: y)
-                        )
-                        /*
-
-                         // test paint the expected alpha levels as colors
-                         
-                         var paintPixel = Pixel()
-                         paintPixel.blue = 0xFFFF
-                         paintPixel.green = UInt16(Double(0xFFFF)*alpha)
-                         paint(x: x, y: y, why: reason, alpha: alpha,
-                         toData: &data,
-                         image: image,
-                         paintPixel: paintPixel)
-                         */
-
-                    }
-                }
-            }
+            try await blend(alphaLevels, rows: alphaYAxis, toData: data,
+                            image: image, with: replacement)
         } else {
             Log.i("frame \(frameIndex) NOT removing bad pixels")
         }
@@ -1469,16 +1560,10 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         // remove every outlier in the list with pixels from the adjecent frames
         guard let outlierGroups = await outlierProcessor.getOutlierGroups() else {
-            Log.e("cannot remove pixels without outlier groups")
-            return (false, RemovalAlphaLevels(), [])
+            // released since the caller looked: an image made without them is not the one asked for
+            throw "frame \(frameIndex) cannot remove pixels without outlier groups"
         }
         
-        // the alpha level to apply to each pixel in the image
-        // indexed by y*width+x
-        // this is esentially a layer mask for the frame, 
-        // with the adjusted neighbor frame underneath
-        var alphaYAxis = [UInt8](repeating: 0, count: height)
-
         // first go through the outlier groups and determine what alpha
         // level to apply to each pixel in this frame.
         // alpha zero means no removing, keep original pixel
@@ -1492,49 +1577,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
           radius: config.outlierGroupPaintBorderPixels
         )
         
-        // The mask is symmetric about its `center` pixel (index `Int(radius + 1)`), so that is the
-        // pixel to lay over each outlier pixel. This used `Int(radius)`, one short, which slid
-        // every removal halo a pixel up and to the left of the pixels it was meant to cover.
-        let removeMaskIntRadius = removeMask.center
-
-        // The frame's alpha, one 16-bit index per pixel into the mask's own values (see
-        // `RemovalAlphaLevels`), and the mask pre-converted to those indices.
-        var alphaLevels = RemovalAlphaLevels(mask: removeMask, pixelCount: width*height)
-        let maskLevels = removeMask.pixels.map { alphaLevels.level(of: $0) }
-
-        // only remove when we have found at least one positive outlier group
-        var shouldRemove = false
-        
+        // only remove when we have found at least one positive outlier group.  The actor only
+        // snapshots which pixels those are; the mask is laid over them in `NativeWork`.
+        var selected: [Set<SortablePixel>] = []
         for (_, group) in await outlierGroups.getMembers() {
             if let reason = await group.shouldRemove(),
                selection.covers(reason)
             {
-                shouldRemove = true
                 //Log.d("frame \(frameIndex) removing over group \(group) for reason \(reason)")
-
-                for pixel in group.pixelSet {
-                    // start in frame coords
-                    let maskStartX = pixel.x - removeMaskIntRadius
-                    let maskStartY = pixel.y - removeMaskIntRadius
-
-                    // rows outermost, so the inner loop walks a row of the frame in memory order
-                    for maskY in 0..<removeMask.size {
-                        let frameY = maskY + maskStartY
-                        if frameY < 0 || frameY >= height { continue }
-                        for maskX in 0..<removeMask.size {
-                            let frameX = maskX + maskStartX
-                            if frameX >= 0, frameX < width {
-                                let frameIndex = frameY*width+frameX
-                                let maskIndex = maskY*removeMask.size+maskX
-
-                                if alphaLevels.raise(frameIndex, to: maskLevels[maskIndex]) {
-                                    alphaYAxis[frameY] = 0xFF
-                                }
-                            }
-                        }
-                    }
-                }
+                selected.append(group.pixelSet)
             }
+        }
+        let shouldRemove = !selected.isEmpty
+
+        let pixelSets = selected
+        let width = self.width
+        let height = self.height
+        let (alphaLevels, alphaYAxis) = await NativeWork.run {
+            RemovalKernel.buildMask(pixelSets: pixelSets, mask: removeMask,
+                                    width: width, height: height)
         }
 
         if config.writeOutlierGroupFiles { // XXX this config value is very much overloaded
@@ -1596,42 +1657,20 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         return try starAligned.apply(mask: skyMask, with: earthAligned)
     }
 
-    // remove a selected outlier pixel with data from pixels from adjecent frames
-    internal func updatePixel(x: Int, y: Int,
-                              alpha: Double,
-                              toData data: inout ImageBuffer<UInt16>,
-                              image: PixelatedImage,
-                              with overwritingPixel: Pixel) throws
+    /// `RemovalKernel.blend` off the actor.  `data` shares its storage with the caller's buffer.
+    private func blend(_ levels: RemovalAlphaLevels,
+                       rows: [UInt8],
+                       toData data: ImageBuffer<UInt16>,
+                       image: PixelatedImage,
+                       with source: PixelatedImage) async throws
     {
-        var overwritingPixel = overwritingPixel
-        let op = try image.readPixel(atX: x, andY: y)
-
-        //Log.d("frame \(frameIndex) updating pixel @ (\(x), \(y)) from \(op) to \(overwritingPixel) with alpha \(alpha)")
-        
-        if alpha < 1 {
-            // merge in original value
-            overwritingPixel = Pixel(merging: overwritingPixel, with: op, atAlpha: alpha)
-            //Log.d("frame \(frameIndex) updating pixel @ (\(x), \(y)) overwritingPixel is now \(overwritingPixel) after merge with alpha \(alpha)")
-        }
-
-        // the is the place in the image data to write to
-        let offset = (Int(y) * image.bytesPerRow/2) + (Int(x) * image.bytesPerPixel/2)
-
-        // actually remove that airplane like thing in the image data
-        if self.componentsPerPixel == 1 {
-            // one componant per pixel, binary 16 bit image
-            data[offset] = overwritingPixel.red
-        } else if self.componentsPerPixel == 3 {
-            // three componants per pixel, RGB 16 bit image
-            data[offset] = overwritingPixel.red
-            data[offset+1] = overwritingPixel.green
-            data[offset+2] = overwritingPixel.blue
-        } else if self.componentsPerPixel == 4 {
-            // four componants per pixel, RGBA 16 bit image
-            data[offset] = overwritingPixel.red
-            data[offset+1] = overwritingPixel.green
-            data[offset+2] = overwritingPixel.blue
-            data[offset+3] = 0xFFFF
+        let width = self.width
+        let height = self.height
+        let components = self.componentsPerPixel
+        try await NativeWork.run {
+            try RemovalKernel.blend(levels: levels, rows: rows, width: width, height: height,
+                                    image: image, source: source, components: components,
+                                    data: data)
         }
     }
 
@@ -1865,11 +1904,14 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
     }
 
+    /// Returns true when the frame's final image is now the one `cleanMethod` makes, so the caller
+    /// has a new final to announce.  False with `process: false`, or when it failed (which warns).
+    @discardableResult
     public func set(
       cleanMethod: CleanMethod,
       process: Bool = true,
       update: Bool = true
-    ) async {
+    ) async -> Bool {
 
         if update {
             let frameIndex = self.frameIndex
@@ -1884,7 +1926,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         // observer (every frame the daemon holds) never got its new final linked.  Neither the
         // config nor the observer can say what the method was before this call (the gui writes
         // the override first), so asking again costs one hard link and is the same for both.
-        if !process { return }
+        if !process { return false }
 
         // after setting the clean mode on a frame, we need to
         // 1. check to see if there is a processed type for this method
@@ -1896,90 +1938,118 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         do {
             switch cleanMethod {
             case .automatic(let usesOutliers):
-                if usesOutliers {
-                    if let filename = imageAccessor.nameForImage(
-                         frameIndex: frameIndex,
-                         ofType: .autoSelectiveProcessed,
-                         atSize: .original
-                       )
-                    {
-                        if FileManager.default.fileExists(atPath: filename) {
-                            try await imageAccessor.linkFinals(
-                              frameIndex: frameIndex,
-                              as: .autoSelectiveProcessed,
-                              atSizes: outputSizes
-                            )
-                        } else {
-                            // no file exists
-                            try await self.finishAuto(
-                              useOutliers: true
-                            )
-                        }
-                    }
+                let type: FrameViewMode = usesOutliers ? .autoSelectiveProcessed : .autoProcessed
+                guard let filename = imageAccessor.nameForImage(frameIndex: frameIndex,
+                                                                ofType: type,
+                                                                atSize: .original)
+                else { throw "frame \(frameIndex) has no filename for \(type)" }
+
+                if FileManager.default.fileExists(atPath: filename) {
+                    try await imageAccessor.linkFinals(frameIndex: frameIndex,
+                                                       as: type,
+                                                       atSizes: outputSizes)
                 } else {
-                    // doesn't use outliers
-                    if let filename = imageAccessor.nameForImage(
-                         frameIndex: frameIndex,
-                         ofType: .autoProcessed,
-                         atSize: .original
-                       )
-                    {
-                        if FileManager.default.fileExists(atPath: filename) {
-                            try await imageAccessor.linkFinals(
-                              frameIndex: frameIndex,
-                              as: .autoProcessed,
-                              atSizes: outputSizes 
-                            )
-                        } else {
-                            // no file exists
-                            try await self.finishAuto(
-                              useOutliers: false
-                            )
-                        }
-                    }
+                    // no file exists
+                    try await renderAutoWithReservation(preserving: usesOutliers)
                 }
             case .dirty:
                 // finishDirty links the cached processed image when it is on disk, and makes it
                 // when it is not
                 try await self.finishDirty()
             case .selective:
-                if let filename = imageAccessor.nameForImage(
-                     frameIndex: frameIndex,
-                     ofType: .selectiveProcessed,
-                     atSize: .original
-                   )
-                {
-                    if FileManager.default.fileExists(atPath: filename) {
-                        try await imageAccessor.linkFinals(
-                          frameIndex: frameIndex,
-                          as: .selectiveProcessed,
-                          atSizes: outputSizes
-                        )
-                    } else {
-                        // no file exists
+                guard let filename = imageAccessor.nameForImage(
+                        frameIndex: frameIndex,
+                        ofType: .selectiveProcessed,
+                        atSize: .original
+                      )
+                else { throw "frame \(frameIndex) has no filename for selectiveProcessed" }
 
-                        try await self.loadOutliers()
+                if FileManager.default.fileExists(atPath: filename) {
+                    try await imageAccessor.linkFinals(
+                      frameIndex: frameIndex,
+                      as: .selectiveProcessed,
+                      atSizes: outputSizes
+                    )
+                } else {
+                    // no file exists
 
-                        self.set(state: .secondClassification)
+                    try await self.loadOutliers()
 
-                        // 3. classify outliers
-                        await self.applyDecisionTreeToAllOutliers()
+                    self.set(state: .secondClassification)
 
-                        try await self.finishSelective()
+                    // 3. classify outliers
+                    await self.applyDecisionTreeToAllOutliers()
 
-                        await self.updateCombineSubjects()
-                    }
+                    try await self.finishSelective()
+
+                    await self.updateCombineSubjects()
                 }
             }
+            return true
         } catch {
             Log.e("error frame \(frameIndex): \(error)")
+            // Not complete, so a run processes it again, and at rest, so switching again does too.
+            self.set(state: .outlierProcessingComplete)
+            if !(error is CancellationError) {
+                await StarWarnings.shared.post(
+                  .frameFinishFailed(frameIndex: frameIndex, reason: "\(error)"))
+            }
+            return false
         }
+    }
+
+    /// An automatic-with-preservation render of a frame that may have no groups in memory: without
+    /// them there is nothing to put back.  Keeps the user's own Keep/Remove, as the merge does.
+    private func finishAutoPreserving() async throws {
+        try await loadOutliers()
+        // the classifier's features also read the neighbours' groups
+        try await loadOutliersForMerge()
+        set(state: .secondClassification)
+        await applyDecisionTreeToAllOutliers(keepingUserDecisions: true)
+        try await finishAuto(useOutliers: true)
+        await updateCombineSubjects()
+    }
+
+    /// Where `set(cleanMethod:)` books its renders.  Tests use a private monitor.
+    private var memoryMonitor: MemoryMonitor = .shared
+
+    func setMemoryMonitor(_ monitor: MemoryMonitor) { memoryMonitor = monitor }
+
+    /// A render outside the frame graph, charged to the memory gate as `FrameSaveQueue.saveNow`
+    /// charges its own.
+    private func renderAutoWithReservation(preserving: Bool) async throws {
+        await setNumberOfAlignedFrames()
+        let config = await configManager.config()
+        let monitor = memoryMonitor
+        let reservation = config.workingFrameBytes *
+          UInt64(config.effectiveMergeMemoryMultiplier(
+                   alignedNeighbours: await numberOfAlignedFrames,
+                   staticNeighbours: await getStaticNeighborFrames().count))
+        try await monitor.reserveOrCancel(bytes: reservation)
+        do {
+            if preserving {
+                try await finishAutoPreserving()
+            } else {
+                try await finishAuto(useOutliers: false)
+            }
+        } catch {
+            await monitor.release(bytes: reservation)
+            throw error
+        }
+        await monitor.release(bytes: reservation)
     }
     
     // used by PixelReplacementMode.automatic
     public func finishAuto(
       useOutliers: Bool
     ) async throws {
+
+        // nothing to restore from: fail before anything is written
+        if useOutliers,
+           await outlierProcessor.getOutlierGroups() == nil
+        {
+            throw "frame \(frameIndex) cannot preserve anything without outlier groups"
+        }
 
         var autoProcessedImage: PixelatedImage? = nil
 
@@ -2041,7 +2111,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             mkdir(await outlierProcessor.outliersDirname)
             
             let config = await configManager.config()
-            if config.writeOutlierGroupFiles {
+            if savesDecisionsOnFinish(config: config) {
                 await outlierProcessor.writeOutliersRemoveReasons()
             }
 
@@ -2071,6 +2141,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // outlives the copy below; the auto image of an 8-bit sequence is itself 8-bit
             let autoImage16 = autoProcessedImage.ensure16Bits
             let format = autoImage16.imageData
+
+            // read before the replacement, as finishSelective does
+            let decisions = await outputDecisionsEntry(selecting: .keep, config: config)
 
             switch format {
             case .thirtyTwoBit(_):
@@ -2136,6 +2209,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     throw "frame \(self.frameIndex): unable to make new processed image buffer"
                 }
             }
+            OutputDecisions(frameIndex: frameIndex, config: config)
+              .record(decisions, for: .autoSelectiveProcessed)
+
             // As finishSelective ends: the frame is finished.  This branch used to stop at the last state it had set
             // (.creatingRemovalMask) with the final image written, so an auto selective run left every frame short of
             // .complete: the desktop read 0/N complete and the gui's progress line never read N/N (L5), while a

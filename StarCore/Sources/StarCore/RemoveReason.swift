@@ -30,29 +30,23 @@ public enum RemoveReason: Equatable,
         }
    }
 
+   // Two classifier decisions are the same when they agree on `willRemove`: the score is
+   // deliberately ignored.  A user decision never equals a classifier one.
    public static func == (lhs: RemoveReason, rhs: RemoveReason) -> Bool {
-      switch lhs {
-      case .userSelected(let lhsWillRemove):
-          switch rhs {
-          case .userSelected(let rhsWillRemove):
-              return lhsWillRemove == rhsWillRemove
-          default:
-              return false
-          }
-      case .fromClassifier(let lhsRemoveScore):
-          switch rhs {
-          case .fromClassifier(let rhsRemoveScore):
-              if lhsRemoveScore > 0,
-                 rhsRemoveScore > 0
-              {
-                  return true
-              } else {
-                  return false
-              }
-          default:
-              return false
-          }
+      switch (lhs, rhs) {
+      case (.userSelected, .userSelected), (.fromClassifier, .fromClassifier):
+          lhs.willRemove == rhs.willRemove
+      default:
+          false
       }
    }
+
+   // must agree with ==, so the synthesized hash (which includes the raw score) won't do
+   public func hash(into hasher: inout Hasher) {
+      switch self {
+      case .userSelected: hasher.combine(0)
+      case .fromClassifier: hasher.combine(1)
+      }
+      hasher.combine(willRemove)
+   }
 }
-   

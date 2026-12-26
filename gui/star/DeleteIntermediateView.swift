@@ -15,6 +15,14 @@ struct CleanupPrompt: Equatable {
     var sizeText: String { UInt64(max(0, bytes)).humanReadableBytes }
 }
 
+/// Frames with no finished image that a written video does not have.
+struct FramesLeftOut: Equatable {
+    let missing: Int
+    let total: Int
+
+    var message: String { localized("ui.render_video_frames_left_out", missing, total) }
+}
+
 /// The work behind the prompt, over values so a test can run it on a temp tree.
 enum IntermediateCleanup {
 

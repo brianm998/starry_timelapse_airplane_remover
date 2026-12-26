@@ -221,7 +221,8 @@ final class GroundAlignmentTests: XCTestCase {
         }
     }
 
-    private func earthFeatures(of image: MatWrapper, mask: MatWrapper? = nil) -> OCVFeatureSet? {
+    private func earthFeatures(of image: MatWrapper, mask: MatWrapper? = nil,
+                               groundHorizonExtension: Int32 = 100) -> OCVFeatureSet? {
         ImageAligner.findFeatures(baseImage: image,
                                   frameIndex: 0,
                                   matchMethod: .knnLowes,
@@ -229,10 +230,30 @@ final class GroundAlignmentTests: XCTestCase {
                                   alignmentType: .earth,
                                   maxKeypoints: 2000,
                                   writeDebugImages: false,
-                                  groundHorizonExtension: 100,
+                                  groundHorizonExtension: groundHorizonExtension,
                                   skyHorizonExtension: 40,
                                   baseImageDilateSize: 20,
                                   baseImageThresholdValue: 100)
+    }
+
+    /// Zero means "no extension", a hard edge.  It used to divide by zero, which left
+    /// an empty mask.
+    func testZeroGradientDistanceReturnsTheBinaryMask() throws {
+        let image = mat8(width: width, height: height) { _, y in y < 50 ? 200 : 0 }
+        let expected = (0..<height).map { y in
+            [UInt8](repeating: y < 50 ? 255 : 0, count: width)
+        }
+        let intoSky = try XCTUnwrap(
+          ImageAligner.createGradientMaskIntoSky(image, gradientDistance: 0)
+        )
+        XCTAssertEqual(try pixels8(of: intoSky), expected)
+    }
+
+    func testGroundFeaturesAreFoundWithNoHorizonExtension() throws {
+        let features = try XCTUnwrap(
+          earthFeatures(of: texturedGround(shiftX: 0, shiftY: 0), groundHorizonExtension: 0)
+        )
+        XCTAssertGreaterThan(features.keypointCount, 100)
     }
 
     /// The masks and size default to the 480x320 frames above.

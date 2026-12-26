@@ -1,6 +1,7 @@
 import Foundation
 import ArgumentParser
 import StarCore
+import StarCppBridge
 import StarDaemonMessages
 import SwiftProtobuf
 import logging
@@ -9,7 +10,10 @@ import logging
 // Import its Swift module:
 import StarDecisionTrees
 
+// Left out when stard is built as a library for the tests on Windows (see Package.swift).
+#if !STARD_AS_LIBRARY
 @main
+#endif
 struct Stard: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "stard",
@@ -54,6 +58,10 @@ struct Stard: AsyncParsableCommand {
         // evidence at all, which matters more here than anywhere: it is the process most
         // likely to be killed and the least likely to be watched.
         let diagnosticLogPath = DiagnosticLog.enable(level: logLevel)
+
+        // Without this the C++ code's messages (why an image write failed, say) are dropped.
+        // They go to the handlers above, so never to stdout.
+        setupKHTLogging()
 
         // Register decision-tree classifiers (same as CLI).
         await registerOutlierClassifiers(
@@ -114,12 +122,7 @@ struct Stard: AsyncParsableCommand {
         // client quits. Handling it stops each of those normal shutdowns leaving a run marker
         // for the next daemon to report as a crash, and gives in-flight sessions a chance to
         // stop rather than being cut off mid-frame.
-        @Sendable func closeAllSessions() async {
-            for session in await sessions.all {
-                await session.close()   // stops the run and writes out pending edits
-            }
-        }
-        StarShutdown.install(clientName: "stard") { await closeAllSessions() }
+        StarShutdown.install(clientName: "stard") { await DeliberateStop.closing(sessions) }
 
         Log.i("stard: ready (scratch=\(scratchDir)) pid=\(ProcessInfo.processInfo.processIdentifier)")
 
@@ -131,15 +134,12 @@ struct Stard: AsyncParsableCommand {
         // `Task { @MainActor in … }` in StarCore, most importantly `GraphCompletionOp`'s completion:
         // processing finishes (all output written) but the graph never signals "done", so the client
         // waits forever. Reading on a dedicated thread keeps the MainActor free to service that work.
+        let (envelopes, received) = AsyncStream<Star_V1_Envelope>.makeStream()
+        let dispatching = dispatcher.consume(envelopes)
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let reader = Thread {
-                _ = readLoop(next: { readFrame() }) { envelope in
-                    switch envelope.kind {
-                    case .request: Task { await dispatcher.dispatch(envelope: envelope) }
-                    case .cancel:  Task { await dispatcher.cancel(id: envelope.id) }
-                    default:       Log.w("stard: unexpected envelope kind from client — ignoring")
-                    }
-                }
+                _ = readLoop(next: { readFrame() }) { envelope in received.yield(envelope) }
+                received.finish()
                 cont.resume()
             }
             reader.name = "stard-stdin-reader"
@@ -147,14 +147,15 @@ struct Stard: AsyncParsableCommand {
             reader.start()
         }
 
-        // stdin EOF is the daemon's normal exit — the client closed the pipe. The same close
-        // `Daemon.Shutdown` and SIGTERM run: stop the run in flight and write out pending edits,
+        // stdin EOF is the daemon's normal exit — the client closed the pipe. The same stop
+        // `Daemon.Shutdown` and SIGTERM run: record it as deliberate, then stop the run in flight and write out pending edits,
         // rather than exiting with a session's last edits unsaved.
-        await closeAllSessions()
-        FFmpegProcesses.terminateAllNow()
-
-        // Clearing the marker here is what makes a *missing* clean exit meaningful.
-        await RunMarkerStore.shared.finish()
+        await DeliberateStop.run {
+            // What the client already asked for is made first, starting no run (see Dispatcher.drainTurns).
+            await dispatching.value
+            await dispatcher.drainTurns()
+            await DeliberateStop.close(sessions)
+        }
 
         await TaskWaiter.shared.finish()
         await logging.gremlin.finishLogging()

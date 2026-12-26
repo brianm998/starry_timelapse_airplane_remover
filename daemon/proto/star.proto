@@ -518,7 +518,7 @@ message BlobStepArg {
 }
 
 message BlobStep {
-  // The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, linearBlobExtender, blobLineTrim,
+  // The step's kind, as StarCore names it: findBlobs, smallBlobRemover, linearBlobConnector, blobLineTrim,
   // houghLineMatrixBlobConnector, applyUserSlices, compactBlobIds, blobDupeCheck, save or frameState.
   string   kind        = 1;
   string   title       = 2;   // in the language of Daemon.Hello
@@ -1007,7 +1007,11 @@ message SequenceStateEvent { string state = 1; string message = 2; }
 // Export.Video sends one of these after it has written the video and before the stream ends. The
 // request may not have named the file (an empty output_video_path), so this is how a client learns
 // where the video went.
-message VideoExportedEvent { string output_video_path = 1; }  // absolute
+message VideoExportedEvent {
+  string output_video_path = 1;  // absolute
+  int32  missing_frames    = 2;  // frames with no finished image, left out of the video; a client offers no cleanup when above 0
+  int32  total_frames      = 3;  // frames in the sequence
+}
 
 message ExportVideoRequest {
   string              session_id        = 1;

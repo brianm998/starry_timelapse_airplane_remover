@@ -4,9 +4,9 @@ import org.gradle.api.file.DirectoryProperty
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
-    kotlin("jvm") version "2.1.0"
+    kotlin("jvm") version "2.5.0"
     id("org.jetbrains.compose") version "1.7.3"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     id("com.google.protobuf") version "0.9.4"
 }
 
@@ -38,7 +38,7 @@ java {
 
 // The client's own build version, for the start screen's heading before the engine reports its own: a resource written from
 // starVersion, so it is on the app's and the tests' classpaths alike (read by com.star.desktop.util.BuildInfo).
-val generateBuildInfo by tasks.registering {
+val generateBuildInfo = tasks.register("generateBuildInfo") {
     val outDir = layout.buildDirectory.dir("generated/buildinfo")
     val version = starVersion
     inputs.property("version", version)
@@ -62,17 +62,17 @@ dependencies {
     implementation(compose.material3)
 
     // Proto messages only — NO gRPC plugin (transport is hand-rolled stdio framing).
-    implementation("com.google.protobuf:protobuf-kotlin-lite:4.28.3")
+    implementation("com.google.protobuf:protobuf-kotlin-lite:4.37.1")
 
     // Coroutines: core + Swing dispatcher (Compose Desktop runs on the AWT/Swing EDT).
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
     // JSON for client-local prefs (~/.star.userprefs.json) — the ONLY file the client serializes.
-    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     testImplementation(kotlin("test"))
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Headless Compose tests of stateless dialogs (SpeedSharpnessDialogTest); the gherkinTest source set already uses it.
     testImplementation(compose.desktop.uiTestJUnit4)
 }
@@ -80,7 +80,7 @@ dependencies {
 // Generate protobuf-java-lite + protobuf-kotlin-lite extensions. No gRPC.
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:4.28.3"
+        artifact = "com.google.protobuf:protoc:4.37.1"
     }
     generateProtoTasks {
         all().forEach { task ->
@@ -435,6 +435,11 @@ tasks.register("buildStardRelease") {
 // `run` (Compose dev launch — resolves stard from the build tree) always uses a release daemon.
 tasks.matching { it.name == "run" }.configureEach { dependsOn("buildStardRelease") }
 
+// Project.exec is gone in Gradle 9; a task action runs processes through an injected ExecOperations.
+interface InjectedExecOps {
+    @get:Inject val execOps: ExecOperations
+}
+
 // jpackage copies appResources as DATA: it strips the execute bit and does not code-sign them. So after the
 // app image is built, restore +x on the bundled binaries and (when signing) codesign each with the hardened
 // runtime + entitlements, then re-seal the .app. Without this the shipped app can't spawn the daemon, and a
@@ -442,6 +447,7 @@ tasks.matching { it.name == "run" }.configureEach { dependsOn("buildStardRelease
 tasks.register("fixBundledBinaries") {
     group = "star"
     description = "chmod +x and codesign the bundled stard/ffmpeg/ffprobe inside the built .app, then re-seal it."
+    val execOps = objects.newInstance<InjectedExecOps>().execOps
     doLast {
         val id = macSignIdentity
         val ent = layout.projectDirectory.file("packaging/macos-entitlements.plist").asFile
@@ -476,7 +482,7 @@ tasks.register("fixBundledBinaries") {
                 try {
                     val out = ByteArrayOutputStream()
                     val r = try {
-                        exec {
+                        execOps.exec {
                             commandLine("xcrun", "actool", iconBundle.absolutePath, "--compile", res.absolutePath, "--platform", "macosx",
                                 "--minimum-deployment-target", "13.0", "--app-icon", "StarIcon", "--output-partial-info-plist", tmp.absolutePath)
                             standardOutput = out; errorOutput = out; isIgnoreExitValue = true
@@ -493,8 +499,8 @@ tasks.register("fixBundledBinaries") {
                     // Keep CFBundleIconFile (jpackage's star.icns) as the fallback below macOS 26.
                     val plist = File(app, "Contents/Info.plist").absolutePath
                     val pb = "/usr/libexec/PlistBuddy"
-                    val set = exec { commandLine(pb, "-c", "Set :CFBundleIconName StarIcon", plist); isIgnoreExitValue = true }
-                    if (set.exitValue != 0) exec { commandLine(pb, "-c", "Add :CFBundleIconName string StarIcon", plist) }
+                    val set = execOps.exec { commandLine(pb, "-c", "Set :CFBundleIconName StarIcon", plist); isIgnoreExitValue = true }
+                    if (set.exitValue != 0) execOps.exec { commandLine(pb, "-c", "Add :CFBundleIconName string StarIcon", plist) }
                     logger.lifecycle("fixBundledBinaries: compiled StarIcon.icon into ${app.name}")
                 } catch (e: Exception) {
                     File(res, "Assets.car").delete()
@@ -511,9 +517,9 @@ tasks.register("fixBundledBinaries") {
             if (!id.isNullOrBlank()) {
                 // Sign nested executables first, then re-seal the bundle (signing inner code invalidates the outer seal).
                 bins.forEach { bin ->
-                    exec { commandLine("codesign", "--force", "--options", "runtime", "--timestamp", "--entitlements", ent.absolutePath, "--sign", id, bin.absolutePath) }
+                    execOps.exec { commandLine("codesign", "--force", "--options", "runtime", "--timestamp", "--entitlements", ent.absolutePath, "--sign", id, bin.absolutePath) }
                 }
-                exec { commandLine("codesign", "--force", "--options", "runtime", "--timestamp", "--entitlements", ent.absolutePath, "--sign", id, app.absolutePath) }
+                execOps.exec { commandLine("codesign", "--force", "--options", "runtime", "--timestamp", "--entitlements", ent.absolutePath, "--sign", id, app.absolutePath) }
                 logger.lifecycle("fixBundledBinaries: signed ${bins.size} bundled binaries + re-sealed ${app.name}")
             } else {
                 logger.lifecycle("fixBundledBinaries: chmod +x ${bins.size} bundled binaries in ${app.name} (unsigned build)")
@@ -572,7 +578,7 @@ tasks.named<ProcessResources>("processResources") {
 
 // MASON reads a suite's results_file as one literal path (no glob), so merge the per-class TEST-*.xml into one <testsuites> file.
 // finalizedBy: runs even when a test fails, which is when the verdict matters most.
-val mergeTestResults by tasks.registering {
+val mergeTestResults = tasks.register("mergeTestResults") {
     val dir = layout.buildDirectory.dir("test-results/test")
     val out = layout.buildDirectory.file("test-results/test-all.xml")
     doLast {

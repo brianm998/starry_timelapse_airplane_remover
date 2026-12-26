@@ -95,7 +95,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     public private(set) var countIsExact: Bool
 
     private let ffmpegPath: String
-    private let times: VideoFrameTimes?
+    /// Cancels the background read of the timestamp table.
+    private let tableRead = ChildCancellation()
     private let book: FrameAvailabilityBook
 
     /// The ffmpeg's own pace, in frames per second, is measured; before there is a measurement the estimate is unknown.
@@ -116,6 +117,10 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     // MARK: scheduler state, confined to `queue`
 
     private let queue = DispatchQueue(label: "VideoFrameSource", qos: .utility)
+    /// What a jump seeks by.  nil until it has been read (see `loadTimes`), or when the video has no usable one.
+    private var times: VideoFrameTimes?
+    /// Whether `start()` is to read `times` in the background.
+    private let loadsTimes: Bool
     private var requests: [Int: FramePriorityReason] = [:]
     private var sweep: Worker?
     private var jumps: [Worker] = []
@@ -134,6 +139,14 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     private var completionRecorded = false
     /// Whether a sweep has run to the end of the video, which is what makes an estimated count the real one.
     private var endOfVideoSeen = false
+    /// The count this source started with, when it was the video's own: fewer frames than that is a damaged video.
+    private let exactCountExpected: Int?
+    private let startingCount: Int
+    /// Whether a sweep from the first frame reported decode errors.  (A sweep or jump that seeks can report errors about the
+    /// pictures before its starting point in a healthy video.)
+    private var decodeErrorsSeen = false
+    /// Posting the warning about a short or damaged video, for `waitUntilFinished` to wait for.
+    private var warningPost: Task<Void, Never>?
 
     /// How long a moving scrub is collapsed for before its next frame is acted on.
     static let userDebounce: TimeInterval = 0.15
@@ -157,7 +170,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
          digits: Int,
          existingFrames: IndexSet,
          createdOutputFolder: Bool,
-         ffmpegPath: String = ToolPaths.ffmpeg)
+         ffmpegPath: String = ToolPaths.ffmpeg,
+         loadsTimes: Bool = false)
     {
         self.videoPath = videoPath
         self.outputFolder = outputFolder
@@ -165,10 +179,13 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         self.countIsExact = countIsExact
         self.accessKind = accessKind
         self.times = times
+        self.loadsTimes = loadsTimes
         self.settings = settings
         self.digits = digits
         self.createdOutputFolder = createdOutputFolder
         self.ffmpegPath = ffmpegPath
+        self.startingCount = frameCount
+        self.exactCountExpected = countIsExact ? frameCount : nil
         self.book = FrameAvailabilityBook(frameCount: frameCount, available: existingFrames)
     }
 
@@ -182,7 +199,31 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             self.writeSidecar(complete: false)
             self.clearStaging()
             self.reschedule()
+            if self.loadsTimes, !self.completionRecorded, self.book.error == nil { self.loadTimes() }
         }
+    }
+
+    /// Reads the timestamp table while the sweep runs: it takes a read of the whole file.
+    private func loadTimes() {
+        let expected = countIsExact ? book.frameCount : nil
+        let videoPath = videoPath, tableRead = tableRead, queue = queue
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let table = ChildCancellation.$current.withValue(tableRead) { VideoFrameSource.timesReader(videoPath, expected) }
+            queue.async { [weak self] in self?.adopt(table) }
+        }
+    }
+
+    /// The sweep decodes from the first frame and needs no table, so it is never restarted.  A table that disagrees with the count
+    /// it is working to is of something else: the video then goes without jumps.
+    private func adopt(_ table: VideoFrameTimes?) {
+        guard !stopped, !completionRecorded, book.error == nil else { return }
+        guard let table, table.count == book.frameCount else {
+            Log.w("no timestamp table for \(videoPath) matching its \(book.frameCount) frames: extracting in order only")
+            return
+        }
+        times = table
+        // The frames already asked for can be jumped to now.
+        reschedule()
     }
 
     // MARK: FrameSource
@@ -251,6 +292,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         queue.async {
             guard !self.stopped else { return }
             self.stopped = true
+            self.tableRead.cancel()
             self.unregister()
             self.pendingUserWork?.cancel()
             for worker in self.allWorkers { self.stop(worker) }
@@ -260,18 +302,23 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
     }
 
-    /// `stop()`, and returns once every ffmpeg it stopped has exited and what `stop()` queued has run: nothing of this source is writing
-    /// into the folder after that, so a caller that takes the folder back does not race a frame or the sidecar being written into it.
+    /// `stop()`, and returns once every ffmpeg it stopped has exited, its worker's exit handling has removed its staging folder, and
+    /// what `stop()` queued has run: nothing of this source is writing into or removing from the folder after that, so a caller that
+    /// takes the folder back does not race it.
     public func stopAndWaitForTheWriters() async {
         stop()
-        // `stop()`'s own work is queued ahead of this, and the workers it told to stop are in `allWorkers` until they have exited.
-        let runs: [FFmpegRun] = await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: self.allWorkers.compactMap { $0.run }) }
-        }
         // Polled: `FFmpegRun.exit()` replaces the termination handler the source's own bookkeeping waits on.  ffmpeg is killed after
-        // `killGrace` if it ignores the stop, so this ends.
-        let deadline = Date().addingTimeInterval(FFmpegRun.killGrace + 3)
-        while runs.contains(where: { $0.process.isRunning }), Date() < deadline {
+        // `killGrace` if it ignores the stop, so this ends; the deadline is for a fault that would keep a worker anyway.
+        let deadline = Date().addingTimeInterval(FFmpegRun.killGrace + 10)
+        // `stop()`'s own work is queued ahead of the first look.  A worker leaves `allWorkers` in the same block that removes its
+        // staging folder, which is later than its process's exit.
+        while await withCheckedContinuation({ (continuation: CheckedContinuation<Bool, Never>) in
+            queue.async { continuation.resume(returning: !self.allWorkers.isEmpty) }
+        }) {
+            guard Date() < deadline else {
+                Log.w("extraction workers for \(videoPath) had not finished when the wait for them was given up")
+                return
+            }
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.02) { continuation.resume() }
             }
@@ -294,6 +341,11 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             self.stop()
         }
         try Task.checkCancellation()
+        // so that whoever waited for the video has its warning, if it has one, by now
+        let post = await withCheckedContinuation { (continuation: CheckedContinuation<Task<Void, Never>?, Never>) in
+            queue.async { continuation.resume(returning: self.warningPost) }
+        }
+        await post?.value
         if let message = book.error { throw FrameSourceError(message) }
     }
 
@@ -395,8 +447,37 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     /// the same folder) can never write into one of them.
     private let runToken = String(UUID().uuidString.prefix(8))
 
+    /// Removes this source's staging folders and those nobody is using; another live star's stay.
     private func clearStaging() {
-        try? FileManager.default.removeItem(atPath: stagingRoot)
+        ExtractionStaging.removeAbandoned(inRoot: stagingRoot, ownToken: runToken) { self.writtenStagingFolders(among: $0) }
+    }
+
+    /// Which of the staging folders that name no owner an ffmpeg of a live star is writing into.
+    private func writtenStagingFolders(among names: [String]) -> Set<String> {
+        #if os(Windows)
+        // No command lines to look through: a folder that has had a frame come or go lately is taken to be in use.
+        return Set(names.filter { name in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: "\(stagingRoot)/\(name)")
+            guard let modified = attributes?[.modificationDate] as? Date else { return true }
+            return Date().timeIntervalSince(modified) < ExtractionStaging.unownedMinimumAge
+        })
+        #else
+        guard let listing = try? shellOut(to: "/bin/ps", arguments: ["-axo", "pid=,ppid=,command="]) else { return Set(names) }
+        return Set(names.filter { name in
+            Self.isBeingWritten(inListing: listing,
+                                stagingMarker: FrameDecodeFormat.image2Escaped("\(stagingRoot)/\(name)/"), ownPid: getpid())
+        })
+        #endif
+    }
+
+    /// Whether the listing (see `orphanedFFmpegPids`) has an ffmpeg with `stagingMarker` that is not an orphan.
+    static func isBeingWritten(inListing listing: String, stagingMarker: String, ownPid: Int32) -> Bool {
+        let orphans = Set(orphanedFFmpegPids(inListing: listing, stagingMarker: stagingMarker, ownPid: ownPid))
+        return listing.split(separator: "\n").contains { line in
+            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard fields.count == 3, let pid = Int32(fields[0]) else { return false }
+            return pid != ownPid && !orphans.contains(pid) && fields[2].contains("ffmpeg") && fields[2].contains(stagingMarker)
+        }
     }
 
     /// An ffmpeg that an earlier run of star left behind (the app was killed or crashed, so nobody stopped it) is still decoding into this
@@ -450,6 +531,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             return Array(state.runs.values)
         }
         for run in runs { run.killNow() }
+        tableRead.cancel()
         // The queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on the queue, not here.
         stop()
     }
@@ -487,11 +569,12 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
         let id = nextWorkerID
         nextWorkerID += 1
-        let staging = "\(stagingRoot)/\(runToken)-\(id)"
+        let staging = "\(stagingRoot)/\(ExtractionStaging.folderName(pid: ProcessInfo.processInfo.processIdentifier, token: runToken, worker: id))"
         let worker = Worker(id: id, kind: kind, start: start, limit: limit, priority: priority, stagingFolder: staging)
         try? FileManager.default.createDirectory(atPath: staging, withIntermediateDirectories: true)
 
-        var arguments = FFmpegHardware.decodeArguments()
+        // `level+info`: the default output, each line tagged with its level so that decode errors can be told (`reportedErrors`).
+        var arguments = ["-loglevel", "level+info"] + FFmpegHardware.decodeArguments()
         arguments += ["-stats_period", "0.1"]
         if start > 0, let seek {
             arguments += ["-ss", String(format: "%.6f", seek)]
@@ -546,6 +629,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             live.withValue { _ = $0.runs.removeValue(forKey: id) }
             let failure: Error?
             do { try run.finish(); failure = nil } catch { failure = error }
+            await Self.workerExitGate()
             queue.async { self.workerExited(worker, failure: failure) }
         }
     }
@@ -579,6 +663,9 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
     /// How long a held frame waits before the hold is looked at again.
     static let holdRecheck: TimeInterval = 0.25
+
+    /// Awaited between an ffmpeg's exit and its worker's exit handling; a seam so a test can make that handling late.
+    nonisolated(unsafe) static var workerExitGate: @Sendable () async -> Void = {}
 
     /// Moves what a worker's ffmpeg has finished writing into the frames folder, in order, and tells whoever is waiting.
     /// Reads the hold file; a seam so a test can make the hold vanish between reads.
@@ -651,6 +738,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
         try? FileManager.default.removeItem(atPath: worker.stagingFolder)
         if sweep === worker { sweep = nil }
+        if worker.kind == .sweep, worker.start == 0, worker.run?.reportedErrors == true { decodeErrorsSeen = true }
         jumps.removeAll { $0 === worker }
         publishEstimate()
         guard !stopped, !isQuitting else { return }
@@ -672,7 +760,10 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             if reachedEnd { endOfVideoSeen = true }
             if reachedEnd, worker.cursor != book.frameCount {
                 Log.i("video has \(worker.cursor) frames, not \(book.frameCount)")
-                countIsExact = true
+                // Short of the video's own count is not a count to trust as the video's.
+                countIsExact = !isShortOrDamaged(frameCount: worker.cursor)
+                // Made for another number of frames, so not to be seeked by.
+                times = nil
                 book.settleCount(worker.cursor)
                 writeSidecar(complete: false)
             }
@@ -690,6 +781,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     }
 
     private func fail(_ message: String) {
+        tableRead.cancel()
         for worker in allWorkers { stop(worker) }
         writeSidecar(complete: false)
         book.failEverything(message)
@@ -811,12 +903,27 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         // An estimated count is not known to be the whole video until a sweep has run off the end of it.
         guard countIsExact || endOfVideoSeen else { return }
         completionRecorded = true
+        tableRead.cancel()
+        // The last frames can be in before their ffmpeg has exited.
+        if let sweep, sweep.start == 0, sweep.run?.reportedErrors == true { decodeErrorsSeen = true }
+        if isShortOrDamaged(frameCount: book.frameCount) {
+            countIsExact = false
+            let warning = StarWarning.videoImportedShort(video: videoPath.pathLastComponent,
+                                                         imported: book.frameCount,
+                                                         expected: exactCountExpected ?? startingCount)
+            warningPost = Task { _ = await StarWarnings.shared.post(warning) }
+        }
         unregister()
         for worker in allWorkers { stop(worker) }
         clearStaging()
         writeSidecar(complete: true)
         book.finish()
         resumeFinishWaiters()
+    }
+
+    /// An estimated count that turns out wrong says nothing by itself; decode errors, or fewer frames than the video's own count, do.
+    private func isShortOrDamaged(frameCount: Int) -> Bool {
+        decodeErrorsSeen || exactCountExpected.map { frameCount < $0 } ?? false
     }
 
     private func resumeFinishWaiters() {

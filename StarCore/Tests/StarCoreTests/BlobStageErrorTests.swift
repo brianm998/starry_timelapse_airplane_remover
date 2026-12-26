@@ -39,6 +39,21 @@ final class BlobStageErrorTests: FrameHarnessTestCase {
         }
     }
 
+    /// A custom intensity outside 16 bits is refused by both processors that take one, not converted and trapped on.
+    func testAnIntensityOutOfRangeIsRefused() {
+        let finder = BlobFinder.Args(minPixelIntensity: 100, startContrastSize: 1, endContrastSize: 2,
+                                     startMinContrast: 1, endMinContrast: 2)
+        let remover = SmallBlobRemover.Args()
+        for value in [70_000, -1] {
+            XCTAssertNil(finder.intUpdate(for: .minPixelIntensity, value: value), "\(value)")
+            XCTAssertNil(remover.intUpdate(for: .intensityFloor, value: value), "\(value)")
+        }
+        for value in [0, 65_535] {
+            XCTAssertEqual(finder.intUpdate(for: .minPixelIntensity, value: value)?.value(for: .minPixelIntensity), Double(value))
+            XCTAssertEqual(remover.intUpdate(for: .intensityFloor, value: value)?.value(for: .intensityFloor), Double(value))
+        }
+    }
+
     func testMissingFrameThrows() async throws {
         let processor = MildBlobProcessor()
         do {

@@ -269,22 +269,14 @@ final public actor FrameAlignmentProcessor {
         self.neighborStarHomography = neighborStarHomography
         Log.i("frame \(frameIndex) set star homography: \(neighborStarHomography.neighborHomography)")
         Task {
-            do {
-                try await self.write(neighborStarHomography: neighborStarHomography.neighborHomography)
-            } catch {
-                Log.e("frame \(frameIndex) unable to persist star homography: \(error)")
-            }
+            await self.write(neighborStarHomography: neighborStarHomography.neighborHomography)
         }
     }
 
     public func set(neighborEarthHomography: HomographyResultsCodable) {
         self.neighborEarthHomography = neighborEarthHomography
         Task {
-            do {
-                try await self.write(neighborEarthHomography: neighborEarthHomography.neighborHomography)
-            } catch {
-                Log.e("frame \(frameIndex) unable to persist earth homography: \(error)")
-            }
+            await self.write(neighborEarthHomography: neighborEarthHomography.neighborHomography)
         }
     }
 
@@ -544,11 +536,12 @@ final public actor FrameAlignmentProcessor {
 
             switch type {
             case .starAligned:
-                try await self.write(neighborStarHomography: alignedWarps)
+                // kept first: a result that cannot be stored is still a result
                 self.neighborStarHomography = ret
+                await self.write(neighborStarHomography: alignedWarps)
             case .earthAligned:
-                try await self.write(neighborEarthHomography: alignedWarps)
                 self.neighborEarthHomography = ret
+                await self.write(neighborEarthHomography: alignedWarps)
             default:
                 break
             }
@@ -1041,8 +1034,10 @@ final public actor FrameAlignmentProcessor {
             let staticThreshold = pixelThreshold
             let staticConfig = config
             let staticRows = rows
-            let mergedImage = await NativeWork.run {
-                staticBase.medianMerge(
+            // A merge that broke throws and fails the frame.  Nil, or no neighbour at all,
+            // is nothing to merge: the fallback below, and its warning.
+            let mergedImage = try await NativeWork.run {
+                try staticNeighbors.isEmpty ? nil : staticBase.medianMerge(
                   with: staticNeighbors,
                   outlierThreshold: staticThreshold,
                   config: staticConfig,
@@ -1123,8 +1118,10 @@ final public actor FrameAlignmentProcessor {
                 let mergeCloudDebugDir: String? =
                   mergeCloudAware && mergeConfig.alignmentWriteDebugImages
                   ? mergeConfig.tempOutputPath + "/cloud-debug" : nil
-                let result = await NativeWork.run {
-                    ImageAligner.alignAndMedianMerge(
+                // Throws when the merge broke, which fails the frame: no output, and a
+                // resume tries it again.  Nil is only "nothing to align".
+                let result = try await NativeWork.run {
+                    try ImageAligner.alignAndMedianMerge(
                       baseImage: mergeBase,
                       baseFrameIndex: Int32(mergeIndex),
                       neighbors: mergeNeighbors,
@@ -1163,13 +1160,14 @@ final public actor FrameAlignmentProcessor {
         }
         Log.i("frame \(frameIndex) got alignment result \(warpedResult as Any) for type \(type)")
         guard let warpedResult else {
-            // Returning the original is the safe answer — it is what the pipeline does
-            // with this alignment turned off — but it is not the answer that was asked
-            // for, and it is indistinguishable downstream from a merge that found
-            // nothing to remove.  Say so at error level so a run that quietly stopped
-            // aligning is visible in the log rather than only in the output.
+            // Only "nothing to align" gets here: a merge that broke has thrown.  Returning
+            // the original is the safe answer — it is what the pipeline does with this
+            // alignment turned off — but it is not the answer that was asked for, and it
+            // is indistinguishable downstream from a merge that found nothing to remove.
+            // So say it in the log, and once per run to the user.
             Log.e("frame \(frameIndex) got no \(type) alignment result, " +
                   "falling back to the unaligned original frame")
+            await UnalignedFrames.shared.report(frameIndex: frameIndex)
             return WarpedImageResult(
               warpedFrame: originalFrame.mat,
               warpedHorizon: nil
@@ -1229,10 +1227,26 @@ final public actor FrameAlignmentProcessor {
         deleteHomographyJSONFile(neighborStarHomographyFilename)
     }
 
-    private func write(neighborStarHomography: [AlignmentWarpInfoCodable]) async throws {
+    /// Stores a result. A failure is not the caller's: the database holds on to what it
+    /// could not write and warns the user.
+    private func persist(_ results: HomographyResultsCodable,
+                         type: HomographyDatabase.HomographyType) async -> Bool
+    {
+        do {
+            try await configManager.homographyDatabase.write(frameIndex: frameIndex,
+                                                             type: type,
+                                                             results: results)
+            return true
+        } catch {
+            Log.w("frame \(frameIndex) unable to persist \(type.rawValue) homography: \(error)")
+            return false
+        }
+    }
+
+    private func write(neighborStarHomography: [AlignmentWarpInfoCodable]) async {
         Log.d("frame \(frameIndex) writing \(neighborStarHomography.count) neighborStarHomographies")
         let results = HomographyResultsCodable(for: frameIndex, with: neighborStarHomography)
-        try await configManager.homographyDatabase.write(frameIndex: frameIndex, type: .star, results: results)
+        _ = await persist(results, type: .star)
         if let frame {
             Log.d("frame \(frameIndex) notifying observer of star alignment results")
             let obs = await frame.getObserver()
@@ -1240,9 +1254,9 @@ final public actor FrameAlignmentProcessor {
         }
     }
 
-    private func write(neighborEarthHomography: [AlignmentWarpInfoCodable]) async throws {
+    private func write(neighborEarthHomography: [AlignmentWarpInfoCodable]) async {
         let results = HomographyResultsCodable(for: frameIndex, with: neighborEarthHomography)
-        try await configManager.homographyDatabase.write(frameIndex: frameIndex, type: .earth, results: results)
+        _ = await persist(results, type: .earth)
         // `EarthHomographyChain` memoises what it reads, including the *absence* of a record — which
         // is what every frame's record is on a first run, since the horizon merge happens before
         // alignment.  Without this the chain would answer a later refinement out of that emptiness
@@ -1271,8 +1285,10 @@ final public actor FrameAlignmentProcessor {
         // Migration path: read legacy JSON file, write to DB, delete the file
         let filename = type == .star ? neighborStarHomographyFilename : neighborEarthHomographyFilename
         guard let result = await readHomographyFromJSONFile(filename) else { return nil }
-        try? await db.write(frameIndex: frameIndex, type: type, results: result)
-        deleteHomographyJSONFile(filename)
+        // the JSON is the only stored copy until the database has it
+        if await persist(result, type: type) {
+            deleteHomographyJSONFile(filename)
+        }
         return result
     }
 

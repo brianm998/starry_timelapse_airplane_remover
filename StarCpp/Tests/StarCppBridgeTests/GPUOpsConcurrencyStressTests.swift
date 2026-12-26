@@ -122,9 +122,9 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
 
         for (taskIdx, job) in jobs.enumerated() {
             DispatchQueue.global(qos: .userInitiated).async {
-                let merged = ImageAligner.medianMergeImage(job.base, withFilenames: job.filenames,
-                                                           outlierThreshold: 3.0, includeAll: true,
-                                                           useGPU: true)!
+                let merged = (try? ImageAligner.medianMergeImage(job.base, withFilenames: job.filenames,
+                                                                outlierThreshold: 3.0, includeAll: true,
+                                                                useGPU: true))!
                 var rows: [[UInt16]] = []
                 if let base = merged.dataPtr {
                     let step = merged.step
@@ -213,7 +213,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
         // Frame-index-relative, not content-relative, so one identity homography
         // dict (offsets 1...neighborsPerFrame) is valid for every job -- each job's
         // base is always "frame 0" and its neighbours "frame 1..neighborsPerFrame".
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
         let homography = Dictionary(uniqueKeysWithValues: (1...neighborsPerFrame).map { ($0, identity) })
         print("STRESS setup (writing \(neighborPoolSize) pool fixture files at \(width)x\(height)) took "
               + "\(Date().timeIntervalSince(setupStart))s")
@@ -229,7 +229,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
                                                  keypoints: nil, frameIndex: Int32(n + 1))
                 }
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let result = ImageAligner.alignAndMedianMerge(
+                    let result = try? ImageAligner.alignAndMedianMerge(
                       baseImage: bases[taskIdx], baseFrameIndex: 0, neighbors: neighbors,
                       homography: homography, outlierThreshold: 3.0, includeAll: true, useGPU: useGPU)
                     XCTAssertNotNil(result, "task \(taskIdx) (useGPU: \(useGPU)) produced no result at all")
@@ -294,7 +294,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
                       "run with 'swift test -c release' -- see doc comment")
         let width = 7016, height = 5988
         let src = Self.makeMat(width: width, height: height, seed: 1)
-        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
 
         func timeCalls(useGPU: Bool, count: Int) -> [TimeInterval] {
             (0..<count).map { _ in
@@ -371,7 +371,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
             homography[d] = MatWrapper(homographyValues: [
               a, b, cx - a * cx - b * cy - 20.7 * Double(d),
               c, e, cy - c * cx - e * cy + 3.1 * Double(d),
-              0, 0, 1])
+              0, 0, 1])!
         }
         ImageCache.setLoader { pool[$0] }
 
@@ -381,7 +381,7 @@ final class GPUOpsConcurrencyStressTests: XCTestCase {
         let sharedHomography = homography
         let neighborCount = offsets.count
         let merge: @Sendable (Bool) -> Void = { useGPU in
-            let result = ImageAligner.alignAndMedianMerge(
+            let result = try? ImageAligner.alignAndMedianMerge(
               baseImage: sharedBase, baseFrameIndex: 0, neighbors: sharedNeighbors,
               homography: sharedHomography,
               outlierThreshold: 1.2, includeAll: false, useGPU: useGPU)

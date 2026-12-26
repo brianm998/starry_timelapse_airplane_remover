@@ -116,17 +116,21 @@ final class DaemonIntegrationTests: XCTestCase {
         XCTAssertEqual(make.terminationStatus, 0)
 
         for path in ExitPath.allCases {
+            // Each path extracts its own copy from the start.  Sharing one video, the later paths resumed what the earlier ones had
+            // extracted, and by the third there could be nothing left for an ffmpeg to do.
+            let video = "\(tmp)/clip-\(path.rawValue).mov"
+            try FileManager.default.copyItem(atPath: clip, toPath: video)
             var env = ProcessInfo.processInfo.environment
             env[ToolPaths.directoryOverrideVariable] = tools.path
             let scratch = "\(tmp)/scratch-\(path.rawValue)"
             try FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
             let daemon = try DaemonProcess(binaryPath: Self.stardPath, scratchDir: scratch, environment: env)
             var open = Star_V1_OpenVideoRequest()
-            open.videoPath = clip
+            open.videoPath = video
             open.extractInBackground = true
             let result = try await daemon.stream(method: "Session.OpenVideo", request: open)
             XCTAssertNil(result.failure?.message, "\(path)")
-            XCTAssertGreaterThan(extractionFFmpegCount(forVideo: clip), 0, "extraction was not running before \(path)")
+            XCTAssertGreaterThan(extractionFFmpegCount(forVideo: video), 0, "extraction was not running before \(path)")
 
             switch path {
             case .shutdown:
@@ -136,10 +140,10 @@ final class DaemonIntegrationTests: XCTestCase {
             }
             XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "\(path): the daemon did not exit")
             let deadline = Date().addingTimeInterval(2)
-            while extractionFFmpegCount(forVideo: clip) > 0 && Date() < deadline {
+            while extractionFFmpegCount(forVideo: video) > 0 && Date() < deadline {
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
-            XCTAssertEqual(extractionFFmpegCount(forVideo: clip), 0, "\(path) left an ffmpeg running")
+            XCTAssertEqual(extractionFFmpegCount(forVideo: video), 0, "\(path) left an ffmpeg running")
         }
     }
 
@@ -179,6 +183,20 @@ final class DaemonProcess: @unchecked Sendable {
     /// that keeps reporting progress can take as long as it likes.
     private let idleTimeout: TimeInterval
     private var timedOutWaitingFor: String?
+    private var warnings: [Star_V1_Warning] = []
+
+    /// The warnings the daemon has volunteered so far, as seen by `call`.
+    var receivedWarnings: [Star_V1_Warning] {
+        lock.lock(); defer { lock.unlock() }
+        return warnings
+    }
+
+    private func note(_ notification: Star_V1_Envelope) {
+        guard notification.method == "Star.Warning",
+              let warning = try? Star_V1_Warning(serializedBytes: notification.payload) else { return }
+        lock.lock(); defer { lock.unlock() }
+        warnings.append(warning)
+    }
 
     /// `environment` replaces the daemon's whole environment if given; nil is this process's own.
     init(binaryPath: String, scratchDir: String, environment: [String: String]? = nil,
@@ -278,7 +296,7 @@ final class DaemonProcess: @unchecked Sendable {
             env.payload = payload
             do {
                 try self.writeEnvelope(env)
-                // Notifications the daemon volunteers (warnings) are not the reply: skip them, as stream() does.
+                // Notifications the daemon volunteers (warnings) are not the reply: kept aside, and read past.
                 while true {
                     let reply = try self.readEnvelope(waitingFor: method)
                     switch reply.kind {
@@ -286,7 +304,7 @@ final class DaemonProcess: @unchecked Sendable {
                     case .error:        return .error(reply.error, reply.errorCode)
                     case .streamItem:   return .streamItem(reply.payload)
                     case .streamEnd:    return .streamEnd
-                    case .notification: continue
+                    case .notification: self.note(reply)
                     default:            return .error("unexpected kind \(reply.kind)", -1)
                     }
                 }

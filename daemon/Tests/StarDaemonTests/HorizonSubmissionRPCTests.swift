@@ -165,6 +165,25 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         XCTAssertEqual(result.failure?.code, 404)
     }
 
+    /// A painted horizon that cannot be written is answered with an error, not a success.
+    func testSetReferenceIntoAReadOnlyFolderIsAnError() async throws {
+        try XCTSkipIf(getuid() == 0, "root writes into a read-only folder")
+        let daemon = try launch()
+        defer { daemon.terminate() }
+        let session = try await open(daemon)
+        let mask = try await paint(daemon, session)
+        let directory = (mask as NSString).deletingLastPathComponent
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory) }
+
+        do {
+            _ = try await paint(daemon, session)
+            XCTFail("the save reported success")
+        } catch DaemonProcess.DaemonDriverError.remoteError(let message, _) {
+            XCTAssertTrue(message.contains(directory), message)
+        }
+    }
+
     // MARK: - Harness
 
     private var uploads: String { "\(scratch!)/uploads" }

@@ -8,8 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.Writer
 
 /** How the engine ended, in the few words the badge has room for (see [EngineStatus.Failed]). */
 enum class EngineFailure { OUT_OF_MEMORY, CRASHED, EXITED, STOPPED, NOT_RESPONDING }
@@ -32,6 +34,8 @@ class DaemonProcess(
     private val binaryPath: String,
     private val scratchDir: String,
     private val logLevel: String = "info",
+    /** Opens [logFile] for writing; a parameter so a test can hand in one that fails, as on a full disk. */
+    private val openLogWriter: (File) -> Writer = { it.bufferedWriter() },
     private val onStderrLine: (String) -> Unit = { System.err.println("[stard] $it"); LogBuffer.addEngineLine(it) },
 ) {
     private var process: Process? = null
@@ -55,22 +59,16 @@ class DaemonProcess(
 
     fun start(logScope: CoroutineScope) {
         File(scratchDir).mkdirs()
-        val log = openLog()
+        val log = EngineLog(openLog())
         val proc = ProcessBuilder(binaryPath, "--scratch", scratchDir, "--log-level", logLevel)
             .redirectErrorStream(false) // keep stdout (frames) and stderr (logs) separate
             .start()
         process = proc
-        log?.apply { appendLine("# stard started: $binaryPath (pid ${proc.pid()})"); flush() }
+        log.line("# stard started: $binaryPath (pid ${proc.pid()})")
         // Insurance against an orphaned daemon if the JVM exits abnormally (stdin-EOF is the normal path).
         // Kept so destroy() can remove it: otherwise every restart leaves one more hook holding a dead Process.
         removeShutdownHook() // a start without a destroy in between must not stack a second hook
-        val hook = Thread {
-            if (proc.isAlive) {
-                proc.destroy()
-                // a stopped or wedged stard ignores SIGTERM: do not leave it behind
-                if (!runCatching { proc.waitFor(SHUTDOWN_HOOK_GRACE_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)) proc.destroyForcibly()
-            }
-        }
+        val hook = Thread { if (proc.isAlive) end(proc, KILL_GRACE_MS) }
         Runtime.getRuntime().addShutdownHook(hook)
         shutdownHook = hook
         stderrJob = logScope.launch(Dispatchers.IO) {
@@ -80,29 +78,52 @@ class DaemonProcess(
                         recentStderr.addLast(line)
                         while (recentStderr.size > STDERR_TAIL) recentStderr.removeFirst()
                     }
-                    log?.apply { appendLine(line); flush() }
+                    log.line(line)
                     onStderrLine(line)
                 }
                 // stderr closes when the process exits; record how, so the log stands on its own.
-                runCatching { proc.waitFor() }
+                val _ = runCatching { proc.waitFor() }
                 // the status, not the sentence: the log is read by whoever gets the bug report, in whatever language the user reads
-                log?.appendLine("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
+                log.line("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
             } finally {
-                log?.let { runCatching { it.close() } }
+                log.close()
             }
         }
     }
 
     /** Open [logFile] for this run, keeping the previous run's as `stard.1.log` — a restart must not erase the crash it is recovering from. */
-    private fun openLog(): java.io.Writer? = runCatching {
+    private fun openLog(): Writer? = runCatching {
         logFile.parentFile.mkdirs()
         if (logFile.exists()) {
             val previous = File(logFile.parentFile, "stard.1.log")
             previous.delete()
             logFile.renameTo(previous)
         }
-        logFile.bufferedWriter()
+        openLogWriter(logFile)
     }.getOrNull()
+
+    /**
+     * The engine log as the stderr drain writes it. A write that fails (a full disk) ends the logging, never the drain: a stderr nobody
+     * reads closes the engine's pipe, and its next log line can take the whole run down with it.
+     */
+    private class EngineLog(private var writer: Writer?) {
+        fun line(text: String) {
+            val w = writer ?: return
+            try {
+                w.appendLine(text)
+                w.flush()
+            } catch (e: IOException) {
+                close()
+                Log.w("Daemon") { "the engine log can no longer be written, so it stops here: ${e.message}" }
+            }
+        }
+
+        fun close() {
+            val w = writer ?: return
+            writer = null
+            val _ = runCatching { w.close() } // close flushes, and so fails again on a full disk
+        }
+    }
 
     fun isAlive(): Boolean = process?.isAlive == true
 
@@ -171,7 +192,7 @@ class DaemonProcess(
 
     fun destroy() {
         stderrJob?.cancel()
-        runCatching { process?.outputStream?.close() } // close stdin → daemon gets EOF (clean-exit backstop, design §2.1)
+        val _ = runCatching { process?.outputStream?.close() } // close stdin → daemon gets EOF (clean-exit backstop, design §2.1)
         process?.destroy()
         process = null
         removeShutdownHook()
@@ -179,33 +200,43 @@ class DaemonProcess(
 
     /**
      * Stop the daemon and do not return until it is gone: close stdin, ask it to terminate, and after [graceMs] kill it outright. A stard that is
-     * SIGSTOPped or stuck ignores both EOF and SIGTERM. Blocking: call on `Dispatchers.IO`. [isAlive] reflects the real state afterwards.
+     * SIGSTOPped or stuck ignores both EOF and SIGTERM. On Windows the asking is left out (see [end]). Blocking: call on `Dispatchers.IO`. [isAlive] reflects the real state afterwards.
      */
     fun stop(graceMs: Long) {
         stderrJob?.cancel()
         val proc = process ?: return
-        runCatching { proc.outputStream.close() }
-        proc.destroy()
+        end(proc, graceMs)
+        removeShutdownHook()
+    }
+
+    private fun end(proc: Process, graceMs: Long) {
+        val _ = runCatching { proc.outputStream.close() }
+        // On Windows destroy() is already a hard kill: give the daemon the grace to leave on the EOF first.
+        if (!isWindows()) proc.destroy()
         val gone = runCatching { proc.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)
         if (!gone) {
             proc.destroyForcibly()
-            runCatching { proc.waitFor(FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            val _ = runCatching { proc.waitFor(FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
-        removeShutdownHook()
     }
 
     /** Take back the hook [start] added. Throws IllegalStateException while the JVM is already shutting down, where the hook is about to run anyway. */
     private fun removeShutdownHook() {
         val hook = shutdownHook ?: return
         shutdownHook = null
-        runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+        val _ = runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
     }
 
     companion object {
         /** How many stderr lines to keep for [deathDescription]. */
         private const val STDERR_TAIL = 50
-        private const val SHUTDOWN_HOOK_GRACE_MS = 3_000L
-        private const val FORCE_WAIT_MS = 2_000L
+
+        /** The daemon's own limit on an orderly stop after SIGTERM (`StarShutdown.gracePeriod`). */
+        internal const val DAEMON_GRACE_MS = 5_000L
+
+        /** How long the daemon gets to leave before it is killed: longer than its own limit, so it is never cut off inside it. */
+        internal const val KILL_GRACE_MS = DAEMON_GRACE_MS + 3_000L
+        internal const val FORCE_WAIT_MS = 2_000L
 
         /**
          * Resolve the `stard` binary. Precedence:

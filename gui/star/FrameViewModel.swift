@@ -4,7 +4,6 @@ import Cocoa
 import StarCore
 import logging
 import StarCppBridge
-import Combine
 
 // UI view class used for each frame
 @MainActor @Observable
@@ -24,6 +23,9 @@ public class FrameViewModel {
             self.defaultCleanMethod = config.config().cleanMethod
         }
     }
+
+    /// The sequence this frame belongs to, told when an edit of the frame fails. Set by `ImageSequenceViewModel`.
+    @ObservationIgnored weak var sequence: ImageSequenceViewModel?
 
     /// False while this frame's original has not been extracted from its video yet.
     var isExtracted = true
@@ -54,7 +56,8 @@ public class FrameViewModel {
     var horizonOverlays: [HorizonThumbnailOverlay] = []
 
     /// The same lines for the main frame edit view, in full frame pixel space
-    /// (yPerColumn.count == frame.width).  Empty until `refreshFrameHorizonOverlay()` completes.
+    /// (yPerColumn.count == frame.width).  Only the current frame holds them (`isCurrentFrame`):
+    /// empty on every other one, and until `refreshFrameHorizonOverlay()` completes.
     var frameHorizonOverlays: [HorizonThumbnailOverlay] = []
 
     /// The same lines sized to the current grid cell dimensions.  The grid falls back to
@@ -86,9 +89,25 @@ public class FrameViewModel {
 
     var outlierLoadIndex = 0 // used to indicate when we've reloaded outliers
     
-    private var cancelBag = Set<AnyCancellable>()
+    /// Set on the one frame the edit view is showing (`ImageSequenceViewModel.updateFullSizeLinesFrame`).
+    /// Its full-size horizon lines are made when it becomes current and dropped when it stops being:
+    /// eight bytes a column per line, too much to hold for every frame of a long sequence.
+    var isCurrentFrame: Bool = false {
+        didSet {
+            guard isCurrentFrame != oldValue else { return }
+            if isCurrentFrame {
+                refreshFrameHorizonOverlay()
+            } else {
+                frameHorizonOverlayVersion &+= 1   // a load still in flight is for nobody now
+                if !frameHorizonOverlays.isEmpty { frameHorizonOverlays = [] }
+            }
+        }
+    }
 
-    var isCurrentFrame: Bool = false
+    /// Whether this frame's image file is on disk.  Replaceable so a test can see which thread asks.
+    @ObservationIgnored var imageExists: @Sendable (ImageAccessor, Int, FrameViewMode) -> Bool = {
+        $0.imageExists(frameIndex: $1, ofType: $2, atSize: .original)
+    }
 
     var isPendingHorizonRefinement: Bool = false
 
@@ -108,19 +127,7 @@ public class FrameViewModel {
     }
 
     func hasImage(type: FrameViewMode) -> Bool {
-        if existingImages.contains(type) { return true }
-        if producibleImages.contains(type) { return true }
-        // userHorizon files (reference.tiff or per-frame) may be added after initial load
-        // without updating existingImages for every frame, so do a lazy live check
-        if type == .userHorizon,
-           let exists = frame?.imageAccessor.imageExists(
-             frameIndex: frameIndex, ofType: .userHorizon, atSize: .original
-           )
-        {
-            if exists { existingImages.insert(.userHorizon) }
-            return exists
-        }
-        return false
+        existingImages.contains(type) || producibleImages.contains(type)
     }
     
     let frameIndex: Int
@@ -147,18 +154,9 @@ public class FrameViewModel {
             // Opening a sequence sets each frame's `.frame` twice (once directly, once through
             // the frame check closure); the second set has nothing new to do.
             if let old = oldValue, let frame, old === frame { return }
-            cancelBag.removeAll()
+            // What is on disk is surveyed off the main actor by `ImageSequenceViewModel.refresh(frame:)`,
+            // which `append(frame:)` runs for every frame.
             if let frame {
-                for type in FrameViewMode.allCases {
-                    if frame.imageAccessor.imageExists(
-                         frameIndex: frame.frameIndex,
-                         ofType: type,
-                         atSize: .original
-                       )
-                    {
-                        existingImages.insert(type)
-                    }
-                }
                 Task { await self.refreshProducibleImages() }
                 Task.detached {
                     await frame.set(observer: self.frameObserver)
@@ -167,7 +165,7 @@ public class FrameViewModel {
                     await frame.loadOutlierCountsFromSummary()
                     Task { @MainActor in
                         self.refreshHorizonOverlay()
-                        self.refreshFrameHorizonOverlay()
+                        self.refreshFrameHorizonOverlay()   // only if current
                     }
                 }
             }
@@ -179,11 +177,18 @@ public class FrameViewModel {
     var loadingOutlierViews: Bool = false
 
     var trashImage: Image?
+    /// True while the trash image is being drawn.
     var loadingTrashViews: Bool = false
 
     // images for all outliers too small to have their own UI views
     var positiveOutlierImage: Image?
     var negativeOutlierImage: Image?
+
+    @ObservationIgnored private let smallOutlierJob = OverlayJob()
+    @ObservationIgnored private let trashJob = OverlayJob()
+
+    /// Called with each overlay render, before its images are put up.  For tests.
+    @ObservationIgnored var overlayRendered: (@MainActor () async -> Void)?
     
     /// The path of this frame's picture; string work only, no file access.
     private func picturePath(type: FrameViewMode, size: ImageDisplaySize) -> String? {
@@ -254,13 +259,7 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
-                await frame.getOutlierGroups()?.dumpInTrash(trash)
-                await self.computeSmallOutlierImage()
-                await self.computeTrashImage()
-                await frame.updateCombineSubjects()
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
-            }
+            writeTrash(trash, of: frame)
         }
     }
 
@@ -279,13 +278,22 @@ public class FrameViewModel {
         self.outlierViews = newOutlierViews
 
         if let frame {
-            Task.detached(priority: .userInitiated) {
+            writeTrash(trash, of: frame)
+        }
+    }
+
+    private func writeTrash(_ trash: [OutlierGroup], of frame: FrameAirplaneRemover) {
+        let sequence = self.sequence
+        Task.detached(priority: .userInitiated) {
+            await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
                 await frame.getOutlierGroups()?.dumpInTrash(trash)
-                await self.computeSmallOutlierImage()
-                await self.computeTrashImage()
-                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
                 await frame.updateCombineSubjects()
+                // saved before anything is drawn, as the groups may be released while drawing
+                try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
             }
+            // redrawn whether or not the save worked, as the groups have changed either way
+            await self.computeSmallOutlierImage()
+            await self.computeTrashImage()
         }
     }
 
@@ -296,168 +304,144 @@ public class FrameViewModel {
         let gestureBounds = BoundingBox(between: selectionStart, and: end_location)
 
         if let frame {
+            let sequence = self.sequence
             Task.detached(priority: .userInitiated) {
-                let _ = try await frame.promoteDust(in: gestureBounds)
+                await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
+                    let _ = try await frame.promoteDust(in: gestureBounds)
 
-                await self.computeSmallOutlierImage()
-                // update the trash image
-                await self.computeTrashImage()
-                
-                await self.setOutlierGroups()
-                await frame.updateCombineSubjects()            
+                    await self.setOutlierGroups()
+                    await frame.updateCombineSubjects()
+                    await self.computeSmallOutlierImage()
+                    // update the trash image
+                    await self.computeTrashImage()
+                }
             }
         }
     }
 
 
-    func computeSmallOutlierImage() {
+    /// Draw [pixels] into a grey + alpha overlay of a [width] x [height] image, skipping any outside it
+    /// (saved outliers can come from a larger image than the current one).
+    nonisolated static func overlay(_ pixels: Set<SortablePixel>, into array: inout [UInt8], width: Int, height: Int) {
+        for pixel in pixels {
+            guard pixel.x >= 0, pixel.x < width, pixel.y >= 0, pixel.y < height else { continue }
+            let index = 2*(pixel.y*width+pixel.x)
+            guard index+1 < array.count else { continue }
+            array[index] = UInt8(min(pixel.uInt16Value/0xFF, UInt16(UInt8.max)))
+            array[index+1] = 0xFF // make it visible
+        }
+    }
+
+    /// Make the two images of the outliers too small to have views of their own: red for the ones
+    /// that will be removed, green for the rest.  Returns once they show the groups as they are now.
+    /// Calls made while one is running join it, and nothing is rebuilt unless the groups changed.
+    ///
+    /// XXX make the hardcoded '40' value here and in FrameEditView a runtime UI config
+    func computeSmallOutlierImage() async {
         guard let frame else {
             Log.w("cannot compute small outlier image with no frame reference")
             return
         }
-        /*
-         _Much_ better UI performance when outliers smaller than a threshold of
-         around 40 pixels are not presented in the UI separate from these images
-
-         compute here two images which are similar to the trash image,
-         but instead contain all outliers smaller than a given threshold.
-         One image for outliers we will paint, the other for outliers we will not.
-         each is a monochrome image, can be displayed in the view layer as colored.
-
-         XXX
-
-         still need to:
-
-         - make the hardcoded '40' value here in in FrameEditView a runtime UI config
-
-         */
-        
-        let width  = Int(frame.width)
-        let height = Int(frame.height)
-        Task.detached(priority: .userInitiated) {
-            var positiveOutlierArray = [UInt8](repeating: 0, count: 2*width*height)
-            var negativeOutlierArray = [UInt8](repeating: 0, count: 2*width*height)
-            if let outlierGroups = await frame.getOutlierGroups() {
-                for group in await outlierGroups.getMembers().values {
-                    if group.size <= 40 { // XXX sync with same value @ FrameEditView:139
-                        if let shouldRemove = await group.shouldRemove(),
-                           shouldRemove.willRemove
-                      {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                positiveOutlierArray[index] = UInt8(value)
-                                positiveOutlierArray[index+1] = 0xFF // make it visible
-                            }
-                        } else {
-                            for pixel in group.pixelSet {
-                                let index = 2*(pixel.y*width+pixel.x)
-                                var value = pixel.uInt16Value/0xFF
-                                if value > UInt8.max { value = UInt16(UInt8.max) }
-                                negativeOutlierArray[index] = UInt8(value)
-                                negativeOutlierArray[index+1] = 0xFF // make it visible
-                            }
-                        }
-                    }
+        await smallOutlierJob.run { generation in
+            guard let outlierGroups = await frame.getOutlierGroups() else { return }
+            var source: Set<OverlayGroup> = []
+            var positive: [Set<SortablePixel>] = []
+            var negative: [Set<SortablePixel>] = []
+            for group in await outlierGroups.getMembers().values where group.size <= 40 {
+                let willRemove = await group.shouldRemove()?.willRemove ?? false
+                source.insert(OverlayGroup(group, willRemove: willRemove))
+                if willRemove {
+                    positive.append(group.pixelSet)
+                } else {
+                    negative.append(group.pixelSet)
                 }
             }
+            let job = self.smallOutlierJob
+            guard job.needsRender(of: source, generation: generation) else { return }
 
-            if let dataProvider = CGDataProvider(data: positiveOutlierArray.data as CFData),
-               let image = CGImage(width: width,
-                                   height: height,
-                                   bitsPerComponent: 8,
-                                   bitsPerPixel: 16,
-                                   bytesPerRow: 2*width,
-                                   space: CGColorSpaceCreateDeviceGray(),
-                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                                   provider: dataProvider,
-                                   decode: nil,
-                                   shouldInterpolate: false,
-                                   intent: .defaultIntent)
-            {
-                let nsImage = NSImage(cgImage: image, size: .zero)
-                let swiftUIImage = Image(nsImage: nsImage)
-                await MainActor.run {
-                    self.positiveOutlierImage = swiftUIImage
-                }
-            }
-
-            if let dataProvider = CGDataProvider(data: negativeOutlierArray.data as CFData),
-               let image = CGImage(width: width,
-                                   height: height,
-                                   bitsPerComponent: 8,
-                                   bitsPerPixel: 16,
-                                   bytesPerRow: 2*width,
-                                   space: CGColorSpaceCreateDeviceGray(),
-                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                                   provider: dataProvider,
-                                   decode: nil,
-                                   shouldInterpolate: false,
-                                   intent: .defaultIntent)
-            {
-                let nsImage = NSImage(cgImage: image, size: .zero)
-                let swiftUIImage = Image(nsImage: nsImage)
-                await MainActor.run {
-                    self.negativeOutlierImage = swiftUIImage
-                }
-            }
+            let images = await Self.overlayImages([positive, negative],
+                                                  width: Int(frame.width), height: Int(frame.height))
+            await self.overlayRendered?()
+            guard job.generation == generation else { return } // unloaded meanwhile
+            self.positiveOutlierImage = images[0]
+            self.negativeOutlierImage = images[1]
+            job.shown = source
         }
     }
-    
-    func computeTrashImage() {
+
+    /// Make one image of everything in the trash, as there can be too much of it to make each
+    /// particle an outlier view.  Joins and skips as `computeSmallOutlierImage()` does.
+    func computeTrashImage() async {
         guard let frame else {
             Log.w("cannot compute trash image with no frame reference")
             return
         }
-        // write an image from all of the trash, as there can be too much trash
-        // to make each particle an outlier view 
-        let width  = Int(frame.width)
-        let height = Int(frame.height)
-        Log.d("computing trash image for frame \(frame.frameIndex)")
-        Task.detached(priority: .userInitiated) {
-            var trashArray = [UInt8](repeating: 0, count: 2*width*height)
-            if let outlierGroups = await frame.outlierGroupTrashList() {
-                Log.d("frame \(frame.frameIndex) has \(outlierGroups.count) trash groups")
-                for group in outlierGroups {
-                    for pixel in group.pixelSet {
-                        let index = 2*(pixel.y*width+pixel.x)
-                        var value = pixel.uInt16Value/0xFF
-                        if value > UInt8.max { value = UInt16(UInt8.max) }
-                        if index < trashArray.count {
-                            trashArray[index] = UInt8(value)
-                            trashArray[index+1] = 0xFF // make it visible
-                        } else {
-                            Log.w("pixel \(pixel) has invalid index")
-                        }
-                    }
-                }
-            } else {
-                Log.d("frame \(frame.frameIndex) has NO outliers :(")
+        await trashJob.run { generation in
+            guard let outlierGroups = await frame.getOutlierGroups() else { return }
+            var source: Set<OverlayGroup> = []
+            var trash: [Set<SortablePixel>] = []
+            for group in await outlierGroups.getTrash().values {
+                source.insert(OverlayGroup(group, willRemove: false))
+                trash.append(group.pixelSet)
             }
+            let job = self.trashJob
+            guard job.needsRender(of: source, generation: generation) else { return }
 
-            Log.d("computed trash image for frame \(frame.frameIndex)")
-            if let dataProvider = CGDataProvider(data: trashArray.data as CFData),
-               let image = CGImage(width: width,
-                                   height: height,
-                                   bitsPerComponent: 8,
-                                   bitsPerPixel: 16,
-                                   bytesPerRow: 2*width,
-                                   space: CGColorSpaceCreateDeviceGray(),
-                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                                   provider: dataProvider,
-                                   decode: nil,
-                                   shouldInterpolate: false,
-                                   intent: .defaultIntent)
-            {
-                let nsImage = NSImage(cgImage: image, size: .zero)
-                let swiftUIImage = Image(nsImage: nsImage)
-                await MainActor.run {
-                    Log.d("set trash image for frame \(frame.frameIndex)")
-                    self.trashImage = swiftUIImage
-                }
-            }
+            Log.d("computing trash image for frame \(frame.frameIndex) from \(trash.count) groups")
+            self.loadingTrashViews = true
+            defer { self.loadingTrashViews = false }
+            let images = await Self.overlayImages([trash],
+                                                  width: Int(frame.width), height: Int(frame.height))
+            await self.overlayRendered?()
+            guard job.generation == generation else { return } // unloaded meanwhile
+            self.trashImage = images[0]
+            job.shown = source
         }
+    }
+
+    /// One grey + alpha image per entry of [layers], nil for a layer with no groups.  Drawn off
+    /// the main actor.
+    nonisolated private static func overlayImages(_ layers: [[Set<SortablePixel>]],
+                                                  width: Int, height: Int) async -> [Image?]
+    {
+        await Task.detached(priority: .userInitiated) {
+            layers.map { groups -> Image? in
+                guard !groups.isEmpty else { return nil }
+                var array = [UInt8](repeating: 0, count: 2*width*height)
+                for pixels in groups {
+                    FrameViewModel.overlay(pixels, into: &array, width: width, height: height)
+                }
+                guard let dataProvider = CGDataProvider(data: array.data as CFData),
+                      let image = CGImage(width: width,
+                                          height: height,
+                                          bitsPerComponent: 8,
+                                          bitsPerPixel: 16,
+                                          bytesPerRow: 2*width,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                                          provider: dataProvider,
+                                          decode: nil,
+                                          shouldInterpolate: false,
+                                          intent: .defaultIntent)
+                else { return nil }
+                return Image(nsImage: NSImage(cgImage: image, size: .zero))
+            }
+        }.value
+    }
+
+    /// Drop the overlay images, and whatever is still being computed for them.
+    func dropOverlayImages() {
+        smallOutlierJob.drop()
+        trashJob.drop()
+        // assign only what is set: this runs for every far frame, and an assignment redraws views
+        if trashImage != nil { trashImage = nil }
+        if positiveOutlierImage != nil { positiveOutlierImage = nil }
+        if negativeOutlierImage != nil { negativeOutlierImage = nil }
+    }
+
+    private var holdsOverlayImages: Bool {
+        trashImage != nil || positiveOutlierImage != nil || negativeOutlierImage != nil
+          || smallOutlierJob.isRunning || trashJob.isRunning
     }
     
     func refreshHorizonOverlay() {
@@ -469,13 +453,18 @@ public class FrameViewModel {
         let th = config.config().thumbnailHeight
         horizonOverlayVersion &+= 1
         let version = horizonOverlayVersion
+        let imageExists = self.imageExists
         Task.detached(priority: .utility) {
+            // A painted reference (the sequence's reference.tiff, or this frame's own) can be saved
+            // long after the frame was surveyed, and every such save comes through here.
+            let hasUserHorizon = imageExists(frame.imageAccessor, frame.frameIndex, .userHorizon)
             let overlays = await frame.loadHorizonThumbnailOverlays(
                 thumbnailWidth:  tw,
                 thumbnailHeight: th
             )
             await MainActor.run {
                 guard self.horizonOverlayVersion == version else { return }
+                if hasUserHorizon { self.existingImages.insert(.userHorizon) }
                 // lines are drawn by HorizonLinesCanvas; the picture underneath did not change
                 self.horizonOverlays = overlays
                 self.appliedHorizonOverlayVersion = version
@@ -486,7 +475,8 @@ public class FrameViewModel {
     /// This frame's horizon lines changed on disk (`ImageAccessor.horizonChangedClosure`): draw
     /// them again, wherever they are drawn.  A burst — a mask written at two sizes, a consensus
     /// line and its image — is one reload, a quarter of a second after it starts; each reload
-    /// decodes the frame's masks, so a frame-size or grid set nothing has asked for stays unmade.
+    /// decodes the frame's masks, so a grid set nothing has asked for stays unmade, and the
+    /// frame-size set is made only for the current frame.
     func horizonLinesChanged() {
         guard !horizonReloadScheduled else { return }
         horizonReloadScheduled = true
@@ -494,7 +484,7 @@ public class FrameViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
             horizonReloadScheduled = false
             refreshHorizonOverlay()
-            if isCurrentFrame || !frameHorizonOverlays.isEmpty { refreshFrameHorizonOverlay() }
+            refreshFrameHorizonOverlay()
             if let gridOverlaySize {
                 refreshGridHorizonOverlay(width: gridOverlaySize.width, height: gridOverlaySize.height)
             }
@@ -506,7 +496,9 @@ public class FrameViewModel {
     /// The size `gridHorizonOverlays` was last made at, to remake them at when the lines change.
     private var gridOverlaySize: (width: Int, height: Int)? = nil
 
+    /// Does nothing unless this is the current frame.
     func refreshFrameHorizonOverlay() {
+        guard isCurrentFrame else { return }
         guard let frame else {
             frameHorizonOverlays = []
             return
@@ -558,20 +550,22 @@ public class FrameViewModel {
         }
     }
 
-    /// Drop this frame's full outlier groups and the views built from them, unless it has an unsaved
-    /// edit. Counts stay. Returns whether the groups were released.
+    /// Drop this frame's full outlier groups and the views and images built from them, unless it has
+    /// an unsaved edit. Counts stay. Returns whether the groups were released.
     @discardableResult
     func unloadFullOutliers() async -> Bool {
         guard let frame else { return false }
         if await frame.getOutlierGroups() == nil {
-            // groups already gone (released elsewhere): drop the views that outlived them
-            if outlierViews != nil, !(await frame.hasChanges()) { outlierViews = nil }
+            // groups already gone (released elsewhere): drop the views and images that outlived them
+            if outlierViews != nil || holdsOverlayImages, !(await frame.hasUnsavedEdits()) {
+                outlierViews = nil
+                dropOverlayImages()
+            }
             return false
         }
         guard await frame.releaseOutlierGroups() else { return false }
         outlierViews = nil
-        trashImage = nil
-        positiveOutlierImage = nil
+        dropOverlayImages()
         return true
     }
 
@@ -622,3 +616,63 @@ public class FrameViewModel {
 
 
 
+
+
+/// A group as an overlay image drew it: the image is rebuilt only when the set of these changes.
+struct OverlayGroup: Hashable {
+    let object: ObjectIdentifier
+    let id: UInt16
+    let size: UInt
+    let willRemove: Bool
+
+    init(_ group: OutlierGroup, willRemove: Bool) {
+        self.object = ObjectIdentifier(group)
+        self.id = group.id
+        self.size = group.size
+        self.willRemove = willRemove
+    }
+}
+
+/// One frame's work on one kind of overlay: at most one task at a time.
+@MainActor
+final class OverlayJob {
+    private var task: Task<Void, Never>?
+    private var again = false
+    /// Bumped by `drop()`; a pass started before that must not put its result up.
+    private(set) var generation: UInt = 0
+    /// What the images now up were made from, nil when none have been made.
+    var shown: Set<OverlayGroup>?
+
+    var isRunning: Bool { task != nil }
+
+    func needsRender(of source: Set<OverlayGroup>, generation: UInt) -> Bool {
+        generation == self.generation && source != shown
+    }
+
+    /// Run `pass`, or join the one running.  A join asks it for one more pass, as the groups may
+    /// have changed after it read them; that pass does nothing if they did not.
+    func run(_ pass: @escaping @MainActor (_ generation: UInt) async -> Void) async {
+        if let task {
+            again = true
+            await task.value
+            return
+        }
+        let started = generation
+        let new = Task(priority: .userInitiated) { @MainActor in
+            repeat {
+                self.again = false
+                await pass(started)
+            } while self.again && started == self.generation
+            if started == self.generation { self.task = nil }
+        }
+        task = new
+        await new.value
+    }
+
+    func drop() {
+        generation &+= 1
+        task = nil
+        again = false
+        shown = nil
+    }
+}

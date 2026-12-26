@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import StarCore
 
 #if canImport(Darwin) || canImport(Glibc)
@@ -13,15 +16,22 @@ final class VideoDownloadTests: XCTestCase {
     private static let notVimeo: @Sendable (String?) -> Bool = { _ in false }
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(ToolPaths.isAvailable, "ffmpeg/ffprobe not available")
         scratch = NSTemporaryDirectory() + "VideoDownloadTests-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
+        // stands in for the video where a download is refused or stopped before it is probed
+        video = Data(count: 20_000)
+        server = try VideoDownloadStubServer()
+    }
+
+    /// For the tests whose download reaches the probe: makes `video` a real one, or skips where
+    /// there is no ffmpeg.  The others run everywhere.
+    private func requireVideo() throws {
+        try XCTSkipUnless(ToolPaths.isAvailable, "ffmpeg/ffprobe not available")
         let source = scratch + "/source.mp4"
         _ = try shellOut(to: ToolPaths.ffmpeg, arguments: [
             "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5", "-t", "1",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", source])
         video = try Data(contentsOf: URL(fileURLWithPath: source))
-        server = try VideoDownloadStubServer()
     }
 
     override func tearDown() {
@@ -58,6 +68,7 @@ final class VideoDownloadTests: XCTestCase {
     }
 
     func testDownloadsNamedVideo() async throws {
+        try requireVideo()
         server.set("/get", .response(status: 200, headers: [
             "Content-Type": "video/mp4",
             "Content-Disposition": "attachment; filename=\"night sky.mp4\""], body: video))
@@ -69,6 +80,7 @@ final class VideoDownloadTests: XCTestCase {
     }
 
     func testExtensionFromProbe() async throws {
+        try requireVideo()
         server.set("/v", .response(status: 200, headers: ["Content-Type": "application/octet-stream"],
                                    body: video))
         let path = try await fetch("/v")
@@ -87,6 +99,7 @@ final class VideoDownloadTests: XCTestCase {
     }
 
     func testStatusAndRedirects() async throws {
+        try requireVideo()
         await expect(.httpStatus(404), path: "/missing")
         for index in 0...11 { server.set("/r\(index)", .redirect(to: "/r\(index + 1)")) }
         server.set("/r12", .response(status: 200, headers: ["Content-Type": "video/mp4"], body: video))
@@ -130,7 +143,7 @@ final class VideoDownloadTests: XCTestCase {
         var sawPartial = false
         do {
             // Leaving this scope cancels the async-let child and waits for it to finish.
-            async let download = VideoDownload.download(
+            async let _ = VideoDownload.download(
               from: url, toDirectory: directory, allowLoopbackHTTP: true,
               freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo, progress: { _, _ in })
             for _ in 0..<100 where !hasPartialFile(in: directory) {
@@ -156,7 +169,89 @@ final class VideoDownloadTests: XCTestCase {
         XCTAssertEqual(files(), [])
     }
 
+    func testHugeContentLengthIsNotEnoughSpace() async throws {
+        // 2^63 - 4096, exact as a Double: Linux Foundation takes the length through one, and a value that rounds up to
+        // 2^63 traps inside it.  Still within the space margin of Int64.max, so the sum overflows.
+        server.set("/huge", .response(status: 200, headers: [
+            "Content-Type": "video/mp4", "Content-Length": "\(Int64.max - 4095)"], body: video))
+        do {
+            _ = try await fetch("/huge", space: { _ in 1_000_000_000 })
+            XCTFail("expected a refusal")
+        } catch let error as VideoDownloadError {
+            XCTAssertEqual(error, .notEnoughSpace(needed: .max, available: 1_000_000_000))
+            XCTAssertFalse(error.errorDescription?.isEmpty ?? true)
+        }
+        XCTAssertEqual(files(), [])
+    }
+
+    func testChunkedBodyStopsWhenSpaceRunsOut() async throws {
+        server.set("/chunked", .chunked(headers: ["Content-Type": "video/mp4"],
+                                        body: Data(count: 1_000_000), chunk: 10_000))
+        let space = ShrinkingSpace()
+        do {
+            _ = try await VideoDownload.download(
+              from: server.base + "/chunked", toDirectory: out, allowLoopbackHTTP: true,
+              freeSpace: { _ in space.next() }, isVimeoHost: Self.notVimeo,
+              spaceCheckInterval: 1000, progress: { _, _ in })
+            XCTFail("expected a refusal")
+        } catch let error as VideoDownloadError {
+            XCTAssertEqual(error, .notEnoughSpace(needed: 256 * 1024 * 1024, available: 1_000_000))
+        }
+        XCTAssertEqual(files(), [])
+    }
+
+    func testChunkedBodyWithRoomDownloads() async throws {
+        try requireVideo()
+        server.set("/chunked", .chunked(headers: ["Content-Type": "video/mp4"], body: video, chunk: 500))
+        let path = try await VideoDownload.download(
+          from: server.base + "/chunked", toDirectory: out, allowLoopbackHTTP: true,
+          freeSpace: Self.noSpaceCheck, isVimeoHost: Self.notVimeo,
+          spaceCheckInterval: 1000, progress: { _, total in XCTAssertNil(total) })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), video)
+    }
+
+    private func delegate() -> VideoDownload.Delegate {
+        VideoDownload.Delegate(directory: scratch, allowLoopbackHTTP: true, freeSpace: Self.noSpaceCheck,
+                               isVimeoHost: Self.notVimeo, progress: { _, _ in })
+    }
+
+    func testCancelledBeforeStartReturns() async throws {
+        let state = delegate()
+        state.cancel()
+        do {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                XCTAssertFalse(state.start(done))
+            }
+            XCTFail("expected a cancellation")
+        } catch is CancellationError {}
+
+        server.set("/never", .slow(headers: ["Content-Type": "video/mp4"], body: Data(count: 1_000_000)))
+        let task = downloadOnceCancelled(from: server.base + "/never", toDirectory: out)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("expected a cancellation")
+        } catch is CancellationError {}
+    }
+
+    func testCompletedBeforeStartReturns() async throws {
+        let state = delegate()
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: URL(string: server.base)!)
+        state.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
+        do {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                XCTAssertFalse(state.start(done))
+            }
+            XCTFail("expected the task's error")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cancelled)
+        }
+    }
+
     func testNotAVideoDeleted() async throws {
+        try requireVideo()
         var noise = Data(count: 20_000)
         for index in noise.indices { noise[index] = UInt8.random(in: 0...255) }
         server.set("/noise", .response(status: 200, headers: ["Content-Type": "video/mp4"], body: noise))
@@ -164,6 +259,7 @@ final class VideoDownloadTests: XCTestCase {
     }
 
     func testProgress() async throws {
+        try requireVideo()
         server.set("/p", .response(status: 200, headers: ["Content-Type": "video/mp4"], body: video))
         let seen = ProgressLog()
         _ = try await fetch("/p", progress: { received, total in seen.add(received, total) })
@@ -175,9 +271,32 @@ final class VideoDownloadTests: XCTestCase {
     }
 }
 
+/// A download that starts in a task already cancelled.  Outside the test class, so the task's
+/// closure holds only the two strings: the Swift on Linux (6.0) rejects one formed in a test method.
+private func downloadOnceCancelled(from url: String, toDirectory directory: String) -> Task<String, Error> {
+    Task {
+        // returns as soon as the task is cancelled, so the download starts already cancelled
+        try? await Task.sleep(nanoseconds: 10_000_000_000)
+        return try await VideoDownload.download(
+          from: url, toDirectory: directory, allowLoopbackHTTP: true,
+          freeSpace: { _ in UInt64.max }, isVimeoHost: { _ in false }, progress: { _, _ in })
+    }
+}
+
 private func hasPartialFile(in directory: String) -> Bool {
     ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [])
       .contains(where: { $0.hasSuffix(".partial") })
+}
+
+/// Plenty of room the first time it is asked, next to none after that.
+private final class ShrinkingSpace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked = false
+    func next() -> UInt64 {
+        lock.lock(); defer { lock.unlock() }
+        defer { asked = true }
+        return asked ? 1_000_000 : UInt64.max
+    }
 }
 
 private final class ProgressLog: @unchecked Sendable {

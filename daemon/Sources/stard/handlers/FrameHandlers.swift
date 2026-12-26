@@ -56,8 +56,7 @@ enum FrameHandlers {
             let ref: Star_V1_ImageRef?
             switch req.size {
             case .original:
-                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode,
-                                                     directory: "\(session.scratchSessionDir)/fullres")
+                ref = await PreviewFiles.fullSizeRef(for: frame, mode: starViewMode, copies: session.fullSizeCopies)
             case .thumbnail:
                 ref = await PreviewFiles.ref(for: frame, mode: starViewMode, size: .thumbnail)
             default:
@@ -65,7 +64,7 @@ enum FrameHandlers {
             }
             guard let ref else {
                 Log.d("Frame.GetPreview: frame \(frameIdx) mode \(starViewMode) unavailable (not generated yet)")
-                await transport.sendError(id: id, message: "preview not yet generated: frame \(frameIdx) mode \(starViewMode)"); return
+                await transport.sendError(id: id, message: "preview not yet generated: frame \(frameIdx) mode \(starViewMode)", code: StdioTransport.notReadyCode); return
             }
             Log.d("Frame.GetPreview: frame \(frameIdx) mode \(starViewMode) serving \(ref.path)")
             try await transport.respond(id: id, payload: ref.serializedData())
@@ -117,74 +116,77 @@ enum FrameHandlers {
             guard let frame = await session.frame(at: Int(req.frameIndex)) else {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
-            await ensureOutliersLoaded(frame)
-            guard let groups = await frame.getOutlierGroups() else {
-                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)"); return
-            }
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                await ensureOutliersLoaded(frame)
+                guard let groups = await frame.getOutlierGroups() else {
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
+                }
 
-            let scratchDir = session.scratchSessionDir
-            let labelsDir = "\(scratchDir)/labels"
-            try FileManager.default.createDirectory(atPath: labelsDir, withIntermediateDirectories: true)
-            let labelPath = "\(labelsDir)/frame_\(req.frameIndex)_label.png"
+                let scratchDir = session.scratchSessionDir
+                let labelsDir = "\(scratchDir)/labels"
+                try FileManager.default.createDirectory(atPath: labelsDir, withIntermediateDirectories: true)
+                let labelPath = "\(labelsDir)/frame_\(req.frameIndex)_label.png"
 
-            let w = frame.width, h = frame.height
+                let w = frame.width, h = frame.height
 
-            // The label image only changes when the set of groups does (their pixels never change
-            // once found), so a click-heavy session asked for the same image over and over and
-            // each time rebuilt and rewrote a frame-sized PNG. Keyed by what the groups are.
-            let members = await groups.members
-            let version = LabelImageCache.version(of: members.values.map { ($0.id, $0.bounds, $0.pixelSet.count) },
-                                                  width: w, height: h)
-            let cacheKey = "\(req.sessionID)/\(req.frameIndex)"
-            if LabelImageCache.shared.isCurrent(key: cacheKey, version: version, path: labelPath) {
+                // The label image only changes when the set of groups does (their pixels never change
+                // once found), so a click-heavy session asked for the same image over and over and
+                // each time rebuilt and rewrote a frame-sized PNG. Keyed by what the groups are.
+                let members = await groups.members
+                let version = LabelImageCache.version(of: members.values.map { ($0.id, $0.bounds, $0.pixelSet.count) },
+                                                      width: w, height: h)
+                let cacheKey = "\(req.sessionID)/\(req.frameIndex)"
+                if LabelImageCache.shared.isCurrent(key: cacheKey, version: version, path: labelPath) {
+                    var ref = Star_V1_ImageRef()
+                    ref.path = labelPath
+                    ref.width = Int32(w)
+                    ref.height = Int32(h)
+                    ref.format = "png"
+                    try await transport.respond(id: id, payload: ref.serializedData()); return
+                }
+
+                var buf = [UInt16](repeating: 0, count: w * h)
+
+                for group in members.values {
+                    let gid = UInt16(group.id)
+                    let bb = group.bounds
+                    let pixels = group.pixels
+                    for py in bb.min.y..<bb.max.y {
+                        for px in bb.min.x..<bb.max.x {
+                            let lx = px - bb.min.x, ly = py - bb.min.y
+                            let lidx = ly * bb.width + lx
+                            guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
+                            let imgIdx = py * w + px
+                            guard imgIdx < buf.count else { continue }
+                            buf[imgIdx] = gid
+                        }
+                    }
+                }
+
+                // Write via MatWrapper — headless, no AppKit needed.
+                // CV_16UC1 = 2 in OpenCV type constants.
+                // Atomically: the client reads this path as soon as the response arrives, and with
+                // two requests for one frame in flight a plain write let it read a half-written file.
+                // A failed write is answered as an error, never with the image of the earlier groups.
+                try buf.withUnsafeMutableBytes { raw in
+                    let mat = MatWrapper(
+                        width: w, height: h,
+                        cvType: 2, // CV_16UC1
+                        bytesPerRow: w * 2,
+                        data: raw.baseAddress!,
+                        takeOwnership: false
+                    )
+                    try LabelImageCache.writeAtomically(mat, to: labelPath)
+                }
+                LabelImageCache.shared.record(key: cacheKey, version: version)
+
                 var ref = Star_V1_ImageRef()
                 ref.path = labelPath
                 ref.width = Int32(w)
                 ref.height = Int32(h)
                 ref.format = "png"
-                try await transport.respond(id: id, payload: ref.serializedData()); return
+                try await transport.respond(id: id, payload: ref.serializedData())
             }
-
-            var buf = [UInt16](repeating: 0, count: w * h)
-
-            for group in members.values {
-                let gid = UInt16(group.id)
-                let bb = group.bounds
-                let pixels = group.pixels
-                for py in bb.min.y..<bb.max.y {
-                    for px in bb.min.x..<bb.max.x {
-                        let lx = px - bb.min.x, ly = py - bb.min.y
-                        let lidx = ly * bb.width + lx
-                        guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
-                        let imgIdx = py * w + px
-                        guard imgIdx < buf.count else { continue }
-                        buf[imgIdx] = gid
-                    }
-                }
-            }
-
-            // Write via MatWrapper — headless, no AppKit needed.
-            // CV_16UC1 = 2 in OpenCV type constants.
-            // Atomically: the client reads this path as soon as the response arrives, and with
-            // two requests for one frame in flight a plain write let it read a half-written file.
-            let written = buf.withUnsafeMutableBytes { raw -> Bool in
-                let mat = MatWrapper(
-                    width: w, height: h,
-                    cvType: 2, // CV_16UC1
-                    bytesPerRow: w * 2,
-                    data: raw.baseAddress!,
-                    takeOwnership: false
-                )
-                return LabelImageCache.writeAtomically(mat, to: labelPath)
-            }
-            if written { LabelImageCache.shared.record(key: cacheKey, version: version) }
-
-            var ref = Star_V1_ImageRef()
-            ref.path = labelPath
-            ref.width = Int32(w)
-            ref.height = Int32(h)
-            ref.format = "png"
-            try await transport.respond(id: id, payload: ref.serializedData())
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
@@ -202,41 +204,43 @@ enum FrameHandlers {
             guard let frame = await session.frame(at: Int(req.frameIndex)) else {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
-            await ensureOutliersLoaded(frame)
-            guard await frame.getOutlierGroups() != nil else {
-                await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)"); return
-            }
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                await ensureOutliersLoaded(frame)
+                guard await frame.getOutlierGroups() != nil else {
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
+                }
 
-            let scratchDir = session.scratchSessionDir
-            let trashDir = "\(scratchDir)/trash"
-            try FileManager.default.createDirectory(atPath: trashDir, withIntermediateDirectories: true)
-            let path = "\(trashDir)/frame_\(req.frameIndex)_trash.png"
+                let scratchDir = session.scratchSessionDir
+                let trashDir = "\(scratchDir)/trash"
+                try FileManager.default.createDirectory(atPath: trashDir, withIntermediateDirectories: true)
+                let path = "\(trashDir)/frame_\(req.frameIndex)_trash.png"
 
-            let w = frame.width, h = frame.height
-            var buf = [UInt8](repeating: 0, count: w * h)
-            for group in await frame.outlierGroupTrashList() ?? [] {
-                let bb = group.bounds
-                let pixels = group.pixels
-                for py in max(0, bb.min.y)..<min(h, bb.max.y) {
-                    for px in max(0, bb.min.x)..<min(w, bb.max.x) {
-                        let lidx = (py - bb.min.y) * bb.width + (px - bb.min.x)
-                        guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
-                        buf[py * w + px] = 255
+                let w = frame.width, h = frame.height
+                var buf = [UInt8](repeating: 0, count: w * h)
+                for group in await frame.outlierGroupTrashList() ?? [] {
+                    let bb = group.bounds
+                    let pixels = group.pixels
+                    for py in max(0, bb.min.y)..<min(h, bb.max.y) {
+                        for px in max(0, bb.min.x)..<min(w, bb.max.x) {
+                            let lidx = (py - bb.min.y) * bb.width + (px - bb.min.x)
+                            guard lidx < pixels.count, pixels[lidx] > 0 else { continue }
+                            buf[py * w + px] = 255
+                        }
                     }
                 }
-            }
-            buf.withUnsafeMutableBytes { raw in
-                let mat = MatWrapper(width: w, height: h, cvType: 0 /* CV_8UC1 */, bytesPerRow: w,
-                                     data: raw.baseAddress!, takeOwnership: false)
-                mat.write(to: path)
-            }
+                try buf.withUnsafeMutableBytes { raw in
+                    let mat = MatWrapper(width: w, height: h, cvType: 0 /* CV_8UC1 */, bytesPerRow: w,
+                                         data: raw.baseAddress!, takeOwnership: false)
+                    try LabelImageCache.writeAtomically(mat, to: path)
+                }
 
-            var ref = Star_V1_ImageRef()
-            ref.path = path
-            ref.width = Int32(w)
-            ref.height = Int32(h)
-            ref.format = "png"
-            try await transport.respond(id: id, payload: ref.serializedData())
+                var ref = Star_V1_ImageRef()
+                ref.path = path
+                ref.width = Int32(w)
+                ref.height = Int32(h)
+                ref.format = "png"
+                try await transport.respond(id: id, payload: ref.serializedData())
+            }
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
@@ -270,10 +274,12 @@ enum FrameHandlers {
             guard let frame = await session.frame(at: Int(req.frameIndex)) else {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
-            try await session.findOutliers(of: frame, startOver: req.startOver, type: Mapping.reprocessingType(req.reprocessingType))
-            let groups = await frame.getOutlierGroups()
-            let fi = await session.frameInfo(frame, outlierGroups: groups)
-            try await transport.respond(id: id, payload: fi.serializedData())
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                try await session.findOutliers(of: frame, startOver: req.startOver, type: Mapping.reprocessingType(req.reprocessingType))
+                let groups = await frame.getOutlierGroups()
+                let fi = await session.frameInfo(frame, outlierGroups: groups)
+                try await transport.respond(id: id, payload: fi.serializedData())
+            }
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
@@ -351,19 +357,23 @@ final class LabelImageCache: @unchecked Sendable {
         lock.lock(); versions[key] = version; lock.unlock()
     }
 
+    /// The image could not be encoded or written (a full disk, a folder that cannot be written).
+    struct WriteFailed: Error, CustomStringConvertible {
+        let path: String
+        var description: String { "could not write image \(path)" }
+    }
+
     /// Writes the image beside its destination, under a name the extension of which still says what
-    /// format it is (OpenCV picks the encoder from it), then renames it into place.
-    static func writeAtomically(_ mat: MatWrapper, to path: String) -> Bool {
+    /// format it is (OpenCV picks the encoder from it), then renames it into place, over whatever is
+    /// there (on Windows too).  Throws when the new image is not at `path`.
+    static func writeAtomically(_ mat: MatWrapper, to path: String) throws {
         let url = URL(fileURLWithPath: path)
         let temp = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.deletingPathExtension().lastPathComponent).tmp-\(UUID().uuidString).\(url.pathExtension)")
             .path
-        mat.write(to: temp)
-        guard FileManager.default.fileExists(atPath: temp) else { return false }
-        if rename(temp, path) != 0 {
-            try? FileManager.default.removeItem(atPath: temp)
-            return false
-        }
-        return true
+        // already gone after a rename that succeeded
+        defer { try? FileManager.default.removeItem(atPath: temp) }
+        guard mat.write(to: temp) else { throw WriteFailed(path: path) }
+        try renameReplacingDestination(from: temp, to: path)
     }
 }

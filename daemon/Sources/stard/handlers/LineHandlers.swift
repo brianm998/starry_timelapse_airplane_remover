@@ -12,11 +12,16 @@ enum LineHandlers {
     static func getCandidates(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
             let req = try Star_V1_GetLineCandidatesRequest(serializedBytes: payload)
-            guard let group = await findGroup(sessionID: req.sessionID, frameIndex: Int(req.frameIndex), groupID: req.groupID,
-                                              id: id, transport: transport, sessions: sessions) else { return }
-            var resp = Star_V1_LineCandidatesResponse()
-            resp.candidates = await candidates(for: group)
-            try await transport.respond(id: id, payload: resp.serializedData())
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                guard let group = await findGroup(sessionID: req.sessionID, frameIndex: Int(req.frameIndex), groupID: req.groupID,
+                                                  id: id, transport: transport, sessions: sessions) else { return }
+                var resp = Star_V1_LineCandidatesResponse()
+                resp.candidates = await candidates(for: group)
+                try await transport.respond(id: id, payload: resp.serializedData())
+            }
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }
@@ -42,14 +47,19 @@ enum LineHandlers {
     static func setLine(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
             let req = try Star_V1_SetLineRequest(serializedBytes: payload)
-            guard let group = await findGroup(sessionID: req.sessionID, frameIndex: Int(req.frameIndex), groupID: req.groupID,
-                                              id: id, transport: transport, sessions: sessions) else { return }
-            guard req.hasCandidate, req.candidate.hasLine else {
-                await transport.sendError(id: id, message: "no line given", code: 400); return
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
             }
-            var resp = Star_V1_SetLineResponse()
-            resp.group = await choose(req.candidate, for: group)
-            try await transport.respond(id: id, payload: resp.serializedData())
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                guard let group = await findGroup(sessionID: req.sessionID, frameIndex: Int(req.frameIndex), groupID: req.groupID,
+                                                  id: id, transport: transport, sessions: sessions) else { return }
+                guard req.hasCandidate, req.candidate.hasLine else {
+                    await transport.sendError(id: id, message: "no line given", code: 400); return
+                }
+                var resp = Star_V1_SetLineResponse()
+                resp.group = await choose(req.candidate, for: group)
+                try await transport.respond(id: id, payload: resp.serializedData())
+            }
         } catch {
             await transport.sendError(id: id, message: "\(error)")
         }

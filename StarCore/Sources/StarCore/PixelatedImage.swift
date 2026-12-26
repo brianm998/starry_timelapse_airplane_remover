@@ -162,7 +162,7 @@ public final class PixelatedImage: Sendable {
     /// all downstream OpenCV operations (e.g. distanceTransform) receive the
     /// correct type regardless of how the file was written to disk.
     public var asHorizonMask: PixelatedImage? {
-        PixelatedImage(mat: mat.ensureGray8U())
+        mat.ensureGray8U().flatMap { PixelatedImage(mat: $0) }
     }
     
     public init?(mat: MatWrapper,
@@ -391,89 +391,6 @@ extension PixelatedImage {
         }
     }
 
-    #if canImport(CoreGraphics)
-    /// Create a CGImage from this image's pixel data.
-    public var cgImage: CGImage? {
-        let src = mat.is8Bits ? mat : mat.ensure8Bits()
-        let w = Int(src.cols)
-        let h = Int(src.rows)
-        let ch = Int(src.channels)
-        guard w > 0 && h > 0, let ptr = src.dataPtr else { return nil }
-
-        let bitsPerComponent = 8
-        let bitsPerPixel = bitsPerComponent * ch
-        let bytesPerRow = Int(src.step)
-
-        // OpenCV uses BGR order; CoreGraphics needs RGB
-        let colorSpace: CGColorSpace
-        let bitmapInfo: CGBitmapInfo
-        switch ch {
-        case 1:
-            colorSpace = CGColorSpaceCreateDeviceGray()
-            bitmapInfo = CGBitmapInfo(rawValue: 0)
-        case 3:
-            colorSpace = CGColorSpaceCreateDeviceRGB()
-            // BGR → we'll swap below
-            bitmapInfo = CGBitmapInfo(rawValue: 0)
-        case 4:
-            colorSpace = CGColorSpaceCreateDeviceRGB()
-            bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
-        default:
-            return nil
-        }
-
-        // For BGR(A), swap to RGB(A) into a temporary buffer
-        let data: UnsafeRawPointer
-        let tempBuffer: UnsafeMutableRawPointer?
-        if ch >= 3 {
-            let totalBytes = h * bytesPerRow
-            let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: totalBytes)
-            let srcPtr = ptr.assumingMemoryBound(to: UInt8.self)
-            for row in 0..<h {
-                for col in 0..<w {
-                    let si = row * bytesPerRow + col * ch
-                    let di = row * bytesPerRow + col * ch
-                    buf[di]     = srcPtr[si + 2]  // R ← B
-                    buf[di + 1] = srcPtr[si + 1]  // G ← G
-                    buf[di + 2] = srcPtr[si]      // B ← R
-                    if ch == 4 { buf[di + 3] = srcPtr[si + 3] }
-                }
-            }
-            data = UnsafeRawPointer(buf)
-            tempBuffer = UnsafeMutableRawPointer(buf)
-        } else {
-            data = ptr
-            tempBuffer = nil
-        }
-        defer { tempBuffer?.deallocate() }
-
-        guard let provider = CGDataProvider(dataInfo: nil,
-                                             data: data,
-                                             size: h * bytesPerRow,
-                                             releaseData: { _, _, _ in }) else { return nil }
-        return CGImage(width: w, height: h,
-                       bitsPerComponent: bitsPerComponent,
-                       bitsPerPixel: bitsPerPixel,
-                       bytesPerRow: bytesPerRow,
-                       space: colorSpace,
-                       bitmapInfo: bitmapInfo,
-                       provider: provider,
-                       decode: nil,
-                       shouldInterpolate: false,
-                       intent: .defaultIntent)
-    }
-    #endif
-
-    #if canImport(AppKit)
-    /// Create an NSImage from this image's pixel data.
-    public var nsImage: NSImage? {
-        guard let cgImage = self.cgImage else { return nil }
-        let w = Int(mat.cols)
-        let h = Int(mat.rows)
-        return NSImage(cgImage: cgImage, size: NSSize(width: w, height: h))
-    }
-    #endif
-
     /// Write out the base image data. Returns whether the file is now on disk.
     ///
     /// (The name is historical — the format comes from the filename extension, not from
@@ -681,8 +598,9 @@ extension PixelatedImage {
 
     public var isEmpty: Bool { self.mat.isEmpty }
     
-    public var clone: PixelatedImage {
-        PixelatedImage(mat: self.mat.clone())! // XXX
+    /// An independent copy, or nil if one could not be made.
+    public var clone: PixelatedImage? {
+        self.mat.clone().flatMap { PixelatedImage(mat: $0) }
     }
     
     /// Returned by `borderBrightness(of:)` when no counted neighbour is dimmer
@@ -857,7 +775,7 @@ extension PixelatedImage {
     /// 8-bit copy. `stretched` auto-levels a 16-bit image to its own min/max (for near-black
     /// debug images); otherwise 16-bit scales by a fixed 1/257, as it does everywhere else.
     func ensureEightBit(stretched: Bool) -> PixelatedImage? {
-        PixelatedImage(mat: mat.ensureEightBit(stretched: stretched))
+        mat.ensureEightBit(stretched: stretched).flatMap { PixelatedImage(mat: $0) }
     }
 }
 
@@ -1018,10 +936,15 @@ extension PixelatedImage {
 }
 
 extension PixelatedImage {
-    /// Accumulate binary horizon masks from `filenames` via a producer/consumer
-    /// pipeline and return the majority-vote result as a binary image.
+    /// Accumulate binary horizon masks from `filenames` and return the majority-vote result as
+    /// a binary image. Missing and wrong-sized masks are not in the vote; nil if none is.
     public static func accumulatedHorizonMask(fromFilenames filenames: [String]) -> PixelatedImage? {
-        guard let mat = ImageAligner.accumulateHorizonMasks(filenames: filenames) else { return nil }
+        let outcome = ImageAligner.accumulateFromFiles(nil, filenames: filenames)
+        let used = outcome.loaded.filter { $0 }.count
+        guard used > 0,
+              let total = outcome.total,
+              let mat = ImageAligner.finalizeHorizonAccumulation(total, totalCount: used)
+        else { return nil }
         return PixelatedImage(mat: mat)
     }
 
@@ -1036,14 +959,16 @@ extension PixelatedImage {
     /// at a time, see `Config.mergeLoadConcurrency`. Without it the merge keeps
     /// everything resident, which is `frames.count + 1` whole frames, and loads them
     /// one at a time.
+    ///
+    /// Throws when the merge broke, and returns nil when none of `frames` can be merged.
     public func medianMerge(
       with frames: [String],
       outlierThreshold: Double = 1.2,
       includeAll: Bool = false,
       config: Config? = nil,
       rows: Range<Int>? = nil
-    ) -> PixelatedImage? {
-        guard let mat = ImageAligner.medianMergeImage(
+    ) throws -> PixelatedImage? {
+        guard let mat = try ImageAligner.medianMergeImage(
             self.mat,
             withFilenames: frames,
             outlierThreshold: outlierThreshold,
@@ -1054,7 +979,7 @@ extension PixelatedImage {
             useGPU: config?.useGPUForMerge ?? true,
             rows: rows
         ) else {
-            Log.e("median merge produced no image")
+            Log.w("median merge had no usable source to merge")
             return nil
         }
         return PixelatedImage(mat: mat)
@@ -1062,8 +987,8 @@ extension PixelatedImage {
     
     /// Warp this image using the given row-major 3×3 homography (9 elements).
     public func warped(with homography: [Double]) -> PixelatedImage? {
-        let hMat = MatWrapper(homographyValues: homography) 
-        guard let result = PixelatedImageBridge.warpImage(self.mat, withHomography: hMat) else { return nil }
+        guard let hMat = MatWrapper(homographyValues: homography),
+              let result = PixelatedImageBridge.warpImage(self.mat, withHomography: hMat) else { return nil }
         return PixelatedImage(mat: result)
     }
 
@@ -1072,8 +997,8 @@ extension PixelatedImage {
     /// out-of-bounds pixels with white (sky = 255) so warp borders are never
     /// misread as ground.
     public func warpedAsHorizonMask(with homography: [Double]) -> PixelatedImage? {
-        let hMat = MatWrapper(homographyValues: homography)
-        guard let result = PixelatedImageBridge.warpHorizonMask(self.mat, withHomography: hMat) else { return nil }
+        guard let hMat = MatWrapper(homographyValues: homography),
+              let result = PixelatedImageBridge.warpHorizonMask(self.mat, withHomography: hMat) else { return nil }
         return PixelatedImage(mat: result)
     }
 
@@ -1114,59 +1039,6 @@ extension PixelatedImage {
           topY: bounds.horizonTopY,
           bottomY: bounds.horizonBottomY
         )
-    }
-
-    public func maxBrightnessScale(in darksMask: PixelatedImage) -> Double {
-        // first convert images to cv::Mat
-        let baseMat = self.mat
-        let maskMat = darksMask.mat
-
-        return PixelatedImageBridge.maxBrightnessScale(
-          forImage: baseMat,
-          maskImage: maskMat
-        )
-    }
-
-    public func brightenDarks(with darksMask: PixelatedImage, by amount: Double) throws -> PixelatedImage {
-        // first convert images to cv::Mat
-        
-        let baseMat = self.mat
-        let maskMat = darksMask.mat
-
-        // then process in cv world
-        guard let processedMat = PixelatedImageBridge.brightenDarks(
-          baseMat,
-          mask: maskMat,
-          amount: amount
-        ) else {
-            throw "brightenDarks returned nil"
-        }
-
-        // then convert back in to PixelatedImage
-        if let ret = PixelatedImage(mat: processedMat) { return ret }
-
-        throw "cannot brighten darks"
-    }
-
-    public func darkenDarks(with darksMask: PixelatedImage, by amount: Double) throws -> PixelatedImage {
-
-        // first convert images to cv::Mat
-        let baseMat = self.mat
-        let maskMat = darksMask.mat
-            
-        // then process in cv world
-        guard let processedMat = PixelatedImageBridge.darkenDarks(
-          baseMat,
-          mask: maskMat,
-          amount: amount
-        ) else {
-            throw "darkenDarks returned nil"
-        }
-
-        // then convert back in to PixelatedImage
-        if let ret = PixelatedImage(mat: processedMat) { return ret }
-
-        throw "cannot darken darks"
     }
 
     /// `apply(mask:with:)` with a soft edge: the mask is read as an 8-bit alpha,
@@ -1242,7 +1114,7 @@ extension PixelatedImage {
         if self.mat.is8Bits {
             return self
         } else {
-            return PixelatedImage(mat: self.mat.ensure8Bits()) ?? self
+            return self.mat.ensure8Bits().flatMap { PixelatedImage(mat: $0) } ?? self
         }
     }
 }

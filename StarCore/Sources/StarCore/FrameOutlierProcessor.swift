@@ -21,8 +21,17 @@ final public actor FrameOutlierProcessor {
     weak var frame: FrameAirplaneRemover?
 
     // Outlier state (moved from FrameAirplaneRemover)
-    public var outlierGroups: OutlierGroups?
+    public var outlierGroups: OutlierGroups? {
+        didSet { if outlierGroups != nil { releasedCounts = nil } }
+    }
     internal var outliersLoadedFromFile = false
+    /// Whether the decision tree has run over groups loaded from disk, whose decisions may then not be stored.
+    private var classifiedSinceLoad = false
+    /// The counts of the groups last released, until there are groups again.
+    private(set) var releasedCounts: OutlierCounts?
+    /// The decisions of released groups that may not be saved (see `releaseOutlierGroups()`), by group
+    /// id, held until the groups are loaded again. Nil when what is on disk says everything.
+    private var unsavedDecisions: [UInt16: RemoveReason]?
     /// The load in progress, if any. A second `loadOutliers` awaits it instead of returning empty-handed.
     internal var inFlightLoad: Task<Void, Error>?
     /// Whether `inFlightLoad` was started `loadOnly` (so it may have found nothing on disk).
@@ -165,6 +174,7 @@ final public actor FrameOutlierProcessor {
         Log.d("shovel frame \(frameIndex) finding outliers within bounds \(bounds)")
 
         if outlierGroups == nil {
+            unsavedDecisions = nil // ids start over
             outlierGroups = OutlierGroups(
               frameIndex: frameIndex,
               config: await configManager.config()
@@ -200,6 +210,7 @@ final public actor FrameOutlierProcessor {
     
     public func findOutliers() async throws {
         
+        unsavedDecisions = nil // these are new groups
         mkdir(await outliersDirname)
 
         let blobProcessor = await constants.getDetectionType().blobProcessor
@@ -300,9 +311,14 @@ final public actor FrameOutlierProcessor {
             if let outlierGroups = await loadOutliersFromFile() {
                 callbacks.frameOutliersLoadedCallback?(frameIndex, .loading)
                 Log.d("frame \(frameIndex) loading outliers from file")
-                for outlier in await outlierGroups.getMembers().values {
-                    await outlier.set(frame: frame!)
+                // bound once: `frame` is weak and the sequence can close during these awaits
+                if let frame {
+                    for outlier in await outlierGroups.getMembers().values {
+                        await outlier.set(frame: frame)
+                    }
                 }
+
+                let restored = await restoreUnsavedDecisions(to: outlierGroups)
 
                 self.outlierGroups = outlierGroups
                 // while these have already decided outlier groups,
@@ -310,6 +326,8 @@ final public actor FrameOutlierProcessor {
                 // frames are linked with their neighbors and outlier
                 // groups can use these links for decision tree values
                 outliersLoadedFromFile = true
+                // restored decisions are not on disk, should saving them become allowed
+                classifiedSinceLoad = restored
                 if Log.isEnabled(.info) {
                     let groupCount = await outlierGroups.getMembers().count
                     Log.i("loaded \(groupCount) outlier groups for frame \(frameIndex)")
@@ -328,15 +346,15 @@ final public actor FrameOutlierProcessor {
                 // this can take a long time
                 do {
                     try await findOutliers()
-                } catch is CancellationError {
-                    // Stopped part way: leave the frame as if outliers had never been tried, so
-                    // a later run finds them again instead of taking the empty groups for a
-                    // finished result.
+                } catch {
+                    // Stopped or failed part way: leave the frame as if outliers had never been
+                    // tried, so a later run finds them again instead of taking the empty groups
+                    // for a finished result.
                     outlierGroups = nil
                     // findOutliers may already have moved the frame on to a classification
                     // stage it never finished; a frame that did not complete is unprocessed.
                     await frame?.set(state: .unprocessed)
-                    throw CancellationError()
+                    throw error
                 }
 
                 await frame?.updateCombineSubjects()
@@ -347,18 +365,58 @@ final public actor FrameOutlierProcessor {
         }
     }
 
+    /// Give groups just read from disk the decisions held since they were released. Paint data
+    /// written since then wins over them. True if any were restored.
+    private func restoreUnsavedDecisions(to groups: OutlierGroups) async -> Bool {
+        guard let held = unsavedDecisions else { return false }
+        unsavedDecisions = nil
+        let config = await configManager.config()
+        let paintData = OutputDecisions(frameIndex: frameIndex, config: config).paintDataPath
+        guard !held.isEmpty, !FileManager.default.fileExists(atPath: paintData) else { return false }
+        for (id, group) in await groups.getMembers() {
+            if let reason = held[id] { _ = await group.shouldRemove(reason) }
+        }
+        return true
+    }
+
     /// Drop this frame's groups from memory, if nothing would be lost. Refuses (returns false) while
-    /// a load is in flight or the frame has an unsaved edit. Counts stay on the observer; the groups
+    /// a load is in flight, the frame has an unsaved edit or a save under way, a client holds the
+    /// groups, or a run still needs them: this frame's merge or a neighbour's is queued or running. Counts stay on the observer; the groups
     /// reload from disk on demand.
+    ///
+    /// Decisions made in this session are saved first, under the rule a finish follows: without
+    /// `writeOutlierGroupFiles` no decision file is created (#458), and they are held in memory instead.
     public func releaseOutlierGroups() async -> Bool {
         guard inFlightLoad == nil, outlierGroups != nil else { return false }
-        if let frame, await frame.hasChanges() { return false }
-        if !outliersLoadedFromFile {
-            // computed in this session: make sure its decisions are on disk before they leave memory
+        if let frame, await frame.hasUnsavedEdits() { return false }
+        if frame?.holdsOutlierGroups ?? false { return false }
+        let config = await configManager.config()
+        let saves = FrameAirplaneRemover.savesDecisionsOnFinish(frameIndex: frameIndex, config: config)
+        if saves, !outliersLoadedFromFile || classifiedSinceLoad {
+            // computed or classified in this session: make sure its decisions are on disk before they leave memory
             await writeOutliersRemoveReasons()
         }
+        let previous = await frame?.getPreviousFrame()
+        let next = await frame?.getNextFrame()
+        if await frame?.isSaving() ?? false { return false }
+        let counts = await outlierGroups?.currentCounts()
+        var held: [UInt16: RemoveReason]?
+        if !saves, let groups = outlierGroups {
+            var decisions: [UInt16: RemoveReason] = [:]
+            for (id, group) in await groups.getMembers() {
+                if let reason = await group.shouldRemove() { decisions[id] = reason }
+            }
+            held = decisions
+        }
+        // no await from here on, so a merge cannot be built and find the groups in between
+        if [previous, frame, next].contains(where: { $0?.pendingMerges.isPending ?? false }) { return false }
+        // a client may have taken hold of them, or another caller released them, while this one waited
+        if frame?.holdsOutlierGroups ?? false || outlierGroups == nil { return false }
         outlierGroups = nil
+        releasedCounts = counts
+        unsavedDecisions = held
         outliersLoadedFromFile = false
+        classifiedSinceLoad = false
         return true
     }
 
@@ -372,26 +430,41 @@ final public actor FrameOutlierProcessor {
             await frame?.updateCombineSubjects()
             return true
         }
+        // what is held in memory is newer than anything on disk, and a load here would spend it
+        if unsavedDecisions != nil, let releasedCounts {
+            await show(releasedCounts)
+            return true
+        }
         guard let counts = OutlierCounts.load(frameDir: dir) else {
             guard FileManager.default.fileExists(atPath: await blobBinaryFilename) else { return false }
             try? await loadOutliers(loadOnly: true)
             guard let groups = outlierGroups else { return false }
-            // writes OutlierCounts.json beside the paint data, so the next open needs no full load
-            try? await groups.write(to: await configManager.config().outlierOutputDirname)
+            // writes OutlierCounts.json, so the next open needs no full load
+            let config = await configManager.config()
+            if FrameAirplaneRemover.savesDecisionsOnFinish(frameIndex: frameIndex, config: config) {
+                try? await groups.write(to: config.outlierOutputDirname)
+            } else {
+                try? await groups.writeCounts(frameDir: dir)
+            }
             await frame?.updateCombineSubjects()
             _ = await releaseOutlierGroups()
             return true
         }
+        await show(counts)
+        return true
+    }
+
+    private func show(_ counts: OutlierCounts) async {
         if let observer = await frame?.getObserver() {
             await observer.set(numberOfPositiveOutliers: counts.positive,
                                numberOfNegativeOutliers: counts.negative,
                                numberOfUndecidedOutliers: counts.undecided,
                                numberOfTrashOutliers: counts.trash)
         }
-        return true
     }
 
     public func initializeEmptyOutlierGroups() async {
+        unsavedDecisions = nil
         outlierGroups = OutlierGroups(
           frameIndex: frameIndex,
           config: await configManager.config()
@@ -507,17 +580,21 @@ final public actor FrameOutlierProcessor {
                                                     type: .validation,
                                                     atSize: .original)
         {
-            switch image.imageData {
-            case .thirtyTwoBit(_):
-                throw "frame \(frameIndex) cannot load 32 bit validation image"
+            if image.width != width || image.height != height {
+                Log.w("frame \(frameIndex) ignoring a \(image.width)x\(image.height) validation image for a \(width)x\(height) frame")
+            } else {
+                switch image.imageData {
+                case .thirtyTwoBit(_):
+                    throw "frame \(frameIndex) cannot load 32 bit validation image"
                 
-            case .eightBit(let validationArr):
-                await classifyOutliers(with: validationArr)
-                shouldUseDecisionTree = false
-                await frame?.markAsChanged()
+                case .eightBit(let validationArr):
+                    await classifyOutliers(with: validationArr)
+                    shouldUseDecisionTree = false
+                    await frame?.markAsChanged()
                 
-            case .sixteenBit(_):
-                Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                case .sixteenBit(_):
+                    Log.e("frame \(frameIndex) cannot load 16 bit validation image")
+                }
             }
         } else {
             Log.i("frame \(frameIndex) couldn't load validation image from")
@@ -559,7 +636,10 @@ final public actor FrameOutlierProcessor {
                             let validationY = group.bounds.min.y + y
                             let validationIdx = validationY * width + validationX
 
-                            if validationData[validationIdx] != 0 {
+                            if validationX >= 0, validationX < width,
+                               validationIdx >= 0, validationIdx < validationData.count,
+                               validationData[validationIdx] != 0
+                            {
                                 //Log.d("frame \(frameIndex) group \(group.id) is valid based upon validation image data")
                                 groupIsValid = true
                                 break
@@ -710,6 +790,7 @@ final public actor FrameOutlierProcessor {
 
     public func promoteDust(in boundingBox: BoundingBox) async throws -> [OutlierGroup] {
         if outlierGroups == nil {
+            unsavedDecisions = nil // ids start over
             outlierGroups = OutlierGroups(
               frameIndex: frameIndex,
               config: await configManager.config()
@@ -735,6 +816,8 @@ final public actor FrameOutlierProcessor {
         // looked at kept its stale binary — which the next run loaded.
         try OutlierGroups.removeOutliersBinary(from: await self.outliersDirname)
         outlierGroups = nil
+        releasedCounts = nil
+        unsavedDecisions = nil
     }
     
     public func deleteOutliers(in boundingBox: BoundingBox) async throws {
@@ -805,6 +888,7 @@ final public actor FrameOutlierProcessor {
       }
         let startTime = Date().timeIntervalSince1970
         if let outlierGroups {
+            classifiedSinceLoad = true
             let groups = await outlierGroups.getMembers()
             let classifierFrame = frame
             await Task.detached(priority: .userInitiated) {
@@ -982,15 +1066,20 @@ final public actor FrameOutlierProcessor {
     /// not `writeOutlierGroupFiles` is on. Gating this on that debug-ish option lost every decision
     /// on a sequence made by the cli without -w, which showed as "0 will remove" after Close and reopen.
     public func writeOutliersRemoveReasons() async {
-        let config = await configManager.config()
         do {
-            try await fileSystemMonitor.save() {
-                try await outlierGroups?.write(to: config.outlierOutputDirname)
-            }
+            try await saveOutliersRemoveReasons()
         } catch {
             Log.e("error \(error)")
             await StarWarnings.shared.post(
               .decisionsSaveFailed(frameIndex: frameIndex, reason: "\(error)"))
+        }
+    }
+
+    /// `writeOutliersRemoveReasons` for a caller that reports the failure itself.
+    public func saveOutliersRemoveReasons() async throws {
+        let config = await configManager.config()
+        try await fileSystemMonitor.save() {
+            try await outlierGroups?.write(to: config.outlierOutputDirname)
         }
     }
 

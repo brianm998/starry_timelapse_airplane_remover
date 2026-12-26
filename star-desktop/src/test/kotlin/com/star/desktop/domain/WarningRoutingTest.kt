@@ -68,6 +68,15 @@ class WarningRoutingTest {
         for (kind in listOf("outputWriteFailed", "lowDiskSpace", "previousRunDied", "gpuMergeTurnedOff", "memoryGatingDisabled")) assertFalse(WarningRouting.passes(warning(kind)), kind)
     }
 
+    /** A video imported short is reported while it is being opened, before the sequence is shown: that reset must not take it down. */
+    @Test fun aVideoImportedShortOutlivesTheResetThatShowsItsSequenceButNotClosingIt() {
+        val short = WarningRouting.report(start, warning("videoImportedShort"), 10)
+        assertSame(short.banner, WarningRouting.reset(short, openingNext = true).banner)
+        assertNull(WarningRouting.reset(short).banner)
+        val other = WarningRouting.report(start, warning("outputWriteFailed"), 10)
+        assertNull(WarningRouting.reset(other, openingNext = true).banner)
+    }
+
     @Test fun theTimerComesTheBannerDownOnlyIfItIsStillThatBanner() {
         val first = WarningRouting.report(start, warning("memoryPressure", passing = true), 10)
         val firstBanner = first.banner!!

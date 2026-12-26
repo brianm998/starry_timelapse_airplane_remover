@@ -106,6 +106,19 @@ final class RunCleanupAfterRunTests: XCTestCase {
     }
     #endif
 
+    /// `--last-frame` with `--render-video`: the run is not done with the sequence, so nothing is cleaned up.
+    func testAVideoThatLeftFramesOutKeepsEverything() async {
+        let partial = RunCleanup.Rendered(videoPath: rendered.videoPath, sourceFilenames: rendered.sourceFilenames,
+                                          missingFrames: 1)
+
+        let removed = await cleanUp(rendered: partial)
+
+        XCTAssertFalse(removed)
+        XCTAssertTrue(framesAndOutputExist)
+        XCTAssertTrue(tempWorkingFilesExist)
+        XCTAssertFalse(marked)
+    }
+
     func testFrameErrorsKeepEverything() async {
         let removed = await cleanUp(frameErrors: ["frame 1 failed"], rendered: rendered)
 

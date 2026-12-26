@@ -9,6 +9,7 @@ enum BlobSteps {
         case noSuchStep(Int)
         case noSuchParameter(step: Int, name: String)
         case copyFromItself
+        case badValue(step: Int, name: String)
 
         var description: String {
             switch self {
@@ -18,6 +19,8 @@ enum BlobSteps {
                 return "step \(step) has no parameter '\(name)'"
             case .copyFromItself:
                 return "the custom detection type cannot be copied from itself"
+            case .badValue(let step, let name):
+                return "step \(step) parameter '\(name)' cannot be set to that value"
             }
         }
     }
@@ -49,8 +52,6 @@ enum BlobSteps {
             out = configurable("smallBlobRemover", "ui.small_blob_remover", "ui.small_blob_remover_desc", args)
         case .linearBlobConnector(let args):
             out = configurable("linearBlobConnector", "ui.linear_blob_connector", "ui.linear_blob_connector_desc", args)
-        case .linearBlobExtender(let args):
-            out = configurable("linearBlobExtender", "ui.linear_blob_extender", "ui.linear_blob_extender_desc", args)
         case .blobLineTrim(let args):
             out = configurable("blobLineTrim", "ui.blob_line_trim", "ui.blob_line_trim_desc", args)
         case .houghLineMatrixBlobConnector(let args):
@@ -131,7 +132,6 @@ enum BlobSteps {
         case .findBlobs(let args):                    try update(args, change, processor)
         case .smallBlobRemover(let args):             try update(args, change, processor)
         case .linearBlobConnector(let args):          try update(args, change, processor)
-        case .linearBlobExtender(let args):           try update(args, change, processor)
         case .blobLineTrim(let args):                 try update(args, change, processor)
         case .houghLineMatrixBlobConnector(let args): try update(args, change, processor)
         case .applyUserSlices, .compactBlobIds, .blobDupeCheck, .save, .frameState:
@@ -147,8 +147,11 @@ enum BlobSteps {
         guard let type = A.Types.allCases.first(where: { "\($0)" == change.argName }) else {
             throw Failure.noSuchParameter(step: index, name: change.argName)
         }
+        guard change.value.isFinite else { throw Failure.badValue(step: index, name: change.argName) }
         if args.isInteger(type) {
-            processor.intUpdate(args, type, Int(change.value.rounded()), index)
+            guard let whole = Int(exactly: change.value.rounded()), processor.intUpdate(args, type, whole, index) else {
+                throw Failure.badValue(step: index, name: change.argName)
+            }
         } else {
             processor.doubleUpdate(args, type, change.value, index)
         }

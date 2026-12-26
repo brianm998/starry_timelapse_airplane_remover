@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import com.star.desktop.ui.components.HorizonLineKinds
 import com.star.proto.HorizonOverlayKind
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Per-session UI state (macOS `ImageSequenceViewModel`): interaction mode, current frame, selection,
@@ -69,6 +71,12 @@ class SequenceViewModel(
 ) {
     val sessionId: String = info.sessionId
     val frameCount: Int = info.frameCount
+
+    /** The cache's [ImageCache.clearCount] when this session began: a load still running once it has closed caches nothing. */
+    private val cacheClearCount = imageCache.clearCount
+
+    private suspend fun loadCached(path: String, frameIndex: Int, width: Int = ImageCache.FULL_SIZE): ImageBitmap? =
+        imageCache.load(path, frameIndex, width, since = cacheClearCount)
 
     /**
      * The working files (alignments, outlier groups, previews) were deleted after a render (`Config.intermediateDataDeleted`), so everything
@@ -319,6 +327,16 @@ class SequenceViewModel(
     // ---- playback ----
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    /**
+     * The current frame, held where it was while the video plays: what follows the current frame and loads its outliers
+     * (the outlier window) reads this, and catches up when playback stops.
+     */
+    // Both flows are read live: a combined pair can lag one of them, which would show a frame playback has already left.
+    val restingIndex: StateFlow<Int> = combine(_currentIndex, _isPlaying) { _, _ -> }
+        .filter { !_isPlaying.value }
+        .map { _currentIndex.value }
+        .stateIn(scope, SharingStarted.Eagerly, _currentIndex.value)
     private val _playbackFps = MutableStateFlow(30) // macOS videoPlaybackFramerate (distinct from export fps)
     val playbackFps: StateFlow<Int> = _playbackFps.asStateFlow()
     private val _playMode = MutableStateFlow(VideoPlayMode.FORWARD)
@@ -339,12 +357,26 @@ class SequenceViewModel(
 
     private var previewJob: Job? = null
 
-    // Per-frame outlier-editing state, cached by frame index.
-    private val frameVMs = mutableMapOf<Int, FrameViewModel>()
+    /** Reports what could not be loaded, once for all frames. */
+    private val loadFailures = LoadFailures(onError)
+
+    /** Tell the user that something frame [index] shows could not be loaded. */
+    fun loadFailed(index: Int, e: Throwable) = loadFailures.failed(index, e)
+
+    // Per-frame outlier-editing state, cached by frame index. Concurrent: composing a cell adds to it on the UI thread while
+    // collectors walk it on a background one, and a plain map throws there, ending the collector for good.
+    private val frameVMs = ConcurrentHashMap<Int, FrameViewModel>()
 
     /** Get (creating if needed) the [FrameViewModel] for [index]. */
     fun frameVMFor(index: Int): FrameViewModel =
-        frameVMs.getOrPut(index) { FrameViewModel(scope, sessionId, index, outliers, frames, onError) }
+        frameVMs.computeIfAbsent(index) { FrameViewModel(scope, sessionId, it, outliers, frames, onError, loadFailures) }
+
+    /** Drop the outlier data of the frames neither near the current one nor listed in the outlier window. */
+    private fun releaseOffScreen() {
+        val current = _currentIndex.value
+        val listed = _infoRows.value?.frameIndex
+        frameVMs.forEach { (i, vm) -> if (kotlin.math.abs(i - current) > LABEL_RETENTION) vm.releaseLabels(keepGroups = i == listed) }
+    }
 
     /** The frame view model for the current index. */
     fun currentFrameVM(): FrameViewModel = frameVMFor(_currentIndex.value)
@@ -378,6 +410,16 @@ class SequenceViewModel(
     suspend fun refreshFrameInfo(index: Int) {
         frameInfo(index)?.let { frameVMFor(index).applyInfo(it) }
     }
+
+    /**
+     * What the outlier window lists: [groupIds] of [frameIndex], as set by an Information click or box (macOS lists only those and
+     * keeps showing that frame when the user moves on); or, with [groupIds] null, every group of the frame being looked at that
+     * is a thing of its own on screen.
+     */
+    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?)
+
+    private val _infoRows = MutableStateFlow<InfoRows?>(null)
+    val infoRows: StateFlow<InfoRows?> = _infoRows.asStateFlow()
 
     // State the `init` block's collectors read the moment they start; a property declared below it would still be null then.
     private val _showFullResolution = MutableStateFlow(false)
@@ -448,12 +490,10 @@ class SequenceViewModel(
             .onEach { (idx, mode) -> loadPreview(idx, mode) }
             .launchIn(scope)
 
-        // The label map used to find the outlier under the pointer is large, and one per frame visited was kept
-        // for good. Only the frames around the current one are likely to be wanted again soon.
+        // A frame's outliers (the label map used to find the one under the pointer above all) are large, and one set per frame
+        // visited was kept for good. Only the frames around the current one are likely to be wanted again soon.
         _currentIndex
-            .onEach { current ->
-                frameVMs.forEach { (i, vm) -> if (kotlin.math.abs(i - current) > LABEL_RETENTION) vm.releaseLabels() }
-            }
+            .onEach { releaseOffScreen() }
             .launchIn(scope)
 
         watchFullResolution()
@@ -815,24 +855,15 @@ class SequenceViewModel(
         fullResolutionJob?.cancel()
         if (wanted == null) return
         fullResolutionJob = scope.launch {
-            val ref = frames.previewPath(sessionId, wanted.first, wanted.second, com.star.proto.PreviewSize.PREVIEW_SIZE_ORIGINAL, buildIfMissing = true)
-                ?: return@launch
+            val ref = loadFailures.orNull(wanted.first) {
+                frames.previewPath(sessionId, wanted.first, wanted.second, com.star.proto.PreviewSize.PREVIEW_SIZE_ORIGINAL, buildIfMissing = true)
+            } ?: return@launch
             val bitmap = imageCache.loadUncached(ref.path) ?: return@launch
             if (_currentIndex.value == wanted.first && _viewMode.value == wanted.second) _fullResolution.value = bitmap
         }
     }
 
     // ---- the outlier window (macOS outlierGroupTableRows / outlierGroupWindowFrame) ----
-
-    /**
-     * What the outlier window lists: [groupIds] of [frameIndex], as set by an Information click or box (macOS lists only those and
-     * keeps showing that frame when the user moves on); or, with [groupIds] null, every group of the frame being looked at that
-     * is a thing of its own on screen.
-     */
-    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?)
-
-    private val _infoRows = MutableStateFlow<InfoRows?>(null)
-    val infoRows: StateFlow<InfoRows?> = _infoRows.asStateFlow()
 
     /** Raises the outlier window; set by the app, which owns windows. */
     var openOutlierWindow: () -> Unit = {}
@@ -848,6 +879,7 @@ class SequenceViewModel(
             frameVMFor(frame).selectGroups(groupIds.toSet())
         }
         _infoRows.value = InfoRows(frame, groupIds)
+        releaseOffScreen() // the frame listed before may be far behind
         openOutlierWindow()
     }
 
@@ -905,6 +937,7 @@ class SequenceViewModel(
     fun outlierWindowClosed() {
         _infoRows.value = null
         frameVMs.values.forEach { it.selectGroups(emptySet()) }
+        releaseOffScreen()
     }
 
     /** The optional columns of the outlier table that are showing, by [OutlierTable.Column.key]: remembered between runs. */
@@ -999,14 +1032,26 @@ class SequenceViewModel(
         )
     }
 
-    /** Run the decision tree across every frame, with the same settings as for one. */
-    fun applyDecisionTreeAll() = scope.launch {
-        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return@launch
-        runCatching {
-            outliers.applyDecisionTreeAllFrames(sessionId, overwrite = !_classifyOnlyUnclassified.value, minimumSize = MINIMUM_CLASSIFICATION_SIZE)
+    private val classifyingRuns = java.util.concurrent.atomic.AtomicInteger()
+    private val _classifying = MutableStateFlow(false)
+    /** "Decision Tree, All Frames" is running: closing and quitting ask first. */
+    val classifying: StateFlow<Boolean> = _classifying.asStateFlow()
+
+    /** Run the decision tree across every frame, with the same settings as for one. Closing the session cancels the call. */
+    fun applyDecisionTreeAll(): kotlinx.coroutines.Job {
+        if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return scope.launch {}
+        // said before the coroutine starts, so a close asked for at once is asked about
+        classifyingRuns.incrementAndGet()
+        _classifying.value = true
+        val job = scope.launch {
+            runCatching {
+                outliers.applyDecisionTreeAllFrames(sessionId, overwrite = !_classifyOnlyUnclassified.value, minimumSize = MINIMUM_CLASSIFICATION_SIZE)
+            }
+                .onSuccess { framesChanged(it.framesList) }
+                .onFailure { reportFailure(it) { localized("ui.decision_tree_render_failed", it.message ?: it) } }
         }
-            .onSuccess { framesChanged(it.framesList) }
-            .onFailure { reportFailure(it) { localized("ui.decision_tree_render_failed", it.message ?: it) } }
+        job.invokeOnCompletion { if (classifyingRuns.decrementAndGet() == 0) _classifying.value = false }
+        return job
     }
 
     /** Granular reprocess (grid context menu) of the selected frames, or the current frame if none. */
@@ -1022,7 +1067,7 @@ class SequenceViewModel(
 
     /**
      * Save a reference horizon for [frameIndex] without anyone waiting for it: the painter closing keeps what was painted,
-     * and the painter's own coroutines are gone by then. A failure is only logged (macOS `try?`).
+     * and the painter's own coroutines are gone by then. A failure is reported through [onError] (macOS shows its alert).
      */
     fun saveHorizonReferenceInBackground(
         frameIndex: Int, horizonY: List<Int>, width: Int, height: Int, interaction: HorizonPaintInteraction? = null,
@@ -1030,13 +1075,13 @@ class SequenceViewModel(
         if (horizonY.none { it >= 0 }) return
         scope.launch {
             runCatching { horizon.setReference(sessionId, frameIndex, horizonY, width, height, setStaticReference = false, interaction = interaction) }
-                .onFailure { Log.w("Horizon") { "saving the reference horizon of frame $frameIndex on close failed: ${it.message}" } }
+                .onFailure { reportFailure(it) }
         }
     }
 
-    /** A frame's horizon overlay (kind, per-column Y, whether it is pending refinement) computed at [width] columns, or null if none. */
+    /** A frame's horizon overlay (kind, per-column Y, whether it is pending refinement) computed at [width] columns, or null if it could not be loaded. */
     suspend fun horizonOverlay(index: Int, width: Int, height: Int) =
-        horizon.getOverlay(sessionId, index, width, height)
+        loadFailures.orNull(index) { horizon.getOverlay(sessionId, index, width, height) }
 
     /**
      * The view modes that have an image on disk for [index], from the daemon's own list: drives the left panel's "Show" list and
@@ -1137,7 +1182,7 @@ class SequenceViewModel(
         if (c != null && !c.outliersLoaded) {
             // The counts of a frame whose outliers are still on disk are not "none", they are unknown:
             // load them (listing does) rather than skip a frame that may have what is being looked for.
-            outliers.list(sessionId, index)
+            loadFailures.orNull(index) { outliers.list(sessionId, index) }
             c = runCatching { frames.info(sessionId, index) }.getOrNull()
         }
         return c != null && c.outliersLoaded && when (mode) {
@@ -1172,6 +1217,9 @@ class SequenceViewModel(
         startPlayback()
     }
 
+    /** Held over a playback step and over stopping, which run on different threads: no step lands after a stop. */
+    private val playbackLock = Any()
+
     /** The mode to go back to when playback stops (macOS `previousInteractionMode`). */
     private var modeBeforePlayback: InteractionMode? = null
 
@@ -1192,7 +1240,7 @@ class SequenceViewModel(
                     stopPlayback()
                     break
                 }
-                setCurrentIndex(next)
+                synchronized(playbackLock) { if (isActive && _isPlaying.value) setCurrentIndex(next) }
                 prefetchAhead(next + playbackStep() * (PLAYBACK_LOOKAHEAD - 1), playbackStep(), 1)
                 // Sleep what is left of the frame, not the whole of it: loading and showing the frame took time
                 // too, and a fixed sleep on top of that plays slower than the rate asked for.
@@ -1205,9 +1253,11 @@ class SequenceViewModel(
     private fun playbackStep(): Int = if (_playMode.value == VideoPlayMode.REVERSE) -1 else 1
 
     fun stopPlayback() {
-        _isPlaying.value = false
-        playbackJob?.cancel()
-        playbackJob = null
+        synchronized(playbackLock) {
+            _isPlaying.value = false
+            playbackJob?.cancel()
+            playbackJob = null
+        }
         // Back to what it was before playing, e.g. editing.
         modeBeforePlayback?.let { _mode.value = it }
         modeBeforePlayback = null
@@ -1221,18 +1271,20 @@ class SequenceViewModel(
         index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL,
         size: com.star.proto.PreviewSize = com.star.proto.PreviewSize.PREVIEW_SIZE_PREVIEW,
     ): String? {
-        val ref = frames.previewPath(sessionId, index, mode, size)
+        val ref = loadFailures.orNull(index) { frames.previewPath(sessionId, index, mode, size) }
         if (ref == null) Log.d("Sequence") { "previewRefPath(frame=$index): no $mode picture" }
         return ref?.path
     }
 
     /**
      * A small picture of frame [index]; the daemon's thumbnail size when [thumbnail] (the filmstrip's cells are about a hundred pixels
-     * wide, and a full preview of each is many times the bytes), else the preview.
+     * wide, and a full preview of each is many times the bytes), else the preview, decoded for showing [width] pixels wide.
      */
-    suspend fun loadThumb(index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL, thumbnail: Boolean = false): ImageBitmap? =
+    suspend fun loadThumb(
+        index: Int, mode: FrameViewMode = FrameViewMode.VIEW_ORIGINAL, thumbnail: Boolean = false, width: Int = ImageCache.FULL_SIZE,
+    ): ImageBitmap? =
         previewRefPath(index, mode, if (thumbnail) com.star.proto.PreviewSize.PREVIEW_SIZE_THUMBNAIL else com.star.proto.PreviewSize.PREVIEW_SIZE_PREVIEW)
-            ?.let { imageCache.load(it, index) }
+            ?.let { loadCached(it, index, width) }
 
     /** Per-frame status/counts/clean-method for the grid header & right panel (`Frame.Get`). */
     suspend fun frameInfo(index: Int): com.star.proto.FrameInfo? =
@@ -1250,14 +1302,14 @@ class SequenceViewModel(
         previewJob = scope.launch {
             // Exactly the mode asked for. An aligned one the frame builds from its homographies is built by the daemon first (the request
             // waits, and the picture on screen stays until it is done); any other that is missing is the placeholder's "image not found".
-            val ref = frames.previewPath(sessionId, index, mode, buildIfMissing = true)
+            val ref = loadFailures.orNull(index) { frames.previewPath(sessionId, index, mode, buildIfMissing = true) }
             if (ref == null) {
                 Log.d("Sequence") { "loadPreview(frame=$index, want=$mode): no preview available" }
                 _previewAvailable.value = false
                 _currentPreview.value = null
                 return@launch
             }
-            val bmp = imageCache.load(ref.path, index)
+            val bmp = loadCached(ref.path, index)
             Log.d("Sequence") { "loadPreview(frame=$index, want=$mode): ${ref.path} (decoded=${bmp != null})" }
             if (_currentIndex.value == index) {
                 _currentPreview.value = bmp
@@ -1291,7 +1343,7 @@ class SequenceViewModel(
         /** ...and `width / this` across (macOS `outlierArrowHeight`). */
         const val ARROW_HEIGHT_DIVISOR = 180f
 
-        /** How many frames either side of the current one keep their hit-testing label map. */
+        /** How many frames either side of the current one keep their outlier groups and hit-testing label map. */
         const val LABEL_RETENTION = 2
 
 
@@ -1308,7 +1360,7 @@ class SequenceViewModel(
         scope.launch {
             for (n in 0 until count) {
                 val i = from + direction * n
-                if (i in 0 until frameCount) previewRefPath(i, mode)?.let { imageCache.load(it, i) }
+                if (i in 0 until frameCount) previewRefPath(i, mode)?.let { loadCached(it, i) }
             }
         }
     }

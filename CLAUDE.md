@@ -154,6 +154,10 @@ change, run all four: `cd StarCore && swift build && swift test --filter ConfigR
 `cd daemon && swift build`, the gui build above, and
 `cd star-desktop && ./gradlew checkProtoSync compileKotlin`.
 
+## Adding a `StarWarning.Kind`
+
+A new `StarWarning.Kind`: in the exhaustive `case` lists of StarWarning.swift and RunMarker.swift, and in StarWarningsTests.swift, put it on a line of its own next to the kind it relates to, never on a shared line or at the end of the list; tasks that edit the same line conflict in every batch.
+
 ## Editing the localization tables
 
 The tables are in append order, not sorted. Don't use `i18n/check.py --install`: it re-sorts and

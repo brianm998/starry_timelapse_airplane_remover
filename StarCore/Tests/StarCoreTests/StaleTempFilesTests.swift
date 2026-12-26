@@ -25,7 +25,7 @@ final class StaleTempFilesTests: XCTestCase {
     private func plant(_ path: String, age seconds: TimeInterval = 3600) throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: path.pathDeletingLastComponent, withIntermediateDirectories: true)
-        fm.createFile(atPath: path, contents: Data([1]))
+        XCTAssertTrue(fm.createFile(atPath: path, contents: Data([1])))
         age(path, seconds: seconds)
     }
 
@@ -35,7 +35,7 @@ final class StaleTempFilesTests: XCTestCase {
         let files = ["dead": "a.tmp.31001-1.tif", "alive": "b.tmp.31002-1.tif", "real": "c.tif",
                      "nested": "sub/d.tmp.31001-9.yml", "own": "e.tmp.\(ProcessInfo.processInfo.processIdentifier)-1.tif"]
         for (_, name) in files {
-            FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1]))
+            XCTAssertTrue(FileManager.default.createFile(atPath: "\(root)/\(name)", contents: Data([1])))
             age("\(root)/\(name)", seconds: 3600)
         }
         return (root, files)
@@ -105,6 +105,38 @@ final class StaleTempFilesTests: XCTestCase {
         age(path, seconds: 16 * 60)
         XCTAssertEqual(StaleTempFiles.clean(recursive: [root], isAlive: { _ in false }), 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testOldPartialDownloadsAreSweptAndFreshOnesKept() throws {
+        let root = NSTemporaryDirectory() + "stale-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let old = ["a.download.tmp.31001-1.partial", "b.download.partial", "b (2).download.partial"]
+        let fresh = ["c.download.tmp.31001-2.partial", "d.download.partial"]
+        let others = ["e.download.tmp.31002-1.partial",   // its writer is alive
+                      "f.download.tmp.\(ProcessInfo.processInfo.processIdentifier)-1.partial",
+                      "g.partial", "h.mp4.partial", "i.download", "j.mp4", "k.tmp.31001-1.tif",
+                      "sub/l.download.partial"]
+        for name in old + others { try plant("\(root)/\(name)") }
+        for name in fresh { try plant("\(root)/\(name)", age: 60) }
+
+        let removed = StaleTempFiles.cleanPartialDownloads(in: root, isAlive: { $0 == 31002 })
+
+        XCTAssertEqual(removed, old.count)
+        for name in old { XCTAssertFalse(FileManager.default.fileExists(atPath: "\(root)/\(name)"), name) }
+        for name in fresh + others {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: "\(root)/\(name)"), name)
+        }
+    }
+
+    func testThePartialDownloadNameCarriesOurPID() {
+        let name = StaleTempFiles.partialDownloadName(baseName: "night_sky")
+        XCTAssertEqual(StaleTempFiles.writerPID(inFileName: name), ProcessInfo.processInfo.processIdentifier)
+        XCTAssertTrue(name.hasPrefix("night_sky.download."))
+        XCTAssertTrue(name.hasSuffix(".partial"))
+
+        let long = StaleTempFiles.partialDownloadName(baseName: String(repeating: "é", count: 120))
+        XCTAssertLessThanOrEqual(long.utf8.count, 255)
+        XCTAssertEqual(StaleTempFiles.writerPID(inFileName: long), ProcessInfo.processInfo.processIdentifier)
     }
 
     func testTheSwiftTempNamesAreSwept() {

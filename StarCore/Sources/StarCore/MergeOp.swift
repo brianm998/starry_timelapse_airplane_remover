@@ -15,6 +15,7 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         self.errorClosure = errorClosure
         super.init(for: .merge, rawImageBytes: rawImageBytes, memoryMultiplier: memoryMultiplier)
         self.name = "merge frame \(frame.frameIndex)"
+        frame.pendingMerges.add(self)
     }
 
     /// Nothing to merge for a frame whose output is already written.
@@ -26,6 +27,12 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
     /// between this being asked and the op running.
     public override func hasWorkToDo() async -> Bool {
         await frame.processingState() != .complete
+    }
+
+    /// This merge no longer needs any outlier groups: release those no other merge needs either.
+    public override func willFinish() async {
+        frame.pendingMerges.remove(self)
+        await frame.releaseOutlierGroupsNoLongerMerged()
     }
 
     /// Test seam: while the file `<tempOutputPath>/merge.hold` exists, the merge of every frame from the index it holds (its text; the first
@@ -82,6 +89,11 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
                 return
             }
 
+            // the groups may have been released since the outlier op, or have never been found
+            if await frame.usesOutliers {
+                try await frame.loadOutliersForMerge()
+            }
+
             switch await frame.cleanMethod {
             case .automatic(let usesOutliers):
                 if usesOutliers {
@@ -119,6 +131,8 @@ public final class MergeOp: AsyncOperation, @unchecked Sendable {
         } catch {
             let str = "frame \(frame.frameIndex) error during merge: \(error)"
             Log.e(str)
+            await StarWarnings.shared.post(
+              .frameFinishFailed(frameIndex: frame.frameIndex, reason: "\(error)"))
             errorClosure(str)
         }
     }

@@ -16,6 +16,8 @@ final class PixelatedImageTests: XCTestCase {
         scratch = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("PixelatedImageTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        // the merges read their neighbours through this; without it they are unreadable
+        StarCppBridge.ImageCache.setLoader { MatWrapper.load(fromFilename: $0) }
     }
 
     override func tearDownWithError() throws {
@@ -221,9 +223,9 @@ final class PixelatedImageTests: XCTestCase {
 
     // MARK: - clone
 
-    func testACloneIsIndependentOfItsSource() {
+    func testACloneIsIndependentOfItsSource() throws {
         let original = sixteenBitGray(width: 4, height: 4) { x, y in UInt16(x + y) }
-        let copy = original.clone
+        let copy = try XCTUnwrap(original.clone)
 
         XCTAssertEqual(copy.width, original.width)
         XCTAssertEqual(copy.height, original.height)
@@ -662,7 +664,7 @@ final class PixelatedImageTests: XCTestCase {
     func testMergingWithNoNeighboursStillProducesAnImage() throws {
         let base = sixteenBitGray(width: 4, height: 2) { _, _ in 500 }
         // nothing to take a median over, so the result is the frame itself
-        let merged = base.medianMerge(with: [])
+        let merged = try base.medianMerge(with: [])
         if let merged {
             XCTAssertEqual(merged.width, 4)
             XCTAssertEqual(merged.height, 2)

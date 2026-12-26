@@ -68,6 +68,35 @@ final class AbandonedRunReportsTests: XCTestCase {
         XCTAssertNil(AbandonedRunReports.report(for: marker(resume: nil)).restartableConfigPath)
     }
 
+    /// The client kills a daemon that drains for too long, so the marker has to be gone before the drain starts.
+    func testADeliberateStopIsRecordedBeforeTheSessionsDrain() async throws {
+        let markers = RunMarkerStore(directory: scratch)
+        await markers.begin(client: "stard")
+        XCTAssertEqual(try markerFiles().count, 1)
+
+        let (entered, enteredContinuation) = AsyncStream<Void>.makeStream()
+        let (release, releaseContinuation) = AsyncStream<Void>.makeStream()
+        let stop = Task {
+            await DeliberateStop.run(markers: markers, killFFmpegs: {}) {
+                enteredContinuation.yield()
+                for await _ in release { break }
+            }
+        }
+        for await _ in entered { break }
+
+        // the drain is blocked: were the daemon killed here, the next launch would find nothing
+        XCTAssertEqual(try markerFiles(), [])
+        let current = await markers.current()
+        XCTAssertNil(current)
+
+        releaseContinuation.yield()
+        await stop.value
+    }
+
+    private func markerFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: scratch.path).filter { $0.hasSuffix(".json") }
+    }
+
     /// The new fields are what the client reads them as: its own test (`WarningFieldsTest`) pins the same bytes.
     func testTheWarningCarriesTheRestartPathAndWhetherItPasses() throws {
         var w = Star_V1_Warning()

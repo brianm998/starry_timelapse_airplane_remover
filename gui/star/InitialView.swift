@@ -137,6 +137,15 @@ struct InitialView: View {
                   .help(localized("ui.load_a_video_to_process_make_sure_lots_of"))
                 
                 Spacer()
+                Button(action: self.loadVideoFromURL) {
+                    HStack {
+                        ArtImage(OpenKind.video.tileArt)
+                        Text(localized("ui.load_video_from_url")).font(.largeTitle)
+                    }
+                }.buttonStyle(ShrinkingButton(.clear))
+                  .help(localized("ui.load_video_from_url_help"))
+                  .accessibilityIdentifier("startup.load_video_from_url")
+                Spacer()
                 Button(action: self.loadImageSequence) {
                     HStack {
                         ArtImage(OpenKind.sequence.tileArt)
@@ -171,6 +180,9 @@ struct InitialView: View {
                         startupWithSequenceDir(pending.path, outputDir: outputDir)
                     },
                     onCancel: { viewModel.pendingSequenceOpen = nil })
+              }
+              .sheet(item: $viewModel.downloadVideoModel) { model in
+                  DownloadVideoSheetView(model: model, onClose: { viewModel.downloadVideoModel = nil })
               }
               .sheet(isPresented: $viewModel.newReleaseSheetShowing) {
                   NewReleaseSheetView(isVisible: $viewModel.newReleaseSheetShowing,
@@ -228,7 +240,7 @@ struct InitialView: View {
                 case .open(.sequence, let p): startupWithSequenceDir(p)
                 case .open(.config, let p): loadDroppedConfig(p)
                 case .open(.video, let p): startupWithVideoToProcess(p)
-                case .missing(let p): handle(error: localized("ui.file_does_not_exist", p))
+                case .missing(let p): viewModel.report(error: localized("ui.file_does_not_exist", p))
                 case nil: break
                 }
             }
@@ -236,19 +248,25 @@ struct InitialView: View {
         return false
     }
 
-    /// Resume from a dropped `config.json`.  The do/catch is inside the task: an error thrown by the work (an unreadable config,
-    /// a failed load) must not leave the loading view up forever.
+    /// Resume from a dropped `config.json`.  A failed load is dealt with by `startup(withConfig:)`; what fails before it (an
+    /// unreadable config) has started no load, so is only reported.
     @MainActor private func loadDroppedConfig(_ path: String) {
         Task { @MainActor in
+            let config: ConfigManager
             do {
                 // The drop granted only the json: under the sandbox the images and the output folder it names need access too.
                 try FolderAccess.ensureAccess(forConfigFile: path)
-                let config = try ConfigManager(configFilename: path)
+                config = try ConfigManager(configFilename: path)
+            } catch {
+                Log.e("cannot load \(path): \(error)")
+                self.viewModel.report(error: "\(error)")
+                return
+            }
+            do {
                 try await self.viewModel.startup(withConfig: config)
                 self.viewModel.userPreferences.justOpened(filename: path)
             } catch {
                 Log.e("cannot load \(path): \(error)")
-                self.handle(error: "\(error)")
             }
         }
     }
@@ -259,12 +277,6 @@ struct InitialView: View {
         ["jpg", "jpeg", "tif", "tiff", "png"].contains(URL(fileURLWithPath: path).pathExtension.lowercased())
     }
 
-    func handle(error: String) {
-        self.viewModel.report(error: error)
-        self.viewModel.imageSequence = nil
-        self.viewModel.isLoadingImageSequence = false
-    }
-    
     func loadConfig()  {
         Log.d("load config")
 
@@ -288,10 +300,7 @@ struct InitialView: View {
                             viewModel.imageSequence?.initialLoadInProgress = true
                         }
                     } catch {
-                        Log.e("\(error)")
-                        await MainActor.run {
-                            self.handle(error: "\(error)")
-                        }
+                        Log.e("\(error)")   // `openFailed` has dealt with it
                     }
                 }
             }
@@ -317,6 +326,11 @@ struct InitialView: View {
         }
     }
     
+    /// Opens the download sheet; a finished download goes into the import flow as a chosen file would.
+    func loadVideoFromURL() {
+        viewModel.openVideoDownload()
+    }
+
     func loadImageSequence() {
         Log.d("load image sequence")
         let openPanel = NSOpenPanel()
@@ -338,7 +352,7 @@ struct InitialView: View {
 
     /// A video has been chosen: ask how its frames are to be written, then `startupWithVideoToProcess(_:format:)`.
     func startupWithVideoToProcess(_ path: String) {
-        viewModel.pendingVideoImport = PendingVideoImport(path: path)
+        viewModel.startupWithVideoToProcess(path)
     }
 
     func startupWithVideoToProcess(_ path: String, options: VideoImportOptions) {
@@ -353,10 +367,7 @@ struct InitialView: View {
                     if ViewModel.uiTestSkipStartupQuestions { viewModel.imageSequence?.shouldShowInitialInstructions = false }
                 }
             } catch {
-                Log.e("\(error)")
-                await MainActor.run {
-                    self.handle(error: "\(error)")
-                }
+                Log.e("\(error)")   // `openFailed` has dealt with it
             }
         }
     }
@@ -365,7 +376,7 @@ struct InitialView: View {
     func startupWithSequenceDir(_ path: String) {
         // A dropped image grants that file, not its folder: under the sandbox the folder is asked for before anything reads it.
         guard FolderAccess.ensureAccess(to: path, writable: false) else {
-            handle(error: localized("ui.folder_access_denied", path))
+            viewModel.report(error: localized("ui.folder_access_denied", path))
             return
         }
         viewModel.pendingSequenceOpen = PendingSequenceOpen(path: path)
@@ -379,10 +390,7 @@ struct InitialView: View {
                     viewModel.imageSequence?.initialLoadInProgress = true
                 }
             } catch {
-                Log.e("\(error)")
-                await MainActor.run {
-                    self.handle(error: "\(error)")
-                }
+                Log.e("\(error)")   // `openFailed` has dealt with it
             }
         }
     }
@@ -412,15 +420,12 @@ struct InitialView: View {
                         viewModel.imageSequence?.initialLoadInProgress = true
                     }
                 } catch {
-                    Log.e("\(error)")
-                    await MainActor.run {
-                        self.handle(error: "\(error)")
-                    }
+                    Log.e("\(error)")   // `openFailed` has dealt with it
                 }
             }
         case .video:
             guard FolderAccess.ensureAccess(to: path, writable: false) else {
-                handle(error: localized("ui.folder_access_denied", path))
+                viewModel.report(error: localized("ui.folder_access_denied", path))
                 return
             }
             startupWithVideoToProcess(path)

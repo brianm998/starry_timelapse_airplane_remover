@@ -45,7 +45,8 @@ func setupProtocolIO() {
     _ = _setmode(outFD, O_BINARY)
     _ = _dup2(_fileno(stderr), _fileno(stdout))           // stray stdout writes → stderr
     // stray stdin reads → EOF. freopen rather than _open: _open is variadic, which Swift can't import.
-    _ = freopen("NUL", "r", stdin)
+    var reopened: UnsafeMutablePointer<FILE>?
+    _ = freopen_s(&reopened, "NUL", "r", stdin)
     inHandle  = FileHandle(fileDescriptor: inFD,  closeOnDealloc: false)
     outHandle = FileHandle(fileDescriptor: outFD, closeOnDealloc: false)
 #else
@@ -59,12 +60,25 @@ func setupProtocolIO() {
 #endif
 }
 
+// MARK: - Autorelease pools
+
+/// Runs `body` in its own autorelease pool. Foundation autoreleases buffers as it reads and writes,
+/// and nothing drains them on a thread that never returns, so each request would leak a few KB.
+/// Linux and Windows have no autorelease pools.
+private func drainingPool<T>(_ body: () -> T) -> T {
+#if canImport(ObjectiveC)
+    return autoreleasepool(invoking: body)
+#else
+    return body()
+#endif
+}
+
 // MARK: - Framing primitives (validated per §6.3)
 
-private func readExactly(_ n: Int) -> Data? {
+private func readExactly(_ n: Int, from handle: FileHandle) -> Data? {
     var buf = Data()
     while buf.count < n {
-        let chunk = inHandle.readData(ofLength: n - buf.count)
+        let chunk = handle.readData(ofLength: n - buf.count)
         if chunk.isEmpty { return nil }
         buf.append(chunk)
     }
@@ -77,15 +91,19 @@ let maxFrameBytes = 256 << 20
 
 func frameLengthIsAcceptable(_ length: Int) -> Bool { length >= 0 && length <= maxFrameBytes }
 
-func readFrame() -> Data? {
-    guard let lenBytes = readExactly(4) else { return nil }
-    let len = lenBytes.reduce(0) { ($0 << 8) | Int($1) }
-    guard frameLengthIsAcceptable(len) else {
-        // Treated like the pipe closing: after a bad length the stream cannot be re-synchronised.
-        Log.e("stard: frame length \(len) exceeds the \(maxFrameBytes) byte limit — closing the protocol stream")
-        return nil
+func readFrame() -> Data? { readFrame(from: inHandle) }
+
+func readFrame(from handle: FileHandle) -> Data? {
+    drainingPool {
+        guard let lenBytes = readExactly(4, from: handle) else { return nil }
+        let len = lenBytes.reduce(0) { ($0 << 8) | Int($1) }
+        guard frameLengthIsAcceptable(len) else {
+            // Treated like the pipe closing: after a bad length the stream cannot be re-synchronised.
+            Log.e("stard: frame length \(len) exceeds the \(maxFrameBytes) byte limit — closing the protocol stream")
+            return nil
+        }
+        return readExactly(len, from: handle)
     }
-    return readExactly(len)
 }
 
 /// Set once a write to the client has failed (it closed the pipe); nothing further is written.
@@ -136,15 +154,24 @@ actor StdioTransport {
     func startWriter() {
         Task.detached(priority: .high) { [outStream] in
             for await envelope in outStream {
-                do {
-                    let data = try envelope.serializedData()
-                    writeFrame(data)
-                } catch {
-                    Log.e("stard: failed to serialize envelope: \(error)")
+                // A busy writer may not leave its thread for a long time, so it drains as it goes.
+                drainingPool {
+                    do {
+                        let data = try envelope.serializedData()
+                        writeFrame(data)
+                    } catch {
+                        Log.e("stard: failed to serialize envelope: \(error)")
+                    }
                 }
                 await self.didWrite()
             }
         }
+    }
+
+    /// The oldest envelope still queued, waiting for one if there is none. Only for tests, which never start the writer.
+    nonisolated func firstQueuedEnvelope() async -> Star_V1_Envelope? {
+        var queue = outStream.makeAsyncIterator()
+        return await queue.next()
     }
 
     // Enqueue one envelope onto the serialized writer.
@@ -169,6 +196,10 @@ actor StdioTransport {
         env.payload = payload
         send(env)
     }
+
+    // The error code of an answer that is not a failure: what was asked for has not been made yet.
+    // The client shows nothing for it and reports every other error.
+    static let notReadyCode: Int32 = 425
 
     // Send an ERROR envelope for the given request id.
     func sendError(id: UInt64, message: String, code: Int32 = 0) {

@@ -36,6 +36,8 @@ public enum VideoDownload {
     /// Room to leave on the volume beyond the download itself.
     static let spaceMargin: Int64 = 256 * 1024 * 1024
     static let maxRedirects = 10
+    /// How many bytes of a body of unknown length arrive between two looks at the free space.
+    static let spaceCheckInterval: Int64 = 100 * 1024 * 1024
 
     /// Downloads `text` into `dir` and returns the path of the finished file.
     /// `progress` gets the bytes received and the total, when the server said it.
@@ -54,10 +56,13 @@ public enum VideoDownload {
       from text: String, toDirectory dir: String, allowLoopbackHTTP: Bool,
       freeSpace: @escaping @Sendable (String) -> UInt64?,
       isVimeoHost: @escaping @Sendable (String?) -> Bool,
+      spaceCheckInterval: Int64 = VideoDownload.spaceCheckInterval,
       progress: @escaping @Sendable (Int64, Int64?) -> Void
     ) async throws -> String {
         let url = try VideoDownloadPolicy.check(text, allowLoopbackHTTP: allowLoopbackHTTP).get()
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        // partial files an earlier star left in this folder when it was quit mid-download
+        StaleTempFiles.cleanPartialDownloads(in: dir)
         try Task.checkCancellation()
 
         let configuration = URLSessionConfiguration.ephemeral
@@ -65,7 +70,8 @@ public enum VideoDownload {
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
         let state = Delegate(directory: dir, allowLoopbackHTTP: allowLoopbackHTTP,
-                             freeSpace: freeSpace, isVimeoHost: isVimeoHost, progress: progress)
+                             freeSpace: freeSpace, isVimeoHost: isVimeoHost,
+                             spaceCheckInterval: spaceCheckInterval, progress: progress)
         let session = URLSession(configuration: configuration, delegate: state, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
 
@@ -84,8 +90,7 @@ public enum VideoDownload {
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-                    state.start(done)
-                    task.resume()
+                    if state.start(done) { task.resume() }
                 }
             } onCancel: {
                 state.cancel()
@@ -145,16 +150,20 @@ public enum VideoDownload {
 
     /// Receives the response, the body and the redirects of one download.  Callbacks arrive one
     /// at a time on the session's queue; `lock` covers what the calling task reads.
-    private final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         private let directory: String
         private let allowLoopbackHTTP: Bool
         private let freeSpace: @Sendable (String) -> UInt64?
         private let isVimeoHost: @Sendable (String?) -> Bool
         private let progress: @Sendable (Int64, Int64?) -> Void
+        private let spaceCheckInterval: Int64
 
         private let lock = NSLock()
         private var done: CheckedContinuation<Void, Error>?
         private var cancelled = false
+        /// How the task ended, when it did so before there was a continuation to tell.
+        private var completion: Result<Void, Error>?
+        private var spaceCheckedAt: Int64 = 0
         private var _failure: VideoDownloadError?
         private var _partialPath: String?
         private var _name: String?
@@ -169,11 +178,13 @@ public enum VideoDownload {
         init(directory: String, allowLoopbackHTTP: Bool,
              freeSpace: @escaping @Sendable (String) -> UInt64?,
              isVimeoHost: @escaping @Sendable (String?) -> Bool,
+             spaceCheckInterval: Int64 = VideoDownload.spaceCheckInterval,
              progress: @escaping @Sendable (Int64, Int64?) -> Void) {
             self.directory = directory
             self.allowLoopbackHTTP = allowLoopbackHTTP
             self.freeSpace = freeSpace
             self.isVimeoHost = isVimeoHost
+            self.spaceCheckInterval = spaceCheckInterval
             self.progress = progress
         }
 
@@ -191,7 +202,20 @@ public enum VideoDownload {
         var expected: Int64? { locked { _expected } }
         var received: Int64 { locked { _received } }
 
-        func start(_ continuation: CheckedContinuation<Void, Error>) { locked { done = continuation } }
+        /// Takes the continuation that waits for the task to end.  When the download was already
+        /// cancelled, or the task has already ended, resumes it at once and returns false: there
+        /// is no task to start.
+        func start(_ continuation: CheckedContinuation<Void, Error>) -> Bool {
+            let now = locked { () -> Result<Void, Error>? in
+                if let ended = completion { return ended }
+                if cancelled { return .failure(CancellationError()) }
+                done = continuation
+                return nil
+            }
+            guard let now else { return true }
+            continuation.resume(with: now)
+            return false
+        }
         func cancel() { locked { cancelled = true } }
 
         func closeFile() {
@@ -252,12 +276,15 @@ public enum VideoDownload {
                 completionHandler(.cancel)
                 return
             }
+            // Known limit (#3908): swift-corelibs-foundation (seen with Swift 6.0.3 on Linux) converts
+            // curl's Double content length with Int64().  A Content-Length from Int64.max - 511 to
+            // Int64.max rounds to 2^63 and traps inside Foundation before this delegate is called, so
+            // star cannot refuse it.  macOS is not affected.  Windows uses the same corelibs code, so
+            // it is presumably affected too, but that is untested.
             let length = http.expectedContentLength
             let total: Int64? = length > 0 ? length : nil
-            if let total, let available = freeSpace(directory),
-               Int64(clamping: available) < total + VideoDownload.spaceMargin {
-                fail(.notEnoughSpace(needed: total + VideoDownload.spaceMargin,
-                                     available: Int64(clamping: available)))
+            // an unknown size still needs the margin to start with
+            guard hasRoom(for: total ?? 0) else {
                 completionHandler(.cancel)
                 return
             }
@@ -268,8 +295,8 @@ public enum VideoDownload {
             let ext = (name as NSString).pathExtension.lowercased()
             let base = videoFileExtensions.contains(ext)
               ? (name as NSString).deletingPathExtension : name
-            let path = VideoDownloadNaming.uniquePath(directory: directory, baseName: base,
-                                                      fileExtension: "download") + ".partial"
+            let path = (directory as NSString)
+              .appendingPathComponent(StaleTempFiles.partialDownloadName(baseName: base))
             guard FileManager.default.createFile(atPath: path, contents: nil),
                   let file = FileHandle(forWritingAtPath: path) else {
                 fail(.network(path))
@@ -304,14 +331,38 @@ public enum VideoDownload {
                 return (_received, _expected, due)
             }
             if report { progress(received, total) }
+            // nobody said how big this is, so look again as it grows
+            if total == nil, spaceCheckDue(at: received), !hasRoom(for: 0) { dataTask.cancel() }
+        }
+
+        private func spaceCheckDue(at received: Int64) -> Bool {
+            locked { () -> Bool in
+                guard received - spaceCheckedAt >= spaceCheckInterval else { return false }
+                spaceCheckedAt = received
+                return true
+            }
+        }
+
+        /// Whether `bytes` more fit on the volume with the margin to spare; records the failure
+        /// when they do not.  `bytes` is whatever a server claimed, up to Int64.max (off Apple
+        /// platforms the very largest claims never get here: see the known limit at the content length).
+        private func hasRoom(for bytes: Int64) -> Bool {
+            guard let free = freeSpace(directory) else { return true }
+            let available = Int64(clamping: free)
+            guard available - VideoDownload.spaceMargin < bytes else { return true }
+            let (sum, overflow) = bytes.addingReportingOverflow(VideoDownload.spaceMargin)
+            fail(.notEnoughSpace(needed: overflow ? .max : sum, available: available))
+            return false
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            let result: Result<Void, Error> = error.map { .failure($0) } ?? .success(())
             let continuation = locked { () -> CheckedContinuation<Void, Error>? in
+                completion = result
                 defer { done = nil }
                 return done
             }
-            if let error { continuation?.resume(throwing: error) } else { continuation?.resume() }
+            continuation?.resume(with: result)
         }
     }
 }
