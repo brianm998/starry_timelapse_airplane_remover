@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+task = 2304
+project = "star"
+head = "e2732c0cb4887c8b8dff02d8ba1ee8cb29f1ec6f"
+step = "explore"
+title = "Gherkin/cli (macos-15) · shard * red on develop: GherkinTests.GeneratedFeatureTests.testAutoPreservationKeepsAirplanesOutJpegFeature, GherkinTests.GeneratedFeatureTests.testSelectiveRemovesOnlyTrailsF"
+body = """
+`Gherkin/cli (macos-15) · shard *` is red on `develop`: it has stayed red past the long-red threshold.
+
+Failing: `GherkinTests.GeneratedFeatureTests.testAutoPreservationKeepsAirplanesOutJpegFeature`, `GherkinTests.GeneratedFeatureTests.testSelectiveRemovesOnlyTrailsFeature`, `error: cli/Tests/GherkinTests/CliFeatureRunner.swift: -[GherkinTests.GeneratedFeatureTests testAutoPreservationKeepsAirplanesOutJpegFeature] : failed: caught error: "star-removal-verify exited 1 for "autoPreservationKeepsAirplanesOutJpeg"`, `error: cli/Tests/GherkinTests/CliFeatureRunner.swift: -[GherkinTests.GeneratedFeatureTests testAutoPreservationKeepsAirplanesOutJpegFeature] : failed: caught error: "star-removal-verify exited 1 for "autoPreservationKeepsAirplanesOutJpeg" Test Case '-[GherkinTests.GeneratedFeatureTests testAutoPreservationKeepsAirplanesOutJpegFeature]' failed (114.781 seconds).`, `error: cli/Tests/GherkinTests/CliFeatureRunner.swift: -[GherkinTests.GeneratedFeatureTests testSelectiveRemovesOnlyTrailsFeature] : failed: caught error: "star-removal-verify exited 1 for "selectiveRemovesOnlyTrails"`, `error: cli/Tests/GherkinTests/CliFeatureRunner.swift: -[GherkinTests.GeneratedFeatureTests testSelectiveRemovesOnlyTrailsFeature] : failed: caught error: "star-removal-verify exited 1 for "selectiveRemovesOnlyTrails" Test Case '-[GherkinTests.GeneratedFeatureTests testSelectiveRemovesOnlyTrailsFeature]' failed (145.523 seconds).`
+Also red in the same run: cli (macos-15) · shard 2: autoHorizonVideo, autoHorizonTiff16, autoSelectiveHorizonTiff16, selectiveRemovesOnlyTrails
+
+Run: https://github.com/brianm998/starry_timelapse_airplane_remover/actions/runs/48676940561
+Commit: 1215aa02947026d97035f3fc639ad4c71f544bcf
+
+Error lines from the failed step:
+'''
+Step: Run gherkin/prove-xctest-features.sh cli gherkin-cli.log $FEATURES
+note: while processing /Users/runner/work/starry_timelapse_airplane_remover/starry_timelapse_airplane_remover/StarDecisionTrees/.build/arm64-apple-macosx/release/M"""
+expect = ["The result takes the owner's correction into account: Land now was chosen on a diagnosis card."]
