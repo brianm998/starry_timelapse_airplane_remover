@@ -1536,12 +1536,12 @@ extension Session {
     }
 
     /// Stop an extraction an open started and wait for its writers, then take back the frames folder if that open made it.  A folder
-    /// that was already there (a resumed extraction) keeps its frames.
+    /// that was already there (a resumed extraction), or that another star is extracting into, keeps its frames.
     private static func giveUpExtraction(_ source: VideoFrameSource) async {
         // A finished extraction into a folder that stays has nothing to stop, and stopping would mark the folder incomplete.
         guard source.createdOutputFolder || !source.progress.isComplete else { return }
         await source.stopAndWaitForTheWriters()
-        if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
+        source.takeBackOutputFolder()
     }
 
     // The rest of `openVideo`, once the frames are decoded or on their way.
