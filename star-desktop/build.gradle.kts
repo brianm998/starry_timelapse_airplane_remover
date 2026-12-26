@@ -5,7 +5,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("org.jetbrains.compose") version "1.7.3"
+    id("org.jetbrains.compose") // version: composeVersion in gradle.properties
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     id("com.google.protobuf") version "0.9.4"
 }
@@ -99,7 +99,7 @@ protobuf {
 // rather than failing configuration of every build on macOS.
 tasks.matching { it.name.matches(Regex("package(Release)?Dmg")) }.configureEach {
     val task = this
-    val composeVersion = "1.7.3"
+    val composeVersion = project.property("composeVersion")
     try {
         val methods = generateSequence<Class<*>>(task.javaClass) { it.superclass }
             .flatMap { it.declaredMethods.asSequence() }
