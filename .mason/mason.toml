@@ -296,7 +296,8 @@ uses = { compile = 1 }
 [suite.build-gui]
 runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 timeout = "75m" # a cold Xcode-image build needs ~35 min for the Debug StarDecisionTrees prebuild (#2110) plus the StarCore compile and tests; 45m cancelled #2432 (#2573)
-# Builds the app only. It runs no tests, so it never touches the display.
+# Builds the app, then compiles the UI tests (starUITests) with `build-for-testing` (#4050). It runs no tests, so it never
+# touches the display.
 # Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
 # its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
 # test-gui signs the same way. See .mason/scripts/xcodebuild-signed.sh. Where no identity can sign (a node
@@ -563,7 +564,10 @@ uses = { test-suite = 1 }
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
 "gui/star/**" = ["test-gui", "build-gui"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
+# build-gui is what compiles starUITests (test-gui never does). They also link StarGherkinKernel (the two entries below).
 "gui/starUITests/**" = ["test-gui", "build-gui"]
+"gherkin/StarGherkin/Sources/StarGherkinKernel/**" = ["build-gui"]
+"gherkin/StarGherkin/Package.swift" = ["build-gui"]
 "gui/star.xcodeproj/**" = ["test-gui", "build-gui", "t0-xcodeproj"]
 "gui/Assets.xcassets/**" = ["test-gui", "build-gui"]
 "gui/images/**" = ["test-gui", "build-gui"]
