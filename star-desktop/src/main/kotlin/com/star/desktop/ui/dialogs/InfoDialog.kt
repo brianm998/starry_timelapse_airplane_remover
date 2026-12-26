@@ -29,8 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import com.star.desktop.ui.components.StarArt
+import com.star.desktop.ui.components.resourcePainter
 import com.star.desktop.ui.initial.WelcomeArt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -142,7 +142,7 @@ fun InfoDialog(selected: InfoType, onSelect: (InfoType) -> Unit, onClose: () -> 
             val art = StarArt.ART_ROBOT_AND_DOG
             Box(Modifier.width(WelcomeArt.bannerWidth).height(WelcomeArt.bannerHeight).clipToBounds()) {
                 Image(
-                    painter = painterResource(art.resourcePath),
+                    painter = resourcePainter(art.resourcePath),
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.requiredSize(art.width.dp, art.height.dp)
