@@ -1,13 +1,5 @@
 {
   "mac-gui": {},
-  "desktop": {
-    "uiMultiChoiceOtherFrames": {
-      "os": ["linux", "windows"],
-      "kind": "product",
-      "reason": "\"frame.number\" says \"frame 4\" expected, it says \"frame 2\" (12-10 linux: timed out waiting for multichoice.paint.keep)",
-      "ticket": "needed",
-      "since": "2026-12-08"
-    }
-  },
+  "desktop": {},
   "cli": {}
 }

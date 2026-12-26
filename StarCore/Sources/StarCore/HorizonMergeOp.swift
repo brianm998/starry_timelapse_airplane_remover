@@ -76,6 +76,8 @@ final class HorizonMergeOp: AsyncOperation, @unchecked Sendable {
                 await frame.releaseRecomputableState()
             }
             Log.d("frame \(frame.frameIndex) done")
+        } catch is CancellationError {
+            Log.d("frame \(frame.frameIndex) horizon merge cancelled")
         } catch {
             let str = "frame \(frame.frameIndex) error during horizon merge: \(error)"
             Log.e(str)

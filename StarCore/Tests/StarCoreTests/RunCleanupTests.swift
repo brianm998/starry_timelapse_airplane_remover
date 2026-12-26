@@ -61,6 +61,8 @@ final class RunCleanupTests: XCTestCase {
         for name in frames { try write("\(framesDir)/\(name)") }
         if sidecar {
             try write("\(framesDir)/\(AudioSidecar.losslessFilename)")
+            // what a star killed while keeping the sound leaves behind
+            try write("\(framesDir)/audio.partial.aac")
             try write("\(framesDir)/.extracting/worker/image_0001.tiff")
             FrameExtractionSidecar(videoPath: sidecarVideo ?? video, videoSize: 1, videoModified: 0, frameCount: frames.count,
                                    countIsExact: true, digits: 4, format: .tiff16, accessKind: .seekable,

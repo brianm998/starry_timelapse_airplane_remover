@@ -56,6 +56,40 @@ final class HorizonMaskAccumulationTests: XCTestCase {
         try assertMajorityOfTheTwo([a, b, odd], odd: 2)
     }
 
+    private func values(_ total: MatWrapper) throws -> [Int32] {
+        let pixels = try XCTUnwrap(total.dataPtr).assumingMemoryBound(to: Int32.self)
+        return (0..<(total.cols * total.rows)).map { pixels[$0] }
+    }
+
+    func testASizeMismatchLeavesTheRunningTotalUntouched() throws {
+        let first = ImageAligner.accumulateFromFiles(nil, filenames: [mask("a", skyColumns: 3)])
+        let running = try XCTUnwrap(first.total)
+        let before = try values(running)
+
+        let outcome = ImageAligner.accumulateFromFiles(
+          running, filenames: [mask("odd", width: 6, height: 5, skyColumns: 6)])
+
+        XCTAssertEqual(outcome.loaded, [false])
+        XCTAssertEqual(try values(running), before)
+        XCTAssertEqual(try values(try XCTUnwrap(outcome.total)), before)
+    }
+
+    func testARunningTotalIsAddedToInPlace() throws {
+        let first = ImageAligner.accumulateFromFiles(nil, filenames: [mask("a", skyColumns: 3)])
+        let running = try XCTUnwrap(first.total)
+
+        let outcome = ImageAligner.accumulateFromFiles(
+          running, filenames: [mask("b", skyColumns: 5),
+                               mask("odd", width: 6, skyColumns: 6),
+                               mask("c", skyColumns: 1)])
+
+        XCTAssertEqual(outcome.loaded, [true, false, true])
+        let row: [Int32] = [3, 2, 2, 1, 1, 0, 0, 0]
+        let expected = Array([[Int32]](repeating: row, count: 4).joined())
+        XCTAssertEqual(try values(try XCTUnwrap(outcome.total)), expected)
+        XCTAssertEqual(try values(running), expected)
+    }
+
     func testARunningTotalSettlesTheSize() throws {
         let first = ImageAligner.accumulateFromFiles(nil, filenames: [mask("a", skyColumns: 3)])
         let odd = [mask("o1", width: 6, skyColumns: 6), mask("o2", width: 6, skyColumns: 6)]
