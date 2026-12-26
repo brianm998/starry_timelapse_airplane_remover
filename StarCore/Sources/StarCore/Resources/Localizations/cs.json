@@ -1369,5 +1369,7 @@
   "cli.success": "Zpracování pomocí star proběhlo úspěšně",
   "cli.success_output_folder": "Zpracování pomocí star proběhlo úspěšně, výstupní sekvence je v {0}",
   "cli.success_output_video": "Zpracování pomocí star proběhlo úspěšně, výstupní video je {0}",
-  "ui.engine_death.not_found": "Program enginu chybí nebo jej nelze spustit. Přeinstalujte star a zkontrolujte, zda jej nezablokoval antivirový program."
+  "ui.engine_death.not_found": "Program enginu chybí nebo jej nelze spustit. Přeinstalujte star a zkontrolujte, zda jej nezablokoval antivirový program.",
+  "warning.gpu_merge_failed.message": "GPU ohlásilo chybu, takže zbytek tohoto běhu se slučuje na CPU.",
+  "warning.gpu_merge_failed.suggestion": "Není třeba nic dělat: běh pokračuje, jen pomaleji. Pokud se to opakuje, vypněte slučování na GPU v nastavení zpracování."
 }

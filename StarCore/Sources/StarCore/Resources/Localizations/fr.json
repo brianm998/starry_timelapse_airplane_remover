@@ -1369,5 +1369,7 @@
   "cli.success": "Le traitement par star a réussi",
   "cli.success_output_folder": "Le traitement par star a réussi, la séquence de sortie se trouve dans {0}",
   "cli.success_output_video": "Le traitement par star a réussi, la vidéo de sortie est {0}",
-  "ui.engine_death.not_found": "Le programme du moteur est introuvable ou ne peut pas être exécuté. Réinstallez star et vérifiez que votre antivirus ne l'a pas bloqué."
+  "ui.engine_death.not_found": "Le programme du moteur est introuvable ou ne peut pas être exécuté. Réinstallez star et vérifiez que votre antivirus ne l'a pas bloqué.",
+  "warning.gpu_merge_failed.message": "Le GPU a signalé une erreur : la suite de cette exécution fusionne donc sur le CPU.",
+  "warning.gpu_merge_failed.suggestion": "Rien à faire : l’exécution continue, plus lentement. Si cela se reproduit, désactivez la fusion sur le GPU dans les réglages de traitement."
 }

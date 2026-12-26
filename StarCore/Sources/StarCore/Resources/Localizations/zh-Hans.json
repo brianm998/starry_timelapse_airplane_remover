@@ -1369,5 +1369,7 @@
   "cli.success": "star 处理成功",
   "cli.success_output_folder": "star 处理成功，输出序列位于 {0}",
   "cli.success_output_video": "star 处理成功，输出视频为 {0}",
-  "ui.engine_death.not_found": "引擎程序缺失或无法运行。请重新安装 star，并检查杀毒软件是否拦截了它。"
+  "ui.engine_death.not_found": "引擎程序缺失或无法运行。请重新安装 star，并检查杀毒软件是否拦截了它。",
+  "warning.gpu_merge_failed.message": "GPU 报告了错误，因此本次运行的剩余部分将在 CPU 上合并。",
+  "warning.gpu_merge_failed.suggestion": "无需任何操作：运行会继续，只是速度较慢。如果反复出现，请在处理设置中关闭 GPU 合并。"
 }

@@ -1369,5 +1369,7 @@
   "cli.success": "De verwerking door star is geslaagd",
   "cli.success_output_folder": "De verwerking door star is geslaagd, de uitvoerreeks staat in {0}",
   "cli.success_output_video": "De verwerking door star is geslaagd, de uitvoervideo is {0}",
-  "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd."
+  "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd.",
+  "warning.gpu_merge_failed.message": "De GPU meldde een fout, dus de rest van deze run wordt op de CPU samengevoegd.",
+  "warning.gpu_merge_failed.suggestion": "Je hoeft niets te doen: de run gaat door, maar langzamer. Blijft dit gebeuren, zet dan samenvoegen op de GPU uit in de verwerkingsinstellingen."
 }

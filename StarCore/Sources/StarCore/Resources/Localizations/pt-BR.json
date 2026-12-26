@@ -1369,5 +1369,7 @@
   "cli.success": "O processamento do star foi concluído com sucesso",
   "cli.success_output_folder": "O processamento do star foi concluído com sucesso, a sequência de saída está em {0}",
   "cli.success_output_video": "O processamento do star foi concluído com sucesso, o vídeo de saída é {0}",
-  "ui.engine_death.not_found": "O programa do motor está ausente ou não pode ser executado. Reinstale o star e verifique se o antivírus não o bloqueou."
+  "ui.engine_death.not_found": "O programa do motor está ausente ou não pode ser executado. Reinstale o star e verifique se o antivírus não o bloqueou.",
+  "warning.gpu_merge_failed.message": "A GPU informou um erro, então o restante desta execução é mesclado na CPU.",
+  "warning.gpu_merge_failed.suggestion": "Não é preciso fazer nada: a execução continua, mais devagar. Se isso continuar acontecendo, desative a mesclagem na GPU nos ajustes de processamento."
 }

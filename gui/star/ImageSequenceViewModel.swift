@@ -2634,6 +2634,7 @@ public final class ImageSequenceViewModel {
         // second sequence a user opens would be recorded silently.
         await OutputWriteFailures.shared.reset()
         await UnalignedFrames.shared.reset()
+        GPUMergeRun.start()
 
         let markerConfig = self.config.config()
         await RunMarkerStore.shared.describe(

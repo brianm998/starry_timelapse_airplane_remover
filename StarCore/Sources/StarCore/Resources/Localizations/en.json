@@ -1369,5 +1369,7 @@
   "cli.success": "star processing was successful",
   "cli.success_output_folder": "star processing was successful, output sequence is in {0}",
   "cli.success_output_video": "star processing was successful, output video is {0}",
-  "ui.engine_death.not_found": "The engine program is missing or cannot be run. Reinstall star, and check that antivirus software has not blocked it."
+  "ui.engine_death.not_found": "The engine program is missing or cannot be run. Reinstall star, and check that antivirus software has not blocked it.",
+  "warning.gpu_merge_failed.message": "The GPU reported an error, so the rest of this run merges on the CPU.",
+  "warning.gpu_merge_failed.suggestion": "Nothing to do: the run carries on, more slowly. If this keeps happening, turn off GPU merge in the processing settings."
 }

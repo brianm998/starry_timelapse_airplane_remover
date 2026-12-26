@@ -1369,5 +1369,7 @@
   "cli.success": "El procesamiento de star se completó correctamente",
   "cli.success_output_folder": "El procesamiento de star se completó correctamente, la secuencia de salida está en {0}",
   "cli.success_output_video": "El procesamiento de star se completó correctamente, el vídeo de salida es {0}",
-  "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado."
+  "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado.",
+  "warning.gpu_merge_failed.message": "La GPU informó de un error, así que el resto de esta ejecución se fusiona en la CPU.",
+  "warning.gpu_merge_failed.suggestion": "No hay que hacer nada: la ejecución continúa, más despacio. Si sigue ocurriendo, desactiva la fusión en la GPU en los ajustes de procesamiento."
 }

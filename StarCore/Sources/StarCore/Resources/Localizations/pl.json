@@ -1369,5 +1369,7 @@
   "cli.success": "Przetwarzanie star zakończyło się powodzeniem",
   "cli.success_output_folder": "Przetwarzanie star zakończyło się powodzeniem, sekwencja wyjściowa jest w {0}",
   "cli.success_output_video": "Przetwarzanie star zakończyło się powodzeniem, wyjściowe wideo to {0}",
-  "ui.engine_death.not_found": "Brakuje programu silnika lub nie można go uruchomić. Zainstaluj star ponownie i sprawdź, czy program antywirusowy go nie zablokował."
+  "ui.engine_death.not_found": "Brakuje programu silnika lub nie można go uruchomić. Zainstaluj star ponownie i sprawdź, czy program antywirusowy go nie zablokował.",
+  "warning.gpu_merge_failed.message": "GPU zgłosiło błąd, więc reszta tego przebiegu jest scalana na CPU.",
+  "warning.gpu_merge_failed.suggestion": "Nie trzeba nic robić: przebieg trwa dalej, tylko wolniej. Jeśli to się powtarza, wyłącz scalanie na GPU w ustawieniach przetwarzania."
 }

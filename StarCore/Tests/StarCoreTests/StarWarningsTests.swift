@@ -296,7 +296,9 @@ final class PassingConditionTests: XCTestCase {
         let passing: Set<StarWarning.Kind> = [.memoryPressure, .lowSystemMemory,
                                              .footprintOverBudget]
         let staying: Set<StarWarning.Kind> = [.outputWriteFailed, .lowDiskSpace, .previousRunDied,
-                                             .gpuMergeTurnedOff, .oversizedReservation, .memoryGatingDisabled,
+                                             .gpuMergeTurnedOff,
+                                             .gpuMergeFailed,
+                                             .oversizedReservation, .memoryGatingDisabled,
                                              .artifactsInvalidated, .groundAlignmentFailed,
                                              .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
                                              .videoImportedShort,
