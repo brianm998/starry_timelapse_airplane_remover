@@ -616,7 +616,6 @@ class DesktopFeatureRunner {
         t.waitForIdle()
     }
 
-    /** A click with the command (control off a Mac) key held, or a right click: by the pointer, which is what a cell reads them from. */
     /** Waits for the current frame's outlier views: until they are in, a click on a group may find nothing there. */
     private fun waitUntilLoaded(t: ComposeUiTest) {
         val loading = listOf("ui.loading_outlier_views", "ui.loading_outlier_trash_views").map { com.star.desktop.i18n.localized(it) }
@@ -624,6 +623,7 @@ class DesktopFeatureRunner {
         t.waitForIdle()
     }
 
+    /** A click with the command (control off a Mac) key held, or a right click: by the pointer, which is what a cell reads them from. */
     private fun clickWith(t: ComposeUiTest, id: String, command: Boolean = false, shift: Boolean = false, right: Boolean = false) {
         scrollGridToCell(t, id)
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
