@@ -410,6 +410,18 @@ final class VideoFrameSourceTests: XCTestCase {
 
     func testALongGOPVideoJumpsOnlyForTheUsersFrameAndNotForThePipeline() async throws {
         let video = try h264("gop", frames: 480, size: "1280x720")
+        // The sweep is held while the user's frame is asked for, so that frame can only arrive by a jump however fast or slow
+        // this machine is.  Held for long enough that a slow jump cannot outlast it.
+        let fake: (log: String, release: String)?
+        #if os(Windows)
+        fake = nil
+        #else
+        fake = try useHeldSweepFFmpeg(holdSeconds: 120)
+        #endif
+        let jumps = { (log: String) -> [String] in
+            ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+              .map(String.init).filter { $0.contains(" -ss ") }
+        }
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .longGOP)
         source.prioritize([470], reason: .pipeline)
@@ -417,11 +429,24 @@ final class VideoFrameSourceTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertFalse(source.isBeingJumpedTo(470))
         XCTAssertFalse(source.isBeingJumpedTo(471))
-        XCTAssertLessThanOrEqual(processCount(containing: source.outputFolder), 1, "only the sweep runs for pipeline requests")
+        if let fake {
+            // Not a process count: the held shell forks to sleep, and the fork is listed as a second ffmpeg for a moment.
+            XCTAssertEqual(jumps(fake.log), [], "only the sweep runs for pipeline requests")
+        } else {
+            XCTAssertLessThanOrEqual(processCount(containing: source.outputFolder), 1, "only the sweep runs for pipeline requests")
+        }
 
         source.prioritize([465], reason: .userViewing)
         try await source.waitUntilAvailable(465)
-        XCTAssertLessThan(source.progress.extracted, 450, "the jump did not run ahead of the sweep")
+        if let fake {
+            XCTAssertFalse(source.isAvailable(0), "the held sweep delivered a frame")
+            XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+            // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+            let started = jumps(fake.log)
+            XCTAssertEqual(started.count, 1, "one jump, for the user's frame: \(started)")
+            XCTAssertTrue(started.first?.contains("-start_number 466 ") == true, "\(started)")
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        }
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "gop_reference")
         for file in files(in: source.outputFolder) {
@@ -620,8 +645,8 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
-    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
-    private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {
+    /// until `release` exists (`holdSeconds` at most), so whatever is decided while it is held is decided before any frame arrives.
+    private func useHeldSweepFFmpeg(holdSeconds: Int = 30) throws -> (log: String, release: String) {
         #if os(Windows)
         throw XCTSkip("the fake ffmpeg is a shell script")
         #else
@@ -632,6 +657,7 @@ final class VideoFrameSourceTests: XCTestCase {
         let log = scratch.appendingPathComponent("ffmpeg.log").path
         let release = scratch.appendingPathComponent("ffmpeg.release").path
         let real = shippedToolsDirectory.appendingPathComponent("ffmpeg").path
+        let polls = holdSeconds * 20
         let script = """
           #!/bin/sh
           echo "$*" >> '\(log)'
@@ -639,7 +665,7 @@ final class VideoFrameSourceTests: XCTestCase {
           *' -ss '*) ;;
           *-fps_mode*)
               i=0
-              while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+              while [ ! -e '\(release)' ] && [ $i -lt \(polls) ]; do sleep 0.05; i=$((i+1)); done
               ;;
           esac
           exec '\(real)' "$@"
