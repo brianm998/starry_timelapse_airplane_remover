@@ -1321,8 +1321,7 @@ final class GuiFeatureRunner {
             return "canvas \(e.frame), \(bandText), \(resetText), sky \(element("painter.sky").exists), computing \(element("painter.computing").exists)"
         }
 
-        // The band is one drag across the canvas. A drag has not always reached the painter on the mac gui's CI runners (the first one, at
-        // `bandY`, left Reset disabled and no Sky choice in uiPainterOpens), so a drag that leaves no stroke is tried again a different way,
+        // The band is one drag across the canvas. A drag that leaves no stroke is tried again a different way,
         // and what each try left is in the error if none takes, which is what says why: a drag in the middle of the canvas, away from the
         // toolbar and the edges; then the same stroke as a row of clicks, each of which is a stroke of its own on the same band.
         let attempts: [(name: String, run: () -> Void)] = [
@@ -1343,16 +1342,6 @@ final class GuiFeatureRunner {
             ("a row of clicks at 0.4", {
                 let steps = 24 // 19 points apart on a 460 point canvas, where the brush is 27 points in radius
                 for i in 0...steps { at(0.002 + 0.996 * CGFloat(i) / CGFloat(steps), 0.4).click() }
-            }),
-            // the hook's keyboard shortcut: keys go through the key window, as menu commands do, with no hit-testing
-            ("the test hook key", {
-                self.app.typeKey("b", modifierFlags: [.command, .option, .control])
-            }),
-            // the test hook button, present under -StarUITestProbes: the same strokes added through the painter's state, for a runner whose
-            // synthesized mouse events do not reach the canvas's gesture
-            ("the test hook button", {
-                let button = self.element("painter.testpaint")
-                if button.waitForExistence(timeout: 5) { button.click() }
             }),
         ]
         var tried: [String] = []

@@ -201,7 +201,7 @@ class ImageCacheTest {
 }
 
 class ImageCacheRaceTest {
-    private fun bitmap() = androidx.compose.ui.graphics.ImageBitmap(2, 2)
+    private fun bitmap() = com.star.desktop.util.plainBitmap(2, 2)
 
     /** Runs a load that blocks in the reader, applies [during], releases it, and returns the cache, reader-call count and path. */
     private fun raced(during: (ImageCache) -> Unit): Triple<ImageCache, java.util.concurrent.atomic.AtomicInteger, String> {

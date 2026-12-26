@@ -310,8 +310,14 @@ struct FrameEditView: View {
             }
         }
         //.highPriorityGesture(self.selectionDragGesture)
-          .simultaneousGesture(self.selectionDragGesture, including: viewModel.isShowingHorizonPainter ? .none : .all)
+          .simultaneousGesture(self.selectionDragGesture, including: Self.selectionDragMask(painterShowing: viewModel.isShowingHorizonPainter))
           .cursor(self.currentCrosshairCursor)
+    }
+
+    /// While the painter is up only the selection drag is turned off (`.subviews`). `.none` would also turn off every gesture
+    /// below it, the painter's own drag among them.
+    nonisolated static func selectionDragMask(painterShowing: Bool) -> GestureMask {
+        painterShowing ? .subviews : .all
     }
 
     func currentCrosshairCursor() -> NSCursor {

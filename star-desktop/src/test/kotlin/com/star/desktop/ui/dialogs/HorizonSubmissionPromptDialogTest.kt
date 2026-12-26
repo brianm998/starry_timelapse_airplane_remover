@@ -182,7 +182,8 @@ class HorizonSubmissionPromptDialogTest {
         onNodeWithText("Copy ID").assertExists()
     }
 
-    @Test fun thePreviewDrawsTheSavedLineWhereThePictureIs() {
+    // In a UI test only because Compose's Path() needs a graphics backend, which a Compose UI registers.
+    @Test fun thePreviewDrawsTheSavedLineWhereThePictureIs() = runComposeUiTest {
         val rect = fittedPreview(200, 100, Size(400f, 400f))
         assertEquals(Rect(0f, 100f, 400f, 300f), rect)
         val path = previewPath(HorizonSave(0, true, listOf(50, 50, -1, 25, 25), 5, 100), rect)
