@@ -1365,5 +1365,8 @@
   "warning.title.nothing_to_align": "Frame Dibiarkan Tanpa Perubahan",
   "warning.nothing_to_align.message": "star tidak memiliki frame tetangga yang dapat dipakai untuk membersihkan frame {0}, sehingga piksel frame itu sendiri dipertahankan, termasuk pesawatnya. Frame lain seperti ini hanya dicatat di log.",
   "warning.title.video_imported_short": "Video Diimpor Tidak Lengkap",
-  "warning.video_imported_short.message": "{0} mungkin rusak atau tidak lengkap: {1} frame diimpor, padahal diharapkan {2}. Periksa berkas tersebut, atau salin ulang, sebelum memakai hasilnya."
+  "warning.video_imported_short.message": "{0} mungkin rusak atau tidak lengkap: {1} frame diimpor, padahal diharapkan {2}. Periksa berkas tersebut, atau salin ulang, sebelum memakai hasilnya.",
+  "cli.success": "Pemrosesan star berhasil",
+  "cli.success_output_folder": "Pemrosesan star berhasil, urutan keluaran ada di {0}",
+  "cli.success_output_video": "Pemrosesan star berhasil, video keluaran adalah {0}"
 }
