@@ -117,6 +117,11 @@ class AlreadyProven(unittest.TestCase):
             gh = Gh(jobs={1: [job(LINUX), job(MACOS, conclusion)]})
             self.assertEqual(self.proven(gh), {**EVERY, "macos": False}, conclusion)
 
+    def test_a_landing_run_with_macos_skipped_proves_only_linux(self):
+        landing = a_run(head_branch="mason/ci/1234", event="workflow_dispatch")
+        gh = Gh(runs=[landing], jobs={1: [job(LINUX), job(MACOS, "skipped")]})
+        self.assertEqual(self.proven(gh), {"linux": True, "macos": False})
+
     def test_unfinished_or_absent_job(self):
         gh = Gh(jobs={1: [job(MACOS), job(LINUX, status="in_progress")]})
         self.assertEqual(self.proven(gh), {**EVERY, "linux": False})
