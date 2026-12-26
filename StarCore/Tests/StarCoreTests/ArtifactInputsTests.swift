@@ -696,6 +696,101 @@ final class ArtifactInputsTests: XCTestCase {
                        ArtifactInputs.current(from: two).stages)
     }
 
+    // MARK: - outlier detection code and custom steps
+
+    private func customConfig() -> Config {
+        var c = config()
+        c.cleanMethod = .selective
+        c.detectionType = .custom
+        return c
+    }
+
+    /// Never saved, so the user's own steps file is left alone.
+    private func processor(_ source: AbstractBlobProcessor) -> CustomBlobProcessor {
+        let ret = CustomBlobProcessor()
+        ret.copySteps(from: source)
+        return ret
+    }
+
+    private func record(_ inputs: ArtifactInputs,
+                        withOutlierInput key: String,
+                        setTo value: String?) -> ArtifactInputs {
+        var stages = inputs.stages
+        stages[ArtifactStage.outliers.rawValue]?[key] = value
+        return ArtifactInputs(version: inputs.version, stages: stages)
+    }
+
+    func testChangingACustomStepInvalidatesTheOutliersAndNothingBeforeThem() {
+        let c = customConfig()
+        let custom = processor(MildBlobProcessor())
+        let before = ArtifactInputs.current(from: c, customProcessor: custom)
+        func stale() -> Set<ArtifactStage> {
+            ArtifactInputs.current(from: c, customProcessor: custom).staleStages(comparedTo: before)
+        }
+        XCTAssertEqual(stale(), [])
+        XCTAssertEqual(ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+                         .staleStages(comparedTo: before), [],
+                       "the same steps in another processor record the same")
+
+        // different steps
+        custom.copySteps(from: StrongBlobProcessor())
+        XCTAssertEqual(stale(), [.outliers, .output])
+
+        // one parameter of one step
+        custom.copySteps(from: MildBlobProcessor())
+        guard let index = custom.steps.firstIndex(where: {
+                  if case .smallBlobRemover = $0 { true } else { false }
+              }),
+              case .smallBlobRemover(let args) = custom.steps[index]
+        else { return XCTFail("no small blob remover to edit") }
+        custom.steps[index] = .smallBlobRemover(.init(minBlobSize: args.minBlobSize + 1,
+                                                      intensityFloor: args.intensityFloor))
+        XCTAssertEqual(stale(), [.outliers, .output])
+
+        // a disabled flag, and clearing it again
+        custom.copySteps(from: MildBlobProcessor())
+        custom.setDisabled(true, atIndex: index)
+        XCTAssertEqual(stale(), [.outliers, .output])
+        custom.setDisabled(false, atIndex: index)
+        XCTAssertEqual(stale(), [])
+    }
+
+    func testTheCustomStepsAreRecordedOnlyForTheCustomType() {
+        var c = customConfig()
+        c.detectionType = .strong
+        let before = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+        XCTAssertNil(before.stages[ArtifactStage.outliers.rawValue]?["customStepsDigest"])
+        XCTAssertEqual(ArtifactInputs.current(from: c, customProcessor: processor(StrongBlobProcessor()))
+                         .staleStages(comparedTo: before), [])
+    }
+
+    func testARecordWithoutTheNewOutlierKeysStillMatches() {
+        for type in DetectionType.allCases {
+            var c = customConfig()
+            c.detectionType = type
+            let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+            XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
+                           "\(ArtifactInputs.outlierAlgorithmVersion)")
+            var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+            old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: old), [], "\(type)")
+        }
+    }
+
+    /// The constant cannot be raised from a test, so the current record is edited to the raised value.
+    func testRaisingTheOutlierVersionInvalidatesTheOutliersAndOutputOnly() {
+        var c = customConfig()
+        c.detectionType = .strong
+        let current = ArtifactInputs.current(from: c)
+        let raised = record(current, withOutlierInput: "outlierAlgorithmVersion",
+                            setTo: "\(ArtifactInputs.outlierAlgorithmVersion + 1)")
+        XCTAssertEqual(raised.staleStages(comparedTo: current), [.outliers, .output])
+
+        let unversioned = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+        XCTAssertEqual(raised.staleStages(comparedTo: unversioned), [.outliers, .output],
+                       "a record from before the key was made by version 1")
+    }
+
     // MARK: - settings that must NOT invalidate
 
     /// Invalidating on these would discard good artifacts — and, through the keypoint

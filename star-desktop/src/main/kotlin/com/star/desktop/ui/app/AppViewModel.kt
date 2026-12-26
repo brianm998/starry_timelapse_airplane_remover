@@ -225,10 +225,11 @@ class AppViewModel(
     private val releaseCheck: suspend (running: String) -> com.star.desktop.util.GitHubRelease? = { com.star.desktop.util.ReleaseCheck.check(it) },
     /** Stands in for the engine's help RPCs, for tests. */
     helpRepository: com.star.desktop.data.HelpRepository? = null,
+    /** The engine; a test passes one that cannot start. */
+    val engine: EngineState = EngineState(scope),
+    /** Making the default reads and prunes the user's preferences file. */
+    val prefs: LocalPreferences = LocalPreferences(),
 ) {
-
-    val engine = EngineState(scope)
-    val prefs = LocalPreferences()
 
     /** The gate the horizon submission prompt is offered through, and the one-time question [StarApp] shows for it. */
     val horizonSubmissionQuestion = com.star.desktop.domain.HorizonSubmissionQuestion(prefs)

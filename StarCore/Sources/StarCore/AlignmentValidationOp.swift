@@ -141,6 +141,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         // that actually passed instead of a full step's worth.  Empty on the sequences
         // the assumption holds for, which keeps the stamped entries bit-identical there.
         let anomalousGaps = await measureCaptureGapAnomalies(median: median, config: config)
+        // a Stop skips image loads, so some gaps may be unmeasured: stamp nothing from them
+        try Task.checkCancellation()
 
         // apply the chosen median homography to all frames
         for frame in frames {

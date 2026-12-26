@@ -18,6 +18,7 @@ struct ProgressBars: View {
                       .progressViewStyle(.linear)
                       .frame(maxWidth: .infinity)
                 }
+                  .showsSystemCursorOverHorizonPainter()
             }
 
             if viewModel.loadingAllOutliers {
@@ -27,6 +28,7 @@ struct ProgressBars: View {
                     Spacer()
                     ProgressView(value: viewModel.outlierLoadingProgress)
                 }
+                  .showsSystemCursorOverHorizonPainter()
             }
         }
           .frame(maxHeight: .infinity, alignment: .bottom)

@@ -276,6 +276,7 @@ public struct ImageAccessor: Sendable {
       atSize size: ImageDisplaySize
     ) async throws -> PixelatedImage? {
         let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size)
+        if image == nil { try Task.checkCancellation() }
         try checkMatchesSequenceFormat(image, frameIndex: frameIndex, type: imageType, atSize: size)
         return image
     }
@@ -286,6 +287,7 @@ public struct ImageAccessor: Sendable {
       atSize size: ImageDisplaySize
     ) async throws -> PixelatedImage? {
         let image = await self.loadInt(frameIndex: frameIndex, type: imageType, atSize: size)
+        if image == nil { try Task.checkCancellation() }
         try checkMatchesSequenceFormat(image, frameIndex: frameIndex, type: imageType, atSize: size)
         return image
     }
@@ -340,6 +342,8 @@ public struct ImageAccessor: Sendable {
                         }
                         return image
                     } else {
+                        // cancelled while the read waited for a stream: not a missing file
+                        if Task.isCancelled { return nil }
                         // no file
                         // if this is not a request for an original file, then try
                         // to load the original and rescale it 
@@ -519,7 +523,7 @@ public struct ImageAccessor: Sendable {
                      atSize size: ImageDisplaySize,
                      overwrite: Bool) async throws
     {
-        let ok = await self.saveInt(
+        let ok = try await self.saveInt(
           image,
           frameIndex: frameIndex,
           as: type,
@@ -541,7 +545,7 @@ public struct ImageAccessor: Sendable {
                          frameIndex: Int,
                          as type: FrameViewMode,
                          atSize size: ImageDisplaySize,
-                         overwrite: Bool) async -> Bool
+                         overwrite: Bool) async throws -> Bool
     {
         var succeeded = true
         guard let filename = canonicalNameForImage(frameIndex: frameIndex,
@@ -566,7 +570,7 @@ public struct ImageAccessor: Sendable {
             // discarded — before the write path could report one, a full disk meant
             // star worked through the whole sequence, wrote nothing, and exited 0.
             let quality = outputJPEGQuality
-            let ok = await IOWork.run(path: filename, bytes: image.byteCount) {
+            let ok = try await IOWork.runUnlessCancelled(path: filename, bytes: image.byteCount) {
                 image.writeTIFFEncoding(toFilename: filename, jpegQuality: quality)
             }
             if !ok {
@@ -578,7 +582,7 @@ public struct ImageAccessor: Sendable {
             // A cache of work that is recomputed when missing: uncompressed so the
             // reload takes the direct read, and no fsync — a torn one after a
             // crash fails to decode and `loadOrCreateAlignedImage` rebuilds it.
-            let ok = await IOWork.run(path: filename, bytes: image.byteCount) {
+            let ok = try await IOWork.runUnlessCancelled(path: filename, bytes: image.byteCount) {
                 image.writeCacheTIFF(toFilename: filename)
             }
             if !ok {
@@ -592,7 +596,7 @@ public struct ImageAccessor: Sendable {
             // just be recreated next run — but not the critical "disk full, your
             // render is at risk" alert that OutputWriteFailures raises.
             let quality = outputJPEGQuality
-            let ok = await IOWork.run(path: filename, bytes: image.byteCount) {
+            let ok = try await IOWork.runUnlessCancelled(path: filename, bytes: image.byteCount) {
                 image.writeTIFFEncoding(toFilename: filename, jpegQuality: quality)
             }
             if ok, type == .horizon {
@@ -618,12 +622,12 @@ public struct ImageAccessor: Sendable {
             // everything but originals gets downscaled and saved as a jpeg. The
             // downscale is CPU work (the CPU gate); only the write holds a stream.
             if let smallSize = sizeOf(size) {
-                let downScaled = await NativeWork.run {
+                let downScaled = try await NativeWork.runUnlessCancelled {
                     image.downScaleTo(width: UInt(smallSize.width),
                                       height: UInt(smallSize.height))
                 }
                 if let downScaled {
-                    _ = await IOWork.run(path: filename, bytes: downScaled.byteCount) {
+                    _ = try await IOWork.runUnlessCancelled(path: filename, bytes: downScaled.byteCount) {
                         downScaled.saveJpeg(withQuality: 60, filename: filename,
                                             stretched: type.previewsAreStretched)
                     }

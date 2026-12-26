@@ -19,7 +19,7 @@ The shared expectations for the macOS gui and the desktop client (see `plans/GUI
   |---|---|---|---|
   | `constants.json` | disk-space ratio, keypoint divisor choices, custom frame rate rule, playback speeds, the neighbour-frame bound, the clean method choice and its texts | `SharedConstantsTests` | `SharedConstantsTest` |
   | `processingHeadline.json` | the processing screen's headline, overall and duration texts (record with `STAR_VECTORS_RECORD=1` under `swift test` in StarCore) | `ProcessingHeadlineVectorsTests` | `ProcessingHeadlineVectorsTest` |
-  | `numberInput.json` | how a typed number is read (decimal comma, stray characters invalid) and a double shown plain | StarCore `NumberInputVectorTests` | `NumberInputVectorTest` |
+  | `numberInput.json` | how a typed number is read (decimal comma, stray characters invalid) and a double shown plain | StarCore `NumberInputVectorTests`, `SharedConstantsTests` (the Speed vs. Sharpness field) | `NumberInputVectorTest` |
   | `stepRates.json` | the "about N left" per step | StarCore `StepRateVectorTests` | `StepRateVectorTest` |
   | `byteFormat.json` | a byte count as a user reads it | StarCore `ByteFormattingTests` | `SharedConstantsTest` |
 | `releases.json` | the update check: drafts and prereleases are not offered; one malformed release element does not hide a valid newer one | StarCore `ReleaseManagerTests` | `ReleaseCheckTest` |
