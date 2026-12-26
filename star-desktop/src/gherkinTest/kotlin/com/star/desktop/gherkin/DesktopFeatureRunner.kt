@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -27,9 +29,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -596,7 +596,13 @@ class DesktopFeatureRunner {
             node.performSemanticsAction(SemanticsActions.OnClick)
         } else {
             waitUntilUncovered(t, id)
-            t.onAllNodes(hasTestTag(id))[0].performClick()
+            // A spot on the frame has no action, only a place, and the place moves as the controls under the frame view change height.
+            if (SemanticsActions.OnClick !in config) {
+                waitUntilLoaded(t)
+                t.pointerInPlace(id) { listOf(center) }
+            } else {
+                t.onAllNodes(hasTestTag(id))[0].performClick()
+            }
         }
     }
 
@@ -611,6 +617,13 @@ class DesktopFeatureRunner {
     }
 
     /** A click with the command (control off a Mac) key held, or a right click: by the pointer, which is what a cell reads them from. */
+    /** Waits for the current frame's outlier views: until they are in, a click on a group may find nothing there. */
+    private fun waitUntilLoaded(t: ComposeUiTest) {
+        val loading = listOf("ui.loading_outlier_views", "ui.loading_outlier_trash_views").map { com.star.desktop.i18n.localized(it) }
+        waitFor(t, "the outlier views to load", UI_TIMEOUT_MS) { loading.all { t.onAllNodesWithText(it).fetchSemanticsNodes().isEmpty() } }
+        t.waitForIdle()
+    }
+
     private fun clickWith(t: ComposeUiTest, id: String, command: Boolean = false, shift: Boolean = false, right: Boolean = false) {
         scrollGridToCell(t, id)
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
@@ -618,10 +631,11 @@ class DesktopFeatureRunner {
         waitUntilUncovered(t, id)
         val mac = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
         val modifier = if (shift) Key.ShiftLeft else if (mac) Key.MetaLeft else Key.CtrlLeft
+        waitUntilLoaded(t)
         // the key is held through the key scope (the mouse one has none), and the pointer events carry it
         if (command || shift) t.onRoot().performKeyInput { keyDown(modifier) }
         try {
-            t.onAllNodes(hasTestTag(id))[0].performMouseInput { if (right) rightClick() else click() }
+            t.pointerInPlace(id, if (right) MouseButton.Secondary else MouseButton.Primary) { listOf(center) }
         } finally {
             if (command || shift) t.onRoot().performKeyInput { keyUp(modifier) }
         }
@@ -703,14 +717,12 @@ class DesktopFeatureRunner {
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
         t.waitForIdle()
         waitUntilUncovered(t, id)
-        t.onAllNodes(hasTestTag(id))[0].performMouseInput {
-            val c = center
-            moveTo(Offset(c.x - DRAG_HALF_PX, c.y - DRAG_HALF_PX))
-            press()
-            repeat(DRAG_STEPS) { moveBy(Offset(2 * DRAG_HALF_PX / DRAG_STEPS, 2 * DRAG_HALF_PX / DRAG_STEPS)) }
-            release()
+        waitUntilLoaded(t)
+        t.pointerInPlace(id) {
+            val from = center - Offset(DRAG_HALF_PX, DRAG_HALF_PX)
+            val step = Offset(2 * DRAG_HALF_PX / DRAG_STEPS, 2 * DRAG_HALF_PX / DRAG_STEPS)
+            List(DRAG_STEPS + 1) { from + step * it.toFloat() }
         }
-        t.waitForIdle()
     }
 
     /**
@@ -1832,15 +1844,11 @@ class DesktopFeatureRunner {
         waitFor(t, "\"$id\"", UI_TIMEOUT_MS) { t.onAllNodesWithTagExists(id) }
         t.waitForIdle()
         waitUntilUncovered(t, id)
-        t.onAllNodes(hasTestTag(id))[0].performMouseInput {
+        t.pointerInPlace(id) {
             val y = height * 0.8f
             val x0 = width * 0.002f
-            moveTo(Offset(x0, y))
-            press()
-            repeat(PAINT_STEPS) { moveBy(Offset(width * 0.996f / PAINT_STEPS, 0f)) }
-            release()
+            List(PAINT_STEPS + 1) { Offset(x0 + width * 0.996f / PAINT_STEPS * it, y) }
         }
-        t.waitForIdle()
     }
 
     /** `<dir>/<client>/<name>.png`, where dir is `STAR_GALLERY_DIR` (the gui's runner reads the same), else `<repo>/.test-data/gallery/latest`. */
