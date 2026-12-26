@@ -40,6 +40,22 @@ public struct VideoInfo: Sendable {
 /// The sound, if there is any, goes beside the frames (`AudioSidecar`) in its own codec where that is possible; keeping it never
 /// fails the import, so a video whose sound cannot be kept comes in without it.
 public func readVideoInfo(named inputPath: String, outputFolder: String) async throws -> VideoInfo {
+    let info = try await probeVideoInfo(named: inputPath)
+    // The sound goes beside the frames, for a render to put back.
+    var keptAudio: String?
+    if info.hasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
+    return info.with(hasAudio: keptAudio != nil)
+}
+
+extension VideoInfo {
+    func with(hasAudio: Bool) -> VideoInfo {
+        VideoInfo(frameRate: frameRate, codec: codec, encoder: encoder, pixelFormat: pixelFormat, muxer: muxer,
+                  hasAudio: hasAudio, resolution: resolution, sourcePath: sourcePath)
+    }
+}
+
+/// `readVideoInfo` without keeping the sound, which takes a read of the whole file: `hasAudio` says the video has some.
+func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
     let ffprobePath = ToolPaths.ffprobe
 
     func probe(_ entry: String, stream: String = "v:0") -> Task<String, Error> {
@@ -70,11 +86,7 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
     let codecTask = probe("stream=codec_name")
     let pixFmtTask = probe("stream=pix_fmt")
 
-    // The sound goes beside the frames, for a render to put back.
-    let sourceHasAudio = await hasAudioTask.value
-    var keptAudio: String?
-    if sourceHasAudio { keptAudio = await AudioSidecar.extract(from: inputPath, into: outputFolder) }
-    let hasAudio = keptAudio != nil
+    let hasAudio = await hasAudioTask.value
 
     var framesPerSecond = FrameRate.framesPerSecond(parsing: try await frameRateTask.value)
     if framesPerSecond == nil {
@@ -196,14 +208,28 @@ public func decodeVideo(
 }
 
 /// Starts extracting a video's frames in the background and returns once the first frame is on disk, with the video's
-/// description (and its sound, kept beside the frames).  The rest of the frames arrive while the caller goes on; ask the returned
-/// source which are there and which it wants first.  Throws `CancellationError`, taking back the folder this made, if the caller
-/// gives up before that.
+/// description.  The rest of the frames arrive while the caller goes on; ask the returned source which are there and which it
+/// wants first.  Throws `CancellationError`, taking back the folder this made, if the caller gives up before that.
+///
+/// The sound is not waited for: keeping it takes a read of the whole video.  `videoInfo.hasAudio` says the video has some, which
+/// is kept beside the frames in the background; a render waits for it (`AudioSidecar.planWhenReady`), and stopping the source
+/// stops it.
 public func startVideoExtraction(
     named inputPath: String,
     format: FrameDecodeFormat = .tiff16,
     settings: FrameExtractionSettings = .default,
     framesParentFolder: String? = nil
+) async throws -> (source: VideoFrameSource, videoInfo: VideoInfo) {
+    try await startVideoExtraction(named: inputPath, format: format, settings: settings,
+                                   framesParentFolder: framesParentFolder, audioTools: .bundled())
+}
+
+func startVideoExtraction(
+    named inputPath: String,
+    format: FrameDecodeFormat,
+    settings: FrameExtractionSettings,
+    framesParentFolder: String?,
+    audioTools: AudioSidecar.Tools
 ) async throws -> (source: VideoFrameSource, videoInfo: VideoInfo) {
     let source = try await VideoFrameSource.make(videoPath: inputPath, format: format, settings: settings, framesParentFolder: framesParentFolder)
     func giveUp() {
@@ -211,7 +237,7 @@ public func startVideoExtraction(
         if source.createdOutputFolder { try? FileManager.default.removeItem(atPath: source.outputFolder) }
     }
     do {
-        let infoTask = Task { try await readVideoInfo(named: inputPath, outputFolder: source.outputFolder) }
+        let infoTask = Task { try await probeVideoInfo(named: inputPath) }
         return try await withTaskCancellationHandler {
             do {
                 try await source.waitUntilAvailable(0)
@@ -221,6 +247,10 @@ public func startVideoExtraction(
             }
             let info = try await infoTask.value
             try Task.checkCancellation()
+            // Only now, so that no way of giving up above has a job to stop.
+            if info.hasAudio {
+                source.attachAudioJob(AudioSidecar.start(from: inputPath, into: source.outputFolder, tools: audioTools))
+            }
             return (source, info)
         } onCancel: {
             infoTask.cancel()

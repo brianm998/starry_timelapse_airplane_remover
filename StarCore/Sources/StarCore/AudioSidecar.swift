@@ -31,6 +31,12 @@ public enum AudioSidecar {
     /// Any other codec, copied untouched into a Matroska audio file.
     public static let losslessFilename = "audio.mka"
 
+    /// What an extraction writes into until it has succeeded, so that no render takes a half-written file for the sound.
+    /// The extension is what tells ffmpeg which container to write.
+    static let aacPartialFilename = "audio.partial.aac"
+    static let losslessPartialFilename = "audio.partial.mka"
+    static let partialFilenames = [aacPartialFilename, losslessPartialFilename]
+
     // MARK: - ffmpeg, as closures so tests need none
 
     /// What this file needs from ffmpeg and ffprobe.
@@ -132,7 +138,7 @@ public enum AudioSidecar {
 
         // A sound file left by an earlier import of something else into this folder must not be
         // mistaken for this one's.
-        for name in [losslessFilename, aacFilename] {
+        for name in [losslessFilename, aacFilename] + partialFilenames {
             try? fileManager.removeItem(atPath: "\(directory)/\(name)")
         }
 
@@ -152,17 +158,23 @@ public enum AudioSidecar {
         for attempt in attempts {
             if Task.isCancelled { return nil }
             let path = "\(directory)/\(attempt.file)"
+            let partial = "\(directory)/\(attempt.file == aacFilename ? aacPartialFilename : losslessPartialFilename)"
             var arguments = ["-y", "-i", input, "-map", "0:a:0", "-vn"]
             arguments += attempt.codecArguments
-            arguments.append(path)
+            arguments.append(partial)
 
             let ok = await tools.extractFFmpeg(arguments)
-            if ok, !Task.isCancelled, isUsable(path) {
-                Log.i("kept the audio of \(input) as \(attempt.file): \(attempt.what)")
-                return attempt.file
+            if ok, !Task.isCancelled, isUsable(partial) {
+                do {
+                    try fileManager.moveItem(atPath: partial, toPath: path)
+                    Log.i("kept the audio of \(input) as \(attempt.file): \(attempt.what)")
+                    return attempt.file
+                } catch {
+                    Log.w("could not move the audio of \(input) into place: \(error)")
+                }
             }
             // a run that failed leaves an empty or half-written file
-            try? fileManager.removeItem(atPath: path)
+            try? fileManager.removeItem(atPath: partial)
             if Task.isCancelled { return nil }
         }
 
@@ -170,7 +182,105 @@ public enum AudioSidecar {
         return nil
     }
 
+    // MARK: - keeping it in the background
+
+    private struct Job {
+        let id: UUID
+        let task: Task<Void, Never>
+    }
+
+    /// The extractions under way, by the resolved path of the folder each writes into.
+    private static let jobs = LockedBox<[String: Job]>([:])
+
+    /// Starts keeping the sound of `input` in `directory` and returns at once.  An extraction already under way into that folder is
+    /// stopped and waited for first, so two never write the same files.  Cancelling the returned task stops ffmpeg.
+    @discardableResult
+    static func start(from input: String, into directory: String, tools: Tools = .bundled()) -> Task<Void, Never> {
+        let key = resolvedPath(directory)
+        let id = UUID()
+        return jobs.withValue { jobs in
+            let earlier = jobs[key]?.task
+            earlier?.cancel()
+            // the entry is removed by the task itself, which cannot happen before it is made: that takes this lock
+            let task = Task {
+                await earlier?.value
+                if !Task.isCancelled { _ = await extract(from: input, into: directory, tools: tools) }
+                Self.jobs.withValue { if $0[key]?.id == id { $0[key] = nil } }
+            }
+            jobs[key] = Job(id: id, task: task)
+            return task
+        }
+    }
+
+    /// Returns once no extraction into `directory` is under way.  Cancelling the caller throws `CancellationError` at once and
+    /// leaves the extraction running: it belongs to the video's frame source, not to whoever waits for it.
+    public static func waitForPending(in directory: String) async throws {
+        let key = resolvedPath(directory)
+        try Task.checkCancellation()
+        // a job that replaced the one waited for is waited for too
+        while let job = jobs.get()[key] {
+            try await wait(for: job.task)
+        }
+    }
+
+    private static func wait(for task: Task<Void, Never>) async throws {
+        let waiter = LockedBox<(continuation: CheckedContinuation<Void, Never>?, resumed: Bool)>((nil, false))
+        let resume: @Sendable () -> Void = {
+            let continuation = waiter.withValue { state -> CheckedContinuation<Void, Never>? in
+                defer { state = (nil, true) }
+                return state.continuation
+            }
+            continuation?.resume()
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let alreadyOver = waiter.withValue { state -> Bool in
+                    if state.resumed { return true }
+                    state.continuation = continuation
+                    return false
+                }
+                if alreadyOver { continuation.resume(); return }
+                Task {
+                    await task.value
+                    resume()
+                }
+            }
+        } onCancel: {
+            resume()
+        }
+        try Task.checkCancellation()
+    }
+
     // MARK: - rendering
+
+    /// `plan`, once the sound is there: waits for an extraction under way into `directory`, and if the sound is then missing (the
+    /// sequence was closed, or star quit, before it was kept) extracts it again from `sourceVideoPath`.  Only into a folder whose
+    /// extraction record names that video.  Cancelling the caller stops the wait, not the extraction.
+    public static func planWhenReady(in directory: String,
+                                     sourceVideoPath: String?,
+                                     formatArguments: [String],
+                                     outputExtension: String) async throws -> AudioPlan
+    {
+        try await planWhenReady(in: directory, sourceVideoPath: sourceVideoPath, formatArguments: formatArguments,
+                                outputExtension: outputExtension, tools: .bundled())
+    }
+
+    static func planWhenReady(in directory: String,
+                              sourceVideoPath: String?,
+                              formatArguments: [String],
+                              outputExtension: String,
+                              tools: Tools) async throws -> AudioPlan
+    {
+        try await waitForPending(in: directory)
+        if path(in: directory) == nil, let sourceVideoPath,
+           FileManager.default.fileExists(atPath: sourceVideoPath),
+           FrameExtractionSidecar.read(inFolder: directory)?.videoPath == sourceVideoPath
+        {
+            start(from: sourceVideoPath, into: directory, tools: tools)
+            try await waitForPending(in: directory)
+        }
+        return plan(in: directory, formatArguments: formatArguments, outputExtension: outputExtension, tools: tools)
+    }
 
     /// How to put the sound in `directory` into a render, for the output ffmpeg will be given:
     /// `formatArguments` is its `-f <muxer>` if it will be told one, and `outputExtension` is the

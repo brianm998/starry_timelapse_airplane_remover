@@ -171,7 +171,7 @@ public enum TemporalHorizonDetector {
         outputHeight: Int
     ) async throws -> (line: [Int], activity: Double?, noHorizon: Bool) {
         let line = try await workingLine(inClean: clean)
-        let activity = await NativeWork.run {
+        let activity = try await NativeWork.runUnlessCancelled {
             groundStarActivity(frames: images, median: clean, line: line)
         }
         if let activity, activity > maxGroundStarActivity {
@@ -191,7 +191,7 @@ public enum TemporalHorizonDetector {
             throw "TemporalHorizonDetector: clean image is not 16-bit"
         }
         let w = clean.width, h = clean.height
-        return await NativeWork.run {
+        return try await NativeWork.runUnlessCancelled {
             HorizonBoundaryRefiner.refine(logLuminance: logLuminance, width: w, height: h,
                                           guess: guess)
         }

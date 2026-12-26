@@ -313,14 +313,6 @@ enum ExportHandlers {
             // so we can find the sound file decodeVideo kept beside them, if it did.
             let decodedDir = filenames.first?.pathDeletingLastComponent ?? outputPath
 
-            // What the output container will take of that sound: as it is, AAC, Opus, or nothing.
-            // The container is the one the arguments below name with `-f`.
-            let audio = vi.hasAudio  // StarCore.VideoInfo.hasAudio
-              ? AudioSidecar.plan(in: decodedDir,
-                                  formatArguments: ["-f", vi.muxer.rawValue],
-                                  outputExtension: "")
-              : AudioPlan.none("the video has none")
-
             // The list is a file for as long as ffmpeg takes to read it.
             let listPath = "\(session.scratchSessionDir)/export-\(UUID().uuidString).ffconcat"
             try VideoExport.concatList(files: found.files, frameRate: vi.frameRate)
@@ -337,6 +329,16 @@ enum ExportHandlers {
                     var prog = Star_V1_ProgressEvent(); prog.kind = .sequenceState(ev)
                     cont.yield(prog); cont.finish()
                 }
+                // What the output container will take of that sound: as it is, AAC, Opus, or nothing.
+                // The container is the one the arguments below name with `-f`.  Sound still being kept
+                // from a video just opened is waited for, here so that a cancel ends the wait.
+                let audio = vi.hasAudio  // StarCore.VideoInfo.hasAudio
+                  ? try await AudioSidecar.planWhenReady(in: decodedDir,
+                                                         sourceVideoPath: config.sourceVideoPath,
+                                                         formatArguments: ["-f", vi.muxer.rawValue],
+                                                         outputExtension: "")
+                  : AudioPlan.none("the video has none")
+
                 // an earlier video at this path is replaced only by a finished one
                 try await VideoExport.encodeReplacing(videoPath, muxer: vi.muxer) { partial in
                     try await runCancellableFFmpegWithProgress(
