@@ -116,6 +116,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # ─── Expired quarantine entries: red in a full run on develop only ────────────
+  # A job of its own, which nothing needs, so the features still run.  Only the full run on develop (the nightly's dispatch, or the
+  # same by hand): an entry ages with the calendar, so failing a smoke or branch run would turn unrelated changes red.  Everywhere
+  # else the `features` job prints an expired entry as a warning.
+  quarantine-expiry:
+    name: quarantine expiry
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop' && !inputs.smoke && !inputs.features
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Fail on an expired quarantine entry
+        run: python3 gherkin/check-quarantine.py --fail-expired
+
   # ─── The matrix: which features each client runs, in which shards ────────────
   # From the generated lists, optionally narrowed by the workflow_dispatch `features` input, dealt into shards: one matrix entry per job,
   #   {name, label, features (space separated), count, minutes, tests (swift test names), trail, validator}
