@@ -1,4 +1,4 @@
-.PHONY: release local-release clean install local-install
+.PHONY: release local-release clean install local-install mri
 
 release:
 	time bash release.sh && say 'the release is done' || say 'the release has failed, come have a look at what is wrong'
@@ -8,6 +8,8 @@ local-release:
 
 install:
 	open .build/star_app_*.pkg
+
+mri: local-release local-install
 
 local-install:
 	sudo rm -rf /Applications/Star.app && sudo cp -rf .build/AdHoc/Star.app /Applications/

@@ -804,11 +804,11 @@ final class FrameOutlierProcessorTests: FrameHarnessTestCase {
     }
 
     /// Nothing written means nothing to load, and the loader has to say so rather than throwing out of
-    /// the frame's setup.
+    /// the frame's setup.  A file that is there and cannot be read throws (`UnreadableOutlierFileTests`).
     func testLoadingWithNothingWrittenGivesNil() async throws {
         let h = try await FrameHarness.make(frameCount: 1, named: "binarynone")
         harness = h
-        let loaded = await processor(h).loadOutliersFromFile()
+        let loaded = try await processor(h).loadOutliersFromFile()
         XCTAssertNil(loaded)
     }
 

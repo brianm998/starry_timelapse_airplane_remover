@@ -59,7 +59,7 @@ sourceSets {
 
 dependencies {
     implementation(compose.desktop.currentOs)
-    implementation(compose.material3)
+    implementation("org.jetbrains.compose.material3:material3:1.9.0") // material3 has its own version line
 
     // Proto messages only — NO gRPC plugin (transport is hand-rolled stdio framing).
     implementation("com.google.protobuf:protobuf-kotlin-lite:4.37.1")
@@ -74,7 +74,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Headless Compose tests of stateless dialogs (SpeedSharpnessDialogTest); the gherkinTest source set already uses it.
-    testImplementation(compose.desktop.uiTestJUnit4)
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4:${property("composeVersion")}")
 }
 
 // Generate protobuf-java-lite + protobuf-kotlin-lite extensions. No gRPC.
@@ -645,7 +645,7 @@ if (project.hasProperty("star.testimpact")) {
         "testImpactCompileOnly"("org.junit.platform:junit-platform-launcher:1.10.1")
         "testImpactImplementation"("org.jacoco:org.jacoco.core:0.8.12")
         // The Compose compiler plugin runs on every source set and refuses one without the runtime.
-        "testImpactCompileOnly"(compose.runtime)
+        "testImpactCompileOnly"("org.jetbrains.compose.runtime:runtime:${property("composeVersion")}")
     }
     val impactDir = (findProperty("star.testimpact.dir") as String?)?.let { file(it) }
         ?: layout.buildDirectory.dir("test-impact").get().asFile
@@ -682,7 +682,7 @@ val gherkinTestSourceSet: SourceSet = sourceSets.create("gherkinTest") {
     runtimeClasspath += output + compileClasspath + configurations.testRuntimeClasspath.get()
 }
 dependencies {
-    "gherkinTestImplementation"(compose.desktop.uiTestJUnit4)
+    "gherkinTestImplementation"("org.jetbrains.compose.ui:ui-test-junit4:${property("composeVersion")}")
     "gherkinTestImplementation"(kotlin("test"))
 }
 configurations[gherkinTestSourceSet.implementationConfigurationName].extendsFrom(configurations.implementation.get())
