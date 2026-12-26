@@ -127,6 +127,10 @@ compose.desktop {
         // outlier under the pointer. The JVM's default is a quarter of the machine's RAM, which on a big machine
         // lets a leak grow to tens of GB at the daemon's expense; this makes one an OutOfMemoryError instead.
         jvmArgs += listOf("-Xmx3g")
+        // The folder picker is attached to star's window by its X11 id, which only the AWT peer knows (PickerEventLoop.kt).
+        if (System.getProperty("os.name").lowercase().contains("linux")) {
+            jvmArgs += listOf("--add-opens=java.desktop/java.awt=ALL-UNNAMED", "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
+        }
         // jpackage is absent from some JDKs used to run Gradle (notably the JetBrains Runtime that ships
         // with Android Studio). Point the packaging step at a full JDK (21+, with jpackage) without
         // changing the JVM used for compilation: -Pstar.jpackage.jdk=/path or STAR_JPACKAGE_JDK env.
