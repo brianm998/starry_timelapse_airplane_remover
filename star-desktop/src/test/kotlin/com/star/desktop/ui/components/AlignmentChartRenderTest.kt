@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.star.desktop.domain.AlignmentData
@@ -38,7 +39,7 @@ class AlignmentChartRenderTest {
     private val frames = 300
 
     /** Ctrl held, which is what makes the wheel zoom rather than scroll the page. */
-    private val ctrl = androidx.compose.ui.input.pointer.PointerKeyboardModifiers(isCtrlPressed = true)
+    private val ctrl = PointerKeyboardModifiers(isCtrlPressed = true)
 
     /** A sequence with a drifting alignment: each neighbor's deviation follows a slow wave, a few of them distrusted. */
     private fun data(): AlignmentData = AlignmentData(
@@ -123,22 +124,31 @@ class AlignmentChartRenderTest {
         assertTrue(differs(plain, zoomed), "the wheel did nothing")
     }
 
+    /** The frame a click near the right of the deviation chart picks after one turn of the wheel with [modifiers] held. */
+    private fun frameClickedAfterWheel(modifiers: PointerKeyboardModifiers): Int {
+        val picked = mutableListOf<Int>()
+        render("alignment_charts_wheel", picked) { scene ->
+            hover(scene, Offset(400f, 150f))
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(400f, 150f), scrollDelta = Offset(0f, -4f), keyboardModifiers = modifiers)
+            scene.render(48_000_000)
+            val at = Offset(700f, 150f)
+            scene.sendPointerEvent(PointerEventType.Move, at, keyboardModifiers = PointerKeyboardModifiers())
+            scene.render(64_000_000)
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true), keyboardModifiers = PointerKeyboardModifiers())
+            scene.render(80_000_000)
+            scene.sendPointerEvent(PointerEventType.Release, at, keyboardModifiers = PointerKeyboardModifiers())
+            scene.render(96_000_000)
+        }
+        return picked.single()
+    }
+
+    /** Read from the frame a click lands on rather than from the pixels, which are not the same from run to run on Windows. */
     @Test fun theWheelAloneLeavesTheChartForThePageToScroll() {
-        val plain = render("alignment_charts_plain")
-        val scrolled = render("alignment_charts_scrolled") { scene ->
-            hover(scene, Offset(400f, 150f))
-            scene.sendPointerEvent(PointerEventType.Scroll, Offset(400f, 150f), scrollDelta = Offset(0f, -4f))
-            scene.render(48_000_000)
-        }
-        // Only the pointer's own tooltip differs from an untouched chart; the frames shown are the same, so the x axis labels are.
-        // The same pointer movements without the wheel (a scroll event carries the pointer to its position, as a move does).
-        val hovered = render("alignment_charts_hover_only") { scene ->
-            hover(scene, Offset(400f, 150f))
-            scene.sendPointerEvent(PointerEventType.Move, Offset(400f, 150f))
-            scene.render(48_000_000)
-        }
-        assertTrue(!differs(hovered, scrolled), "the plain wheel moved the chart")
-        assertTrue(differs(plain, hovered))
+        // The plot runs from x=62 to x=890: unzoomed, x=700 is about frame 230; zoomed about x=400 it is an earlier one.
+        val plain = frameClickedAfterWheel(PointerKeyboardModifiers())
+        assertTrue(plain in 227..233, "the plain wheel moved the chart: picked $plain")
+        val zoomed = frameClickedAfterWheel(ctrl)
+        assertTrue(zoomed < 215, "with Ctrl held the same click should land on an earlier frame: picked $zoomed")
     }
 
     @Test fun aSidewaysScrollPansAZoomedChart() {

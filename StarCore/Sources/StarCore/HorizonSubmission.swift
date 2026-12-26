@@ -431,7 +431,7 @@ public struct HorizonSubmissionBuilder: Sendable {
 
     private func decode(index: Int, path: String, name: String) async throws -> PixelatedImage {
         try await imageSequence.source.waitUntilAvailable(index)
-        let image = await NativeWork.run { PixelatedImage(filename: path) }
+        let image = try await NativeWork.runUnlessCancelled { PixelatedImage(filename: path) }
         guard let image else { throw HorizonSubmissionError.unreadable(name) }
         guard image.bitsPerComponent == 8 || image.bitsPerComponent == 16 else {
             throw HorizonSubmissionError.unsupportedFrame(name)
@@ -454,7 +454,7 @@ public struct HorizonSubmissionBuilder: Sendable {
     {
         try createParent(of: url)
         let path = url.path
-        let written = await NativeWork.run { () -> Bool in
+        let written = try await NativeWork.runUnlessCancelled { () -> Bool in
             var output = image
             if treatment != .reencode,
                max(image.width, image.height) > Self.reducedLongEdge
@@ -578,13 +578,13 @@ public struct HorizonSubmissionBuilder: Sendable {
                           layout: Layout) async throws -> (sky: [Bool], uniform: Bool)
     {
         let path = source.source
-        let image = await NativeWork.run { PixelatedImage(filename: path) }
+        let image = try await NativeWork.runUnlessCancelled { PixelatedImage(filename: path) }
         guard let image else { throw HorizonSubmissionError.unreadable(source.file) }
         guard image.width == layout.width, image.height == layout.height else {
             throw HorizonSubmissionError.wrongSize(file: source.file, width: image.width,
                                                    height: image.height)
         }
-        let sky = await NativeWork.run { Self.sky(of: image) }
+        let sky = try await NativeWork.runUnlessCancelled { Self.sky(of: image) }
         guard let sky, let first = sky.first else {
             throw HorizonSubmissionError.unreadable(source.file)
         }
@@ -598,7 +598,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         try createParent(of: url)
         let path = url.path
         let width = layout.width, height = layout.height
-        let written = await NativeWork.run { () -> Bool in
+        let written = try await NativeWork.runUnlessCancelled { () -> Bool in
             Self.image(sky.map { $0 ? 255 : 0 }, width: width, height: height, channels: 1)?
               .writeTIFFEncoding(toFilename: path) ?? false
         }
@@ -690,7 +690,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         let url = directory.appendingPathComponent("overlay.jpg")
         let path = url.path
         let width = layout.width, height = layout.height
-        let written = await NativeWork.run { () -> Bool in
+        let written = try await NativeWork.runUnlessCancelled { () -> Bool in
             let size = Self.fit(width: width, height: height, longEdge: Self.overlayLongEdge)
             guard let small = size.width == width
                     ? image

@@ -385,7 +385,8 @@ min_tests = 1550 # measured 1563 test cases on 2026-11-11; 1625 was unreachable
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
-# changed file). The whole suite runs once at landing instead: pr-gate.yml:255 and :332 run the whole package.
+# changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate skips its macOS
+# job on a landing branch and runs the whole package on Linux only).
 narrow_command = "bash .mason/scripts/link-artifacts.sh; mkdir -p .build && env STAR_USE_GPU_FOR_MERGE=0 STAR_HEAP_HUNT_SCALE=4 swift test --disable-build-manifest-caching --package-path StarCore --parallel --disable-swift-testing --xunit-output .build/test-StarCore.xml {tests} 2>&1"
 narrow_tests = "StarCore/Tests/StarCoreTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
@@ -394,7 +395,7 @@ narrow_never = ["StarCore/Package.swift", "StarCore/Package.resolved", "StarCore
 # The narrowed run is plain `swift test --parallel` (no class shards: the junit file then holds just the narrowed cases).
 # The smoke classes are the whole-tree guards that must run on every StarCore change.
 narrow_smoke = ["LocalizationTests", "ConfigRoundTripTests", "ArtifactInputsTests"]
-whole_later = "ci" # pr-gate.yml:255 (static job, StarCore package tests) and :332 (macos job)
+whole_later = "batch"
 
 [suite.test-daemon]
 # a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
@@ -405,7 +406,8 @@ min_tests = 311 # measured 2026-11-12: 316 cases, 3 skipped, 313 run; #1536 merg
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
-# changed file). The whole suite runs once at landing instead: pr-gate.yml:258 runs the whole package.
+# changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs the daemon
+# tests on Linux only).
 narrow_command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path daemon --parallel --disable-swift-testing --xunit-output .build/test-daemon.xml {tests} 2>&1"
 narrow_tests = "daemon/Tests/StarDaemonTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
@@ -414,7 +416,7 @@ narrow_never = ["daemon/Package.swift", "daemon/Package.resolved", "daemon/Tests
 # An edit to ExportEndToEndTestCase.swift (a base class with no test methods) would otherwise narrow to that class
 # alone and run 0 tests. The smoke class (an export-path subclass) keeps the narrowed filter set non-empty (#1973).
 narrow_smoke = ["ExportSequenceTests"]
-whole_later = "ci" # pr-gate.yml:258 (daemon package tests)
+whole_later = "batch"
 
 [suite.test-cli]
 # a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
@@ -487,7 +489,7 @@ level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (MASON s386): classes holding an
 # edited line, or naming a changed file. Nothing before landing runs these tests whole: pr-gate has no xcodebuild
-# (its macOS job runs only the StarCore and daemon package tests), so the batch tier in landing.toml runs them whole once
+# (its macOS job runs only the StarCore package tests), so the batch tier in landing.toml runs them whole once
 # per batch (whole_later = "batch"). Shared code, the project, assets and strings run the smoke classes in a task's test step.
 narrow_command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh {tests} 2>&1"
 narrow_tests = "gui/starTests/*.swift"
@@ -544,8 +546,8 @@ uses = { test-suite = 1 }
 # A union cannot take a path out of `StarCore/**`, so a catalogue change also runs test-StarCore (stricter, slower).
 # ---------------------------------------------------------------------------------------------
 [impact]
-"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
-"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"logging/**" = ["test-logging", "build-logging", "build-StarCpp", "build-StarCore", "test-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
+"StarCpp/**" = ["test-StarCpp", "test-StarCpp-qos", "test-StarCpp-wgpu", "build-StarCpp", "build-StarCore", "test-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]

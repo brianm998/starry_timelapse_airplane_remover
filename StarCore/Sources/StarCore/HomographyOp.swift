@@ -30,6 +30,8 @@ final class HomographyOp: AsyncOperation, @unchecked Sendable {
             Log.d("frame \(frame.frameIndex) start")
             let _ = try await frame.loadOrCreateHomography(of: mode)
             Log.d("frame \(frame.frameIndex) done")
+        } catch is CancellationError {
+            Log.d("frame \(frame.frameIndex) homography calculation cancelled")
         } catch {
             let str = "frame \(frame.frameIndex) error during homography calculation: \(error)"
             Log.e(str)

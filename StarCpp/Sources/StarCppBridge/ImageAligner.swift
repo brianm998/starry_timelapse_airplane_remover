@@ -28,7 +28,7 @@ public enum ImageAligner {
     /// `useGPU` only ever applies to the all-resident path (never streaming), and even
     /// there is a request, not a guarantee — see `GPUCapability`. On by default so a
     /// caller that does not think about GPU acceleration gets it when the machine
-    /// supports it, same as `Config.useGPUForMerge`'s own default. Every `useGPU` here is forced
+    /// supports it (`Config.useGPUForMerge`'s own default is narrower). Every `useGPU` here is forced
     /// off when `STAR_USE_GPU_FOR_MERGE=0` is in the environment (`GPUCapability.mergeForcedOff`).
     ///
     /// `rows` asks for only those rows of the merge, for a caller that will read no others: each
@@ -301,6 +301,7 @@ public enum ImageAligner {
 
     /// Load horizon masks from files and add them to an existing CV_32S accumulator.
     /// Pass nil for `accum` to start a fresh accumulation from the files only.
+    /// `accum` is added to in place, and the returned total shares its buffer.
     ///
     /// Returns the new total and, per file, whether it was actually loaded and added (a missing
     /// or wrong-sized file is skipped, and must not count towards a vote).

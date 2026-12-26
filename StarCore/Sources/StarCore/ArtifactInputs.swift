@@ -216,6 +216,17 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      calibrateGroundFocalLength).
     public static let earthAlignmentAlgorithmVersion = 2
 
+    /// Which version of the outlier detection *code* (blob finding, connecting, trimming and the
+    /// features computed for each group) produced the stored outlier groups: the lever for a
+    /// change there, which invalidates the groups and the output painted from them and keeps the
+    /// alignment.
+    ///
+    /// A record that lacks the key was made by version 1 (`valuesAssumedWhenMissing`), so it is
+    /// kept until this is raised.
+    ///
+    /// - 1: everything before this key existed, and the first recorded value.
+    public static let outlierAlgorithmVersion = 1
+
     /// Which version of `CombinedHorizonDetector`, as `FrameHorizonProcessor` runs it on each
     /// frame of a moving sequence, produced the stored first-round horizon masks.
     ///
@@ -295,7 +306,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     // MARK: - Reading the current settings
 
     public static func current(from config: Config,
-                               inputFrames: [InputFrame]? = nil) -> ArtifactInputs {
+                               inputFrames: [InputFrame]? = nil,
+                               customProcessor: CustomBlobProcessor = customBlobProcessor)
+      -> ArtifactInputs
+    {
         ArtifactInputs(stages: [
             ArtifactStage.horizon.rawValue:       horizonInputs(config),
             ArtifactStage.mergedHorizon.rawValue: mergedHorizonInputs(config),
@@ -303,7 +317,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             ArtifactStage.alignment.rawValue:     alignmentInputs(config),
             ArtifactStage.horizonConsensus.rawValue: horizonConsensusInputs(config),
             ArtifactStage.alignedMerge.rawValue: alignedMergeInputs(config),
-            ArtifactStage.outliers.rawValue:      outlierInputs(config),
+            ArtifactStage.outliers.rawValue:      outlierInputs(config, customProcessor),
             ArtifactStage.output.rawValue:        outputInputs(config),
         ], inputFrames: inputFrames)
     }
@@ -537,7 +551,11 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///
     /// Recorded only for a clean method that has outliers at all: for `.automatic(false)`
     /// no outlier group is ever written, so nothing about their detection can be stale.
-    private static func outlierInputs(_ config: Config) -> [String: String] {
+    ///
+    /// The custom type's steps are not in `Config`: they are read from `customProcessor`, and
+    /// recorded as a digest.
+    private static func outlierInputs(_ config: Config,
+                                      _ customProcessor: CustomBlobProcessor) -> [String: String] {
         var inputs: [String: String] = [
             "cleanMethod": str(config.cleanMethod),
         ]
@@ -547,6 +565,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         inputs["intermediateFormatVersion"] = str(intermediateFormatVersion)
 
         inputs["detectionType"] = config.detectionType.rawValue
+        inputs["outlierAlgorithmVersion"] = str(outlierAlgorithmVersion)
+        if config.detectionType == .custom {
+            inputs["customStepsDigest"] = digest(of: customProcessor.stepsToRun())
+        }
         inputs["ignoreLowerPixels"] = str(config.ignoreLowerPixels)
         // The radius of neighbouring frames each group is classified against.
         inputs["numberFinalProcessingNeighborsNeeded"] =
@@ -595,7 +617,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// Keys that were added to a stage's inputs after records already existed on disk.  When the stored record lacks one, it
     /// is skipped by `differences`, or every existing sequence would be rebuilt once on upgrade just for the key appearing.
     /// Add a key here when a new input is recorded that an old record could not have had.
-    static let keysAddedLater: Set<String> = ["sourceFrameFormat"]
+    static let keysAddedLater: Set<String> = ["sourceFrameFormat", "outlierAlgorithmVersion",
+                                              "customStepsDigest"]
+
+    /// For a key in `keysAddedLater` that is a code version: what a record lacking it was made with.  Such a record is
+    /// skipped only while the current value is still this one, so raising the version reaches it too.
+    static let valuesAssumedWhenMissing: [String: String] = ["outlierAlgorithmVersion": "1"]
 
     /// Which recorded settings differ from `other`, per stage, as
     /// `"name 2000 -> 3000"` strings ready for a log line.
@@ -619,11 +646,15 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             var moved: [String] = []
             var appearedOrLeft: [String] = []
             for key in Set(mine.keys).union(theirs.keys).sorted() {
-                let before = theirs[key]
+                var before = theirs[key]
                 let after = mine[key]
+                // A record written before this key existed does not say what it was: not evidence of a change,
+                // unless the key is a code version, where it was the first one.
+                if before == nil, Self.keysAddedLater.contains(key) {
+                    guard let assumed = Self.valuesAssumedWhenMissing[key] else { continue }
+                    before = assumed
+                }
                 guard before != after else { continue }
-                // A record written before this key existed does not say what it was: not evidence of a change.
-                if before == nil, Self.keysAddedLater.contains(key) { continue }
                 let described = "\(key) \(before ?? "<unset>") -> \(after ?? "<unset>")"
                 if before != nil, after != nil {
                     moved.append(described)
@@ -749,6 +780,20 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     }
 
     // MARK: - Value formatting
+
+    /// The steps a custom run would execute, in order with their parameters; a disabled step is not among them, so
+    /// disabling one changes this and editing a disabled one does not.  Sorted keys, so the same steps give the same
+    /// digest in every run.
+    private static func digest(of steps: [BlobProcessingType]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        do {
+            return HorizonSubmissionBuilder.sha256Hex(try encoder.encode(steps))
+        } catch {
+            Log.w("could not encode the custom detection steps: \(error)")
+            return "unencodable"
+        }
+    }
 
     /// One place that turns a setting into its recorded form, so a value cannot be
     /// written one way and compared another.
