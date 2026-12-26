@@ -692,6 +692,10 @@ tasks.register<Test>("gherkinTest") {
     useJUnitPlatform()
     // Compose UI tests render offscreen: no Xvfb on Linux.
     systemProperty("java.awt.headless", "true")
+    // runDesktopComposeUiTest runs its whole body under a coroutines runTest with the library's default limit, 60 s of real time,
+    // which its own testTimeout does not change, and a feature that processes a sequence takes minutes. The feature runner's step
+    // watchdog is the bound on a hang.
+    systemProperty("kotlinx.coroutines.test.default_timeout", "6h")
     systemProperty("star.repo.root", rootProject.projectDir.parentFile.absolutePath)
     // The test-data cache (see test_data/fetch.sh): $STAR_TEST_DATA, else <repo>/.test-data (resolved by the runner).
     System.getenv("STAR_TEST_DATA")?.takeIf { it.isNotEmpty() }?.let { systemProperty("star.test.data", it) }
