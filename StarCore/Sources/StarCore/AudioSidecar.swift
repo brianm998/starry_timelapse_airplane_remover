@@ -74,7 +74,7 @@ public enum AudioSidecar {
                   var all = ["-hide_banner", "-nostdin", "-loglevel", "error"]
                   all += arguments
                   do {
-                      _ = try shellOut(to: ffmpegPath, arguments: all)
+                      _ = try shellOut(to: ffmpegPath, arguments: all, timeout: nil)   // an encode
                       return true
                   } catch {
                       Log.d("ffmpeg \(arguments.joined(separator: " ")) failed: \(error)")

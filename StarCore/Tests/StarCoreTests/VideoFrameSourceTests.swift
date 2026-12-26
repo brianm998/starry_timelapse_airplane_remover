@@ -34,7 +34,7 @@ final class VideoFrameSourceTests: XCTestCase {
     // MARK: fixtures
 
     private func ffmpeg(_ arguments: [String]) throws {
-        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + arguments)
+        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + arguments, timeout: nil)
     }
 
     /// A video in its own folder (so its frames folder is its own too).

@@ -1,4 +1,5 @@
 import Foundation
+import logging
 
 // shell out stuff
 
@@ -83,10 +84,31 @@ final class ChildCancellation: @unchecked Sendable {
 }
 
 
+/// How long `shellOut` lets a child run.
+enum ShellOutLimit {
+    /// For a probe, which reads a header or a list and answers at once.  The same as `FFmpegCapabilities.run`.
+    static let probe: TimeInterval = 30
+
+    /// For a probe that reads (or decodes) every frame of a video, which takes longer the bigger the video is: the time
+    /// reading it at 1 MB/s would take, and at least ten minutes.
+    static func wholeFile(_ path: String) -> TimeInterval {
+        let bytes = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.doubleValue ?? 0
+        return max(600, bytes / 1_000_000)
+    }
+}
+
+/// Runs `executable` and returns what it wrote to stdout.  Output that is not valid UTF-8 (ffmpeg echoes file names and
+/// metadata as they are stored) has the bad bytes replaced; the rest is kept.
+///
+/// A child still running after `timeout` seconds is asked to stop (SIGTERM), killed `killGrace` later if it ignored that,
+/// and reported as `ShellOutTimeout`.  Pass nil for work that has no limit, like an encode.  A grandchild that keeps
+/// the output pipes open holds the call for a few seconds at most.
 func shellOut(
   to executable: String,        // needs full path name
   arguments args: [String],
-  at workingDirectory: String? = nil) throws -> String
+  at workingDirectory: String? = nil,
+  timeout: TimeInterval? = ShellOutLimit.probe,
+  killGrace: TimeInterval = 2) throws -> String
 {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
@@ -110,6 +132,21 @@ func shellOut(
     let cancellation = ChildCancellation.current
     try cancellation?.throwIfCancelled()
 
+    // Both pipes are drained while the child runs. Waiting for exit first, and only then reading,
+    // deadlocks a child that writes more than a pipe holds (64 KB): it blocks on the full pipe,
+    // never exits. ffmpeg's `-progress` and probe output get there. Each pipe has a reader of its
+    // own because a child that fills one while the parent is blocked reading the other deadlocks
+    // just the same. The readers take what comes as it comes, rather than read to end of file, so
+    // that a pipe which never ends does not hold a thread or lose what it has said.
+    let stdoutReader = PipeReader(stdoutPipe)
+    let stderrReader = PipeReader(stderrPipe)
+    defer {
+        stdoutReader.stop()
+        stderrReader.stop()
+    }
+    let exited = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in exited.signal() }
+
     do {
         try process.run()
     } catch {
@@ -119,31 +156,44 @@ func shellOut(
     cancellation?.track(process)
     defer { cancellation?.untrack(process) }
 
-    // Both pipes are drained while the child runs. Waiting for exit first, and only then reading,
-    // deadlocks a child that writes more than a pipe holds (64 KB): it blocks on the full pipe,
-    // never exits, and `waitUntilExit` never returns. ffmpeg's `-progress` and probe output get
-    // there. Each pipe has a reader of its own because a child that fills one while the parent is
-    // blocked reading the other deadlocks just the same.
-    let collected = PipeCollector()
-    let readers = DispatchGroup()
-    for (pipe, isStdout) in [(stdoutPipe, true), (stderrPipe, false)] {
-        readers.enter()
-        DispatchQueue.global().async {
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            collected.set(data, stdout: isStdout)
-            readers.leave()
+    var timedOut = false
+    var ended = true
+    if let timeout {
+        if exited.wait(timeout: .now() + timeout) == .timedOut {
+            timedOut = true
+            process.terminate()
+            if exited.wait(timeout: .now() + killGrace) == .timedOut {
+                #if os(Windows)
+                process.terminate()
+                #else
+                kill(process.processIdentifier, SIGKILL)
+                #endif
+                // Bounded too: a child stuck in the kernel (a dead network volume) does not die even of this.
+                ended = exited.wait(timeout: .now() + 0.5) == .success
+            }
         }
+    } else {
+        exited.wait()
     }
-    process.waitUntilExit()
-    readers.wait()
+
+    // The rest of the output: at end of file at once, unless a grandchild holds a pipe.
+    let drainDeadline = DispatchTime.now() + min(5, timeout ?? 5)
+    if ended {
+        stdoutReader.waitForEnd(until: drainDeadline)
+        stderrReader.waitForEnd(until: drainDeadline)
+    }
 
     // A child that was killed for a cancel did not fail: say so, rather than report its exit code.
     if cancellation?.isCancelled == true { throw CancellationError() }
 
-    let stdoutData = collected.stdout
-    let stderrData = collected.stderr
-    let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-    let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+    let stdout = String(decoding: stdoutReader.data, as: UTF8.self)
+    let stderr = String(decoding: stderrReader.data, as: UTF8.self)
+
+    if timedOut, let timeout {
+        let failure = ShellOutTimeout(executable: executable, limit: timeout, output: stdout, errorOutput: stderr)
+        Log.w("\(executable) \(args.joined(separator: " ")) did not finish within \(timeout) seconds and was stopped")
+        throw failure
+    }
 
     if process.terminationStatus != 0 {
         throw ShellOutError(
@@ -157,16 +207,53 @@ func shellOut(
 }
 
 
-/// What the two reader threads collected.
-private final class PipeCollector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var out = Data(), err = Data()
-    func set(_ data: Data, stdout: Bool) {
-        lock.lock(); defer { lock.unlock() }
-        if stdout { out = data } else { err = data }
+/// Collects what comes out of one pipe.
+private final class PipeReader: @unchecked Sendable {
+    private let handle: FileHandle
+    private let collected = LockedBox(Data())
+    private let end = DispatchSemaphore(value: 0)
+
+    init(_ pipe: Pipe) {
+        handle = pipe.fileHandleForReading
+        handle.readabilityHandler = { [collected, end] handle in
+            let data = handle.availableData
+            if data.isEmpty {
+                handle.readabilityHandler = nil
+                end.signal()
+            } else {
+                collected.withValue { $0.append(data) }
+            }
+        }
     }
-    var stdout: Data { lock.lock(); defer { lock.unlock() }; return out }
-    var stderr: Data { lock.lock(); defer { lock.unlock() }; return err }
+
+    func waitForEnd(until deadline: DispatchTime) {
+        _ = end.wait(timeout: deadline)
+    }
+
+    func stop() {
+        handle.readabilityHandler = nil
+    }
+
+    var data: Data { collected.get() }
+}
+
+/// A child that was stopped for running past its time limit.
+struct ShellOutTimeout: Error, CustomStringConvertible {
+    let executable: String
+    let limit: TimeInterval
+    let output: String
+    let errorOutput: String
+
+    var description: String {
+        return """
+        ShellOutTimeout: \(executable) did not finish within \(limit) seconds
+        STDOUT:
+        \(output)
+
+        STDERR:
+        \(errorOutput)
+        """
+    }
 }
 
 struct ShellOutError: Error, CustomStringConvertible {
