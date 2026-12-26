@@ -7,6 +7,18 @@ final class VideoFrameSourceTests: XCTestCase {
     private var scratch: URL!
     private var previousOverride: String?
 
+    /// Each distinct clip is encoded once for the class, into this folder, and copied to each test that asks for it.
+    private static let clipFolder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("VideoFrameSourceTests-clips-\(UUID().uuidString)")
+    /// The encoded clips, by what was asked of ffmpeg.
+    private static let clips = LockedBox<[[String]: String]>([:])
+
+    override class func tearDown() {
+        try? FileManager.default.removeItem(at: clipFolder)
+        clips.set([:])
+        super.tearDown()
+    }
+
     private var shippedToolsDirectory: URL {
         URL(fileURLWithPath: #filePath)
           .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -37,7 +49,8 @@ final class VideoFrameSourceTests: XCTestCase {
         _ = try shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + arguments)
     }
 
-    /// A video in its own folder (so its frames folder is its own too).
+    /// A video in its own folder (so its frames folder is its own too): a copy of the class's clip of these settings, so a test
+    /// may change it.
     private func makeVideo(_ name: String, frames: Int, size: String = "640x360", filter: String? = nil,
                            container: String? = nil, codec: [String]) throws -> String {
         let folder = scratch.appendingPathComponent(name)
@@ -46,7 +59,17 @@ final class VideoFrameSourceTests: XCTestCase {
         let path = folder.appendingPathComponent("clip.\(ext)").path
         var arguments = ["-f", "lavfi", "-i", "testsrc2=size=\(size):rate=24", "-frames:v", "\(frames)"]
         if let filter { arguments += ["-vf", filter] }
-        try ffmpeg(arguments + codec + [path])
+        try FileManager.default.copyItem(atPath: try clip(arguments + codec, extension: ext), toPath: path)
+        return path
+    }
+
+    private func clip(_ arguments: [String], extension ext: String) throws -> String {
+        let key = arguments + [ext]
+        if let path = Self.clips.get()[key] { return path }
+        try FileManager.default.createDirectory(at: Self.clipFolder, withIntermediateDirectories: true)
+        let path = Self.clipFolder.appendingPathComponent("\(UUID().uuidString).\(ext)").path
+        try ffmpeg(arguments + [path])
+        Self.clips.withValue { $0[key] = path }
         return path
     }
 
@@ -84,9 +107,16 @@ final class VideoFrameSourceTests: XCTestCase {
         return result
     }
 
+    /// A matching process whose parent also matches is not counted: a fake ffmpeg's shell has children that look like it.
     private func processCount(containing marker: String) -> Int {
-        let output = (try? shellOut(to: "/bin/ps", arguments: ["-axo", "command"])) ?? ""
-        return output.split(separator: "\n").filter { $0.contains("ffmpeg") && $0.contains(marker) }.count
+        let output = (try? shellOut(to: "/bin/ps", arguments: ["-axo", "pid=,ppid=,command="])) ?? ""
+        let matches = output.split(separator: "\n").compactMap { line -> (pid: String, parent: String)? in
+            let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard fields.count == 3, fields[2].contains("ffmpeg"), fields[2].contains(marker) else { return nil }
+            return (String(fields[0]), String(fields[1]))
+        }
+        let pids = Set(matches.map(\.pid))
+        return matches.filter { !pids.contains($0.parent) }.count
     }
 
     func testAVideoInAFolderWithAPercentSignExtracts() async throws {
@@ -180,10 +210,26 @@ final class VideoFrameSourceTests: XCTestCase {
     func testFramesFromTheHoldFileOnWaitUntilItIsRemoved() async throws {
         let video = try h264("hold", frames: 12)
         try "2".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
+        let original = VideoFrameSource.holdReader
+        defer { VideoFrameSource.holdReader = original }
+        let reads = LockedBox(0)
+        VideoFrameSource.holdReader = { path in
+            reads.withValue { $0 += 1 }
+            return VideoFrameSource.heldFromFrame(forVideo: path)
+        }
         let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
         try await source.waitUntilAvailable(1)
-        // ffmpeg finishes a clip this short at once: give the held frames time to have arrived if they were going to
-        try await Task.sleep(nanoseconds: 2_000_000_000)
+        // The held frames would have arrived if they were going to: all are staged, ffmpeg has exited, and the folder
+        // has been looked through since (a second read of the hold follows the scan of the first).
+        let staging = "\(source.outputFolder)/\(VideoFrameSource.stagingFolderName)"
+        let allStaged = await waitUntil(20) {
+            ((try? FileManager.default.subpathsOfDirectory(atPath: staging)) ?? []).contains { $0.hasSuffix("image_0012.tiff") }
+              && self.processCount(containing: source.outputFolder) == 0
+        }
+        XCTAssertTrue(allStaged)
+        let seen = reads.get()
+        let looked = await waitUntil(20) { reads.get() >= seen + 2 }
+        XCTAssertTrue(looked)
         XCTAssertFalse(source.isAvailable(2), "a held frame is not moved into the frames folder")
         XCTAssertEqual(files(in: source.outputFolder).count, 2)
         try FileManager.default.removeItem(atPath: video + ".hold")
@@ -222,22 +268,27 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testTheNonWaitingCallIsFalseBeforeAndTrueAfter() async throws {
-        let video = try h264("nonwait", frames: 200, size: "1280x720")
+        let video = try h264("nonwait", frames: 24)
+        try "12".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
-        XCTAssertFalse(source.isAvailable(199), "the last frame cannot be there the moment extraction starts")
-        XCTAssertEqual(source.availability(199), .pending)
+        try await source.waitUntilAvailable(11)
+        XCTAssertFalse(source.isAvailable(23), "a frame that is held has not arrived")
+        XCTAssertEqual(source.availability(23), .pending)
+        try FileManager.default.removeItem(atPath: video + ".hold")
         try await source.waitUntilFinished()
-        XCTAssertTrue(source.isAvailable(199))
-        XCTAssertEqual(source.availability(199), .available)
+        XCTAssertTrue(source.isAvailable(23))
+        XCTAssertEqual(source.availability(23), .available)
     }
 
     func testCancellingAWaiterLeavesTheExtractionAlone() async throws {
-        let video = try h264("cancelwait", frames: 120, size: "1280x720")
+        let video = try h264("cancelwait", frames: 24)
+        try "12".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let source = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
-        let task = Task { try await source.waitUntilAvailable(119) }
+        let task = Task { try await source.waitUntilAvailable(23) }
         try await Task.sleep(nanoseconds: 20_000_000)
         task.cancel()
-        do { try await task.value } catch { XCTAssertTrue(error is CancellationError) }
+        do { try await task.value; XCTFail("the frame is held") } catch { XCTAssertTrue(error is CancellationError) }
+        try FileManager.default.removeItem(atPath: video + ".hold")
         try await source.waitUntilFinished()
         XCTAssertTrue(source.progress.isComplete)
     }
@@ -370,24 +421,25 @@ final class VideoFrameSourceTests: XCTestCase {
     // MARK: jumps
 
     func testASeekableJumpGetsALaterFrameLongBeforeTheSweepCouldAndItIsBitIdentical() async throws {
-        let video = try proRes("jump", frames: 360, size: "1280x720")
+        let video = try proRes("jump", frames: 60)
+        let fake = try useHeldFFmpeg()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .seekable)
-        source.prioritize([350], reason: .userViewing)
-        try await source.waitUntilAvailable(350)
-        let extractedWhenItLanded = source.progress.extracted
-        XCTAssertLessThan(extractedWhenItLanded, 340, "the jump did not run ahead of the sweep (\(extractedWhenItLanded) frames)")
-        let inode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 350))[.systemFileNumber] as? Int)
+        source.prioritize([50], reason: .userViewing)
+        try await source.waitUntilAvailable(50)
+        XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep (\(source.progress.extracted) frames)")
+        let inode = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 50))[.systemFileNumber] as? Int)
+        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
-        XCTAssertEqual(files(in: source.outputFolder).count, 360)
+        XCTAssertEqual(files(in: source.outputFolder).count, 60)
         // the sweep ran into the jumped frames and left them as they were
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 350))[.systemFileNumber] as? Int, inode)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: source.path(forFrame: 50))[.systemFileNumber] as? Int, inode)
 
         let expected = try await reference(of: video, copyAs: "jump_reference")
         for file in files(in: source.outputFolder) {
             XCTAssertEqual(FileManager.default.contents(atPath: "\(source.outputFolder)/\(file)"), expected[file], file)
         }
-        XCTAssertEqual(expected.count, 360)
+        XCTAssertEqual(expected.count, 60)
     }
 
     func testEveryJumpedFrameMatchesAFullExtractionOnVariableFrameRateAndOffsetStartClips() async throws {
@@ -395,11 +447,15 @@ final class VideoFrameSourceTests: XCTestCase {
         let filter = "setpts='(N/24+2.5+sin(N*1.7)*0.012)/TB'"
         let video = try makeVideo("vfr", frames: 120, filter: filter, container: "mkv",
                                   codec: ["-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj422p", "-fps_mode", "vfr"])
+        let fake = try useHeldFFmpeg()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.frameCount, 120)
         let wanted = [119, 100, 77, 53, 31, 9]
         for index in wanted { source.prioritize([index], reason: .pipelineSample) }
+        // With the sweep held, these can only come by jumps.
         for index in wanted { try await source.waitUntilAvailable(index) }
+        XCTAssertFalse(source.isAvailable(0))
+        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "vfr_reference")
         XCTAssertEqual(expected.count, 120)
@@ -409,19 +465,21 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testALongGOPVideoJumpsOnlyForTheUsersFrameAndNotForThePipeline() async throws {
-        let video = try h264("gop", frames: 480, size: "1280x720")
+        let video = try h264("gop", frames: 60)
+        let fake = try useHeldFFmpeg()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .longGOP)
-        source.prioritize([470], reason: .pipeline)
-        source.prioritize([471], reason: .pipelineSample)
+        source.prioritize([50], reason: .pipeline)
+        source.prioritize([51], reason: .pipelineSample)
         try await Task.sleep(nanoseconds: 300_000_000)
-        XCTAssertFalse(source.isBeingJumpedTo(470))
-        XCTAssertFalse(source.isBeingJumpedTo(471))
+        XCTAssertFalse(source.isBeingJumpedTo(50))
+        XCTAssertFalse(source.isBeingJumpedTo(51))
         XCTAssertLessThanOrEqual(processCount(containing: source.outputFolder), 1, "only the sweep runs for pipeline requests")
 
-        source.prioritize([465], reason: .userViewing)
-        try await source.waitUntilAvailable(465)
-        XCTAssertLessThan(source.progress.extracted, 450, "the jump did not run ahead of the sweep")
+        source.prioritize([45], reason: .userViewing)
+        try await source.waitUntilAvailable(45)
+        XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep")
+        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "gop_reference")
         for file in files(in: source.outputFolder) {
@@ -432,11 +490,14 @@ final class VideoFrameSourceTests: XCTestCase {
     func testAnOpenGOPHEVCJumpIsBitIdenticalToTheSweep() async throws {
         let hasX265 = ((try? shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-encoders"])) ?? "").contains("libx265")
         try XCTSkipUnless(hasX265, "this ffmpeg has no x265")
-        let video = try makeVideo("hevc", frames: 360, size: "1280x720", codec: [
+        let video = try makeVideo("hevc", frames: 144, codec: [
           "-c:v", "libx265", "-pix_fmt", "yuv420p", "-x265-params", "open-gop=1:keyint=48:min-keyint=24:log-level=none"])
+        let fake = try useHeldFFmpeg()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
-        source.prioritize([300], reason: .userViewing)
-        try await source.waitUntilAvailable(300)
+        source.prioritize([108], reason: .userViewing)
+        try await source.waitUntilAvailable(108)
+        XCTAssertFalse(source.isAvailable(0), "the frame came by a jump")
+        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "hevc_reference")
         var different: [String] = []
@@ -447,42 +508,67 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testASecondViewingFrameCancelsAJumpForTheOneTheUserLeft() async throws {
-        let video = try h264("replace", frames: 480, size: "1280x720")
+        let video = try h264("replace", frames: 60)
+        // no frame from 10 on can arrive, so a jump past it is still running when the user moves on
+        try "10".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
-        source.prioritize([470], reason: .userViewing)
-        let started = await waitUntil(10) { source.isBeingJumpedTo(470) }
+        try await source.waitUntilAvailable(9)
+        source.prioritize([50], reason: .userViewing)
+        let started = await waitUntil(20) { source.isBeingJumpedTo(50) }
         XCTAssertTrue(started)
-        try await Task.sleep(nanoseconds: 200_000_000)
-        source.prioritize([300], reason: .userViewing)
-        let moved = await waitUntil(10) { source.isBeingJumpedTo(300) || source.isAvailable(300) }
+        source.prioritize([30], reason: .userViewing)
+        let moved = await waitUntil(20) { source.isBeingJumpedTo(30) }
         XCTAssertTrue(moved)
-        XCTAssertFalse(source.isBeingJumpedTo(470), "the jump for the frame the user left was replaced")
+        XCTAssertFalse(source.isBeingJumpedTo(50), "the jump for the frame the user left was replaced")
+        try FileManager.default.removeItem(atPath: video + ".hold")
         try await source.waitUntilFinished()
     }
 
     func testTheNumberOfFFmpegProcessesNeverExceedsTheSweepPlusTheLimit() async throws {
-        let video = try proRes("limit", frames: 300, size: "1280x720")
+        let video = try proRes("limit", frames: 96)
+        let fake = try useHeldFFmpeg(holdingJumps: true)
         for limit in [0, 2] {
+            try? FileManager.default.removeItem(atPath: fake.release)
             let copy = scratch.appendingPathComponent("limit\(limit)")
             try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
             let path = copy.appendingPathComponent("clip.mov").path
             try FileManager.default.copyItem(atPath: video, toPath: path)
             let source = try await VideoFrameSource.make(
               videoPath: path, settings: FrameExtractionSettings(maxJumpWorkers: limit, maxLongGOPJumpWorkers: 1))
-            for index in stride(from: 290, to: 100, by: -20) { source.prioritize([index], reason: .pipelineSample) }
-            var peak = 0
-            while !source.progress.isComplete && peak < 100 {
+            for index in stride(from: 90, to: 10, by: -10) { source.prioritize([index], reason: .pipelineSample) }
+            // held, so every ffmpeg that is started is still there to be counted
+            let full = await waitUntil(20) { self.processCount(containing: source.outputFolder) == 1 + limit }
+            XCTAssertTrue(full, "limit \(limit): \(processCount(containing: source.outputFolder)) processes")
+            var peak = processCount(containing: source.outputFolder)
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+            while !source.progress.isComplete && source.progress.error == nil {
                 peak = max(peak, processCount(containing: source.outputFolder))
                 try await Task.sleep(nanoseconds: 10_000_000)
-                if source.progress.extracted >= 300 { break }
             }
             try await source.waitUntilFinished()
             XCTAssertLessThanOrEqual(peak, 1 + limit, "limit \(limit)")
-            XCTAssertEqual(processCount(containing: source.outputFolder), 0, "an idle source has no ffmpeg")
+            let idle = await waitUntil(10) { self.processCount(containing: source.outputFolder) == 0 }
+            XCTAssertTrue(idle, "an idle source has no ffmpeg")
         }
     }
 
     // MARK: a slow timestamp table
+
+    /// Points the tools at a folder of the shipped pair, linked, with `name` replaced by a shell `script`.
+    private func useFake(_ name: String, script: String) throws {
+        let tools = scratch.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        for tool in ["ffmpeg", "ffprobe"] where !FileManager.default.fileExists(atPath: tools.appendingPathComponent(tool).path) {
+            try FileManager.default.createSymbolicLink(
+              at: tools.appendingPathComponent(tool), withDestinationURL: shippedToolsDirectory.appendingPathComponent(tool))
+        }
+        let fake = tools.appendingPathComponent(name).path
+        // the link goes first, so that the script is not written through it
+        try FileManager.default.removeItem(atPath: fake)
+        try script.write(toFile: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake)
+        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+    }
 
     /// Points the tools at a folder whose ffprobe, asked for the timestamp table, writes its pid and then waits until `release`
     /// exists (30 s at most) before answering as the real one would.  Everything else it answers at once.
@@ -490,14 +576,10 @@ final class VideoFrameSourceTests: XCTestCase {
         #if os(Windows)
         throw XCTSkip("the fake ffprobe is a shell script")
         #else
-        let tools = scratch.appendingPathComponent("tools")
-        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-          at: tools.appendingPathComponent("ffmpeg"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffmpeg"))
         let pidFile = scratch.appendingPathComponent("ffprobe.pid").path
         let release = scratch.appendingPathComponent("ffprobe.release").path
         let real = shippedToolsDirectory.appendingPathComponent("ffprobe").path
-        let script = """
+        try useFake("ffprobe", script: """
           #!/bin/sh
           case "$*" in
           *packet=pts_time*)
@@ -507,11 +589,7 @@ final class VideoFrameSourceTests: XCTestCase {
               ;;
           esac
           exec '\(real)' "$@"
-          """
-        let ffprobe = tools.appendingPathComponent("ffprobe").path
-        try script.write(toFile: ffprobe, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffprobe)
-        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+          """)
         return (pidFile, release)
         #endif
     }
@@ -531,23 +609,25 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testTheFirstFrameArrivesBeforeTheTimestampTableAndJumpsWorkOnceItIsThere() async throws {
-        let video = try proRes("slowtable", frames: 360, size: "1280x720")
+        let video = try proRes("slowtable", frames: 60)
         let fake = try useSlowTableFFprobe()
+        let sweep = try useHeldFFmpeg(afterFirstFrame: true)
         let started = Date()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         try await source.waitUntilAvailable(0)
         XCTAssertLessThan(Date().timeIntervalSince(started), 20, "waited for the timestamp table")
         let ffprobe = try await pid(in: fake.pidFile)
-        source.prioritize([350], reason: .userViewing)
+        source.prioritize([50], reason: .userViewing)
         XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
-        XCTAssertFalse(source.isBeingJumpedTo(350), "no jump without a table")
+        XCTAssertFalse(source.isBeingJumpedTo(50), "no jump without a table")
 
         XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
-        try await source.waitUntilAvailable(350)
-        XCTAssertLessThan(source.progress.extracted, 340, "the jump did not run ahead of the sweep")
+        try await source.waitUntilAvailable(50)
+        XCTAssertFalse(source.isAvailable(1), "the jump did not run ahead of the sweep")
+        XCTAssertTrue(FileManager.default.createFile(atPath: sweep.release, contents: nil))
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "slowtable_reference")
-        XCTAssertEqual(expected.count, 360)
+        XCTAssertEqual(expected.count, 60)
         for file in files(in: source.outputFolder) {
             XCTAssertEqual(FileManager.default.contents(atPath: "\(source.outputFolder)/\(file)"), expected[file], file)
         }
@@ -574,7 +654,9 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testStoppingAndQuittingEndTheBackgroundTableRead() async throws {
-        let video = try proRes("stoptable", frames: 360, size: "1280x720")
+        let video = try proRes("stoptable", frames: 24)
+        // held, so that no extraction can finish: finishing ends the table read by itself
+        try "1".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let fake = try useSlowTableFFprobe()
         defer {
             FFmpegRun.resetAfterTerminateForTesting()
@@ -604,7 +686,7 @@ final class VideoFrameSourceTests: XCTestCase {
     /// from it: on Linux a recursive removal that has an entry go from underneath it throws.
     func testStopAndWaitReturnsOnlyOnceTheWorkersHaveLeftTheFolder() async throws {
         let video = try proRes("stopwait", frames: 24)
-        _ = try useHeldSweepFFmpeg()
+        _ = try useHeldFFmpeg()
         let original = VideoFrameSource.workerExitGate
         defer { VideoFrameSource.workerExitGate = original }
         VideoFrameSource.workerExitGate = { try? await Task.sleep(nanoseconds: 500_000_000) }
@@ -620,34 +702,43 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     /// Points the tools at a folder whose ffmpeg logs each command line.  A sweep (an extraction with no `-ss`) then waits
-    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives.
-    private func useHeldSweepFFmpeg() throws -> (log: String, release: String) {
+    /// until `release` exists (30 s at most), so whatever is decided while it is held is decided before any frame arrives,
+    /// or, with `afterFirstFrame`, any frame but the first.  `holdingJumps` makes an extraction with `-ss` wait too.
+    private func useHeldFFmpeg(afterFirstFrame: Bool = false,
+                               holdingJumps: Bool = false) throws -> (log: String, release: String) {
         #if os(Windows)
         throw XCTSkip("the fake ffmpeg is a shell script")
         #else
-        let tools = scratch.appendingPathComponent("tools")
-        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-          at: tools.appendingPathComponent("ffprobe"), withDestinationURL: shippedToolsDirectory.appendingPathComponent("ffprobe"))
         let log = scratch.appendingPathComponent("ffmpeg.log").path
         let release = scratch.appendingPathComponent("ffmpeg.release").path
         let real = shippedToolsDirectory.appendingPathComponent("ffmpeg").path
-        let script = """
+        // the same command line with `-frames:v 1` put before the output
+        let firstFrame = """
+          (   n=$#; k=1
+              for a do
+                  shift
+                  [ $k -eq $n ] && set -- "$@" -frames:v 1
+                  set -- "$@" "$a"
+                  k=$((k+1))
+              done
+              '\(real)' "$@" )
+          """
+        try useFake("ffmpeg", script: """
           #!/bin/sh
           echo "$*" >> '\(log)'
-          case "$*" in
-          *' -ss '*) ;;
-          *-fps_mode*)
+          held() {
               i=0
               while [ ! -e '\(release)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done
+          }
+          case "$*" in
+          *' -ss '*) \(holdingJumps ? "held" : ":") ;;
+          *-fps_mode*)
+              \(afterFirstFrame ? firstFrame : ":")
+              held
               ;;
           esac
           exec '\(real)' "$@"
-          """
-        let ffmpeg = tools.appendingPathComponent("ffmpeg").path
-        try script.write(toFile: ffmpeg, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ffmpeg)
-        setenv(ToolPaths.directoryOverrideVariable, tools.path, 1)
+          """)
         return (log, release)
         #endif
     }
@@ -655,12 +746,12 @@ final class VideoFrameSourceTests: XCTestCase {
     /// The wrong table is long enough to seek to the frame asked for, five frames off, so using it would start a jump.  The
     /// right table goes first, to show that a jump is seen here when a table is used.
     func testATimestampTableThatDisagreesWithTheCountIsIgnored() async throws {
-        let right = try proRes("agree", frames: 120, size: "1280x720")
-        let wrong = try proRes("disagree", frames: 120, size: "1280x720")
-        let table = try XCTUnwrap(VideoFrameTimes.read(videoAt: right, expectedFrames: 120))
+        let right = try proRes("agree", frames: 48)
+        let wrong = try proRes("disagree", frames: 48)
+        let table = try XCTUnwrap(VideoFrameTimes.read(videoAt: right, expectedFrames: 48))
         let short = VideoFrameTimes(times: Array(table.times.dropFirst(5)), startTime: table.startTime)
-        XCTAssertEqual(short.count, 115)
-        let fake = try useHeldSweepFFmpeg()
+        XCTAssertEqual(short.count, 43)
+        let fake = try useHeldFFmpeg()
         let original = VideoFrameSource.timesReader
         defer { VideoFrameSource.timesReader = original }
 
@@ -676,15 +767,15 @@ final class VideoFrameSourceTests: XCTestCase {
             let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
             let wasAsked = await waitUntil(20) { asked.get() }
             XCTAssertTrue(wasAsked)
-            source.prioritize([110], reason: .userViewing)
+            source.prioritize([30], reason: .userViewing)
             // With the sweep held, only the table decides whether there is a jump.
             let sawJump = await waitUntil(used ? 20 : 2, jumped)
             XCTAssertEqual(sawJump, used, used ? "the jump was not seen" : "jumped by a table of another length")
 
             XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
             try await source.waitUntilFinished()
-            XCTAssertEqual(source.frameCount, 120)
-            XCTAssertEqual(files(in: source.outputFolder).count, 120)
+            XCTAssertEqual(source.frameCount, 48)
+            XCTAssertEqual(files(in: source.outputFolder).count, 48)
             XCTAssertNil(source.progress.error)
             XCTAssertEqual(jumped(), used)
         }
@@ -718,7 +809,7 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     private func checkResume(_ name: String, settings: FrameExtractionSettings, requireExactCount: Bool) async throws {
-        let video = try h264(name, frames: 360, size: "1280x720")
+        let video = try h264(name, frames: 60)
         let folder = try await stoppedExtraction(of: video)
         let before = files(in: folder)
         XCTAssertEqual(before.count, 41)
@@ -731,13 +822,13 @@ final class VideoFrameSourceTests: XCTestCase {
         XCTAssertEqual(second.availableFrames.count, before.count, "what is on disk is trusted")
         try FileManager.default.removeItem(atPath: video + ".hold")
         try await second.waitUntilFinished()
-        XCTAssertEqual(files(in: folder).count, 360)
+        XCTAssertEqual(files(in: folder).count, 60)
         for (name, inode) in stamps {
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: "\(folder)/\(name)")[.systemFileNumber] as? Int, inode,
                            "\(name) was rewritten")
         }
         let expected = try await reference(of: video, copyAs: "\(name)_reference")
-        XCTAssertEqual(expected.count, 360)
+        XCTAssertEqual(expected.count, 60)
         for file in files(in: folder) {
             XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
         }
@@ -747,7 +838,7 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testAResumeWithoutATimestampTableStartsOver() async throws {
-        let video = try h264("notable", frames: 360, size: "1280x720")
+        let video = try h264("notable", frames: 60)
         let folder = try await stoppedExtraction(of: video)
         XCTAssertEqual(files(in: folder).count, 41)
         XCTAssertTrue(FileManager.default.createFile(atPath: "\(folder)/notes.txt", contents: Data([1, 2, 3])))
@@ -763,8 +854,8 @@ final class VideoFrameSourceTests: XCTestCase {
         try await second.waitUntilFinished()
 
         let expected = try await reference(of: video, copyAs: "notable_reference")
-        XCTAssertEqual(expected.count, 360)
-        XCTAssertEqual(files(in: folder).count, 360)
+        XCTAssertEqual(expected.count, 60)
+        XCTAssertEqual(files(in: folder).count, 60)
         for file in files(in: folder) {
             XCTAssertEqual(FileManager.default.contents(atPath: "\(folder)/\(file)"), expected[file], file)
         }
@@ -819,7 +910,7 @@ final class VideoFrameSourceTests: XCTestCase {
     }
 
     func testTheFactoryResumesAnIncompleteFolderAndOpensAGoneVideoAsItIs() async throws {
-        let video = try h264("factory", frames: 240, size: "1280x720")
+        let video = try h264("factory", frames: 60)
         // held for the whole test, so that neither extraction can complete the folder
         try "21".write(toFile: video + ".hold", atomically: true, encoding: .utf8)
         let first = try await VideoFrameSource.make(videoPath: video, settings: .sweepOnly)
@@ -893,20 +984,22 @@ final class VideoFrameSourceTests: XCTestCase {
 
     /// A user who scrolls about while the video is extracted must not wedge it: whatever was asked for first, the rest still arrives.
     func testScrollingAboutDoesNotStopTheRestOfTheExtraction() async throws {
-        let video = try proRes("scroll", frames: 600, size: "1280x720")
+        let video = try proRes("scroll", frames: 240)
+        let fake = try useHeldFFmpeg()
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         var generator = SystemRandomNumberGenerator()
-        let start = Date()
-        while Date().timeIntervalSince(start) < 6 {
-            let viewing = Int.random(in: 0..<600, using: &generator)
+        for scroll in 0..<30 {
+            // the first half while the sweep has yet to produce anything, the rest with it running
+            if scroll == 15 { XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil)) }
+            let viewing = Int.random(in: 0..<240, using: &generator)
             source.prioritize([viewing], reason: .userViewing)
-            source.prioritize(Array(max(0, viewing - 8)...min(599, viewing + 8)), reason: .userNearby)
-            if Bool.random() { source.prioritize([Int.random(in: 0..<600)], reason: .pipeline) }
+            source.prioritize(Array(max(0, viewing - 8)...min(239, viewing + 8)), reason: .userNearby)
+            if Bool.random() { source.prioritize([Int.random(in: 0..<240)], reason: .pipeline) }
             try await Task.sleep(nanoseconds: UInt64.random(in: 20_000_000...400_000_000))
         }
         // now the user stops: everything has to come
         let finished = await waitUntil(120) { source.progress.isComplete }
-        XCTAssertTrue(finished, "extraction stuck at \(source.progress.extracted) of 600 (sweep head \(String(describing: source.sweepHead)), ffmpeg processes: \(processCount(containing: source.outputFolder)))")
+        XCTAssertTrue(finished, "extraction stuck at \(source.progress.extracted) of 240 (sweep head \(String(describing: source.sweepHead)), ffmpeg processes: \(processCount(containing: source.outputFolder)))")
     }
 }
 
