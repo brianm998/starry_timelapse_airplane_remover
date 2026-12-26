@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} potrebbe essere danneggiato o incompleto: sono stati importati {1} fotogrammi su {2} previsti. Controllare il file o copiarlo di nuovo prima di usare il risultato.",
   "cli.success": "L'elaborazione di star è riuscita",
   "cli.success_output_folder": "L'elaborazione di star è riuscita, la sequenza di output si trova in {0}",
-  "cli.success_output_video": "L'elaborazione di star è riuscita, il video di output è {0}"
+  "cli.success_output_video": "L'elaborazione di star è riuscita, il video di output è {0}",
+  "ui.engine_death.not_found": "Il programma del motore manca o non può essere eseguito. Reinstalla star e controlla che l'antivirus non lo abbia bloccato."
 }

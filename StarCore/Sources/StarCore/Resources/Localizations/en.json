@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} may be damaged or incomplete: {1} frames were imported where {2} were expected. Check the file, or copy it again, before using the result.",
   "cli.success": "star processing was successful",
   "cli.success_output_folder": "star processing was successful, output sequence is in {0}",
-  "cli.success_output_video": "star processing was successful, output video is {0}"
+  "cli.success_output_video": "star processing was successful, output video is {0}",
+  "ui.engine_death.not_found": "The engine program is missing or cannot be run. Reinstall star, and check that antivirus software has not blocked it."
 }

@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} is mogelijk beschadigd of onvolledig: er zijn {1} frames geïmporteerd terwijl er {2} werden verwacht. Controleer het bestand of kopieer het opnieuw voordat u het resultaat gebruikt.",
   "cli.success": "De verwerking door star is geslaagd",
   "cli.success_output_folder": "De verwerking door star is geslaagd, de uitvoerreeks staat in {0}",
-  "cli.success_output_video": "De verwerking door star is geslaagd, de uitvoervideo is {0}"
+  "cli.success_output_video": "De verwerking door star is geslaagd, de uitvoervideo is {0}",
+  "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd."
 }

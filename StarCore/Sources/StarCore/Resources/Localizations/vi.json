@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} có thể bị hỏng hoặc không đầy đủ: đã nhập {1} khung hình trong khi dự kiến là {2}. Hãy kiểm tra tệp hoặc sao chép lại trước khi dùng kết quả.",
   "cli.success": "star đã xử lý thành công",
   "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
-  "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}"
+  "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}",
+  "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không."
 }

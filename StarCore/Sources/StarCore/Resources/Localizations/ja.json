@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} は破損しているか不完全な可能性があります。{2} フレームの想定に対し、{1} フレームを読み込みました。結果を使う前に、ファイルを確認するか、もう一度コピーしてください。",
   "cli.success": "star の処理が正常に完了しました",
   "cli.success_output_folder": "star の処理が正常に完了しました。出力シーケンスの場所: {0}",
-  "cli.success_output_video": "star の処理が正常に完了しました。出力ビデオ: {0}"
+  "cli.success_output_video": "star の処理が正常に完了しました。出力ビデオ: {0}",
+  "ui.engine_death.not_found": "エンジンのプログラムが見つからないか、実行できません。star を再インストールし、ウイルス対策ソフトがブロックしていないか確認してください。"
 }

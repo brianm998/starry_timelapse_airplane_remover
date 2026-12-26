@@ -1368,5 +1368,6 @@
   "warning.video_imported_short.message": "{0} může být poškozené nebo neúplné: očekávalo se snímků: {2}, importováno: {1}. Než výsledek použijete, soubor zkontrolujte nebo ho znovu zkopírujte.",
   "cli.success": "Zpracování pomocí star proběhlo úspěšně",
   "cli.success_output_folder": "Zpracování pomocí star proběhlo úspěšně, výstupní sekvence je v {0}",
-  "cli.success_output_video": "Zpracování pomocí star proběhlo úspěšně, výstupní video je {0}"
+  "cli.success_output_video": "Zpracování pomocí star proběhlo úspěšně, výstupní video je {0}",
+  "ui.engine_death.not_found": "Program enginu chybí nebo jej nelze spustit. Přeinstalujte star a zkontrolujte, zda jej nezablokoval antivirový program."
 }
