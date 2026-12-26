@@ -541,6 +541,14 @@ public class FrameViewModel {
         }
     }
 
+    /// Take the outlier views down, along with whatever is still being loaded for them.
+    func dropOutlierViews() {
+        outlierViewsGeneration &+= 1
+        outlierViewsTask = nil
+        // assign only what is set: an assignment redraws views
+        if outlierViews != nil { outlierViews = nil }
+    }
+
     /// Load this frame's full outlier groups and build their views.
     func loadFullOutliers() async {
         guard let frame else { return }
@@ -558,58 +566,73 @@ public class FrameViewModel {
         if await frame.getOutlierGroups() == nil {
             // groups already gone (released elsewhere): drop the views and images that outlived them
             if outlierViews != nil || holdsOverlayImages, !(await frame.hasUnsavedEdits()) {
-                outlierViews = nil
+                dropOutlierViews()
                 dropOverlayImages()
             }
             return false
         }
         guard await frame.releaseOutlierGroups() else { return false }
-        outlierViews = nil
+        dropOutlierViews()
         dropOverlayImages()
         return true
     }
 
+    /// Bumped by every `setOutlierGroups` and by an unload; a load puts its views up only while this is
+    /// still the number it started with.
+    @ObservationIgnored private var outlierViewsGeneration: UInt = 0
+    /// The load of the newest generation, for a superseded call to wait on.
+    @ObservationIgnored private var outlierViewsTask: Task<Void, Never>?
+
+    /// Called with each load, after it has read the groups and before its views are put up.  For tests.
+    @ObservationIgnored var outlierViewsLoaded: (@MainActor () async -> Void)?
+
+    /// Build the views of this frame's outlier groups and put them up.  Returns once the views are
+    /// those of the newest call: a call that was overtaken puts nothing up, and waits for the newer one.
     func setOutlierGroups(forced: Bool = false) async {
         guard let frame else {
             Log.w("cannot set outlier groups with no frame reference")
             return
         }
-        Task.detached(priority: .userInitiated) {
-            let outlierGroups = await frame.outlierGroupList()
-            if let outlierGroups {
-                Log.d("got \(outlierGroups.count) groups for frame \(frame.frameIndex)")
-                var newOutlierGroups: [OutlierGroupViewModel] = []
-                for group in outlierGroups {
-                    // testImage() is an 8-bit mask, one byte per pixel of the group's box.  It used to fill a
-                    // 64-bit-per-pixel buffer with unchecked offsets (a pixel outside the group's bounds
-                    // wrote past the buffer), which is the likely source of the heap corruption once
-                    // noted here; the offsets are now bounds-checked.
-                    if let cgImage = await group.testImage() {
-                        var size = CGSize()
-                        size.width = CGFloat(cgImage.width)
-                        size.height = CGFloat(cgImage.height)
-                        let outlierImage = NSImage(cgImage: cgImage, size: size)
-                        
-                        let groupView = await OutlierGroupViewModel(viewModel: self,
-                                                                    group: group,
-                                                                    name: group.id,
-                                                                    bounds: group.bounds,
-                                                                    image: outlierImage)
-                        newOutlierGroups.append(groupView)
-                    } else {
-                        Log.e("frame \(frame.frameIndex) outlier group no image")
-                    }
-                }
-                
-                let foo = newOutlierGroups
-                await MainActor.run {
-                    self.outlierViews = foo
-                    if !forced { self.outlierLoadIndex += 1 }
-                }
+        outlierViewsGeneration &+= 1
+        let generation = outlierViewsGeneration
+        let task = Task(priority: .userInitiated) { @MainActor in
+            let loaded = await Self.outlierViewParts(of: frame)
+            await self.outlierViewsLoaded?()
+            // no groups: need to load outliers, we don't have any
+            guard let loaded, self.outlierViewsGeneration == generation else { return }
+            self.outlierViews = loaded.map {
+                OutlierGroupViewModel(viewModel: self, parts: $0)
+            }
+            if !forced { self.outlierLoadIndex += 1 }
+        }
+        outlierViewsTask = task
+        await task.value
+        // overtaken: the views are the newer call's to put up
+        var waited = generation
+        while waited != outlierViewsGeneration, let newer = outlierViewsTask {
+            waited = outlierViewsGeneration
+            await newer.value
+        }
+    }
+
+    /// Everything a view of each group needs that has to be awaited, read off the main actor.  Each
+    /// group is left reporting its removal decision to the observer its view will hold.
+    nonisolated private static func outlierViewParts(of frame: FrameAirplaneRemover) async -> [OutlierGroupViewParts]? {
+        guard let outlierGroups = await frame.outlierGroupList() else { return nil }
+        Log.d("got \(outlierGroups.count) groups for frame \(frame.frameIndex)")
+        var parts: [OutlierGroupViewParts] = []
+        for group in outlierGroups {
+            // testImage() is an 8-bit mask, one byte per pixel of the group's box.  It used to fill a
+            // 64-bit-per-pixel buffer with unchecked offsets (a pixel outside the group's bounds
+            // wrote past the buffer), which is the likely source of the heap corruption once
+            // noted here; the offsets are now bounds-checked.
+            if let cgImage = await group.testImage() {
+                parts.append(await OutlierGroupViewParts(group: group, image: cgImage))
             } else {
-                // need to load outliers, we don't have any
+                Log.e("frame \(frame.frameIndex) outlier group no image")
             }
         }
+        return parts
     }
     
 }

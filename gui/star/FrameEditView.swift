@@ -669,7 +669,7 @@ func shovelFrame(to frame: FrameAirplaneRemover,
         try await frame.findOutliers(within: gestureBounds)
         await Task { @MainActor in
             let frameView = viewModel.frames[frame.frameIndex]
-            frameView.outlierViews = nil
+            frameView.dropOutlierViews()
             
             await frameView.setOutlierGroups()
         }.value
