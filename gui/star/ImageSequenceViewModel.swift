@@ -1755,7 +1755,7 @@ public final class ImageSequenceViewModel {
         let stop = pendingStop
         pendingStop = nil
         Task.detached(priority: .userInitiated) { [self, mergeIndices] in
-            // An earlier Stop's cancel has to have landed before the mark is read, or it would drop this run.
+            // An earlier Stop has to have finished before the mark is read, or its cancel would drop this run.
             await stop?.value
             let cancelMark = await frameGraphBuilder.cancelMark
             // The only part that touches the disk: delete the output the old horizon went
@@ -3211,16 +3211,20 @@ public final class ImageSequenceViewModel {
     /// modal's Stop button does.
     func stopProcessing() {
         cancelProcessing()
-        // Kept, so a Start that follows waits for this cancel to land: a cancel that arrived
-        // after the next build had entered would drop that build.
+        // Kept, so a Start that follows waits for this cancel to land and for the operations already running to end: a cancel
+        // that arrived after the next build had entered would drop that build, and that build deletes artifacts the stopped
+        // run may still be writing.
         let previous = pendingStop
-        pendingStop = Task {
+        drainsInProgress += 1
+        pendingStop = Task { [weak self] in
             await previous?.value
-            await frameGraphBuilder.cancelAllOperations()
+            await frameGraphBuilder.cancelAllOperationsAndWait()
+            self?.drainsInProgress -= 1
+            self?.applyPauseToBuilder()
         }
     }
 
-    /// The cancel `stopProcessing` issued, until a Start has waited for it.
+    /// The cancel and drain `stopProcessing` issued, until a Start has waited for it.
     var pendingStop: Task<Void, Never>?
 
     /// Put the processing modal up for a run that is starting, unless the user has turned
@@ -3474,7 +3478,7 @@ public final class ImageSequenceViewModel {
             pendingStop = nil
             Task {
                 Log.d("beginProcessing")
-                // an earlier Stop's cancel has to have landed before this build starts.
+                // an earlier Stop's cancel has to have landed, and its operations ended, before this build starts.
                 await stop?.value
                 // The drain happens even when there is nothing to build.
                 if supersedingARun {
@@ -3778,8 +3782,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached(priority: .userInitiated) {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
-                                                                includingTrash: includingTrash)
+                    _ = try await frame.userSelectUndecidedOutliers(toShouldRemove: shouldRemove,
+                                                                    includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3798,8 +3802,8 @@ public final class ImageSequenceViewModel {
             // update the real actor in the background
             Task.detached {
                 await self.setAllAndSave(of: frame, renderImmediately: renderImmediately) {
-                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
-                                                          includingTrash: includingTrash)
+                    _ = try await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                              includingTrash: includingTrash)
                 }
             }
         } else {
@@ -3810,10 +3814,10 @@ public final class ImageSequenceViewModel {
     /// A "set all" edit of `frame`: make it, save the decisions, and render if asked. A failure is reported.
     private nonisolated func setAllAndSave(of frame: FrameAirplaneRemover,
                                             renderImmediately: Bool,
-                                            _ select: @escaping @Sendable () async -> Void) async
+                                            _ select: @escaping @Sendable () async throws -> Void) async
     {
         await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: self) {
-            await select()
+            try await select()
             // the frame's own save of the decisions only warns in the banner when it cannot write
             try await frame.saveOutliersRemoveReasons()
             if renderImmediately {
@@ -3907,7 +3911,7 @@ public final class ImageSequenceViewModel {
         Log.d("processAllFrames start from \(startIndex) to \(String(describing: endIndex))")
 
         Task.detached(priority: .medium) { [self] in
-            // an earlier Stop's cancel has to have landed before this build starts.
+            // an earlier Stop's cancel has to have landed, and its operations ended, before this build starts.
             await stop?.value
             if supersedingARun {
                 await frameGraphBuilder.cancelAllOperationsAndWait()

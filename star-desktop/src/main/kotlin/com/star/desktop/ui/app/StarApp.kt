@@ -18,6 +18,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.star.desktop.ui.components.LocalUnderModal
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,11 +49,15 @@ fun StarApp(vm: AppViewModel) {
         val error by vm.error.collectAsState()
 
         Box(Modifier.fillMaxSize().background(StarColors.appBackground)) {
-            when (val s = screen) {
-                is AppScreen.Initial -> InitialView(vm)
-                is AppScreen.Loading -> LoadingView(localized(s.titleKey), s.detail, s.fraction)
-                is AppScreen.Opening -> com.star.desktop.ui.loading.OpeningView(s.progress, onCancel = vm::cancelOpen)
-                is AppScreen.Sequence -> SequenceScreen(vm, s.vm)
+            // What the processing window covers draws no endless animation: it is not to be seen, and drawing it costs the run its CPU.
+            val coveredByModal = (screen as? AppScreen.Sequence)?.vm?.showProcessingModal?.collectAsState()?.value == true
+            CompositionLocalProvider(LocalUnderModal provides coveredByModal) {
+                when (val s = screen) {
+                    is AppScreen.Initial -> InitialView(vm)
+                    is AppScreen.Loading -> LoadingView(localized(s.titleKey), s.detail, s.fraction)
+                    is AppScreen.Opening -> com.star.desktop.ui.loading.OpeningView(s.progress, onCancel = vm::cancelOpen)
+                    is AppScreen.Sequence -> SequenceScreen(vm, s.vm)
+                }
             }
 
             // On the start/loading screens the badge floats top-right (nothing there to overlap).

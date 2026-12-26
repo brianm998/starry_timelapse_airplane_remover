@@ -33,6 +33,7 @@ import com.star.desktop.ui.components.modalScrim
 import com.star.desktop.ui.initial.chooseDirectory
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.ui.theme.StarShapes
+import com.star.desktop.ui.components.StarIndeterminateBar
 
 /**
  * "Load Video from URL…" (macOS `DownloadVideoSheetView`, in the same order and words): a link, the folder to save in, progress with Cancel,
@@ -81,7 +82,7 @@ fun DownloadVideoDialog(model: DownloadVideoModel, onClose: () -> Unit) {
             if (downloading) {
                 val fraction = model.progressFraction()
                 if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                else StarIndeterminateBar(modifier = Modifier.fillMaxWidth())
                 Text(model.progressText(), color = StarColors.textSecondary, fontSize = 11.sp)
             }
             error?.let { Text(it, color = androidx.compose.ui.graphics.Color.Red, fontSize = 12.sp, modifier = Modifier.testTag("downloadvideo.error")) }
