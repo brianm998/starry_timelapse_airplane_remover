@@ -46,11 +46,6 @@ public class ConfigManager {
 
     private var updateCallbacks: [(Config) -> Void] = []
 
-    /// Shared state for adaptive horizon parameter search across frames.
-    /// This allows subsequent frames to narrow their search based on what worked
-    /// for previous frames in the same sequence.
-    public let adaptiveHorizonState = AdaptiveHorizonState()
-
     /// Shared SQLite database for neighbor homography results.
     /// All frames in a sequence share one instance via their shared ConfigManager.
     public let homographyDatabase: HomographyDatabase
@@ -1040,11 +1035,6 @@ public struct Config: Codable, Sendable {
     // the median sample, so the median is less pulled toward the spike.
     public var horizonSpikeWindowHalf: Int = 300
 
-    // use the combined+RW horizon detector (Otsu + DP + SIOX → median → Random Walker)?
-    // when true, this replaces the legacy adaptive Otsu/DP search in loadOrCreateHorizonMask.
-    // set to false to fall back to the previous adaptive search approach.
-    public var useCombinedHorizonDetection: Bool = true
-
     // When true, a static sequence's horizon is found once, in the per-pixel median of
     // `temporalHorizonSampleCount` frames spread across the whole sequence, instead of by
     // detecting on every frame and voting.  The median keeps the terrain and drops the
@@ -1114,63 +1104,6 @@ public struct Config: Codable, Sendable {
     // the frame — the same result this switch being off used to give, arrived
     // at per neighbour instead of per sequence.
     public var allowEarthAlignment: Bool = true
-
-    // --- Adaptive horizon detection parameters ---
-
-    // What size do we detect the horizon at?
-    // Lower values are faster but less precise
-    // expressed as [width, height] 
-    public var horizonSearchSize: [Int] = [384, 384]
-
-    // [min, max] bounds for the crop percentage search range.
-    // Each value is a percentage (0-100) of the image height to ignore from the top.
-    // The actual crop amounts tested are computed by dividing this range into
-    // horizonSearchCropCount1 evenly spaced steps for the first pass, then
-    // horizonSearchCropCount2 steps for a refined second pass around the first best.
-    // An empty array disables adaptive search.
-    public var horizonSearchCropBounds: [Double] = [10, 90]
-
-    // Number of evenly spaced crop percentage values to test in the first pass.
-    // The range defined by horizonSearchCropBounds is divided into this many steps.
-    // e.g. bounds=[30,70] and count1=5 produces [30, 40, 50, 60, 70].
-    public var horizonSearchCropCount1: Int = 16
-
-    // Number of evenly spaced crop percentage values to test in the second
-    // refinement pass. The second pass search area is centered on the first pass
-    // best value and spans one first-pass step in each direction, divided into
-    // this many steps.
-    // e.g. if first pass step=10 and best=50, second pass searches [40..60]
-    // divided into horizonSearchCropCount2 steps.
-    public var horizonSearchCropCount2: Int = 24
-
-    // After the first frame's horizon is detected, narrow the search area for
-    // subsequent frames. This is the number of percentage points to add above
-    // and below the previously detected best crop amount.
-    // e.g. if best crop was 50 and this is 15, next frame searches [35, 50, 65].
-    public var horizonSearchNarrowingRange: Double = 20
-
-    // [min, max] range for the DP smoothness penalty (cost per pixel of vertical
-    // displacement). Higher = smoother horizon line. Typical range: 0.5–5.0.
-    // Set both values equal (and count=1) to use a single fixed value.
-    public var dpHorizonSmoothnessLambdaRange: [Double] = [1, 2]
-
-    // Number of evenly-spaced lambda values to test within the range above.
-    // 1 = use only the min (or both equal) value. Higher = finer grid search.
-    public var dpHorizonSmoothnessLambdaCount: Int = 4
-
-    // [min, max] range for the Sobel vertical gradient weight in the DP cost.
-    // Higher values make the path follow strong intensity transitions more.
-    public var dpHorizonSobelWeightRange: [Double] = [0.2, 1.2]
-
-    // Number of evenly-spaced Sobel weight values to test within the range above.
-    public var dpHorizonSobelWeightCount: Int = 4
-
-    // [min, max] range for the Canny edge presence weight in the DP cost.
-    // Higher values make the path follow detected edges more.
-    public var dpHorizonCannyWeightRange: [Double] = [0.2, 1.2]
-
-    // Number of evenly-spaced Canny weight values to test within the range above.
-    public var dpHorizonCannyWeightCount: Int = 4
 
     public var alignmentMaxKeypoints: Int = 2000
     public var alignmentWriteDebugImages: Bool = false
@@ -1711,7 +1644,6 @@ public struct Config: Codable, Sendable {
         self.horizonSpikeMaxWidth = try c.decodeIfPresent(Int.self, forKey: .horizonSpikeMaxWidth) ?? self.horizonSpikeMaxWidth
         self.horizonSpikeMaxDeviationFraction = try c.decodeIfPresent(Double.self, forKey: .horizonSpikeMaxDeviationFraction) ?? self.horizonSpikeMaxDeviationFraction
         self.horizonSpikeWindowHalf = try c.decodeIfPresent(Int.self, forKey: .horizonSpikeWindowHalf) ?? self.horizonSpikeWindowHalf
-        self.useCombinedHorizonDetection = try c.decodeIfPresent(Bool.self, forKey: .useCombinedHorizonDetection) ?? self.useCombinedHorizonDetection
         self.useTemporalStaticHorizon = try c.decodeIfPresent(Bool.self, forKey: .useTemporalStaticHorizon) ?? self.useTemporalStaticHorizon
         self.temporalHorizonSampleCount = try c.decodeIfPresent(Int.self, forKey: .temporalHorizonSampleCount) ?? self.temporalHorizonSampleCount
         self.useHorizonConsensus = try c.decodeIfPresent(Bool.self, forKey: .useHorizonConsensus) ?? self.useHorizonConsensus
@@ -1780,18 +1712,6 @@ public struct Config: Codable, Sendable {
         self.numberStaticNeighborFrames = try c.decodeIfPresent(Int.self, forKey: .numberStaticNeighborFrames) ?? self.numberStaticNeighborFrames        
         self.supportedImageFileTypes = try c.decodeIfPresent([String].self, forKey: .supportedImageFileTypes) ?? self.supportedImageFileTypes
 
-        self.horizonSearchSize = try c.decodeIfPresent([Int].self, forKey: .horizonSearchSize) ?? self.horizonSearchSize
-        self.horizonSearchCropBounds = try c.decodeIfPresent([Double].self, forKey: .horizonSearchCropBounds) ?? self.horizonSearchCropBounds
-        self.horizonSearchCropCount1 = try c.decodeIfPresent(Int.self, forKey: .horizonSearchCropCount1) ?? self.horizonSearchCropCount1
-        self.horizonSearchCropCount2 = try c.decodeIfPresent(Int.self, forKey: .horizonSearchCropCount2) ?? self.horizonSearchCropCount2
-        self.horizonSearchNarrowingRange = try c.decodeIfPresent(Double.self, forKey: .horizonSearchNarrowingRange) ?? self.horizonSearchNarrowingRange
-        self.dpHorizonSmoothnessLambdaRange = try c.decodeIfPresent([Double].self, forKey: .dpHorizonSmoothnessLambdaRange) ?? self.dpHorizonSmoothnessLambdaRange
-        self.dpHorizonSmoothnessLambdaCount = try c.decodeIfPresent(Int.self, forKey: .dpHorizonSmoothnessLambdaCount) ?? self.dpHorizonSmoothnessLambdaCount
-        self.dpHorizonSobelWeightRange = try c.decodeIfPresent([Double].self, forKey: .dpHorizonSobelWeightRange) ?? self.dpHorizonSobelWeightRange
-        self.dpHorizonSobelWeightCount = try c.decodeIfPresent(Int.self, forKey: .dpHorizonSobelWeightCount) ?? self.dpHorizonSobelWeightCount
-        self.dpHorizonCannyWeightRange = try c.decodeIfPresent([Double].self, forKey: .dpHorizonCannyWeightRange) ?? self.dpHorizonCannyWeightRange
-        self.dpHorizonCannyWeightCount = try c.decodeIfPresent(Int.self, forKey: .dpHorizonCannyWeightCount) ?? self.dpHorizonCannyWeightCount
-
         self.maxMatMemoryFraction = try c.decodeIfPresent(Double.self, forKey: .maxMatMemoryFraction) ?? self.maxMatMemoryFraction
         self.keypointMemoryMultiplier = try c.decodeIfPresent(Int.self, forKey: .keypointMemoryMultiplier) ?? self.keypointMemoryMultiplier
         self.outlierMemoryMultiplier = try c.decodeIfPresent(Int.self, forKey: .outlierMemoryMultiplier) ?? self.outlierMemoryMultiplier
@@ -1824,31 +1744,6 @@ public struct Config: Codable, Sendable {
         self.imageBitsPerComponent = try c.decodeIfPresent(Int.self, forKey: .imageBitsPerComponent) ?? self.imageBitsPerComponent
         self.fileExtension = try c.decodeIfPresent(String.self, forKey: .fileExtension) ?? self.fileExtension
         self = Config.validatedAndLogged(self)
-    }
-
-    /// Expand a [min, max] range and a step count into an array of evenly-spaced values.
-    /// - count=1 → [min]  (single value; if min==max this is just that value)
-    /// - count=2 → [min, max]
-    /// - count>2 → min, min+step, …, max
-    public static func expandRange(_ range: [Double], count: Int) -> [Double] {
-        guard range.count >= 2 else { return [range.first ?? 0] }
-        let lo = range[0]
-        let hi = range[1]
-        let n  = max(1, count)
-        if n == 1 { return [lo] }
-        let step = (hi - lo) / Double(n - 1)
-        return (0..<n).map { lo + Double($0) * step }
-    }
-
-    /// Convenience accessors that expand the range+count pairs into value arrays.
-    public var dpHorizonSmoothnessLambdaValues: [Double] {
-        Config.expandRange(dpHorizonSmoothnessLambdaRange, count: dpHorizonSmoothnessLambdaCount)
-    }
-    public var dpHorizonSobelWeightValues: [Double] {
-        Config.expandRange(dpHorizonSobelWeightRange, count: dpHorizonSobelWeightCount)
-    }
-    public var dpHorizonCannyWeightValues: [Double] {
-        Config.expandRange(dpHorizonCannyWeightRange, count: dpHorizonCannyWeightCount)
     }
 
     // 0.0.2 added more detail group hough transormation analysis, based upon a data set

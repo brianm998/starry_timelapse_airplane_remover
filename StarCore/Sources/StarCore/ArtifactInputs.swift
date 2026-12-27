@@ -325,10 +325,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
 
     /// What `FrameHorizonProcessor.loadOrCreateHorizonMask` reads.
     ///
-    /// Branches on the detection mode so that changing a setting the current mode does
-    /// not consult cannot invalidate anything.  The combined+RW detector takes no config
-    /// at all — `CombinedHorizonDetector.detect(image:)` is fully parameterised in code
-    /// — so in that mode the inputs are the choice of mode and the code's version.
+    /// The combined+RW detector takes no config at all — `CombinedHorizonDetector.detect(image:)`
+    /// is fully parameterised in code — so the inputs are whether it runs and the code's version.
     ///
     /// That version is `movingHorizonDetectionAlgorithmVersion`, recorded only where
     /// per-frame masks are detected with it: a moving camera.  `horizon` is first in the dependency order, so
@@ -338,36 +336,17 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     private static func horizonInputs(_ config: Config) -> [String: String] {
         var inputs: [String: String] = [
             "horizonDetectionEnabled":    str(config.horizonDetectionEnabled),
-            "useCombinedHorizonDetection": str(config.useCombinedHorizonDetection),
             "intermediateFormatVersion":  str(intermediateFormatVersion),
             // What the source frames are: a video extracted again in another format must not mix with what was built from the old one.
             "sourceFrameFormat":          "\(config.fileExtension)/\(config.imageBitsPerComponent)",
         ]
-        if config.useCombinedHorizonDetection {
-            // A static sequence detects no per-frame masks at all — its merge reads the
-            // temporal median or the painted reference — so the version means nothing there,
-            // and recording it would rebuild a static sequence for a change it never sees.
-            if config.horizonDetectionEnabled && config.tripodHeadWasMoving {
-                inputs["movingHorizonDetectionAlgorithmVersion"] =
-                  str(movingHorizonDetectionAlgorithmVersion)
-            }
-            return inputs
+        // A static sequence detects no per-frame masks at all — its merge reads the
+        // temporal median or the painted reference — so the version means nothing there,
+        // and recording it would rebuild a static sequence for a change it never sees.
+        if config.horizonDetectionEnabled && config.tripodHeadWasMoving {
+            inputs["movingHorizonDetectionAlgorithmVersion"] =
+              str(movingHorizonDetectionAlgorithmVersion)
         }
-
-        // The adaptive search runs only with at least two crop bounds; the single
-        // parameter-set fallback reads none of the search settings.
-        guard config.horizonSearchCropBounds.count >= 2 else { return inputs }
-
-        inputs["horizonSearchCropBounds"]    = str(config.horizonSearchCropBounds)
-        inputs["horizonSearchCropCount1"]    = str(config.horizonSearchCropCount1)
-        inputs["horizonSearchCropCount2"]    = str(config.horizonSearchCropCount2)
-        inputs["horizonSearchNarrowingRange"] = str(config.horizonSearchNarrowingRange)
-        inputs["horizonSearchSize"]          = str(config.horizonSearchSize)
-        // The effective grids, not the range/count pairs they come from: two different
-        // range/count pairs that produce the same grid are the same input.
-        inputs["dpHorizonSmoothnessLambdaValues"] = str(config.dpHorizonSmoothnessLambdaValues)
-        inputs["dpHorizonSobelWeightValues"]      = str(config.dpHorizonSobelWeightValues)
-        inputs["dpHorizonCannyWeightValues"]      = str(config.dpHorizonCannyWeightValues)
         return inputs
     }
 
@@ -631,8 +610,13 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// rebuilt once on upgrade just for the key leaving.  A key that moved to another stage is
     /// carried there by `inCurrentShape` first, so its value is still compared.
     static let retiredKeys: [ArtifactStage: Set<String>] = [
+        // the legacy detector's mode flag and search settings, and before them its edge ones
         .horizon: ["useCannyForHorizonDetection", "cannyMinThreshold",
-                   "cannyMaxThreshold", "cannyUseL2Gradient"],
+                   "cannyMaxThreshold", "cannyUseL2Gradient", "useCombinedHorizonDetection",
+                   "horizonSearchCropBounds", "horizonSearchCropCount1", "horizonSearchCropCount2",
+                   "horizonSearchNarrowingRange", "horizonSearchSize",
+                   "dpHorizonSmoothnessLambdaValues", "dpHorizonSobelWeightValues",
+                   "dpHorizonCannyWeightValues"],
         .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
                          "staticNeighborFrameOverrides"],
         .keypoints: ["alignmentGroundHorizonExtension"],
@@ -680,6 +664,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                     guard let assumed = Self.valuesAssumedWhenMissing[key] else { continue }
                     before = assumed
                 }
+                // A record made by the legacy detector has no version of this one.  Its masks are kept.
+                if before == nil, stage == .horizon, key == "movingHorizonDetectionAlgorithmVersion",
+                   theirs["useCombinedHorizonDetection"] == "false" { continue }
                 guard before != after else { continue }
                 if after == nil, Self.retiredKeys[stage]?.contains(key) == true { continue }
                 let described = "\(key) \(before ?? "<unset>") -> \(after ?? "<unset>")"

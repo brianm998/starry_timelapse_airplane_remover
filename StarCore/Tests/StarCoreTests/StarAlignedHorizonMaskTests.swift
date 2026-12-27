@@ -36,7 +36,7 @@ final class StarAlignedHorizonMaskTests: XCTestCase {
     }
 
     private func boundary(of mask: PixelatedImage) -> [Int?] {
-        HorizonScoring.extractHorizonYPerColumn(from: mask)
+        HorizonMask.yPerColumn(from: mask)
     }
 
     // MARK: - The envelope

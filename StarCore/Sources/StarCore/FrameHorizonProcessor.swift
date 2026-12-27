@@ -14,14 +14,6 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
-// Preserve the former defaults for the legacy horizon search.
-private enum LegacyCanny {
-    static let enabled = true
-    static let minThreshold = 50.0
-    static let maxThreshold = 120.0
-    static let useL2Gradient = true
-}
-
 // FrameHorizonProcessor manages all horizon-detection and horizon-mask logic
 // for a single frame.  It is a sub-actor of FrameAirplaneRemover (the parent
 // coordinator) and holds a weak back-reference to it so it can forward state
@@ -212,8 +204,7 @@ final public actor FrameHorizonProcessor {
     private func discardPriorGuidedDetection() async {
         let config = await configManager.config()
         guard config.tripodHeadWasMoving,
-              config.useReferenceHorizonSmoothing,
-              config.useCombinedHorizonDetection
+              config.useReferenceHorizonSmoothing
         else { return }
         imageAccessor.deleteImages(
           frameIndex: frameIndex,
@@ -795,7 +786,7 @@ final public actor FrameHorizonProcessor {
         let w = detected.image.width
         let h = detected.image.height
 
-        let detectedY = HorizonScoring.extractHorizonYPerColumn(from: detected.image)
+        let detectedY = HorizonMask.yPerColumn(from: detected.image)
 
         // Compute per-column deltas where both detected and expected have a Y value.
         var deltas: [Double] = []
@@ -973,7 +964,7 @@ final public actor FrameHorizonProcessor {
                 else { return nil }
                 return ReferenceHorizonCurve(
                   frameIndex: candidate.index,
-                  horizonYPerColumn: HorizonScoring.extractHorizonYPerColumn(from: maskImage)
+                  horizonYPerColumn: HorizonMask.yPerColumn(from: maskImage)
                 )
             }
             if let curve { result.append(curve) }
@@ -2429,9 +2420,6 @@ final public actor FrameHorizonProcessor {
     }
 
     // this horizon mask is calculated based upon this frame only.
-    // Uses adaptive parameter search: runs horizon detection at reduced resolution
-    // with multiple parameter combinations, scores each result, then applies the
-    // best parameters at full resolution.
     internal func loadOrCreateHorizonMask() async throws -> HorizonMask {
         // If the user has painted a reference horizon, use it directly.
         if let referenceMask = try await loadHorizonReferenceMask() {
@@ -2462,7 +2450,6 @@ final public actor FrameHorizonProcessor {
 
         await frame?.set(state: .horizonDetection)
         let config = await configManager.config()
-        let adaptiveState = configManager.adaptiveHorizonState
 
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
@@ -2473,46 +2460,17 @@ final public actor FrameHorizonProcessor {
             throw "cannot load original image for horizon detection"
         }
 
+        // Combined+RW pipeline: run Otsu, DP, SIOX in parallel, median-combine,
+        // then refine with Random Walker. Best-performing method as of 2026-03.
+        Log.i("frame \(frameIndex) using combined+RW horizon detection")
         let horizonMask: HorizonMask
-
-        if config.useCombinedHorizonDetection {
-            // Combined+RW pipeline: run Otsu, DP, SIOX in parallel, median-combine,
-            // then refine with Random Walker. Best-performing method as of 2026-03.
-            Log.i("frame \(frameIndex) using combined+RW horizon detection")
-            if let prior = await detectionPrior(width: original.width, config: config) {
-                // Guided by the user's references: unchanged, at full size, where the prior's
-                // band and the ridge detail it is there to recover are both in full-size rows.
-                horizonMask = try await CombinedHorizonDetector.detect(image: original, prior: prior)
-            } else {
-                horizonMask = try await CombinedHorizonDetector.detectAtWorkingSize(
-                  image: original, label: "frame \(frameIndex)")
-            }
+        if let prior = await detectionPrior(width: original.width, config: config) {
+            // Guided by the user's references: unchanged, at full size, where the prior's
+            // band and the ridge detail it is there to recover are both in full-size rows.
+            horizonMask = try await CombinedHorizonDetector.detect(image: original, prior: prior)
         } else {
-            // Legacy adaptive search: Otsu multi-crop + DP grid search
-            let useAdaptiveSearch = config.horizonSearchCropBounds.count >= 2
-
-            if useAdaptiveSearch {
-                horizonMask = try await adaptiveHorizonSearch(
-                  original: original,
-                  config: config,
-                  adaptiveState: adaptiveState
-                )
-            } else {
-                // Fallback: single parameter set, same as original behavior
-                let bottomPercentage: Double = 50
-                guard let mask = try await original.horizonMask(
-                        at: frameIndex,
-                        bottomPercentage: bottomPercentage,
-                        useCannyEdgeDetection: LegacyCanny.enabled,
-                        cannyMinThreshold: LegacyCanny.minThreshold,
-                        cannyMaxThreshold: LegacyCanny.maxThreshold,
-                        useL2Gradient: LegacyCanny.useL2Gradient
-                      )
-                else {
-                    throw "cannot create horizon mask"
-                }
-                horizonMask = mask
-            }
+            horizonMask = try await CombinedHorizonDetector.detectAtWorkingSize(
+              image: original, label: "frame \(frameIndex)")
         }
 
         Log.d("frame \(frameIndex) horizon mask image \(horizonMask.image) created")
@@ -2528,465 +2486,6 @@ final public actor FrameHorizonProcessor {
         return horizonMask
     }
 
-    /// Run horizon detection at reduced resolution with a two-pass parameter search,
-    /// score each result, then apply the best parameters at full resolution.
-    ///
-    /// Pass 1: Coarse search across the full crop bounds range with horizonSearchCropCount1
-    ///         steps, testing all strip width combinations.
-    /// Pass 2: Refined search centered on the pass-1 best crop value, spanning one
-    ///         pass-1 step in each direction, divided into horizonSearchCropCount2 steps.
-    ///         Only the best strip width from pass 1 is used.
-    private func adaptiveHorizonSearch(
-      original: PixelatedImage,
-      config: Config,
-      adaptiveState: AdaptiveHorizonState
-    ) async throws -> HorizonMask {
-        let shrunkWidth = UInt(config.horizonSearchSize[0])
-        let shrunkHeight = UInt(config.horizonSearchSize[1])
-
-        // Step 1: Create reduced-resolution image for parameter search
-        guard let shrunkImage = original.downScaleTo(
-                width: shrunkWidth,
-                height: shrunkHeight
-              )
-        else {
-            Log.w("frame \(frameIndex) unable to downscale for adaptive horizon search, falling back")
-            throw "cannot downscale image for adaptive horizon search"
-        }
-
-        // Pre-compute Canny edges on the shrunk image once for scoring all candidates.
-        let shrunkEdgeImage: PixelatedImage? = try? shrunkImage.cannyEdgeDetect(
-          minThreshold: LegacyCanny.minThreshold,
-          maxThreshold: LegacyCanny.maxThreshold,
-          useL2Gradient: LegacyCanny.useL2Gradient
-        )
-
-        // Step 2: Determine first-pass parameter search space.
-        // After the first frame, narrow the bounds based on what worked before.
-        let cropBounds: [Double] = await adaptiveState.narrowedCropBounds(
-          defaults: config.horizonSearchCropBounds,
-          narrowingRange: config.horizonSearchNarrowingRange
-        )
-        let pass1CropAmounts = HorizonCropAmounts.firstPass(
-          bounds: cropBounds,
-          count: config.horizonSearchCropCount1
-        )
-        let pass1Step = HorizonCropAmounts.firstPassStep(
-          bounds: cropBounds,
-          count: config.horizonSearchCropCount1
-        )
-
-        Log.i("frame \(frameIndex) adaptive horizon pass 1: " +
-              "cropAmounts=\(pass1CropAmounts), ")
-
-        // Step 3: Run first-pass combinations in parallel at reduced resolution
-        let pass1Results = try await runScoredHorizonSearch(
-          cropAmounts: pass1CropAmounts,
-          shrunkImage: shrunkImage,
-          shrunkEdgeImage: shrunkEdgeImage,
-          shrunkWidth: shrunkWidth,
-          config: config
-        )
-
-        // Tie-break on equal total score: prefer larger cropAmount (more conservative
-        // sky crop). A larger crop is less likely to bite into the real horizon; when
-        // the algorithm can't distinguish candidates by score it should stay safe.
-        guard let pass1Best = pass1Results.max(by: {
-            if $0.score.totalScore != $1.score.totalScore {
-                return $0.score.totalScore < $1.score.totalScore
-            }
-            return $0.cropAmount < $1.cropAmount   // higher cropAmount wins
-        })
-        else {
-            throw "adaptive horizon search pass 1 produced no valid results"
-        }
-
-        Log.i("frame \(frameIndex) pass 1 best: " +
-              "cropAmount=\(pass1Best.cropAmount), " +
-              "score=\(pass1Best.score)")
-
-        for result in pass1Results.sorted(by: { $0.score.totalScore > $1.score.totalScore }) {
-            Log.d("frame \(frameIndex) pass 1 result: " +
-                  "crop=\(result.cropAmount)" +
-                  "score=\(result.score)")
-        }
-
-        // Step 4: Second pass - refine the crop amount around the pass-1 best.
-        // The search area spans one pass-1 step in each direction, divided into
-        // horizonSearchCropCount2 evenly spaced values.
-        // Strip width is fixed to the pass-1 best.
-        let pass2CropAmounts = HorizonCropAmounts.secondPass(
-          bestCrop: pass1Best.cropAmount,
-          firstPassStep: pass1Step,
-          count: config.horizonSearchCropCount2
-        )
-
-        Log.i("frame \(frameIndex) adaptive horizon pass 2: " +
-              "cropAmounts=\(pass2CropAmounts)")
-
-        let pass2Results = try await runScoredHorizonSearch(
-          cropAmounts: pass2CropAmounts,
-          shrunkImage: shrunkImage,
-          shrunkEdgeImage: shrunkEdgeImage,
-          shrunkWidth: shrunkWidth,
-          config: config
-        )
-
-        // Same tie-break as pass 1: prefer larger cropAmount on equal scores.
-        guard let pass2Best = pass2Results.max(by: {
-            if $0.score.totalScore != $1.score.totalScore {
-                return $0.score.totalScore < $1.score.totalScore
-            }
-            return $0.cropAmount < $1.cropAmount   // higher cropAmount wins
-        })
-        else {
-            throw "adaptive horizon search pass 2 produced no valid results"
-        }
-
-        Log.i("frame \(frameIndex) pass 2 best: " +
-              "cropAmount=\(pass2Best.cropAmount), " +
-              "score=\(pass2Best.score)")
-
-        for result in pass2Results.sorted(by: { $0.score.totalScore > $1.score.totalScore }) {
-            Log.d("frame \(frameIndex) pass 2 result: " +
-                  "crop=\(result.cropAmount)," +
-                  "score=\(result.score)")
-        }
-
-        // Step 5: DP grid search on the shrunk image (if enabled).
-        // Run DP across all combinations of smoothnessLambda, sobelWeight, cannyWeight
-        // defined by the range+count config parameters. Each candidate is scored on the
-        // shrunk image using the same pre-computed Canny edge image used for Otsu scoring,
-        // so all candidates (Otsu and DP) are comparable on equal footing.
-        //
-        var dpBestShrunkResult: HorizonSearchResult? = nil
-
-
-        let dpSearchTop    = pass2Best.cropAmount/100
-        let dpSearchBottom = 1.0
-
-        let lambdaValues = config.dpHorizonSmoothnessLambdaValues
-        let sobelValues  = config.dpHorizonSobelWeightValues
-        let cannyValues  = config.dpHorizonCannyWeightValues
-        let dpTotal      = lambdaValues.count * sobelValues.count * cannyValues.count
-
-        // Appended a piece at a time: as one `+` chain this still compiles, but one more
-        // piece takes it past what the Swift 6.4 type checker will solve in time, and the
-        // build fails on it outright.
-        var message = "frame \(frameIndex) DP shrunk-image grid: "
-        message += "\(dpTotal) combinations "
-        message += "(lambda×\(lambdaValues.count), sobel×\(sobelValues.count), canny×\(cannyValues.count)), "
-        message += "search \(String(format:"%.0f",dpSearchTop*100))%–"
-        message += "\(String(format:"%.0f",dpSearchBottom*100))% of image height"
-        Log.i(message)
-
-        // Run all DP combinations in parallel on the shrunk image.
-        struct DPShrunkResult {
-            let mask: HorizonMask
-            let lambda: Double
-            let sobelW: Double
-            let cannyW: Double
-        }
-
-        let dpShrunkResults: [DPShrunkResult] = try await withThrowingTaskGroup(
-          of: DPShrunkResult?.self
-        ) { taskGroup in
-            for lambda in lambdaValues {
-                for sobelW in sobelValues {
-                    for cannyW in cannyValues {
-                        taskGroup.addTask { [frameIndex] in
-                            guard let mask = try? await shrunkImage.dpHorizonMask(
-                                    at: frameIndex,
-                                    searchTopFraction: dpSearchTop,
-                                    searchBottomFraction: dpSearchBottom,
-                                    cannyMinThreshold: LegacyCanny.minThreshold,
-                                    cannyMaxThreshold: LegacyCanny.maxThreshold,
-                                    useL2Gradient: LegacyCanny.useL2Gradient,
-                                    smoothnessLambda: lambda,
-                                    sobelWeight: sobelW,
-                                    cannyWeight: cannyW
-                                  )
-                            else { return nil }
-                            return DPShrunkResult(mask: mask, lambda: lambda,
-                                                  sobelW: sobelW, cannyW: cannyW)
-                        }
-                    }
-                }
-            }
-            var results: [DPShrunkResult] = []
-            for try await result in taskGroup {
-                if let r = result { results.append(r) }
-            }
-            return results
-        }
-
-        // Score each DP shrunk result and find the best.
-        for dpResult in dpShrunkResults {
-            let score: HorizonScore
-            if let edges = shrunkEdgeImage {
-                score = HorizonScoring.score(horizonMask: dpResult.mask, edgeImage: edges)
-            } else {
-                score = HorizonScoring.score(
-                  horizonMask: dpResult.mask,
-                  originalImage: shrunkImage,
-                  cannyMinThreshold: LegacyCanny.minThreshold,
-                  cannyMaxThreshold: LegacyCanny.maxThreshold,
-                  useL2Gradient: LegacyCanny.useL2Gradient
-                )
-            }
-            Log.d("frame \(frameIndex) DP shrunk score=\(score) " +
-                    "lambda=\(dpResult.lambda) sobel=\(dpResult.sobelW) canny=\(dpResult.cannyW)")
-
-            // Store as a HorizonSearchResult using cropAmount=-1 as a sentinel
-            // (DP doesn't have a crop amount; the sentinel is only used for logging).
-            let candidate = HorizonSearchResult(
-              cropAmount: -1, 
-              horizonMask: dpResult.mask, score: score,
-              lambda: dpResult.lambda, sobelW: dpResult.sobelW, cannyW: dpResult.cannyW
-            )
-            if let current = dpBestShrunkResult {
-                if score.totalScore > current.score.totalScore {
-                    dpBestShrunkResult = candidate
-                }
-            } else {
-                dpBestShrunkResult = candidate
-            }
-        }
-
-        if let best = dpBestShrunkResult {
-            Log.i("frame \(frameIndex) DP shrunk best score=\(best.score) " +
-                    "lambda=\(best.lambda ?? -1) sobel=\(best.sobelW ?? -1) " +
-                    "canny=\(best.cannyW ?? -1)")
-        } else {
-            Log.w("frame \(frameIndex) DP shrunk grid produced no valid results")
-        }
-
-
-        // Step 6: Run BOTH Otsu and DP at full and shrunk resolutions,
-        // then combine and score all of them.
-        //
-        // We always generate:
-        //   (a) otsuMask   — Otsu + Canny at full res with pass-2 best parameters
-        //   (b) shrunkOtsu — Otsu + Canny at smaller res with pass-2 best parameters
-        //   (c) dpMask     — DP at full res with shrunk-grid-best parameters (if enabled)
-        //   (d) shrunkDp   — DP at shrunk res with shrunk-grid-best parameters (if enabled)
-        //
-        // Each of the four is scored independently; the highest-scoring one is returned.
-        // When DP is disabled only (a) is produced.
-
-        // --- 6d: DP at smaller resolution ---
-        if let dpBest = dpBestShrunkResult,
-           let lambda = dpBest.lambda,
-           let sobelW = dpBest.sobelW,
-           let cannyW = dpBest.cannyW
-        {
-            let dpSearchTop    = pass2Best.cropAmount / 100.0
-            let dpSearchBottom = 1.0
-
-            Log.i("""
-                  frame \(frameIndex) running DP at smaller resolution: \
-                  lambda=\(lambda), sobel=\(sobelW), canny=\(cannyW), \
-                  search \(String(format:"%.0f",dpSearchTop*100))%–\
-                  \(String(format:"%.0f",dpSearchBottom*100))%
-                  """)
-
-            if let ogdpShrunkMask = try? await shrunkImage.dpHorizonMask(
-                 at: frameIndex,
-                 searchTopFraction: dpSearchTop,
-                 searchBottomFraction: dpSearchBottom,
-                 cannyMinThreshold: LegacyCanny.minThreshold,
-                 cannyMaxThreshold: LegacyCanny.maxThreshold,
-                 useL2Gradient: LegacyCanny.useL2Gradient,
-                 smoothnessLambda: lambda,
-                 sobelWeight: sobelW,
-                 cannyWeight: cannyW
-               )
-            {
-                // re-scale it back up
-                let dpFullResMask = HorizonMask(
-                  image: ogdpShrunkMask.image
-                    .upScaleTo(
-                      width: UInt(original.width),
-                      height: UInt(original.height)
-                    )!,
-                  horizonTopY: ogdpShrunkMask.horizonTopY,
-                  horizonBottomY: ogdpShrunkMask.horizonBottomY
-                )
-                let dpFullResScore: HorizonScore
-/*
-                if let edges = shrunkEdgeImage {
-                    dpFullResScore = HorizonScoring.score(
-                      horizonMask: dpFullResMask,
-                      edgeImage: edges
-                    )
-                } else {*/
-                    dpFullResScore = HorizonScoring.score(
-                      horizonMask: dpFullResMask,
-                      originalImage: original,
-                      cannyMinThreshold: LegacyCanny.minThreshold,
-                      cannyMaxThreshold: LegacyCanny.maxThreshold,
-                      useL2Gradient: LegacyCanny.useL2Gradient
-                    )
-//                }
-                Log.i("frame \(frameIndex) DP full resolution score=\(dpFullResScore)")
-
-
-                let bestMask   = dpFullResMask
-                let bestScore  = dpFullResScore
-                let bestMethod = "shrunkDp"
-
-
-                Log.i("frame \(frameIndex) final horizon method=\(bestMethod), score=\(bestScore)")
-
-                // Step 7: Record the best parameters for narrowing subsequent frames
-                await adaptiveState.recordBest(
-                  cropAmount: pass2Best.cropAmount,
-                  firstPassStep: pass1Step
-                )
-
-                return bestMask
-                
-            }
-        }
-
-        // --- 6b: Otsu at shrunk resolution
-
-        guard let ogShrunkOtsuMask = try await shrunkImage.horizonMask(
-                at: frameIndex,
-                bottomPercentage: pass2Best.cropAmount,
-                useCannyEdgeDetection: LegacyCanny.enabled,
-                cannyMinThreshold: LegacyCanny.minThreshold,
-                cannyMaxThreshold: LegacyCanny.maxThreshold,
-                useL2Gradient: LegacyCanny.useL2Gradient
-              )
-        else {
-            throw "cannot create full resolution Otsu horizon mask"
-        }
-
-        // re-scale it back up
-        let shrunkOtsuMask = HorizonMask(
-          image: ogShrunkOtsuMask.image
-            .upScaleTo(
-              width: UInt(original.width),
-              height: UInt(original.height)
-            )!,
-          horizonTopY: ogShrunkOtsuMask.horizonTopY,
-          horizonBottomY: ogShrunkOtsuMask.horizonBottomY
-        )
-        
-        let shrunkResCropBoundaryY = Int(Double(shrunkImage.height) * pass2Best.cropAmount / 100)
-        /*
-         if let edges = shrunkEdgeImage {
-         shrunkOtsuScore = HorizonScoring.score(
-         horizonMask: shrunkOtsuMask,
-         edgeImage: edges,
-         cropBoundaryY: shrunkResCropBoundaryY
-         )
-         } else {*/
-
-        let shrunkOtsuScore = HorizonScoring.score(
-          horizonMask: shrunkOtsuMask,
-          originalImage: shrunkImage,
-          cannyMinThreshold: LegacyCanny.minThreshold,
-          cannyMaxThreshold: LegacyCanny.maxThreshold,
-          useL2Gradient: LegacyCanny.useL2Gradient,
-          cropBoundaryY: shrunkResCropBoundaryY
-        )
-        //        }
-        Log.i("frame \(frameIndex) Otsu full resolution score=\(shrunkOtsuScore)")
-
-        // Step 7: Record the best parameters for narrowing subsequent frames
-        await adaptiveState.recordBest(
-          cropAmount: pass2Best.cropAmount,
-          firstPassStep: pass1Step
-        )
-
-        return shrunkOtsuMask
-        
-    }
-
-    /// Run horizon detection and scoring for all combinations of crop amounts and
-    /// strip widths on a reduced-resolution image. Returns scored results.
-    ///
-    /// Strip width handling:
-    /// - A value of 0 means "full image width" and is always kept as-is.
-    /// - Other values are scaled down by shrinkFactor for the reduced-res search,
-    ///   with a minimum of 20 pixels at reduced resolution.
-    /// - To ensure different full-res strip widths produce meaningfully different
-    ///   reduced-res strip widths, we deduplicate shrunk widths. When multiple
-    ///   full-res values map to the same shrunk width, we keep only the largest
-    ///   full-res value (since it will produce the same reduced-res result but
-    ///   will perform better at full resolution).
-    private func runScoredHorizonSearch(
-      cropAmounts: [Double],
-      shrunkImage: PixelatedImage,
-      shrunkEdgeImage: PixelatedImage?,
-      shrunkWidth: UInt,
-      config: Config
-    ) async throws -> [HorizonSearchResult] {
-        // Deduplicate: when multiple full-res widths map to the same shrunk width,
-        // keep only the largest full-res width (it produces the same reduced-res
-        // result but will work better at full resolution).
-        // The special value 0 (full width) is always kept as a separate entry.
-
-        return try await withThrowingTaskGroup(
-          of: Optional<HorizonSearchResult>.self
-        ) { taskGroup in
-            for cropAmount in cropAmounts {
-                taskGroup.addTask { [frameIndex] in
-                    if let mask = try await shrunkImage.horizonMask(
-                            at: frameIndex,
-                            bottomPercentage: cropAmount,
-                            useCannyEdgeDetection: LegacyCanny.enabled,
-                            cannyMinThreshold: LegacyCanny.minThreshold,
-                            cannyMaxThreshold: LegacyCanny.maxThreshold,
-                            useL2Gradient: LegacyCanny.useL2Gradient
-                          )
-                    {
-
-                        // The crop boundary is the first row of the cropped region
-                        // in the mask's coordinate space.  The mask has the same
-                        // height as the shrunk image; the top `cropAmount`% rows
-                        // were assumed to be sky and were filled white (not processed
-                        // by Otsu). The boundary between assumed-sky and the Otsu
-                        // region sits at this Y coordinate.
-                        let shrunkCropBoundaryY = Int(Double(shrunkImage.height) * cropAmount / 100.0)
-
-                        let score: HorizonScore
-                        if let edges = shrunkEdgeImage {
-                            score = HorizonScoring.score(
-                              horizonMask: mask,
-                              edgeImage: edges,
-                              cropBoundaryY: shrunkCropBoundaryY
-                            )
-                        } else {
-                            score = HorizonScoring.score(
-                              horizonMask: mask,
-                              originalImage: shrunkImage,
-                              cannyMinThreshold: LegacyCanny.minThreshold,
-                              cannyMaxThreshold: LegacyCanny.maxThreshold,
-                              useL2Gradient: LegacyCanny.useL2Gradient,
-                              cropBoundaryY: shrunkCropBoundaryY
-                            )
-                        }
-
-                        return HorizonSearchResult(
-                          cropAmount: cropAmount,
-                          horizonMask: mask,
-                          score: score
-                        )
-                    }
-                    return nil
-                }
-            }
-
-            var results: [HorizonSearchResult] = []
-            for try await result in taskGroup {
-                if let result { results.append(result) }
-            }
-            return results
-        }
-    }
     public func deleteHorizonImages() {
         try? self.imageAccessor.deleteImage(
           frameIndex: self.frameIndex,
