@@ -2,105 +2,6 @@ import SwiftUI
 import StarCore
 import logging
 
-public enum CannyGradientMethod: InstructionOption,
-                                 Sendable,
-                                 Codable
-{
-    case L1norm
-    case L2norm
-
-    public var id: Self { self }
-
-    public var titleText: String {
-        switch self {
-        case .L1norm:
-            localized("ui.l1_norm")
-        case .L2norm:
-            localized("ui.l2_norm")
-        }
-    }
-
-    public var cvArgValue: Bool {
-        switch self {
-        case .L1norm:
-            false
-        case .L2norm:
-            true
-        }
-    }
-    
-    public static var topTitle: String { localized("ui.canny_gradient_method") }
-    
-    public var helpText: String {
-        switch self {
-        case .L1norm:
-            localized("ui.l1_norm_help")
-        case .L2norm:
-            localized("ui.l2_norm_help")
-        }
-    }
-
-    public var descriptionText: String {
-        switch self {
-        case .L1norm:
-            """
-                  mag=∣dX∣+∣dY∣
-              
-               - Faster
-               - Less accurate
-               - Historically the original Canny implementation in OpenCV
-            """
-        case .L2norm:
-            """
-                 mag = √(dX²+dY²)
-              
-               - More accurate edge magnitude
-               - Slightly slower due to square root
-               - Produces cleaner, more precise edges (especially on low-contrast areas)
-              """
-        }
-    }
-}
-
-public enum UseCannyEdgeDetectionForHorizon: InstructionOption,
-                                             Sendable,
-                                             Codable
-{
-    case yes
-    case no
-
-    public var id: Self { self }
-
-    public var titleText: String {
-        switch self {
-        case .yes:
-            localized("ui.yes")
-        case .no:
-            localized("ui.no")
-        }
-    }
-
-    public static var topTitle: String { localized("ui.canny_edge_detection") }
-    
-    public var helpText: String {
-        switch self {
-        case .yes:
-            localized("ui.canny_yes_help")
-        case .no:
-            localized("ui.canny_no_help")
-        }
-    }
-
-    public var descriptionText: String {
-        switch self {
-        case .yes:
-            localized("ui.canny_yes_desc")
-        case .no:
-            localized("ui.canny_no_desc")
-        }
-    }
-}
-      
 extension SceneType {
     /// The scene picture the startup question shows for this choice, drawn in the help.
     var settingsArt: StarArt? {
@@ -252,7 +153,6 @@ struct ProcessingSettingsView: View {
     @State private var showCameraMotionInfo = false
     @State private var showProcessingMethodInfo = false
     @State private var showAutoPreservationMethodInfo = false
-    @State private var showUseCannyInfo = false
 
     @State private var showProcessFramesInfo = false
     @State private var showNeighborFrameInfo = false
@@ -261,9 +161,6 @@ struct ProcessingSettingsView: View {
     @State private var showPixelThresholdInfo = false
     @State private var showOutputJPEGQualityInfo = false
     @State private var showProcessingModeInfo = false
-    @State private var showCannyMinThresholdView = false
-    @State private var showCannyMaxThresholdView = false
-    @State private var showCannyL2GradientView = false
 
 
     @State private var showAlignmentMaxKeypointsInfo = false
@@ -313,8 +210,6 @@ struct ProcessingSettingsView: View {
         showCameraMotionInfo || showSceneTypeInfo || showProcessingMethodInfo ||
         showAutoPreservationMethodInfo || showProcessFramesInfo ||
         showNeighborFrameInfo || showPixelThresholdInfo || showOutputJPEGQualityInfo || showProcessingModeInfo ||
-        showUseCannyInfo || showCannyMinThresholdView ||
-        showCannyMaxThresholdView || showCannyL2GradientView ||
         showStaticNeighborFrameInfo ||
         showMinAlignmentFramesInfo ||
         showAlignmentMaxKeypointsInfo ||
@@ -366,10 +261,6 @@ struct ProcessingSettingsView: View {
         showPixelThresholdInfo = true
         showOutputJPEGQualityInfo = true
         showProcessingModeInfo = true
-        showUseCannyInfo = true
-        showCannyMinThresholdView = true
-        showCannyMaxThresholdView = true
-        showCannyL2GradientView = true
         showAlignmentMaxKeypointsInfo = true
         showAlignmentSkyHorizonExtensionInfo = true
         showAlignmentBaseImageDilateSizeInfo = true
@@ -419,10 +310,6 @@ struct ProcessingSettingsView: View {
         showPixelThresholdInfo = false
         showOutputJPEGQualityInfo = false
         showProcessingModeInfo = false
-        showUseCannyInfo = false
-        showCannyMinThresholdView = false
-        showCannyMaxThresholdView = false
-        showCannyL2GradientView = false
         showAlignmentMaxKeypointsInfo = false
         showAlignmentSkyHorizonExtensionInfo = false
         showAlignmentBaseImageDilateSizeInfo = false
@@ -786,14 +673,6 @@ struct ProcessingSettingsView: View {
 
     private var horizonTab: some View {
         Grid {
-            self.useCannyEdgeDetectionGridRow
-            Divider()
-            self.cannyMinThresholdView
-            Divider()
-            self.cannyMaxThresholdView
-            Divider()
-            self.l2GradientGridRow
-            Divider()
             self.useReferenceHorizonSmoothingView
             Divider()
             self.referenceHorizonSmoothingMaxDistanceView
@@ -850,17 +729,6 @@ struct ProcessingSettingsView: View {
         )        
     }
 
-    private var l2GradientGridRow: some View {
-        @Bindable var viewModel = viewModel
-        return EnumInstructionGridRow<CannyGradientMethod>(
-          selection: $viewModel.cannyUseL2Gradient,
-          showInfo: $showCannyL2GradientView,
-          addSpacer: { addSpacer },
-          isPrimary: false
-        )        
-          .disabled(viewModel.sceneType == .skyOnly || viewModel.useCannyForHorizonDetection == .no)
-    }
-     
     private var cameraMotionGridRow: some View {
         @Bindable var viewModel = viewModel
         return EnumInstructionGridRow<CameraMotion>(
@@ -889,17 +757,6 @@ struct ProcessingSettingsView: View {
           addSpacer: { addSpacer },
           art: { $0.changeModeArt }
         )
-    }
-
-    private var useCannyEdgeDetectionGridRow: some View {
-        @Bindable var viewModel = viewModel
-        return EnumInstructionGridRow<UseCannyEdgeDetectionForHorizon>(
-          selection: $viewModel.useCannyForHorizonDetection,
-          showInfo: $showUseCannyInfo,
-          addSpacer: { addSpacer },
-          isPrimary: false
-        )
-          .disabled(viewModel.sceneType == .skyOnly)
     }
 
     private var neighborFrameCountView: some View {
@@ -1211,78 +1068,6 @@ struct ProcessingSettingsView: View {
                 }
             }
         }
-    }
-
-    private var cannyMinThresholdView: some View {
-        @Bindable var viewModel = viewModel
-        return InfoTextInstructionGridRow(
-          showInfo: $showCannyMinThresholdView,
-          addSpacer: { addSpacer },
-          infoText: localized("setting_help.canny_min_threshold")
-        ) {
-            HStack {
-                HStack {
-                    Spacer()
-                    Text(localized("ui.canny_min_threshold"))
-                      .font(.title2)
-                      .foregroundColor(.white)
-                      .opacity(0.6)
-                }
-                HStack {
-                    EditableNumberView(
-                      value: $viewModel.cannyMinThreshold,
-                      minValue: 1,
-                      maxValue: 300,
-                      allowDecimal: true,
-                      fullTextProvider: { _ in "" },
-                      prefixText: "",
-                      suffixTextProvider: { _ in "" },
-                      textColor: .white,
-                      focusedField: $focusedField,
-                      focusField: .cannyMinThreshold,
-                      alwaysOpen: true            
-                    )
-                    Spacer()
-                }
-            }
-        }
-          .disabled(viewModel.sceneType == .skyOnly || viewModel.useCannyForHorizonDetection == .no)
-    }
-    
-    private var cannyMaxThresholdView: some View {
-        @Bindable var viewModel = viewModel
-        return InfoTextInstructionGridRow(
-          showInfo: $showCannyMaxThresholdView,
-          addSpacer: { addSpacer },
-          infoText: localized("setting_help.canny_max_threshold")
-        ) {
-            HStack {
-                HStack {
-                    Spacer()
-                    Text(localized("ui.canny_max_threshold"))
-                      .font(.title2)
-                      .foregroundColor(.white)
-                      .opacity(0.6)
-                }
-                HStack {
-                    EditableNumberView(
-                      value: $viewModel.cannyMaxThreshold,
-                      minValue: 1,
-                      maxValue: 300,
-                      allowDecimal: true,
-                      fullTextProvider: { _ in "" },
-                      prefixText: "",
-                      suffixTextProvider: { _ in "" },
-                      textColor: .white,
-                      focusedField: $focusedField,
-                      focusField: .cannyMaxThreshold,
-                      alwaysOpen: true
-                    )
-                    Spacer()
-                }
-            }
-        }
-        .disabled(viewModel.sceneType == .skyOnly || viewModel.useCannyForHorizonDetection == .no)
     }
 
     /// `Config.allowEarthAlignment`: on a moving camera, also line up the ground from frame to frame.  The startup question sets it; the

@@ -224,7 +224,7 @@ final class GroundAlignmentTests: XCTestCase {
 
     private func earthFeatures(of image: MatWrapper, mask: MatWrapper? = nil,
                                groundHorizonExtension: Int32 = 100) -> OCVFeatureSet? {
-        ImageAligner.findFeatures(baseImage: image,
+        try? ImageAligner.findFeatures(baseImage: image,
                                   frameIndex: 0,
                                   matchMethod: .knnLowes,
                                   mask: mask ?? alignMask(),

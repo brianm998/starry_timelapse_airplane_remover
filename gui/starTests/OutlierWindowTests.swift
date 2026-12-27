@@ -573,6 +573,27 @@ final class OutlierWindowTests: XCTestCase {
         }
     }
 
+    // the multi-choice sheet over more frames than the window holds keeps every frame's decisions
+    func testAMultiFrameChoiceKeepsTheDecisionsOfFramesOutsideTheWindow() async throws {
+        let f = try await fixture(count: 12)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        await settle(f.model)
+        let loaded = await loadedFrames(f)
+        XCTAssertLessThan(loaded.count, f.frames.count, "some frames must have no groups in memory")
+
+        // overlaps only group 3, the undecided one
+        await MultiChoiceSheetView.apply(shouldRemove: true,
+                                         overlapping: group(id: 9, at: 18, frameIndex: 0),
+                                         to: f.model.frames)
+
+        for (i, frame) in f.frames.enumerated() {
+            let paint = "\(await frame.outliersDirname)/\(OutlierGroups.outlierGroupPaintJsonFilename)"
+            let saved = try await OutlierGroups.loadOutlierGroupPaintData(from: paint)
+            XCTAssertEqual(saved, [1: .userSelected(true), 2: .userSelected(false), 3: .userSelected(true)],
+                           "frame \(i)")
+        }
+    }
+
     // A load still running when the views are taken down puts nothing back.
     func testAnOutlierLoadOvertakenByAnUnloadIsDropped() async throws {
         let f = try await fixture(count: 1)

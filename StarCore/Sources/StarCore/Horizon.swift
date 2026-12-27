@@ -37,6 +37,32 @@ public struct HorizonMask: Sendable {
     }
 }
 
+extension HorizonMask {
+    /// Extract the horizon Y coordinate per column from a binary mask.
+    /// The horizon Y is defined as the topmost black (ground) pixel in each column.
+    /// Returns nil for an all-white (all sky) column; an all-black one is 0.
+    public static func yPerColumn(from mask: PixelatedImage) -> [Int?] {
+        let w = mask.width
+        let h = mask.height
+        var horizonY = [Int?](repeating: nil, count: w)
+
+        // The mask is a binary image: white (255) = sky, black (0) = ground.
+        // For each column, find the first black pixel from the top.
+        for x in 0..<w {
+            for y in 0..<h {
+                let intensity = mask.intensity(atX: x, andY: y)
+                if intensity == 0 {
+                    // Found ground - this is the horizon Y for this column
+                    horizonY[x] = y
+                    break
+                }
+            }
+        }
+
+        return horizonY
+    }
+}
+
 public struct HorizonBounds: Sendable {
     public let topY: Int
     public let bottomY: Int
@@ -193,7 +219,7 @@ extension PixelatedImage {
 
             let _horizonBottomY = 0
             
-            let horizonYValues = HorizonScoring.extractHorizonYPerColumn(from: groundOnly)
+            let horizonYValues = HorizonMask.yPerColumn(from: groundOnly)
             let definedYs = horizonYValues.compactMap { $0 }
             if definedYs.isEmpty {
                 Log.i("horizonMask: result has no defined horizon columns (all sky or all ground)")
@@ -216,58 +242,6 @@ extension PixelatedImage {
     }
 }
 
-
-extension PixelatedImage {
-    /// Dynamic programming horizon detection.
-    /// Finds the horizon as an optimal left-to-right path through the image
-    /// that follows strong horizontal edges (Sobel vertical gradient + Canny edges).
-    ///
-    /// Unlike the Otsu-based `horizonMask()`, this approach does NOT classify
-    /// pixels by brightness. Instead, it directly traces the strongest horizontal
-    /// boundary in the image, making it robust to bright ground (snow, reflections)
-    /// that would confuse Otsu thresholding.
-    ///
-    /// The search band is defined by `searchTopFraction` and `searchBottomFraction`
-    /// (both as fractions of image height, 0.0–1.0).  These are independent of
-    /// the Otsu crop amount so the DP can find the real horizon even when the
-    /// Otsu crop parameter is set below the true horizon.
-    ///
-    /// Returns a `HorizonMask` with a binary image: white = sky, black = ground.
-    public func dpHorizonMask(
-      at frameIndex: Int,
-      searchTopFraction: Double = 0.10,
-      searchBottomFraction: Double = 0.90,
-      cannyMinThreshold: Double = 50,
-      cannyMaxThreshold: Double = 120,
-      useL2Gradient: Bool = true,
-      smoothnessLambda: Double = 2.0,
-      sobelWeight: Double = 0.6,
-      cannyWeight: Double = 0.4
-    ) async throws -> HorizonMask? {
-        let top    = max(0.0, min(1.0, searchTopFraction))
-        let bottom = max(top, min(1.0, searchBottomFraction))
-
-        Log.d("""
-              frame \(frameIndex) dpHorizonMask: \
-              searchTop=\(String(format: "%.2f", top)), \
-              searchBottom=\(String(format: "%.2f", bottom)), \
-              lambda=\(smoothnessLambda), sobelW=\(sobelWeight), cannyW=\(cannyWeight)
-              """)
-
-        let dpMask = try self.dpHorizonDetect(
-          cannyMinThreshold: cannyMinThreshold,
-          cannyMaxThreshold: cannyMaxThreshold,
-          useL2Gradient: useL2Gradient,
-          smoothnessLambda: smoothnessLambda,
-          sobelWeight: sobelWeight,
-          cannyWeight: cannyWeight,
-          searchTopFraction: top,
-          searchBottomFraction: bottom
-        )
-
-        return HorizonMask(dpMask)
-    }
-}
 
 extension PixelatedImage {
     // digs into opencv2 to remove a lot of connected components

@@ -15,21 +15,27 @@ import kotlinx.coroutines.runBlocking
  */
 class WorkingLocationFreeSpaceTest {
     @Test fun theDaemonsCountIsTheOneShown() {
-        runBlocking { assertEquals(123_456_789L, WorkingLocation.freeBytesAsTheDaemonCountsThem("/anywhere") { 123_456_789L }) }
-    }
-
-    @Test fun whenTheDaemonCannotSayThisMachinesCountIsUsed() {
-        val here = System.getProperty("java.io.tmpdir")
-        assertNotNull(WorkingLocation.freeBytes(here))
         runBlocking {
-            assertEquals(WorkingLocation.freeBytes(here)?.let { it / (1 shl 28) }, WorkingLocation.freeBytesAsTheDaemonCountsThem(here) { null }?.let { it / (1 shl 28) })
-            // an old daemon answers "unknown method" with an error, which is the same as not saying
-            assertNotNull(WorkingLocation.freeBytesAsTheDaemonCountsThem(here) { error("RPC error: unknown method Session.GetFreeSpace") })
+            assertEquals(123_456_789L, WorkingLocation.freeBytesAsTheDaemonCountsThem("/anywhere", { 123_456_789L }, { error("the local count was asked for") }))
         }
     }
 
+    // The local count is injected: two readings of a live volume differ whenever something else is writing to it.
+    @Test fun whenTheDaemonCannotSayThisMachinesCountIsUsed() {
+        val asked = mutableListOf<String>()
+        val local = { path: String -> asked += path; 42L }
+        runBlocking {
+            assertEquals(42L, WorkingLocation.freeBytesAsTheDaemonCountsThem("/quiet", { null }, local))
+            // an old daemon answers "unknown method" with an error, which is the same as not saying
+            assertEquals(42L, WorkingLocation.freeBytesAsTheDaemonCountsThem("/old", { error("RPC error: unknown method Session.GetFreeSpace") }, local))
+            // and with nothing injected it is this machine's real count
+            assertNotNull(WorkingLocation.freeBytesAsTheDaemonCountsThem(System.getProperty("java.io.tmpdir"), { null }))
+        }
+        assertEquals(listOf("/quiet", "/old"), asked)
+    }
+
     @Test fun aCancelledAskIsNotSwallowed() {
-        assertFailsWith<CancellationException> { runBlocking { WorkingLocation.freeBytesAsTheDaemonCountsThem("/x") { throw CancellationException("gone") } } }
+        assertFailsWith<CancellationException> { runBlocking { WorkingLocation.freeBytesAsTheDaemonCountsThem("/x", { throw CancellationException("gone") }) } }
     }
 
     @Test fun theDialogsAskTheDaemon() {

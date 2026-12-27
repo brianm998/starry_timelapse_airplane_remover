@@ -755,7 +755,7 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         for x in 0..<64 {
             XCTAssertEqual(try XCTUnwrap(ys[x]), 120,
                            "column \(x) was 80px off the reference and should have been replaced")
@@ -774,7 +774,7 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         XCTAssertEqual(ys.compactMap { $0 }, detectedY, "nothing was outside the tolerance")
     }
 
@@ -790,7 +790,7 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         XCTAssertEqual(try XCTUnwrap(ys[20]), 100, "the outlier took the reference's value")
         XCTAssertEqual(try XCTUnwrap(ys[21]), 100)
     }

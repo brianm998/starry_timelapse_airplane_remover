@@ -33,7 +33,8 @@ final class HomographyOp: AsyncOperation, @unchecked Sendable {
         } catch is CancellationError {
             Log.d("frame \(frame.frameIndex) homography calculation cancelled")
         } catch {
-            let str = "frame \(frame.frameIndex) error during homography calculation: \(error)"
+            let key = mode == .earthAligned ? "error.ground_alignment_failed" : "error.star_alignment_failed"
+            let str = localized(key, frame.frameIndex, "\(error)")
             Log.e(str)
             errorClosure(str)
         }

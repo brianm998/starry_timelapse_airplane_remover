@@ -64,6 +64,17 @@ final public actor FrameAlignmentProcessor {
     private var neighborEarthHomography: HomographyResultsCodable? = nil
     private var neighborStarHomography: HomographyResultsCodable? = nil
 
+    /// Why this run's keypoint detection failed, per aligned type, so the homography step
+    /// reports it instead of detecting a second time.
+    private var detectionFailures: [FrameViewMode: any Error] = [:]
+    /// How many times detection has been started, for tests.
+    private(set) var detectionAttempts = 0
+
+    /// Called where a run starts: an earlier run's failure is not this one's.
+    func clearDetectionFailures() {
+        detectionFailures = [:]
+    }
+
     private var alignmentFrames: [Int] = []
     private var staticNeighborFrames: [Int] = []
 
@@ -271,18 +282,64 @@ final public actor FrameAlignmentProcessor {
 
     // MARK: - Homography
 
-    public func set(neighborStarHomography: HomographyResultsCodable) {
-        self.neighborStarHomography = neighborStarHomography
-        Log.i("frame \(frameIndex) set star homography: \(neighborStarHomography.neighborHomography)")
-        Task {
-            await self.write(neighborStarHomography: neighborStarHomography.neighborHomography)
+    public func set(neighborStarHomography: HomographyResultsCodable) async {
+        await set(neighborStarHomography, type: .star)
+    }
+
+    public func set(neighborEarthHomography: HomographyResultsCodable) async {
+        await set(neighborEarthHomography, type: .earth)
+    }
+
+    /// Takes on `results` and has it stored before returning.
+    private func set(_ results: HomographyResultsCodable,
+                     type: HomographyDatabase.HomographyType) async
+    {
+        await adopt(results, type: type)
+        _ = await persist(results, type: type)
+        if type == .earth { await earthHomographyChain.invalidate() }
+        await notifyObserver(of: results, type: type)
+    }
+
+    /// Makes `results` this frame's set, without storing it: the caller does that.
+    ///
+    /// Where a matrix differs from the set it replaces, the cached aligned images warped by
+    /// the old one are deleted, so the next use rebuilds them from the new one.
+    func adopt(_ results: HomographyResultsCodable,
+               type: HomographyDatabase.HomographyType) async
+    {
+        var previous = type == .star ? neighborStarHomography : neighborEarthHomography
+        if previous == nil {
+            previous = try? await configManager.homographyDatabase.read(frameIndex: frameIndex,
+                                                                        type: type)
+        }
+        switch type {
+        case .star:  neighborStarHomography = results
+        case .earth: neighborEarthHomography = results
+        }
+        Log.d("frame \(frameIndex) set \(type.rawValue) homography of " +
+              "\(results.total) neighbors")
+
+        func matrices(_ set: HomographyResultsCodable) -> [Int: [Double]] {
+            var ret: [Int: [Double]] = [:]
+            for warp in set.neighborHomography { ret[warp.frameIndex] = warp.homography }
+            return ret
+        }
+        if previous.map(matrices) != matrices(results) {
+            imageAccessor.deleteImages(
+              frameIndex: frameIndex,
+              ofTypes: type == .star ? [.starAligned, .subtraction] : [.earthAligned],
+              atSizes: [.original, .preview])
         }
     }
 
-    public func set(neighborEarthHomography: HomographyResultsCodable) {
-        self.neighborEarthHomography = neighborEarthHomography
-        Task {
-            await self.write(neighborEarthHomography: neighborEarthHomography.neighborHomography)
+    func notifyObserver(of results: HomographyResultsCodable,
+                        type: HomographyDatabase.HomographyType) async
+    {
+        guard let frame else { return }
+        let obs = await frame.getObserver()
+        switch type {
+        case .star:  await obs?.set(starAlignmentResults: results)
+        case .earth: await obs?.set(earthAlignmentResults: results)
         }
     }
 
@@ -353,7 +410,9 @@ final public actor FrameAlignmentProcessor {
             if let ret = neighborStarHomography {
                 return ret
             } else if let results = await self.readStarNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex, with: results.neighborHomography)
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography)
                 self.neighborStarHomography = ret
                 return ret
             }
@@ -361,7 +420,9 @@ final public actor FrameAlignmentProcessor {
             if let ret = neighborEarthHomography {
                 return ret
             } else if let results = await self.readEarthNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex, with: results.neighborHomography)
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography)
                 self.neighborEarthHomography = ret
                 return ret
             }
@@ -486,7 +547,7 @@ final public actor FrameAlignmentProcessor {
         let homographyWidth = Int32(self.width)
         let homographyHeight = Int32(self.height)
         let result = try await NativeWork.runUnlessCancelled { [self] in
-            ImageAligner.computeHomography(
+            try ImageAligner.computeHomography(
              baseKeypoints: homographyKeypoints,
              frameIndex: Int32(homographyIndex),
              neighbors: homographyNeighbors,
@@ -535,19 +596,25 @@ final public actor FrameAlignmentProcessor {
         }
         if let result {
             Log.d("frame \(frameIndex) got homography result \(result)")
-            let alignedWarps = result.warpInfo.map { $0.toCodable() }
-            Log.d("frame \(frameIndex) alignedWarps \(alignedWarps)")
-
             let ret = HomographyResultsCodable(from: result)
+            Log.d("frame \(frameIndex) alignedWarps \(ret.neighborHomography)")
 
             switch type {
             case .starAligned:
                 // kept first: a result that cannot be stored is still a result
                 self.neighborStarHomography = ret
-                await self.write(neighborStarHomography: alignedWarps)
+                _ = await persist(ret, type: .star)
+                await notifyObserver(of: ret, type: .star)
             case .earthAligned:
                 self.neighborEarthHomography = ret
-                await self.write(neighborEarthHomography: alignedWarps)
+                _ = await persist(ret, type: .earth)
+                // `EarthHomographyChain` memoises what it reads, including the *absence* of a
+                // record -- which is what every frame's record is on a first run, since the
+                // horizon merge happens before alignment.  Without this the chain would answer a
+                // later refinement out of that emptiness and the painted references would fall
+                // back to being interpolated for the life of the process.
+                await earthHomographyChain.invalidate()
+                await notifyObserver(of: ret, type: .earth)
             default:
                 break
             }
@@ -620,6 +687,9 @@ final public actor FrameAlignmentProcessor {
             return features
         }
 
+        // The homography fallback does not retry what this run's KeypointOp already failed at.
+        if selfGating, let failure = detectionFailures[type] { throw failure }
+
         // Past this point we are going to run SIFT/AKAZE, which measures ~42x the raw
         // frame — 9.9GB at 42MP. A caller that is not a KeypointOp has to take the same
         // limiter slot and reservation a KeypointOp would, or N of these run concurrently
@@ -659,6 +729,25 @@ final public actor FrameAlignmentProcessor {
             }
         }
 
+        detectionAttempts += 1
+        detectionFailures[type] = nil
+        do {
+            return try await detectFeatures(of: type, alignmentType: alignmentType,
+                                            config: config, writingTo: fullPath)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            detectionFailures[type] = error
+            throw error
+        }
+    }
+
+    private func detectFeatures(
+      of type: FrameViewMode,
+      alignmentType: AlignmentType,
+      config: Config,
+      writingTo fullPath: String
+    ) async throws -> OCVFeatureSet {
         Log.i("frame \(frameIndex) creating aligned image of type \(type)")
         switch type {
         case .starAligned:
@@ -715,7 +804,7 @@ final public actor FrameAlignmentProcessor {
         let featureIndex = self.frameIndex
         let featureAlignmentType = alignmentType
         let results = try await NativeWork.runUnlessCancelled {
-            ImageAligner.findFeatures(
+            try ImageAligner.findFeatures(
              baseImage: baseMat,
              frameIndex: Int32(featureIndex),
              matchMethod: .knnLowes,
@@ -741,33 +830,30 @@ final public actor FrameAlignmentProcessor {
              useGPUForAKAZE: featureConfig.useGPUForAKAZE
            )
         }
-        if let results {
-            Log.d("frame \(frameIndex) got \(results.keypointCount) keypoints")
+        Log.d("frame \(frameIndex) got \(results.keypointCount) keypoints")
 
-            // Blocking file write of the whole feature set: off the cooperative pool.
-            let wrote = await NativeWork.run { results.write(toFilename: fullPath) }
-            if wrote {
-                Log.d("frame \(frameIndex) wrote results to \(fullPath)")
-            } else {
-                Log.w("frame \(frameIndex) failed to write results to \(fullPath)")
-            }
-
-            // Pre-populate the keypoint cache so neighbor HomographyOps find
-            // this frame's features without a disk round-trip.
-            await keypointCache.store(results, forFilename: fullPath)
-
-            switch type {
-            case .starAligned:
-                self.skyKeyPoints = results
-            case .earthAligned:
-                self.earthKeyPoints = results
-            default:
-                throw "unknown type \(type)"
-            }
-
-            return results
+        // Blocking file write of the whole feature set: off the cooperative pool.
+        let wrote = await NativeWork.run { results.write(toFilename: fullPath) }
+        if wrote {
+            Log.d("frame \(frameIndex) wrote results to \(fullPath)")
+        } else {
+            Log.w("frame \(frameIndex) failed to write results to \(fullPath)")
         }
-        return nil
+
+        // Pre-populate the keypoint cache so neighbor HomographyOps find
+        // this frame's features without a disk round-trip.
+        await keypointCache.store(results, forFilename: fullPath)
+
+        switch type {
+        case .starAligned:
+            self.skyKeyPoints = results
+        case .earthAligned:
+            self.earthKeyPoints = results
+        default:
+            throw "unknown type \(type)"
+        }
+
+        return results
     }
 
     // MARK: - Aligned Image Creation
@@ -1236,32 +1322,6 @@ final public actor FrameAlignmentProcessor {
         } catch {
             Log.w("frame \(frameIndex) unable to persist \(type.rawValue) homography: \(error)")
             return false
-        }
-    }
-
-    private func write(neighborStarHomography: [AlignmentWarpInfoCodable]) async {
-        Log.d("frame \(frameIndex) writing \(neighborStarHomography.count) neighborStarHomographies")
-        let results = HomographyResultsCodable(for: frameIndex, with: neighborStarHomography)
-        _ = await persist(results, type: .star)
-        if let frame {
-            Log.d("frame \(frameIndex) notifying observer of star alignment results")
-            let obs = await frame.getObserver()
-            await obs?.set(starAlignmentResults: results)
-        }
-    }
-
-    private func write(neighborEarthHomography: [AlignmentWarpInfoCodable]) async {
-        let results = HomographyResultsCodable(for: frameIndex, with: neighborEarthHomography)
-        _ = await persist(results, type: .earth)
-        // `EarthHomographyChain` memoises what it reads, including the *absence* of a record — which
-        // is what every frame's record is on a first run, since the horizon merge happens before
-        // alignment.  Without this the chain would answer a later refinement out of that emptiness
-        // and the painted references would fall back to being interpolated for the life of the
-        // process.
-        await earthHomographyChain.invalidate()
-        if let frame {
-            let obs = await frame.getObserver()
-            await obs?.set(earthAlignmentResults: results)
         }
     }
 

@@ -183,6 +183,28 @@ final class SettingsWiringTests: XCTestCase {
         }
     }
 
+    /// The Horizon tab builds a single, unconditional grid. Check every row in
+    /// the open tab, including rows below the visible part of the scroll view.
+    func testHorizonTabControls() throws {
+        let settings = try source("star/ProcessingSettingsView.swift")
+        let start = try XCTUnwrap(settings.range(of: "private var horizonTab: some View {"))
+        let end = try XCTUnwrap(settings[start.upperBound...].range(of: "\n    }"))
+        let tab = String(settings[start.upperBound..<end.lowerBound])
+        let rows = matches(#"\bself\.(\w+)"#, in: tab).compactMap { $0[1] }
+        XCTAssertEqual(rows, [
+            "useReferenceHorizonSmoothingView",
+            "referenceHorizonSmoothingMaxDistanceView",
+            "useReferenceHorizonBrightnessRefinementView",
+            "referenceHorizonBrightnessRefinementSearchRadiusView",
+            "referenceHorizonBrightnessRefinementHistogramBucketsView",
+            "referenceHorizonNeighborhoodSizeView",
+            "horizonSpikeRemovalEnabledView",
+            "horizonSpikeMaxWidthView",
+            "horizonSpikeMaxDeviationFractionView",
+            "horizonSpikeWindowHalfView",
+        ])
+    }
+
     /// Coverage guard for the memory settings, which are the reason this file exists. A
     /// reservation knob that is not reachable from the gui is the state this campaign has
     /// been undoing; this fails if one is dropped from the settings view.

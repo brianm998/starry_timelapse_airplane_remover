@@ -68,16 +68,13 @@ rm -rf ${BUILD_DIR}
 
 mkdir ${BUILD_DIR}
 
-# set the app version 
-perl -pi -e "s/MARKETING_VERSION = [^;]*/MARKETING_VERSION = ${STAR_VERSION}/" star.xcodeproj/project.pbxproj
-
+# Given to xcodebuild on its command line: the tracked project file is never edited,
+# so a release that fails leaves nothing behind in the checkout.
+XCODEBUILD_VERSION_ARGS=("MARKETING_VERSION=${STAR_VERSION}")
 # a MASON build carries its build number as CFBundleVersion
 if [ -n "${STAR_BUILD_NUMBER:-}" ]; then
-    perl -pi -e "s/CURRENT_PROJECT_VERSION = [^;]*/CURRENT_PROJECT_VERSION = ${STAR_BUILD_NUMBER}/" star.xcodeproj/project.pbxproj
+    XCODEBUILD_VERSION_ARGS+=("CURRENT_PROJECT_VERSION=${STAR_BUILD_NUMBER}")
 fi
-
-# set flag to build for all archs
-perl -pi -e 's/ONLY_ACTIVE_ARCH = YES/ONLY_ACTIVE_ARCH = NO/'  star.xcodeproj/project.pbxproj
 
 # build the archive
 xcodebuild \
@@ -85,6 +82,8 @@ xcodebuild \
     -scheme "Star Release" \
     -configuration "Release" \
     -archivePath "${BUILD_DIR}/star.xcarchive" \
+    "${XCODEBUILD_VERSION_ARGS[@]}" \
+    ONLY_ACTIVE_ARCH=NO \
     "${XCODEBUILD_SIGNING_ARGS[@]}" \
     archive
 
@@ -151,9 +150,5 @@ if [ "${STAR_SKIP_NOTARIZATION:-}" != true ]; then
     notarize "$PKG_NAME"
     xcrun stapler staple "$PKG_NAME"
 fi
-
-# set to build for active arch only for development (as it is in git)
-perl -pi -e 's/ONLY_ACTIVE_ARCH = NO/ONLY_ACTIVE_ARCH = YES/'  star.xcodeproj/project.pbxproj
-
 
 echo "Packaged $PKG_NAME"

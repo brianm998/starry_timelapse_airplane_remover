@@ -12,7 +12,7 @@ import StarCore
 /// terminal either.
 ///
 /// The end-to-end behaviour is verified by running the real binary (a successful run exits 0,
-/// a missing input directory exits 1, bad arguments still exit 64). What is worth pinning here
+/// a missing input directory or a failed run exits 1, bad arguments still exit 64; see `RunFailureTests`). What is worth pinning here
 /// is the decision itself, because it is easy to regress in a way no test would otherwise
 /// notice: the run still *works*, it just stops saying that it did not.
 final class ExitCodeTests: XCTestCase {

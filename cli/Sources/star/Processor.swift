@@ -152,6 +152,8 @@ public class Processor {
         await doublyLink(frames: frames)
         
         let semaphore = AsyncSemaphore(value: 0)
+        // Shown to the user in the run's error summary, and compared below to tell a cancelled run from a finished one.
+        let runCancelled = localized("cli.errors.run_cancelled")
         let collected = ArrayActor<String>([])
 
         await frameGraphBuilder.build(
@@ -180,7 +182,7 @@ public class Processor {
             // dropped by a cancel: no completion will come, so do not wait for one forever.
             Log.e("ERROR: run cancelled")
             Task {
-                await collected.append("run cancelled")
+                await collected.append(runCancelled)
                 semaphore.signal()
             }
         }
@@ -193,7 +195,7 @@ public class Processor {
         var result = await collected.elements() + OutputWriteFailures.shared.descriptions()
         // Whatever the clean method, a frame in the range with no final image is a failed
         // run: the temp dir, the extracted frames and the video must not be touched.
-        if !result.contains("run cancelled"),
+        if !result.contains(runCancelled),
            config.writeOutputFiles,
            !frames.isEmpty
         {

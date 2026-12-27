@@ -5,7 +5,7 @@ set -e
 # build star gui for local testing — no notarization, active arch only
 
 # stop here, saying what to fix, if a prerequisite is missing; this has to come
-# before anything below touches the build dir or the Xcode project
+# before anything below touches the build dir
 source "$(dirname "$0")/../preflight.sh"
 preflight_eigen
 preflight_decision_trees_release
@@ -20,13 +20,12 @@ STAR_VERSION=`cd ../StarCore ; perl version.pl`
 rm -rf ${BUILD_DIR}
 mkdir ${BUILD_DIR}
 
-perl -pi -e "s/MARKETING_VERSION = [^;]*/MARKETING_VERSION = ${STAR_VERSION}/" star.xcodeproj/project.pbxproj
-
 xcodebuild \
     -project "star.xcodeproj" \
     -scheme "Star Release" \
     -configuration "Release" \
     -archivePath "${BUILD_DIR}/star.xcarchive" \
+    "MARKETING_VERSION=${STAR_VERSION}" \
     archive
 
 cat > "${BUILD_DIR}/ExportOptions.plist" <<EOF

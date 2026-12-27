@@ -1131,38 +1131,6 @@ public final class ImageSequenceViewModel {
         }
     }
 
-    var useCannyForHorizonDetection: UseCannyEdgeDetectionForHorizon {
-        didSet {
-            var realConfig = config.config()
-            realConfig.useCannyForHorizonDetection = useCannyForHorizonDetection == .yes
-            config.update(realConfig)
-        }
-    }
-    
-    var cannyMinThreshold: Double {
-        didSet {
-            var realConfig = config.config()
-            realConfig.cannyMinThreshold = cannyMinThreshold
-            config.update(realConfig)
-        }
-    }
-    
-    var cannyMaxThreshold: Double {
-        didSet {
-            var realConfig = config.config()
-            realConfig.cannyMaxThreshold = cannyMaxThreshold
-            config.update(realConfig)
-        }
-    }
-
-    var cannyUseL2Gradient: CannyGradientMethod {
-        didSet {
-            var realConfig = config.config()
-            realConfig.cannyUseL2Gradient = cannyUseL2Gradient.cvArgValue
-            config.update(realConfig)
-        }
-    }
-
     var sceneType: SceneType {
         get {
             if horizonDetectionEnabled {
@@ -2514,10 +2482,6 @@ public final class ImageSequenceViewModel {
         self.numberOfAlignedNeighborFrames = config.numberAlignedNeighborFrames
         self.numberStaticNeighborFrames = config.numberStaticNeighborFrames
         self.horizonDetectionEnabled = config.horizonDetectionEnabled
-        self.useCannyForHorizonDetection = config.useCannyForHorizonDetection ? .yes : .no
-        self.cannyMinThreshold = config.cannyMinThreshold
-        self.cannyMaxThreshold = config.cannyMaxThreshold
-        self.cannyUseL2Gradient = config.cannyUseL2Gradient ? .L2norm : .L1norm
         self.numberOfNeighborFrames = config.numberFinalProcessingNeighborsNeeded
         self.cleanMethod = config.cleanMethod
         self.detectionType = config.detectionType
