@@ -27,6 +27,7 @@ actor SessionManager {
             // write warning only fires once per run unless it is re-armed here.
             await OutputWriteFailures.shared.reset()
             await UnalignedFrames.shared.reset()
+            GPUMergeRun.start()
 
             let config = await session.configManager.config()
             // The file this session actually writes: where a restart of a killed run has to resume from.

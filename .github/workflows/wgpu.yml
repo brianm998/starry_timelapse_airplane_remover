@@ -1,6 +1,6 @@
 name: wgpu GPU backend
 
-# Runs the wgpu-native backend's tests (StarCpp/Tests/StarCppBridgeTests/WGPUOpsTests.swift) on the three
+# Runs the wgpu-native backend's tests (StarCpp/Tests/StarCppWGPUTests) on the three
 # platforms it targets: Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS.
 #
 # A hosted runner has no GPU, so Linux and Windows run on a SOFTWARE adapter (Mesa's lavapipe, and
@@ -11,6 +11,8 @@ name: wgpu GPU backend
 #
 # The build setup is cli.yml's, deliberately the same (toolchain pins); OpenCV
 # comes from opencv.yml, the same build cli.yml and pr-gate.yml use. Only StarCpp is built, not the whole CLI.
+# SwiftPM builds every test target of the package for `--filter`, so each leg also compiles the portable
+# StarCppBridgeTests (and macOS StarCppBridgeMacTests); only the wgpu tests run here.
 # The macOS leg runs on macos-15 like cli.yml's `macos` job.
 # wgpu-native itself comes from wgpu/fetch.sh.
 #
@@ -44,9 +46,6 @@ concurrency:
 env:
   STAR_WGPU: '1'
   STAR_WGPU_ALLOW_CPU_ADAPTER: '1'
-  # build only the wgpu test target: StarCppBridgeTests compiles on hosted macOS (gpu-merge.yml runs it there)
-  # but not on Linux or Windows, which build only the wgpu target (see StarCpp/Package.swift)
-  STAR_ONLY_WGPU_TESTS: '1'
 
 jobs:
   # ─── Linux: Vulkan on lavapipe ───────────────────────────────────────────────

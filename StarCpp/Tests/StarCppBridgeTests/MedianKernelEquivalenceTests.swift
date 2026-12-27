@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// The CPU median merge has two kernels, and they must return the same bytes.

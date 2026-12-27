@@ -32,6 +32,11 @@ MatWrapperRef mat_wrapper_clone(MatWrapperRef ref);
 // safely (see MatWrapperImpl::canAdopt).
 MatWrapperRef mat_wrapper_alias(MatWrapperRef ref);
 
+// A NEW ref to the very same header and pixels, never a copy. It holds a reference on an
+// OpenCV-owned buffer, so the pixels outlive the ref it came from; over external memory it
+// holds nothing.
+MatWrapperRef mat_wrapper_share(MatWrapperRef ref);
+
 void          mat_wrapper_release(MatWrapperRef ref);
 
 // Create from external data buffer
