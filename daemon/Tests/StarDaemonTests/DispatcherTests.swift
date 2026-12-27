@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
-@testable import stard
+@testable import StardLib
 
 /// `Dispatcher` is the daemon's routing table: it maps a method string to a handler, runs it in
 /// its own Task, and keeps the Task around so `Processing.Cancel` can reach it.  Everything the

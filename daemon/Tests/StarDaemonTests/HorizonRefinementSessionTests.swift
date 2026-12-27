@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// What a session does when a reference horizon is repainted: the frames that interpolate from it become pending, the
 /// user is told what a re-run would touch, and "later" and "now" act on that record.  The rules themselves are

@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// A saved outlier file that cannot be read is answered with an error naming it, never with "not ready", which the
 /// desktop client takes for "nothing yet" and asks for again.

@@ -79,9 +79,44 @@ func waitUntilExit(_ process: Process, within seconds: TimeInterval = 120, what:
         process.terminate()
         let killDeadline = Date().addingTimeInterval(5)
         while process.isRunning, Date() < killDeadline { Thread.sleep(forTimeInterval: 0.05) }
-        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        if process.isRunning { forceKill(process) }
     }
     process.waitUntilExit()
+}
+
+/// SIGKILL.  Windows has no signals, and `terminate()` there cannot be ignored.
+func forceKill(_ process: Process) {
+#if os(Windows)
+    process.terminate()
+#else
+    kill(process.processIdentifier, SIGKILL)
+#endif
+}
+
+/// Sets, or with nil unsets, a variable in this process's environment.
+func setTestEnvironment(_ name: String, _ value: String?) {
+#if os(Windows)
+    _ = _putenv_s(name, value ?? "")   // an empty value removes the variable
+#else
+    if let value { setenv(name, value, 1) } else { unsetenv(name) }
+#endif
+}
+
+/// The `stard` that `swift build` made, which the tests that talk to a real daemon run.
+var builtStardPath: String {
+    let build = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()   // StarDaemonTests/
+        .deletingLastPathComponent()   // Tests/
+        .deletingLastPathComponent()   // daemon/
+        .appendingPathComponent(".build")
+#if os(Windows)
+    // CI tests with `-c release` there.
+    let release = build.appendingPathComponent("release/stard.exe").path
+    if FileManager.default.fileExists(atPath: release) { return release }
+    return build.appendingPathComponent("debug/stard.exe").path
+#else
+    return build.appendingPathComponent("debug/stard").path
+#endif
 }
 
 /// Just enough of a lock to share a value with a `@Sendable` closure.

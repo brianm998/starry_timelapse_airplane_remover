@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// Previews and thumbnails are made through the frame graph's memory-gated preview queue, once however many ask, and a background pre-warm
 /// makes the ones a client is about to ask for.

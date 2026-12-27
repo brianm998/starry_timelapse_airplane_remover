@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 // The expert Config fields are `optional` in the proto on purpose: an unset field has to
 // keep StarCore's own (non-zero) default instead of being clobbered by a proto3 zero.

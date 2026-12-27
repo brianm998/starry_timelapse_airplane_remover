@@ -1,5 +1,5 @@
 import XCTest
-@testable import stard
+@testable import StardLib
 
 /// `FullSizeGate` lets one whole-frame copy be made at a time.
 final class FullSizeGateTests: XCTestCase {

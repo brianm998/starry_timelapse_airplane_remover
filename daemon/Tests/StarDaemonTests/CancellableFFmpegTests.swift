@@ -1,6 +1,6 @@
 import XCTest
 import StarCore
-@testable import stard
+@testable import StardLib
 
 /// A render the user gives up on has to stop ffmpeg, not just stop listening to it: the old runner blocked
 /// its thread until ffmpeg exited whatever happened to the task that called it, so the video kept being

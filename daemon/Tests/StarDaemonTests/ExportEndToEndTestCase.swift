@@ -63,7 +63,7 @@ class ExportEndToEndTestCase: XCTestCase {
         let watchdog = DispatchWorkItem {
             timedOut.withLock { $0 = true }
             process.terminate()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if process.isRunning { forceKill(process) } }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
         defer { watchdog.cancel() }

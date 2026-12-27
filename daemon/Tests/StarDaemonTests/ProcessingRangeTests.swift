@@ -1,5 +1,5 @@
 import XCTest
-@testable import stard
+@testable import StardLib
 
 /// The frame range `Processing.Start` asks for.
 ///

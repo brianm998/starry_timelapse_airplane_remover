@@ -3,7 +3,7 @@ import Foundation
 import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
-@testable import stard
+@testable import StardLib
 
 /// What a session's config.json holds, and where it is.
 ///
@@ -189,6 +189,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
                       "a finished selection must not come back on the next open")
     }
 
+#if !os(Windows)   // Windows has no read-only folder to fail the write
     /// A settings change that cannot reach disk is still applied and answered, so the user has to be told, and only once.
     func testAReadOnlyConfigFolderPostsOneWarningForTwoChanges() async throws {
         let scratch = try makeScratchDir()
@@ -232,6 +233,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
         try await hello(daemon)
         XCTAssertEqual(saveWarnings().count, 1)
     }
+#endif
 
     /// Each override is a read, a change and a write of the whole config: done with an await between, one frame's put back another's.
     func testConcurrentPerFrameOverridesAreAllKept() async throws {
@@ -380,13 +382,7 @@ final class SessionConfigPersistenceTests: XCTestCase {
 
     // MARK: - harness
 
-    private static var stardPath: String {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // StarDaemonTests/
-            .deletingLastPathComponent()   // Tests/
-            .deletingLastPathComponent()   // daemon/
-            .appendingPathComponent(".build/debug/stard").path
-    }
+    private static var stardPath: String { builtStardPath }
 
     private func launchDaemon(scratchDir: String) throws -> DaemonProcess {
         guard FileManager.default.fileExists(atPath: Self.stardPath) else {
