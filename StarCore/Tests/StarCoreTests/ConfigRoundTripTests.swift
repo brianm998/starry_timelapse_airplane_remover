@@ -29,7 +29,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// was handed a different value and threw it away — i.e. it is not decoded.
     func testEveryStoredPropertySurvivesAJsonRoundTrip() throws {
         let defaults = Config()
-        let mutated = try mutatedEncoding(of: defaults)
+        let mutated = try Self.mutatedEncoding(of: defaults)
 
         let decoded: Config
         do {
@@ -75,7 +75,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// A property absent from the encoded defaults — a `nil` Optional, which is how
     /// `finalOutputDir` hid — has nothing to perturb, so it needs an explicit alternate.
     func testEveryStoredPropertyIsActuallyExercised() throws {
-        let mutated = try mutatedEncoding(of: Config())
+        let mutated = try Self.mutatedEncoding(of: Config())
 
         for name in Self.propertiesByName(of: Config()).keys.sorted() {
             XCTAssertNotNil(
@@ -201,7 +201,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// Written as real Swift values encoded through `JSONEncoder`, not as hand-written JSON,
     /// so they cannot drift out of shape with the types they stand in for. The enum cases
     /// come from `allCases`, so no raw value is hardcoded here either.
-    private func alternates() throws -> [String: JSONValue] {
+    private static func alternates() throws -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
 
         func put<T: Encodable>(_ name: String, _ value: T) throws {
@@ -241,8 +241,9 @@ final class ConfigRoundTripTests: XCTestCase {
         return out
     }
 
-    /// The encoded defaults, with every value replaced by a different one of the same shape.
-    private func mutatedEncoding(of config: Config) throws -> [String: JSONValue] {
+    /// The encoded config, with every value replaced by a different one of the same shape.
+    /// Also what `ConfigStageClassificationTests` changes one setting at a time with.
+    static func mutatedEncoding(of config: Config) throws -> [String: JSONValue] {
         guard case .object(let encoded) = try JSONValue(encoding: config) else {
             throw Unperturbable("a Config did not encode as a JSON object")
         }
@@ -289,7 +290,7 @@ final class ConfigRoundTripTests: XCTestCase {
     ///
     /// `Mirror` is the point of this file: it reports what the struct has right now, so
     /// neither the test nor its coverage has to be kept in step with `Config` by hand.
-    private static func propertiesByName(of config: Config) -> [String: String] {
+    static func propertiesByName(of config: Config) -> [String: String] {
         var out: [String: String] = [:]
         for child in Mirror(reflecting: config).children {
             if let label = child.label {
@@ -319,7 +320,7 @@ final class ConfigRoundTripTests: XCTestCase {
     }
 }
 
-private struct Unperturbable: Error, CustomStringConvertible {
+struct Unperturbable: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
 }
@@ -331,7 +332,7 @@ private struct Unperturbable: Error, CustomStringConvertible {
 /// would be perturbed into a boolean and then fail to decode. Going through `JSONDecoder`
 /// keeps bools and numbers apart, and makes `perturb` exhaustive over a closed set of shapes
 /// rather than a chain of dynamic casts.
-private enum JSONValue: Codable, CustomStringConvertible {
+enum JSONValue: Codable, CustomStringConvertible {
     case bool(Bool)
     case int(Int)
     case double(Double)
