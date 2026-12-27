@@ -131,6 +131,13 @@ final class ConfigRoundTripTests: XCTestCase {
         XCTAssertEqual(decoded.imageSequenceDirname, "seq")
         XCTAssertEqual(decoded.alignmentMaxKeypoints, 1500,
                        "the keys that still exist have to be read as usual")
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for key in ["useCannyForHorizonDetection", "cannyUseL2Gradient",
+                    "cannyMinThreshold", "cannyMaxThreshold"] {
+            XCTAssertNil(object[key], "Saving an old config should drop \(key)")
+        }
     }
 
     /// The specific failure that was observed, stated on its own so a regression names
