@@ -93,7 +93,7 @@ final class OpenLogNoiseTests: XCTestCase {
 
         for i in 0..<count {
             // what opening a static sequence asks of every frame
-            _ = await h.frames[i].outlierProcessor.loadOutliersFromFile()
+            _ = try await h.frames[i].outlierProcessor.loadOutliersFromFile()
             _ = await h.imageAccessor.loadInt(frameIndex: i, type: .horizon, atSize: .original)
             // the gui's missing-preview loop
             for mode in FrameViewMode.allCases
@@ -163,7 +163,7 @@ final class OpenLogNoiseTests: XCTestCase {
           withIntermediateDirectories: true)
         // present but unreadable: a directory where the file belongs makes the read throw
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        _ = await outlier.loadOutliersFromFile()
+        _ = try? await outlier.loadOutliersFromFile()
 
         await handler.drain()
         let infos = handler.lines.filter { $0.level == .info }.map { $0.message }

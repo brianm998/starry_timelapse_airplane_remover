@@ -338,9 +338,19 @@ public actor OutlierGroups {
         let blobBinaryLoader = BlobBinaryLoader()
         let blobs = try await blobBinaryLoader.load(from: outlierDir, with: frameIndex)
         Log.i("frame \(frameIndex) loaded \(blobs.count) blobs")
-        let trashBlobs = try? await blobBinaryLoader.loadTrash(from: outlierDir, with: frameIndex)
+        // no trash file is no trash; one that cannot be read would be written over by the next save
+        let trashPath = "\(outlierDir)/\(BlobBinarySaver.trashBinaryFilename)"
+        let trashBlobs = FileManager.default.fileExists(atPath: trashPath)
+          ? try await blobBinaryLoader.loadTrash(from: outlierDir, with: frameIndex)
+          : nil
         let outlierGroupPaintDataFilename = "\(outlierDir)/\(OutlierGroups.outlierGroupPaintJsonFilename)"
-        let outlierGroupPaintData = try await OutlierGroups.loadOutlierGroupPaintData(from: outlierGroupPaintDataFilename)
+        let outlierGroupPaintData: [UInt16:RemoveReason]?
+        do {
+            outlierGroupPaintData = try await OutlierGroups.loadOutlierGroupPaintData(from: outlierGroupPaintDataFilename)
+        } catch {
+            Log.w("frame \(frameIndex) cannot read \(outlierGroupPaintDataFilename): \(error)")
+            throw OutlierFileUnreadable(path: outlierGroupPaintDataFilename)
+        }
         self.members = [:]
         self.trash = [:]
         

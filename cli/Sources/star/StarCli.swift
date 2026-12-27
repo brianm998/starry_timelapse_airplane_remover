@@ -904,6 +904,11 @@ struct StarCli: AsyncParsableCommand {
                     }
                 }
 
+                // The video's sound may still be coming out: without `--render-video` nothing else has waited for it, and
+                // exiting would lose it.
+                if let extractingSource { try await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+                await leaveTheExitToShutdown()
+
                 let removedFrames = await cleanUpAfterRun(
                   config: config,
                   configPath: config.jsonPath(named: await configManager.jsonFilename()),
@@ -923,6 +928,10 @@ struct StarCli: AsyncParsableCommand {
                 Log.e("\(error)")
                 thrownFailure = error
             }
+
+            // A run that failed keeps the video's sound too, for the resume.
+            if let extractingSource { try? await AudioSidecar.waitForPending(in: extractingSource.outputFolder) }
+            await leaveTheExitToShutdown()
 
             // Reached whether the run succeeded or threw: a failure that got as far as being
             // caught and logged is not a crash, and leaving the marker behind would have the
@@ -1041,7 +1050,11 @@ func watchForClosedOutput(_ descriptor: Int32 = 1,
     timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
     // Held strongly: off macOS the protocol is not class-bound, so it cannot be captured weakly.  cancel() releases the
     // handler, which breaks the cycle; the caller always cancels.
-    nonisolated(unsafe) let watched = timer
+    #if canImport(Darwin)
+    let watched = timer
+    #else
+    nonisolated(unsafe) let watched = timer // not Sendable off macOS
+    #endif
     timer.setEventHandler {
         var poller = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
         // macOS says a reader is gone with POLLHUP, Linux with POLLERR

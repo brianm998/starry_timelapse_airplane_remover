@@ -362,10 +362,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// neighbours', whose groups the classifier's features read.  Loads only, never calculates or
     /// classifies, so a neighbour's merge is never waited on.  Throws if this frame has none.
     func loadOutliersForMerge() async throws {
-        try await loadOutliers(loadOnly: true)
-        try await getPreviousFrame()?.loadOutliers(loadOnly: true)
-        try await getNextFrame()?.loadOutliers(loadOnly: true)
         do {
+            try await loadOutliers(loadOnly: true)
+            // a neighbour whose file cannot be read fails its own frame, not this one
+            for neighbour in [getPreviousFrame(), getNextFrame()].compactMap({ $0 }) {
+                do {
+                    try await neighbour.loadOutliers(loadOnly: true)
+                } catch is OutlierFileUnreadable {
+                    Log.w("frame \(frameIndex) is judged without the groups of frame \(neighbour.frameIndex)")
+                }
+            }
             _ = try await requireOutlierGroups()
         } catch {
             set(state: .unprocessed)
@@ -728,14 +734,15 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         return true
     }
 
-    /// Deletes this frame's star aligned merge and the subtraction image made from it, keeping
-    /// the homographies they were warped by, so the next merge rebuilds both from the stored
-    /// alignment.  Returns whether there was anything to delete.
+    /// Deletes this frame's star aligned merge and the subtraction image made from it, and the
+    /// earth aligned merge with `includingEarth`, keeping the homographies they were warped by,
+    /// so the next merge rebuilds them from the stored alignment.  Returns whether there was anything to delete.
     ///
     /// For the `alignedMerge` stage: a setting that changes how the warped neighbours are
     /// combined, which `invalidateAlignmentIfExists` would answer by refitting every one.
-    nonisolated public func discardStarAlignedMerge() -> Bool {
-        let types: [FrameViewMode] = [.starAligned, .subtraction]
+    nonisolated public func discardAlignedMerges(includingEarth: Bool) -> Bool {
+        var types: [FrameViewMode] = [.starAligned, .subtraction]
+        if includingEarth { types.append(.earthAligned) }
         guard types.contains(where: {
             imageAccessor.imageExists(frameIndex: frameIndex, ofType: $0, atSize: .original)
         }) else { return false }
@@ -1311,7 +1318,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     // Outlier setup / loading / detection
     public func setupOutliers() async throws { try await outlierProcessor.setupOutliers() }
     public func getUserSlices() async -> [BoundingBox] { await outlierProcessor.getUserSlices() }
-    public func loadOutliersFromFile() async -> OutlierGroups? { await outlierProcessor.loadOutliersFromFile() }
+    public func loadOutliersFromFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromFile() }
     public func loadOutliersFromBinaryFile() async throws -> OutlierGroups? { try await outlierProcessor.loadOutliersFromBinaryFile() }
     public func loadOutliers(loadOnly: Bool = false) async throws { try await outlierProcessor.loadOutliers(loadOnly: loadOnly) }
     public func initializeEmptyOutlierGroups() async { await outlierProcessor.initializeEmptyOutlierGroups() }

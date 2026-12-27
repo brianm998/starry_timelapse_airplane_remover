@@ -98,6 +98,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     /// Cancels the background read of the timestamp table.
     private let tableRead = ChildCancellation()
     private let book: FrameAvailabilityBook
+    /// Keeping the video's sound beside the frames (see `startVideoExtraction`), and whether `stop()` has been called.
+    private let audioJob = LockedBox<(task: Task<Void, Never>?, stopped: Bool)>((nil, false))
 
     /// The ffmpeg's own pace, in frames per second, is measured; before there is a measurement the estimate is unknown.
     private let estimator = LockedBox(Estimate())
@@ -216,7 +218,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     /// The sweep decodes from the first frame and needs no table, so it is never restarted.  A table that disagrees with the count
     /// it is working to is of something else: the video then goes without jumps.
     private func adopt(_ table: VideoFrameTimes?) {
-        guard !stopped, !completionRecorded, book.error == nil else { return }
+        // A cancelled read can come back before `stop()`'s own block has run.
+        guard !stopped, !tableRead.isCancelled, !completionRecorded, book.error == nil else { return }
         guard let table, table.count == book.frameCount else {
             Log.w("no timestamp table for \(videoPath) matching its \(book.frameCount) frames: extracting in order only")
             return
@@ -289,10 +292,15 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
 
     /// Stops every ffmpeg.  What is already extracted stays, and the sidecar says the folder is not complete, so a reopen resumes.
     public func stop() {
+        // Now, not behind whatever the queue is busy with: it has its own lock.
+        tableRead.cancel()
+        audioJob.withValue { job in
+            job.stopped = true
+            job.task?.cancel()
+        }
         queue.async {
             guard !self.stopped else { return }
             self.stopped = true
-            self.tableRead.cancel()
             self.unregister()
             self.pendingUserWork?.cancel()
             for worker in self.allWorkers { self.stop(worker) }
@@ -302,11 +310,20 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         }
     }
 
-    /// `stop()`, and returns once every ffmpeg it stopped has exited, its worker's exit handling has removed its staging folder, and
-    /// what `stop()` queued has run: nothing of this source is writing into or removing from the folder after that, so a caller that
-    /// takes the folder back does not race it.
+    /// Ties the job keeping the video's sound to this source, which stops it when it is stopped.
+    func attachAudioJob(_ task: Task<Void, Never>) {
+        audioJob.withValue { job in
+            job.task = task
+            if job.stopped { task.cancel() }
+        }
+    }
+
+    /// `stop()`, and returns once every ffmpeg it stopped has exited, its worker's exit handling has removed its staging folder, the
+    /// audio job has ended, and what `stop()` queued has run: nothing of this source is writing into or removing from the folder after
+    /// that, so a caller that takes the folder back does not race it.
     public func stopAndWaitForTheWriters() async {
         stop()
+        await audioJob.get().task?.value
         // Polled: `FFmpegRun.exit()` replaces the termination handler the source's own bookkeeping waits on.  ffmpeg is killed after
         // `killGrace` if it ignores the stop, so this ends; the deadline is for a fault that would keep a worker anyway.
         let deadline = Date().addingTimeInterval(FFmpegRun.killGrace + 10)
@@ -452,6 +469,20 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         ExtractionStaging.removeAbandoned(inRoot: stagingRoot, ownToken: runToken) { self.writtenStagingFolders(among: $0) }
     }
 
+    /// Removes the frames folder, for a user who gave up during the import: only if this source made it, and not while another
+    /// star, or another source of this process, is extracting into it.
+    /// - Returns: false if the removal failed and may be tried again.
+    @discardableResult
+    public func takeBackOutputFolder() -> Bool {
+        guard createdOutputFolder else { return true }
+        guard !ExtractionStaging.hasLiveOwner(inRoot: stagingRoot, countingOwnProcessExcept: runToken) else {
+            Log.i("keeping \(outputFolder): another star is extracting into it")
+            return true
+        }
+        try? FileManager.default.removeItem(atPath: outputFolder)
+        return !FileManager.default.fileExists(atPath: outputFolder)
+    }
+
     /// Which of the staging folders that name no owner an ffmpeg of a live star is writing into.
     private func writtenStagingFolders(among names: [String]) -> Set<String> {
         #if os(Windows)
@@ -531,8 +562,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             return Array(state.runs.values)
         }
         for run in runs { run.killNow() }
-        tableRead.cancel()
-        // The queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on the queue, not here.
+        // Cancels the table read at once; the queue's own state (`stopped`, the sidecar, the waiters) is brought up to date on
+        // the queue, not here.
         stop()
     }
 
