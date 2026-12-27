@@ -90,6 +90,7 @@ public class Processor {
         // sequences, so start from a clean slate rather than inheriting the last run's.
         await OutputWriteFailures.shared.reset()
         await UnalignedFrames.shared.reset()
+        GPUMergeRun.start()
 
         // Before any work: warn if this run plainly will not fit on the output volume.
         // Cheap (one stat per input file) and the alternative is finding out an hour in.

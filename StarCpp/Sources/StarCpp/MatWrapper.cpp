@@ -430,6 +430,11 @@ MatWrapperRef mat_wrapper_alias(MatWrapperRef ref) {
     return nullptr;
 }
 
+MatWrapperRef mat_wrapper_share(MatWrapperRef ref) {
+    if (!ref) return nullptr;
+    return new MatWrapperImpl(MatWrapperImpl::View{}, ref->mat);
+}
+
 void mat_wrapper_release(MatWrapperRef ref) {
     delete ref;
 }

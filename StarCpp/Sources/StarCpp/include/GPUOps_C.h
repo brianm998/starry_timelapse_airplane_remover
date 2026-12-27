@@ -119,6 +119,13 @@ typedef bool (*GPUAlignedMergeFunc)(MatWrapperRef base,
 void gpu_ops_set_handlers(GPUWarpFunc warp, GPUMedianMergeFunc medianMerge,
                           GPUAlignedMergeFunc alignedMerge);
 
+// The GPU reported a device error, so warps and merges stay on the CPU: while off, the
+// warp, median merge and aligned merge handlers are not handed out. `turn_off` returns
+// true only when this call is the one that turned it off. `turn_on` starts a new run.
+bool gpu_ops_turn_merge_off(void);
+void gpu_ops_turn_merge_on(void);
+bool gpu_ops_merge_is_off(void);
+
 // Whether a warp GPU handler is currently registered. This is NOT the same
 // question as "does Config.useGPU say yes" — that decision is made in Swift,
 // inside the registered handler itself (see GPUOps.swift), which returns false

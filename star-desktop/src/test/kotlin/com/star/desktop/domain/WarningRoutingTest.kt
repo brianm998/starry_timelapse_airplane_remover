@@ -65,7 +65,7 @@ class WarningRoutingTest {
     /** An engine that predates the flag still gets the three the Mac app lists. */
     @Test fun anEngineWithoutTheFlagIsAskedAboutTheKnownKinds() {
         for (kind in listOf("memoryPressure", "lowSystemMemory", "footprintOverBudget")) assertTrue(WarningRouting.passes(warning(kind)), kind)
-        for (kind in listOf("outputWriteFailed", "lowDiskSpace", "previousRunDied", "gpuMergeTurnedOff", "memoryGatingDisabled")) assertFalse(WarningRouting.passes(warning(kind)), kind)
+        for (kind in listOf("outputWriteFailed", "lowDiskSpace", "previousRunDied", "gpuMergeTurnedOff", "gpuMergeFailed", "memoryGatingDisabled")) assertFalse(WarningRouting.passes(warning(kind)), kind)
     }
 
     /** A video imported short is reported while it is being opened, before the sequence is shown: that reset must not take it down. */

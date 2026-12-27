@@ -39,6 +39,7 @@ public actor ImageCache {
         // once, for the whole process. A no-op on a machine GPUCapability says no
         // to — see GPUOps.swift.
         GPUOps.registerIfAvailable()
+        StarWarning.installGPUMergeFailureWarning()
     }
 
     public func add(image: PixelatedImage, named filename: String) {
