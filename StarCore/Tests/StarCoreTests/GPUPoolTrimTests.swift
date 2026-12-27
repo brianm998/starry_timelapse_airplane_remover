@@ -12,6 +12,13 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         var value: Int { lock.lock(); defer { lock.unlock() }; return n }
     }
 
+    private final class ErrorList: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [String] = []
+        func append(_ error: String) { lock.lock(); all.append(error); lock.unlock() }
+        func elements() -> [String] { lock.lock(); defer { lock.unlock() }; return all }
+    }
+
     /// Runs until released, whether or not it has been cancelled, as an operation in the middle
     /// of a GPU call does.
     private final class StubOp: AsyncOperation, @unchecked Sendable {
@@ -45,10 +52,16 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         }
     }
 
-    func testAFinishedRunHasEmptiedThePoolsWhenItReports() async throws {
-        let h = try await FrameHarness.make(frameCount: 3, staticStars: true, named: "pooltrim") { config, _ in
+    /// Big enough, with a fixed star field, to align: smaller frames abort the run.
+    private func alignableHarness(named name: String) async throws -> FrameHarness {
+        try await FrameHarness.make(frameCount: 3, width: 640, height: 480,
+                                    staticStars: true, named: name) { config, _ in
             config.useGPUForMerge = false
         }
+    }
+
+    func testAFinishedRunHasEmptiedThePoolsWhenItReports() async throws {
+        let h = try await alignableHarness(named: "pooltrim")
         harness = h
         let trims = Counter()
         let builder = FrameGraphBuilder(trimGPUPools: {
@@ -58,10 +71,12 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         await builder.set(configManager: h.configManager)
 
         let completed = Counter()
+        let errors = ErrorList()
         await builder.build(frames: h.frames,
                             closure: { _ in completed.bump() },
-                            errorClosure: { _ in })
+                            errorClosure: { errors.append($0) })
         try await waitUntil("the run to finish") { completed.value == 1 }
+        XCTAssertEqual(errors.elements(), [])
 
         XCTAssertGreaterThan(trims.value, 0, "the run ended without emptying the GPU pools")
         XCTAssertEqual(GPUOps.texturePoolStats.heldBytes, 0)
@@ -69,9 +84,7 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
 
     /// A very short graph can report before `build` has returned.
     func testARunThatReportsBeforeBuildReturnsHasEmptiedThePools() async throws {
-        let h = try await FrameHarness.make(frameCount: 3, staticStars: true, named: "pooltrimearly") { config, _ in
-            config.useGPUForMerge = false
-        }
+        let h = try await alignableHarness(named: "pooltrimearly")
         harness = h
         let trims = Counter()
         let builder = FrameGraphBuilder(trimGPUPools: {
@@ -83,6 +96,7 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         let completed = Counter()
         let trimsAtReport = Counter()
         let bytesEmptyAtReport = Counter()
+        let errors = ErrorList()
         // holds `build` after the enqueue until the run has reported
         await builder.set(afterEnqueue: {
             let deadline = Date().addingTimeInterval(120)
@@ -96,11 +110,45 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
                                 if GPUOps.texturePoolStats.heldBytes == 0 { bytesEmptyAtReport.bump() }
                                 completed.bump()
                             },
-                            errorClosure: { _ in })
+                            errorClosure: { errors.append($0) })
 
+        XCTAssertEqual(errors.elements(), [])
         XCTAssertEqual(completed.value, 1, "the run did not report while `build` was held")
-        XCTAssertEqual(trimsAtReport.value, 1, "the run reported without emptying the GPU pools")
-        XCTAssertEqual(bytesEmptyAtReport.value, 1, "the run reported with the GPU pools still full")
+        XCTAssertEqual(trimsAtReport.value, 1,
+                       "the run reported without emptying the GPU pools; errors: \(errors.elements())")
+        XCTAssertEqual(bytesEmptyAtReport.value, 1,
+                       "the run reported with the GPU pools still full; errors: \(errors.elements())")
+    }
+
+    /// An aborted run asks for its report from inside the validation op, which is still unfinished.
+    func testAnAbortedRunHasEmptiedThePoolsWhenItReports() async throws {
+        // too small to align
+        let h = try await FrameHarness.make(frameCount: 3, named: "pooltrimabort") { config, _ in
+            config.useGPUForMerge = false
+        }
+        harness = h
+        let trims = Counter()
+        let builder = FrameGraphBuilder(trimGPUPools: {
+            GPUOps.trimTexturePool()
+            trims.bump()
+        })
+        await builder.set(configManager: h.configManager)
+        // holds the validation op unfinished while the report is made
+        await builder.set(afterAbort: { Thread.sleep(forTimeInterval: 0.5) })
+
+        let completed = Counter()
+        let trimsAtReport = Counter()
+        let errors = ErrorList()
+        await builder.build(frames: h.frames,
+                            closure: { _ in
+                                if trims.value > 0 { trimsAtReport.bump() }
+                                completed.bump()
+                            },
+                            errorClosure: { errors.append($0) })
+        try await waitUntil("the run to report") { completed.value == 1 }
+
+        XCTAssertFalse(errors.elements().isEmpty, "the run did not abort")
+        XCTAssertEqual(trimsAtReport.value, 1, "the aborted run reported without emptying the GPU pools")
     }
 
     func testACancelledRunEmptiesThePoolsOnceItsOperationsStop() async throws {
