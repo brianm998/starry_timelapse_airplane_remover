@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "Brakuje programu silnika lub nie można go uruchomić. Zainstaluj star ponownie i sprawdź, czy program antywirusowy go nie zablokował.",
   "warning.gpu_merge_failed.message": "GPU zgłosiło błąd, więc reszta tego przebiegu jest scalana na CPU.",
   "warning.gpu_merge_failed.suggestion": "Nie trzeba nic robić: przebieg trwa dalej, tylko wolniej. Jeśli to się powtarza, wyłącz scalanie na GPU w ustawieniach przetwarzania.",
-  "error.outlier_file_unreadable": "Nie można odczytać zapisanego pliku wartości odstających {0}. star pozostawił go bez zmian i nie szukał ponownie odstających w tej klatce."
+  "error.outlier_file_unreadable": "Nie można odczytać zapisanego pliku wartości odstających {0}. star pozostawił go bez zmian i nie szukał ponownie odstających w tej klatce.",
+  "cli.errors.value_must_not_be_negative": "{0} musi wynosić 0 lub więcej, a nie {1}",
+  "cli.errors.last_frame_negative": "--last-frame musi być numerem klatki równym 0 lub większym, a nie {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor dzieli rozmiar klatki, więc musi wynosić 1 lub więcej, a nie {0}. Użyj 2 dla połowy rozmiaru, 1.5 dla dwóch trzecich.",
+  "cli.errors.no_input": "należy podać dane wejściowe",
+  "cli.processing_images": "star v{0} przetwarza obrazy z sekwencji w {1}",
+  "cli.run_failed": "star: niepowodzenie: {0}",
+  "cli.errors.no_such_file": "{0}: nie ma takiego pliku",
+  "cli.errors.could_not_load": "nie można wczytać {0}: {1}",
+  "cli.errors.run_cancelled": "przebieg anulowany",
+  "duration.minutes_seconds": "{0} min {1} s"
 }

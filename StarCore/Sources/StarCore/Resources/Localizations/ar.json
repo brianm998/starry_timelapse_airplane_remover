@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "برنامج المحرك مفقود أو يتعذر تشغيله. أعد تثبيت star، وتأكد من أن برنامج مكافحة الفيروسات لم يحظره.",
   "warning.gpu_merge_failed.message": "أبلغت وحدة معالجة الرسومات (GPU) عن خطأ، لذا سيتم الدمج على المعالج (CPU) لبقية هذا التشغيل.",
   "warning.gpu_merge_failed.suggestion": "لا حاجة لفعل أي شيء: يستمر التشغيل ولكن بشكل أبطأ. إذا تكرر ذلك، فأوقف الدمج على GPU في إعدادات المعالجة.",
-  "error.outlier_file_unreadable": "تعذّرت قراءة ملف القيم الشاذة المحفوظ {0}. ترك star الملف كما هو ولم يبحث عن القيم الشاذة لهذا الإطار من جديد."
+  "error.outlier_file_unreadable": "تعذّرت قراءة ملف القيم الشاذة المحفوظ {0}. ترك star الملف كما هو ولم يبحث عن القيم الشاذة لهذا الإطار من جديد.",
+  "cli.errors.value_must_not_be_negative": "يجب أن تكون قيمة {0} صفرًا أو أكثر، لا {1}",
+  "cli.errors.last_frame_negative": "يجب أن يكون --last-frame فهرس إطار قيمته 0 أو أكثر، لا {0}",
+  "cli.errors.keypoint_divisor_below_one": "يقسم --keypoint-divisor حجم الإطار، لذا يجب أن تكون قيمته 1 أو أكثر، لا {0}. استخدم 2 لنصف الحجم، و1.5 لثلثي الحجم.",
+  "cli.errors.no_input": "يجب تحديد مُدخل",
+  "cli.processing_images": "يعالج star v{0} صور التسلسل في {1}",
+  "cli.run_failed": "star: فشل: {0}",
+  "cli.errors.no_such_file": "{0}: لا يوجد ملف بهذا الاسم",
+  "cli.errors.could_not_load": "تعذّر تحميل {0}: {1}",
+  "cli.errors.run_cancelled": "أُلغي التشغيل",
+  "duration.minutes_seconds": "{0} د {1} ث"
 }

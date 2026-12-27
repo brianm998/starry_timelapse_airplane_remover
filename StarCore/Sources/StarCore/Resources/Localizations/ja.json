@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "エンジンのプログラムが見つからないか、実行できません。star を再インストールし、ウイルス対策ソフトがブロックしていないか確認してください。",
   "warning.gpu_merge_failed.message": "GPU がエラーを報告したため、この実行の残りは CPU で合成します。",
   "warning.gpu_merge_failed.suggestion": "対応は不要です。処理は速度を落として続行します。繰り返し起こる場合は、処理設定で GPU 合成をオフにしてください。",
-  "error.outlier_file_unreadable": "保存された外れ値ファイル {0} を読み込めません。star はファイルを変更せず、このフレームの外れ値を再検出していません。"
+  "error.outlier_file_unreadable": "保存された外れ値ファイル {0} を読み込めません。star はファイルを変更せず、このフレームの外れ値を再検出していません。",
+  "cli.errors.value_must_not_be_negative": "{0} には {1} ではなく 0 以上の値を指定してください",
+  "cli.errors.last_frame_negative": "--last-frame には {0} ではなく 0 以上のフレーム番号を指定してください",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor はフレームの寸法を割る値なので、{0} ではなく 1 以上を指定してください。半分のサイズには 2、3 分の 2 には 1.5 を指定します。",
+  "cli.errors.no_input": "入力を指定してください",
+  "cli.processing_images": "star v{0} は {1} のシーケンスの画像を処理しています",
+  "cli.run_failed": "star: 失敗しました: {0}",
+  "cli.errors.no_such_file": "{0}: そのようなファイルはありません",
+  "cli.errors.could_not_load": "{0} を読み込めませんでした: {1}",
+  "cli.errors.run_cancelled": "実行はキャンセルされました",
+  "duration.minutes_seconds": "{0}分{1}秒"
 }

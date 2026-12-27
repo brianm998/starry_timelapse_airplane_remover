@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "Програма рушія відсутня або її не вдається запустити. Перевстановіть star і перевірте, чи не заблокував її антивірус.",
   "warning.gpu_merge_failed.message": "GPU повідомив про помилку, тому решта цього запуску об’єднується на CPU.",
   "warning.gpu_merge_failed.suggestion": "Нічого робити не потрібно: запуск триває, лише повільніше. Якщо це повторюється, вимкніть об’єднання на GPU в налаштуваннях обробки.",
-  "error.outlier_file_unreadable": "Не вдається прочитати збережений файл викидів {0}. star залишив його без змін і не шукав викиди цього кадру повторно."
+  "error.outlier_file_unreadable": "Не вдається прочитати збережений файл викидів {0}. star залишив його без змін і не шукав викиди цього кадру повторно.",
+  "cli.errors.value_must_not_be_negative": "Значення {0} має бути не менше 0, а не {1}",
+  "cli.errors.last_frame_negative": "--last-frame має бути номером кадру не менше 0, а не {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor ділить розмір кадру, тому має бути не менше 1, а не {0}. Вкажіть 2 для половинного розміру, 1.5 — для двох третин.",
+  "cli.errors.no_input": "потрібно вказати вхідні дані",
+  "cli.processing_images": "star v{0} обробляє зображення послідовності в {1}",
+  "cli.run_failed": "star: помилка: {0}",
+  "cli.errors.no_such_file": "{0}: такого файлу немає",
+  "cli.errors.could_not_load": "не вдалося завантажити {0}: {1}",
+  "cli.errors.run_cancelled": "запуск скасовано",
+  "duration.minutes_seconds": "{0} хв {1} с"
 }

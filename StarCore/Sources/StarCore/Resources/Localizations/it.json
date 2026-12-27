@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "Il programma del motore manca o non può essere eseguito. Reinstalla star e controlla che l'antivirus non lo abbia bloccato.",
   "warning.gpu_merge_failed.message": "La GPU ha segnalato un errore, quindi il resto di questa esecuzione unisce sulla CPU.",
   "warning.gpu_merge_failed.suggestion": "Non serve fare nulla: l'esecuzione continua, più lentamente. Se succede di nuovo, disattiva l'unione su GPU nelle impostazioni di elaborazione.",
-  "error.outlier_file_unreadable": "Impossibile leggere il file degli anomali salvato {0}. star lo ha lasciato invariato e non ha cercato di nuovo gli anomali di questo fotogramma."
+  "error.outlier_file_unreadable": "Impossibile leggere il file degli anomali salvato {0}. star lo ha lasciato invariato e non ha cercato di nuovo gli anomali di questo fotogramma.",
+  "cli.errors.value_must_not_be_negative": "{0} deve essere 0 o maggiore, non {1}",
+  "cli.errors.last_frame_negative": "--last-frame deve essere un indice di fotogramma pari a 0 o maggiore, non {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor divide la dimensione del fotogramma, quindi deve essere 1 o maggiore, non {0}. Usa 2 per metà dimensione, 1.5 per due terzi.",
+  "cli.errors.no_input": "è necessario indicare un input",
+  "cli.processing_images": "star v{0} sta elaborando le immagini della sequenza in {1}",
+  "cli.run_failed": "star: operazione non riuscita: {0}",
+  "cli.errors.no_such_file": "{0}: file inesistente",
+  "cli.errors.could_not_load": "impossibile caricare {0}: {1}",
+  "cli.errors.run_cancelled": "esecuzione annullata",
+  "duration.minutes_seconds": "{0} min {1} s"
 }

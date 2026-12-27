@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "इंजन प्रोग्राम गायब है या चलाया नहीं जा सकता। star को दोबारा इंस्टॉल करें, और जाँचें कि एंटीवायरस सॉफ़्टवेयर ने इसे ब्लॉक तो नहीं किया है।",
   "warning.gpu_merge_failed.message": "GPU ने त्रुटि बताई है, इसलिए इस रन का बाकी हिस्सा CPU पर मर्ज होगा।",
   "warning.gpu_merge_failed.suggestion": "कुछ करने की ज़रूरत नहीं: रन धीमी गति से जारी रहेगा। अगर ऐसा बार-बार हो, तो प्रोसेसिंग सेटिंग्स में GPU मर्ज बंद करें।",
-  "error.outlier_file_unreadable": "सहेजी गई आउटलायर फ़ाइल {0} पढ़ी नहीं जा सकती। star ने उसे वैसे ही छोड़ दिया है और इस फ़्रेम के आउटलायर दोबारा नहीं खोजे हैं।"
+  "error.outlier_file_unreadable": "सहेजी गई आउटलायर फ़ाइल {0} पढ़ी नहीं जा सकती। star ने उसे वैसे ही छोड़ दिया है और इस फ़्रेम के आउटलायर दोबारा नहीं खोजे हैं।",
+  "cli.errors.value_must_not_be_negative": "{0} का मान 0 या अधिक होना चाहिए, {1} नहीं",
+  "cli.errors.last_frame_negative": "--last-frame 0 या उससे बड़ा फ़्रेम क्रमांक होना चाहिए, {0} नहीं",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor फ़्रेम के आकार को विभाजित करता है, इसलिए इसका मान 1 या अधिक होना चाहिए, {0} नहीं। आधे आकार के लिए 2 और दो-तिहाई के लिए 1.5 का उपयोग करें।",
+  "cli.errors.no_input": "इनपुट देना आवश्यक है",
+  "cli.processing_images": "star v{0}, {1} में मौजूद सीक्वेंस की छवियाँ संसाधित कर रहा है",
+  "cli.run_failed": "star: विफल: {0}",
+  "cli.errors.no_such_file": "{0}: ऐसी कोई फ़ाइल नहीं है",
+  "cli.errors.could_not_load": "{0} लोड नहीं हो सका: {1}",
+  "cli.errors.run_cancelled": "रन रद्द किया गया",
+  "duration.minutes_seconds": "{0} मि {1} से"
 }

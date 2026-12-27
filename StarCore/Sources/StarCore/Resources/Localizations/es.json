@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado.",
   "warning.gpu_merge_failed.message": "La GPU informó de un error, así que el resto de esta ejecución se fusiona en la CPU.",
   "warning.gpu_merge_failed.suggestion": "No hay que hacer nada: la ejecución continúa, más despacio. Si sigue ocurriendo, desactiva la fusión en la GPU en los ajustes de procesamiento.",
-  "error.outlier_file_unreadable": "No se puede leer el archivo de atípicos guardado {0}. star lo ha dejado sin cambios y no ha vuelto a buscar los atípicos de este fotograma."
+  "error.outlier_file_unreadable": "No se puede leer el archivo de atípicos guardado {0}. star lo ha dejado sin cambios y no ha vuelto a buscar los atípicos de este fotograma.",
+  "cli.errors.value_must_not_be_negative": "{0} debe ser 0 o más, no {1}",
+  "cli.errors.last_frame_negative": "--last-frame debe ser un índice de fotograma de 0 o más, no {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor divide el tamaño del fotograma, así que debe ser 1 o más, no {0}. Usa 2 para la mitad del tamaño y 1.5 para dos tercios.",
+  "cli.errors.no_input": "es necesario indicar una entrada",
+  "cli.processing_images": "star v{0} está procesando imágenes de la secuencia en {1}",
+  "cli.run_failed": "star: error: {0}",
+  "cli.errors.no_such_file": "{0}: el archivo no existe",
+  "cli.errors.could_not_load": "no se pudo cargar {0}: {1}",
+  "cli.errors.run_cancelled": "ejecución cancelada",
+  "duration.minutes_seconds": "{0} min {1} s"
 }

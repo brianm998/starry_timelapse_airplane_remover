@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "引擎程序缺失或无法运行。请重新安装 star，并检查杀毒软件是否拦截了它。",
   "warning.gpu_merge_failed.message": "GPU 报告了错误，因此本次运行的剩余部分将在 CPU 上合并。",
   "warning.gpu_merge_failed.suggestion": "无需任何操作：运行会继续，只是速度较慢。如果反复出现，请在处理设置中关闭 GPU 合并。",
-  "error.outlier_file_unreadable": "无法读取已保存的离群点文件 {0}。star 未改动该文件，也没有重新检测此帧的离群点。"
+  "error.outlier_file_unreadable": "无法读取已保存的离群点文件 {0}。star 未改动该文件，也没有重新检测此帧的离群点。",
+  "cli.errors.value_must_not_be_negative": "{0} 必须为 0 或更大，而不是 {1}",
+  "cli.errors.last_frame_negative": "--last-frame 必须是 0 或更大的帧序号，而不是 {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor 用于除帧尺寸，因此必须为 1 或更大，而不是 {0}。2 表示一半大小，1.5 表示三分之二大小。",
+  "cli.errors.no_input": "需要提供输入",
+  "cli.processing_images": "star v{0} 正在处理 {1} 中序列的图像",
+  "cli.run_failed": "star：失败：{0}",
+  "cli.errors.no_such_file": "{0}：没有该文件",
+  "cli.errors.could_not_load": "无法加载 {0}：{1}",
+  "cli.errors.run_cancelled": "运行已取消",
+  "duration.minutes_seconds": "{0} 分 {1} 秒"
 }

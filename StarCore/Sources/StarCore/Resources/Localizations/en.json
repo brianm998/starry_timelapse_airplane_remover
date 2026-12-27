@@ -1354,5 +1354,15 @@
   "ui.engine_death.not_found": "The engine program is missing or cannot be run. Reinstall star, and check that antivirus software has not blocked it.",
   "warning.gpu_merge_failed.message": "The GPU reported an error, so the rest of this run merges on the CPU.",
   "warning.gpu_merge_failed.suggestion": "Nothing to do: the run carries on, more slowly. If this keeps happening, turn off GPU merge in the processing settings.",
-  "error.outlier_file_unreadable": "The saved outlier file {0} can't be read. star has left it unchanged and has not detected the outliers of this frame again."
+  "error.outlier_file_unreadable": "The saved outlier file {0} can't be read. star has left it unchanged and has not detected the outliers of this frame again.",
+  "cli.errors.value_must_not_be_negative": "{0} must be 0 or more, not {1}",
+  "cli.errors.last_frame_negative": "--last-frame must be a frame index of 0 or more, not {0}",
+  "cli.errors.keypoint_divisor_below_one": "--keypoint-divisor divides the frame size, so it must be 1 or more, not {0}. Use 2 for half size, 1.5 for two thirds.",
+  "cli.errors.no_input": "need to provide input",
+  "cli.processing_images": "star v{0} is processing images from sequence in {1}",
+  "cli.run_failed": "star: failed: {0}",
+  "cli.errors.no_such_file": "{0}: no such file",
+  "cli.errors.could_not_load": "could not load {0}: {1}",
+  "cli.errors.run_cancelled": "run cancelled",
+  "duration.minutes_seconds": "{0}m {1}s"
 }
