@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 // §12.1 — assert each proto enum's case count/values match the Swift enum.
 // If a case is added to either side without updating the other, these tests fail.

@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
-@testable import stard
+@testable import StardLib
 
 /// `StdioTransport` builds every envelope the daemon sends back: responses, errors, stream items and
 /// stream ends.  The client demultiplexes purely on `id` and `kind`, so an envelope with the wrong

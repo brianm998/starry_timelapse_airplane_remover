@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `Mapping` is the whole surface between StarCore's types and the wire.  `EnumParityTests`
 /// covers the enums and `ExpertConfigFieldsTests` covers the optional expert settings, which

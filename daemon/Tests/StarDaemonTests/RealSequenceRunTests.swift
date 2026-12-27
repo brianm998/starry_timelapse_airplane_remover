@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// Runs the daemon's whole pipeline over a few frames of a REAL sequence, which no other daemon test can (they use 8x8 frames that stop before
 /// the horizon).  Off unless `STAR_REAL_SEQUENCE_DIR` names a folder of full-size frames (`image_0001.tiff`, ...), plus, optionally,

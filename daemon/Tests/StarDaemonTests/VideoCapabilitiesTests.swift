@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// What the Render Video dialog is told about each choice it offers, beside the names it already had: the descriptions macOS's sheet shows under
 /// the pickers.

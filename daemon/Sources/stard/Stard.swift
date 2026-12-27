@@ -6,14 +6,17 @@ import StarDaemonMessages
 import SwiftProtobuf
 import logging
 
-// StarDecisionTrees is a pre-compiled static library linked via Package.swift linker settings.
-// Import its Swift module:
-import StarDecisionTrees
+/// What the `stard` program (Sources/stard-main) calls.  The daemon itself is this library, so that tests can import it.
+public enum StardProgram {
+    /// Parses the command line and runs the daemon.  `registerClassifiers` is run once, after the protocol and logging are set
+    /// up.  The program passes it because it alone links StarDecisionTrees (see Package.swift).
+    public static func run(registerClassifiers: @escaping @Sendable () async -> Void) async {
+        await Stard.$registerClassifiers.withValue(registerClassifiers) {
+            await Stard.main()
+        }
+    }
+}
 
-// Left out when stard is built as a library for the tests on Windows (see Package.swift).
-#if !STARD_AS_LIBRARY
-@main
-#endif
 struct Stard: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "stard",
@@ -34,6 +37,8 @@ struct Stard: AsyncParsableCommand {
     /// by hand.
     @Option(name: [.customLong("language")], help: "Language for user-visible messages (BCP-47, e.g. pt-BR)")
     var language: String?
+
+    @TaskLocal static var registerClassifiers: (@Sendable () async -> Void)?
 
     mutating func run() async throws {
         // FIRST, before any I/O or logging: move the protocol onto private FDs and redirect the
@@ -64,9 +69,7 @@ struct Stard: AsyncParsableCommand {
         setupKHTLogging()
 
         // Register decision-tree classifiers (same as CLI).
-        await registerOutlierClassifiers(
-          legacyAll: { OutlierGroupForestClassifier_2436760d() },
-          legacyIsolated: { OutlierGroupForestClassifier_f9f52500() })
+        await Self.registerClassifiers?()
 
         // Fatal signals. Worth more in the daemon than anywhere: its stderr may go nowhere a
         // user will ever look, so without this a crashed daemon is a client that says

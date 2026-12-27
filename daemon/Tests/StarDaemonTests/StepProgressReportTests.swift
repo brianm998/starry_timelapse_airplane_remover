@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// The per-step report a run sends: StarCore's step arithmetic over the frame graph's counters, measured from where the run began.
 final class StepProgressReportTests: XCTestCase {

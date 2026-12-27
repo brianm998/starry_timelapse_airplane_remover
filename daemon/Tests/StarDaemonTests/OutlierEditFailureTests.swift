@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// An outlier edit that cannot be written is answered with an error, which the desktop client reports.
 final class OutlierEditFailureTests: XCTestCase {
@@ -103,6 +103,7 @@ final class OutlierEditFailureTests: XCTestCase {
         await assertError(transport)
     }
 
+#if !os(Windows)   // Windows has no read-only folder to fail the write
     func testAFailedTrashIsAnError() async throws {
         try await areaTool(.areaToolTrash, from: 0, to: 100)
     }
@@ -110,6 +111,7 @@ final class OutlierEditFailureTests: XCTestCase {
     func testAFailedRazorIsAnError() async throws {
         try await areaTool(.areaToolRazor, from: 24, to: 25)
     }
+#endif
 
     /// Only the binaries cannot be written: the decisions beside them still can, unlike in a read-only folder.
     private func blockTheTrashFile() throws {
@@ -168,6 +170,7 @@ final class OutlierEditFailureTests: XCTestCase {
         XCTAssertEqual(reply?.kind, .error)
     }
 
+#if !os(Windows)   // Windows has no read-only folder to fail the write
     func testAFailedSetAllIsAnError() async throws {
         let sessions = try await session()
         var req = Star_V1_SetAllOutliersRequest()
@@ -177,4 +180,5 @@ final class OutlierEditFailureTests: XCTestCase {
         await OutlierHandlers.setAll(id: 1, payload: try req.serializedData(), transport: transport, sessions: sessions)
         await assertError(transport)
     }
+#endif
 }

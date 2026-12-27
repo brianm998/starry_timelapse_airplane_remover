@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// The outlier window's Hough-line panel: the lines proposed for a group, choosing one, and the finder's arguments.
 final class LineHandlersTests: XCTestCase {

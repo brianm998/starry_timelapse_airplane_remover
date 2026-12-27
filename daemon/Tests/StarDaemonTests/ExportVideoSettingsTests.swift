@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// The two decisions `Export.Video` makes before it runs ffmpeg: which encode settings to use and
 /// whether the video's own sound goes back in, and where the file goes.

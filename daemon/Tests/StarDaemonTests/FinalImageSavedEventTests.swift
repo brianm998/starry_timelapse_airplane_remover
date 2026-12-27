@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// Issue #7: after an edit with the selective tools the finished image is rewritten by the save queue some seconds later, and a client
 /// showing that frame has to be told, or it keeps the old picture.  `ImageAccessor` announces only preview-size writes, which exist only
