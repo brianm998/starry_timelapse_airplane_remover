@@ -87,6 +87,9 @@ class FrameViewModel(
     private val recentEdits = mutableListOf<Triple<Int, Int, RemoveReason>>()
     private val editLock = Any()
 
+    /** Group → [editGen] as of the last click on it here: what a set-all that was already on its way must leave alone. */
+    private val clickedAt = mutableMapOf<Int, Int>()
+
     private fun editsAfter(gen: Int): Map<Int, RemoveReason> =
         recentEdits.filter { it.first > gen }.associate { it.second to it.third }
 
@@ -116,15 +119,21 @@ class FrameViewModel(
                 try {
                     // A response that was asked for before a click's answer came back is older than it: it must not overwrite it.
                     val startGen = synchronized(editLock) { editGen }
-                    runCatching { frames.info(sessionId, frameIndex) }
-                        .onSuccess { synchronized(editLock) { if (editGen == startGen) _info.value = it } }
-                    val gs = outliers.list(sessionId, frameIndex)
-                    val fromDaemon = gs.associate { it.id to it.shouldRemove }
+                    val fetched = runCatching { frames.info(sessionId, frameIndex) }.getOrNull()
+                    fun publishInfo() { if (editGen == startGen) fetched?.let { _info.value = it } }
+                    // With groups already shown, the new counts wait for the new decisions, so that the two change together.
+                    synchronized(editLock) { if (_groups.value.isEmpty()) publishInfo() }
+                    val listed = runCatching { outliers.list(sessionId, frameIndex) }
                     synchronized(editLock) {
                         ensureActive() // released or replaced meanwhile: what it dropped stays dropped
-                        _groups.value = gs
-                        _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                        listed.onSuccess { gs ->
+                            val fromDaemon = gs.associate { it.id to it.shouldRemove }
+                            _groups.value = gs
+                            _decisions.value = if (editGen == startGen) fromDaemon else fromDaemon + editsAfter(startGen)
+                        }
+                        publishInfo()
                     }
+                    listed.exceptionOrNull()?.let { throw it }
                     val ref = frames.labelImage(sessionId, frameIndex)
                     val labels = ref?.let { outliers.loadLabelMap(it.path) }
                     synchronized(editLock) {
@@ -302,9 +311,8 @@ class FrameViewModel(
             runCatching {
                 outliers.setDecisionsInArea(sessionId, frameIndex, frameIndex, shouldRemove, startX, startY, endX, endY, includingTrash = includingTrash)
             }
-                .onSuccess { r -> r.framesList.firstOrNull()?.let(::applyInfo) }
                 .onFailure { reportFailure(it) }
-            load(force = true)
+            load(force = true) // which brings the new counts along with the new decisions
         }
     }
 
@@ -332,7 +340,7 @@ class FrameViewModel(
                     autoOnly = autoOnly, includingTrash = includingTrash, minimumSize = minimumSize, rerender = true,
                 )
             }
-                .onSuccess { _info.value = it.frame; load(force = true) }
+                .onSuccess { load(force = true) } // which brings the new counts along with the new decisions
                 .onFailure { reportFailure(it) { localized("ui.decision_tree_render_failed", it.message ?: it) } }
         }
     }
@@ -347,31 +355,29 @@ class FrameViewModel(
      * not), and over the trash as well when [includingTrash]. Clear Undecided keeps the undecided groups.
      */
     private fun setAll(shouldRemove: Boolean, undecidedOnly: Boolean, includingTrash: Boolean) {
+        val startGen = synchronized(editLock) { editGen }
         scope.launch {
             runCatching { outliers.setAll(sessionId, frameIndex, shouldRemove, undecidedOnly, includingTrash) }
-                .onSuccess {
-                    // The decisions before the counts: what says the edit is done must not be ahead of what a click reads.
-                    setLoadedDecisions(shouldRemove, undecidedOnly)
-                    applyInfo(it.frame)
-                }
+                .onSuccess { applySetAll(it.frame, shouldRemove, undecidedOnly, startGen) }
                 .onFailure { reportFailure(it) }
             load(force = true)
         }
     }
 
     /**
-     * What [setAll] did, applied to the groups already loaded until the reload brings the daemon's own answer. Recorded as an edit,
-     * so that a load still running from before cannot undo it.
+     * The daemon has done a set-all asked for at [startGen]: change the groups known here the way it did, along with the counts, rather
+     * than leaving the counts ahead of the decisions until the reload is in. A group clicked since it was asked for keeps the click.
      */
-    private fun setLoadedDecisions(shouldRemove: Boolean, undecidedOnly: Boolean) {
+    private fun applySetAll(info: FrameInfo, shouldRemove: Boolean, undecidedOnly: Boolean, startGen: Int) {
         val reason = if (shouldRemove) RemoveReason.RR_USER_REMOVE else RemoveReason.RR_USER_KEEP
         synchronized(editLock) {
-            val changes = _groups.value
-                .filter { !undecidedOnly || OutlierDecisions.willRemove(_decisions.value[it.id] ?: it.shouldRemove) == null }
-                .map { it.id to reason }
-            if (changes.isEmpty()) return
+            val changes = _groups.value.map { it.id }
+                .filter { (clickedAt[it] ?: 0) <= startGen }
+                .filter { !undecidedOnly || OutlierDecisions.willRemove(decisionFor(it)) == null }
+                .map { it to reason }
             _decisions.update { it + changes }
-            recordEdits(changes)
+            recordEdits(changes) // a load that asked before this answer must not put the old decisions back
+            _info.value = info
         }
     }
 
@@ -384,6 +390,7 @@ class FrameViewModel(
         synchronized(editLock) {
             _decisions.update { it + changes } // optimistic local tint
             recordEdits(changes)
+            changes.forEach { clickedAt[it.first] = editGen }
         }
         scope.launch {
             val protoDecisions = changes.map {

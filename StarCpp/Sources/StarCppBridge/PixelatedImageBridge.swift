@@ -218,6 +218,9 @@ public enum PixelatedImageBridge {
     ) -> [Int32] {
         let width = Int32(img.cols)
         var result = [Int32](repeating: -1, count: Int(width))
+        // the C++ reads `width` entries from each
+        guard [bandTopY, bandBottomY, skyFloorY, groundCeilY].allSatisfy({ $0.count == Int(width) })
+        else { return result }
         bandTopY.withUnsafeBufferPointer { topBuf in
             bandBottomY.withUnsafeBufferPointer { botBuf in
                 skyFloorY.withUnsafeBufferPointer { skyBuf in

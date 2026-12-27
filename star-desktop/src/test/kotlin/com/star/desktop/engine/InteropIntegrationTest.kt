@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.security.MessageDigest
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,10 +27,11 @@ import kotlin.test.assertTrue
 
 /**
  * Integration tests against a REAL `stard` (§8.2/§8.3). They spawn the daemon, so they only run when
- * the relevant fixture is provided; otherwise they no-op (green) so normal CI / `gradle test` stays
- * fast and self-contained:
- *   - `-Dstar.it.config=/abs/config.json`  → cross-client resume + config-interop test (§8.3 gate).
+ * the relevant fixture is provided; otherwise they are reported as skipped so normal CI / `gradle test` stays
+ * fast and self-contained (MASON's `test-desktop-interop` suite provides it):
+ *   - `-Dstar.it.config=/abs/config.json`  → the config of the cross-client resume test (§8.3 gate); without it one is made from the sequence.
  *   - `-Dstar.it.seq=/abs/sequence`         → RPC smoke against a fresh sequence (§8.2).
+ *   - `-Dstar.it.process=true`              → also the tests that process the sequence.
  * stard is resolved by DaemonProcess (../daemon/.build/debug/stard from the gradle project, or
  * -Dstar.stard.path / STARD_PATH).
  */
@@ -39,6 +41,20 @@ class InteropIntegrationTest {
     private val seqPath: String? = System.getProperty("star.it.seq")?.takeIf { it.isNotBlank() }
     private val runProcess: Boolean = System.getProperty("star.it.process") == "true"
     private fun stardPath(): String? = System.getProperty("star.stard.path")?.takeIf { it.isNotBlank() }
+
+    /** [value], or the test ends here and is reported as skipped (a JUnit assumption) with [why]: a return would count it as passed. */
+    private fun <T : Any> need(value: T?, why: String): T {
+        assumeTrue(value != null, why)
+        return value!!
+    }
+
+    private fun needSequence(): String = need(seqPath, "set -Dstar.it.seq=<sequence dir>")
+
+    private fun needProcessing(): String = need(seqPath?.takeIf { runProcess }, "set -Dstar.it.process=true -Dstar.it.seq=<dir>")
+
+    private fun needProcessingStard() {
+        need(stardPath()?.takeIf { runProcess }, "set -Dstar.it.process=true -Dstar.stard.path=<stard>")
+    }
 
     /** Spawn a fresh stard, run [block] with a connected client, then shut down. */
     private fun <T> withEngine(block: suspend (StarClient) -> T): T = runBlocking {
@@ -99,12 +115,29 @@ class InteropIntegrationTest {
      */
     @Test
     fun crossClientConfigResume() {
-        val cfg = configPath ?: run {
-            println("[skip] crossClientConfigResume — set -Dstar.it.config=<config.json>")
-            return
+        val tmp = java.nio.file.Files.createTempDirectory("star-it-config").toFile()
+        try {
+            // A config of the user's choosing, else one the engine writes for a copy of the fixture.
+            val cfg = configPath ?: configWrittenFor(needSequence(), tmp)
+            resumesTheSame(File(cfg))
+        } finally {
+            tmp.deleteRecursively()
         }
-        val file = File(cfg)
-        assertTrue(file.exists(), "config not found: $cfg")
+    }
+
+    private fun configWrittenFor(seq: String, tmp: File): String {
+        val seqCopy = File(tmp, File(seq).name)
+        File(seq).copyRecursively(seqCopy)
+        val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig()).setOutputPath(tmp.absolutePath).build()
+        return withEngine { client ->
+            val info = client.openSequence(seqCopy.absolutePath, cfg)
+            client.closeSession(info.sessionId)
+            info.configJsonPath
+        }
+    }
+
+    private fun resumesTheSame(file: File) {
+        assertTrue(file.exists(), "config not found: ${file.path}")
 
         val (protoA, diskA) = withEngine { client ->
             val info = client.openConfig(file.absolutePath)
@@ -129,10 +162,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun gpuPreferenceIsAppliedWithoutDisturbingTheOtherSettings() {
-        val seq = seqPath ?: run {
-            println("[skip] gpuPreferenceIsAppliedWithoutDisturbingTheOtherSettings — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         withEngine { client ->
             // Settings that are not the proto's zeros, so losing any of them shows.
             val initial = Config.newBuilder(SessionRepository.defaultInitialConfig())
@@ -169,10 +199,7 @@ class InteropIntegrationTest {
     /** §8.2 RPC smoke against a real stard from a fresh sequence: Hello → open → frame/outlier reads → close. */
     @Test
     fun rpcSmokeOnSequence() {
-        val seq = seqPath ?: run {
-            println("[skip] rpcSmokeOnSequence — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         withEngine { client ->
             val hello = client.hello("itest", "en")
             assertTrue(hello.daemonVersion.isNotEmpty(), "Daemon.Hello returned no version")
@@ -226,11 +253,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun resumeDetectsAlreadyProcessedFrames() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] resumeDetectsAlreadyProcessedFrames — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         // Copy the fixture into a scratch dir so this test's output doesn't pollute the shared fixture.
         val tmp = java.nio.file.Files.createTempDirectory("star-it-resume").toFile()
         val seqCopy = File(tmp, File(seq).name)
@@ -281,10 +304,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun horizonComputeInBandRoundTrip() {
-        val seq = seqPath ?: run {
-            println("[skip] horizonComputeInBandRoundTrip — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         withEngine { client ->
             val info = client.openSequence(File(seq).absolutePath, SessionRepository.defaultInitialConfig())
             val w = info.imageWidth
@@ -322,11 +342,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun goldenRenderIsDeterministic() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] goldenRenderIsDeterministic — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val hashesA = processAndRenderHashes(seq)
         val hashesB = processAndRenderHashes(seq)
         assertTrue(hashesA.isNotEmpty(), "no rendered output frames found")
@@ -341,11 +357,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun areaToolRoundTrip() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] areaToolRoundTrip — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_SELECTIVE).build() // selective → outlier groups exist + loaded
@@ -367,11 +379,7 @@ class InteropIntegrationTest {
             // Find a frame that actually has outlier groups (some frames legitimately have none). This
             // also exercises the daemon's load-on-demand: StarCore purges groups to disk after processing,
             // so listing returning groups at all proves the reload path works.
-            val frameIdx = (0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }
-            if (frameIdx == null) {
-                println("[skip] areaToolRoundTrip — no frame has outlier groups after processing")
-                client.closeSession(info.sessionId); return@withEngine
-            }
+            val frameIdx = need((0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }, "no frame has outlier groups after processing")
             val before = client.listOutliers(info.sessionId, frameIdx).groupsList
             // Pick the largest group (most likely cleanly isolated within its own bounds).
             val g = before.maxBy { (it.bounds.maxX - it.bounds.minX).toLong() * (it.bounds.maxY - it.bounds.minY) }
@@ -410,10 +418,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun openingStreamsItsProgress() {
-        val seq = seqPath ?: run {
-            println("[skip] openingStreamsItsProgress — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-open").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -454,15 +459,8 @@ class InteropIntegrationTest {
      */
     @Test
     fun cancellingAVideoOpenStopsFfmpegAndTakesBackItsFrames() {
-        if (!runProcess || stardPath() == null) {
-            println("[skip] cancellingAVideoOpenStopsFfmpegAndTakesBackItsFrames — set -Dstar.it.process=true -Dstar.stard.path=<stard>")
-            return
-        }
-        val ffmpeg = File("../external_binaries/bin/ffmpeg").takeIf { it.canExecute() }
-        if (ffmpeg == null) {
-            println("[skip] cancellingAVideoOpenStopsFfmpegAndTakesBackItsFrames — no ffmpeg to make a video with")
-            return
-        }
+        needProcessingStard()
+        val ffmpeg = need(File("../external_binaries/bin/ffmpeg").takeIf { it.canExecute() }, "no ffmpeg to make a video with")
         val tmp = java.nio.file.Files.createTempDirectory("star-it-video").toFile()
         try {
             val video = File(tmp, "clip.mov")
@@ -504,10 +502,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun previewsAreMadeInTheBackgroundAfterOpen() {
-        val seq = seqPath ?: run {
-            println("[skip] previewsAreMadeInTheBackgroundAfterOpen — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-prewarm").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -540,11 +535,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun settingsChangesOverFinishedWork() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] settingsChangesOverFinishedWork — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-settings").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -610,11 +601,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun aRenderedVideoGoesWhereTheDefaultPathSaid() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] aRenderedVideoGoesWhereTheDefaultPathSaid — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-render").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -672,11 +659,8 @@ class InteropIntegrationTest {
      */
     @Test
     fun aKilledRunIsReportedAfterHelloWithItsConfig() {
-        val markerDir = System.getenv("STAR_RUN_MARKER_DIR")?.takeIf { it.isNotBlank() }
-        if (markerDir == null || stardPath() == null) {
-            println("[skip] aKilledRunIsReportedAfterHelloWithItsConfig — needs -Dstar.stard.path and STAR_RUN_MARKER_DIR (the Gradle test task sets it)")
-            return
-        }
+        need(stardPath(), "set -Dstar.stard.path=<stard>")
+        val markerDir = need(System.getenv("STAR_RUN_MARKER_DIR")?.takeIf { it.isNotBlank() }, "set STAR_RUN_MARKER_DIR (the Gradle test task does)")
         val tmp = java.nio.file.Files.createTempDirectory("star-it-killed").toFile()
         val config = File(tmp, "config.json").also { it.writeText("{}") }
         val dir = File(markerDir).also { it.mkdirs() }
@@ -724,10 +708,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun keypointAdviceAndTheChosenDivisor() {
-        val seq = seqPath ?: run {
-            println("[skip] keypointAdviceAndTheChosenDivisor — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-divisor").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -762,11 +743,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun stepProgressDuringARun() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] stepProgressDuringARun — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-steps").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -838,11 +815,7 @@ class InteropIntegrationTest {
     /** The dirty method set on one frame is read back as that frame's own, and survives closing and reopening the sequence. */
     @Test
     fun perFrameDirtySurvivesReopen() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] perFrameDirtySurvivesReopen — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-dirty").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -878,11 +851,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun perFrameSettingsSurviveReopen() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] perFrameSettingsSurviveReopen — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-perframe").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -932,22 +901,14 @@ class InteropIntegrationTest {
      */
     @Test
     fun outlierFeaturesForTheWindow() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] outlierFeaturesForTheWindow — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_SELECTIVE).build()
             val info = client.openSequence(File(seq).absolutePath, cfg)
             processToCompletion(client, info.sessionId)
 
-            val frameIdx = (0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }
-            if (frameIdx == null) {
-                println("[skip] outlierFeaturesForTheWindow — no frame has outlier groups after processing")
-                client.closeSession(info.sessionId); return@withEngine
-            }
+            val frameIdx = need((0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }, "no frame has outlier groups after processing")
             val groups = client.listOutliers(info.sessionId, frameIdx).groupsList
 
             val all = client.getOutlierFeatures(info.sessionId, frameIdx).rowsList
@@ -973,22 +934,14 @@ class InteropIntegrationTest {
      */
     @Test
     fun houghLinesForTheWindow() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] houghLinesForTheWindow — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_SELECTIVE).build()
             val info = client.openSequence(File(seq).absolutePath, cfg)
             processToCompletion(client, info.sessionId)
 
-            val frameIdx = (0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }
-            if (frameIdx == null) {
-                println("[skip] houghLinesForTheWindow — no frame has outlier groups after processing")
-                client.closeSession(info.sessionId); return@withEngine
-            }
+            val frameIdx = need((0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }, "no frame has outlier groups after processing")
             val group = client.listOutliers(info.sessionId, frameIdx).groupsList.maxBy { it.size }
 
             val candidates = client.getLineCandidates(info.sessionId, frameIdx, group.id).candidatesList
@@ -1024,11 +977,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun progressStreamSurvivesOtherStreams() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] progressStreamSurvivesOtherStreams — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
@@ -1075,11 +1024,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun frameStatesSeededOnSubscribe() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] frameStatesSeededOnSubscribe — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
             .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
         val (configJson, frameCount) = withEngine { client ->
@@ -1126,11 +1071,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun cancelStopsProcessing() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] cancelStopsProcessing — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
@@ -1165,11 +1106,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun singleFrameAtIndexZeroProcessesOnlyThatFrame() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] singleFrameAtIndexZeroProcessesOnlyThatFrame — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
@@ -1213,11 +1150,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun reprocessTypesDeleteWhatMacOSDeletes() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] reprocessTypesDeleteWhatMacOSDeletes — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-reprocess").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -1278,11 +1211,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun processedViewIsTheFinalImage() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] processedViewIsTheFinalImage — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
@@ -1316,11 +1245,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun closeStopsTheRunAndEndsTheStreams() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] closeStopsTheRunAndEndsTheStreams — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         withEngine { client ->
             val cfg = Config.newBuilder(SessionRepository.defaultInitialConfig())
                 .setCleanMethod(CleanMethod.CLEAN_AUTOMATIC).build()
@@ -1415,11 +1340,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun editsSurviveCloseAndReopen() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] editsSurviveCloseAndReopen — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-edits").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -1432,11 +1353,7 @@ class InteropIntegrationTest {
                 val info = client.openSequence(seqCopy.absolutePath, cfg)
                 processToCompletion(client, info.sessionId)
 
-                val frameIdx = (0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }
-                if (frameIdx == null) {
-                    println("[skip] editsSurviveCloseAndReopen — no frame has outlier groups after processing")
-                    client.closeSession(info.sessionId); return@withEngine null
-                }
+                val frameIdx = need((0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }, "no frame has outlier groups after processing")
                 val group = client.listOutliers(info.sessionId, frameIdx).groupsList.first()
                 val wanted = if (group.shouldRemove == com.star.proto.RemoveReason.RR_USER_KEEP)
                     com.star.proto.RemoveReason.RR_USER_REMOVE else com.star.proto.RemoveReason.RR_USER_KEEP
@@ -1451,7 +1368,7 @@ class InteropIntegrationTest {
                 // Closing must save the frame now, not ten seconds from now.
                 client.closeSession(info.sessionId)
                 info.configJsonPath
-            } ?: return
+            }
 
             // A14: the session's config.json sits in the sequence's own temp output directory, where the macOS
             // app keeps it (so both clients can open it from their recents), not in the daemon's scratch dir.
@@ -1486,11 +1403,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun renderFrameReflectsTheDecisions() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] renderFrameReflectsTheDecisions — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-render").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -1500,11 +1413,7 @@ class InteropIntegrationTest {
             withEngine { client ->
                 val info = client.openSequence(seqCopy.absolutePath, cfg)
                 processToCompletion(client, info.sessionId)
-                val frameIdx = (0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }
-                if (frameIdx == null) {
-                    println("[skip] renderFrameReflectsTheDecisions — no frame has outlier groups after processing")
-                    client.closeSession(info.sessionId); return@withEngine
-                }
+                val frameIdx = need((0 until info.frameCount).firstOrNull { client.listOutliers(info.sessionId, it).groupsCount > 0 }, "no frame has outlier groups after processing")
                 val groups = client.listOutliers(info.sessionId, frameIdx).groupsList
                 // A9 / D6: Clear Undecided keeps the groups nobody has decided about (nothing is left undecided), and the trash
                 // can be read as a mask the view draws.
@@ -1588,22 +1497,20 @@ class InteropIntegrationTest {
                 val caps = client.getVideoCapabilities()
                 val pick = caps.codecsList.flatMap { c -> c.encodersList.map { c.codec to it } }
                     .firstOrNull { (_, e) -> "matroska" in e.muxersList && e.pixelFormatsCount > 0 }
-                if (pick == null) {
-                    println("[skip] no matroska-capable encoder in this ffmpeg; not checking the default video name")
-                } else {
-                    val settings = com.star.proto.VideoEncodeSettings.newBuilder()
-                        .setFrameRate(24.0).setCodec(pick.first).setEncoder(pick.second.encoder)
-                        .setPixelFormat(pick.second.pixelFormatsList.first()).setMuxer("matroska").build()
-                    val exported = runCatching { client.exportVideo(info.sessionId, "", settings).collect { } }
-                    if (exported.exceptionOrNull()?.message?.contains("ffmpeg") == true && exported.exceptionOrNull()?.message?.contains("exist") == true) {
-                        println("[skip] no ffmpeg beside this stard; not checking the default video name")
-                    } else {
-                        exported.getOrThrow()
-                        val videos = tmp.walkTopDown().filter { it.isFile && it.name.endsWith(".mkv") }.toList()
-                        assertTrue(videos.isNotEmpty(), "no .mkv was written: the default name did not use the container's extension")
-                        assertTrue(tmp.walkTopDown().none { it.name.endsWith(".matroska") }, "a file with the muxer's name as its extension was written")
-                    }
-                }
+                val (codec, encoder) = need(pick, "no matroska-capable encoder in this ffmpeg: the default video name was not checked")
+                val settings = com.star.proto.VideoEncodeSettings.newBuilder()
+                    .setFrameRate(24.0).setCodec(codec).setEncoder(encoder.encoder)
+                    .setPixelFormat(encoder.pixelFormatsList.first()).setMuxer("matroska").build()
+                val exported = runCatching { client.exportVideo(info.sessionId, "", settings).collect { } }
+                val failure = exported.exceptionOrNull()?.message
+                need(
+                    Unit.takeUnless { failure?.contains("ffmpeg") == true && failure.contains("exist") },
+                    "no ffmpeg beside this stard: the default video name was not checked",
+                )
+                exported.getOrThrow()
+                val videos = tmp.walkTopDown().filter { it.isFile && it.name.endsWith(".mkv") }.toList()
+                assertTrue(videos.isNotEmpty(), "no .mkv was written: the default name did not use the container's extension")
+                assertTrue(tmp.walkTopDown().none { it.name.endsWith(".matroska") }, "a file with the muxer's name as its extension was written")
                 client.closeSession(info.sessionId)
             }
         } finally {
@@ -1617,11 +1524,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun horizonRefinementPendingDeferAndRun() {
-        val seq = seqPath
-        if (!runProcess || seq == null) {
-            println("[skip] horizonRefinementPendingDeferAndRun — set -Dstar.it.process=true -Dstar.it.seq=<dir>")
-            return
-        }
+        val seq = needProcessing()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-horizon").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -1699,10 +1602,7 @@ class InteropIntegrationTest {
     /** H6: a language picked while the engine runs reaches it, so what it says (warnings, errors) follows; asking again with no language changes nothing. */
     @Test
     fun changingTheLanguageReachesTheEngine() {
-        if (!runProcess || stardPath() == null) {
-            println("[skip] changingTheLanguageReachesTheEngine — set -Dstar.it.process=true -Dstar.stard.path=<stard>")
-            return
-        }
+        needProcessingStard()
         runBlocking {
             val scope = CoroutineScope(SupervisorJob())
             com.star.desktop.i18n.Strings.setOverride("en")
@@ -1724,10 +1624,7 @@ class InteropIntegrationTest {
     /** H7: the config the engine reports names the sequence's folder, which the window's title is made of. */
     @Test
     fun theOpenSessionNamesItsFolder() {
-        val seq = seqPath ?: run {
-            println("[skip] theOpenSessionNamesItsFolder — set -Dstar.it.seq=<sequence dir>")
-            return
-        }
+        val seq = needSequence()
         val tmp = java.nio.file.Files.createTempDirectory("star-it-title").toFile()
         val seqCopy = File(tmp, File(seq).name)
         File(seq).copyRecursively(seqCopy)
@@ -1748,10 +1645,7 @@ class InteropIntegrationTest {
     /** H8: the engine's log level and its log file can be changed while it runs, and a level it does not know is refused with nothing changed. */
     @Test
     fun theEnginesLogCanBeChangedWhileItRuns() {
-        if (!runProcess || stardPath() == null) {
-            println("[skip] theEnginesLogCanBeChangedWhileItRuns — set -Dstar.it.process=true -Dstar.stard.path=<stard>")
-            return
-        }
+        needProcessingStard()
         withEngine { client ->
             val debug = client.setLogLevel(level = "debug")
             assertEquals("debug", debug.level)
@@ -1781,10 +1675,7 @@ class InteropIntegrationTest {
      */
     @Test
     fun blobStepsCanBeReadAndTheCustomTypeChanged() {
-        if (!runProcess || stardPath() == null) {
-            println("[skip] blobStepsCanBeReadAndTheCustomTypeChanged — set -Dstar.it.process=true -Dstar.stard.path=<stard>")
-            return
-        }
+        needProcessingStard()
         val saved = File(System.getenv("HOME") ?: System.getProperty("user.home"), ".star_custom_processor_steps.json")
         val before = if (saved.exists()) saved.readBytes() else null
         try {
