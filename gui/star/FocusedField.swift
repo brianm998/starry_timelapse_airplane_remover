@@ -10,8 +10,6 @@ enum FocusedField: Hashable {
     case alignmentKeypointDivisor
     case pixelThreshold
     case maxZoomLevel
-    case cannyMinThreshold
-    case cannyMaxThreshold
     case numberStaticNeighborFrames
     case frameStaticNeighborFrames
     case alignmentMaxKeypoints

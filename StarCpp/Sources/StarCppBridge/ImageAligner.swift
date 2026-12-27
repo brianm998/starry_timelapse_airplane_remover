@@ -10,6 +10,13 @@ public struct MergeFailure: Error, CustomStringConvertible, LocalizedError {
     public var errorDescription: String? { description }
 }
 
+/// Keypoint detection or a homography fit that failed, with the C++ side's reason.
+public struct AlignmentFailure: Error, CustomStringConvertible, LocalizedError {
+    public let reason: String
+    public var description: String { reason }
+    public var errorDescription: String? { reason }
+}
+
 public enum ImageAligner {
 
     /// Merge `image` with the frames named by `filenames`.
@@ -66,6 +73,8 @@ public enum ImageAligner {
         return r.map { MatWrapper(ref: $0) }
     }
 
+    /// Throws `AlignmentFailure` when detection failed.  A frame with nothing to detect is
+    /// not a failure: it gives a feature set with no keypoints.
     public static func findFeatures(baseImage: MatWrapper, frameIndex: Int32,
                                      matchMethod: FeatureMatchMethod,
                                      mask: MatWrapper?,
@@ -78,7 +87,7 @@ public enum ImageAligner {
                                      baseImageThresholdValue: Int32,
                                      detectionScale: Double = 1.0,
                                      useGPUForSift: Bool = false,
-                                     useGPUForAKAZE: Bool = false) -> OCVFeatureSet? {
+                                     useGPUForAKAZE: Bool = false) throws -> OCVFeatureSet {
         var errMsg: UnsafePointer<CChar>?
         guard let r = ia_find_features(baseImage.ref, frameIndex,
                                         matchMethod, mask?.ref,
@@ -91,7 +100,9 @@ public enum ImageAligner {
                                         detectionScale,
                                         useGPUForSift,
                                         useGPUForAKAZE,
-                                        &errMsg) else { return nil }
+                                        &errMsg) else {
+            throw AlignmentFailure(reason: errMsg.map { String(cString: $0) } ?? "unknown error")
+        }
         return OCVFeatureSet(ref: r)
     }
 
@@ -141,6 +152,10 @@ public enum ImageAligner {
     /// `imageWidth` and `imageHeight` are the full-resolution frame's: the ground is fitted
     /// as a camera rotation about the frame's centre, so earth alignment returns nil
     /// without them.  The sky does not read them.
+    ///
+    /// Throws `AlignmentFailure` when the fit failed, and returns nil when there is no
+    /// neighbour to fit.  A neighbour that alone could not be fitted is neither: it says so in
+    /// its `AlignmentWarpInfo.alignmentState`.
     public static func computeHomography(baseKeypoints: OCVFeatureSet,
                                           frameIndex: Int32,
                                           neighbors: [AlignmentNeighborInfo],
@@ -150,7 +165,9 @@ public enum ImageAligner {
                                           writeDebugImages: Bool,
                                           imageWidth: Int32,
                                           imageHeight: Int32,
-                                          handler: @escaping (Int32, AlignmentType, ObjCAlignmentStep, Int32) -> Void) -> HomographyResult? {
+                                          handler: @escaping (Int32, AlignmentType, ObjCAlignmentStep, Int32) -> Void) throws -> HomographyResult? {
+        // the C side cannot tell an empty array of results from a missing one
+        guard !neighbors.isEmpty else { return nil }
         let cNeighbors = neighbors.map { n in
             AlignmentNeighborData(filename: cStringCopy(n.filename),
                                    maskFilename: n.maskFilename.flatMap { cStringCopy($0) },
@@ -191,6 +208,7 @@ public enum ImageAligner {
 
         Unmanaged<HandlerBox>.fromOpaque(boxPtr).release()
 
+        if let errMsg { throw AlignmentFailure(reason: String(cString: errMsg)) }
         guard count > 0 else { return nil }
 
         let warpInfos = outWarpInfos.prefix(Int(count)).map { data in

@@ -373,7 +373,7 @@ extension PixelatedImage {
             return nil
         }
 
-        let horizonYPerColumn = HorizonScoring.extractHorizonYPerColumn(from: mask.image)
+        let horizonYPerColumn = HorizonMask.yPerColumn(from: mask.image)
         let horizonYs = horizonYPerColumn.compactMap { $0 }
         guard !horizonYs.isEmpty else {
             Log.w("frame \(frameIndex) computeReferenceHorizonStats: no horizon columns in mask")

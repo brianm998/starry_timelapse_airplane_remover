@@ -2,9 +2,8 @@ import XCTest
 @testable import StarCore
 
 /// `FFmpegCodec`, `FFmpegEncoder`, `FFmpegPixelFormat` and `FFmpegMuxer` are four generated-looking
-/// tables — 1014 codecs, ~500 encoders, 206 pixel formats, 181 muxers — each with a handful of
-/// computed properties written as one giant switch per property.  Roughly 17k lines between them,
-/// none of it covered.
+/// tables — 538 codecs, ~220 encoders, 270-odd pixel formats, 180-odd muxers — each with a handful of
+/// computed properties written as one giant switch per property.
 ///
 /// Enumerating them is the only sensible way in: the tests below are properties over every case, so
 /// a switch that is missing an entry, or a table row that contradicts another table, is reported
@@ -79,12 +78,8 @@ final class FFmpegTableTests: XCTestCase {
         for codec in FFmpegCodec.allCases {
             _ = codec.canDecode
             _ = codec.canEncode
-            _ = codec.isIntraFrameOnly
-            _ = codec.isLossy
-            _ = codec.isLossless
             _ = codec.type
             _ = codec.encoders
-            _ = codec.name
             XCTAssertFalse(codec.description.isEmpty,
                            "\(codec.rawValue) has no description")
         }
@@ -116,7 +111,6 @@ final class FFmpegTableTests: XCTestCase {
 
     func testEveryPixelFormatPropertyIsReadableForEveryFormat() {
         for format in FFmpegPixelFormat.allCases {
-            _ = format.canInput
             _ = format.canOutput
             _ = format.isHardwareAccelrated
             _ = format.isPalleted
@@ -150,18 +144,6 @@ final class FFmpegTableTests: XCTestCase {
             XCTAssertGreaterThan(format.bitsPerPixel, 0,
                                  "\(format.rawValue) claims no bits per pixel")
         }
-    }
-
-    /// `inputOutputPixelFormats` is the list offered where a format has to work in both directions,
-    /// so it must be exactly the intersection rather than a separately maintained list that could
-    /// drift from the two flags.
-    func testTheInputOutputListIsExactlyTheFormatsThatDoBoth() {
-        let derived = Set(FFmpegPixelFormat.allCases.filter { $0.canInput && $0.canOutput })
-        let published = Set(FFmpegPixelFormat.inputOutputPixelFormats)
-        XCTAssertEqual(published, derived,
-                       "listed but not both: \(published.subtracting(derived).map(\.rawValue).sorted()); "
-                       + "both but not listed: \(derived.subtracting(published).map(\.rawValue).sorted())")
-        XCTAssertFalse(published.isEmpty)
     }
 
     /// `supportedMuxers` is derived by asking every muxer, so it has to agree with the muxer side.
@@ -261,6 +243,50 @@ final class FFmpegTableTests: XCTestCase {
             let usable = encoders.filter { !$0.pixelFormats.isEmpty }
             XCTAssertFalse(usable.isEmpty,
                            "\(codec.rawValue) has encoders but none with a pixel format")
+        }
+    }
+
+    // MARK: - only containers that can hold the codec
+
+    /// The whole list for H.264: every one of these takes it and writes one video file.  Before the
+    /// generator asked for a definite yes it listed 64, `flac`, `ico`, `null`, `rtsp` and `crc`
+    /// among them, any of which failed the render.
+    func testTheContainersOfferedForLibx264() {
+        let expected: Set<String> = [
+          "3g2", "3gp", "asf", "asf_stream", "avi", "dvd", "f4v", "flv", "h264", "ipod", "ismv",
+          "matroska", "mov", "mp4", "mpeg", "mpegts", "mxf", "mxf_opatom", "nut", "psp", "vob", "wtv",
+        ]
+        let offered = Set(FFmpegEncoder.libx264.supportedMuxers.map(\.rawValue))
+        XCTAssertEqual(offered, expected,
+                       "extra: \(offered.subtracting(expected).sorted()), "
+                       + "missing: \(expected.subtracting(offered).sorted())")
+    }
+
+    /// No encoder is offered a container that does not write one video file.
+    func testNoEncoderIsOfferedAContainerThatIsNotAVideoFile() {
+        let never: [FFmpegMuxer] = [
+          .null, .crc, .md5, .hash, .rtsp, .rtp, .tee, .segment, .hls, .dash, .image2, .flac, .ico,
+        ]
+        for muxer in never {
+            XCTAssertTrue(muxer.supportedEncoders.isEmpty, muxer.rawValue)
+        }
+    }
+
+    /// Every codec the dialog could offer when the lists still counted "unknown" as yes, on any
+    /// machine: each still has a container for an encoder of it that star can feed.
+    func testEveryCodecOfferedBeforeStillHasAContainer() throws {
+        let offeredBefore = """
+          alias_pix amv apng asv1 asv2 av1 avrp avui bitpacked bmp cfhd cinepak cljr dirac dnxhd dpx
+          dvvideo dxv exr ffv1 ffvhuff fits flashsv flashsv2 flv1 gif h261 h263 h263p h264 hevc
+          huffyuv jpeg2000 jpegls magicyuv mjpeg mpeg1video mpeg2video mpeg4 msmpeg4v2 msmpeg4v3
+          msvideo1 pam pcx pfm pgm pgmyuv phm png ppm prores qoi qtrle r10k r210 roq rpza rv10 rv20
+          sgi snow speedhq sunrast svq1 targa tiff utvideo v210 vbn vp8 vp9 wmv1 wmv2 xwd y41p yuv4
+          zlib zmbv
+          """.split(whereSeparator: \.isWhitespace).map(String.init)
+        for name in offeredBefore {
+            let codec = try XCTUnwrap(FFmpegCodec(rawValue: name), name)
+            XCTAssertTrue(codec.encoders.contains { !$0.usablePixelFormats.isEmpty && $0.hasAContainer },
+                          "\(name) has no container left")
         }
     }
 
@@ -492,7 +518,7 @@ final class FFmpegTableTests: XCTestCase {
     }
 
     /// A new codec's container should be the one it belongs in, not whichever comes first in
-    /// a list of nearly two hundred.
+    /// the list.
     func testTheDefaultContainerIsTheNaturalOneNotTheFirstInTheList() {
         let expected: [(FFmpegCodec, FFmpegEncoder, FFmpegMuxer)] = [
           (.prores, .prores_ks, .mov), (.dnxhd, .dnxhd, .mov),

@@ -90,8 +90,8 @@ class CheckTestFloors(unittest.TestCase):
         toml = (root / ".mason/mason.toml").read_text()
         self.assertEqual(len(floors.mason_floors(toml)), toml.count("\nmin_tests = "))
         gate = floors.pr_gate_floors((root / ".github/workflows/pr-gate.yml").read_text())
-        self.assertEqual(sorted(gate), ["pr-gate:Linux StarCore", "pr-gate:Linux daemon",
-                                        "pr-gate:desktop", "pr-gate:macOS StarCore"])
+        self.assertEqual(sorted(gate), ["pr-gate:Linux StarCore", "pr-gate:Linux StarCpp",
+                                        "pr-gate:Linux daemon", "pr-gate:desktop", "pr-gate:macOS StarCore"])
         self.assertNotIn(1, floors.mason_floors(toml).values())
 
 

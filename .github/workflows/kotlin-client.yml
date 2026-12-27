@@ -295,11 +295,12 @@ jobs:
         working-directory: star-desktop/build/compose/binaries/main/deb
         run: |
           dpkg-deb -f ./*.deb Depends
-          # jpackage's postinst runs xdg-desktop-menu, which fails without a desktop-directories folder.
+          # jpackage's postinst runs xdg-desktop-menu, which needs an applications and a
+          # desktop-directories folder; a bare image has neither. linux-e2e creates the same ones.
           docker run --rm -v "$PWD:/pkg:ro" ubuntu:24.04 bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update
-            mkdir -p /usr/share/desktop-directories
+            mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
             apt-get install -y --no-install-recommends /pkg/*.deb
             for f in stard ffmpeg ffprobe; do
               bin="/opt/star/lib/app/resources/$f"
