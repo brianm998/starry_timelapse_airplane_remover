@@ -40,7 +40,7 @@ final class HomographyShapeTests: FrameHarnessTestCase {
         let base = try XCTUnwrap(PixelatedImage.fromHorizonColumnY(
             width: 128, height: 200, columnY: [Int?](repeating: 120, count: 128)))
         let mask = await h.frame.alignmentProcessor.starAlignedHorizonMask(from: base)
-        let y = try XCTUnwrap(HorizonScoring.extractHorizonYPerColumn(from: mask)[30])
+        let y = try XCTUnwrap(HorizonMask.yPerColumn(from: mask)[30])
         XCTAssertLessThan(y, 120)
 
         // the in-memory path, with the malformed entry never having been through the database

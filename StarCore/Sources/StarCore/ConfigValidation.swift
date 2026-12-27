@@ -23,13 +23,6 @@ extension Config {
             if v < 1 { note(key, v, fallback); c[keyPath: path] = fallback }
         }
 
-        let defaultSearch = Config().horizonSearchSize
-        if c.horizonSearchSize.count < 2 || c.horizonSearchSize[0] < 16 || c.horizonSearchSize[1] < 16 {
-            note("horizonSearchSize", c.horizonSearchSize, defaultSearch)
-            let tail = c.horizonSearchSize.count > 2 ? Array(c.horizonSearchSize[2...]) : []
-            c.horizonSearchSize = defaultSearch + tail
-        }
-
         clampInt("mergeMemoryMultiplier", \.mergeMemoryMultiplier, 0, Int.max)
         clampInt("outlierMemoryMultiplier", \.outlierMemoryMultiplier, 0, Int.max)
         clampInt("horizonMemoryMultiplier", \.horizonMemoryMultiplier, 0, Int.max)
