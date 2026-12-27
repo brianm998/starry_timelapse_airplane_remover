@@ -1366,5 +1366,7 @@
   "cli.success_output_folder": "star の処理が正常に完了しました。出力シーケンスの場所: {0}",
   "cli.success_output_video": "star の処理が正常に完了しました。出力ビデオ: {0}",
   "ui.engine_death.not_found": "エンジンのプログラムが見つからないか、実行できません。star を再インストールし、ウイルス対策ソフトがブロックしていないか確認してください。",
+  "warning.gpu_merge_failed.message": "GPU がエラーを報告したため、この実行の残りは CPU で合成します。",
+  "warning.gpu_merge_failed.suggestion": "対応は不要です。処理は速度を落として続行します。繰り返し起こる場合は、処理設定で GPU 合成をオフにしてください。",
   "error.outlier_file_unreadable": "保存された外れ値ファイル {0} を読み込めません。star はファイルを変更せず、このフレームの外れ値を再検出していません。"
 }

@@ -1366,5 +1366,7 @@
   "cli.success_output_folder": "star đã xử lý thành công, chuỗi đầu ra nằm trong {0}",
   "cli.success_output_video": "star đã xử lý thành công, video đầu ra là {0}",
   "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không.",
+  "warning.gpu_merge_failed.message": "GPU báo lỗi, nên phần còn lại của lượt chạy này được trộn trên CPU.",
+  "warning.gpu_merge_failed.suggestion": "Bạn không cần làm gì: lượt chạy vẫn tiếp tục, chỉ chậm hơn. Nếu việc này lặp lại, hãy tắt trộn trên GPU trong cài đặt xử lý.",
   "error.outlier_file_unreadable": "Không thể đọc tệp ngoại lai đã lưu {0}. star giữ nguyên tệp và không tìm lại các ngoại lai của khung này."
 }

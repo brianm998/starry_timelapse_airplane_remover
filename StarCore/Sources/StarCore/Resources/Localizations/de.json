@@ -1366,5 +1366,7 @@
   "cli.success_output_folder": "Die Verarbeitung mit star war erfolgreich, die Ausgabesequenz liegt in {0}",
   "cli.success_output_video": "Die Verarbeitung mit star war erfolgreich, das Ausgabevideo ist {0}",
   "ui.engine_death.not_found": "Das Engine-Programm fehlt oder kann nicht ausgeführt werden. Installieren Sie star neu und prüfen Sie, ob eine Antivirensoftware es blockiert hat.",
+  "warning.gpu_merge_failed.message": "Die GPU hat einen Fehler gemeldet, daher wird für den Rest dieses Durchlaufs auf der CPU zusammengeführt.",
+  "warning.gpu_merge_failed.suggestion": "Es ist nichts zu tun: Der Durchlauf läuft weiter, nur langsamer. Falls das wiederholt passiert, schalten Sie das Zusammenführen auf der GPU in den Verarbeitungseinstellungen aus.",
   "error.outlier_file_unreadable": "Die gespeicherte Ausreißerdatei {0} kann nicht gelesen werden. star hat sie unverändert gelassen und die Ausreißer dieses Bildes nicht erneut gesucht."
 }

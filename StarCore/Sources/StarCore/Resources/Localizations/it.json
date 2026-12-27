@@ -1366,5 +1366,7 @@
   "cli.success_output_folder": "L'elaborazione di star è riuscita, la sequenza di output si trova in {0}",
   "cli.success_output_video": "L'elaborazione di star è riuscita, il video di output è {0}",
   "ui.engine_death.not_found": "Il programma del motore manca o non può essere eseguito. Reinstalla star e controlla che l'antivirus non lo abbia bloccato.",
+  "warning.gpu_merge_failed.message": "La GPU ha segnalato un errore, quindi il resto di questa esecuzione unisce sulla CPU.",
+  "warning.gpu_merge_failed.suggestion": "Non serve fare nulla: l'esecuzione continua, più lentamente. Se succede di nuovo, disattiva l'unione su GPU nelle impostazioni di elaborazione.",
   "error.outlier_file_unreadable": "Impossibile leggere il file degli anomali salvato {0}. star lo ha lasciato invariato e non ha cercato di nuovo gli anomali di questo fotogramma."
 }

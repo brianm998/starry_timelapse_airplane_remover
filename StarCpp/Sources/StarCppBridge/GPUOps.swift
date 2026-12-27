@@ -107,6 +107,70 @@ public enum GPUOps {
         return true
     }
 
+    // MARK: - Turning GPU merge off
+
+    /// The longest a command buffer may take, from commit, before it is given up on. A 42MP
+    /// merge runs in under a second; this leaves room for every slot queued behind a busy
+    /// device, and is only there so a hung GPU cannot hold a worker and a slot for good.
+    static let commandTimeoutSeconds = 120.0
+
+    nonisolated(unsafe) private static var _mergeOffHandler: (@Sendable () -> Void)?
+
+    /// Called once each time a device error turns GPU merge off, on the thread that saw it.
+    public static func setMergeTurnedOffHandler(_ handler: (@Sendable () -> Void)?) {
+        stateLock.withLock { _mergeOffHandler = handler }
+    }
+
+    /// Whether a device error has turned GPU merge (and the warp it uses) off for this run.
+    public static var mergeIsOff: Bool { gpu_ops_merge_is_off() }
+
+    /// A new run tries the GPU again.
+    public static func startRun() { gpu_ops_turn_merge_on() }
+
+    /// Errors after which the device is not worth asking again this run.
+    static func isDeviceError(_ error: Error?) -> Bool {
+        #if canImport(Metal) && os(macOS)
+        guard let error = error as NSError?, error.domain == MTLCommandBufferErrorDomain,
+              let code = MTLCommandBufferError.Code(rawValue: UInt(error.code))
+        else { return false }
+        switch code {
+        case .timeout, .pageFault, .accessRevoked, .outOfMemory, .deviceRemoved: return true
+        default: return false
+        }
+        #else
+        return false
+        #endif
+    }
+
+    /// Turns GPU merge off for the rest of the run.
+    public static func turnMergeOff(because reason: String) {
+        guard gpu_ops_turn_merge_off() else { return }
+        Log.w("GPU merge is off for the rest of this run: \(reason)")
+        stateLock.withLock { _mergeOffHandler }?()
+    }
+
+    /// What a test makes the next command buffers do instead of running. Neither commits, so
+    /// nothing reaches the GPU.
+    enum CommandFault {
+        /// Fail with this error.
+        case error(Error)
+        /// Never finish, so the wait for it times out after `timeout` seconds.
+        case neverCompletes(timeout: Double)
+    }
+
+    nonisolated(unsafe) private static var _commandFault: CommandFault?
+    nonisolated(unsafe) private static var _commandsSubmitted = 0
+
+    static var commandFault: CommandFault? {
+        get { stateLock.withLock { _commandFault } }
+        set { stateLock.withLock { _commandFault = newValue } }
+    }
+
+    /// Command buffers handed to the device (or to a fault) since launch. For tests.
+    static var commandsSubmitted: Int { stateLock.withLock { _commandsSubmitted } }
+
+    static func commandSubmitted() { stateLock.withLock { _commandsSubmitted += 1 } }
+
     static func mergeBegan() { stateLock.withLock { _mergesInFlight += 1 } }
     static func mergeEnded() { stateLock.withLock { _mergesInFlight -= 1 } }
 
@@ -406,9 +470,30 @@ final class TextureLease {
         return texture
     }
 
+    /// Forgets the textures without returning them: the GPU may still be writing them.
+    func abandon() { leased.removeAll() }
+
     func returnAll() {
         pool.give(leased, buildBytes: bytes, device: device)
         leased.removeAll()
+    }
+}
+
+/// References on the images a command buffer works on in place, dropped once it has finished.
+private final class HeldImages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var refs: [MatWrapperRef]
+
+    init(_ images: [MatWrapperRef]) {
+        refs = images.compactMap { mat_wrapper_share($0) }
+    }
+
+    func release() {
+        let held = lock.withLock { () -> [MatWrapperRef] in
+            defer { refs = [] }
+            return refs
+        }
+        held.forEach { mat_wrapper_release($0) }
     }
 }
 
@@ -541,15 +626,57 @@ private final class MetalGPUBackend: @unchecked Sendable {
         mergeStateLock.withLock { discreteMerges = on }
     }
 
-    /// Commits a command buffer, waits for it, and books how long the device itself ran it.
-    /// A failure is logged here, once per `kind`: every caller falls back to the CPU.
-    private func commitAndWait(_ cmdBuf: MTLCommandBuffer, kind: GPUOps.OperationKind) {
-        cmdBuf.commit()
-        cmdBuf.waitUntilCompleted()
-        if cmdBuf.status != .completed {
-            GPUOps.reportFailure(of: kind, error: cmdBuf.error)
+    private enum CommandOutcome {
+        case completed
+        case failed
+        /// Missed the deadline: the GPU may still be using everything the buffer touches.
+        case abandoned
+    }
+
+    /// Commits a command buffer, waits for it (not for ever), and books how long the device
+    /// itself ran it. A failure is logged here, once per `kind`: every caller falls back to
+    /// the CPU. A device error or a missed deadline also turns GPU merge off for the run.
+    ///
+    /// `images` are those whose pixels the GPU reads or writes in place. Each is held until
+    /// the buffer has finished, however late that is.
+    private func commitAndWait(_ cmdBuf: MTLCommandBuffer, kind: GPUOps.OperationKind,
+                               images: [MatWrapperRef] = []) -> CommandOutcome {
+        let held = HeldImages(images)
+        let done = DispatchSemaphore(value: 0)
+        // released before the signal, so the references are gone when the wait returns
+        cmdBuf.addCompletedHandler { _ in
+            held.release()
+            done.signal()
+        }
+
+        GPUOps.commandSubmitted()
+        var timeout = GPUOps.commandTimeoutSeconds
+        switch GPUOps.commandFault {
+        case .error(let error):
+            held.release()
+            return commandFailed(kind: kind, error: error)
+        case .neverCompletes(let testTimeout):
+            timeout = testTimeout
+        case nil:
+            cmdBuf.commit()
+        }
+
+        guard done.wait(timeout: .now() + timeout) == .success else {
+            GPUOps.reportFailure(of: kind, error: nil)
+            GPUOps.turnMergeOff(because: "a \(kind.rawValue) did not finish within \(timeout) seconds")
+            return .abandoned
         }
         GPUOps.recordDevice(startTime: cmdBuf.gpuStartTime, endTime: cmdBuf.gpuEndTime)
+        guard cmdBuf.status == .completed else { return commandFailed(kind: kind, error: cmdBuf.error) }
+        return .completed
+    }
+
+    private func commandFailed(kind: GPUOps.OperationKind, error: Error?) -> CommandOutcome {
+        GPUOps.reportFailure(of: kind, error: error)
+        if GPUOps.isDeviceError(error) {
+            GPUOps.turnMergeOff(because: "a \(kind.rawValue) failed: \(String(describing: error))")
+        }
+        return .failed
     }
 
     /// Runs `body` inside `gpuSlots`. Every public entry point below must go
@@ -727,8 +854,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
 
         dispatch(encoder: encoder, pipeline: pipeline, width: cols, height: rows)
         encoder.endEncoding()
-        commitAndWait(cmdBuf, kind: .warp)
-        guard cmdBuf.status == .completed else { return false }
+        guard commitAndWait(cmdBuf, kind: .warp) == .completed else { return false }
 
         memcpy(UnsafeMutableRawPointer(mutating: dstPtr), dstBuf.contents(), rows * dstStepBytes)
         return true
@@ -756,7 +882,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
     func medianMerge(sources: UnsafeMutablePointer<MatWrapperRef?>, count: Int,
                      misses: MatWrapperRef?, outlierThreshold: Double, includeAll: Bool,
                      dst: MatWrapperRef) -> Bool {
-        withGPUSlot(merge: true) {
+        guard !GPUOps.mergeIsOff else { return false }
+        return withGPUSlot(merge: true) {
             medianMergeImpl(sources: sources, count: count, misses: misses,
                             outlierThreshold: outlierThreshold, includeAll: includeAll, dst: dst)
         }
@@ -790,7 +917,9 @@ private final class MetalGPUBackend: @unchecked Sendable {
                                      length: (format.rows - 1) * step + format.cols))
         }
 
-        return runMerge(inputs: planes, dst: dstPlane, format: format) { encoder, bound in
+        var images = (0..<count).compactMap { sources[$0] } + [dst]
+        if let misses { images.append(misses) }
+        return runMerge(inputs: planes, dst: dstPlane, images: images, format: format) { encoder, bound in
             let bpc = format.bytesPerComponent
             var sourceSteps = [Int32](repeating: 0, count: Self.maxMergeSources)
             for i in 0..<count { sourceSteps[i] = Int32(bound.inputs[i].step / bpc) }
@@ -894,7 +1023,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
     func alignedMerge(base: MatWrapperRef, neighbours: UnsafeMutablePointer<MatWrapperRef?>,
                       neighbourCount: Int, homographies: UnsafePointer<Double>,
                       outlierThreshold: Double, includeAll: Bool, dst: MatWrapperRef) -> Bool {
-        withGPUSlot(merge: true) {
+        guard !GPUOps.mergeIsOff else { return false }
+        return withGPUSlot(merge: true) {
             alignedMergeImpl(base: base, neighbours: neighbours, neighbourCount: neighbourCount,
                              homographies: homographies, outlierThreshold: outlierThreshold,
                              includeAll: includeAll, dst: dst)
@@ -931,7 +1061,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
             for k in 0..<18 { hInv[i * 18 + k] = split[k] }
         }
 
-        return runMerge(inputs: planes, dst: dstPlane, format: format) { encoder, bound in
+        let images = [base, dst] + (0..<neighbourCount).compactMap { neighbours[$0] }
+        return runMerge(inputs: planes, dst: dstPlane, images: images, format: format) { encoder, bound in
             let bpc = format.bytesPerComponent
             var width = Int32(format.cols), height = Int32(format.rows), chans = Int32(format.channels)
             var baseStep = Int32(bound.inputs[0].step / bpc)
@@ -1041,7 +1172,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
     /// On unified memory the GPU reads and writes the images in place
     /// (`bindInPlace`); on a discrete GPU, or if an image cannot be wrapped, they
     /// are copied (`bindByCopy`).
-    private func runMerge(inputs: [MergePlane], dst: MergePlane, format: MergeFormat,
+    private func runMerge(inputs: [MergePlane], dst: MergePlane, images: [MatWrapperRef],
+                          format: MergeFormat,
                           encode: (MTLComputeCommandEncoder, MergeBindings) -> Void) -> Bool {
         let (discrete, copyInputs) = mergeStateLock.withLock { (discreteMerges, copyInputsForTesting) }
         let unified = device.hasUnifiedMemory && !discrete
@@ -1068,8 +1200,9 @@ private final class MetalGPUBackend: @unchecked Sendable {
             sync.endEncoding()
         }
 
-        commitAndWait(cmdBuf, kind: .merge)
-        guard cmdBuf.status == .completed else { return false }
+        // only the images bound in place are still the GPU's to read and write if it is late
+        guard commitAndWait(cmdBuf, kind: .merge, images: inPlace == nil ? [] : images) == .completed
+        else { return false }
         bound.finish()
         mergeStateLock.withLock {
             if inPlace != nil { inPlaceMerges += 1 } else { copiedMerges += 1 }
@@ -1085,7 +1218,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
     /// and bound at the first pixel's offset inside that. The kernels read and
     /// write only inside each image's own pixels, never the rest of those
     /// pages. Nothing here owns the memory (`deallocator: nil`): every image
-    /// outlives the merge, which waits for the GPU before returning.
+    /// outlives the merge, which waits for the GPU before returning, and a merge
+    /// given up on holds them until the GPU is done (`commitAndWait`).
     ///
     /// Returns nil when any one image cannot be wrapped, and the caller copies
     /// them all instead.
@@ -1364,9 +1498,10 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard all.count == textures.count else { return nil }
         guard let readbacks = encodeReadbacks(cmdBuf, textures: all) else { return nil }
 
-        commitAndWait(cmdBuf, kind: .siftPyramid)
-        guard cmdBuf.status == .completed else {
-            giveReadbackBuffers(readbacks)
+        let outcome = commitAndWait(cmdBuf, kind: .siftPyramid)
+        guard outcome == .completed else {
+            // abandoned: the GPU still has the buffers, so neither pool gets them back
+            if outcome == .abandoned { lease.abandon() } else { giveReadbackBuffers(readbacks) }
             return nil
         }
         return readbacks
@@ -1689,9 +1824,10 @@ private final class MetalGPUBackend: @unchecked Sendable {
         guard ltAll.count == levelCount, smoothAll.count == levelCount else { return nil }
         guard let readbacks = encodeReadbacks(cmdBuf, textures: ltAll + smoothAll) else { return nil }
 
-        commitAndWait(cmdBuf, kind: .akazePyramid)
-        guard cmdBuf.status == .completed else {
-            giveReadbackBuffers(readbacks)
+        let outcome = commitAndWait(cmdBuf, kind: .akazePyramid)
+        guard outcome == .completed else {
+            // abandoned: the GPU still has the buffers, so neither pool gets them back
+            if outcome == .abandoned { lease.abandon() } else { giveReadbackBuffers(readbacks) }
             return nil
         }
         return readbacks
