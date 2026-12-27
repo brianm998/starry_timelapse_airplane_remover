@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// The label image and the trash mask hold every pixel of a group: its last row and column, and groups one pixel wide or tall.
 final class OutlierImageTests: XCTestCase {

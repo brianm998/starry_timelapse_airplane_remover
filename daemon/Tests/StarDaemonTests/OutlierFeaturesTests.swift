@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `Outlier.GetFeatures` is what the client's outlier window tabulates: every decision-tree feature of each group, by name,
 /// and the classifier's score.

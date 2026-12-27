@@ -436,7 +436,7 @@ jobs:
       - name: No new compiler warnings
         run: >-
           python3 scripts/ci/check_warnings.py
-          --must-compile star --must-compile stard --must-compile StarCore --must-compile StarCoreTests --must-compile StarDaemonTests
+          --must-compile star --must-compile stard --must-compile StardLib --must-compile StarCore --must-compile StarCoreTests --must-compile StarDaemonTests
           --must-compile StarCppBridgeTests
           cli-build.log daemon-build.log starcore-test.log daemon-test.log starcpp-test.log
 
@@ -545,7 +545,7 @@ jobs:
       - name: No new compiler warnings
         run: >-
           python3 scripts/ci/check_warnings.py
-          --must-compile star --must-compile stard --must-compile StarCore --must-compile StarCoreTests
+          --must-compile star --must-compile stard --must-compile StardLib --must-compile StarCore --must-compile StarCoreTests
           cli-build.log daemon-build.log starcore-test.log
 
       - name: Keep the log
