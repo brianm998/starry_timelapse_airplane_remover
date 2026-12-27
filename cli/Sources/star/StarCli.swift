@@ -425,27 +425,24 @@ struct StarCli: AsyncParsableCommand {
             throw ValidationError(localized("cli.errors.extraction_option_needs_video"))
         }
         if let extractionJumpWorkers, extractionJumpWorkers < 0 {
-            throw ValidationError("--extraction-jump-workers must be 0 or more, not \(extractionJumpWorkers)")
+            throw ValidationError(localized("cli.errors.value_must_not_be_negative",
+                                            "--extraction-jump-workers", extractionJumpWorkers))
         }
         if let extractionLongGOPJumpWorkers, extractionLongGOPJumpWorkers < 0 {
-            throw ValidationError("--extraction-long-gop-jump-workers must be 0 or more, not \(extractionLongGOPJumpWorkers)")
+            throw ValidationError(localized("cli.errors.value_must_not_be_negative",
+                                            "--extraction-long-gop-jump-workers", extractionLongGOPJumpWorkers))
         }
         // A negative last frame selects nothing at all.  FrameGraphBuilder reports that
         // and exits cleanly, but by then it has loaded the whole sequence, so say it
         // here as the usage error it is.
         if let lastFrameIndex, lastFrameIndex < 0 {
-            throw ValidationError(
-              "--last-frame must be a frame index of 0 or more, not \(lastFrameIndex)"
-            )
+            throw ValidationError(localized("cli.errors.last_frame_negative", lastFrameIndex))
         }
         // Config clamps a divisor below 1 to full resolution rather than honouring it,
         // and the C++ would silently do the same, so a typo like 0.5 would run at full
         // size and look like the flag did nothing.  Say so instead.
         if let keypointDivisor, keypointDivisor < 1 {
-            throw ValidationError(
-              "--keypoint-divisor divides the frame size, so it must be 1 or more, not "
-              + "\(keypointDivisor). Use 2 for half size, 1.5 for two thirds."
-            )
+            throw ValidationError(localized("cli.errors.keypoint_divisor_below_one", keypointDivisor))
         }
     }
 
@@ -719,7 +716,7 @@ struct StarCli: AsyncParsableCommand {
                     )
                     let name = inputImageSequenceName
                     let path = inputImageSequencePath
-                    let message = "star v\(Config.latestVersion) is processing images from sequence in \(path)/\(name)"
+                    let message = localized("cli.processing_images", Config.latestVersion, "\(path)/\(name)")
                     await updatable.log(name: "star", message: message, value: -1)
                 }
             }
@@ -944,7 +941,7 @@ struct StarCli: AsyncParsableCommand {
             // could finish with the progress display still showing and nothing to say it had
             // gone wrong.
             if let thrownFailure {
-                writeToStderr("\nstar: failed: \(thrownFailure)\n")
+                writeToStderr("\n" + localized("cli.run_failed", thrownFailure) + "\n")
             } else if !frameErrors.isEmpty {
                 let config = await configManager.config()
                 let resumePath = config.jsonPath(named: await configManager.jsonFilename())
@@ -978,7 +975,7 @@ struct StarCli: AsyncParsableCommand {
             return
 
         } else {
-            throw ValidationError("need to provide input")
+            throw ValidationError(localized("cli.errors.no_input"))
         }
     }
 }
@@ -1129,12 +1126,12 @@ func runMarkerGPUMergeEnabled(
 /// which is right for the gui creating a new session but here would mean resuming nothing.
 func loadSavedConfig(at path: String) async throws -> ConfigManager {
     guard FileManager.default.fileExists(atPath: path) else {
-        throw RunFailure("\(path): no such file")
+        throw RunFailure(localized("cli.errors.no_such_file", path))
     }
     do {
         return try await ConfigManager(configFilename: path)
     } catch {
-        throw RunFailure("could not load \(path): \(error)")
+        throw RunFailure(localized("cli.errors.could_not_load", path, error))
     }
 }
 
@@ -1180,10 +1177,12 @@ final class LockedDate: @unchecked Sendable {
 }
 
 extension StarCli {
-    /// "93s", "4m 12s".
+    /// "93s", "4m 12s", in the units of the user's language.
     static func durationText(_ seconds: TimeInterval) -> String {
         let whole = Int(seconds.rounded())
-        return whole >= 60 ? "\(whole / 60)m \(whole % 60)s" : "\(whole)s"
+        return whole >= 60
+          ? localized("duration.minutes_seconds", whole / 60, whole % 60)
+          : localized("duration.seconds", whole)
     }
 }
 
