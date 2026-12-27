@@ -8,7 +8,7 @@
 #
 # Prerequisites (Debian/Ubuntu):
 #   apt install cmake make git pkg-config perl dpkg-dev binutils \
-#               libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev
+#               libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev libcurl4-openssl-dev
 #   # Swift toolchain from https://www.swift.org/download/
 #
 # Build order:
@@ -101,6 +101,9 @@ esac
 # The oldest glibc the built binary can load with, so dpkg refuses to install it anywhere older.
 GLIBC_FLOOR="$(bash "$REPO_ROOT/scripts/deb-glibc-floor.sh" "$BINARY")"
 echo "    Requires libc6 >= ${GLIBC_FLOOR}"
+# The packages of the shared libraries it links, so apt installs them with star.
+SHLIB_DEPS="$(bash "$REPO_ROOT/scripts/deb-shlib-depends.sh" "$BINARY")"
+echo "    Links: ${SHLIB_DEPS}"
 
 PKG_STEM="star_cli_${STAR_VERSION}_${DPKG_ARCH}"
 PKG_DIR="$REPO_ROOT/cli/.build/${PKG_STEM}"
@@ -134,6 +137,7 @@ Description: Nighttime timelapse airplane trail remover
  Detects and removes airplane trails from nighttime timelapse image
  sequences using the Kernel Hough Transform and image processing.
 EOF
+bash "$REPO_ROOT/scripts/deb-shlib-depends.sh" --merge-control "$PKG_DIR/DEBIAN/control" "$SHLIB_DEPS"
 
 # --root-owner-group requires dpkg >= 1.19.1 (Ubuntu 18.10+).
 dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_FILE"

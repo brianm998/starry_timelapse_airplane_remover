@@ -506,8 +506,8 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # run 51945342691, without ffmpeg: 2109 executed, 72 skipped, 60 of them video tests; ceiling ~2x the other 12
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "macOS StarCore"
+          # With ffmpeg, develop run 52060595725 executed 2138 tests and skipped 12. Allow three more skips.
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 15 "macOS StarCore"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do

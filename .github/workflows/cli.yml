@@ -1149,6 +1149,20 @@ jobs:
           name: star-linux-deb
           path: e2e-pkg
 
+      # The hosted runner preinstalls libcurl and friends, so a Depends that leaves one out would
+      # pass below: install in a bare container, where apt brings only what the package declares.
+      - name: Install the .deb in a clean container
+        run: |
+          docker run --rm -v "$PWD/e2e-pkg:/pkg:ro" ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends /pkg/star_cli_*.deb
+            libs="$(ldd /usr/local/bin/star)"
+            echo "$libs"
+            if grep -q "not found" <<< "$libs"; then echo "::error::star has unresolved libraries"; exit 1; fi
+            star --help
+          '
+
       - name: Install the .deb
         run: |
           sudo dpkg -i e2e-pkg/star_cli_*.deb
