@@ -24,7 +24,7 @@ print OUTPUT "import StarCore\n\n";
 print OUTPUT "public let decisionTrees: [String: NamedOutlierGroupClassifier] = [\n";
 my $number_of_trees = keys %$trees;
 if($number_of_trees > 0) {
-  foreach my $hash (keys %$trees) {
+  foreach my $hash (sort keys %$trees) {
     print OUTPUT "    \"$hash\": $trees->{$hash}(),\n";
   }
 } else {

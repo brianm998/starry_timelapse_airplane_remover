@@ -2,11 +2,20 @@ package com.star.desktop.engine
 
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * `resolveStardBinary()` must find the daemon inside a packaged distribution — i.e. in the directory
@@ -125,6 +134,51 @@ class DaemonProcessTest {
                 assertEquals(goodFlushes + 1, writer.flushes, "the log was written to again after it failed")
                 assertTrue(writer.closed, "the failed log was left open")
             } finally {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    /**
+     * stop() and destroy() close stderr under the drain's read. The IOException that follows must not reach the uncaught-exception handler,
+     * and the log must still say how the engine ended.
+     */
+    @Test
+    fun stoppingDuringTheDrainRaisesNothingAndStillLogsTheExit() {
+        if (isWindows) {
+            println("[skip] stoppingDuringTheDrainRaisesNothingAndStillLogsTheExit — needs a POSIX shell to fake the daemon")
+            return
+        }
+        val ways = mapOf<String, (DaemonProcess) -> Unit>("stop" to { it.stop(1_000) }, "destroy" to { it.destroy() })
+        for ((way, end) in ways) {
+            val dir = Files.createTempDirectory("star-stop-mid-read").toFile()
+            val caught = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+            val scope = CoroutineScope(SupervisorJob() + CoroutineExceptionHandler { _, e -> caught.add(e) })
+            try {
+                val fake = File(dir, "stard")
+                fake.writeText("#!/bin/sh\necho one >&2\nexec sleep 30\n") // exec: no child is left holding the pipe
+                assertTrue(fake.setExecutable(true), "could not mark fake stard executable")
+                val gotLine = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val proc = DaemonProcess(
+                    fake.absolutePath,
+                    File(dir, "scratch").absolutePath,
+                    onStderrLine = {
+                        gotLine.countDown()
+                        release.await(10, TimeUnit.SECONDS)
+                    },
+                )
+                proc.start(scope)
+                assertTrue(gotLine.await(10, TimeUnit.SECONDS), "$way: the fake daemon's line never arrived")
+                val drain = scope.coroutineContext[Job]!!.children.single()
+                end(proc) // the drain is held, so its next read is certainly of a closed stream
+                release.countDown()
+                runBlocking { withTimeout(20_000) { drain.join() } }
+                assertEquals(emptyList(), caught.toList(), "$way: the drain threw")
+                val log = proc.logFile.readText()
+                assertTrue("# stard exited: status" in log, "$way: the exit was not logged: $log")
+            } finally {
+                scope.cancel()
                 dir.deleteRecursively()
             }
         }
