@@ -349,9 +349,29 @@ class FrameViewModel(
     private fun setAll(shouldRemove: Boolean, undecidedOnly: Boolean, includingTrash: Boolean) {
         scope.launch {
             runCatching { outliers.setAll(sessionId, frameIndex, shouldRemove, undecidedOnly, includingTrash) }
-                .onSuccess { applyInfo(it.frame) }
+                .onSuccess {
+                    // The decisions before the counts: what says the edit is done must not be ahead of what a click reads.
+                    setLoadedDecisions(shouldRemove, undecidedOnly)
+                    applyInfo(it.frame)
+                }
                 .onFailure { reportFailure(it) }
             load(force = true)
+        }
+    }
+
+    /**
+     * What [setAll] did, applied to the groups already loaded until the reload brings the daemon's own answer. Recorded as an edit,
+     * so that a load still running from before cannot undo it.
+     */
+    private fun setLoadedDecisions(shouldRemove: Boolean, undecidedOnly: Boolean) {
+        val reason = if (shouldRemove) RemoveReason.RR_USER_REMOVE else RemoveReason.RR_USER_KEEP
+        synchronized(editLock) {
+            val changes = _groups.value
+                .filter { !undecidedOnly || OutlierDecisions.willRemove(_decisions.value[it.id] ?: it.shouldRemove) == null }
+                .map { it.id to reason }
+            if (changes.isEmpty()) return
+            _decisions.update { it + changes }
+            recordEdits(changes)
         }
     }
 

@@ -101,11 +101,12 @@ preflight() {
     case "$HOST_OS" in
         macos)   hint="brew install nasm pkgconf meson ninja cmake" ;;
         linux)   hint="sudo apt-get install build-essential nasm pkg-config cmake meson ninja-build git curl xz-utils" ;;
-        windows) hint="in an MSYS2 MINGW64 shell: pacman -S base-devel git curl xz diffutils mingw-w64-x86_64-toolchain mingw-w64-x86_64-nasm mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-meson mingw-w64-x86_64-pkgconf" ;;
+        windows) hint="in an MSYS2 MINGW64 shell: pacman -S base-devel git curl xz diffutils perl mingw-w64-x86_64-toolchain mingw-w64-x86_64-nasm mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-meson mingw-w64-x86_64-pkgconf" ;;
     esac
     need_cmd git   "$hint"
     need_cmd curl  "$hint"
     need_cmd make  "$hint"
+    need_cmd perl  "$hint"    # libvpx's configure and make
     need_cmd cmake "$hint"
     need_cmd meson "$hint"
     need_cmd ninja "$hint"

@@ -117,7 +117,7 @@ enum FrameHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                try await ensureOutliersLoaded(frame)
                 guard let groups = await frame.getOutlierGroups() else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
                 }
@@ -193,7 +193,7 @@ enum FrameHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             try await session.usingOutliers(at: Int(req.frameIndex)) {
-                await ensureOutliersLoaded(frame)
+                try await ensureOutliersLoaded(frame)
                 guard await frame.getOutlierGroups() != nil else {
                     await transport.sendError(id: id, message: "outlier groups not yet loaded for frame \(req.frameIndex)", code: StdioTransport.notReadyCode); return
                 }

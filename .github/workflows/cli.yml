@@ -1047,7 +1047,7 @@ jobs:
         # _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH macro is applied surgically
         # in StarCpp/Package.swift instead, where it only affects StarCpp's
         # C++ files (which include the MSVC STL headers that need the bypass).
-        run: bash release_windows.sh
+        run: bash release_windows.sh 2>&1 | tee release-windows.log
 
       - name: Smoke-test CLI
         run: |
@@ -1061,6 +1061,11 @@ jobs:
             exit 1
           fi
           echo "Smoke test passed: $ACTUAL/19 output files"
+
+      # docs/decisions/3533-ci-warning-gate.md. Not on a release: a warning never blocks one.
+      - name: No new compiler warnings
+        if: ${{ !startsWith(github.ref, 'refs/tags/release/') && github.event_name != 'workflow_dispatch' }}
+        run: python scripts/ci/check_warnings.py --must-compile star --must-compile StarCore release-windows.log
 
       - name: Upload .zip artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

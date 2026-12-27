@@ -43,8 +43,8 @@ by exact size. Tunables: `STAR_WGPU_UPLOAD=write|staging`, `STAR_WGPU_STAGING_MB
 ```bash
 wgpu/fetch.sh                  # this machine's platform, pinned release, sha256 checked, into wgpu/<platform>/
 touch StarCpp/Package.swift    # the manifest only notices the new directory when it is re-evaluated
-STAR_ONLY_WGPU_TESTS=1 STAR_WGPU=1 swift test --package-path StarCpp --filter StarCppWGPUTests
-STAR_ONLY_WGPU_TESTS=1 STAR_WGPU=1 STAR_WGPU_BENCH=1 swift test -c release -Xswiftc -enable-testing \
+STAR_WGPU=1 swift test --package-path StarCpp --filter StarCppWGPUTests
+STAR_WGPU=1 STAR_WGPU_BENCH=1 swift test -c release -Xswiftc -enable-testing \
     --package-path StarCpp --filter WGPUBenchmarkTests     # timings, BENCH lines; STAR_WGPU_BENCH_MP sets the size
 ```
 

@@ -2,6 +2,7 @@ import XCTest
 import Foundation
 import StarCpp
 @testable import StarCppBridge
+import StarCppTestSupport
 
 /// The GPU pyramid builders can hand the CPU tail a Mat that IS the pooled readback buffer, instead
 /// of a copy of it. Only where the bytes live changes, so everything here compares the two ways
