@@ -356,7 +356,7 @@ jobs:
       # --disable-build-manifest-caching is required: without it SwiftPM can reuse the build plan of the last root package and
       # build nothing for this one (seen locally: StarCoreTests was never built).
       # --verbose: swiftbuild (the default from Swift 6.4) names the modules it compiles only then, and the warning
-      # check at the end needs that proof. The same goes for the two test steps.
+      # check at the end needs that proof. The same goes for the test steps.
       - name: Build cli and daemon
         shell: bash
         run: |
@@ -381,7 +381,7 @@ jobs:
       - name: StarCpp tests
         shell: bash
         run: >-
-          swift test --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
+          swift test --verbose --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
           --filter StarCppBridgeTests --skip OpenCVQoSTests 2>&1 | tee starcpp-test.log
 
       - name: Prove the x86-64 kernel tests ran
