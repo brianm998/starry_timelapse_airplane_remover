@@ -124,6 +124,12 @@ final class ConfigRoundTripTests: XCTestCase {
            "cannyMinThreshold":99,"cannyMaxThreshold":200,
            "horizonStripWidth":1234,"horizonVerticalShiftAmount":8,
            "homographySmoothingEpsilon":0.25,"alignmentGroundHorizonExtension":250,
+           "useCombinedHorizonDetection":false,"horizonSearchSize":[256,256],
+           "horizonSearchCropBounds":[20,80],"horizonSearchCropCount1":3,
+           "horizonSearchCropCount2":4,"horizonSearchNarrowingRange":5,
+           "dpHorizonSmoothnessLambdaRange":[1,3],"dpHorizonSmoothnessLambdaCount":2,
+           "dpHorizonSobelWeightRange":[1,3],"dpHorizonSobelWeightCount":2,
+           "dpHorizonCannyWeightRange":[1,3],"dpHorizonCannyWeightCount":2,
            "alignmentMaxKeypoints":1500}
           """#
         let decoded = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
@@ -135,7 +141,13 @@ final class ConfigRoundTripTests: XCTestCase {
         let encoded = try JSONEncoder().encode(decoded)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         for key in ["useCannyForHorizonDetection", "cannyUseL2Gradient",
-                    "cannyMinThreshold", "cannyMaxThreshold"] {
+                    "cannyMinThreshold", "cannyMaxThreshold",
+                    "useCombinedHorizonDetection", "horizonSearchSize", "horizonSearchCropBounds",
+                    "horizonSearchCropCount1", "horizonSearchCropCount2",
+                    "horizonSearchNarrowingRange",
+                    "dpHorizonSmoothnessLambdaRange", "dpHorizonSmoothnessLambdaCount",
+                    "dpHorizonSobelWeightRange", "dpHorizonSobelWeightCount",
+                    "dpHorizonCannyWeightRange", "dpHorizonCannyWeightCount"] {
             XCTAssertNil(object[key], "Saving an old config should drop \(key)")
         }
     }
