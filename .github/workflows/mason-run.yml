@@ -256,7 +256,7 @@ jobs:
         if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
       - name: OpenCV cache key (Linux)
         if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
         id: opencv-linux-key
@@ -295,7 +295,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: Build StarDecisionTrees (Linux, if not cached)
         if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
         shell: bash
@@ -310,7 +310,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: run
         shell: bash
         timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}

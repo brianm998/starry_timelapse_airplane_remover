@@ -386,7 +386,7 @@ final class FFmpegRun: @unchecked Sendable {
             }
         }
         handleOutput = handle
-        // Typed as @Sendable here rather than left to be inferred from the assignment: Swift 6.0 (CI's, on both macOS and Linux) does not
+        // Typed as @Sendable here rather than left to be inferred from the assignment: Swift 6.0 did not
         // infer it for a closure assigned to this optional property inside an initializer, and rejects the assignment as converting a
         // non-sendable function value.  Newer compilers accept either.
         let onReadable: @Sendable (FileHandle) -> Void = { [pipeClosed] fileHandle in
