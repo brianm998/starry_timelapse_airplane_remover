@@ -14,6 +14,14 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
+// Preserve the former defaults for the legacy horizon search.
+private enum LegacyCanny {
+    static let enabled = true
+    static let minThreshold = 50.0
+    static let maxThreshold = 120.0
+    static let useL2Gradient = true
+}
+
 // FrameHorizonProcessor manages all horizon-detection and horizon-mask logic
 // for a single frame.  It is a sub-actor of FrameAirplaneRemover (the parent
 // coordinator) and holds a weak back-reference to it so it can forward state
@@ -2874,10 +2882,10 @@ final public actor FrameHorizonProcessor {
                 guard let mask = try await original.horizonMask(
                         at: frameIndex,
                         bottomPercentage: bottomPercentage,
-                        useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                        cannyMinThreshold: config.cannyMinThreshold,
-                        cannyMaxThreshold: config.cannyMaxThreshold,
-                        useL2Gradient: config.cannyUseL2Gradient
+                        useCannyEdgeDetection: LegacyCanny.enabled,
+                        cannyMinThreshold: LegacyCanny.minThreshold,
+                        cannyMaxThreshold: LegacyCanny.maxThreshold,
+                        useL2Gradient: LegacyCanny.useL2Gradient
                       )
                 else {
                     throw "cannot create horizon mask"
@@ -2927,9 +2935,9 @@ final public actor FrameHorizonProcessor {
 
         // Pre-compute Canny edges on the shrunk image once for scoring all candidates.
         let shrunkEdgeImage: PixelatedImage? = try? shrunkImage.cannyEdgeDetect(
-          minThreshold: config.cannyMinThreshold,
-          maxThreshold: config.cannyMaxThreshold,
-          useL2Gradient: config.cannyUseL2Gradient
+          minThreshold: LegacyCanny.minThreshold,
+          maxThreshold: LegacyCanny.maxThreshold,
+          useL2Gradient: LegacyCanny.useL2Gradient
         )
 
         // Step 2: Determine first-pass parameter search space.
@@ -3070,9 +3078,9 @@ final public actor FrameHorizonProcessor {
                                     at: frameIndex,
                                     searchTopFraction: dpSearchTop,
                                     searchBottomFraction: dpSearchBottom,
-                                    cannyMinThreshold: config.cannyMinThreshold,
-                                    cannyMaxThreshold: config.cannyMaxThreshold,
-                                    useL2Gradient: config.cannyUseL2Gradient,
+                                    cannyMinThreshold: LegacyCanny.minThreshold,
+                                    cannyMaxThreshold: LegacyCanny.maxThreshold,
+                                    useL2Gradient: LegacyCanny.useL2Gradient,
                                     smoothnessLambda: lambda,
                                     sobelWeight: sobelW,
                                     cannyWeight: cannyW
@@ -3100,9 +3108,9 @@ final public actor FrameHorizonProcessor {
                 score = HorizonScoring.score(
                   horizonMask: dpResult.mask,
                   originalImage: shrunkImage,
-                  cannyMinThreshold: config.cannyMinThreshold,
-                  cannyMaxThreshold: config.cannyMaxThreshold,
-                  useL2Gradient: config.cannyUseL2Gradient
+                  cannyMinThreshold: LegacyCanny.minThreshold,
+                  cannyMaxThreshold: LegacyCanny.maxThreshold,
+                  useL2Gradient: LegacyCanny.useL2Gradient
                 )
             }
             Log.d("frame \(frameIndex) DP shrunk score=\(score) " +
@@ -3165,9 +3173,9 @@ final public actor FrameHorizonProcessor {
                  at: frameIndex,
                  searchTopFraction: dpSearchTop,
                  searchBottomFraction: dpSearchBottom,
-                 cannyMinThreshold: config.cannyMinThreshold,
-                 cannyMaxThreshold: config.cannyMaxThreshold,
-                 useL2Gradient: config.cannyUseL2Gradient,
+                 cannyMinThreshold: LegacyCanny.minThreshold,
+                 cannyMaxThreshold: LegacyCanny.maxThreshold,
+                 useL2Gradient: LegacyCanny.useL2Gradient,
                  smoothnessLambda: lambda,
                  sobelWeight: sobelW,
                  cannyWeight: cannyW
@@ -3194,9 +3202,9 @@ final public actor FrameHorizonProcessor {
                     dpFullResScore = HorizonScoring.score(
                       horizonMask: dpFullResMask,
                       originalImage: original,
-                      cannyMinThreshold: config.cannyMinThreshold,
-                      cannyMaxThreshold: config.cannyMaxThreshold,
-                      useL2Gradient: config.cannyUseL2Gradient
+                      cannyMinThreshold: LegacyCanny.minThreshold,
+                      cannyMaxThreshold: LegacyCanny.maxThreshold,
+                      useL2Gradient: LegacyCanny.useL2Gradient
                     )
 //                }
                 Log.i("frame \(frameIndex) DP full resolution score=\(dpFullResScore)")
@@ -3225,10 +3233,10 @@ final public actor FrameHorizonProcessor {
         guard let ogShrunkOtsuMask = try await shrunkImage.horizonMask(
                 at: frameIndex,
                 bottomPercentage: pass2Best.cropAmount,
-                useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                cannyMinThreshold: config.cannyMinThreshold,
-                cannyMaxThreshold: config.cannyMaxThreshold,
-                useL2Gradient: config.cannyUseL2Gradient
+                useCannyEdgeDetection: LegacyCanny.enabled,
+                cannyMinThreshold: LegacyCanny.minThreshold,
+                cannyMaxThreshold: LegacyCanny.maxThreshold,
+                useL2Gradient: LegacyCanny.useL2Gradient
               )
         else {
             throw "cannot create full resolution Otsu horizon mask"
@@ -3258,9 +3266,9 @@ final public actor FrameHorizonProcessor {
         let shrunkOtsuScore = HorizonScoring.score(
           horizonMask: shrunkOtsuMask,
           originalImage: shrunkImage,
-          cannyMinThreshold: config.cannyMinThreshold,
-          cannyMaxThreshold: config.cannyMaxThreshold,
-          useL2Gradient: config.cannyUseL2Gradient,
+          cannyMinThreshold: LegacyCanny.minThreshold,
+          cannyMaxThreshold: LegacyCanny.maxThreshold,
+          useL2Gradient: LegacyCanny.useL2Gradient,
           cropBoundaryY: shrunkResCropBoundaryY
         )
         //        }
@@ -3308,10 +3316,10 @@ final public actor FrameHorizonProcessor {
                     if let mask = try await shrunkImage.horizonMask(
                             at: frameIndex,
                             bottomPercentage: cropAmount,
-                            useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                            cannyMinThreshold: config.cannyMinThreshold,
-                            cannyMaxThreshold: config.cannyMaxThreshold,
-                            useL2Gradient: config.cannyUseL2Gradient
+                            useCannyEdgeDetection: LegacyCanny.enabled,
+                            cannyMinThreshold: LegacyCanny.minThreshold,
+                            cannyMaxThreshold: LegacyCanny.maxThreshold,
+                            useL2Gradient: LegacyCanny.useL2Gradient
                           )
                     {
 
@@ -3334,9 +3342,9 @@ final public actor FrameHorizonProcessor {
                             score = HorizonScoring.score(
                               horizonMask: mask,
                               originalImage: shrunkImage,
-                              cannyMinThreshold: config.cannyMinThreshold,
-                              cannyMaxThreshold: config.cannyMaxThreshold,
-                              useL2Gradient: config.cannyUseL2Gradient,
+                              cannyMinThreshold: LegacyCanny.minThreshold,
+                              cannyMaxThreshold: LegacyCanny.maxThreshold,
+                              useL2Gradient: LegacyCanny.useL2Gradient,
                               cropBoundaryY: shrunkCropBoundaryY
                             )
                         }

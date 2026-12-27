@@ -281,7 +281,7 @@ final class GuiFeatureRunner {
         let types: [XCUIElement.ElementType] = [.radioButton, .button, .checkBox, .menuItem, .staticText]
         func look() -> XCUIElement? {
             // An alert is modal, so a matching button on it is the only valid target. It must come before the sheet sweep: the settings sheet
-            // holds a radio button called "No" (UseCannyEdgeDetectionForHorizon) that the radioButton-first order would pick over the Update
+            // once held a radio button called "No" that the radioButton-first order would pick over the Update
             // alert's No, leaving the alert unanswered (run 42976394931 ended with `action-button-2` "No" / `action-button-1` "Yes" unclicked).
             // SwiftUI's .alert buttons carry the identifiers `action-button-<n>` on macos-15.
             let alertButtons = self.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'action-button-'"))

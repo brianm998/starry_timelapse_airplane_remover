@@ -15,6 +15,7 @@ final class ArtifactInputsTests: XCTestCase {
 
     private func config() -> Config {
         var c = Config()
+        c.useGPUForMerge = false
         c.tempOutputPath = FileManager.default.temporaryDirectory
             .appendingPathComponent("ArtifactInputs-\(UUID().uuidString)").path
         return c
@@ -478,6 +479,11 @@ final class ArtifactInputsTests: XCTestCase {
     /// and the mask merge, and the two settings that changed nothing.
     private func recordWithRetiredKeys(_ config: Config) -> ArtifactInputs {
         var stages = ArtifactInputs.current(from: config).stages
+        let horizon = ArtifactStage.horizon.rawValue
+        stages[horizon]?["useCannyForHorizonDetection"] = "false"
+        stages[horizon]?["cannyMinThreshold"] = "99"
+        stages[horizon]?["cannyMaxThreshold"] = "200"
+        stages[horizon]?["cannyUseL2Gradient"] = "false"
         let merge = ArtifactStage.alignedMerge.rawValue
         stages[merge]?.removeValue(forKey: "pixelThreshold")
         stages[merge]?.removeValue(forKey: "numberStaticNeighborFrames")
@@ -500,7 +506,9 @@ final class ArtifactInputsTests: XCTestCase {
         var noHorizon = fixed
         noHorizon.horizonDetectionEnabled = false
 
-        for c in [moving, fixed, noHorizon] {
+        var legacy = moving
+        legacy.useCombinedHorizonDetection = false
+        for c in [moving, fixed, noHorizon, legacy] {
             defer { tearDownPath(c.tempOutputPath) }
             let current = ArtifactInputs.current(from: c)
             let old = recordWithRetiredKeys(c)
@@ -927,7 +935,6 @@ final class ArtifactInputsTests: XCTestCase {
         var base = config()
         base.useCombinedHorizonDetection = true
         var after = base
-        after.cannyMinThreshold = 99
         after.horizonSearchCropCount1 = 3
         after.horizonSearchSize = [256, 256]
 
@@ -942,7 +949,7 @@ final class ArtifactInputsTests: XCTestCase {
         var base = config()
         base.useCombinedHorizonDetection = false
         var after = base
-        after.cannyMinThreshold = 99
+        after.horizonSearchCropCount1 = 3
 
         let stale = ArtifactInputs.current(from: after)
             .staleStages(comparedTo: ArtifactInputs.current(from: base))

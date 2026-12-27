@@ -119,6 +119,9 @@ final class ConfigRoundTripTests: XCTestCase {
     func testAConfigCarryingARemovedKeyStillDecodes() throws {
         let json = #"""
           {"imageSequenceDirname":"seq","imageSequencePath":"/tmp",
+           "useGPUForMerge":false,
+           "useCannyForHorizonDetection":false,"cannyUseL2Gradient":false,
+           "cannyMinThreshold":99,"cannyMaxThreshold":200,
            "horizonStripWidth":1234,"horizonVerticalShiftAmount":8,
            "homographySmoothingEpsilon":0.25,"alignmentGroundHorizonExtension":250,
            "alignmentMaxKeypoints":1500}
