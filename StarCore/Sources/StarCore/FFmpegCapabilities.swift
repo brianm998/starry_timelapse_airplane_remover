@@ -236,8 +236,11 @@ public final class FFmpegCapabilities: @unchecked Sendable {
             return nil
         }
         // The rest of the output: at end of file at once, unless a grandchild holds the pipe.
-        _ = eof.wait(timeout: .now() + 1)
+        let reachedEnd = eof.wait(timeout: .now() + 1) == .success
         pipe.fileHandleForReading.readabilityHandler = nil
+        // Closed here, not left to deallocation (see `ChildOutput.stop`).  Only after end of file, when no handler can still
+        // be reading it.
+        if reachedEnd { try? pipe.fileHandleForReading.close() }
 
         var status = process.terminationStatus
         if timedOut.get(), status == 0 { status = 124 }
