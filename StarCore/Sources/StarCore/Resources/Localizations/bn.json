@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: এমন কোনো ফাইল নেই",
   "cli.errors.could_not_load": "{0} লোড করা যায়নি: {1}",
   "cli.errors.run_cancelled": "রান বাতিল করা হয়েছে",
-  "duration.minutes_seconds": "{0} মিনিট {1} সেকেন্ড"
+  "duration.minutes_seconds": "{0} মিনিট {1} সেকেন্ড",
+  "error.star_keypoints_failed": "ফ্রেম {0}: তারার কীপয়েন্ট শনাক্তকরণ ব্যর্থ হয়েছে: {1}",
+  "error.ground_keypoints_failed": "ফ্রেম {0}: ভূমির কীপয়েন্ট শনাক্তকরণ ব্যর্থ হয়েছে: {1}",
+  "error.star_alignment_failed": "ফ্রেম {0}: তারার অ্যালাইনমেন্ট ব্যর্থ হয়েছে: {1}",
+  "error.ground_alignment_failed": "ফ্রেম {0}: ভূমির অ্যালাইনমেন্ট ব্যর্থ হয়েছে: {1}"
 }

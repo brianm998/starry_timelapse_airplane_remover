@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: ऐसी कोई फ़ाइल नहीं है",
   "cli.errors.could_not_load": "{0} लोड नहीं हो सका: {1}",
   "cli.errors.run_cancelled": "रन रद्द किया गया",
-  "duration.minutes_seconds": "{0} मि {1} से"
+  "duration.minutes_seconds": "{0} मि {1} से",
+  "error.star_keypoints_failed": "फ़्रेम {0}: तारों के कीपॉइंट की पहचान विफल रही: {1}",
+  "error.ground_keypoints_failed": "फ़्रेम {0}: भूमि के कीपॉइंट की पहचान विफल रही: {1}",
+  "error.star_alignment_failed": "फ़्रेम {0}: तारों का संरेखण विफल रहा: {1}",
+  "error.ground_alignment_failed": "फ़्रेम {0}: भूमि का संरेखण विफल रहा: {1}"
 }

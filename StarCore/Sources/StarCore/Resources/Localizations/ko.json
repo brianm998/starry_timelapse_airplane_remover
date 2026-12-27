@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: 해당 파일이 없습니다",
   "cli.errors.could_not_load": "{0}을(를) 불러올 수 없습니다: {1}",
   "cli.errors.run_cancelled": "실행이 취소되었습니다",
-  "duration.minutes_seconds": "{0}분 {1}초"
+  "duration.minutes_seconds": "{0}분 {1}초",
+  "error.star_keypoints_failed": "프레임 {0}: 별 특징점 검출에 실패했습니다: {1}",
+  "error.ground_keypoints_failed": "프레임 {0}: 지면 특징점 검출에 실패했습니다: {1}",
+  "error.star_alignment_failed": "프레임 {0}: 별 정렬에 실패했습니다: {1}",
+  "error.ground_alignment_failed": "프레임 {0}: 지면 정렬에 실패했습니다: {1}"
 }

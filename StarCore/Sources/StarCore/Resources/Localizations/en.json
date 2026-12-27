@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: no such file",
   "cli.errors.could_not_load": "could not load {0}: {1}",
   "cli.errors.run_cancelled": "run cancelled",
-  "duration.minutes_seconds": "{0}m {1}s"
+  "duration.minutes_seconds": "{0}m {1}s",
+  "error.star_keypoints_failed": "frame {0}: star keypoint detection failed: {1}",
+  "error.ground_keypoints_failed": "frame {0}: ground keypoint detection failed: {1}",
+  "error.star_alignment_failed": "frame {0}: star alignment failed: {1}",
+  "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}"
 }

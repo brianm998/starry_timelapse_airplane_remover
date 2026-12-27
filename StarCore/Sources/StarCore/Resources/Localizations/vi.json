@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: không có tệp này",
   "cli.errors.could_not_load": "không tải được {0}: {1}",
   "cli.errors.run_cancelled": "đã hủy lượt chạy",
-  "duration.minutes_seconds": "{0} phút {1} giây"
+  "duration.minutes_seconds": "{0} phút {1} giây",
+  "error.star_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của sao: {1}",
+  "error.ground_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của mặt đất: {1}",
+  "error.star_alignment_failed": "khung hình {0}: căn chỉnh sao thất bại: {1}",
+  "error.ground_alignment_failed": "khung hình {0}: căn chỉnh mặt đất thất bại: {1}"
 }

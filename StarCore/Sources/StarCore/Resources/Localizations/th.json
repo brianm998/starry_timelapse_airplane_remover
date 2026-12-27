@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: ไม่มีไฟล์นี้",
   "cli.errors.could_not_load": "โหลด {0} ไม่ได้: {1}",
   "cli.errors.run_cancelled": "ยกเลิกการทำงานแล้ว",
-  "duration.minutes_seconds": "{0} นาที {1} วินาที"
+  "duration.minutes_seconds": "{0} นาที {1} วินาที",
+  "error.star_keypoints_failed": "เฟรม {0}: ตรวจหาจุดสำคัญของดาวไม่สำเร็จ: {1}",
+  "error.ground_keypoints_failed": "เฟรม {0}: ตรวจหาจุดสำคัญของพื้นดินไม่สำเร็จ: {1}",
+  "error.star_alignment_failed": "เฟรม {0}: จัดแนวดาวไม่สำเร็จ: {1}",
+  "error.ground_alignment_failed": "เฟรม {0}: จัดแนวพื้นดินไม่สำเร็จ: {1}"
 }

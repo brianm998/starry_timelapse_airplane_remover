@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: لا يوجد ملف بهذا الاسم",
   "cli.errors.could_not_load": "تعذّر تحميل {0}: {1}",
   "cli.errors.run_cancelled": "أُلغي التشغيل",
-  "duration.minutes_seconds": "{0} د {1} ث"
+  "duration.minutes_seconds": "{0} د {1} ث",
+  "error.star_keypoints_failed": "الإطار {0}: فشل اكتشاف النقاط المميزة للنجوم: {1}",
+  "error.ground_keypoints_failed": "الإطار {0}: فشل اكتشاف النقاط المميزة للأرض: {1}",
+  "error.star_alignment_failed": "الإطار {0}: فشلت محاذاة النجوم: {1}",
+  "error.ground_alignment_failed": "الإطار {0}: فشلت محاذاة الأرض: {1}"
 }

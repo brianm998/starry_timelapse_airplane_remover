@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: такого файла нет",
   "cli.errors.could_not_load": "не удалось загрузить {0}: {1}",
   "cli.errors.run_cancelled": "запуск отменён",
-  "duration.minutes_seconds": "{0} мин {1} с"
+  "duration.minutes_seconds": "{0} мин {1} с",
+  "error.star_keypoints_failed": "кадр {0}: не удалось обнаружить ключевые точки звёзд: {1}",
+  "error.ground_keypoints_failed": "кадр {0}: не удалось обнаружить ключевые точки земли: {1}",
+  "error.star_alignment_failed": "кадр {0}: не удалось выровнять звёзды: {1}",
+  "error.ground_alignment_failed": "кадр {0}: не удалось выровнять землю: {1}"
 }

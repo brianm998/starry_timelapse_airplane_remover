@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: soubor neexistuje",
   "cli.errors.could_not_load": "nelze načíst {0}: {1}",
   "cli.errors.run_cancelled": "běh zrušen",
-  "duration.minutes_seconds": "{0} min {1} s"
+  "duration.minutes_seconds": "{0} min {1} s",
+  "error.star_keypoints_failed": "snímek {0}: detekce klíčových bodů hvězd selhala: {1}",
+  "error.ground_keypoints_failed": "snímek {0}: detekce klíčových bodů země selhala: {1}",
+  "error.star_alignment_failed": "snímek {0}: zarovnání hvězd selhalo: {1}",
+  "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}"
 }

@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0} : fichier introuvable",
   "cli.errors.could_not_load": "impossible de charger {0} : {1}",
   "cli.errors.run_cancelled": "exécution annulée",
-  "duration.minutes_seconds": "{0} min {1} s"
+  "duration.minutes_seconds": "{0} min {1} s",
+  "error.star_keypoints_failed": "image {0} : échec de la détection des points clés des étoiles : {1}",
+  "error.ground_keypoints_failed": "image {0} : échec de la détection des points clés du sol : {1}",
+  "error.star_alignment_failed": "image {0} : échec de l'alignement des étoiles : {1}",
+  "error.ground_alignment_failed": "image {0} : échec de l'alignement du sol : {1}"
 }

@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: Datei nicht vorhanden",
   "cli.errors.could_not_load": "{0} konnte nicht geladen werden: {1}",
   "cli.errors.run_cancelled": "Lauf abgebrochen",
-  "duration.minutes_seconds": "{0} Min. {1} Sek."
+  "duration.minutes_seconds": "{0} Min. {1} Sek.",
+  "error.star_keypoints_failed": "Bild {0}: Erkennung der Stern-Keypoints fehlgeschlagen: {1}",
+  "error.ground_keypoints_failed": "Bild {0}: Erkennung der Boden-Keypoints fehlgeschlagen: {1}",
+  "error.star_alignment_failed": "Bild {0}: Sternausrichtung fehlgeschlagen: {1}",
+  "error.ground_alignment_failed": "Bild {0}: Bodenausrichtung fehlgeschlagen: {1}"
 }

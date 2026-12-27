@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: el archivo no existe",
   "cli.errors.could_not_load": "no se pudo cargar {0}: {1}",
   "cli.errors.run_cancelled": "ejecución cancelada",
-  "duration.minutes_seconds": "{0} min {1} s"
+  "duration.minutes_seconds": "{0} min {1} s",
+  "error.star_keypoints_failed": "fotograma {0}: falló la detección de puntos clave de las estrellas: {1}",
+  "error.ground_keypoints_failed": "fotograma {0}: falló la detección de puntos clave del suelo: {1}",
+  "error.star_alignment_failed": "fotograma {0}: falló la alineación de las estrellas: {1}",
+  "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}"
 }

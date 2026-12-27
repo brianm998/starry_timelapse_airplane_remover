@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: такого файлу немає",
   "cli.errors.could_not_load": "не вдалося завантажити {0}: {1}",
   "cli.errors.run_cancelled": "запуск скасовано",
-  "duration.minutes_seconds": "{0} хв {1} с"
+  "duration.minutes_seconds": "{0} хв {1} с",
+  "error.star_keypoints_failed": "кадр {0}: не вдалося виявити ключові точки зірок: {1}",
+  "error.ground_keypoints_failed": "кадр {0}: не вдалося виявити ключові точки землі: {1}",
+  "error.star_alignment_failed": "кадр {0}: не вдалося вирівняти зірки: {1}",
+  "error.ground_alignment_failed": "кадр {0}: не вдалося вирівняти землю: {1}"
 }

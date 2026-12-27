@@ -1364,5 +1364,9 @@
   "cli.errors.no_such_file": "{0}: file inesistente",
   "cli.errors.could_not_load": "impossibile caricare {0}: {1}",
   "cli.errors.run_cancelled": "esecuzione annullata",
-  "duration.minutes_seconds": "{0} min {1} s"
+  "duration.minutes_seconds": "{0} min {1} s",
+  "error.star_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave delle stelle non riuscito: {1}",
+  "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
+  "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
+  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}"
 }

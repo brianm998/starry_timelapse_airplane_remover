@@ -224,8 +224,8 @@ static bool sourceShouldHaveLoaded(const char *filename) {
 }
 
 // The message behind an `errorMsg` that is not a string literal: valid until this
-// thread's next merge, and the caller reads it as soon as the call returns.
-static const char *mergeErrorText(const std::string &what) {
+// thread's next failing call, and the caller reads it as soon as the call returns.
+static const char *errorText(const std::string &what) {
     static thread_local std::string last;
     last = what;
     return last.c_str();
@@ -863,7 +863,7 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             mat_wrapper_release(img);
         });
         if (!failure.empty()) {
-            if (errorMsg) *errorMsg = mergeErrorText(failure);
+            if (errorMsg) *errorMsg = errorText(failure);
             return nullptr;
         }
         // in index order, so the merge sees what the serial loop handed it
@@ -924,7 +924,7 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             medianImageFromMats(mats, outlierThreshold, includeAll, cv::Mat(), useGPU),
             errorMsg, "median merge produced no image");
     } catch (const std::exception &e) {
-        if (errorMsg) *errorMsg = mergeErrorText(e.what());
+        if (errorMsg) *errorMsg = errorText(e.what());
         Log_e("median merge: %s", e.what());
     } catch (...) {
         if (errorMsg) *errorMsg = "Unknown exception";
@@ -1055,6 +1055,7 @@ OCVFeatureSetRef ia_find_features(MatWrapperRef baseImage, int frameIndex,
                                    bool useGPUForAKAZE,
                                    const char **errorMsg) {
     if (!baseImage) { if (errorMsg) *errorMsg = "null base image"; return nullptr; }
+    if (baseImage->mat.empty()) { if (errorMsg) *errorMsg = "empty base image"; return nullptr; }
     try {
         cv::Mat horizonMask;
         if (mask && !mask->mat.empty()) horizonMask = toGray8U(mask->mat);
@@ -1323,10 +1324,11 @@ OCVFeatureSetRef ia_find_features(MatWrapperRef baseImage, int frameIndex,
         features->stars = std::move(stars);
         return features;
     } catch (const cv::Exception &e) {
-        if (errorMsg) *errorMsg = "OpenCV exception in findFeatures";
+        if (errorMsg) *errorMsg = errorText(e.what());
         Log_e("Error: %s", e.what());
     } catch (const std::exception &e) {
-        if (errorMsg) *errorMsg = e.what();
+        // e.what() does not outlive this handler
+        if (errorMsg) *errorMsg = errorText(e.what());
         Log_e("Error: %s", e.what());
     } catch (...) {
         if (errorMsg) *errorMsg = "Unknown exception";
@@ -2434,7 +2436,10 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
         notify(ObjCAlignmentStepComplete, 0);
         return neighborCount;
     } catch (const cv::Exception &e) {
-        if (errorMsg) *errorMsg = "OpenCV exception";
+        if (errorMsg) *errorMsg = errorText(e.what());
+        Log_e("Error: %s", e.what());
+    } catch (const std::exception &e) {
+        if (errorMsg) *errorMsg = errorText(e.what());
         Log_e("Error: %s", e.what());
     } catch (...) {
         if (errorMsg) *errorMsg = "Unknown exception";
@@ -4037,7 +4042,7 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
     });
     *out = nullptr;
     if (!failure.empty()) {
-        if (errorMsg) *errorMsg = mergeErrorText(failure);
+        if (errorMsg) *errorMsg = errorText(failure);
         return true;
     }
 
@@ -4326,7 +4331,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                   warpNeighbour(i, sources[(size_t)i], /*useGPUForThisWarp=*/false);
               });
             if (!failure.empty()) {
-                if (errorMsg) *errorMsg = mergeErrorText(failure);
+                if (errorMsg) *errorMsg = errorText(failure);
                 return nullptr;
             }
             for (auto &src : sources) {
@@ -4374,7 +4379,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         if (errorMsg) *errorMsg = "OpenCV exception in aligned merge";
         Log_e("Error: %s", e.what());
     } catch (const std::exception &e) {
-        if (errorMsg) *errorMsg = mergeErrorText(e.what());
+        if (errorMsg) *errorMsg = errorText(e.what());
         Log_e("Error: %s", e.what());
     } catch (...) {
         if (errorMsg) *errorMsg = "Unknown exception";
