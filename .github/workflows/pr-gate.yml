@@ -159,6 +159,9 @@ jobs:
       - name: Compiler warning check (its own tests)
         run: python3 scripts/ci/test_check_warnings.py
 
+      - name: Gradle warm-up retries downloads only (its own tests)
+        run: bash scripts/ci/test_gradle_warm_retry.sh
+
       - name: Kernel test check (its own tests)
         run: scripts/ci/test_prove_kernel_tests_ran.sh
 
