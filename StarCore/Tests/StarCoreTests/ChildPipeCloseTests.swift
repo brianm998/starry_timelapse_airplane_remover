@@ -28,7 +28,7 @@ final class ChildPipeCloseTests: XCTestCase {
     }
 
     func testAFailedShellOutClosesItsPipes() async {
-        await assertNoPipesLeft { XCTAssertThrowsError(try shellOut(to: "/bin/sh", arguments: ["-c", "exit 3"])) }
+        await assertNoPipesLeft { XCTAssertNil(try? shellOut(to: "/bin/sh", arguments: ["-c", "exit 3"])) }
     }
 
     func testACapabilityProbeClosesItsPipe() async {
