@@ -177,8 +177,11 @@ final class ExportVideoSettingsTests: XCTestCase {
     func testARelativePathIsReportedAsTheAbsolutePathItIs() {
         let event = ExportHandlers.videoExportedEvent(path: "renders/clip.mov")
 
+        // Foundation's spelling of a path, which on Windows has forward slashes where
+        // currentDirectoryPath has backslashes.
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         XCTAssertEqual(event.videoExported.outputVideoPath,
-                       "\(FileManager.default.currentDirectoryPath)/renders/clip.mov")
+                       cwd.appendingPathComponent("renders/clip.mov").path)
     }
 
     /// The bytes the daemon sends, written out: the same bytes are parsed by the desktop client's

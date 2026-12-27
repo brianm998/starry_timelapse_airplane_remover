@@ -1108,7 +1108,7 @@ jobs:
 
       - name: Prove the daemon tests ran (not a vacuous green)
         run: |
-          scripts/ci/prove-tests-ran.sh daemon-windows-test.log 28 0 "Windows daemon"
+          scripts/ci/prove-tests-ran.sh daemon-windows-test.log 351 50 "Windows daemon"
           if grep -E "Test Case '[^']*LabelImageCacheTests[. ][^']*' failed" daemon-windows-test.log; then
             echo "::error::a LabelImageCacheTests case failed"
             exit 1
