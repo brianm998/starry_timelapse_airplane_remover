@@ -1220,24 +1220,6 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func saveTunedHorizonParameters(_ params: HorizonTunedParameters) async throws {
         try await horizonProcessor.saveTunedHorizonParameters(params)
     }
-    public func computeLiveObjectSelection(
-        topBoundaryY:    [Int?],
-        bottomBoundaryY: [Int?],
-        viewWidth:  Int,
-        viewHeight: Int,
-        bandMode: Bool = false,
-        knownSkyFloorY:      [Int?]? = nil,
-        knownGroundCeilingY: [Int?]? = nil
-    ) async throws -> [Int?] {
-        try await horizonProcessor.computeLiveObjectSelection(
-            topBoundaryY: topBoundaryY,
-            bottomBoundaryY: bottomBoundaryY,
-            viewWidth: viewWidth, viewHeight: viewHeight,
-            bandMode: bandMode,
-            knownSkyFloorY: knownSkyFloorY,
-            knownGroundCeilingY: knownGroundCeilingY
-        )
-    }
     public func computeCombinedHorizonInBand(
         topBoundaryY: [Int?],
         bottomBoundaryY: [Int?],
