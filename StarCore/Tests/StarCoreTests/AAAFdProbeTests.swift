@@ -2,6 +2,7 @@
 #if os(Linux)
 import Foundation
 import XCTest
+@testable import StarCore
 
 private final class FdProbe: NSObject, XCTestObservation {
     var last = 0
