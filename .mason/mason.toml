@@ -3,10 +3,9 @@
 #
 # Every suite runs through MASON's own queue (masond), asking for the machine's classes below.
 #
-# Two things in this file are temporary or undecided, and each can be found by searching:
+# One thing in this file is temporary, and can be found by searching:
 #   `STAR_USE_GPU_FOR_MERGE=0`  the CPU-merge key every suite sets. star honours it for every caller
 #                       (GPUCapability.mergeForcedOff; docs/decisions/0119, decision 4).
-#   `UNMEASURED`        a minimum test count of 1 until the first runs give a real one.
 #
 # Session hook: `.claude/settings.json` registers `mason hook bash`. star's own part of it, the signed-`xcodebuild`
 # rewrite, is `.mason/scripts/sign-gui-builds.py`. It belongs in this file as
@@ -337,17 +336,18 @@ level = "t1"
 uses = { compile = 1, gradle = 1 }
 
 # ---------------------------------------------------------------------------------------------
-# T1 tests. Minimum counts come from a static count of test functions
-# (StarCore 1,625, daemon 314, StarCpp 254). The others are floors from a static count of test functions.
+# T1 tests.
 # ---------------------------------------------------------------------------------------------
-# min_tests policy (#1171): a floor is checked against what a base run EXECUTED (skips excluded), never a static count of
-# test functions. When a suite's definition changes, re-measure on develop; when a run is green but under its floor,
-# compare with the base's executed count before blaming the task.
+# min_tests policy (#1171, #4051): a floor is about 98% of what a green run EXECUTED (skips excluded), never a static
+# count of test functions, so that a test class that stops running fails its suite. The number after each floor is
+# that count (2026-12-26). `scripts/ci/check_test_floors.py` prints both and marks those more than 5% apart. When a
+# suite's definition changes, or tests are added or removed in bulk, re-measure on develop; when a run is green but
+# under its floor, compare with the base's executed count before blaming the task.
 [suite.test-logging]
 # needs no linked artifact and no network: on a node or GitHub (docs/decisions/1129, "Suites with no artifacts")
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path logging 2>&1"
 parser = "xctest"
-min_tests = 60 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 68 # 70 ran
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -357,7 +357,7 @@ remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suite
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter StarCppBridge --parallel --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests 2>&1"
 parser = "junit"
 results_file = ".build/test-StarCpp.xml"
-min_tests = 254
+min_tests = 292 # 298 ran
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
@@ -375,7 +375,7 @@ remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suite
 # Apple silicon (M5 Ultra, 36 cores, 2026-12-25: 64 of 64 runs green, 24 of them at a load average of 170 to 420).
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter OpenCVQoSTests 2>&1"
 parser = "xctest"
-min_tests = 2 # one test skips on x86_64 and 2 run there; a floor of 3 failed healthy runs (#1171)
+min_tests = 5 # 5 ran, on this Mac (Apple silicon); the width test skips on x86_64
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -386,7 +386,7 @@ uses = { test-suite = 1 }
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 STAR_WGPU=1 swift test --disable-build-manifest-caching --package-path StarCpp --filter StarCppWGPUTests 2>&1"
 parser = "xctest"
-min_tests = 18
+min_tests = 19 # 20 ran
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -397,7 +397,7 @@ runs_on = "macos-15" # on GitHub; see "Suites on GitHub" (docs/decisions/1129)
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 STAR_HEAP_HUNT_SCALE=4 python3 .mason/scripts/shards.py --package-path StarCore --junit .build/test-StarCore.xml --workers 8 --shard HorizonConsensusTests --shard VideoFrameSourceTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests 2>&1"
 parser = "junit"
 results_file = ".build/test-StarCore.xml"
-min_tests = 1550 # measured 1563 test cases on 2026-11-11; 1625 was unreachable
+min_tests = 2080 # 2132 ran; pr-gate's macOS job ran 2126
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
@@ -418,12 +418,12 @@ whole_later = "batch"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 python3 .mason/scripts/shards.py --package-path daemon --junit .build/test-daemon.xml --workers 8 --shard ExportSequenceTests --shard ExportVideoAudioTests,SessionConfigPersistenceTests --serial-shard BackgroundExtractionSessionTests 2>&1"
 parser = "junit"
 results_file = ".build/test-daemon.xml"
-min_tests = 311 # measured 2026-11-12: 316 cases, 3 skipped, 313 run; #1536 merged two duplicate tests away (311)
+min_tests = 390 # 398 ran
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs the daemon
-# tests on Linux only).
+# tests whole in its Linux job's "Daemon tests" step, and not in its macOS job).
 narrow_command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path daemon --parallel --disable-swift-testing --xunit-output .build/test-daemon.xml {tests} 2>&1"
 narrow_tests = "daemon/Tests/StarDaemonTests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
@@ -438,7 +438,7 @@ whole_later = "batch"
 # a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path cli --skip GherkinTests 2>&1"
 parser = "xctest"
-min_tests = 70 # floor: ~90% of the 78 starTests functions on develop (GherkinTests is skipped and not counted; #937)
+min_tests = 102 # 104 ran (GherkinTests is skipped and not counted)
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
@@ -454,7 +454,7 @@ whole_later = "batch"
 # a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path trail_tools 2>&1"
 parser = "xctest"
-min_tests = 22 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 25 # 26 ran
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -463,14 +463,14 @@ uses = { test-suite = 1 }
 [suite.test-horizon_test_bench]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh horizon_test_bench && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path horizon_test_bench 2>&1"
 parser = "xctest"
-min_tests = 48 # floor: ~90% of 53 test functions, none skipping (53 executed, 0 failures, 2026-11-29, #1429)
+min_tests = 86 # 88 ran
 level = "t1"
 uses = { test-suite = 1 }
 
 [suite.test-decision_tree_generator]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1"
 parser = "xctest"
-min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 5 # 5 ran
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -480,7 +480,7 @@ uses = { test-suite = 1 }
 remote = false # no runner setup for it yet; only the StarCore suites go to GitHub
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path gherkin/StarGherkin 2>&1"
 parser = "xctest"
-min_tests = 1 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 2 # 2 ran
 level = "t1"
 uses = { test-suite = 1 }
 
@@ -500,7 +500,7 @@ runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host
 timeout = "75m" # a cold Xcode-image build needs ~35 min for the Debug StarDecisionTrees prebuild (#2110) plus the StarCore compile and tests; 45m cancelled #2432 (#2573)
 command = "env STAR_USE_GPU_FOR_MERGE=0 .mason/scripts/gui-tests.sh 2>&1"
 parser = "xctest"
-min_tests = 340 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 608 # 621 ran; 617 where SwiftUI buttons cannot be hosted (ssh and node jobs)
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (MASON s386): classes holding an
@@ -523,7 +523,7 @@ command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FO
 parser = "junit"
 # results_file is a literal path, not a glob: MASON reads it with fs::read.
 results_file = "star-desktop/build/test-results/test-all.xml"
-min_tests = 700 # floor: ~90% of a static count of test functions (2026-11, #601)
+min_tests = 1063 # 1085 ran
 level = "t1"
 # One test-suite slot, not the whole machine (2026-11-14): the tests run with java.awt.headless=true,
 # the Compose UI tests render offscreen, and no test asserts a time budget (only 30-120 s deadlines).
@@ -531,7 +531,7 @@ level = "t1"
 uses = { test-suite = 1, gradle = 1 }
 # In a task's test step, only the test classes the change needs (MASON s386): edited test files, and
 # tests that name a changed file. The landing batch also runs them all, whole, because of the
-# `batch` tier in landing.toml (task #441), and pr-gate.yml:204 runs `gradlew test` whole. Build files, resources, strings
+# `batch` tier in landing.toml (task #441), and pr-gate.yml's "Desktop unit tests" step runs `gradlew test` whole. Build files, resources, strings
 # and the proto run them all.
 narrow_command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop test {tests} --rerun --no-daemon 2>&1"
 narrow_tests = "star-desktop/src/test/kotlin/**/*Test.kt"
@@ -539,7 +539,7 @@ narrow_root = "star-desktop/src/test/kotlin/"
 narrow_each = "--tests {}"
 narrow_never = ["star-desktop/*.kts", "star-desktop/gradle/**", "star-desktop/gradle.properties", "star-desktop/src/main/resources/**", "star-desktop/src/test/resources/**", "daemon/proto/**", "i18n/**"]
 narrow_smoke = ["com.star.desktop.ui.NoHardCodedStringsTest", "com.star.desktop.ui.app.IdRegistryTest", "com.star.desktop.ui.components.StarArtTest"]
-whole_later = "ci" # pr-gate.yml:204 (desktop job, gradlew test on both OSes)
+whole_later = "ci" # pr-gate.yml's "Desktop unit tests" step (desktop job, gradlew test on both OSes)
 
 # The desktop client against a real stard (InteropIntegrationTest, which test-desktop reports as skipped): builds stard
 # and runs that class, alone, on a copy of test_data/test_a7sii_10, the Gherkin features' small sequence. min_tests
@@ -552,7 +552,7 @@ timeout = "90m"
 command = "env STAR_USE_GPU_FOR_MERGE=0 bash .mason/scripts/desktop-interop.sh 2>&1"
 parser = "junit"
 results_file = "star-desktop/build/test-results/test-all.xml"
-min_tests = 30 # floor: ~90% of the 33 tests in the class
+min_tests = 32 # the class has 33 tests and the script sets everything they need, so none skips
 level = "t1"
 uses = { test-suite = 1, gradle = 1 }
 
