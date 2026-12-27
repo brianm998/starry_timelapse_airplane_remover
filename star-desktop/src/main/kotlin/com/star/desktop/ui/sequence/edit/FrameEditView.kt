@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -114,6 +115,11 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
         textMeasurer.measure(noLineText, TextStyle(color = StarColors.red, fontSize = 13.sp))
     }
     val viewConfiguration = LocalViewConfiguration.current
+    // What the tap handler reads when the button is released; see the keys of its pointerInput.
+    val currentTool by rememberUpdatedState(tool)
+    val currentUsesOutliers by rememberUpdatedState(usesOutliers)
+    val currentFrameIndex by rememberUpdatedState(current)
+    val currentViewConfiguration by rememberUpdatedState(viewConfiguration)
 
     var showLoading by remember(current) { mutableStateOf(false) }
     LaunchedEffect(current, loadingOutliers, usesOutliers) {
@@ -178,8 +184,10 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
             .pointerHoverIcon(cursorIcon, overrideDescendants = true)
             .onSizeChanged { canvasSize = it.toSize(); transform.canvasChanged(canvasSize) }
             .zoomAndPan(transform) { canvasSize }
-            .pointerInput(tool, canvasSize) {
-                // The finally clears transient drag state if this gesture is cancelled because `tool`/`canvasSize`
+            // Keyed on the frame too: the handler edits through `fvm`, and a box held across a change of frame applies to neither.
+            // Nothing that loads asynchronously is a key, as that would drop a drag in progress.
+            .pointerInput(vm, fvm, tool, canvasSize) {
+                // The finally clears transient drag state if this gesture is cancelled because a key
                 // changed mid-drag (Compose disposes the pointerInput then; onDragEnd/Cancel may not run), so the
                 // pointing cursor and rubber-band rectangle can't get stuck.
                 try {
@@ -217,25 +225,30 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     dragging = false; selStartImg = null; selEndImg = null
                 }
             }
-            // Keyed on what the handler captures, never on what a load publishes (the groups, the label map): a restart drops a press
-            // that is still held, and a frame's reload would swallow the click. The handler reads the loaded data when it needs it.
-            .pointerInput(fvm, tool, usesOutliers, multiChoiceMode) {
+            // Keyed only on what makes a press meaningless when it changes: another frame (or sequence). A key change restarts the
+            // handler and silently drops a press still held, and the frame's data arrives at any moment (the label map loads after
+            // the groups, and again after an invalidation), so everything else is read when the button is released.
+            .pointerInput(vm, fvm) {
                 // A click on a group acts at once (macOS puts the tap on the group's own view); only a click on nothing can start
                 // a double-click, which toggles fit and actual size (macOS `ZoomableModifier.doubleTapGesture`), keeping the
                 // clicked point still. Waiting out a possible second click on a group made every click on one lag.
                 var lastEmptyClick: ClickRules.EmptyClick? = null
+                var lastEmptyClickTool = currentTool // a change of tool between two clicks does not make them a double-click
                 awaitEachGesture {
                     awaitFirstDown()
                     if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
                     // Under the UI-test probes a press is logged too, so a click that never completes can be told from one that never arrived.
                     val probes = System.getProperty(PROBES_PROPERTY) != null
-                    if (probes) Log.i("FrameEdit") { "press on the frame, tool $tool" }
+                    if (probes) Log.i("FrameEdit") { "press on the frame, tool $currentTool" }
                     val up = waitForUpOrCancellation()
                     if (up == null) {
                         if (probes) Log.i("FrameEdit") { "press on the frame ended without a click" }
                         return@awaitEachGesture
                     }
                     val pos = up.position
+                    val tool = currentTool
+                    val usesOutliers = currentUsesOutliers
+                    val viewConfiguration = currentViewConfiguration
                     val img = transform.canvasToImage(pos, canvasSize)
                     val gid = if (usesOutliers) fvm.hitAt(img.x, img.y, vm.info.imageWidth.toFloat(), vm.info.imageHeight.toFloat()) else 0
                     // Under the UI-test probes, say what the click found: a feature that clicks a group and sees no change (the Windows
@@ -257,14 +270,14 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                         when (ClickRules.groupClick(tool, multiChoiceMode, decided)) {
                             ClickRules.GroupClick.OPEN_MULTI_CHOICE -> {
                                 val willRemove = com.star.desktop.domain.OutlierDecisions.willRemove(fvm.decisionFor(gid)) == true
-                                vm.openMultiChoice(current, gid, willRemove)
+                                vm.openMultiChoice(currentFrameIndex, gid, willRemove)
                             }
                             // An Information click lists that group alone in the outlier window, selected (macOS handleDetailsMode).
                             ClickRules.GroupClick.APPLY_TOOL ->
                                 if (tool == com.star.desktop.domain.ToolType.INFORMATION) vm.showInfoFor(listOf(gid), select = true) else fvm.applyTool(gid, tool)
                         }
                     } else if (ClickRules.completesDoubleClick(
-                            lastEmptyClick, up.uptimeMillis, pos.x, pos.y,
+                            lastEmptyClick.takeIf { lastEmptyClickTool == tool }, up.uptimeMillis, pos.x, pos.y,
                             viewConfiguration.doubleTapTimeoutMillis, viewConfiguration.touchSlop,
                         )
                     ) {
@@ -272,6 +285,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                         transform.toggleFitActual(pos, canvasSize)
                     } else {
                         lastEmptyClick = ClickRules.EmptyClick(up.uptimeMillis, pos.x, pos.y)
+                        lastEmptyClickTool = tool
                     }
                 }
             }
