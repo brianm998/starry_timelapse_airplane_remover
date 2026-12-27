@@ -133,7 +133,7 @@ class FrameViewModel(
                         }
                         publishInfo()
                     }
-                    listed.getOrThrow()
+                    listed.exceptionOrNull()?.let { throw it }
                     val ref = frames.labelImage(sessionId, frameIndex)
                     val labels = ref?.let { outliers.loadLabelMap(it.path) }
                     synchronized(editLock) {
