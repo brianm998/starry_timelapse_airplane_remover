@@ -76,10 +76,10 @@ object WorkingLocation {
     /**
      * What the dialogs show as available: what the daemon says, since it counts as StarCore's own disk check does (on a Mac, including what the
      * system would purge to make room: the JVM does not, and the desktop reported a shortage the gui did not, S9), and this machine's
-     * [freeBytes] when the daemon cannot say, is too old to be asked, or is not there.
+     * [freeBytes] when the daemon cannot say, is too old to be asked, or is not there ([local] is that count, a parameter for the tests).
      */
-    suspend fun freeBytesAsTheDaemonCountsThem(path: String, ask: suspend (String) -> Long?): Long? =
-        (try { ask(path) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }) ?: freeBytes(path)
+    suspend fun freeBytesAsTheDaemonCountsThem(path: String, ask: suspend (String) -> Long?, local: (String) -> Long? = ::freeBytes): Long? =
+        (try { ask(path) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }) ?: local(path)
 
     /** The folder the frames, output and working files go under unless the user chooses another: beside the source, as before. */
     fun defaultFolder(source: String): String = File(source).absoluteFile.parent ?: source
