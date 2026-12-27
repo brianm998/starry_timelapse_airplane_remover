@@ -41,7 +41,7 @@ final class RunFailureTests: XCTestCase {
     func testTheResumeFillsTheNameBeforeTheBannerAndTheMarker() throws {
         let source = try starCliSource()
         let filled = try offset(of: "(inputImageSequenceName, inputImageSequencePath) = savedSequence(config)", in: source)
-        XCTAssertLessThan(filled, try offset(of: "is processing images from sequence in", in: source))
+        XCTAssertLessThan(filled, try offset(of: "localized(\"cli.processing_images\"", in: source))
         XCTAssertLessThan(filled, try offset(of: "await RunMarkerStore.shared.begin(", in: source))
     }
 }
