@@ -597,9 +597,11 @@ tasks.test {
     // without this the CI log shows only the assertion line.
     testLogging {
         events("failed")
+        // A run against a real engine names every test as it ends, so its log says which ran (MASON's test-desktop-interop suite).
+        if (System.getProperty("star.it.seq") != null) events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
-    // Forward integration-test opt-ins to the test JVM (InteropIntegrationTest no-ops without them).
+    // Forward integration-test opt-ins to the test JVM (InteropIntegrationTest's tests are skipped without them).
     for (k in listOf("star.it.config", "star.it.seq", "star.it.process", "star.stard.path", "star.render.dump")) {
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
