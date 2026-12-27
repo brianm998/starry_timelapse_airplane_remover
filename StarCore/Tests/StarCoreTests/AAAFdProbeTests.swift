@@ -29,5 +29,44 @@ final class AAAFdProbeTests: XCTestCase {
     func testInstallProbe() {
         XCTestObservationCenter.shared.addTestObserver(FdProbe())
     }
+
+    private func pipes() -> Int {
+        var total = 0
+        for fd in 0..<65536 as Range<Int32> {
+            var buffer = [CChar](repeating: 0, count: 64)
+            if readlink("/proc/self/fd/\(fd)", &buffer, 63) > 5, buffer[0] == 112, buffer[1] == 105 { total += 1 }
+        }
+        return total
+    }
+
+    private func report(_ name: String, _ body: () throws -> Void) rethrows {
+        let before = pipes()
+        for _ in 0..<20 { try body() }
+        Thread.sleep(forTimeInterval: 1)
+        FileHandle.standardError.write(Data("FDPROBE experiment \(name): \(pipes() - before) pipe ends left after 20\n".utf8))
+    }
+
+    func testWhichPatternLeaks() throws {
+        try report("pipe-only") { _ = Pipe() }
+        try report("shellOut") { _ = try shellOut(to: "/bin/echo", arguments: ["x"]) }
+        report("capabilities") { _ = FFmpegCapabilities.run(executable: "/bin/echo", arguments: ["x"]) }
+        weak var lastProcess: Process?
+        weak var lastPipe: Pipe?
+        for close in [false, true] {
+            try report("bare close=\(close)") {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/bin/echo")
+                let pipe = Pipe()
+                process.standardOutput = pipe
+                try process.run()
+                process.waitUntilExit()
+                _ = try pipe.fileHandleForReading.readToEnd()
+                if close { try pipe.fileHandleForReading.close() }
+                lastProcess = process
+                lastPipe = pipe
+            }
+            FileHandle.standardError.write(Data("FDPROBE experiment alive process=\(lastProcess != nil) pipe=\(lastPipe != nil)\n".utf8))
+        }
+    }
 }
 #endif
