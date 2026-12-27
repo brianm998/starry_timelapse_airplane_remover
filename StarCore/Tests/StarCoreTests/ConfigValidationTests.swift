@@ -6,19 +6,6 @@ final class ConfigValidationTests: XCTestCase {
         try JSONDecoder().decode(Config.self, from: Data(json.utf8))
     }
 
-    func testAnUnusableHorizonSearchSizeFallsBackToTheDefault() throws {
-        for json in ["{\"horizonSearchSize\": []}", "{\"horizonSearchSize\": [-5, 384]}"] {
-            let c = try decode(json)
-            XCTAssertEqual(c.horizonSearchSize, [384, 384])
-        }
-        var raw = Config()
-        raw.horizonSearchSize = [-5]
-        let (v, msgs) = raw.validated()
-        XCTAssertEqual(v.horizonSearchSize, [384, 384])
-        XCTAssertEqual(msgs.count, 1)
-        XCTAssertTrue(msgs[0].contains("horizonSearchSize"))
-    }
-
     func testNegativeMemoryMultipliersAreClampedToZero() {
         var raw = Config()
         raw.mergeMemoryMultiplier = -50

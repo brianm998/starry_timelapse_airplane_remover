@@ -349,6 +349,19 @@ class InteropIntegrationTest {
         assertEquals(hashesA, hashesB, "rendered output differs between identical runs (non-deterministic output)")
     }
 
+    /** Engine-free: previews and caches under `star_temp_*` share names with rendered frames and must not be hashed. */
+    @Test
+    fun goldenHashesAreOfTheRenderedFramesOnly() {
+        val out = java.nio.file.Files.createTempDirectory("star-it-hashes").toFile()
+        try {
+            listOf("seq-star-v-1/a.jpg", "star_temp_seq/previews/a.jpg.jpg", "star_temp_seq/thumbnails/a.jpg.jpg", "star_temp_seq/horizon/a.tif")
+                .forEach { File(out, it).apply { parentFile.mkdirs() }.writeText(it) }
+            assertEquals(setOf("seq-star-v-1/a.jpg"), renderedFrameHashes(out).keys)
+        } finally {
+            out.deleteRecursively()
+        }
+    }
+
     /**
      * Area editing tools round-trip (`Outlier.ApplyAreaTool`): process a sequence with a usesOutliers
      * clean method (so outlier groups are loaded), then drive razor/shovel/trash/extract against the real
@@ -1293,7 +1306,7 @@ class InteropIntegrationTest {
         }
     }
 
-    /** Open → process(all) → render the sequence; return SHA-256 of each rendered output frame by name. */
+    /** Open → process(all) → render the sequence; return SHA-256 of each rendered output frame by relative path. */
     private fun processAndRenderHashes(seqDir: String): Map<String, String> = runBlocking {
         val scope = CoroutineScope(SupervisorJob())
         val engine = EngineState(scope)
@@ -1319,7 +1332,8 @@ class InteropIntegrationTest {
 
             client.renderSequence(info.sessionId).collect { } // drain to completion
             val outDir = File(client.getConfig(info.sessionId).outputPath)
-            val hashes = hashImagesUnder(outDir)
+            val hashes = renderedFrameHashes(outDir)
+            assertEquals(info.frameCount, hashes.size, "expected one rendered frame per sequence frame: ${hashes.keys}")
             client.closeSession(info.sessionId)
             hashes
         } finally {
@@ -1327,10 +1341,19 @@ class InteropIntegrationTest {
         }
     }
 
-    private fun hashImagesUnder(dir: File): Map<String, String> =
-        dir.walkTopDown()
+    /**
+     * SHA-256 of each rendered frame under the session's output folder, keyed by path relative to it.  The frames are in
+     * `<outputPath>/<basename>/`.  `star_temp_*` is left out: it holds previews and caches whose bytes depend on which
+     * background writer got there first, under file names that repeat from folder to folder.
+     */
+    private fun renderedFrameHashes(outputDir: File): Map<String, String> =
+        outputDir.walkTopDown()
+            .onEnter { !(it.parentFile == outputDir && it.name.startsWith("star_temp_")) }
             .filter { it.isFile && it.extension.lowercase() in setOf("tif", "tiff", "png", "jpg", "jpeg") }
-            .associate { it.name to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { b -> "%02x".format(b) } }
+            .associate {
+                it.relativeTo(outputDir).invariantSeparatorsPath to
+                    MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { b -> "%02x".format(b) }
+            }
 
     /**
      * A1: a decision is not lost when the session closes. The daemon writes it down at once and saves the

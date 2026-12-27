@@ -329,7 +329,7 @@ uses = { compile = 1 }
 # JDK 21 from .mason/scripts/desktop-java-home.sh: Android Studio's on this Mac, the node job's JAVA_HOME (Homebrew
 # openjdk@21) on a node. Node-capable (docs/decisions/1129, "Desktop suites on a node").
 needs = ["env:JAVA_HOME"]
-command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin compileGherkinTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-desktop-OK$"
 fail_regex = "FAILURE: Build failed|(^|: )error: "
@@ -361,7 +361,7 @@ min_tests = 254
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
-# changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs no StarCpp tests).
+# changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs StarCpp on Linux only).
 narrow_command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --parallel --disable-swift-testing --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests {tests} 2>&1"
 narrow_tests = "StarCpp/Tests/StarCppBridge*Tests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"

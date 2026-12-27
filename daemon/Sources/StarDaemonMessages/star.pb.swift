@@ -2371,42 +2371,6 @@ public struct Star_V1_Config: @unchecked Sendable {
   /// Clears the value of `horizonSpikeWindowHalf`. Subsequent reads from it will return its default value.
   public mutating func clearHorizonSpikeWindowHalf() {_uniqueStorage()._horizonSpikeWindowHalf = nil}
 
-  public var useCannyForHorizonDetection: Bool {
-    get {_storage._useCannyForHorizonDetection ?? false}
-    set {_uniqueStorage()._useCannyForHorizonDetection = newValue}
-  }
-  /// Returns true if `useCannyForHorizonDetection` has been explicitly set.
-  public var hasUseCannyForHorizonDetection: Bool {_storage._useCannyForHorizonDetection != nil}
-  /// Clears the value of `useCannyForHorizonDetection`. Subsequent reads from it will return its default value.
-  public mutating func clearUseCannyForHorizonDetection() {_uniqueStorage()._useCannyForHorizonDetection = nil}
-
-  public var cannyMinThreshold: Double {
-    get {_storage._cannyMinThreshold ?? 0}
-    set {_uniqueStorage()._cannyMinThreshold = newValue}
-  }
-  /// Returns true if `cannyMinThreshold` has been explicitly set.
-  public var hasCannyMinThreshold: Bool {_storage._cannyMinThreshold != nil}
-  /// Clears the value of `cannyMinThreshold`. Subsequent reads from it will return its default value.
-  public mutating func clearCannyMinThreshold() {_uniqueStorage()._cannyMinThreshold = nil}
-
-  public var cannyMaxThreshold: Double {
-    get {_storage._cannyMaxThreshold ?? 0}
-    set {_uniqueStorage()._cannyMaxThreshold = newValue}
-  }
-  /// Returns true if `cannyMaxThreshold` has been explicitly set.
-  public var hasCannyMaxThreshold: Bool {_storage._cannyMaxThreshold != nil}
-  /// Clears the value of `cannyMaxThreshold`. Subsequent reads from it will return its default value.
-  public mutating func clearCannyMaxThreshold() {_uniqueStorage()._cannyMaxThreshold = nil}
-
-  public var cannyUseL2Gradient: Bool {
-    get {_storage._cannyUseL2Gradient ?? false}
-    set {_uniqueStorage()._cannyUseL2Gradient = newValue}
-  }
-  /// Returns true if `cannyUseL2Gradient` has been explicitly set.
-  public var hasCannyUseL2Gradient: Bool {_storage._cannyUseL2Gradient != nil}
-  /// Clears the value of `cannyUseL2Gradient`. Subsequent reads from it will return its default value.
-  public mutating func clearCannyUseL2Gradient() {_uniqueStorage()._cannyUseL2Gradient = nil}
-
   public var allowEarthAlignment: Bool {
     get {_storage._allowEarthAlignment ?? false}
     set {_uniqueStorage()._allowEarthAlignment = newValue}
@@ -7551,7 +7515,7 @@ extension Star_V1_ConfigChangePreview: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Config"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{4}\u{2}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{2}use_canny_for_horizon_detection\0\u{3}canny_min_threshold\0\u{3}canny_max_threshold\0\u{3}canny_use_l2_gradient\0\u{4}\u{2}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{4}\u{2}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{3}intermediate_data_deleted\0\u{c}\u{12}\u{1}\u{c} \u{1}\u{c}%\u{1}\u{c})\u{1}\u{c}/\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}output_path\0\u{3}temp_output_path\0\u{3}clean_method\0\u{3}detection_type\0\u{3}horizon_detection_enabled\0\u{3}tripod_head_was_moving\0\u{3}number_of_frames_to_process_concurrently\0\u{3}ignore_lower_pixels\0\u{3}pixel_replacement_overrides\0\u{3}static_neighbor_frame_overrides\0\u{3}aligned_neighbor_frame_overrides\0\u{3}write_outlier_group_files\0\u{3}write_frame_preview_files\0\u{1}video\0\u{3}star_version\0\u{3}number_aligned_neighbor_frames\0\u{3}number_static_neighbor_frames\0\u{4}\u{2}keypoint_memory_multiplier\0\u{3}outlier_memory_multiplier\0\u{3}merge_memory_multiplier\0\u{3}use_reference_horizon_smoothing\0\u{3}reference_horizon_smoothing_max_distance\0\u{3}use_reference_horizon_brightness_refinement\0\u{3}reference_horizon_brightness_refinement_search_radius\0\u{3}reference_horizon_brightness_refinement_hist_buckets\0\u{3}reference_horizon_neighborhood_size\0\u{3}horizon_spike_removal_enabled\0\u{3}horizon_spike_max_width\0\u{3}horizon_spike_max_deviation_fraction\0\u{3}horizon_spike_window_half\0\u{4}\u{7}allow_earth_alignment\0\u{3}alignment_max_keypoints\0\u{3}alignment_write_debug_images\0\u{4}\u{2}alignment_sky_horizon_extension\0\u{3}alignment_base_image_dilate_size\0\u{3}alignment_base_image_threshold_value\0\u{3}horizon_memory_multiplier\0\u{3}horizon_reservation_floor_mb\0\u{4}\u{2}max_concurrent_keypoint_ops\0\u{3}merge_streaming_threshold_mb\0\u{3}alignment_keypoint_detection_divisor\0\u{3}startup_horizon_frame_indices\0\u{3}startup_horizon_frame_position\0\u{3}use_gpu_acceleration\0\u{3}gpu_hardware_available\0\u{3}use_gpu_for_sift\0\u{3}use_gpu_for_akaze\0\u{3}resource_profile\0\u{3}reprocess_on_settings_change\0\u{3}max_mat_memory_fraction\0\u{3}gpu_device_name\0\u{3}image_sequence_dirname\0\u{3}cloud_aware_merge\0\u{3}pixel_threshold\0\u{3}custom_cpu_width\0\u{3}custom_qos\0\u{3}custom_gpu_width\0\u{3}custom_gpu_duty_cycle\0\u{3}custom_disk_streams_per_volume\0\u{3}custom_io_policy\0\u{3}start_custom_from_profile\0\u{3}output_jpeg_quality\0\u{3}render_video_after_processing\0\u{3}intermediate_data_deleted\0\u{c}\u{12}\u{1}\u{c} \u{1}\u{c}!\u{4}\u{c}%\u{1}\u{c})\u{1}\u{c}/\u{1}")
 
   fileprivate class _StorageClass {
     var _outputPath: String = String()
@@ -7584,10 +7548,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
     var _horizonSpikeMaxWidth: Int32? = nil
     var _horizonSpikeMaxDeviationFraction: Double? = nil
     var _horizonSpikeWindowHalf: Int32? = nil
-    var _useCannyForHorizonDetection: Bool? = nil
-    var _cannyMinThreshold: Double? = nil
-    var _cannyMaxThreshold: Double? = nil
-    var _cannyUseL2Gradient: Bool? = nil
     var _allowEarthAlignment: Bool? = nil
     var _alignmentMaxKeypoints: Int32? = nil
     var _alignmentWriteDebugImages: Bool? = nil
@@ -7662,10 +7622,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       _horizonSpikeMaxWidth = source._horizonSpikeMaxWidth
       _horizonSpikeMaxDeviationFraction = source._horizonSpikeMaxDeviationFraction
       _horizonSpikeWindowHalf = source._horizonSpikeWindowHalf
-      _useCannyForHorizonDetection = source._useCannyForHorizonDetection
-      _cannyMinThreshold = source._cannyMinThreshold
-      _cannyMaxThreshold = source._cannyMaxThreshold
-      _cannyUseL2Gradient = source._cannyUseL2Gradient
       _allowEarthAlignment = source._allowEarthAlignment
       _alignmentMaxKeypoints = source._alignmentMaxKeypoints
       _alignmentWriteDebugImages = source._alignmentWriteDebugImages
@@ -7748,10 +7704,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         case 29: try { try decoder.decodeSingularInt32Field(value: &_storage._horizonSpikeMaxWidth) }()
         case 30: try { try decoder.decodeSingularDoubleField(value: &_storage._horizonSpikeMaxDeviationFraction) }()
         case 31: try { try decoder.decodeSingularInt32Field(value: &_storage._horizonSpikeWindowHalf) }()
-        case 33: try { try decoder.decodeSingularBoolField(value: &_storage._useCannyForHorizonDetection) }()
-        case 34: try { try decoder.decodeSingularDoubleField(value: &_storage._cannyMinThreshold) }()
-        case 35: try { try decoder.decodeSingularDoubleField(value: &_storage._cannyMaxThreshold) }()
-        case 36: try { try decoder.decodeSingularBoolField(value: &_storage._cannyUseL2Gradient) }()
         case 38: try { try decoder.decodeSingularBoolField(value: &_storage._allowEarthAlignment) }()
         case 39: try { try decoder.decodeSingularInt32Field(value: &_storage._alignmentMaxKeypoints) }()
         case 40: try { try decoder.decodeSingularBoolField(value: &_storage._alignmentWriteDebugImages) }()
@@ -7887,18 +7839,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
       } }()
       try { if let v = _storage._horizonSpikeWindowHalf {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 31)
-      } }()
-      try { if let v = _storage._useCannyForHorizonDetection {
-        try visitor.visitSingularBoolField(value: v, fieldNumber: 33)
-      } }()
-      try { if let v = _storage._cannyMinThreshold {
-        try visitor.visitSingularDoubleField(value: v, fieldNumber: 34)
-      } }()
-      try { if let v = _storage._cannyMaxThreshold {
-        try visitor.visitSingularDoubleField(value: v, fieldNumber: 35)
-      } }()
-      try { if let v = _storage._cannyUseL2Gradient {
-        try visitor.visitSingularBoolField(value: v, fieldNumber: 36)
       } }()
       try { if let v = _storage._allowEarthAlignment {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 38)
@@ -8041,10 +7981,6 @@ extension Star_V1_Config: SwiftProtobuf.Message, SwiftProtobuf._MessageImplement
         if _storage._horizonSpikeMaxWidth != rhs_storage._horizonSpikeMaxWidth {return false}
         if _storage._horizonSpikeMaxDeviationFraction != rhs_storage._horizonSpikeMaxDeviationFraction {return false}
         if _storage._horizonSpikeWindowHalf != rhs_storage._horizonSpikeWindowHalf {return false}
-        if _storage._useCannyForHorizonDetection != rhs_storage._useCannyForHorizonDetection {return false}
-        if _storage._cannyMinThreshold != rhs_storage._cannyMinThreshold {return false}
-        if _storage._cannyMaxThreshold != rhs_storage._cannyMaxThreshold {return false}
-        if _storage._cannyUseL2Gradient != rhs_storage._cannyUseL2Gradient {return false}
         if _storage._allowEarthAlignment != rhs_storage._allowEarthAlignment {return false}
         if _storage._alignmentMaxKeypoints != rhs_storage._alignmentMaxKeypoints {return false}
         if _storage._alignmentWriteDebugImages != rhs_storage._alignmentWriteDebugImages {return false}

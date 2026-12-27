@@ -206,7 +206,7 @@ final class CombinedHorizonDetectorTests: XCTestCase {
     // MARK: - extractHorizonY
 
     /// Ground is anything at or below 127, not just pure black — deliberately more tolerant than
-    /// `HorizonScoring.extractHorizonYPerColumn`, which demands exactly 0, because this one reads
+    /// `HorizonMask.yPerColumn`, which demands exactly 0, because this one reads
     /// masks that may have been interpolated.
     func testGroundIsAnythingAtOrBelowMidGrey() {
         // a mask whose "ground" is mid grey rather than black
@@ -217,7 +217,7 @@ final class CombinedHorizonDetectorTests: XCTestCase {
         let viaCombined = CombinedHorizonDetector.extractHorizonY(from: soft)
         XCTAssertEqual(viaCombined[8], 16, "127 counts as ground here")
 
-        let viaScoring = HorizonScoring.extractHorizonYPerColumn(from: soft)
+        let viaScoring = HorizonMask.yPerColumn(from: soft)
         XCTAssertNil(viaScoring[8],
                      "the stricter extraction needs an exact zero, and finds no horizon at all")
     }
@@ -490,8 +490,8 @@ final class CombinedHorizonDetectorTests: XCTestCase {
 
     /// **The smoothness term measures differences across the *compacted* array, so a nil gap is
     /// bridged: columns 10 and 90 become adjacent and produce a large fake step.**  The comment says
-    /// "column-to-column diff", which is what `HorizonScoring.smoothnessScore` does properly by
-    /// requiring both neighbours to be defined.  This test constructs the gap by hand to show the
+    /// "column-to-column diff", which would take
+    /// both neighbours being defined.  This test constructs the gap by hand to show the
     /// mechanism is real.
     ///
     /// **Measured, and it never fires in production.**  `CombinedConfidenceMeasurement` ran all five

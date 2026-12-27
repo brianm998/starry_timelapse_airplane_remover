@@ -24,11 +24,8 @@ while(<FH>) {
     my ($decoding,
 	$encoding,
 	$codec_type,
-	$intra_frame_only,
-	$lossy,
-	$lossless,
 	$name,
-	$description) = ($1 ne '.', $2 ne '.', $3, $4 ne '.', $5 ne '.', $6, $7, $8);
+	$description) = ($1 ne '.', $2 ne '.', $3, $7, $8);
 
     my $encoders;
 
@@ -53,18 +50,12 @@ while(<FH>) {
 			    decoding => $decoding,
 			    encoding => $encoding,
 			    codec_type => $codec_type,
-			    intra_frame_only => $intra_frame_only,
-			    lossy => $lossy,
-			    lossless => $lossless,
 			    encoders => $encoders,
 			    description => $description};
     } else {
 	$codecs->{$name} = {decoding => $decoding,
 			    encoding => $encoding,
 			    codec_type => $codec_type,
-			    intra_frame_only => $intra_frame_only,
-			    lossy => $lossy,
-			    lossless => $lossless,
 			    encoders => $encoders,
 			    name => $name,
 			    description => $description};
@@ -146,59 +137,6 @@ foreach my $name (sort keys %$codecs) {
 print OUT "        }\n";
 print OUT "    }\n\n";
 
-print OUT "    public var isIntraFrameOnly: Bool {\n";
-print OUT "        switch self {\n";
-foreach my $name (sort keys %$codecs) {
-  if (exists $codecs->{$name}{real_name}) {
-    print OUT "        case .$codecs->{$name}{name}:\n";
-  } else {
-    print OUT "        case .$name:\n";
-  }
-  if($codecs->{$name}{intra_frame_only} == 1) {
-    print OUT "            true\n";
-  } else {
-    print OUT "            false\n";
-  }
-}
-print OUT "        }\n";
-print OUT "    }\n\n";
-
-
-print OUT "    public var isLossy: Bool {\n";
-print OUT "        switch self {\n";
-foreach my $name (sort keys %$codecs) {
-  if (exists $codecs->{$name}{real_name}) {
-    print OUT "        case .$codecs->{$name}{name}:\n";
-  } else {
-    print OUT "        case .$name:\n";
-  }
-  if($codecs->{$name}{lossy} == 1) {
-    print OUT "            true\n";
-  } else {
-    print OUT "            false\n";
-  }
-}
-print OUT "        }\n";
-print OUT "    }\n\n";
-
-
-print OUT "    public var isLossless: Bool {\n";
-print OUT "        switch self {\n";
-foreach my $name (sort keys %$codecs) {
-  if (exists $codecs->{$name}{real_name}) {
-    print OUT "        case .$codecs->{$name}{name}:\n";
-  } else {
-    print OUT "        case .$name:\n";
-  }
-  if($codecs->{$name}{lossless} == 1) {
-    print OUT "            true\n";
-  } else {
-    print OUT "            false\n";
-  }
-}
-print OUT "        }\n";
-print OUT "    }\n\n";
-
 print OUT "    public var description: String {\n";
 print OUT "        switch self {\n";
 foreach my $name (sort keys %$codecs) {
@@ -266,15 +204,9 @@ foreach my $name (sort keys %$codecs) {
 print OUT "        }\n";
 print OUT "    }\n\n";
 
-my $extra_info = {};
-
 my $encoders = {};
 
 foreach my $name (sort keys %$codecs) {
-  my $real_name = $name;
-  $real_name = $codecs->{$name}{name} if (exists $codecs->{$name}{real_name});
-
-
   ## XXX this needs to separate by encoder
   foreach my $encoder (@{$codecs->{$name}{encoders}}) {
 
@@ -303,22 +235,6 @@ foreach my $name (sort keys %$codecs) {
   }
 }
 
-print OUT "    public var name: String? {\n";
-print OUT "        switch self {\n";
-foreach my $name (sort keys %$codecs) {
-  my $real_name = $name;
-  $real_name = $codecs->{$name}{name} if (exists $codecs->{$name}{real_name});
-  print OUT "        case .$real_name:\n";
-  if(exists $extra_info->{$name}{description}) {
-    my $value = $extra_info->{$name}{description};
-    $value =~ s/\"/\\\"/g;
-    print OUT "            return \"$value\"\n";
-  } else {
-    print OUT "            return nil\n";
-  }
-}
-print OUT "        }\n";
-print OUT "    }\n";
 print OUT "}\n\n";
 
 print OUT "public enum CodecType: Codable {\n";

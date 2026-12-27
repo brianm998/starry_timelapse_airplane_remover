@@ -6,17 +6,33 @@ public struct HomographyResultsCodable: Codable, Sendable {
     public let frameIndex: Int
     public let neighborHomography: [AlignmentWarpInfoCodable]
 
+    /// What the aligner measured, kept beside a `neighborHomography` that validation
+    /// substituted, so that a later run judges the measurement again and never reads a
+    /// substitute as one.  Nil when `neighborHomography` is the measurement, as it is in every
+    /// row an older version wrote.  Empty when the frame had no stored set to measure.
+    public let measuredNeighborHomography: [AlignmentWarpInfoCodable]?
+
+    /// The set the aligner measured, nil when it measured none.
+    public var measured: HomographyResultsCodable? {
+        guard let measuredNeighborHomography else { return self }
+        if measuredNeighborHomography.isEmpty { return nil }
+        return HomographyResultsCodable(for: frameIndex, with: measuredNeighborHomography)
+    }
+
     public var total: Int { neighborHomography.count }
 
     public init(for frameIndex: Int,
-                with neighborHomography: [AlignmentWarpInfoCodable])
+                with neighborHomography: [AlignmentWarpInfoCodable],
+                measured: [AlignmentWarpInfoCodable]? = nil)
     {
         self.frameIndex = frameIndex
+        self.measuredNeighborHomography = measured?.sorted { $0.frameIndex < $1.frameIndex }
         self.neighborHomography = neighborHomography.sorted { $0.frameIndex < $1.frameIndex }
     }
     
     public init(from result: HomographyResult) {
         self.frameIndex = Int(result.frameIndex)
+        self.measuredNeighborHomography = nil
         self.neighborHomography = result.warpInfo
           .map { $0.toCodable() }
           .sorted { $0.frameIndex < $1.frameIndex }

@@ -290,6 +290,28 @@ jobs:
           ./gradlew packageDeb -Pffmpegdir="$PWD/../ffmpeg-bin" --no-daemon --stacktrace --console=plain
           packaging/name-installers.sh build/compose/binaries/main/deb
 
+      # In a bare container apt brings only what the package's Depends declares.
+      - name: Install the .deb in a clean container
+        working-directory: star-desktop/build/compose/binaries/main/deb
+        run: |
+          dpkg-deb -f ./*.deb Depends
+          # jpackage's postinst runs xdg-desktop-menu, which needs an applications and a
+          # desktop-directories folder; a bare image has neither. linux-e2e creates the same ones.
+          docker run --rm -v "$PWD:/pkg:ro" ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            mkdir -p /usr/share/applications /usr/share/desktop-directories /etc/xdg/menus/applications-merged
+            apt-get install -y --no-install-recommends /pkg/*.deb
+            for f in stard ffmpeg ffprobe; do
+              bin="/opt/star/lib/app/resources/$f"
+              test -x "$bin"
+              # ldd fails on a static binary, which has nothing to resolve.
+              libs="$(ldd "$bin" 2>&1 || true)"
+              echo "$f: $libs"
+              if grep -q "not found" <<< "$libs"; then echo "::error::$f has unresolved libraries"; exit 1; fi
+            done
+          '
+
       - name: Upload .deb artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

@@ -97,19 +97,16 @@ final class ConfigStageClassificationTests: XCTestCase {
         "useGPUForAKAZE": .unrecordedGap("keypoints: a separate port of AKAZE, not OpenCV's"),
     ]
 
-    /// Static and moving, automatic and selective, and each horizon detector: between them
+    /// Static and moving, automatic and selective: between them
     /// every branch that decides which settings `ArtifactInputs` records.
     private static func baseConfigs() -> [Config] {
         var bases: [Config] = []
         for moving in [false, true] {
             for cleanMethod in [CleanMethod.automatic(false), .selective] {
-                for combined in [true, false] {
-                    var config = Config()
-                    config.tripodHeadWasMoving = moving
-                    config.cleanMethod = cleanMethod
-                    config.useCombinedHorizonDetection = combined
-                    bases.append(config)
-                }
+                var config = Config()
+                config.tripodHeadWasMoving = moving
+                config.cleanMethod = cleanMethod
+                bases.append(config)
             }
         }
         return bases
