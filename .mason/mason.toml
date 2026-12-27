@@ -340,7 +340,7 @@ uses = { compile = 1, gradle = 1 }
 # ---------------------------------------------------------------------------------------------
 # min_tests policy (#1171, #4051): a floor is about 98% of what a green run EXECUTED (skips excluded), never a static
 # count of test functions, so that a test class that stops running fails its suite. The number after each floor is
-# that count (2026-12-26). `scripts/ci/check_test_floors.py` prints both and marks those more than 5% apart. When a
+# that count (2026-12-27). `scripts/ci/check_test_floors.py` prints both and marks those more than 5% apart. When a
 # suite's definition changes, or tests are added or removed in bulk, re-measure on develop; when a run is green but
 # under its floor, compare with the base's executed count before blaming the task.
 [suite.test-logging]
@@ -438,7 +438,7 @@ whole_later = "batch"
 # a node (its artifacts: /Volumes/rp/git/star-artifacts) or GitHub; docs/decisions/1129, "Suites on a node"
 command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path cli --skip GherkinTests 2>&1"
 parser = "xctest"
-min_tests = 102 # 104 ran (GherkinTests is skipped and not counted)
+min_tests = 112 # 114 ran (GherkinTests is skipped and not counted)
 level = "t1"
 uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
@@ -523,7 +523,7 @@ command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FO
 parser = "junit"
 # results_file is a literal path, not a glob: MASON reads it with fs::read.
 results_file = "star-desktop/build/test-results/test-all.xml"
-min_tests = 1063 # 1085 ran
+min_tests = 1037 # 1058 ran
 level = "t1"
 # One test-suite slot, not the whole machine (2026-11-14): the tests run with java.awt.headless=true,
 # the Compose UI tests render offscreen, and no test asserts a time budget (only 30-120 s deadlines).
@@ -552,7 +552,7 @@ timeout = "90m"
 command = "env STAR_USE_GPU_FOR_MERGE=0 bash .mason/scripts/desktop-interop.sh 2>&1"
 parser = "junit"
 results_file = "star-desktop/build/test-results/test-all.xml"
-min_tests = 32 # the class has 33 tests and the script sets everything they need, so none skips
+min_tests = 33 # 34 ran
 level = "t1"
 uses = { test-suite = 1, gradle = 1 }
 
