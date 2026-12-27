@@ -3,9 +3,12 @@ package com.star.desktop.ui.sequence
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -119,6 +122,14 @@ class ProcessingPauseTest {
     private fun until(condition: () -> Boolean): Boolean =
         runBlocking { withTimeoutOrNull(5_000) { while (!condition()) delay(5); true } ?: false }
 
+    /**
+     * Waits for the tagged button to read [text]. The view model changes on [Dispatchers.Default] and the button follows it only when it
+     * recomposes, so waiting on the view model is not enough before looking at the button.
+     */
+    private fun ComposeUiTest.waitForText(tag: String, text: String) = waitUntil(timeoutMillis = 5_000) {
+        onAllNodes(hasTestTag(tag) and hasTextExactly(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
     @Test fun pauseAsksTheDaemonAndResumeCarriesOn() {
         val vm = running()
         assertFalse(vm.isPaused.value)
@@ -154,14 +165,10 @@ class ProcessingPauseTest {
         val button = onNodeWithTag("processing.pause", useUnmergedTree = true)
         button.assertTextEquals(localized("ui.pause_processing"))
         button.performClick()
-        waitUntil(timeoutMillis = 5_000) { vm.isPaused.value }
-        waitForIdle()
-        button.assertTextEquals(localized("ui.resume_processing"))
+        waitForText("processing.pause", localized("ui.resume_processing"))
         onNodeWithTag("processing.stop", useUnmergedTree = true).assertTextEquals(localized("ui.stop_processing"))
         button.performClick()
-        waitUntil(timeoutMillis = 5_000) { !vm.isPaused.value }
-        waitForIdle()
-        button.assertTextEquals(localized("ui.pause_processing"))
+        waitForText("processing.pause", localized("ui.pause_processing"))
     }
 
     @Test fun underTheFrameStopIsABlueResumeWhilePaused() = runComposeUiTest {
@@ -176,16 +183,12 @@ class ProcessingPauseTest {
         assertTrue(red.red > red.blue + 0.3f, "Stop is red: $red")
 
         vm.pauseProcessing()
-        waitUntil(timeoutMillis = 5_000) { vm.isPaused.value }
-        waitForIdle()
-        button.assertTextEquals(localized("ui.resume"))
+        waitForText("processing.stop_or_resume", localized("ui.resume"))
         val blue = ground()
         assertTrue(blue.blue > blue.red + 0.3f, "Resume is blue: $blue")
 
         button.performClick()
-        waitUntil(timeoutMillis = 5_000) { !vm.isPaused.value }
-        waitForIdle()
-        button.assertTextEquals(localized("ui.stop"))
+        waitForText("processing.stop_or_resume", localized("ui.stop"))
         assertTrue(vm.isProcessing.value, "Resume does not stop the run")
         assertFalse("Processing.Cancel" in methods, "$methods")
 
