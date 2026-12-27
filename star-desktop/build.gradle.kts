@@ -717,13 +717,26 @@ tasks.register<Test>("gherkinTest") {
     }
 }
 
-// Resolves (downloads) the test runtime classpaths without running a test: the junit launcher/engine jars are otherwise first fetched when
-// a test task executes, after CI's retrying warm-up (scripts/ci/gradle-warm-retry.sh) is over.
-tasks.register("resolveTestRuntimeClasspaths") {
+// Downloads every external dependency (the compiler and protoc among them) without compiling anything, so CI can retry the download alone
+// (scripts/ci/gradle-warm-retry.sh): junit's launcher/engine jars are otherwise first fetched when a test task executes. The project's own
+// outputs are filtered out, which is what keeps this from building them.
+tasks.register("resolveDependencies") {
     group = "verification"
-    description = "Download the test and gherkinTest runtime classpaths (no tests run)."
-    inputs.files(gherkinTestSourceSet.runtimeClasspath, sourceSets["test"].runtimeClasspath)
-    doLast {}
+    description = "Download the dependencies of the compile and test tasks (compiles nothing)."
+    doLast {
+        // Only what building and testing resolve: the plugins also declare configurations (hot reload, ABI validation) that nothing here uses.
+        val classpaths = listOf("main", "test", "gherkinTest").map { sourceSets[it] }.flatMap {
+            listOf(it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName, it.annotationProcessorConfigurationName,
+                it.getTaskName("", "protobuf"), it.getTaskName("", "compileProtoPath"), it.getTaskName("", "kotlinScriptDefExtensions"))
+        }
+        val tools = listOf("protobufToolsLocator_protoc", "kotlinBuildToolsApiClasspath",
+            "kotlinCompilerPluginClasspathMain", "kotlinCompilerPluginClasspathTest", "kotlinCompilerPluginClasspathGherkinTest")
+        (classpaths + tools).forEach { name ->
+            configurations.getByName(name).incoming.artifactView {
+                componentFilter { it is ModuleComponentIdentifier }
+            }.files.files
+        }
+    }
 }
 
 // Headless engine smoke harness (no spaces in any property value — Gradle's CLI parser otherwise
