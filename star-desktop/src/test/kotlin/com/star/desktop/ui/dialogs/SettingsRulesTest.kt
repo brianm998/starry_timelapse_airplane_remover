@@ -3,7 +3,6 @@ package com.star.desktop.ui.dialogs
 import com.star.desktop.domain.CleanMethodTexts
 import com.star.desktop.domain.HighLevelClean
 import com.star.desktop.domain.SettingsEdit
-import com.star.desktop.i18n.localized
 import com.star.proto.CleanMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,36 +22,30 @@ class SettingsRulesTest {
 
     private fun enabled(label: String, e: SettingsEdit) = field(label).enabled(e)
 
-    private val horizonRows = listOf("Canny edge detection", "Canny min threshold", "Canny max threshold", "Canny L2 gradient")
     private val referenceRows = listOf(
         "Reference horizon smoothing", "Smoothing max distance", "Brightness refinement", "Refinement search radius", "Refinement hist buckets",
         "Neighborhood size", "Spike removal", "Spike max width", "Spike max deviation", "Spike window half",
     )
-    private val everything = arrayOf("Canny edge detection", "Reference horizon smoothing", "Brightness refinement", "Spike removal")
+    private val everything = arrayOf("Reference horizon smoothing", "Brightness refinement", "Spike removal")
 
     @Test fun aSkyOnlySequenceHasNoHorizonToTune() {
         val e = edit(horizon = false, on = everything)
-        for (label in horizonRows + referenceRows) assertFalse(enabled(label, e), "$label applies to a sequence with no horizon")
+        for (label in referenceRows) assertFalse(enabled(label, e), "$label applies to a sequence with no horizon")
     }
 
     @Test fun aFixedCameraHasNoReferenceHorizonsToSmoothBetween() {
         val e = edit(horizon = true, moving = false, on = everything)
         for (label in referenceRows) assertFalse(enabled(label, e), "$label applies to a camera that did not move")
-        // The ordinary horizon rows still do.
-        for (label in horizonRows) assertTrue(enabled(label, e), "$label should apply to a fixed camera with a horizon")
     }
 
     @Test fun aMovingCameraWithAHorizonHasEveryHorizonRowOnceTheTogglesAboveAreOn() {
+        assertEquals(referenceRows, HORIZON_FIELDS.map { it.label })
         val e = edit(on = everything)
-        for (label in horizonRows + referenceRows) assertTrue(enabled(label, e), label)
+        for (label in referenceRows) assertTrue(enabled(label, e), label)
     }
 
     @Test fun aSubSettingMeansNothingWhileItsParentIsOff() {
-        val noCanny = edit(on = arrayOf("Reference horizon smoothing", "Brightness refinement", "Spike removal"))
-        for (label in listOf("Canny min threshold", "Canny max threshold", "Canny L2 gradient")) assertFalse(enabled(label, noCanny), label)
-        assertTrue(enabled("Canny edge detection", noCanny), "the toggle itself is still there to turn on")
-
-        val noSmoothing = edit(on = arrayOf("Canny edge detection", "Brightness refinement", "Spike removal"))
+        val noSmoothing = edit(on = arrayOf("Brightness refinement", "Spike removal"))
         assertFalse(enabled("Smoothing max distance", noSmoothing))
         assertTrue(enabled("Reference horizon smoothing", noSmoothing))
 
@@ -157,9 +150,6 @@ class SettingsRulesTest {
         assertFalse(divisor.isValid("0.99", 1))
         assertFalse(divisor.isValid("8.01", 1))
 
-        val canny = field("Canny min threshold") as DoubleField
-        assertEquals(1.0, canny.min)
-        assertEquals(300.0, canny.max)
         val spike = field("Spike max deviation") as DoubleField
         assertEquals(0.001 to 0.5, spike.min to spike.max)
     }
@@ -193,12 +183,6 @@ class SettingsRulesTest {
         }
     }
 
-    @Test fun aYesNoSettingExplainsBothOfItsChoices() {
-        assertEquals(2, field("Canny edge detection").helpKeys.size)
-        assertEquals(2, field("Canny L2 gradient").helpKeys.size)
-        assertTrue(field("Canny edge detection").helpText()!!.contains("\n\n"), "a paragraph for each")
-    }
-
     @Test fun helpIsKeptForRealFieldsOnly() {
         val labels = all.map { it.label }.toSet()
         assertEquals(emptySet(), FIELD_HELP.keys - labels, "help for a setting that is not there")
@@ -216,40 +200,5 @@ class SettingsRulesTest {
                 com.star.desktop.i18n.Strings.setOverride(null)
             }
         }
-    }
-
-    private fun choices(label: String) = (field(label) as BoolField).choices
-
-    @Test fun cannyRowsAreTwoChoicesWithTheGuisLabels() {
-        val canny = choices("Canny edge detection")!!
-        assertEquals(listOf("Yes", "No"), canny.map { localized(it.labelKey) })
-        assertEquals(listOf(true, false), canny.map { it.value })
-        val gradient = choices("Canny L2 gradient")!!
-        assertEquals(listOf("L1 Norm", "L2 Norm"), gradient.map { localized(it.labelKey) })
-        // Choosing L2 sets the same boolean the switch did: canny_use_l2_gradient = true.
-        assertEquals(listOf(false, true), gradient.map { it.value })
-    }
-
-    @Test fun cannyChoicesHaveTheGuisHoverTexts() {
-        assertEquals(
-            listOf("ui.canny_yes_help", "ui.canny_no_help"),
-            choices("Canny edge detection")!!.map { it.helpKey },
-        )
-        assertEquals(listOf("ui.l1_norm_help", "ui.l2_norm_help"), choices("Canny L2 gradient")!!.map { it.helpKey })
-        for (c in choices("Canny edge detection")!! + choices("Canny L2 gradient")!!) {
-            assertTrue(localized(c.helpKey) != c.helpKey && localized(c.helpKey).isNotBlank(), "${c.helpKey} has no text")
-        }
-    }
-
-    @Test fun cannyRowsKeepTheirEnablement() {
-        val skyOnly = edit(horizon = false, on = arrayOf("Canny edge detection"))
-        assertFalse(enabled("Canny edge detection", skyOnly))
-        assertFalse(enabled("Canny L2 gradient", skyOnly))
-        val cannyOff = edit()
-        assertTrue(enabled("Canny edge detection", cannyOff))
-        assertFalse(enabled("Canny L2 gradient", cannyOff))
-        val cannyOn = edit(on = arrayOf("Canny edge detection"))
-        assertTrue(enabled("Canny edge detection", cannyOn))
-        assertTrue(enabled("Canny L2 gradient", cannyOn))
     }
 }

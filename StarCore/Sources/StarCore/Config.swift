@@ -1074,20 +1074,6 @@ public struct Config: Codable, Sendable {
     // control in the gui and in star-desktop that did nothing.  Proto field 32 is
     // reserved.
 
-    // should we use canny edge detection along with otsu for horizon detection?
-    // or just otsu?  Defaults to true (use both)
-    public var useCannyForHorizonDetection: Bool = true
-
-    // min threshold for canny edge detection for finding horizons
-    public var cannyMinThreshold: Double = 50
-
-    // max threshold for canny edge detection for finding horizons
-    public var cannyMaxThreshold: Double = 120
-
-    // should canny edge detection use the L2 Gradient or edge gradient?
-    // true is for the L2Gradient, which is the default
-    public var cannyUseL2Gradient: Bool = true
-    
     // How many frames the pipeline may work on at once.  Physical cores rather than the
     // logical count `ProcessInfo` reports: see `PhysicalCores`, which explains why the
     // hyperthreads are not worth counting here and why over-counting them costs RAM.
@@ -1729,10 +1715,6 @@ public struct Config: Codable, Sendable {
         self.useTemporalStaticHorizon = try c.decodeIfPresent(Bool.self, forKey: .useTemporalStaticHorizon) ?? self.useTemporalStaticHorizon
         self.temporalHorizonSampleCount = try c.decodeIfPresent(Int.self, forKey: .temporalHorizonSampleCount) ?? self.temporalHorizonSampleCount
         self.useHorizonConsensus = try c.decodeIfPresent(Bool.self, forKey: .useHorizonConsensus) ?? self.useHorizonConsensus
-        self.useCannyForHorizonDetection = try c.decodeIfPresent(Bool.self, forKey: .useCannyForHorizonDetection) ?? self.useCannyForHorizonDetection
-        self.cannyMinThreshold = try c.decodeIfPresent(Double.self, forKey: .cannyMinThreshold) ?? self.cannyMinThreshold
-        self.cannyMaxThreshold = try c.decodeIfPresent(Double.self, forKey: .cannyMaxThreshold) ?? self.cannyMaxThreshold
-        self.cannyUseL2Gradient = try c.decodeIfPresent(Bool.self, forKey: .cannyUseL2Gradient) ?? self.cannyUseL2Gradient
 
         self.numberOfFramesToProcessConcurrently = try c.decodeIfPresent(Int.self, forKey: .numberOfFramesToProcessConcurrently) ?? self.numberOfFramesToProcessConcurrently
         // Old configs have no profile and start at Full; their frame count waits in Custom.
