@@ -113,7 +113,7 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
                                 completed.bump()
                             },
                             errorClosure: { record.errors.append($0) })
-        try await waitUntil("the run to finish (\(record.diagnostics))") { completed.value == 1 }
+        try await waitUntil("the run to finish") { completed.value == 1 }
         XCTAssertEqual(record.errors.elements(), [], record.diagnostics)
 
         XCTAssertEqual(trimsAtReport.value, 1,
