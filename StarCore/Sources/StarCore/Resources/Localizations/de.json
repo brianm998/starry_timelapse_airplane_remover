@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "Das Engine-Programm fehlt oder kann nicht ausgeführt werden. Installieren Sie star neu und prüfen Sie, ob eine Antivirensoftware es blockiert hat.",
   "warning.gpu_merge_failed.message": "Die GPU hat einen Fehler gemeldet, daher wird für den Rest dieses Durchlaufs auf der CPU zusammengeführt.",
   "warning.gpu_merge_failed.suggestion": "Es ist nichts zu tun: Der Durchlauf läuft weiter, nur langsamer. Falls das wiederholt passiert, schalten Sie das Zusammenführen auf der GPU in den Verarbeitungseinstellungen aus.",
-  "error.outlier_file_unreadable": "Die gespeicherte Ausreißerdatei {0} kann nicht gelesen werden. star hat sie unverändert gelassen und die Ausreißer dieses Bildes nicht erneut gesucht."
+  "error.outlier_file_unreadable": "Die gespeicherte Ausreißerdatei {0} kann nicht gelesen werden. star hat sie unverändert gelassen und die Ausreißer dieses Bildes nicht erneut gesucht.",
+  "error.star_keypoints_failed": "Bild {0}: Erkennung der Stern-Keypoints fehlgeschlagen: {1}",
+  "error.ground_keypoints_failed": "Bild {0}: Erkennung der Boden-Keypoints fehlgeschlagen: {1}",
+  "error.star_alignment_failed": "Bild {0}: Sternausrichtung fehlgeschlagen: {1}",
+  "error.ground_alignment_failed": "Bild {0}: Bodenausrichtung fehlgeschlagen: {1}"
 }

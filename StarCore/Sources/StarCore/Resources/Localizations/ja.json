@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "エンジンのプログラムが見つからないか、実行できません。star を再インストールし、ウイルス対策ソフトがブロックしていないか確認してください。",
   "warning.gpu_merge_failed.message": "GPU がエラーを報告したため、この実行の残りは CPU で合成します。",
   "warning.gpu_merge_failed.suggestion": "対応は不要です。処理は速度を落として続行します。繰り返し起こる場合は、処理設定で GPU 合成をオフにしてください。",
-  "error.outlier_file_unreadable": "保存された外れ値ファイル {0} を読み込めません。star はファイルを変更せず、このフレームの外れ値を再検出していません。"
+  "error.outlier_file_unreadable": "保存された外れ値ファイル {0} を読み込めません。star はファイルを変更せず、このフレームの外れ値を再検出していません。",
+  "error.star_keypoints_failed": "フレーム {0}: 星の特徴点の検出に失敗しました: {1}",
+  "error.ground_keypoints_failed": "フレーム {0}: 地上の特徴点の検出に失敗しました: {1}",
+  "error.star_alignment_failed": "フレーム {0}: 星の位置合わせに失敗しました: {1}",
+  "error.ground_alignment_failed": "フレーム {0}: 地上の位置合わせに失敗しました: {1}"
 }

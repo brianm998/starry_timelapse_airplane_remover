@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "Program mesin tidak ada atau tidak dapat dijalankan. Instal ulang star, dan periksa apakah perangkat lunak antivirus telah memblokirnya.",
   "warning.gpu_merge_failed.message": "GPU melaporkan kesalahan, jadi sisa proses ini digabungkan di CPU.",
   "warning.gpu_merge_failed.suggestion": "Tidak perlu melakukan apa pun: proses tetap berjalan, hanya lebih lambat. Jika terus terjadi, matikan penggabungan GPU di pengaturan pemrosesan.",
-  "error.outlier_file_unreadable": "Berkas pencilan tersimpan {0} tidak dapat dibaca. star membiarkannya tanpa perubahan dan tidak mencari ulang pencilan bingkai ini."
+  "error.outlier_file_unreadable": "Berkas pencilan tersimpan {0} tidak dapat dibaca. star membiarkannya tanpa perubahan dan tidak mencari ulang pencilan bingkai ini.",
+  "error.star_keypoints_failed": "frame {0}: deteksi titik kunci bintang gagal: {1}",
+  "error.ground_keypoints_failed": "frame {0}: deteksi titik kunci tanah gagal: {1}",
+  "error.star_alignment_failed": "frame {0}: penyelarasan bintang gagal: {1}",
+  "error.ground_alignment_failed": "frame {0}: penyelarasan tanah gagal: {1}"
 }

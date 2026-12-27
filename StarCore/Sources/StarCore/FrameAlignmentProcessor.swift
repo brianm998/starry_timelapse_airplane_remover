@@ -64,6 +64,17 @@ final public actor FrameAlignmentProcessor {
     private var neighborEarthHomography: HomographyResultsCodable? = nil
     private var neighborStarHomography: HomographyResultsCodable? = nil
 
+    /// Why this run's keypoint detection failed, per aligned type, so the homography step
+    /// reports it instead of detecting a second time.
+    private var detectionFailures: [FrameViewMode: any Error] = [:]
+    /// How many times detection has been started, for tests.
+    private(set) var detectionAttempts = 0
+
+    /// Called where a run starts: an earlier run's failure is not this one's.
+    func clearDetectionFailures() {
+        detectionFailures = [:]
+    }
+
     private var alignmentFrames: [Int] = []
     private var staticNeighborFrames: [Int] = []
 
@@ -486,7 +497,7 @@ final public actor FrameAlignmentProcessor {
         let homographyWidth = Int32(self.width)
         let homographyHeight = Int32(self.height)
         let result = try await NativeWork.runUnlessCancelled { [self] in
-            ImageAligner.computeHomography(
+            try ImageAligner.computeHomography(
              baseKeypoints: homographyKeypoints,
              frameIndex: Int32(homographyIndex),
              neighbors: homographyNeighbors,
@@ -620,6 +631,9 @@ final public actor FrameAlignmentProcessor {
             return features
         }
 
+        // The homography fallback does not retry what this run's KeypointOp already failed at.
+        if selfGating, let failure = detectionFailures[type] { throw failure }
+
         // Past this point we are going to run SIFT/AKAZE, which measures ~42x the raw
         // frame — 9.9GB at 42MP. A caller that is not a KeypointOp has to take the same
         // limiter slot and reservation a KeypointOp would, or N of these run concurrently
@@ -659,6 +673,25 @@ final public actor FrameAlignmentProcessor {
             }
         }
 
+        detectionAttempts += 1
+        detectionFailures[type] = nil
+        do {
+            return try await detectFeatures(of: type, alignmentType: alignmentType,
+                                            config: config, writingTo: fullPath)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            detectionFailures[type] = error
+            throw error
+        }
+    }
+
+    private func detectFeatures(
+      of type: FrameViewMode,
+      alignmentType: AlignmentType,
+      config: Config,
+      writingTo fullPath: String
+    ) async throws -> OCVFeatureSet {
         Log.i("frame \(frameIndex) creating aligned image of type \(type)")
         switch type {
         case .starAligned:
@@ -715,7 +748,7 @@ final public actor FrameAlignmentProcessor {
         let featureIndex = self.frameIndex
         let featureAlignmentType = alignmentType
         let results = try await NativeWork.runUnlessCancelled {
-            ImageAligner.findFeatures(
+            try ImageAligner.findFeatures(
              baseImage: baseMat,
              frameIndex: Int32(featureIndex),
              matchMethod: .knnLowes,
@@ -741,33 +774,30 @@ final public actor FrameAlignmentProcessor {
              useGPUForAKAZE: featureConfig.useGPUForAKAZE
            )
         }
-        if let results {
-            Log.d("frame \(frameIndex) got \(results.keypointCount) keypoints")
+        Log.d("frame \(frameIndex) got \(results.keypointCount) keypoints")
 
-            // Blocking file write of the whole feature set: off the cooperative pool.
-            let wrote = await NativeWork.run { results.write(toFilename: fullPath) }
-            if wrote {
-                Log.d("frame \(frameIndex) wrote results to \(fullPath)")
-            } else {
-                Log.w("frame \(frameIndex) failed to write results to \(fullPath)")
-            }
-
-            // Pre-populate the keypoint cache so neighbor HomographyOps find
-            // this frame's features without a disk round-trip.
-            await keypointCache.store(results, forFilename: fullPath)
-
-            switch type {
-            case .starAligned:
-                self.skyKeyPoints = results
-            case .earthAligned:
-                self.earthKeyPoints = results
-            default:
-                throw "unknown type \(type)"
-            }
-
-            return results
+        // Blocking file write of the whole feature set: off the cooperative pool.
+        let wrote = await NativeWork.run { results.write(toFilename: fullPath) }
+        if wrote {
+            Log.d("frame \(frameIndex) wrote results to \(fullPath)")
+        } else {
+            Log.w("frame \(frameIndex) failed to write results to \(fullPath)")
         }
-        return nil
+
+        // Pre-populate the keypoint cache so neighbor HomographyOps find
+        // this frame's features without a disk round-trip.
+        await keypointCache.store(results, forFilename: fullPath)
+
+        switch type {
+        case .starAligned:
+            self.skyKeyPoints = results
+        case .earthAligned:
+            self.earthKeyPoints = results
+        default:
+            throw "unknown type \(type)"
+        }
+
+        return results
     }
 
     // MARK: - Aligned Image Creation

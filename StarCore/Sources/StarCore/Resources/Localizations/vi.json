@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "Chương trình công cụ bị thiếu hoặc không thể chạy. Hãy cài đặt lại star và kiểm tra xem phần mềm diệt virus có chặn nó không.",
   "warning.gpu_merge_failed.message": "GPU báo lỗi, nên phần còn lại của lượt chạy này được trộn trên CPU.",
   "warning.gpu_merge_failed.suggestion": "Bạn không cần làm gì: lượt chạy vẫn tiếp tục, chỉ chậm hơn. Nếu việc này lặp lại, hãy tắt trộn trên GPU trong cài đặt xử lý.",
-  "error.outlier_file_unreadable": "Không thể đọc tệp ngoại lai đã lưu {0}. star giữ nguyên tệp và không tìm lại các ngoại lai của khung này."
+  "error.outlier_file_unreadable": "Không thể đọc tệp ngoại lai đã lưu {0}. star giữ nguyên tệp và không tìm lại các ngoại lai của khung này.",
+  "error.star_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của sao: {1}",
+  "error.ground_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của mặt đất: {1}",
+  "error.star_alignment_failed": "khung hình {0}: căn chỉnh sao thất bại: {1}",
+  "error.ground_alignment_failed": "khung hình {0}: căn chỉnh mặt đất thất bại: {1}"
 }
