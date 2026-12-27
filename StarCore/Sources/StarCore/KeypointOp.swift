@@ -104,7 +104,8 @@ final class KeypointOp: AsyncOperation, @unchecked Sendable {
         } catch is CancellationError {
             Log.d("frame \(frame.frameIndex) keypoint detection cancelled")
         } catch {
-            let str = "frame \(frame.frameIndex) error during keypoint detection: \(error)"
+            let key = mode == .earthAligned ? "error.ground_keypoints_failed" : "error.star_keypoints_failed"
+            let str = localized(key, frame.frameIndex, "\(error)")
             Log.e(str)
             errorClosure(str)
         }

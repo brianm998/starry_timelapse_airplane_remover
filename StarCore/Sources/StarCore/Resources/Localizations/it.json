@@ -1368,5 +1368,9 @@
   "ui.engine_death.not_found": "Il programma del motore manca o non può essere eseguito. Reinstalla star e controlla che l'antivirus non lo abbia bloccato.",
   "warning.gpu_merge_failed.message": "La GPU ha segnalato un errore, quindi il resto di questa esecuzione unisce sulla CPU.",
   "warning.gpu_merge_failed.suggestion": "Non serve fare nulla: l'esecuzione continua, più lentamente. Se succede di nuovo, disattiva l'unione su GPU nelle impostazioni di elaborazione.",
-  "error.outlier_file_unreadable": "Impossibile leggere il file degli anomali salvato {0}. star lo ha lasciato invariato e non ha cercato di nuovo gli anomali di questo fotogramma."
+  "error.outlier_file_unreadable": "Impossibile leggere il file degli anomali salvato {0}. star lo ha lasciato invariato e non ha cercato di nuovo gli anomali di questo fotogramma.",
+  "error.star_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave delle stelle non riuscito: {1}",
+  "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
+  "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
+  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}"
 }

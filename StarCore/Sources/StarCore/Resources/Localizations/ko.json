@@ -1368,5 +1368,9 @@
   "ui.engine_death.not_found": "엔진 프로그램이 없거나 실행할 수 없습니다. star를 다시 설치하고 백신 소프트웨어가 차단하지 않았는지 확인하세요.",
   "warning.gpu_merge_failed.message": "GPU에서 오류가 보고되어 이번 실행의 나머지는 CPU에서 병합합니다.",
   "warning.gpu_merge_failed.suggestion": "할 일은 없습니다. 실행은 더 느리게 계속됩니다. 계속 발생하면 처리 설정에서 GPU 병합을 끄세요.",
-  "error.outlier_file_unreadable": "저장된 이상치 파일 {0}을(를) 읽을 수 없습니다. star는 파일을 그대로 두었으며 이 프레임의 이상치를 다시 찾지 않았습니다."
+  "error.outlier_file_unreadable": "저장된 이상치 파일 {0}을(를) 읽을 수 없습니다. star는 파일을 그대로 두었으며 이 프레임의 이상치를 다시 찾지 않았습니다.",
+  "error.star_keypoints_failed": "프레임 {0}: 별 특징점 검출에 실패했습니다: {1}",
+  "error.ground_keypoints_failed": "프레임 {0}: 지면 특징점 검출에 실패했습니다: {1}",
+  "error.star_alignment_failed": "프레임 {0}: 별 정렬에 실패했습니다: {1}",
+  "error.ground_alignment_failed": "프레임 {0}: 지면 정렬에 실패했습니다: {1}"
 }

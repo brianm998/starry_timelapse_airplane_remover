@@ -1368,5 +1368,9 @@
   "ui.engine_death.not_found": "O programa do motor está ausente ou não pode ser executado. Reinstale o star e verifique se o antivírus não o bloqueou.",
   "warning.gpu_merge_failed.message": "A GPU informou um erro, então o restante desta execução é mesclado na CPU.",
   "warning.gpu_merge_failed.suggestion": "Não é preciso fazer nada: a execução continua, mais devagar. Se isso continuar acontecendo, desative a mesclagem na GPU nos ajustes de processamento.",
-  "error.outlier_file_unreadable": "Não foi possível ler o arquivo de discrepantes salvo {0}. O star o deixou inalterado e não procurou novamente os discrepantes deste quadro."
+  "error.outlier_file_unreadable": "Não foi possível ler o arquivo de discrepantes salvo {0}. O star o deixou inalterado e não procurou novamente os discrepantes deste quadro.",
+  "error.star_keypoints_failed": "quadro {0}: falha na detecção de pontos-chave das estrelas: {1}",
+  "error.ground_keypoints_failed": "quadro {0}: falha na detecção de pontos-chave do solo: {1}",
+  "error.star_alignment_failed": "quadro {0}: falha no alinhamento das estrelas: {1}",
+  "error.ground_alignment_failed": "quadro {0}: falha no alinhamento do solo: {1}"
 }

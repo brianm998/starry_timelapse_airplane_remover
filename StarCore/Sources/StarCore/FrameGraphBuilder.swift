@@ -839,6 +839,8 @@ public final actor FrameGraphBuilder {
 
         let errors = FrameErrorLog()
 
+        for frame in frames { await frame.clearDetectionFailures() }
+
         // Before anything reads the settings: a painted static reference on disk replaces
         // detection and the merge even where no client set the flag.
         await StaticReferenceHorizon.repairFlag(in: configManager)

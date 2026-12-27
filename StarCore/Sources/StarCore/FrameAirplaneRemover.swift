@@ -1424,6 +1424,14 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func getNeighborEarthHomography() async -> HomographyResultsCodable? {
         await alignmentProcessor.getNeighborEarthHomography()
     }
+    func clearDetectionFailures() async {
+        await alignmentProcessor.clearDetectionFailures()
+    }
+
+    func detectionAttempts() async -> Int {
+        await alignmentProcessor.detectionAttempts
+    }
+
     internal func loadOrCreateHomography(of type: FrameViewMode) async throws -> HomographyResultsCodable? {
         try await alignmentProcessor.loadOrCreateHomography(of: type)
     }

@@ -1368,5 +1368,9 @@
   "ui.engine_death.not_found": "Motor programı eksik veya çalıştırılamıyor. star uygulamasını yeniden yükleyin ve virüsten koruma yazılımının onu engellemediğini kontrol edin.",
   "warning.gpu_merge_failed.message": "GPU bir hata bildirdi; bu çalıştırmanın geri kalanı CPU üzerinde birleştirilecek.",
   "warning.gpu_merge_failed.suggestion": "Yapmanız gereken bir şey yok: çalıştırma daha yavaş olarak devam ediyor. Bu tekrarlanırsa işleme ayarlarından GPU birleştirmeyi kapatın.",
-  "error.outlier_file_unreadable": "Kaydedilmiş aykırı dosyası {0} okunamıyor. star dosyayı değiştirmeden bıraktı ve bu karenin aykırılarını yeniden aramadı."
+  "error.outlier_file_unreadable": "Kaydedilmiş aykırı dosyası {0} okunamıyor. star dosyayı değiştirmeden bıraktı ve bu karenin aykırılarını yeniden aramadı.",
+  "error.star_keypoints_failed": "kare {0}: yıldız anahtar noktaları algılanamadı: {1}",
+  "error.ground_keypoints_failed": "kare {0}: zemin anahtar noktaları algılanamadı: {1}",
+  "error.star_alignment_failed": "kare {0}: yıldız hizalaması başarısız oldu: {1}",
+  "error.ground_alignment_failed": "kare {0}: zemin hizalaması başarısız oldu: {1}"
 }
