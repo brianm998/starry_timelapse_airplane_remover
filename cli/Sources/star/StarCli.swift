@@ -508,7 +508,7 @@ struct StarCli: AsyncParsableCommand {
 
             if VideoDownloadPolicy.looksLikeURL(inputImageSequenceDirname) {
                 guard ToolPaths.isAvailable else {
-                    throw ValidationError(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
+                    throw RunFailure(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
                 }
                 let directory = downloadTo ?? FileManager.default.currentDirectoryPath
                 writeToStderr(localized("cli.downloading_video", inputImageSequenceDirname, directory).appending("\n"))
@@ -531,7 +531,7 @@ struct StarCli: AsyncParsableCommand {
                         writeToStderr(message.appending("\n"))
                     }
                 } catch {
-                    throw ValidationError(error.localizedDescription)
+                    throw RunFailure(error.localizedDescription)
                 }
                 writeToStderr(localized("cli.downloaded_video", inputImageSequenceDirname).appending("\n"))
             }
@@ -545,7 +545,7 @@ struct StarCli: AsyncParsableCommand {
             let extractionFinishedAt = LockedDate()
             if !inputImageSequenceDirname.hasSuffix("config.json"), isVideoFile(path: inputImageSequenceDirname) {
                 guard ToolPaths.isAvailable else {
-                    throw ValidationError(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
+                    throw RunFailure(localized("cli.errors.ffmpeg_not_found", ToolPaths.directoryOverrideVariable))
                 }
                 // A damaged video is reported while it is decoded, before the warning handler below is installed (which
                 // replaces this one).  Straight to fd 2, as that one does.
@@ -602,8 +602,6 @@ struct StarCli: AsyncParsableCommand {
 
             if inputImageSequenceDirname.hasSuffix("config.json") {
                 // here we are reading a previously saved config
-                inputImageSequencePath = inputImageSequenceDirname
-
                 // A config that cannot be loaded ends the run here, with the file and the
                 // reason: carrying on with the empty ConfigManager made at the top of run()
                 // fails later with a message about a folder the user never named.
@@ -616,7 +614,7 @@ struct StarCli: AsyncParsableCommand {
                 if renderVideo, let target = videoPath,
                    let refusal = VideoExport.targetRefusal(target: target, sourceVideoPath: config.sourceVideoPath, inputs: [])
                 {
-                    throw ValidationError(refusal)
+                    throw RunFailure(refusal)
                 }
                 // update() saves, as it always has here, so an override is written
                 // back into the config file and a later resume without the flag
@@ -629,6 +627,10 @@ struct StarCli: AsyncParsableCommand {
                 // not really thread safe,
                 // but we only do it here before starting any other threads.
                 await constants.set(detectionType: config.detectionType)
+
+                // The banner, the log name and the run marker name the sequence, not the config file.
+                (inputImageSequenceName, inputImageSequencePath) = savedSequence(config)
+                Log.nameSuffix = inputImageSequenceName
 
             } else {
                 // here we are processing a new image sequence 
@@ -685,7 +687,6 @@ struct StarCli: AsyncParsableCommand {
                 await constants.set(detectionType: config.detectionType)
 
                 Log.nameSuffix = inputImageSequenceName
-                // no name suffix on json config path
             }
 
             Log.name = "star-log"
@@ -1090,12 +1091,23 @@ func frameErrorSummary(_ errors: [String], resumePath: String) -> String {
     return message
 }
 
-/// Load the saved `config.json` that `star <dir>/config.json` resumes from.
-///
-/// Throws a `ValidationError` naming the file and the underlying read or decode failure, so
-/// `run()` ends there with that on stderr and a non-zero exit. A missing file is an error
-/// too: `ConfigManager(configFilename:)` quietly substitutes an empty `Config` for one,
-/// which is right for the gui creating a new session but here would mean resuming nothing.
+/// A run that could not go ahead although the command line was fine: a failed download, a missing ffmpeg, an unreadable
+/// saved config.  Thrown out of `run()`, ArgumentParser prints it to stderr and exits 1, without the usage text that a
+/// `ValidationError` (exit 64, for wrong arguments) brings.
+struct RunFailure: LocalizedError, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+    var errorDescription: String? { description }
+}
+
+/// The name and parent folder of the sequence a saved config belongs to.  A config whose `imageSequenceDirname` is a
+/// whole path is split, so that the name never holds a folder.
+func savedSequence(_ config: Config) -> (name: String, path: String) {
+    let dirname = config.imageSequenceDirname
+    guard StarCli.isAbsolutePath(dirname) else { return (dirname, config.imageSequencePath) }
+    return ((dirname as NSString).lastPathComponent, (dirname as NSString).deletingLastPathComponent)
+}
+
 /// What the cli records as the run marker's `gpuMergeEnabled`: whether this run's merge will
 /// really go to the GPU. The next launch of either client reads it to tell whether a run that died
 /// in a merge phase died in a GPU merge, and if so turns GPU merge off.
@@ -1109,14 +1121,20 @@ func runMarkerGPUMergeEnabled(
                                   gpuAvailable: gpuAvailable)
 }
 
+/// Load the saved `config.json` that `star <dir>/config.json` resumes from.
+///
+/// Throws a `RunFailure` naming the file and the underlying read or decode failure, so
+/// `run()` ends there with that on stderr and a non-zero exit. A missing file is an error
+/// too: `ConfigManager(configFilename:)` quietly substitutes an empty `Config` for one,
+/// which is right for the gui creating a new session but here would mean resuming nothing.
 func loadSavedConfig(at path: String) async throws -> ConfigManager {
     guard FileManager.default.fileExists(atPath: path) else {
-        throw ValidationError("\(path): no such file")
+        throw RunFailure("\(path): no such file")
     }
     do {
         return try await ConfigManager(configFilename: path)
     } catch {
-        throw ValidationError("could not load \(path): \(error)")
+        throw RunFailure("could not load \(path): \(error)")
     }
 }
 

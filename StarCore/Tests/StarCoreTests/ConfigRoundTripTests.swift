@@ -119,6 +119,9 @@ final class ConfigRoundTripTests: XCTestCase {
     func testAConfigCarryingARemovedKeyStillDecodes() throws {
         let json = #"""
           {"imageSequenceDirname":"seq","imageSequencePath":"/tmp",
+           "useGPUForMerge":false,
+           "useCannyForHorizonDetection":false,"cannyUseL2Gradient":false,
+           "cannyMinThreshold":99,"cannyMaxThreshold":200,
            "horizonStripWidth":1234,"horizonVerticalShiftAmount":8,
            "homographySmoothingEpsilon":0.25,"alignmentGroundHorizonExtension":250,
            "alignmentMaxKeypoints":1500}
@@ -128,6 +131,13 @@ final class ConfigRoundTripTests: XCTestCase {
         XCTAssertEqual(decoded.imageSequenceDirname, "seq")
         XCTAssertEqual(decoded.alignmentMaxKeypoints, 1500,
                        "the keys that still exist have to be read as usual")
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for key in ["useCannyForHorizonDetection", "cannyUseL2Gradient",
+                    "cannyMinThreshold", "cannyMaxThreshold"] {
+            XCTAssertNil(object[key], "Saving an old config should drop \(key)")
+        }
     }
 
     /// The specific failure that was observed, stated on its own so a regression names
@@ -410,6 +420,22 @@ final class ConfigVideoSettingsTests: XCTestCase {
         XCTAssertEqual(config.encoder, .libx264)
         XCTAssertEqual(config.pixelFormat, .yuv420p)
         XCTAssertEqual(config.muxer, .mp4)
+    }
+
+    /// An earlier build offered containers that cannot hold the codec (`null` for H.264).  A config
+    /// saved with one still loads as written; the Render Video dialog then picks one that fits.
+    func testAContainerThatIsNoLongerOfferedStillLoads() throws {
+        for muxer in ["null", "flac", "rtsp"] {
+            let config = try decode("""
+              {"codec": "h264", "encoder": "libx264", "pixelFormat": "yuv420p", "muxer": "\(muxer)",
+               "pixelThreshold": 7.5}
+              """)
+            XCTAssertEqual(config.codec, .h264)
+            XCTAssertEqual(config.encoder, .libx264)
+            XCTAssertEqual(config.muxer.rawValue, muxer)
+            XCTAssertFalse(config.encoder.supportedMuxers.contains(config.muxer))
+            XCTAssertEqual(config.pixelThreshold, 7.5)
+        }
     }
 
     /// The previous build's ffmpeg had libaom-av1 and libopenh264; this one does not.  A config

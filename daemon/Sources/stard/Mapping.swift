@@ -419,10 +419,6 @@ enum Mapping {
         out.horizonSpikeMaxWidth = Int32(clamping: c.horizonSpikeMaxWidth)
         out.horizonSpikeMaxDeviationFraction = c.horizonSpikeMaxDeviationFraction
         out.horizonSpikeWindowHalf = Int32(clamping: c.horizonSpikeWindowHalf)
-        out.useCannyForHorizonDetection = c.useCannyForHorizonDetection
-        out.cannyMinThreshold = c.cannyMinThreshold
-        out.cannyMaxThreshold = c.cannyMaxThreshold
-        out.cannyUseL2Gradient = c.cannyUseL2Gradient
         out.allowEarthAlignment = c.allowEarthAlignment
         out.alignmentMaxKeypoints = Int32(clamping: c.alignmentMaxKeypoints)
         out.alignmentWriteDebugImages = c.alignmentWriteDebugImages
@@ -481,10 +477,6 @@ enum Mapping {
         if p.hasHorizonSpikeMaxWidth { c.horizonSpikeMaxWidth = Int(p.horizonSpikeMaxWidth) }
         if p.hasHorizonSpikeMaxDeviationFraction { c.horizonSpikeMaxDeviationFraction = p.horizonSpikeMaxDeviationFraction }
         if p.hasHorizonSpikeWindowHalf { c.horizonSpikeWindowHalf = Int(p.horizonSpikeWindowHalf) }
-        if p.hasUseCannyForHorizonDetection { c.useCannyForHorizonDetection = p.useCannyForHorizonDetection }
-        if p.hasCannyMinThreshold { c.cannyMinThreshold = p.cannyMinThreshold }
-        if p.hasCannyMaxThreshold { c.cannyMaxThreshold = p.cannyMaxThreshold }
-        if p.hasCannyUseL2Gradient { c.cannyUseL2Gradient = p.cannyUseL2Gradient }
         if p.hasAllowEarthAlignment { c.allowEarthAlignment = p.allowEarthAlignment }
         if p.hasAlignmentMaxKeypoints { c.alignmentMaxKeypoints = Int(p.alignmentMaxKeypoints) }
         if p.hasAlignmentWriteDebugImages { c.alignmentWriteDebugImages = p.alignmentWriteDebugImages }
