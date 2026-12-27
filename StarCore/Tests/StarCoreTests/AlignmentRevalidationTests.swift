@@ -95,12 +95,6 @@ final class AlignmentRevalidationTests: FrameHarnessTestCase {
         return ret
     }
 
-    /// Writes by validation are awaited by it, but give the old unawaited ones time to land,
-    /// so that what a test compares does not depend on a race.
-    private func settle() async throws {
-        try await Task.sleep(nanoseconds: 500_000_000)
-    }
-
     private func states(_ h: FrameHarness,
                         _ type: HomographyDatabase.HomographyType,
                         frame: Int) async throws -> Set<AlignmentState> {
@@ -116,10 +110,8 @@ final class AlignmentRevalidationTests: FrameHarnessTestCase {
         let h = try await makeHarness(.star, bad: [5: .garbage, 6: .garbage])
         harness = h
         try await run(h, .star)
-        try await settle()
         let first = try await stored(h, .star)
         try await run(h, .star)
-        try await settle()
         let second = try await stored(h, .star)
         XCTAssertEqual(first, second)
 
@@ -136,19 +128,16 @@ final class AlignmentRevalidationTests: FrameHarnessTestCase {
         let h = try await makeHarness(.star, bad: [5: .garbage, 6: .garbage])
         harness = h
         try await run(h, .star)
-        try await settle()
         // frame 4, the donor of pass 1, now measures nothing: the repaired frame 5 is its
         // nearest neighbour with a matrix, and must not stand in for it
         try await h.configManager.homographyDatabase.write(
           frameIndex: 4, type: .star, results: await measured(h.frames[4], .failed))
         try await run(h, .star)
-        try await settle()
         let rerun = try await stored(h, .star)
 
         let fresh = try await makeHarness(.star, bad: [4: .failed, 5: .garbage, 6: .garbage])
         defer { fresh.cleanUp() }
         try await run(fresh, .star)
-        try await settle()
         let expected = try await stored(fresh, .star)
         XCTAssertEqual(rerun, expected)
     }
@@ -160,25 +149,95 @@ final class AlignmentRevalidationTests: FrameHarnessTestCase {
         let h = try await makeHarness(.earth, bad: bad)
         harness = h
         try await run(h, .earth)
-        try await settle()
         let first = try await stored(h, .earth)
         try await run(h, .earth)
-        try await settle()
         let second = try await stored(h, .earth)
         XCTAssertEqual(first, second)
 
         try await h.configManager.homographyDatabase.write(
           frameIndex: 4, type: .earth, results: await measured(h.frames[4], .failed))
         try await run(h, .earth)
-        try await settle()
         let rerun = try await stored(h, .earth)
 
         let fresh = try await makeHarness(.earth,
                                           bad: bad.merging([4: .failed]) { a, _ in a })
         defer { fresh.cleanUp() }
         try await run(fresh, .earth)
-        try await settle()
         let expected = try await stored(fresh, .earth)
         XCTAssertEqual(rerun, expected)
+    }
+
+    // MARK: - storage
+
+    /// No waiting here: the rows are read the moment validation returns.
+    func testCorrectionsAreOnDiskWhenValidationReturns() async throws {
+        let h = try await makeHarness(.star, bad: [5: .garbage, 6: .garbage])
+        harness = h
+        try await run(h, .star)
+        let db = HomographyDatabase(tempOutputPath: h.config.tempOutputPath)
+        for index in [5, 6] {
+            let row = try await db.read(frameIndex: index, type: .star)
+            let kept = await measured(h.frames[index], .garbage)
+            XCTAssertEqual(row?.measured?.neighborHomography.map(\.homography),
+                           kept.neighborHomography.map(\.homography))
+            XCTAssertNotEqual(row?.neighborHomography.map(\.homography),
+                              kept.neighborHomography.map(\.homography))
+        }
+        // a row validation did not substitute is its own measurement, as every old row is
+        let row = try await db.read(frameIndex: 4, type: .star)
+        XCTAssertNil(row?.measuredNeighborHomography)
+        XCTAssertEqual(row?.measured?.neighborHomography.map(\.homography),
+                       row?.neighborHomography.map(\.homography))
+        await db.close()
+    }
+
+    func testARowFromAnOlderVersionIsMeasured() throws {
+        let json = #"{"frameIndex":3,"neighborHomography":[]}"#
+        let row = try JSONDecoder().decode(HomographyResultsCodable.self,
+                                           from: Data(json.utf8))
+        XCTAssertNil(row.measuredNeighborHomography)
+        XCTAssertNotNil(row.measured)
+    }
+
+    func testAFailedBatchWriteStoresNothingAndHoldsEveryRow() async throws {
+        let h = try await makeHarness(.star, bad: [:])
+        harness = h
+        let db = HomographyDatabase(tempOutputPath: h.config.tempOutputPath)
+        _ = try await db.read(frameIndex: 0, type: .star)
+        try await db.setQueryOnlyForTesting()
+        let rows = [HomographyResultsCodable(for: 0, with: []),
+                    HomographyResultsCodable(for: 1, with: [])]
+        do {
+            try await db.write(rows, type: .star)
+            XCTFail("the write should have thrown")
+        } catch {}
+        for row in rows {
+            let held = try await db.read(frameIndex: row.frameIndex, type: .star)
+            XCTAssertEqual(held?.total, 0)
+        }
+        let other = HomographyDatabase(tempOutputPath: h.config.tempOutputPath)
+        let onDisk = try await other.read(frameIndex: 0, type: .star)
+        XCTAssertGreaterThan(onDisk?.total ?? 0, 0)
+        await db.close()
+        await other.close()
+    }
+
+    // MARK: - cached aligned images
+
+    func testOnlyAChangedAlignmentDropsItsCachedImage() async throws {
+        let h = try await makeHarness(.star, bad: [5: .garbage])
+        harness = h
+        let image = FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48)
+        let repaired = try h.plantImage(image, ofType: .starAligned, frameIndex: 5)
+        let untouched = try h.plantImage(image, ofType: .starAligned, frameIndex: 4)
+
+        try await run(h, .star)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repaired))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: untouched))
+
+        // the second pass chooses the same substitute, so an image built from it stands
+        try h.plantImage(image, ofType: .starAligned, frameIndex: 5)
+        try await run(h, .star)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: repaired))
     }
 }

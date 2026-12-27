@@ -282,18 +282,64 @@ final public actor FrameAlignmentProcessor {
 
     // MARK: - Homography
 
-    public func set(neighborStarHomography: HomographyResultsCodable) {
-        self.neighborStarHomography = neighborStarHomography
-        Log.i("frame \(frameIndex) set star homography: \(neighborStarHomography.neighborHomography)")
-        Task {
-            await self.write(neighborStarHomography: neighborStarHomography.neighborHomography)
+    public func set(neighborStarHomography: HomographyResultsCodable) async {
+        await set(neighborStarHomography, type: .star)
+    }
+
+    public func set(neighborEarthHomography: HomographyResultsCodable) async {
+        await set(neighborEarthHomography, type: .earth)
+    }
+
+    /// Takes on `results` and has it stored before returning.
+    private func set(_ results: HomographyResultsCodable,
+                     type: HomographyDatabase.HomographyType) async
+    {
+        await adopt(results, type: type)
+        _ = await persist(results, type: type)
+        if type == .earth { await earthHomographyChain.invalidate() }
+        await notifyObserver(of: results, type: type)
+    }
+
+    /// Makes `results` this frame's set, without storing it: the caller does that.
+    ///
+    /// Where a matrix differs from the set it replaces, the cached aligned images warped by
+    /// the old one are deleted, so the next use rebuilds them from the new one.
+    func adopt(_ results: HomographyResultsCodable,
+               type: HomographyDatabase.HomographyType) async
+    {
+        var previous = type == .star ? neighborStarHomography : neighborEarthHomography
+        if previous == nil {
+            previous = try? await configManager.homographyDatabase.read(frameIndex: frameIndex,
+                                                                        type: type)
+        }
+        switch type {
+        case .star:  neighborStarHomography = results
+        case .earth: neighborEarthHomography = results
+        }
+        Log.d("frame \(frameIndex) set \(type.rawValue) homography of " +
+              "\(results.total) neighbors")
+
+        func matrices(_ set: HomographyResultsCodable) -> [Int: [Double]] {
+            var ret: [Int: [Double]] = [:]
+            for warp in set.neighborHomography { ret[warp.frameIndex] = warp.homography }
+            return ret
+        }
+        if previous.map(matrices) != matrices(results) {
+            imageAccessor.deleteImages(
+              frameIndex: frameIndex,
+              ofTypes: type == .star ? [.starAligned, .subtraction] : [.earthAligned],
+              atSizes: [.original, .preview])
         }
     }
 
-    public func set(neighborEarthHomography: HomographyResultsCodable) {
-        self.neighborEarthHomography = neighborEarthHomography
-        Task {
-            await self.write(neighborEarthHomography: neighborEarthHomography.neighborHomography)
+    func notifyObserver(of results: HomographyResultsCodable,
+                        type: HomographyDatabase.HomographyType) async
+    {
+        guard let frame else { return }
+        let obs = await frame.getObserver()
+        switch type {
+        case .star:  await obs?.set(starAlignmentResults: results)
+        case .earth: await obs?.set(earthAlignmentResults: results)
         }
     }
 
@@ -364,7 +410,9 @@ final public actor FrameAlignmentProcessor {
             if let ret = neighborStarHomography {
                 return ret
             } else if let results = await self.readStarNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex, with: results.neighborHomography)
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography)
                 self.neighborStarHomography = ret
                 return ret
             }
@@ -372,7 +420,9 @@ final public actor FrameAlignmentProcessor {
             if let ret = neighborEarthHomography {
                 return ret
             } else if let results = await self.readEarthNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex, with: results.neighborHomography)
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography)
                 self.neighborEarthHomography = ret
                 return ret
             }
@@ -546,19 +596,25 @@ final public actor FrameAlignmentProcessor {
         }
         if let result {
             Log.d("frame \(frameIndex) got homography result \(result)")
-            let alignedWarps = result.warpInfo.map { $0.toCodable() }
-            Log.d("frame \(frameIndex) alignedWarps \(alignedWarps)")
-
             let ret = HomographyResultsCodable(from: result)
+            Log.d("frame \(frameIndex) alignedWarps \(ret.neighborHomography)")
 
             switch type {
             case .starAligned:
                 // kept first: a result that cannot be stored is still a result
                 self.neighborStarHomography = ret
-                await self.write(neighborStarHomography: alignedWarps)
+                _ = await persist(ret, type: .star)
+                await notifyObserver(of: ret, type: .star)
             case .earthAligned:
                 self.neighborEarthHomography = ret
-                await self.write(neighborEarthHomography: alignedWarps)
+                _ = await persist(ret, type: .earth)
+                // `EarthHomographyChain` memoises what it reads, including the *absence* of a
+                // record -- which is what every frame's record is on a first run, since the
+                // horizon merge happens before alignment.  Without this the chain would answer a
+                // later refinement out of that emptiness and the painted references would fall
+                // back to being interpolated for the life of the process.
+                await earthHomographyChain.invalidate()
+                await notifyObserver(of: ret, type: .earth)
             default:
                 break
             }
@@ -1266,32 +1322,6 @@ final public actor FrameAlignmentProcessor {
         } catch {
             Log.w("frame \(frameIndex) unable to persist \(type.rawValue) homography: \(error)")
             return false
-        }
-    }
-
-    private func write(neighborStarHomography: [AlignmentWarpInfoCodable]) async {
-        Log.d("frame \(frameIndex) writing \(neighborStarHomography.count) neighborStarHomographies")
-        let results = HomographyResultsCodable(for: frameIndex, with: neighborStarHomography)
-        _ = await persist(results, type: .star)
-        if let frame {
-            Log.d("frame \(frameIndex) notifying observer of star alignment results")
-            let obs = await frame.getObserver()
-            await obs?.set(starAlignmentResults: results)
-        }
-    }
-
-    private func write(neighborEarthHomography: [AlignmentWarpInfoCodable]) async {
-        let results = HomographyResultsCodable(for: frameIndex, with: neighborEarthHomography)
-        _ = await persist(results, type: .earth)
-        // `EarthHomographyChain` memoises what it reads, including the *absence* of a record — which
-        // is what every frame's record is on a first run, since the horizon merge happens before
-        // alignment.  Without this the chain would answer a later refinement out of that emptiness
-        // and the painted references would fall back to being interpolated for the life of the
-        // process.
-        await earthHomographyChain.invalidate()
-        if let frame {
-            let obs = await frame.getObserver()
-            await obs?.set(earthAlignmentResults: results)
         }
     }
 

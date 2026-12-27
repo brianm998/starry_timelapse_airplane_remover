@@ -145,6 +145,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         try Task.checkCancellation()
 
         // apply the chosen median homography to all frames
+        var stamped: [Correction] = []
         for frame in frames {
             // only if this frame has the standard number of neighbor frames
             // ignore ones which have been set differently
@@ -159,21 +160,47 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                 // homography up by offset (ia_align_and_median_merge), so the three
                 // missing offsets silently dropped three of that frame's eight sources.
                 let neighborFrameIndices = await frame.getAlignmentFrameIndices()
-                await frame.set(
-                  neighborStarHomography:
-                    HomographyResultsCodable(
-                      for: frame.frameIndex,
-                      with: cadenceAwareNeighborHomography(
-                        from: median,
-                        toFrameIndex: frame.frameIndex,
-                        targetNeighborFrameIndices: neighborFrameIndices,
-                        anomalousGaps: anomalousGaps
-                      )
-                    )
+                stamped.append(
+                  (frame,
+                   HomographyResultsCodable(
+                     for: frame.frameIndex,
+                     with: cadenceAwareNeighborHomography(
+                       from: median,
+                       toFrameIndex: frame.frameIndex,
+                       targetNeighborFrameIndices: neighborFrameIndices,
+                       anomalousGaps: anomalousGaps
+                     )
+                   ))
                 )
             }
         }
+        await store(stamped, type: .star)
         Log.d("done validating static star alignment")
+    }
+
+    private typealias Correction = (frame: FrameAirplaneRemover, results: HomographyResultsCodable)
+
+    /// Gives each frame its corrected set and stores them all in one transaction, which is
+    /// complete when this returns: later ops and a later run read the same rows.
+    private func store(_ corrections: [Correction],
+                       type: HomographyDatabase.HomographyType) async
+    {
+        guard !corrections.isEmpty else { return }
+        // before the commit, so that a stop in between leaves no aligned image behind that
+        // the stored rows do not describe
+        for (frame, results) in corrections {
+            await frame.adopt(results, type: type)
+        }
+        do {
+            try await configManager.homographyDatabase.write(corrections.map(\.results),
+                                                             type: type)
+        } catch {
+            Log.w("unable to persist corrected \(type.rawValue) homographies: \(error)")
+        }
+        if type == .earth { await earthHomographyChain.invalidate() }
+        for (frame, results) in corrections {
+            await frame.notifyObserver(of: results, type: type)
+        }
     }
 
     /// Neighbor homography sets to fall back on when none passes `alignmentLooksOk`:
@@ -416,6 +443,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         // FrameAirplaneRemover.  Each entry carries its own frame so we never
         // need to look up `frames[idx]` from a homography-array index.
         var entries: [GapFillEntry] = []
+        // the sets the frames hold now, which an earlier pass may have substituted
+        var current: [HomographyResultsCodable?] = []
         for frame in frames {
             // also remember each frame's neighbor structure up front, since
             // for nil-homography entries we still need it when retargeting
@@ -425,10 +454,12 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             entries.append(
               GapFillEntry(
                 frame: frame,
-                homography: homography,
+                // never a substitute: every pass judges what the aligner measured
+                homography: homography?.measured,
                 neighborFrameIndices: neighborFrameIndices
               )
             )
+            current.append(homography)
             reportFrameDone()
         }
 
@@ -544,6 +575,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
 
         // Find contiguous bad segments
         var gateKeeps = 0, repaired = 0
+        var substitutes: [Int: [AlignmentWarpInfoCodable]] = [:]
         var i = 0
         while i < entries.count {
 
@@ -684,12 +716,9 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                         }
                     }
 
-                    entries[idx].homography = results
+                    substitutes[idx] = results.neighborHomography
                     repaired += 1
                     Log.d("frame \(badFrame.frameIndex) is getting newHomography \(newHomography)")
-                    await badFrame.set(
-                      neighborStarHomography: results
-                    )
                 }
             }
         }
@@ -698,7 +727,38 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
               "good neighbours; the reciprocity gate kept \(gateKeeps) measured sets " +
               "that the internal heuristics had condemned")
 
+        if wasCancelled {
+            Log.i("alignment validation cancelled")
+            return
+        }
+        await store(corrections(of: entries, current: current, substitutes: substitutes),
+                    type: .star)
+
         Log.d("validateMovingStarAlignment done")
+    }
+
+    /// What a moving pass has to store.  A substituted frame keeps its measured set beside
+    /// the substitute; a frame an earlier pass substituted and this one did not gets its
+    /// measured set back.
+    private func corrections(
+      of entries: [GapFillEntry],
+      current: [HomographyResultsCodable?],
+      substitutes: [Int: [AlignmentWarpInfoCodable]]
+    ) -> [Correction] {
+        entries.indices.compactMap { index in
+            let entry = entries[index]
+            if let substitute = substitutes[index] {
+                return (entry.frame,
+                        HomographyResultsCodable(
+                          for: entry.frame.frameIndex,
+                          with: substitute,
+                          measured: entry.homography?.neighborHomography ?? []))
+            }
+            guard current[index]?.measuredNeighborHomography != nil,
+                  let measured = entry.homography
+            else { return nil }
+            return (entry.frame, measured)
+        }
     }
 
     // MARK: - Earth
@@ -731,11 +791,15 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
     /// same median.
     func validateMovingEarthAlignment() async {
         var entries: [GapFillEntry] = []
+        var current: [HomographyResultsCodable?] = []
         for frame in frames {
+            let homography = await frame.getNeighborEarthHomography()
+            current.append(homography)
             entries.append(
               GapFillEntry(
                 frame: frame,
-                homography: await frame.getNeighborEarthHomography(),
+                // as for the sky: the model is built from, and applied to, measurements only
+                homography: homography?.measured,
                 neighborFrameIndices: await frame.getAlignmentFrameIndices()
               )
             )
@@ -776,13 +840,12 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             ))
         }
 
-        guard coverage.solvedPairs > 0 else {
+        if coverage.solvedPairs == 0 {
             // Not fatal the way it is for the sky.  With no ground homography at all
             // every frame falls back to its own unwarped pixels, which is what the
             // pipeline does with earth alignment off — a worse result than was asked
             // for, not a broken one.
             Log.w("validateMovingEarthAlignment: no ground homographies to validate")
-            return
         }
 
         // frameIndex -> offset -> matrix, for the offsets that were actually solved,
@@ -823,14 +886,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             Log.i(message)
         }
 
-        guard result.replaced + result.filled > 0 else {
-            Log.i("validateMovingEarthAlignment: every ground homography agrees with " +
-                  "its neighbours, nothing to correct")
-            return
-        }
-
-        // Write back only the frames that changed.
-        for entry in entries {
+        var substitutes: [Int: [AlignmentWarpInfoCodable]] = [:]
+        for (index, entry) in entries.enumerated() {
             let frameIndex = entry.frame.frameIndex
             guard let corrections = result.corrected[frameIndex],
                   !corrections.isEmpty
@@ -850,17 +907,25 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                   frameIndex: frameIndex + offset
                 )
             }
-            await entry.frame.set(
-              neighborEarthHomography: HomographyResultsCodable(
-                for: frameIndex,
-                with: byOffset.values.sorted { $0.frameIndex < $1.frameIndex }
-              )
-            )
+            substitutes[index] = byOffset.values.sorted { $0.frameIndex < $1.frameIndex }
         }
 
-        Log.i("validateMovingEarthAlignment: replaced \(result.replaced) ground " +
-              "homographies that disagreed with their neighbours and filled " +
-              "\(result.filled) that were missing")
+        if wasCancelled {
+            Log.i("alignment validation cancelled")
+            return
+        }
+        // Only the frames that changed, now or in an earlier pass.
+        await store(corrections(of: entries, current: current, substitutes: substitutes),
+                    type: .earth)
+
+        if substitutes.isEmpty {
+            Log.i("validateMovingEarthAlignment: every ground homography agrees with " +
+                  "its neighbours, nothing to correct")
+        } else {
+            Log.i("validateMovingEarthAlignment: replaced \(result.replaced) ground " +
+                  "homographies that disagreed with their neighbours and filled " +
+                  "\(result.filled) that were missing")
+        }
     }
 }
 
@@ -1428,6 +1493,9 @@ func nearestGoodHomography(
 /// uniform-translation artifact in the rendered output.  Offsets present
 /// on the source but missing from the target's expected neighbor list are
 /// dropped.
+///
+/// A copied warp is `.usedExistingHomography`: the target did not measure it.  An entry
+/// with no matrix keeps its failure state.
 func retargetNeighborHomography(
     from src: HomographyResultsCodable,
     toFrameIndex targetFrameIndex: Int,
@@ -1443,7 +1511,8 @@ func retargetNeighborHomography(
           AlignmentWarpInfoCodable(
             homography: entry.homography,
             deviation: entry.deviation,
-            alignmentState: .homographySuccess,
+            alignmentState: entry.homography == nil ? entry.alignmentState
+                                                    : .usedExistingHomography,
             frameIndex: targetNeighbor
           )
         )
@@ -1713,7 +1782,7 @@ func interpolateHomography(
         ret.append(
           AlignmentWarpInfoCodable(
             homography: interpolateHomography(w0H, w1H, alpha: alpha),
-            alignmentState: .homographySuccess,
+            alignmentState: .usedExistingHomography,
             frameIndex: targetNeighborFrameIndex
           )
         )
