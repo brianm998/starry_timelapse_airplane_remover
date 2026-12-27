@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// The `.kpb` binary feature-file layout (`STARKP01`) and the legacy YAML it replaced.

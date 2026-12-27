@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// A durable write whose flush fails must not replace the file that is there.

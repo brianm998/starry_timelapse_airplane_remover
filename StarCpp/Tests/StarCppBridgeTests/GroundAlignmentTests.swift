@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// Coverage for the two things that decide whether a dark foreground can be aligned at

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `pib_subtract_image_color`, the kernel behind the dirty clean methods: original minus

@@ -1,11 +1,10 @@
 name: GPU merge (Metal)
 
-# Runs the Metal GPU merge unit tests of StarCppBridgeTests on a hosted macOS runner, with the CPU-merge
+# Runs the Metal GPU merge unit tests of StarCppBridgeMacTests and StarCppBridgeTests on a hosted macOS runner, with the CPU-merge
 # override (STAR_USE_GPU_FOR_MERGE) UNSET. MASON's test-StarCpp suite forces the CPU merge, so there these
 # tests always skip; this is the one place they run. A skipped GPUOpsTests case is a red here.
 #
-# Separate from wgpu.yml because that workflow sets STAR_ONLY_WGPU_TESTS, which drops StarCppBridgeTests
-# from the package manifest.
+# Separate from wgpu.yml because that workflow runs only the wgpu tests, with STAR_WGPU set.
 
 on:
   push:
@@ -63,8 +62,8 @@ jobs:
             echo "STAR_USE_GPU_FOR_MERGE is set to '$STAR_USE_GPU_FOR_MERGE'; the GPU tests would skip" >&2
             exit 1
           fi
-          if [ -n "${STAR_WGPU+x}" ] || [ -n "${STAR_ONLY_WGPU_TESTS+x}" ]; then
-            echo "STAR_WGPU / STAR_ONLY_WGPU_TESTS must be unset here" >&2
+          if [ -n "${STAR_WGPU+x}" ]; then
+            echo "STAR_WGPU must be unset here" >&2
             exit 1
           fi
 
@@ -82,10 +81,10 @@ jobs:
             echo "GPUOpsTests did not pass as a suite" >&2; exit 1
           fi
           # both XCTest line formats: "Test Case '-[Mod.GPUOpsTests t]' skipped" and "Test Case 'GPUOpsTests.t' skipped"
-          if grep -E "Test Case '(-\[)?(StarCppBridgeTests\.)?GPUOpsTests[. ].*' skipped" gpu-tests.log; then
+          if grep -E "Test Case '(-\[)?(StarCppBridgeMacTests\.)?GPUOpsTests[. ].*' skipped" gpu-tests.log; then
             echo "GPUOpsTests skipped tests: the GPU did not run" >&2; exit 1
           fi
-          passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
+          passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeMacTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
           echo "GPUOpsTests cases passed: $passed"
           # 11 = number of `func test` in final class GPUOpsTests (GPUOpsTests.swift); update when tests are added or removed
           if [ "$passed" -lt 11 ]; then

@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// A merge that broke has to throw, so the frame fails and a resume retries it.  Only a merge

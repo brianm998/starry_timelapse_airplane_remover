@@ -350,7 +350,6 @@ class AppViewModel(
     private val _engineDown = MutableStateFlow<String?>(null)
     val engineDown: StateFlow<String?> = _engineDown.asStateFlow()
     private var lastResumePath: String? = null   // config.json of the open session, for re-open after restart
-    private var restarting = false
 
     private val _recentFiles = MutableStateFlow(prefs.recentFiles)
     val recentFiles: StateFlow<List<String>> = _recentFiles.asStateFlow()
@@ -1208,9 +1207,9 @@ class AppViewModel(
                 // restart re-opens it via OpenConfig. On the start screen this is the only place the
                 // reason appears at all: an engine that failed to come up used to show just a red
                 // "engine stopped" badge, and the user found out only by trying to open something and
-                // getting "RPC error -1: engine not connected". A deliberate restart() sets
-                // `restarting` to suppress this.
-                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening && !restarting) {
+                // getting "RPC error -1: engine not connected". A deliberate stop or
+                // restart never publishes Failed.
+                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening) {
                     _engineDown.value = st.message
                 }
             }
@@ -1386,7 +1385,8 @@ class AppViewModel(
             if (engine.client == null) {
                 // Opening would only fail with "RPC error -1: engine not connected" — what the Windows
                 // user kept getting. Show why the engine isn't there, with Restart, instead.
-                showEngineDown()
+                // Disconnected is a shutdown cutting the start short, which is no failure to report.
+                if (engine.status.value !is EngineStatus.Disconnected) showEngineDown()
                 return@launch
             }
             var progress = com.star.desktop.domain.LoadingProgress.starting(java.io.File(path).name, video)
@@ -1609,11 +1609,9 @@ class AppViewModel(
         // sequence reopened idle, with the run's progress still on the disk, would look as if the restart had lost it.
         val wasProcessing = currentSequence?.isProcessing?.value == true
         scope.launch {
-            restarting = true
             _engineDown.value = null
             _screen.value = AppScreen.Loading("ui.restarting_engine", null, null)
             val ok = engine.restart()
-            restarting = false
             if (!ok) {
                 _screen.value = AppScreen.Initial
                 showEngineDown()
@@ -1750,10 +1748,9 @@ class AppViewModel(
 
     private suspend fun ensureConnected() {
         if (engine.client != null) return
+        // Returns once the handshake has resolved, also when another caller's start is the one under way; otherwise an immediate open
+        // (e.g. auto-open or a fast click) would race the connection and fail with "engine not connected".
         engine.start()
-        // Wait until the handshake resolves; otherwise an immediate open (e.g. auto-open or a fast
-        // click) races the connection and fails with "engine not connected".
-        engine.status.first { it is EngineStatus.Connected || it is EngineStatus.Failed }
     }
 }
 
