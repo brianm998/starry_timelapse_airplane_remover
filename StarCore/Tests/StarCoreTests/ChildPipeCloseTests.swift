@@ -7,7 +7,7 @@ import XCTest
 /// crashes a process that holds some 1,360 descriptors the next time it starts a child.
 final class ChildPipeCloseTests: XCTestCase {
 
-    private let runs = 40
+    private let runs = 12     // the probe takes a second a run on Linux
 
     private func openPipes() -> Int {
         (0..<Int32(4096)).filter { fd in
