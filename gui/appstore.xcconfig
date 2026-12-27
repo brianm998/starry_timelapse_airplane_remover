@@ -7,7 +7,7 @@
 // StarCore resource bundle has no such file. gui/appstore_release.sh signs the app with star/star-appstore.entitlements
 // after the archive (it has to sign ffmpeg and ffprobe again then anyway).
 
-// A universal archive. release.sh flips this in project.pbxproj with perl; here it is a setting.
+// A universal archive (release.sh passes the same setting on the xcodebuild command line).
 ONLY_ACTIVE_ARCH = NO
 
 // The project generates its Info.plist (GENERATE_INFOPLIST_FILE), so extra keys come in as INFOPLIST_KEY_*.
