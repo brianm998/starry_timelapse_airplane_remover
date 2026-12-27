@@ -329,7 +329,7 @@ uses = { compile = 1 }
 # JDK 21 from .mason/scripts/desktop-java-home.sh: Android Studio's on this Mac, the node job's JAVA_HOME (Homebrew
 # openjdk@21) on a node. Node-capable (docs/decisions/1129, "Desktop suites on a node").
 needs = ["env:JAVA_HOME"]
-command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
+command = "JDK=\"$(.mason/scripts/desktop-java-home.sh)\" && env STAR_USE_GPU_FOR_MERGE=0 JAVA_HOME=\"$JDK\" star-desktop/gradlew -p star-desktop compileKotlin compileTestKotlin compileGherkinTestKotlin --no-daemon 2>&1 && echo BUILD-build-desktop-OK"
 parser = "regex"
 pass_regex = "^BUILD-build-desktop-OK$"
 fail_regex = "FAILURE: Build failed|(^|: )error: "
