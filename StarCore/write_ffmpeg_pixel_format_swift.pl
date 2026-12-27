@@ -16,19 +16,17 @@ my $fmts = {};
 while(<FH>) {
   $started = 1 if(/^-----$/);
   if($started && /^([I.])([O.])([H.])([P.])([B.])\s+(\w+)\s+(\w+)\s+(\w+)\s+([\w-]+)/) {
-    my ($input,
-	$output,
+    my ($output,
 	$hardware_acclerated,
 	$palleted,
 	$bitstream,
 	$name,
 	$num_components,
 	$bits_per_pixels,
-	$bit_depths) = ($1 ne '.', $2 ne '.', $3 ne '.', $4 ne '.', $5 ne '.', $6, $7, $8, $9);
+	$bit_depths) = ($2 ne '.', $3 ne '.', $4 ne '.', $5 ne '.', $6, $7, $8, $9);
 
     if ($name =~ /^\s*\d/) {
-      $fmts->{$name} = {input => $input,
-			output => $output,
+      $fmts->{$name} = {output => $output,
 			hardware_acclerated => $hardware_acclerated,
 			palleted => $palleted,
 			bitstream => $bitstream,
@@ -38,8 +36,7 @@ while(<FH>) {
 			bits_per_pixels => $bits_per_pixels,
 			bit_depths => $bit_depths};
     } else {
-      $fmts->{$name} = {input => $input,
-			output => $output,
+      $fmts->{$name} = {output => $output,
 			hardware_acclerated => $hardware_acclerated,
 			palleted => $palleted,
 			bitstream => $bitstream,
@@ -68,24 +65,6 @@ foreach my $name (sort keys %$fmts) {
 }
 
 print OUT "\n\n";
-
-print OUT "    public var canInput: Bool {\n";
-print OUT "        switch self {\n";
-foreach my $name (sort keys %$fmts) {
-  if (exists $fmts->{$name}{real_name}) {
-    print OUT "        case .$fmts->{$name}{name}:\n";
-  } else {
-    print OUT "        case .$name:\n";
-  }
-  if ($fmts->{$name}{input} == 1) {
-    print OUT "            true\n";
-  } else {
-    print OUT "            false\n";
-  }
-}
-print OUT "        }\n";
-print OUT "    }\n\n";
-
 
 print OUT "    public var canOutput: Bool {\n";
 print OUT "        switch self {\n";
@@ -197,14 +176,5 @@ foreach my $name (sort keys %$fmts) {
 }
 print OUT "        }\n";
 print OUT "    }\n\n";
-
-
-
-print OUT "    public static var inputOutputPixelFormats: [FFmpegPixelFormat] {\n";
-print OUT "        self.allCases\n";
-print OUT '          .filter { $0.canInput }'."\n";
-print OUT '          .filter { $0.canOutput }'."\n";
-print OUT "    }\n";
-
 
 print OUT "}\n";
