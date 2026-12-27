@@ -78,6 +78,42 @@ public actor HomographyDatabase {
         }
     }
 
+    /// Stores a whole pass's results in one transaction: all of them land, or none does and
+    /// all are held, so the file never has a mix of one pass and the one before it.
+    public func write(
+        _ results: [HomographyResultsCodable],
+        type: HomographyType
+    ) async throws {
+        guard let first = results.first else { return }
+        do {
+            try recoveringIfDamaged {
+                try runSQL("BEGIN IMMEDIATE")
+                do {
+                    for result in results {
+                        try insert(frameIndex: result.frameIndex, type: type, results: result)
+                    }
+                    try runSQL("COMMIT")
+                } catch {
+                    try? runSQL("ROLLBACK")
+                    throw error
+                }
+            }
+            for result in results {
+                unsaved[Key(frameIndex: result.frameIndex, type: type.rawValue)] = nil
+            }
+        } catch {
+            for result in results {
+                unsaved[Key(frameIndex: result.frameIndex, type: type.rawValue)] = result
+            }
+            if !warnedUnsaved {
+                warnedUnsaved = true
+                await StarWarnings.shared.post(
+                  .homographySaveFailed(frameIndex: first.frameIndex, reason: "\(error)"))
+            }
+            throw error
+        }
+    }
+
     private func insert(
         frameIndex: Int,
         type: HomographyType,

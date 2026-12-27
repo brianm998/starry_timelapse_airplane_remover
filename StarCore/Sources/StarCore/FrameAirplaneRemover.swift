@@ -1400,6 +1400,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func set(neighborEarthHomography: HomographyResultsCodable) async {
         await alignmentProcessor.set(neighborEarthHomography: neighborEarthHomography)
     }
+    func adopt(_ results: HomographyResultsCodable,
+               type: HomographyDatabase.HomographyType) async
+    {
+        await alignmentProcessor.adopt(results, type: type)
+    }
+    func notifyObserver(of results: HomographyResultsCodable,
+                        type: HomographyDatabase.HomographyType) async
+    {
+        await alignmentProcessor.notifyObserver(of: results, type: type)
+    }
     public func getNeighborStarHomography() async -> HomographyResultsCodable? {
         await alignmentProcessor.getNeighborStarHomography()
     }
