@@ -324,6 +324,8 @@ struct MultiSelectSheetView: View {
                     let new_value = shouldRemove
                     Task {
                         await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
+                            // a saved file that cannot be read is reported, not passed over
+                            try await frame.loadOutliers(loadOnly: true)
                             try await frame.userSelectAllOutliers(toShouldRemove: new_value,
                                                                   between: selectionStart,
                                                                   and: selectionEnd,
@@ -371,6 +373,9 @@ struct MultiSelectSheetView: View {
                     if let frame = frameView.frame {
                         Task {
                             let new_value = shouldRemove
+                            await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
+                                try await frame.loadOutliers(loadOnly: true)
+                            }
                             _ = await frame.foreachOutlierGroupMulti(between: selectionStart,
                                                                  and: selectionEnd,
                                                                  includingTrash: includingTrash)

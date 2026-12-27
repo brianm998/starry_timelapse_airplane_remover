@@ -92,7 +92,7 @@ final class SelectiveHorizonSplitTests: FrameHarnessTestCase {
 
         let base = try flatMask(at: boundary)
         let skyMask = await h.frame.alignmentProcessor.starAlignedHorizonMask(from: base)
-        let skyBoundary = try XCTUnwrap(HorizonScoring.extractHorizonYPerColumn(from: skyMask)[30])
+        let skyBoundary = try XCTUnwrap(HorizonMask.yPerColumn(from: skyMask)[30])
         XCTAssertLessThan(skyBoundary, boundary, "the star-aligned mask must have lost sky")
 
         let layer = try await h.frame.removalReplacementLayer(

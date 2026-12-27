@@ -443,8 +443,7 @@ actor HorizonConsensusBuild {
 
     /// Every usable stored ground fit among `frames`: frame index → neighbour index → the
     /// row-major 3x3 carrying the neighbour into the frame.  What validation left in memory
-    /// first, since its corrections reach the database asynchronously; the database for a
-    /// frame this session never aligned.
+    /// first; the database for a frame this session never aligned.
     private func groundFits(of frames: [FrameAirplaneRemover]) async -> [Int: [Int: [Double]]] {
         let database = configManager.homographyDatabase
         var records: [Int: [Int: [Double]]] = [:]

@@ -362,11 +362,29 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
                        "undefined columns default to mid height")
     }
 
-    // MARK: - the live object-selection preview
+    // MARK: - the painter's two detectors
 
-    /// What the painter calls on every drag: given the painted band, find the skyline inside it.  The
+    private typealias Detector = (_ processor: FrameHorizonProcessor,
+                                  _ top: [Int?], _ bottom: [Int?],
+                                  _ width: Int, _ height: Int,
+                                  _ skyFloor: [Int?]?, _ groundCeiling: [Int?]?) async throws -> [Int?]
+
+    private var detectors: [(name: String, run: Detector)] {
+        [("combined", { p, top, bottom, w, h, sky, ground in
+              try await p.computeCombinedHorizonInBand(
+                topBoundaryY: top, bottomBoundaryY: bottom, viewWidth: w, viewHeight: h,
+                knownSkyFloorY: sky, knownGroundCeilingY: ground)
+          }),
+         ("random walker", { p, top, bottom, w, h, sky, ground in
+              try await p.computeRandomWalkerHorizon(
+                topBoundaryY: top, bottomBoundaryY: bottom, viewWidth: w, viewHeight: h,
+                knownSkyFloorY: sky, knownGroundCeilingY: ground)
+          })]
+    }
+
+    /// What the painter calls once the band spans the frame: find the skyline inside it.  The
     /// result has to cover the full frame width even though the band does not.
-    func testTheLivePreviewFindsAHorizonInsideThePaintedBand() async throws {
+    func testBothDetectorsFindAHorizonInsideThePaintedBand() async throws {
         let h = try await FrameHarness.make(frameCount: 1, width: 96, height: 72,
                                            horizonRow: 36, named: "live")
         harness = h
@@ -376,29 +394,21 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let top = [Int?](repeating: 10, count: viewWidth)
         let bottom = [Int?](repeating: 26, count: viewWidth)
 
-        let result = try await processor(h).computeLiveObjectSelection(topBoundaryY: top,
-                                                                      bottomBoundaryY: bottom,
-                                                                      viewWidth: viewWidth,
-                                                                      viewHeight: viewHeight)
-        XCTAssertEqual(result.count, viewWidth,
-                       "the result is per view column, covering the whole width")
-        let defined = result.compactMap { $0 }
-        XCTAssertFalse(defined.isEmpty, "the preview must find something inside the band")
-        for y in defined {
-            XCTAssertGreaterThanOrEqual(y, 0)
-            XCTAssertLessThan(y, viewHeight, "a Y outside the view would be drawn off screen")
+        for detector in detectors {
+            let result = try await detector.run(processor(h), top, bottom,
+                                                viewWidth, viewHeight, nil, nil)
+            XCTAssertEqual(result.count, viewWidth, detector.name)
+            let defined = result.compactMap { $0 }
+            XCTAssertEqual(defined.count, viewWidth, detector.name)
+            for y in defined {
+                XCTAssertEqual(y, 18, accuracy: 3, detector.name)
+            }
         }
     }
 
-    /// Unpainted columns come back nil, as the doc states — the live preview only reports what the
-    /// user has actually painted over, and interpolates *between* painted columns but not beyond them.
-    ///
-    /// This is an asymmetry between the two interactive entry points worth knowing about:
-    /// `computeCombinedHorizonInBand` documents and performs nearest-neighbour edge extrapolation "so
-    /// the horizon always covers the full frame width", and `horizonMaskToViewY` runs `fillEdgeNils`
-    /// too, but this one deliberately does not.  A caller that assumes a full-width result from all
-    /// three would find holes at the edges from this one only.
-    func testUnpaintedColumnsStayNilInTheLivePreview() async throws {
+    /// The random walker only answers for painted columns; the combined detector extrapolates
+    /// to the edges so its horizon covers the full width.
+    func testOnlyTheCombinedDetectorFillsUnpaintedColumns() async throws {
         let h = try await FrameHarness.make(frameCount: 1, width: 96, height: 72,
                                            horizonRow: 36, named: "liveedge")
         harness = h
@@ -409,37 +419,30 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         var bottom = [Int?](repeating: nil, count: viewWidth)
         for x in 16..<32 { top[x] = 10; bottom[x] = 26 }
 
-        let result = try await processor(h).computeLiveObjectSelection(topBoundaryY: top,
-                                                                      bottomBoundaryY: bottom,
-                                                                      viewWidth: viewWidth,
-                                                                      viewHeight: viewHeight)
-        XCTAssertEqual(result.count, viewWidth, "the array is still full width")
-        XCTAssertNil(result[0], "the unpainted leading edge is not extrapolated here")
-        XCTAssertNil(result[viewWidth - 1], "nor the trailing edge")
-        XCTAssertFalse(result[16..<32].allSatisfy { $0 == nil },
-                       "but the painted span must have produced something")
-    }
+        let walked = try await processor(h).computeRandomWalkerHorizon(
+          topBoundaryY: top, bottomBoundaryY: bottom,
+          viewWidth: viewWidth, viewHeight: viewHeight)
+        XCTAssertEqual(walked.count, viewWidth)
+        XCTAssertNil(walked[0])
+        XCTAssertNil(walked[viewWidth - 1])
+        XCTAssertFalse(walked[16..<32].allSatisfy { $0 == nil })
 
-    /// `fillEdgeNils` is what the other two paths apply to close those holes, so the difference is one
-    /// call rather than a different algorithm.
-    func testFillEdgeNilsWouldCloseThoseHoles() {
-        var partial = [Int?](repeating: nil, count: 48)
-        for x in 16..<32 { partial[x] = 20 }
-        let filled = FrameHorizonProcessor.fillEdgeNils(partial)
-        XCTAssertEqual(filled[0], 20)
-        XCTAssertEqual(filled[47], 20)
+        let combined = try await processor(h).computeCombinedHorizonInBand(
+          topBoundaryY: top, bottomBoundaryY: bottom,
+          viewWidth: viewWidth, viewHeight: viewHeight)
+        XCTAssertEqual(combined.compactMap { $0 }.count, viewWidth)
     }
 
     /// A band that is nowhere painted has nothing to work from; the call must return rather than trap.
-    func testAnEmptyBandIsHandled() async throws {
+    func testAnUnpaintedBandIsHandled() async throws {
         let h = try await FrameHarness.make(frameCount: 1, width: 64, height: 48,
                                            horizonRow: 24, named: "liveempty")
         harness = h
-        let result = try await processor(h).computeLiveObjectSelection(
-                       topBoundaryY: [Int?](repeating: nil, count: 32),
-                       bottomBoundaryY: [Int?](repeating: nil, count: 32),
-                       viewWidth: 32, viewHeight: 24)
-        XCTAssertEqual(result.count, 32)
+        let none = [Int?](repeating: nil, count: 32)
+        for detector in detectors {
+            let result = try await detector.run(processor(h), none, none, 32, 24, nil, nil)
+            XCTAssertEqual(result.count, 32, detector.name)
+        }
     }
 
     /// Locked regions are the refinement brush: a column the user has confirmed as sky must not come
@@ -455,16 +458,94 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         // the user has confirmed everything above view row 20 is sky
         let skyFloor = [Int?](repeating: 20, count: viewWidth)
 
-        let result = try await processor(h).computeLiveObjectSelection(
-                       topBoundaryY: top, bottomBoundaryY: bottom,
-                       viewWidth: viewWidth, viewHeight: viewHeight,
-                       knownSkyFloorY: skyFloor,
-                       knownGroundCeilingY: bottom)
+        let result = try await processor(h).computeCombinedHorizonInBand(
+          topBoundaryY: top, bottomBoundaryY: bottom,
+          viewWidth: viewWidth, viewHeight: viewHeight,
+          knownSkyFloorY: skyFloor, knownGroundCeilingY: bottom)
         XCTAssertEqual(result.count, viewWidth)
         for (x, y) in result.enumerated() {
             guard let y else { continue }
             XCTAssertGreaterThanOrEqual(y, 20 - 1,
                                         "column \(x) was confirmed sky down to row 20")
+        }
+    }
+
+    /// A band whose top is under its bottom has no rows in it; that must not trap.
+    func testAnInvertedBandIsHandled() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 96, height: 72,
+                                           horizonRow: 36, named: "liveinverted")
+        harness = h
+        for detector in detectors {
+            let result = try await detector.run(processor(h),
+                                                [Int?](repeating: 34, count: 48),
+                                                [Int?](repeating: 2, count: 48),
+                                                48, 36, nil, nil)
+            XCTAssertEqual(result.count, 48, detector.name)
+        }
+    }
+
+    /// The sizes a client gets wrong: each used to trap the process (an index past an array's end,
+    /// a negative array count, or a division by zero scaled to `Int`).
+    func testMalformedBandRequestsThrow() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 64, height: 48,
+                                           horizonRow: 24, named: "livebad")
+        harness = h
+        let good = [Int?](repeating: 10, count: 32)
+        let short = [Int?](repeating: 10, count: 31)
+        let cases: [(String, [Int?], [Int?], Int, Int, [Int?]?, [Int?]?)] = [
+          ("empty top", [], good, 32, 24, nil, nil),
+          ("empty bottom", good, [], 32, 24, nil, nil),
+          ("empty everything", [], [], 32, 24, nil, nil),
+          ("short top", short, good, 32, 24, nil, nil),
+          ("short bottom", good, short, 32, 24, nil, nil),
+          ("short sky floor", good, good, 32, 24, short, nil),
+          ("short ground ceiling", good, good, 32, 24, nil, short),
+          ("zero width", [], [], 0, 24, nil, nil),
+          ("negative width", good, good, -1, 24, nil, nil),
+          ("zero height", good, good, 32, 0, nil, nil),
+          ("negative height", good, good, 32, -24, nil, nil),
+        ]
+        for detector in detectors {
+            for (what, top, bottom, width, height, sky, ground) in cases {
+                do {
+                    _ = try await detector.run(processor(h), top, bottom, width, height, sky, ground)
+                    XCTFail("\(detector.name): \(what) did not throw")
+                } catch {}
+            }
+        }
+    }
+
+    /// Band values far outside the view are pulled into it rather than overflowing when scaled.
+    func testBandValuesOutsideTheViewDoNotTrap() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 64, height: 48,
+                                           horizonRow: 24, named: "livehuge")
+        harness = h
+        for detector in detectors {
+            let result = try await detector.run(processor(h),
+                                                [Int?](repeating: 0, count: 32),
+                                                [Int?](repeating: Int.max, count: 32),
+                                                32, 24, nil, nil)
+            for y in result.compactMap({ $0 }) {
+                XCTAssertLessThanOrEqual(y, 24, detector.name)
+            }
+        }
+    }
+
+    /// An unknown ground ceiling is the band's bottom edge.  It used to be row -1: a write
+    /// outside the solver's images, and the whole column seeded as ground.
+    func testAnUnknownGroundCeilingFallsBackToTheBandBottom() async throws {
+        let h = try await FrameHarness.make(frameCount: 1, width: 200, height: 200,
+                                           horizonRow: 120, named: "liveceiling")
+        harness = h
+        let result = try await processor(h).computeRandomWalkerHorizon(
+          topBoundaryY: [Int?](repeating: 30, count: 200),
+          bottomBoundaryY: [Int?](repeating: 170, count: 200),
+          viewWidth: 200, viewHeight: 200,
+          knownSkyFloorY: [Int?](repeating: 30, count: 200),
+          knownGroundCeilingY: [Int?](repeating: nil, count: 200))
+        XCTAssertEqual(result.count, 200)
+        for (x, y) in result.enumerated() {
+            XCTAssertEqual(try XCTUnwrap(y), 120, accuracy: 3, "column \(x)")
         }
     }
 
@@ -674,7 +755,7 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         for x in 0..<64 {
             XCTAssertEqual(try XCTUnwrap(ys[x]), 120,
                            "column \(x) was 80px off the reference and should have been replaced")
@@ -693,7 +774,7 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         XCTAssertEqual(ys.compactMap { $0 }, detectedY, "nothing was outside the tolerance")
     }
 
@@ -709,22 +790,8 @@ final class FrameHorizonProcessorInteractiveTests: FrameHarnessTestCase {
         let smoothedOptional = await processor(h).referenceSmoothedHorizonMask(
                                  detected: detected, expectedYPerColumn: expected)
         let smoothed = try XCTUnwrap(smoothedOptional)
-        let ys = HorizonScoring.extractHorizonYPerColumn(from: smoothed.image)
+        let ys = HorizonMask.yPerColumn(from: smoothed.image)
         XCTAssertEqual(try XCTUnwrap(ys[20]), 100, "the outlier took the reference's value")
         XCTAssertEqual(try XCTUnwrap(ys[21]), 100)
-    }
-
-    /// Band mode is the alternative entry the painter uses before any refinement; it must produce a
-    /// result of the same shape.
-    func testBandModeProducesAFullWidthResult() async throws {
-        let h = try await FrameHarness.make(frameCount: 1, width: 96, height: 72,
-                                           horizonRow: 36, named: "liveband")
-        harness = h
-        let result = try await processor(h).computeLiveObjectSelection(
-                       topBoundaryY: [Int?](repeating: 10, count: 48),
-                       bottomBoundaryY: [Int?](repeating: 26, count: 48),
-                       viewWidth: 48, viewHeight: 36,
-                       bandMode: true)
-        XCTAssertEqual(result.count, 48)
     }
 }

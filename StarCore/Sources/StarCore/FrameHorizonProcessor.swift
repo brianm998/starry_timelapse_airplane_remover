@@ -204,8 +204,7 @@ final public actor FrameHorizonProcessor {
     private func discardPriorGuidedDetection() async {
         let config = await configManager.config()
         guard config.tripodHeadWasMoving,
-              config.useReferenceHorizonSmoothing,
-              config.useCombinedHorizonDetection
+              config.useReferenceHorizonSmoothing
         else { return }
         imageAccessor.deleteImages(
           frameIndex: frameIndex,
@@ -787,7 +786,7 @@ final public actor FrameHorizonProcessor {
         let w = detected.image.width
         let h = detected.image.height
 
-        let detectedY = HorizonScoring.extractHorizonYPerColumn(from: detected.image)
+        let detectedY = HorizonMask.yPerColumn(from: detected.image)
 
         // Compute per-column deltas where both detected and expected have a Y value.
         var deltas: [Double] = []
@@ -965,7 +964,7 @@ final public actor FrameHorizonProcessor {
                 else { return nil }
                 return ReferenceHorizonCurve(
                   frameIndex: candidate.index,
-                  horizonYPerColumn: HorizonScoring.extractHorizonYPerColumn(from: maskImage)
+                  horizonYPerColumn: HorizonMask.yPerColumn(from: maskImage)
                 )
             }
             if let curve { result.append(curve) }
@@ -1684,429 +1683,29 @@ final public actor FrameHorizonProcessor {
             .appendingPathComponent("horizonReference")
     }
 
-    // MARK: - Live object-selection horizon preview
+    // MARK: - Interactive horizon detection
 
-    /// Compute the snapped, interpolated per-column horizon Y for live preview
-    /// in the horizon painter's "object selection" mode.
-    ///
-    /// **Algorithm** (adapted from GIMP's Foreground Select / SIOX):
-    /// 1. Build a *sky centroid* in CIE L\*a\*b\* from the **bottom 20 %** of the
-    ///    painted band (sky immediately adjacent to the ridgeline), and a *ground
-    ///    centroid* from the bottom 5 % of the image (guaranteed terrain regardless
-    ///    of how high up in the sky the user painted).
-    /// 2. For each column scan **downward** from `bottomBoundaryY` computing the
-    ///    SIOX ratio: `confidence = d_gnd / (d_sky + d_gnd)`.  The first row where
-    ///    `confidence < 0.5` (closer to ground than sky) is the horizon.
-    ///    The result is always at or below the painted bottom edge, so the
-    ///    selection always expands *downward* toward terrain, never upward.
-    ///
-    /// Pixel colours are averaged over a ±20 px horizontal window (41 px total)
-    /// before LAB conversion, suppressing stars (1–3 px wide) to ≤ 7 % of the
-    /// window mean.  The scan additionally requires 3 consecutive terrain-like
-    /// rows before declaring the horizon, eliminating false stops on the 1–2 px
-    /// dark gaps between stars.
-    ///
-    /// - Parameters:
-    ///   - topBoundaryY:    Per-column Y of the *top* edge of the painted area
-    ///     (view coordinates, length = `viewWidth`).
-    ///   - bottomBoundaryY: Per-column Y of the *bottom* edge of the painted area
-    ///     (view coordinates, length = `viewWidth`).
-    ///   - viewWidth:  Width of the frame view in points.
-    ///   - viewHeight: Height of the frame view in points.
-    /// - Returns: Per-column horizon Y in **view coordinates**
-    ///   (length = `viewWidth`).  `nil` columns were not painted.
-    /// SIOX three-region horizon detection.
-    ///
-    /// - Parameters:
-    ///   - topBoundaryY: Per-column top of the horizon band (view coords).
-    ///   - bottomBoundaryY: Per-column bottom of the horizon band (view coords).
-    ///   - viewWidth: Width of the view.
-    ///   - viewHeight: Height of the view.
-    ///   - bandMode: Must be `true` for three-region SIOX.
-    ///   - knownSkyFloorY: Per-column lowest Y known to be sky (view coords).
-    ///     Defaults to `topBoundaryY` (initial band computation).
-    ///   - knownGroundCeilingY: Per-column highest Y known to be ground (view coords).
-    ///     Defaults to `bottomBoundaryY` (initial band computation).
-    ///
-    /// The algorithm classifies each pixel in the **unknown** region
-    /// (between `knownSkyFloor` and `knownGroundCeiling`) by comparing its
-    /// 4D feature vector (CIE L*a*b* colour + weighted linear luminance) to
-    /// a single global sky centroid and a single global ground centroid,
-    /// both computed from ALL known pixels.  The intensity channel provides
-    /// Otsu-like brightness discrimination alongside perceptual colour.
-    /// Known regions are never reclassified.
-    public func computeLiveObjectSelection(
-        topBoundaryY:    [Int?],
-        bottomBoundaryY: [Int?],
-        viewWidth:  Int,
-        viewHeight: Int,
-        bandMode: Bool = false,
-        knownSkyFloorY:      [Int?]? = nil,
-        knownGroundCeilingY: [Int?]? = nil
-    ) async throws -> [Int?] {
-        // 1. Load original image (async I/O — suspends without blocking).
-        guard let original = try await imageAccessor.load(
-                frameIndex: frameIndex,
-                type: .original,
-                atSize: .original
-              )
-        else {
-            throw "computeLiveObjectSelection: cannot load original image for frame \(frameIndex)"
+    /// Refuses a band request the detectors below would trap on: they index every per-column
+    /// array by view column and divide by the view size.
+    private static func checkBandRequest(_ caller: String,
+                                         viewWidth: Int,
+                                         viewHeight: Int,
+                                         columns: [(name: String, array: [Int?]?)]) throws
+    {
+        guard viewWidth > 0, viewHeight > 0 else {
+            throw "\(caller): invalid view size \(viewWidth)x\(viewHeight)"
         }
-        let imgW = original.width
-        let imgH = original.height
-
-        // 2. Scale the painted top + bottom boundaries: view coords → image pixel coords.
-        let scaleX = Double(imgW) / Double(viewWidth)
-        let scaleY = Double(imgH) / Double(viewHeight)
-
-        // scaledTop[ix] / scaledBottom[ix]: image-pixel Y range painted in column ix.
-        // Both are nil when the column was not painted at all.
-        var scaledTop    = [Int?](repeating: nil, count: imgW)
-        var scaledBottom = [Int?](repeating: nil, count: imgW)
-        for ix in 0..<imgW {
-            let vx  = Int((Double(ix) / scaleX).rounded())
-            let col = min(max(vx, 0), topBoundaryY.count - 1)
-            if let topVY = topBoundaryY[col] {
-                scaledTop[ix]    = Int((Double(topVY) * scaleY).rounded())
-            }
-            if let botVY = bottomBoundaryY[col] {
-                scaledBottom[ix] = Int((Double(botVY) * scaleY).rounded())
+        for (name, array) in columns {
+            if let array, array.count != viewWidth {
+                throw "\(caller): \(name) has \(array.count) entries for \(viewWidth) columns"
             }
         }
-
-        // Scale known-region boundaries: view coords → image pixel coords.
-        // knownSkyFloor defaults to topBoundaryY (initial band computation).
-        // knownGroundCeiling defaults to bottomBoundaryY.
-        let skyFloorSrc   = knownSkyFloorY      ?? topBoundaryY
-        let gndCeilingSrc = knownGroundCeilingY  ?? bottomBoundaryY
-        var scaledSkyFloor   = [Int?](repeating: nil, count: imgW)
-        var scaledGndCeiling = [Int?](repeating: nil, count: imgW)
-        for ix in 0..<imgW {
-            let vx  = Int((Double(ix) / scaleX).rounded())
-            let col = min(max(vx, 0), skyFloorSrc.count - 1)
-            if let vy = skyFloorSrc[col] {
-                scaledSkyFloor[ix] = Int((Double(vy) * scaleY).rounded())
-            }
-            if let vy = gndCeilingSrc[col] {
-                scaledGndCeiling[ix] = Int((Double(vy) * scaleY).rounded())
-            }
-        }
-
-        // 3. Horizon detection — SIOX-inspired LAB+intensity ratio
-        //    (adapted from GIMP's Foreground Select tool; no Canny).
-        //
-        //    Stars make Canny unreliable: an isolated star produces the same
-        //    high gradient as a mountain ridgeline.  Instead we use the SIOX
-        //    "confidence" ratio from GIMP, applied per-column:
-        //
-        //        confidence = d_gnd / (d_sky + d_gnd)   (in CIE L*a*b* + I)
-        //
-        //    confidence > 0.5 → pixel closer to sky centroid   → still sky
-        //    confidence < 0.5 → pixel closer to ground centroid → horizon found
-        //
-        //    The feature space is 4D: L*a*b* (perceptually uniform colour)
-        //    plus linear luminance I (absolute brightness, Otsu-like).
-        //    L* is a cube-root transform of luminance — perceptually uniform
-        //    but compresses bright regions.  Adding linear luminance I as a
-        //    4th channel preserves absolute brightness differences that help
-        //    separate sky from terrain in difficult cases (similar-hue horizons,
-        //    twilight scenes, very dark terrain against very dark sky).
-        //
-        //    Stars are suppressed by averaging pixels over a ±halfW horizontal
-        //    window before converting to LAB+I.  A 3 px star in a 61 px window
-        //    shifts the windowed mean by only ~5 %, not enough to flip the
-        //    ratio.  The mountain silhouette causes a broad, sustained shift
-        //    that reliably flips the ratio.
-        //
-        //    Implementation detail: prefix-sum trick gives O(imgW) per row
-        //    instead of O(imgW × windowWidth) for the windowed cache.
-
-        let halfW = 30   // horizontal window half-width (61 px total)
-        // A 3 px star contributes only 3/61 ≈ 5 % of the window mean.
-        // Even a 10 px star cluster = 16 %, insufficient to dominate a
-        // region of continuous sky.  Mountain silhouettes are solid over
-        // thousands of pixels and still dominate even with a 61 px window.
-
-        // Weight for the linear-luminance intensity channel in the 4D
-        // distance calculation.  Linear Y ranges [0,1]; L* ranges [0,100].
-        // Multiplying Y by this weight puts it on a comparable scale to L*.
-        // Higher values give more Otsu-like emphasis to raw brightness
-        // differences; lower values rely more on perceptual colour.
-        let intensityWeight: Float = 100.0
-
-        let pixelData = Array(original.mat.buffer(of: UInt8.self))
-        let pixStride = original.bytesPerRow
-        let pxBpp     = max(1, original.bytesPerPixel)
-        // OpenCV convention: channel order is [Blue=0, Green=1, Red=2, (Alpha=3)]
-
-        let snapTop    = scaledTop
-        let snapBottom = scaledBottom
-
-        // Pre-compute the LAB band covering the full image height so we can
-        // scan all the way down to terrain regardless of where the user painted.
-        let globalTop = max(0, snapTop.compactMap { $0 }.min() ?? 0)
-        let globalBot = imgH - 1   // always extend to the bottom of the image
-
-        // `scaledY`: image-pixel horizon Y per image column (length = imgW).
-        // Captures for Sendable closure.
-        let skyFloor   = scaledSkyFloor
-        let gndCeiling = scaledGndCeiling
-        // A per-pixel LAB pass over the whole frame: CPU for seconds, so on a native
-        // thread under the CPU gate rather than blocking a cooperative-pool thread.
-        var scaledY: [Int?] = await NativeWork.run {
-
-            // ── Linearise LUT ─────────────────────────────────────────────────
-            let linearLUT: [Float] = (0..<256).map { v in
-                let n = Float(v) / 255.0
-                return n <= 0.04045 ? n / 12.92 : pow((n + 0.055) / 1.055, 2.4)
-            }
-
-            @inline(__always)
-            func linRGBtoLABI(r: Float, g: Float, b: Float)
-                -> (L: Float, a: Float, b: Float, I: Float)
-            {
-                let X = 0.4124564*r + 0.3575761*g + 0.1804375*b
-                let Y = 0.2126729*r + 0.7151522*g + 0.0721750*b
-                let Z = 0.0193339*r + 0.1191920*g + 0.9503041*b
-                let Xn: Float = 0.95047, Yn: Float = 1.0, Zn: Float = 1.08883
-                @inline(__always) func f(_ t: Float) -> Float {
-                    t > 0.008856 ? pow(t, 1.0/3.0) : 7.787*t + (16.0/116.0)
-                }
-                let (fx, fy, fz) = (f(X/Xn), f(Y/Yn), f(Z/Zn))
-                // L*a*b* for perceptual colour + linear luminance Y for
-                // Otsu-like intensity discrimination.
-                return (116.0*fy - 16.0,  500.0*(fx - fy),  200.0*(fy - fz),  Y)
-            }
-
-            // ── Phase A: build the windowed-LAB cache ──────────────────────────
-            let rowStep = 2
-
-            // Column range covering all painted columns.
-            let colLeft  = snapTop.firstIndex(where: { $0 != nil }) ?? 0
-            let colRight = snapTop.lastIndex(where:  { $0 != nil }) ?? (imgW - 1)
-            guard colLeft <= colRight else { return [Int?](repeating: nil, count: imgW) }
-            let colWidth = colRight - colLeft + 1
-
-            let pxLeft  = max(0,        colLeft  - halfW)
-            let pxRight = min(imgW - 1, colRight + halfW)
-            let pxWidth = pxRight - pxLeft + 1
-
-            let bandH = (globalBot - globalTop) / rowStep + 1
-            var winL  = [Float](repeating: 0, count: bandH * colWidth)
-            var winA  = [Float](repeating: 0, count: bandH * colWidth)
-            var winBB = [Float](repeating: 0, count: bandH * colWidth)
-            var winI  = [Float](repeating: 0, count: bandH * colWidth)
-
-            for iy in stride(from: globalTop, through: globalBot, by: rowStep) {
-                let ri = (iy - globalTop) / rowStep
-                var prefR = [Float](repeating: 0, count: pxWidth + 1)
-                var prefG = [Float](repeating: 0, count: pxWidth + 1)
-                var prefB = [Float](repeating: 0, count: pxWidth + 1)
-                for i in 0..<pxWidth {
-                    let ix   = pxLeft + i
-                    let base = iy * pixStride + ix * pxBpp
-                    let bV   = linearLUT[Int(pixelData[base])]
-                    let gV   = pxBpp > 1 ? linearLUT[Int(pixelData[base + 1])] : bV
-                    let rV   = pxBpp > 2 ? linearLUT[Int(pixelData[base + 2])] : bV
-                    prefR[i+1] = prefR[i] + rV
-                    prefG[i+1] = prefG[i] + gV
-                    prefB[i+1] = prefB[i] + bV
-                }
-                for ix in colLeft...colRight {
-                    let i   = ix - pxLeft
-                    let lo  = max(0,          i - halfW)
-                    let hi  = min(pxWidth - 1, i + halfW)
-                    let cnt = Float(hi - lo + 1)
-                    let mr  = (prefR[hi+1] - prefR[lo]) / cnt
-                    let mg  = (prefG[hi+1] - prefG[lo]) / cnt
-                    let mb  = (prefB[hi+1] - prefB[lo]) / cnt
-                    let (L, a, lab_b, intensity) = linRGBtoLABI(r: mr, g: mg, b: mb)
-                    let idx = ri * colWidth + (ix - colLeft)
-                    winL[idx] = L;  winA[idx] = a;  winBB[idx] = lab_b
-                    winI[idx] = intensity * intensityWeight
-                }
-            }
-
-            // ── Phase B: SIOX three-region scan ───────────────────────────────
-
-            @inline(__always)
-            func labiAt(ix: Int, iy: Int) -> (L: Float, a: Float, b: Float, I: Float) {
-                let ri  = min((iy - globalTop) / rowStep, bandH - 1)
-                let idx = ri * colWidth + (ix - colLeft)
-                return (winL[idx], winA[idx], winBB[idx], winI[idx])
-            }
-            @inline(__always)
-            func dist2(_ l1: Float, _ a1: Float, _ b1: Float, _ i1: Float,
-                       _ l2: Float, _ a2: Float, _ b2: Float, _ i2: Float) -> Float {
-                let dL = l1-l2, da = a1-a2, db = b1-b2, di = i1-i2
-                return dL*dL + da*da + db*db + di*di
-            }
-
-            let centroidColStep = max(1, (colRight - colLeft + 1) / 40)
-
-            // ── Global sky centroid (4D: L*a*b* + intensity) ──────────────
-            //
-            // Computed from ALL known-sky pixels: everything from row 0 down
-            // to knownSkyFloor[col] for each column.  This is a single global
-            // centroid (no per-group segmentation) to avoid banding effects.
-            var skyLSum: Float = 0, skyASum: Float = 0, skyBBSum: Float = 0
-            var skyISum: Float = 0
-            var nSky = 0
-            for ix in stride(from: colLeft, through: colRight, by: centroidColStep) {
-                let floor = skyFloor[ix] ?? snapTop[ix] ?? globalTop
-                guard floor > 0 else { continue }
-                let yStep = max(1, floor / 20)
-                for iy in stride(from: 0, to: floor, by: yStep) {
-                    let base = iy * pixStride + ix * pxBpp
-                    let bV = linearLUT[Int(pixelData[base])]
-                    let gV = pxBpp > 1 ? linearLUT[Int(pixelData[base + 1])] : bV
-                    let rV = pxBpp > 2 ? linearLUT[Int(pixelData[base + 2])] : bV
-                    let (L, a, b, rawI) = linRGBtoLABI(r: rV, g: gV, b: bV)
-                    skyLSum += L; skyASum += a; skyBBSum += b
-                    skyISum += rawI * intensityWeight
-                    nSky += 1
-                }
-            }
-            let nSkyF = Float(max(1, nSky))
-            let globalSkyL  = skyLSum  / nSkyF
-            let globalSkyA  = skyASum  / nSkyF
-            let globalSkyBB = skyBBSum / nSkyF
-            let globalSkyI  = skyISum  / nSkyF
-
-            // ── Global ground centroid (4D: L*a*b* + intensity) ──────────
-            //
-            // Computed from ALL known-ground pixels: everything from
-            // knownGroundCeiling[col] down to imgH for each column.
-            var gndLSum: Float = 0, gndASum: Float = 0, gndBBSum: Float = 0
-            var gndISum: Float = 0
-            var nGnd = 0
-            for ix in stride(from: colLeft, through: colRight, by: centroidColStep) {
-                let ceiling = gndCeiling[ix] ?? snapBottom[ix] ?? (imgH - 1)
-                guard ceiling < imgH else { continue }
-                let rowSpan = imgH - ceiling
-                let yStep = max(1, rowSpan / 20)
-                for iy in stride(from: ceiling, to: imgH, by: yStep) {
-                    let base = iy * pixStride + ix * pxBpp
-                    let bV = linearLUT[Int(pixelData[base])]
-                    let gV = pxBpp > 1 ? linearLUT[Int(pixelData[base + 1])] : bV
-                    let rV = pxBpp > 2 ? linearLUT[Int(pixelData[base + 2])] : bV
-                    let (L, a, b, rawI) = linRGBtoLABI(r: rV, g: gV, b: bV)
-                    gndLSum += L; gndASum += a; gndBBSum += b
-                    gndISum += rawI * intensityWeight
-                    nGnd += 1
-                }
-            }
-            let nGndF = Float(max(1, nGnd))
-            let globalGndL  = gndLSum  / nGndF
-            let globalGndA  = gndASum  / nGndF
-            let globalGndBB = gndBBSum / nGndF
-            let globalGndI  = gndISum  / nGndF
-
-            // ── Per-column scan (unknown region only) ────────────────────────
-            //
-            // For each column, the scan region is the unknown gap:
-            //   top  = knownSkyFloor[col]     (everything above is locked sky)
-            //   bot  = knownGroundCeiling[col] (everything below is locked ground)
-            //
-            // We scan top-down through this gap.  The first run of
-            // `minConsecutive` terrain-like rows marks the horizon.
-            // If no terrain is found, the horizon defaults to the bottom
-            // of the unknown gap (all unknown pixels are sky).
-
-            let minConsecutive = 4
-            var result = [Int?](repeating: nil, count: imgW)
-
-            for ix in colLeft...colRight {
-                guard let bandTop = snapTop[ix],
-                      let bandBot = snapBottom[ix] else { continue }
-
-                // Unknown region boundaries for this column.
-                let unknownTop = max(0, skyFloor[ix]   ?? bandTop)
-                let unknownBot = min(imgH - 1, gndCeiling[ix] ?? bandBot)
-
-                guard unknownTop < unknownBot else {
-                    // No unknown gap — horizon is at the sky floor.
-                    result[ix] = unknownTop
-                    continue
-                }
-
-                var consecutiveTerrain = 0
-                var horizonY = unknownBot   // default: all unknown is sky
-                for iy in unknownTop ..< unknownBot {
-                    let (L, a, b, I) = labiAt(ix: ix, iy: iy)
-                    if dist2(L, a, b, I, globalGndL, globalGndA, globalGndBB, globalGndI) <
-                       dist2(L, a, b, I, globalSkyL, globalSkyA, globalSkyBB, globalSkyI) {
-                        consecutiveTerrain += 1
-                        if consecutiveTerrain >= minConsecutive {
-                            horizonY = iy - minConsecutive + 1
-                            break
-                        }
-                    } else {
-                        consecutiveTerrain = 0
-                    }
-                }
-                result[ix] = max(unknownTop, min(horizonY, unknownBot))
-            }
-            return result
-        }
-
-        // 4. Linear-interpolate gaps between painted image columns.
-        var lastValidIdx: Int? = nil
-        var lastValidY:   Int  = 0
-        for ix in 0..<imgW {
-            if let y = scaledY[ix] {
-                if let prev = lastValidIdx, prev < ix - 1 {
-                    let span = ix - prev
-                    for gap in (prev + 1)..<ix {
-                        let t = Double(gap - prev) / Double(span)
-                        scaledY[gap] = Int((Double(lastValidY) * (1 - t) + Double(y) * t).rounded())
-                    }
-                }
-                lastValidIdx = ix
-                lastValidY   = y
-            }
-        }
-
-        // 4b. Median filter — removes isolated per-column spikes caused by snow
-        //     patches, bright terrain features, or stray dark/bright pixels that
-        //     shift the SIOX ratio for only a few individual columns.
-        //     A ±medW window replaces each column's value with the median of its
-        //     neighbours, eliminating narrow outliers while preserving the broad
-        //     horizon curve.
-        let medW = 40
-        var smoothedY = scaledY
-        for ix in 0..<imgW {
-            guard scaledY[ix] != nil else { continue }
-            let lo = max(0, ix - medW)
-            let hi = min(imgW - 1, ix + medW)
-            var window: [Int] = []
-            window.reserveCapacity(hi - lo + 1)
-            for jx in lo...hi { if let y = scaledY[jx] { window.append(y) } }
-            if !window.isEmpty {
-                window.sort()
-                smoothedY[ix] = window[window.count / 2]
-            }
-        }
-        scaledY = smoothedY
-
-        // 5. Convert image-pixel coords → view coords.
-        //    `applyExpandedHorizonMask` renders into a Canvas sized at view dimensions,
-        //    so the returned array MUST have `viewWidth` elements with view-coord Ys.
-        var viewY = [Int?](repeating: nil, count: viewWidth)
-        for vx in 0..<viewWidth {
-            let ix = min(max(0, Int((Double(vx) * scaleX).rounded())), imgW - 1)
-            if let iy = scaledY[ix] {
-                viewY[vx] = Int((Double(iy) / scaleY).rounded())
-            }
-        }
-
-        return viewY
     }
 
-    // MARK: - Random Walker horizon detection
-
-    // MARK: - CombinedHorizonDetector interactive detection
+    /// Band values pulled into the view, so that scaling them to image pixels cannot overflow.
+    private static func confined(_ column: [Int?], to viewHeight: Int) -> [Int?] {
+        column.map { $0.map { min(max($0, 0), viewHeight) } }
+    }
 
     /// Fill nil values at the leading and trailing edges of an array with
     /// nearest-neighbour extrapolation.  Interior nil runs are left unchanged.
@@ -2146,6 +1745,12 @@ final public actor FrameHorizonProcessor {
         knownSkyFloorY: [Int?]? = nil,
         knownGroundCeilingY: [Int?]? = nil
     ) async throws -> [Int?] {
+        try FrameHorizonProcessor.checkBandRequest(
+          "computeCombinedHorizonInBand", viewWidth: viewWidth, viewHeight: viewHeight,
+          columns: [("topBoundaryY", topBoundaryY), ("bottomBoundaryY", bottomBoundaryY),
+                    ("knownSkyFloorY", knownSkyFloorY),
+                    ("knownGroundCeilingY", knownGroundCeilingY)])
+
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
                 type: .original,
@@ -2160,17 +1765,20 @@ final public actor FrameHorizonProcessor {
         let scaleY = Double(imgH) / Double(viewHeight)
 
         // Edge-fill the band boundaries so all columns have a value.
-        let topFilled = FrameHorizonProcessor.fillEdgeNils(topBoundaryY)
-        let botFilled = FrameHorizonProcessor.fillEdgeNils(bottomBoundaryY)
+        let topFilled = FrameHorizonProcessor.fillEdgeNils(
+            FrameHorizonProcessor.confined(topBoundaryY, to: viewHeight))
+        let botFilled = FrameHorizonProcessor.fillEdgeNils(
+            FrameHorizonProcessor.confined(bottomBoundaryY, to: viewHeight))
 
         // Per-column effective detection window:
         // top = max(knownSkyFloor, bandTop)   — narrowed by user painting sky downward
         // bot = min(knownGroundCeiling, bandBot) — narrowed by user erasing upward
         let skyFloorSrc = FrameHorizonProcessor.fillEdgeNils(
-            knownSkyFloorY ?? topFilled
+            knownSkyFloorY.map { FrameHorizonProcessor.confined($0, to: viewHeight) } ?? topFilled
         )
         let gndCeilSrc = FrameHorizonProcessor.fillEdgeNils(
-            knownGroundCeilingY ?? botFilled
+            knownGroundCeilingY.map { FrameHorizonProcessor.confined($0, to: viewHeight) }
+                ?? botFilled
         )
 
         var effectiveTop = [Int?](repeating: nil, count: viewWidth)
@@ -2190,7 +1798,9 @@ final public actor FrameHorizonProcessor {
         let globalBotView  = effectiveBot.compactMap { $0 }.max() ?? viewHeight
         var params = CombinedHorizonDetector.Params()
         params.sioxBandTopFraction    = max(0.0, Double(globalTopView)  / Double(viewHeight) - 0.02)
-        params.sioxBandBottomFraction = min(1.0, Double(globalBotView)  / Double(viewHeight) + 0.02)
+        // An inverted band (top under bottom) would give SIOX a negative number of rows.
+        params.sioxBandBottomFraction = max(params.sioxBandTopFraction,
+            min(1.0, Double(globalBotView) / Double(viewHeight) + 0.02))
 
         // Run the full combined detection pipeline.
         let horizonMask = try await CombinedHorizonDetector.detect(image: original, params: params)
@@ -2212,7 +1822,7 @@ final public actor FrameHorizonProcessor {
                 iy = min(iy, Int((Double(botVY) * scaleY).rounded()))
             }
 
-            result[vx] = Int((Double(iy) / scaleY).rounded())
+            result[vx] = min(Int((Double(iy) / scaleY).rounded()), viewHeight)
         }
 
         // Edge-extrapolate so the horizon spans the full frame width.
@@ -2221,7 +1831,7 @@ final public actor FrameHorizonProcessor {
 
     /// Edge-aware Random Walker horizon detection within the user's painted band.
     ///
-    /// This is an alternative to the SIOX method in `computeLiveObjectSelection`.
+    /// This is an alternative to `computeCombinedHorizonInBand`.
     /// It solves a graph-based diffusion problem where:
     /// - Above the band = sky seeds (probability 1.0)
     /// - Below the band = ground seeds (probability 0.0)
@@ -2254,6 +1864,12 @@ final public actor FrameHorizonProcessor {
         knownGroundCeilingY: [Int?]? = nil,
         beta: Double = 90.0
     ) async throws -> [Int?] {
+        try FrameHorizonProcessor.checkBandRequest(
+          "computeRandomWalkerHorizon", viewWidth: viewWidth, viewHeight: viewHeight,
+          columns: [("topBoundaryY", topBoundaryY), ("bottomBoundaryY", bottomBoundaryY),
+                    ("knownSkyFloorY", knownSkyFloorY),
+                    ("knownGroundCeilingY", knownGroundCeilingY)])
+
         // 1. Load original image.
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
@@ -2270,8 +1886,12 @@ final public actor FrameHorizonProcessor {
         let scaleX = Double(imgW) / Double(viewWidth)
         let scaleY = Double(imgH) / Double(viewHeight)
 
-        let skyFloorSrc   = knownSkyFloorY     ?? topBoundaryY
-        let gndCeilingSrc = knownGroundCeilingY ?? bottomBoundaryY
+        let topSrc        = FrameHorizonProcessor.confined(topBoundaryY, to: viewHeight)
+        let bottomSrc     = FrameHorizonProcessor.confined(bottomBoundaryY, to: viewHeight)
+        let skyFloorSrc   = FrameHorizonProcessor.confined(knownSkyFloorY ?? topBoundaryY,
+                                                          to: viewHeight)
+        let gndCeilingSrc = FrameHorizonProcessor.confined(knownGroundCeilingY ?? bottomBoundaryY,
+                                                          to: viewHeight)
 
         // Build Int32 arrays for C bridge.  -1 = unpainted column.
         var bandTop    = [Int32](repeating: -1, count: imgW)
@@ -2281,12 +1901,12 @@ final public actor FrameHorizonProcessor {
 
         for ix in 0..<imgW {
             let vx  = Int((Double(ix) / scaleX).rounded())
-            let col = min(max(vx, 0), topBoundaryY.count - 1)
+            let col = min(max(vx, 0), viewWidth - 1)
 
-            if let topVY = topBoundaryY[col] {
+            if let topVY = topSrc[col] {
                 bandTop[ix] = Int32(min(max(Int((Double(topVY) * scaleY).rounded()), 0), imgH - 1))
             }
-            if let botVY = bottomBoundaryY[col] {
+            if let botVY = bottomSrc[col] {
                 bandBottom[ix] = Int32(min(max(Int((Double(botVY) * scaleY).rounded()), 0), imgH - 1))
             }
             if let skyVY = skyFloorSrc[col] {
@@ -2326,7 +1946,7 @@ final public actor FrameHorizonProcessor {
             let ix = min(max(0, Int((Double(vx) * scaleX).rounded())), imgW - 1)
             let iy = horizonY[ix]
             if iy >= 0 {
-                viewY[vx] = Int((Double(iy) / scaleY).rounded())
+                viewY[vx] = min(Int((Double(iy) / scaleY).rounded()), viewHeight)
             }
         }
 
@@ -2800,9 +2420,6 @@ final public actor FrameHorizonProcessor {
     }
 
     // this horizon mask is calculated based upon this frame only.
-    // Uses adaptive parameter search: runs horizon detection at reduced resolution
-    // with multiple parameter combinations, scores each result, then applies the
-    // best parameters at full resolution.
     internal func loadOrCreateHorizonMask() async throws -> HorizonMask {
         // If the user has painted a reference horizon, use it directly.
         if let referenceMask = try await loadHorizonReferenceMask() {
@@ -2833,7 +2450,6 @@ final public actor FrameHorizonProcessor {
 
         await frame?.set(state: .horizonDetection)
         let config = await configManager.config()
-        let adaptiveState = configManager.adaptiveHorizonState
 
         guard let original = try await imageAccessor.load(
                 frameIndex: frameIndex,
@@ -2844,46 +2460,17 @@ final public actor FrameHorizonProcessor {
             throw "cannot load original image for horizon detection"
         }
 
+        // Combined+RW pipeline: run Otsu, DP, SIOX in parallel, median-combine,
+        // then refine with Random Walker. Best-performing method as of 2026-03.
+        Log.i("frame \(frameIndex) using combined+RW horizon detection")
         let horizonMask: HorizonMask
-
-        if config.useCombinedHorizonDetection {
-            // Combined+RW pipeline: run Otsu, DP, SIOX in parallel, median-combine,
-            // then refine with Random Walker. Best-performing method as of 2026-03.
-            Log.i("frame \(frameIndex) using combined+RW horizon detection")
-            if let prior = await detectionPrior(width: original.width, config: config) {
-                // Guided by the user's references: unchanged, at full size, where the prior's
-                // band and the ridge detail it is there to recover are both in full-size rows.
-                horizonMask = try await CombinedHorizonDetector.detect(image: original, prior: prior)
-            } else {
-                horizonMask = try await CombinedHorizonDetector.detectAtWorkingSize(
-                  image: original, label: "frame \(frameIndex)")
-            }
+        if let prior = await detectionPrior(width: original.width, config: config) {
+            // Guided by the user's references: unchanged, at full size, where the prior's
+            // band and the ridge detail it is there to recover are both in full-size rows.
+            horizonMask = try await CombinedHorizonDetector.detect(image: original, prior: prior)
         } else {
-            // Legacy adaptive search: Otsu multi-crop + DP grid search
-            let useAdaptiveSearch = config.horizonSearchCropBounds.count >= 2
-
-            if useAdaptiveSearch {
-                horizonMask = try await adaptiveHorizonSearch(
-                  original: original,
-                  config: config,
-                  adaptiveState: adaptiveState
-                )
-            } else {
-                // Fallback: single parameter set, same as original behavior
-                let bottomPercentage: Double = 50
-                guard let mask = try await original.horizonMask(
-                        at: frameIndex,
-                        bottomPercentage: bottomPercentage,
-                        useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                        cannyMinThreshold: config.cannyMinThreshold,
-                        cannyMaxThreshold: config.cannyMaxThreshold,
-                        useL2Gradient: config.cannyUseL2Gradient
-                      )
-                else {
-                    throw "cannot create horizon mask"
-                }
-                horizonMask = mask
-            }
+            horizonMask = try await CombinedHorizonDetector.detectAtWorkingSize(
+              image: original, label: "frame \(frameIndex)")
         }
 
         Log.d("frame \(frameIndex) horizon mask image \(horizonMask.image) created")
@@ -2899,465 +2486,6 @@ final public actor FrameHorizonProcessor {
         return horizonMask
     }
 
-    /// Run horizon detection at reduced resolution with a two-pass parameter search,
-    /// score each result, then apply the best parameters at full resolution.
-    ///
-    /// Pass 1: Coarse search across the full crop bounds range with horizonSearchCropCount1
-    ///         steps, testing all strip width combinations.
-    /// Pass 2: Refined search centered on the pass-1 best crop value, spanning one
-    ///         pass-1 step in each direction, divided into horizonSearchCropCount2 steps.
-    ///         Only the best strip width from pass 1 is used.
-    private func adaptiveHorizonSearch(
-      original: PixelatedImage,
-      config: Config,
-      adaptiveState: AdaptiveHorizonState
-    ) async throws -> HorizonMask {
-        let shrunkWidth = UInt(config.horizonSearchSize[0])
-        let shrunkHeight = UInt(config.horizonSearchSize[1])
-
-        // Step 1: Create reduced-resolution image for parameter search
-        guard let shrunkImage = original.downScaleTo(
-                width: shrunkWidth,
-                height: shrunkHeight
-              )
-        else {
-            Log.w("frame \(frameIndex) unable to downscale for adaptive horizon search, falling back")
-            throw "cannot downscale image for adaptive horizon search"
-        }
-
-        // Pre-compute Canny edges on the shrunk image once for scoring all candidates.
-        let shrunkEdgeImage: PixelatedImage? = try? shrunkImage.cannyEdgeDetect(
-          minThreshold: config.cannyMinThreshold,
-          maxThreshold: config.cannyMaxThreshold,
-          useL2Gradient: config.cannyUseL2Gradient
-        )
-
-        // Step 2: Determine first-pass parameter search space.
-        // After the first frame, narrow the bounds based on what worked before.
-        let cropBounds: [Double] = await adaptiveState.narrowedCropBounds(
-          defaults: config.horizonSearchCropBounds,
-          narrowingRange: config.horizonSearchNarrowingRange
-        )
-        let pass1CropAmounts = HorizonCropAmounts.firstPass(
-          bounds: cropBounds,
-          count: config.horizonSearchCropCount1
-        )
-        let pass1Step = HorizonCropAmounts.firstPassStep(
-          bounds: cropBounds,
-          count: config.horizonSearchCropCount1
-        )
-
-        Log.i("frame \(frameIndex) adaptive horizon pass 1: " +
-              "cropAmounts=\(pass1CropAmounts), ")
-
-        // Step 3: Run first-pass combinations in parallel at reduced resolution
-        let pass1Results = try await runScoredHorizonSearch(
-          cropAmounts: pass1CropAmounts,
-          shrunkImage: shrunkImage,
-          shrunkEdgeImage: shrunkEdgeImage,
-          shrunkWidth: shrunkWidth,
-          config: config
-        )
-
-        // Tie-break on equal total score: prefer larger cropAmount (more conservative
-        // sky crop). A larger crop is less likely to bite into the real horizon; when
-        // the algorithm can't distinguish candidates by score it should stay safe.
-        guard let pass1Best = pass1Results.max(by: {
-            if $0.score.totalScore != $1.score.totalScore {
-                return $0.score.totalScore < $1.score.totalScore
-            }
-            return $0.cropAmount < $1.cropAmount   // higher cropAmount wins
-        })
-        else {
-            throw "adaptive horizon search pass 1 produced no valid results"
-        }
-
-        Log.i("frame \(frameIndex) pass 1 best: " +
-              "cropAmount=\(pass1Best.cropAmount), " +
-              "score=\(pass1Best.score)")
-
-        for result in pass1Results.sorted(by: { $0.score.totalScore > $1.score.totalScore }) {
-            Log.d("frame \(frameIndex) pass 1 result: " +
-                  "crop=\(result.cropAmount)" +
-                  "score=\(result.score)")
-        }
-
-        // Step 4: Second pass - refine the crop amount around the pass-1 best.
-        // The search area spans one pass-1 step in each direction, divided into
-        // horizonSearchCropCount2 evenly spaced values.
-        // Strip width is fixed to the pass-1 best.
-        let pass2CropAmounts = HorizonCropAmounts.secondPass(
-          bestCrop: pass1Best.cropAmount,
-          firstPassStep: pass1Step,
-          count: config.horizonSearchCropCount2
-        )
-
-        Log.i("frame \(frameIndex) adaptive horizon pass 2: " +
-              "cropAmounts=\(pass2CropAmounts)")
-
-        let pass2Results = try await runScoredHorizonSearch(
-          cropAmounts: pass2CropAmounts,
-          shrunkImage: shrunkImage,
-          shrunkEdgeImage: shrunkEdgeImage,
-          shrunkWidth: shrunkWidth,
-          config: config
-        )
-
-        // Same tie-break as pass 1: prefer larger cropAmount on equal scores.
-        guard let pass2Best = pass2Results.max(by: {
-            if $0.score.totalScore != $1.score.totalScore {
-                return $0.score.totalScore < $1.score.totalScore
-            }
-            return $0.cropAmount < $1.cropAmount   // higher cropAmount wins
-        })
-        else {
-            throw "adaptive horizon search pass 2 produced no valid results"
-        }
-
-        Log.i("frame \(frameIndex) pass 2 best: " +
-              "cropAmount=\(pass2Best.cropAmount), " +
-              "score=\(pass2Best.score)")
-
-        for result in pass2Results.sorted(by: { $0.score.totalScore > $1.score.totalScore }) {
-            Log.d("frame \(frameIndex) pass 2 result: " +
-                  "crop=\(result.cropAmount)," +
-                  "score=\(result.score)")
-        }
-
-        // Step 5: DP grid search on the shrunk image (if enabled).
-        // Run DP across all combinations of smoothnessLambda, sobelWeight, cannyWeight
-        // defined by the range+count config parameters. Each candidate is scored on the
-        // shrunk image using the same pre-computed Canny edge image used for Otsu scoring,
-        // so all candidates (Otsu and DP) are comparable on equal footing.
-        //
-        var dpBestShrunkResult: HorizonSearchResult? = nil
-
-
-        let dpSearchTop    = pass2Best.cropAmount/100
-        let dpSearchBottom = 1.0
-
-        let lambdaValues = config.dpHorizonSmoothnessLambdaValues
-        let sobelValues  = config.dpHorizonSobelWeightValues
-        let cannyValues  = config.dpHorizonCannyWeightValues
-        let dpTotal      = lambdaValues.count * sobelValues.count * cannyValues.count
-
-        // Appended a piece at a time: as one `+` chain this still compiles, but one more
-        // piece takes it past what the Swift 6.4 type checker will solve in time, and the
-        // build fails on it outright.
-        var message = "frame \(frameIndex) DP shrunk-image grid: "
-        message += "\(dpTotal) combinations "
-        message += "(lambda×\(lambdaValues.count), sobel×\(sobelValues.count), canny×\(cannyValues.count)), "
-        message += "search \(String(format:"%.0f",dpSearchTop*100))%–"
-        message += "\(String(format:"%.0f",dpSearchBottom*100))% of image height"
-        Log.i(message)
-
-        // Run all DP combinations in parallel on the shrunk image.
-        struct DPShrunkResult {
-            let mask: HorizonMask
-            let lambda: Double
-            let sobelW: Double
-            let cannyW: Double
-        }
-
-        let dpShrunkResults: [DPShrunkResult] = try await withThrowingTaskGroup(
-          of: DPShrunkResult?.self
-        ) { taskGroup in
-            for lambda in lambdaValues {
-                for sobelW in sobelValues {
-                    for cannyW in cannyValues {
-                        taskGroup.addTask { [frameIndex] in
-                            guard let mask = try? await shrunkImage.dpHorizonMask(
-                                    at: frameIndex,
-                                    searchTopFraction: dpSearchTop,
-                                    searchBottomFraction: dpSearchBottom,
-                                    cannyMinThreshold: config.cannyMinThreshold,
-                                    cannyMaxThreshold: config.cannyMaxThreshold,
-                                    useL2Gradient: config.cannyUseL2Gradient,
-                                    smoothnessLambda: lambda,
-                                    sobelWeight: sobelW,
-                                    cannyWeight: cannyW
-                                  )
-                            else { return nil }
-                            return DPShrunkResult(mask: mask, lambda: lambda,
-                                                  sobelW: sobelW, cannyW: cannyW)
-                        }
-                    }
-                }
-            }
-            var results: [DPShrunkResult] = []
-            for try await result in taskGroup {
-                if let r = result { results.append(r) }
-            }
-            return results
-        }
-
-        // Score each DP shrunk result and find the best.
-        for dpResult in dpShrunkResults {
-            let score: HorizonScore
-            if let edges = shrunkEdgeImage {
-                score = HorizonScoring.score(horizonMask: dpResult.mask, edgeImage: edges)
-            } else {
-                score = HorizonScoring.score(
-                  horizonMask: dpResult.mask,
-                  originalImage: shrunkImage,
-                  cannyMinThreshold: config.cannyMinThreshold,
-                  cannyMaxThreshold: config.cannyMaxThreshold,
-                  useL2Gradient: config.cannyUseL2Gradient
-                )
-            }
-            Log.d("frame \(frameIndex) DP shrunk score=\(score) " +
-                    "lambda=\(dpResult.lambda) sobel=\(dpResult.sobelW) canny=\(dpResult.cannyW)")
-
-            // Store as a HorizonSearchResult using cropAmount=-1 as a sentinel
-            // (DP doesn't have a crop amount; the sentinel is only used for logging).
-            let candidate = HorizonSearchResult(
-              cropAmount: -1, 
-              horizonMask: dpResult.mask, score: score,
-              lambda: dpResult.lambda, sobelW: dpResult.sobelW, cannyW: dpResult.cannyW
-            )
-            if let current = dpBestShrunkResult {
-                if score.totalScore > current.score.totalScore {
-                    dpBestShrunkResult = candidate
-                }
-            } else {
-                dpBestShrunkResult = candidate
-            }
-        }
-
-        if let best = dpBestShrunkResult {
-            Log.i("frame \(frameIndex) DP shrunk best score=\(best.score) " +
-                    "lambda=\(best.lambda ?? -1) sobel=\(best.sobelW ?? -1) " +
-                    "canny=\(best.cannyW ?? -1)")
-        } else {
-            Log.w("frame \(frameIndex) DP shrunk grid produced no valid results")
-        }
-
-
-        // Step 6: Run BOTH Otsu and DP at full and shrunk resolutions,
-        // then combine and score all of them.
-        //
-        // We always generate:
-        //   (a) otsuMask   — Otsu + Canny at full res with pass-2 best parameters
-        //   (b) shrunkOtsu — Otsu + Canny at smaller res with pass-2 best parameters
-        //   (c) dpMask     — DP at full res with shrunk-grid-best parameters (if enabled)
-        //   (d) shrunkDp   — DP at shrunk res with shrunk-grid-best parameters (if enabled)
-        //
-        // Each of the four is scored independently; the highest-scoring one is returned.
-        // When DP is disabled only (a) is produced.
-
-        // --- 6d: DP at smaller resolution ---
-        if let dpBest = dpBestShrunkResult,
-           let lambda = dpBest.lambda,
-           let sobelW = dpBest.sobelW,
-           let cannyW = dpBest.cannyW
-        {
-            let dpSearchTop    = pass2Best.cropAmount / 100.0
-            let dpSearchBottom = 1.0
-
-            Log.i("""
-                  frame \(frameIndex) running DP at smaller resolution: \
-                  lambda=\(lambda), sobel=\(sobelW), canny=\(cannyW), \
-                  search \(String(format:"%.0f",dpSearchTop*100))%–\
-                  \(String(format:"%.0f",dpSearchBottom*100))%
-                  """)
-
-            if let ogdpShrunkMask = try? await shrunkImage.dpHorizonMask(
-                 at: frameIndex,
-                 searchTopFraction: dpSearchTop,
-                 searchBottomFraction: dpSearchBottom,
-                 cannyMinThreshold: config.cannyMinThreshold,
-                 cannyMaxThreshold: config.cannyMaxThreshold,
-                 useL2Gradient: config.cannyUseL2Gradient,
-                 smoothnessLambda: lambda,
-                 sobelWeight: sobelW,
-                 cannyWeight: cannyW
-               )
-            {
-                // re-scale it back up
-                let dpFullResMask = HorizonMask(
-                  image: ogdpShrunkMask.image
-                    .upScaleTo(
-                      width: UInt(original.width),
-                      height: UInt(original.height)
-                    )!,
-                  horizonTopY: ogdpShrunkMask.horizonTopY,
-                  horizonBottomY: ogdpShrunkMask.horizonBottomY
-                )
-                let dpFullResScore: HorizonScore
-/*
-                if let edges = shrunkEdgeImage {
-                    dpFullResScore = HorizonScoring.score(
-                      horizonMask: dpFullResMask,
-                      edgeImage: edges
-                    )
-                } else {*/
-                    dpFullResScore = HorizonScoring.score(
-                      horizonMask: dpFullResMask,
-                      originalImage: original,
-                      cannyMinThreshold: config.cannyMinThreshold,
-                      cannyMaxThreshold: config.cannyMaxThreshold,
-                      useL2Gradient: config.cannyUseL2Gradient
-                    )
-//                }
-                Log.i("frame \(frameIndex) DP full resolution score=\(dpFullResScore)")
-
-
-                let bestMask   = dpFullResMask
-                let bestScore  = dpFullResScore
-                let bestMethod = "shrunkDp"
-
-
-                Log.i("frame \(frameIndex) final horizon method=\(bestMethod), score=\(bestScore)")
-
-                // Step 7: Record the best parameters for narrowing subsequent frames
-                await adaptiveState.recordBest(
-                  cropAmount: pass2Best.cropAmount,
-                  firstPassStep: pass1Step
-                )
-
-                return bestMask
-                
-            }
-        }
-
-        // --- 6b: Otsu at shrunk resolution
-
-        guard let ogShrunkOtsuMask = try await shrunkImage.horizonMask(
-                at: frameIndex,
-                bottomPercentage: pass2Best.cropAmount,
-                useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                cannyMinThreshold: config.cannyMinThreshold,
-                cannyMaxThreshold: config.cannyMaxThreshold,
-                useL2Gradient: config.cannyUseL2Gradient
-              )
-        else {
-            throw "cannot create full resolution Otsu horizon mask"
-        }
-
-        // re-scale it back up
-        let shrunkOtsuMask = HorizonMask(
-          image: ogShrunkOtsuMask.image
-            .upScaleTo(
-              width: UInt(original.width),
-              height: UInt(original.height)
-            )!,
-          horizonTopY: ogShrunkOtsuMask.horizonTopY,
-          horizonBottomY: ogShrunkOtsuMask.horizonBottomY
-        )
-        
-        let shrunkResCropBoundaryY = Int(Double(shrunkImage.height) * pass2Best.cropAmount / 100)
-        /*
-         if let edges = shrunkEdgeImage {
-         shrunkOtsuScore = HorizonScoring.score(
-         horizonMask: shrunkOtsuMask,
-         edgeImage: edges,
-         cropBoundaryY: shrunkResCropBoundaryY
-         )
-         } else {*/
-
-        let shrunkOtsuScore = HorizonScoring.score(
-          horizonMask: shrunkOtsuMask,
-          originalImage: shrunkImage,
-          cannyMinThreshold: config.cannyMinThreshold,
-          cannyMaxThreshold: config.cannyMaxThreshold,
-          useL2Gradient: config.cannyUseL2Gradient,
-          cropBoundaryY: shrunkResCropBoundaryY
-        )
-        //        }
-        Log.i("frame \(frameIndex) Otsu full resolution score=\(shrunkOtsuScore)")
-
-        // Step 7: Record the best parameters for narrowing subsequent frames
-        await adaptiveState.recordBest(
-          cropAmount: pass2Best.cropAmount,
-          firstPassStep: pass1Step
-        )
-
-        return shrunkOtsuMask
-        
-    }
-
-    /// Run horizon detection and scoring for all combinations of crop amounts and
-    /// strip widths on a reduced-resolution image. Returns scored results.
-    ///
-    /// Strip width handling:
-    /// - A value of 0 means "full image width" and is always kept as-is.
-    /// - Other values are scaled down by shrinkFactor for the reduced-res search,
-    ///   with a minimum of 20 pixels at reduced resolution.
-    /// - To ensure different full-res strip widths produce meaningfully different
-    ///   reduced-res strip widths, we deduplicate shrunk widths. When multiple
-    ///   full-res values map to the same shrunk width, we keep only the largest
-    ///   full-res value (since it will produce the same reduced-res result but
-    ///   will perform better at full resolution).
-    private func runScoredHorizonSearch(
-      cropAmounts: [Double],
-      shrunkImage: PixelatedImage,
-      shrunkEdgeImage: PixelatedImage?,
-      shrunkWidth: UInt,
-      config: Config
-    ) async throws -> [HorizonSearchResult] {
-        // Deduplicate: when multiple full-res widths map to the same shrunk width,
-        // keep only the largest full-res width (it produces the same reduced-res
-        // result but will work better at full resolution).
-        // The special value 0 (full width) is always kept as a separate entry.
-
-        return try await withThrowingTaskGroup(
-          of: Optional<HorizonSearchResult>.self
-        ) { taskGroup in
-            for cropAmount in cropAmounts {
-                taskGroup.addTask { [frameIndex] in
-                    if let mask = try await shrunkImage.horizonMask(
-                            at: frameIndex,
-                            bottomPercentage: cropAmount,
-                            useCannyEdgeDetection: config.useCannyForHorizonDetection,
-                            cannyMinThreshold: config.cannyMinThreshold,
-                            cannyMaxThreshold: config.cannyMaxThreshold,
-                            useL2Gradient: config.cannyUseL2Gradient
-                          )
-                    {
-
-                        // The crop boundary is the first row of the cropped region
-                        // in the mask's coordinate space.  The mask has the same
-                        // height as the shrunk image; the top `cropAmount`% rows
-                        // were assumed to be sky and were filled white (not processed
-                        // by Otsu). The boundary between assumed-sky and the Otsu
-                        // region sits at this Y coordinate.
-                        let shrunkCropBoundaryY = Int(Double(shrunkImage.height) * cropAmount / 100.0)
-
-                        let score: HorizonScore
-                        if let edges = shrunkEdgeImage {
-                            score = HorizonScoring.score(
-                              horizonMask: mask,
-                              edgeImage: edges,
-                              cropBoundaryY: shrunkCropBoundaryY
-                            )
-                        } else {
-                            score = HorizonScoring.score(
-                              horizonMask: mask,
-                              originalImage: shrunkImage,
-                              cannyMinThreshold: config.cannyMinThreshold,
-                              cannyMaxThreshold: config.cannyMaxThreshold,
-                              useL2Gradient: config.cannyUseL2Gradient,
-                              cropBoundaryY: shrunkCropBoundaryY
-                            )
-                        }
-
-                        return HorizonSearchResult(
-                          cropAmount: cropAmount,
-                          horizonMask: mask,
-                          score: score
-                        )
-                    }
-                    return nil
-                }
-            }
-
-            var results: [HorizonSearchResult] = []
-            for try await result in taskGroup {
-                if let result { results.append(result) }
-            }
-            return results
-        }
-    }
     public func deleteHorizonImages() {
         try? self.imageAccessor.deleteImage(
           frameIndex: self.frameIndex,

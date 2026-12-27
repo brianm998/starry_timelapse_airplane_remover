@@ -15,6 +15,7 @@ final class ArtifactInputsTests: XCTestCase {
 
     private func config() -> Config {
         var c = Config()
+        c.useGPUForMerge = false
         c.tempOutputPath = FileManager.default.temporaryDirectory
             .appendingPathComponent("ArtifactInputs-\(UUID().uuidString)").path
         return c
@@ -130,9 +131,9 @@ final class ArtifactInputsTests: XCTestCase {
     /// the keypoints even though no keypoint setting moved.
     func testAHorizonChangeInvalidatesEverythingDownstream() {
         var before = config()
-        before.useCombinedHorizonDetection = true
+        before.horizonDetectionEnabled = true
         var after = before
-        after.useCombinedHorizonDetection = false
+        after.horizonDetectionEnabled = false
 
         let stale = ArtifactInputs.current(from: after)
             .staleStages(comparedTo: ArtifactInputs.current(from: before))
@@ -284,12 +285,9 @@ final class ArtifactInputsTests: XCTestCase {
         var painted = config()
         painted.tripodHeadWasMoving = false
         painted.hasStaticReferenceHorizon = true
-        var legacy = moving
-        legacy.useCombinedHorizonDetection = false
         var noHorizon = moving
         noHorizon.horizonDetectionEnabled = false
         for (name, c) in [("a painted static sequence", painted),
-                          ("the legacy detector", legacy),
                           ("horizon detection off", noHorizon)] {
             let inputs = ArtifactInputs.current(from: c)
             for stage in [ArtifactStage.horizon, .mergedHorizon] {
@@ -478,6 +476,13 @@ final class ArtifactInputsTests: XCTestCase {
     /// and the mask merge, and the two settings that changed nothing.
     private func recordWithRetiredKeys(_ config: Config) -> ArtifactInputs {
         var stages = ArtifactInputs.current(from: config).stages
+        let horizon = ArtifactStage.horizon.rawValue
+        stages[horizon]?["useCannyForHorizonDetection"] = "false"
+        stages[horizon]?["cannyMinThreshold"] = "99"
+        stages[horizon]?["cannyMaxThreshold"] = "200"
+        stages[horizon]?["cannyUseL2Gradient"] = "false"
+        stages[horizon]?["useCombinedHorizonDetection"] = "true"
+        for key in Self.legacySearchKeys { stages[horizon]?[key] = "1" }
         let merge = ArtifactStage.alignedMerge.rawValue
         stages[merge]?.removeValue(forKey: "pixelThreshold")
         stages[merge]?.removeValue(forKey: "numberStaticNeighborFrames")
@@ -490,6 +495,33 @@ final class ArtifactInputsTests: XCTestCase {
         stages[ArtifactStage.keypoints.rawValue]?["alignmentGroundHorizonExtension"] = "250"
         stages[ArtifactStage.alignment.rawValue]?["homographySmoothingEpsilon"] = "0.25"
         return ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+    }
+
+    private static let legacySearchKeys = [
+        "horizonSearchCropBounds", "horizonSearchCropCount1", "horizonSearchCropCount2",
+        "horizonSearchNarrowingRange", "horizonSearchSize", "dpHorizonSmoothnessLambdaValues",
+        "dpHorizonSobelWeightValues", "dpHorizonCannyWeightValues",
+    ]
+
+    /// The legacy detector recorded its mode as off, its search settings, and no version of
+    /// the detector that replaced it.  None of that rebuilds the masks it made.
+    func testARecordMadeByTheLegacyDetectorHasNoStaleStage() throws {
+        var moving = config()
+        moving.tripodHeadWasMoving = true
+        var fixed = config()
+        fixed.tripodHeadWasMoving = false
+        for c in [moving, fixed] {
+            defer { tearDownPath(c.tempOutputPath) }
+            let current = ArtifactInputs.current(from: c)
+            var stages = recordWithRetiredKeys(c).stages
+            let horizon = ArtifactStage.horizon.rawValue
+            stages[horizon]?["useCombinedHorizonDetection"] = "false"
+            stages[horizon]?.removeValue(forKey: "movingHorizonDetectionAlgorithmVersion")
+            try ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+              .save(toTempOutputPath: c.tempOutputPath)
+            let loaded = try XCTUnwrap(ArtifactInputs.load(fromTempOutputPath: c.tempOutputPath))
+            XCTAssertEqual(current.differences(from: loaded), [:])
+        }
     }
 
     func testARecordWithTheRetiredKeysHasNoStaleStage() throws {
@@ -920,35 +952,6 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
-    /// The horizon inputs branch on the detection mode, so a setting the current mode
-    /// never reads cannot invalidate. Without that, tuning a legacy parameter would
-    /// rebuild every mask in combined mode, where nothing reads it.
-    func testLegacySearchSettingsDoNotInvalidateInCombinedMode() {
-        var base = config()
-        base.useCombinedHorizonDetection = true
-        var after = base
-        after.cannyMinThreshold = 99
-        after.horizonSearchCropCount1 = 3
-        after.horizonSearchSize = [256, 256]
-
-        let stale = ArtifactInputs.current(from: after)
-            .staleStages(comparedTo: ArtifactInputs.current(from: base))
-        XCTAssertTrue(stale.isEmpty,
-                      "CombinedHorizonDetector.detect reads no config at all, so none of " +
-                      "these can have affected the masks on disk (got \(stale))")
-    }
-
-    func testTheSameLegacySettingsDoInvalidateWhenTheLegacyPathIsActive() {
-        var base = config()
-        base.useCombinedHorizonDetection = false
-        var after = base
-        after.cannyMinThreshold = 99
-
-        let stale = ArtifactInputs.current(from: after)
-            .staleStages(comparedTo: ArtifactInputs.current(from: base))
-        XCTAssertTrue(stale.contains(.horizon))
-    }
-
     /// The reference-horizon passes are moving-sequence only.
     func testReferenceHorizonSettingsDoNotInvalidateAStaticSequence() {
         var base = config()
@@ -1083,18 +1086,19 @@ final class ArtifactInputsTests: XCTestCase {
     /// truncates the list.
     func testTheSettingThatMovedIsReportedBeforeTheOnesThatMerelyAppeared() {
         var before = config()
-        before.useCombinedHorizonDetection = true
+        before.tripodHeadWasMoving = true
+        before.useReferenceHorizonBrightnessRefinement = false
         var after = before
-        after.useCombinedHorizonDetection = false
+        after.useReferenceHorizonBrightnessRefinement = true
 
         let changes = try? XCTUnwrap(ArtifactInputs.current(from: after)
-                                       .differences(from: ArtifactInputs.current(from: before))[.horizon])
+                                       .differences(from: ArtifactInputs.current(from: before))[.mergedHorizon])
         let changes2 = changes ?? []
 
         XCTAssertGreaterThan(changes2.count, 1,
-                             "precondition: leaving combined mode brings the legacy " +
-                             "search settings into the record")
-        XCTAssertEqual(changes2.first, "useCombinedHorizonDetection true -> false",
+                             "precondition: turning refinement on brings its settings " +
+                             "into the record")
+        XCTAssertEqual(changes2.first, "useReferenceHorizonBrightnessRefinement false -> true",
                        "the mode flag is the cause and must lead; everything after it " +
                        "only appeared because of it (got \(changes2))")
         for change in changes2.dropFirst() {

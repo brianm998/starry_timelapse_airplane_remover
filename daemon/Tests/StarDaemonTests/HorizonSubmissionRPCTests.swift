@@ -184,6 +184,52 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         }
     }
 
+    /// `Horizon.ComputeInBand` with wrong sizes is answered with an error, and the daemon and its
+    /// session go on working.
+    func testMalformedComputeInBandIsAnErrorAndTheDaemonKeepsRunning() async throws {
+        let daemon = try launch()
+        defer { daemon.terminate() }
+        let session = try await open(daemon)
+
+        func request(_ method: Star_V1_HorizonBandMethod) -> Star_V1_ComputeHorizonInBandRequest {
+            var request = Star_V1_ComputeHorizonInBandRequest()
+            request.sessionID = session
+            request.frameIndex = 1
+            request.method = method
+            request.spaceWidth = 32
+            request.spaceHeight = 24
+            request.topBoundaryY = [Int32](repeating: 6, count: 32)
+            request.bottomBoundaryY = [Int32](repeating: 20, count: 32)
+            return request
+        }
+
+        for method in [Star_V1_HorizonBandMethod.combinedSiox, .randomWalker] {
+            var empty = request(method)
+            empty.topBoundaryY = []
+            empty.bottomBoundaryY = []
+            var short = request(method)
+            short.bottomBoundaryY = [20]
+            var shortCeiling = request(method)
+            shortCeiling.knownGroundCeilingY = [-1]
+            var negativeWidth = request(method)
+            negativeWidth.spaceWidth = -1
+            var noHeight = request(method)
+            noHeight.spaceHeight = 0
+
+            for bad in [empty, short, shortCeiling, negativeWidth, noHeight] {
+                do {
+                    let _: Star_V1_ComputeHorizonInBandResponse =
+                      try await daemon.call(method: "Horizon.ComputeInBand", request: bad)
+                    XCTFail("accepted \(bad)")
+                } catch DaemonProcess.DaemonDriverError.remoteError {}
+            }
+
+            let response: Star_V1_ComputeHorizonInBandResponse =
+              try await daemon.call(method: "Horizon.ComputeInBand", request: request(method))
+            XCTAssertEqual(response.columns.horizonY.count, 32)
+        }
+    }
+
     // MARK: - Harness
 
     private var uploads: String { "\(scratch!)/uploads" }

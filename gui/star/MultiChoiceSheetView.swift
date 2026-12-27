@@ -225,28 +225,30 @@ struct MultiChoiceSheetView: View {
                               startIndex: Int = 0,
                               endIndex: Int? = nil)
     {
-//        Task.detached(priority: .userInitiated) {
-            Log.d("update frames shouldRemove \(shouldRemove) startIndex \(startIndex) endIndex \(String(describing: endIndex))")
-            let end = endIndex ?? frames.count
-            for frame in frames {
-                if frame.frameIndex >= startIndex,
-                   frame.frameIndex <= end
-                {
-                  Task { await self.update(frame: frame, shouldRemove: shouldRemove) }
+        Log.d("update frames shouldRemove \(shouldRemove) startIndex \(startIndex) endIndex \(String(describing: endIndex))")
+        let end = endIndex ?? frames.count
+        let targets = frames.filter { $0.frameIndex >= startIndex && $0.frameIndex <= end }
+        let group = multiChoiceOutlierView.groupViewModel.group
+        Task { await Self.apply(shouldRemove: shouldRemove, overlapping: group, to: targets) }
+    }
+
+    /// Decide the groups overlapping `group` in each of `frames` and save the decisions. Returns when
+    /// every frame is done.
+    static func apply(shouldRemove: Bool, overlapping group: OutlierGroup, to frames: [FrameViewModel]) async {
+        let edits = frames.compactMap { frameView -> Task<Void, Never>? in
+            guard let frame = frameView.frame else { return nil }
+            let sequence = frameView.sequence
+            return Task {
+                await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
+                    // frames away from the current one have no groups in memory; a saved file that
+                    // cannot be read is reported
+                    try await frame.loadOutliers(loadOnly: true)
+                    _ = await frame.userSelectAllOutliers(toShouldRemove: shouldRemove, overlapping: group)
+                    // save outlier paintability changes here
+                    await frame.writeOutliersRemoveReasons()
                 }
             }
-//        }
-    }
-        
-    private func update(frame frameView: FrameViewModel, shouldRemove: Bool) async {
-        if let frame = frameView.frame {
-            let new_value = shouldRemove
-//            Task.detached(priority: .userInitiated) {
-                _ = await frame.userSelectAllOutliers(toShouldRemove: new_value,
-                                                  overlapping: multiChoiceOutlierView.groupViewModel.group)
-                // save outlier paintability changes here
-                await frame.writeOutliersRemoveReasons()
-            }
-//        }
+        }
+        for edit in edits { await edit.value }
     }
 }

@@ -32,6 +32,10 @@ final public actor FrameOutlierProcessor {
     /// The decisions of released groups that may not be saved (see `releaseOutlierGroups()`), by group
     /// id, held until the groups are loaded again. Nil when what is on disk says everything.
     private var unsavedDecisions: [UInt16: RemoveReason]?
+    /// Bulk decisions under way, and how many were ever started: `releaseOutlierGroups()` refuses while
+    /// one runs, or when one ran while it waited, so a frame loaded for a decision keeps its groups.
+    private var editsInFlight = 0
+    private var editsStarted = 0
     /// The load in progress, if any. A second `loadOutliers` awaits it instead of returning empty-handed.
     internal var inFlightLoad: Task<Void, Error>?
     /// Whether `inFlightLoad` was started `loadOnly` (so it may have found nothing on disk).
@@ -173,14 +177,7 @@ final public actor FrameOutlierProcessor {
         Log.d("shovel frame \(frameIndex) finding outliers within bounds \(bounds)")
 
         // the saved groups first: the write below would otherwise replace them with these alone
-        try await loadOutliers(loadOnly: true)
-        if outlierGroups == nil {
-            unsavedDecisions = nil // ids start over
-            outlierGroups = OutlierGroups(
-              frameIndex: frameIndex,
-              config: await configManager.config()
-            )
-        }
+        try await loadOrCreateOutlierGroups()
         
         guard let outlierGroups else {
             Log.e("cannot find outliers without outlier groups")
@@ -388,7 +385,8 @@ final public actor FrameOutlierProcessor {
     /// Decisions made in this session are saved first, under the rule a finish follows: without
     /// `writeOutlierGroupFiles` no decision file is created (#458), and they are held in memory instead.
     public func releaseOutlierGroups() async -> Bool {
-        guard inFlightLoad == nil, outlierGroups != nil else { return false }
+        guard inFlightLoad == nil, editsInFlight == 0, outlierGroups != nil else { return false }
+        let editsBefore = editsStarted
         if let frame, await frame.hasUnsavedEdits() { return false }
         if frame?.holdsOutlierGroups ?? false { return false }
         let config = await configManager.config()
@@ -413,6 +411,7 @@ final public actor FrameOutlierProcessor {
         if [previous, frame, next].contains(where: { $0?.pendingMerges.isPending ?? false }) { return false }
         // a client may have taken hold of them, or another caller released them, while this one waited
         if frame?.holdsOutlierGroups ?? false || outlierGroups == nil { return false }
+        if editsInFlight > 0 || editsStarted != editsBefore { return false }
         outlierGroups = nil
         releasedCounts = counts
         unsavedDecisions = held
@@ -549,6 +548,12 @@ final public actor FrameOutlierProcessor {
 
         let gestureBounds = BoundingBox(min: Coord(x: Int(minX), y: Int(minY)),
                                         max: Coord(x: Int(maxX), y: Int(maxY)))
+
+        editsStarted += 1
+        editsInFlight += 1
+        defer { editsInFlight -= 1 }
+        // a released frame has no groups in memory, and there would be nothing to change
+        await ensureOutliersLoaded()
         
         return await foreachOutlierGroupMulti(includingTrash: includingTrash) { group, isInTrash in
             var didChange = false
@@ -790,13 +795,7 @@ final public actor FrameOutlierProcessor {
     }
 
     public func promoteDust(in boundingBox: BoundingBox) async throws -> [OutlierGroup] {
-        if outlierGroups == nil {
-            unsavedDecisions = nil // ids start over
-            outlierGroups = OutlierGroups(
-              frameIndex: frameIndex,
-              config: await configManager.config()
-            )
-        }
+        try await loadOrCreateOutlierGroups()
         
         guard let outlierGroups else { return [] }
         let ret = await outlierGroups.promoteDust(in: boundingBox)
@@ -934,6 +933,19 @@ final public actor FrameOutlierProcessor {
         try? await loadOutliers(loadOnly: true)
     }
 
+    /// The frame's saved groups, or empty ones when it has no outlier file. For an edit that writes the
+    /// binaries: empty groups standing in for a file that exists would be written over it, so a file
+    /// that cannot be read throws.
+    private func loadOrCreateOutlierGroups() async throws {
+        try await loadOutliers(loadOnly: true)
+        guard outlierGroups == nil else { return }
+        let config = await configManager.config()
+        // a load or another edit may have supplied them while this one waited
+        guard outlierGroups == nil else { return }
+        unsavedDecisions = nil // ids start over
+        outlierGroups = OutlierGroups(frameIndex: frameIndex, config: config)
+    }
+
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
                                       includingTrash: Bool) async throws -> Bool
     {
@@ -987,28 +999,26 @@ final public actor FrameOutlierProcessor {
         return didChange
     }
 
+    /// Decide every group overlapping `group` (from another frame). The saved groups are loaded first:
+    /// a released frame has none in memory, and saving the decisions of empty ones would wipe its file.
+    /// A frame with no outlier file, or one that cannot be read, is left alone.
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
                                       overlapping group: OutlierGroup) async -> Bool
     {
-        if outlierGroups == nil {
-            outlierGroups = OutlierGroups(
-              frameIndex: frameIndex,
-              config: await configManager.config()
-            )
-        }
-        
+        editsStarted += 1
+        editsInFlight += 1
+        defer { editsInFlight -= 1 }
+
+        await ensureOutliersLoaded()
         guard let outlierGroups else { return false }
 
         var didChange = false
         for group in await outlierGroups.groups(overlapping: group) {
             if await group.shouldRemove(.userSelected(shouldRemove)) { didChange = true }
         }
-        Task { @MainActor in
-            if didChange {
-                await frame?.markAsChanged()
-            }
-            await frame?.updateCombineSubjects()
-        }
+        // marked before returning: an unsaved edit is what keeps the groups from being released
+        if didChange { await frame?.markAsChanged() }
+        await frame?.updateCombineSubjects()
         return didChange
     }
     
@@ -1017,6 +1027,10 @@ final public actor FrameOutlierProcessor {
                                       and endLocation: CGPoint,
                                       includingTrash: Bool) async throws
     {
+        editsStarted += 1
+        editsInFlight += 1
+        defer { editsInFlight -= 1 }
+
         let didChange = await foreachOutlierGroupMulti(
           between: startLocation,
           and: endLocation,
@@ -1030,12 +1044,8 @@ final public actor FrameOutlierProcessor {
             if await group.shouldRemove(.userSelected(shouldRemove)) { didChange = true }
             return didChange
         }
-        Task { @MainActor in
-            if didChange {
-                await frame?.markAsChanged()
-            }
-            await frame?.updateCombineSubjects()
-        }
+        if didChange { await frame?.markAsChanged() }
+        await frame?.updateCombineSubjects()
         try await writePromotions()
     }
     // Mark - File output

@@ -30,8 +30,8 @@ parallel = 1
 # the classes naming a changed file, so the whole-tree guard tests (NoHardCodedStringsTest, IdRegistryTest,
 # StarArtTest) never ran before landing; task #249 turned Kotlin Client red that way (run 43714730672).
 # Without this tier a batch runs no local suites at all. Task #441.
-# test-gui, test-StarCpp and test-cli are in it too (task #680): pr-gate runs none of them (no xcodebuild, no StarCpp or
-# cli tests), so this tier is the one place they run whole before landing. Their suites say `whole_later = "batch"`, so a
+# test-gui, test-StarCpp and test-cli are in it too (task #680): pr-gate runs none of them on macOS (no xcodebuild, no cli
+# tests, and StarCpp on Linux only, docs/decisions/3966), so this tier is the one place they run whole there before landing. Their suites say `whole_later = "batch"`, so a
 # task's test step runs only the narrowed classes and the whole suite runs once per batch, not in every round.
 # test-horizon_test_bench is here for the same reason: pr-gate runs no bench tests (task #1429, docs/decisions/1425).
 # test-StarCore, test-daemon, build-cli and build-daemon stand in for pr-gate's macOS job, which is skipped on

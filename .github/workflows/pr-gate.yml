@@ -159,6 +159,9 @@ jobs:
       - name: Compiler warning check (its own tests)
         run: python3 scripts/ci/test_check_warnings.py
 
+      - name: Kernel test check (its own tests)
+        run: scripts/ci/test_prove_kernel_tests_ran.sh
+
       - name: Localization catalogue
         run: python3 i18n/check.py
 
@@ -344,7 +347,7 @@ jobs:
             cd StarDecisionTrees && bash release.sh
           fi
 
-      # All four SwiftPM calls of this job share one build folder, so StarCore (and StarCpp, kht, logging) is compiled once
+      # All the SwiftPM calls of this job share one build folder, so StarCore (and StarCpp, kht, logging) is compiled once
       # (docs/decisions/3883-pr-gate-one-swift-build-folder.md).  It has to be daemon/.build: the daemon tests run
       # daemon/.build/debug/stard, found from their own source path.
       # --disable-build-manifest-caching is required: without it SwiftPM can reuse the build plan of the last root package and
@@ -367,6 +370,19 @@ jobs:
         shell: bash
         run: swift test --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
 
+      # The C++ layer's own tests, including the kernels that exist only on x86-64 (docs/decisions/3966-*.md). Last of the test
+      # runs: StarCpp's graph is smaller than the others', and resolving it can drop their checkouts from the shared folder.
+      # OpenCVQoSTests measures Apple QoS classes.
+      - name: StarCpp tests
+        shell: bash
+        run: >-
+          swift test --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
+          --filter StarCppBridgeTests --skip OpenCVQoSTests 2>&1 | tee starcpp-test.log
+
+      - name: Prove the x86-64 kernel tests ran
+        shell: bash
+        run: scripts/ci/prove-kernel-tests-ran.sh starcpp-test.log
+
       # A warning, not a failure: a SwiftPM that stops reusing the module costs time, and must not block landings.
       - name: StarCore was compiled once
         shell: bash
@@ -380,7 +396,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -hE ": error: |Test Case .* failed" starcore-test.log daemon-test.log 2>/dev/null \
+          grep -hE ": error: |Test Case .* failed" starcore-test.log daemon-test.log starcpp-test.log 2>/dev/null \
             | sort -u | head -100 | sed 's/^/::error::/' || true
 
       - name: Prove tests ran (not a vacuous green)
@@ -388,6 +404,9 @@ jobs:
           # floors ~94% and skip ceilings ~2x of run 48816234108 (StarCore 1813 executed / 14 skipped, daemon 336 / 3)
           scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "Linux StarCore"
           scripts/ci/prove-tests-ran.sh daemon-test.log 315 8 "Linux daemon"
+          # floor and ceiling from a static count, not from a run: 267 test functions outside OpenCVQoSTests and the Metal-only
+          # class, 16 of them skipping for want of Metal or recorded frames
+          scripts/ci/prove-tests-ran.sh starcpp-test.log 250 25 "Linux StarCpp"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for pair in \
@@ -412,7 +431,8 @@ jobs:
         run: >-
           python3 scripts/ci/check_warnings.py
           --must-compile star --must-compile stard --must-compile StardLib --must-compile StarCore --must-compile StarCoreTests --must-compile StarDaemonTests
-          cli-build.log daemon-build.log starcore-test.log daemon-test.log
+          --must-compile StarCppBridgeTests
+          cli-build.log daemon-build.log starcore-test.log daemon-test.log starcpp-test.log
 
       - name: Keep the logs
         if: always()
@@ -504,8 +524,8 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # run 51945342691, without ffmpeg: 2109 executed, 72 skipped, 60 of them video tests; ceiling ~2x the other 12
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "macOS StarCore"
+          # With ffmpeg, develop run 52060595725 executed 2138 tests and skipped 12. Allow three more skips.
+          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 15 "macOS StarCore"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do

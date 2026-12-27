@@ -128,15 +128,35 @@ public final actor FrameGraphBuilder {
     /// For a completion op. A `@Sendable` closure so that capturing it does not tie the completion,
     /// and the caller's closure it runs, to this actor.
     private var trimAfterRun: @Sendable () async -> Void {
-        { await self.trimGPUPoolsWhenIdle() }
+        { await self.trimGPUPoolsAfterRun() }
+    }
+
+    /// An aborted run reports while the operations it has just cancelled are still on their way
+    /// out, so the report waits (a few seconds at most) for them and can follow an emptied pool.
+    /// Only for cancelled ones: a report is never held for a run that is still going.
+    private func trimGPUPoolsAfterRun() async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !trimGPUPoolsIfIdle() {
+            let blockers = blockingOperations
+            guard !blockers.isEmpty, blockers.allSatisfy(\.isCancelled),
+                  ContinuousClock.now < deadline
+            else { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        // trims now, or leaves it to the poll
+        trimGPUPoolsWhenIdle()
+    }
+
+    /// The operations that may still be using the GPU pools. A completion op only reports, and may
+    /// still be on the queue while it does.
+    private var blockingOperations: [Operation] {
+        queue.operations.filter { !$0.isFinished && !($0 is GraphCompletionOp) }
     }
 
     @discardableResult
     private func trimGPUPoolsIfIdle() -> Bool {
-        // a completion op only reports, and may still be on the queue while it does
         // a build that has enqueued is covered by its operations; only one still being set up is not
-        guard buildsInProgress == buildsEnqueued,
-              !queue.operations.contains(where: { !$0.isFinished && !($0 is GraphCompletionOp) })
+        guard buildsInProgress == buildsEnqueued, blockingOperations.isEmpty
         else { return false }
         trimGPUPools()
         return true
@@ -793,6 +813,10 @@ public final actor FrameGraphBuilder {
     /// Test hook: awaited by `build` once its operations are on the queue, before it returns.
     private var afterEnqueue: (@Sendable () async -> Void)?
     func set(afterEnqueue hook: (@Sendable () async -> Void)?) { afterEnqueue = hook }
+    /// Test hook: called by the validation op of a run that aborts, after it has asked for the
+    /// report and before it has finished.
+    private var afterAbort: (@Sendable () -> Void)?
+    func set(afterAbort hook: (@Sendable () -> Void)?) { afterAbort = hook }
 
     public func build(
       frames: [FrameAirplaneRemover],
@@ -838,6 +862,8 @@ public final actor FrameGraphBuilder {
         _ = await NativeWork.run { StaleTempFiles.clean(for: cleanupConfig) }
 
         let errors = FrameErrorLog()
+
+        for frame in frames { await frame.clearDetectionFailures() }
 
         // Before anything reads the settings: a painted static reference on disk replaces
         // detection and the merge even where no client set the flag.
@@ -1439,6 +1465,7 @@ public final actor FrameGraphBuilder {
             closure(errors.elements())
         }
         let abortCompletionQueue = OperationQueue()
+        let afterAbort = self.afterAbort
         let validationOp = AlignmentValidationOp(
           frames: outputFrames,
           configManager: configManager,
@@ -1457,6 +1484,7 @@ public final actor FrameGraphBuilder {
               errorClosure(errorString)
               errors.append(errorString)
               abortCompletionQueue.addOperation(abortCompletionOp)
+              afterAbort?()
           },
           // the ground is validated in a second pass over the frames, moving sequences only
           progressPasses: config.allowEarthAlignment && config.tripodHeadWasMoving ? 2 : 1

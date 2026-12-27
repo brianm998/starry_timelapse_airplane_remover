@@ -285,12 +285,13 @@ void pib_random_walker_horizon(MatWrapperRef img,
                                double beta,
                                int maxWorkingWidth,
                                int *outHorizonY) {
-    std::memset(outHorizonY, -1, width * sizeof(int));
-
-    if (!img || !bandTopY || !bandBottomY || !skyFloorY || !groundCeilY || width <= 0) {
+    if (!img || !bandTopY || !bandBottomY || !skyFloorY || !groundCeilY || !outHorizonY
+        || width <= 0) {
         Log_e("pib_random_walker_horizon: invalid arguments");
         return;
     }
+
+    std::memset(outHorizonY, -1, width * sizeof(int));
 
     try {
         const cv::Mat& input = img->mat;
@@ -392,6 +393,16 @@ void pib_random_walker_horizon(MatWrapperRef img,
         auto wBandTop    = scaleColumnArray(bandTopY,    width, workW, scaleX, scaleY, roiTop);
         auto wBandBot    = scaleColumnArray(bandBottomY, width, workW, scaleX, scaleY, roiTop);
 
+        // Both seed rows of a banded column index the images below.  An unknown one (-1) is
+        // the band's own edge, and neither may leave the working image.
+        for (int c = 0; c < workW; c++) {
+            if (wBandTop[c] < 0 || wBandBot[c] < 0) continue;
+            if (wSkyFloor[c] < 0)   wSkyFloor[c]   = wBandTop[c];
+            if (wGndCeiling[c] < 0) wGndCeiling[c] = wBandBot[c];
+            wSkyFloor[c]   = std::min(wSkyFloor[c],   workH - 1);
+            wGndCeiling[c] = std::min(wGndCeiling[c], workH - 1);
+        }
+
         // ── 7. Compute sky/ground centroids from seed regions ────────────
 
         cv::Vec3d skySum(0,0,0), gndSum(0,0,0);
@@ -410,10 +421,10 @@ void pib_random_walker_horizon(MatWrapperRef img,
 
         int colStep = std::max(1, workW / 300);
         for (int c = 0; c < workW; c += colStep) {
-            if (wBandTop[c] < 0) continue;
+            if (wBandTop[c] < 0 || wBandBot[c] < 0) continue;
 
-            int skyF = std::max(0, std::min(workH - 1, wSkyFloor[c]));
-            int gndC = std::max(0, std::min(workH - 1, wGndCeiling[c]));
+            int skyF = wSkyFloor[c];
+            int gndC = wGndCeiling[c];
 
             // Sky: sample nearBand rows ABOVE the sky floor
             // (the sky closest to the horizon)
@@ -490,8 +501,8 @@ void pib_random_walker_horizon(MatWrapperRef img,
             if (c < wColLeft)  wColLeft  = c;
             if (c > wColRight) wColRight = c;
 
-            int skyF = std::max(0, wSkyFloor[c]);
-            int gndC = std::min(workH - 1, wGndCeiling[c]);
+            int skyF = wSkyFloor[c];
+            int gndC = wGndCeiling[c];
 
             for (int r = 0; r <= skyF && r < workH; r++) {
                 prob.at<float>(r, c) = 1.0f;
@@ -558,10 +569,10 @@ void pib_random_walker_horizon(MatWrapperRef img,
 
         std::vector<int> workHorizon(workW, -1);
         for (int c = 0; c < workW; c++) {
-            if (wBandBot[c] < 0) continue;
+            if (wBandTop[c] < 0 || wBandBot[c] < 0) continue;
 
-            int gndRow = std::min(workH - 1, wGndCeiling[c]);
-            int skyRow = std::max(0, wSkyFloor[c]);
+            int gndRow = wGndCeiling[c];
+            int skyRow = wSkyFloor[c];
 
             // Scan upward from ground: find where prob crosses 0.5
             int horizonR = skyRow;

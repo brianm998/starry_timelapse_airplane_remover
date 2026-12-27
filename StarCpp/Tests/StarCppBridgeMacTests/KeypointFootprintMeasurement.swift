@@ -84,7 +84,7 @@ final class KeypointFootprintMeasurement: XCTestCase {
         }
         thread.start()
         let t0 = Date()
-        let features = ImageAligner.findFeatures(
+        let features = try? ImageAligner.findFeatures(
           baseImage: frame, frameIndex: 0, matchMethod: .knnLowes, mask: mask,
           alignmentType: isEarth ? .earth : .sky,
           maxKeypoints: 2000, writeDebugImages: false,

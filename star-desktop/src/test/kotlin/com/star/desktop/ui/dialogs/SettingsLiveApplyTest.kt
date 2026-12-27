@@ -27,7 +27,7 @@ class SettingsLiveApplyTest {
         .setAllowEarthAlignment(false)
         .setAlignmentKeypointDetectionDivisor(1.0)
         .setNumberAlignedNeighborFrames(5)
-        .setUseCannyForHorizonDetection(false)
+        .setUseReferenceHorizonSmoothing(false)
         .build()
 
     private fun proposal(
@@ -83,9 +83,10 @@ class SettingsLiveApplyTest {
 
     @Test fun aRowThatDoesNotApplyIsNotSent() {
         // A sky-only sequence has no horizon to detect.
-        val canny = mapOf("Canny edge detection" to true)
-        assertFalse(proposal(horizon = false, bools = canny).hasUseCannyForHorizonDetection())
-        assertTrue(proposal(horizon = true, bools = canny).hasUseCannyForHorizonDetection())
+        val moving = base.toBuilder().setTripodHeadWasMoving(true).build()
+        val smoothing = mapOf("Reference horizon smoothing" to true)
+        assertFalse(proposal(horizon = false, applied = moving, bools = smoothing).hasUseReferenceHorizonSmoothing())
+        assertTrue(proposal(horizon = true, applied = moving, bools = smoothing).hasUseReferenceHorizonSmoothing())
     }
 
     @Test fun theBasicChoicesAreSentWhenTheyChange() {

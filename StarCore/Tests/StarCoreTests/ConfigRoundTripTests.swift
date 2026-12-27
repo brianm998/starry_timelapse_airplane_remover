@@ -29,7 +29,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// was handed a different value and threw it away — i.e. it is not decoded.
     func testEveryStoredPropertySurvivesAJsonRoundTrip() throws {
         let defaults = Config()
-        let mutated = try mutatedEncoding(of: defaults)
+        let mutated = try Self.mutatedEncoding(of: defaults)
 
         let decoded: Config
         do {
@@ -75,7 +75,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// A property absent from the encoded defaults — a `nil` Optional, which is how
     /// `finalOutputDir` hid — has nothing to perturb, so it needs an explicit alternate.
     func testEveryStoredPropertyIsActuallyExercised() throws {
-        let mutated = try mutatedEncoding(of: Config())
+        let mutated = try Self.mutatedEncoding(of: Config())
 
         for name in Self.propertiesByName(of: Config()).keys.sorted() {
             XCTAssertNotNil(
@@ -119,8 +119,17 @@ final class ConfigRoundTripTests: XCTestCase {
     func testAConfigCarryingARemovedKeyStillDecodes() throws {
         let json = #"""
           {"imageSequenceDirname":"seq","imageSequencePath":"/tmp",
+           "useGPUForMerge":false,
+           "useCannyForHorizonDetection":false,"cannyUseL2Gradient":false,
+           "cannyMinThreshold":99,"cannyMaxThreshold":200,
            "horizonStripWidth":1234,"horizonVerticalShiftAmount":8,
            "homographySmoothingEpsilon":0.25,"alignmentGroundHorizonExtension":250,
+           "useCombinedHorizonDetection":false,"horizonSearchSize":[256,256],
+           "horizonSearchCropBounds":[20,80],"horizonSearchCropCount1":3,
+           "horizonSearchCropCount2":4,"horizonSearchNarrowingRange":5,
+           "dpHorizonSmoothnessLambdaRange":[1,3],"dpHorizonSmoothnessLambdaCount":2,
+           "dpHorizonSobelWeightRange":[1,3],"dpHorizonSobelWeightCount":2,
+           "dpHorizonCannyWeightRange":[1,3],"dpHorizonCannyWeightCount":2,
            "alignmentMaxKeypoints":1500}
           """#
         let decoded = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
@@ -128,6 +137,19 @@ final class ConfigRoundTripTests: XCTestCase {
         XCTAssertEqual(decoded.imageSequenceDirname, "seq")
         XCTAssertEqual(decoded.alignmentMaxKeypoints, 1500,
                        "the keys that still exist have to be read as usual")
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for key in ["useCannyForHorizonDetection", "cannyUseL2Gradient",
+                    "cannyMinThreshold", "cannyMaxThreshold",
+                    "useCombinedHorizonDetection", "horizonSearchSize", "horizonSearchCropBounds",
+                    "horizonSearchCropCount1", "horizonSearchCropCount2",
+                    "horizonSearchNarrowingRange",
+                    "dpHorizonSmoothnessLambdaRange", "dpHorizonSmoothnessLambdaCount",
+                    "dpHorizonSobelWeightRange", "dpHorizonSobelWeightCount",
+                    "dpHorizonCannyWeightRange", "dpHorizonCannyWeightCount"] {
+            XCTAssertNil(object[key], "Saving an old config should drop \(key)")
+        }
     }
 
     /// The specific failure that was observed, stated on its own so a regression names
@@ -201,7 +223,7 @@ final class ConfigRoundTripTests: XCTestCase {
     /// Written as real Swift values encoded through `JSONEncoder`, not as hand-written JSON,
     /// so they cannot drift out of shape with the types they stand in for. The enum cases
     /// come from `allCases`, so no raw value is hardcoded here either.
-    private func alternates() throws -> [String: JSONValue] {
+    private static func alternates() throws -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
 
         func put<T: Encodable>(_ name: String, _ value: T) throws {
@@ -241,8 +263,9 @@ final class ConfigRoundTripTests: XCTestCase {
         return out
     }
 
-    /// The encoded defaults, with every value replaced by a different one of the same shape.
-    private func mutatedEncoding(of config: Config) throws -> [String: JSONValue] {
+    /// The encoded config, with every value replaced by a different one of the same shape.
+    /// Also what `ConfigStageClassificationTests` changes one setting at a time with.
+    static func mutatedEncoding(of config: Config) throws -> [String: JSONValue] {
         guard case .object(let encoded) = try JSONValue(encoding: config) else {
             throw Unperturbable("a Config did not encode as a JSON object")
         }
@@ -289,7 +312,7 @@ final class ConfigRoundTripTests: XCTestCase {
     ///
     /// `Mirror` is the point of this file: it reports what the struct has right now, so
     /// neither the test nor its coverage has to be kept in step with `Config` by hand.
-    private static func propertiesByName(of config: Config) -> [String: String] {
+    static func propertiesByName(of config: Config) -> [String: String] {
         var out: [String: String] = [:]
         for child in Mirror(reflecting: config).children {
             if let label = child.label {
@@ -319,7 +342,7 @@ final class ConfigRoundTripTests: XCTestCase {
     }
 }
 
-private struct Unperturbable: Error, CustomStringConvertible {
+struct Unperturbable: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
 }
@@ -331,7 +354,7 @@ private struct Unperturbable: Error, CustomStringConvertible {
 /// would be perturbed into a boolean and then fail to decode. Going through `JSONDecoder`
 /// keeps bools and numbers apart, and makes `perturb` exhaustive over a closed set of shapes
 /// rather than a chain of dynamic casts.
-private enum JSONValue: Codable, CustomStringConvertible {
+enum JSONValue: Codable, CustomStringConvertible {
     case bool(Bool)
     case int(Int)
     case double(Double)
@@ -409,6 +432,22 @@ final class ConfigVideoSettingsTests: XCTestCase {
         XCTAssertEqual(config.encoder, .libx264)
         XCTAssertEqual(config.pixelFormat, .yuv420p)
         XCTAssertEqual(config.muxer, .mp4)
+    }
+
+    /// An earlier build offered containers that cannot hold the codec (`null` for H.264).  A config
+    /// saved with one still loads as written; the Render Video dialog then picks one that fits.
+    func testAContainerThatIsNoLongerOfferedStillLoads() throws {
+        for muxer in ["null", "flac", "rtsp"] {
+            let config = try decode("""
+              {"codec": "h264", "encoder": "libx264", "pixelFormat": "yuv420p", "muxer": "\(muxer)",
+               "pixelThreshold": 7.5}
+              """)
+            XCTAssertEqual(config.codec, .h264)
+            XCTAssertEqual(config.encoder, .libx264)
+            XCTAssertEqual(config.muxer.rawValue, muxer)
+            XCTAssertFalse(config.encoder.supportedMuxers.contains(config.muxer))
+            XCTAssertEqual(config.pixelThreshold, 7.5)
+        }
     }
 
     /// The previous build's ffmpeg had libaom-av1 and libopenh264; this one does not.  A config
