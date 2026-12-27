@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of shards.py's shard runner, with small Python children as fake shards. No Swift build."""
 
+import contextlib
+import io
 import os
 import signal
 import subprocess
@@ -9,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -191,6 +194,107 @@ shards.main(["--package-path", "x", "--junit", {tmp + "/j.xml"!r}])
                 p.kill()
                 p.wait()
                 p.stdout.close()
+
+
+LINUX_LOG = """\
+Test Suite 'All tests' started at 2026-12-27 06:20:07.313
+Test Case 'ATests.testPasses' started at 2026-12-27 06:20:07.315
+Test Case 'ATests.testPasses' passed (0.002 seconds)
+Test Case 'ATests.testSkips' started at 2026-12-27 06:20:07.317
+/w/ATests.swift:9: ATests.testSkips : Test skipped: no tool
+Test Case 'ATests.testSkips' skipped (0.0 seconds)
+Test Case 'ATests.testFails' started at 2026-12-27 06:20:07.321
+/w/ATests.swift:12: error: ATests.testFails : XCTAssertEqual failed: ("1") is not equal to ("2") -
+unfinished outputTest Case 'ATests.testFails' failed (0.5 seconds)
+\t Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.5 (0.5) seconds
+"""
+
+
+class LinuxFormatTests(unittest.TestCase):
+    def test_passed_skipped_and_failed_cases_are_read(self):
+        r = shards.parse_log(LINUX_LOG)
+        self.assertEqual({c["name"]: c["verdict"] for c in r["cases"]},
+                         {"testPasses": "passed", "testSkips": "skipped", "testFails": "failed"})
+        self.assertEqual({c["cls"] for c in r["cases"]}, {"ATests"})
+        failed = next(c for c in r["cases"] if c["name"] == "testFails")
+        self.assertIn("/w/ATests.swift:12: XCTAssertEqual failed", failed["msgs"][0])
+        self.assertEqual(r["banner"], {"executed": 3, "skipped": 1, "failures": 1})
+
+    def test_a_crashed_test_is_the_one_still_running(self):
+        log = LINUX_LOG + "Test Case 'ATests.testCrashes' started at 2026-12-27 06:20:08.000\n"
+        self.assertEqual(shards.running_test(log), ("ATests", "testCrashes"))
+        self.assertIsNone(shards.running_test(LINUX_LOG))
+
+
+class BundleTests(unittest.TestCase):
+    def test_the_command_per_platform(self):
+        b, classes = Path("/b/P.xctest"), ["M.A", "M.B"]
+        self.assertEqual(shards.shard_command(b, classes, "darwin"), ["xcrun", "xctest", "-XCTest", "M.A,M.B", str(b)])
+        self.assertEqual(shards.shard_command(b, classes, "linux"), [str(b), "M.A,M.B"])
+
+    def test_a_shared_folder_needs_the_bundle_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            with self.assertRaisesRegex(SystemExit, "no .xctest"):
+                shards.pick_bundle(d, None)
+            (d / "Core.xctest").touch()
+            self.assertEqual(shards.pick_bundle(d, None), d / "Core.xctest")
+            (d / "Daemon.xctest").mkdir()
+            with self.assertRaisesRegex(SystemExit, "say which with --bundle"):
+                shards.pick_bundle(d, None)
+            self.assertEqual(shards.pick_bundle(d, "Daemon"), d / "Daemon.xctest")
+            with self.assertRaisesRegex(SystemExit, "no Other.xctest"):
+                shards.pick_bundle(d, "Other")
+
+
+class TotalTests(unittest.TestCase):
+    """main() over two shards, with the build and the test processes faked."""
+
+    LISTING = "Fetching x\nM.ATests/testOne\nM.ATests/testTwo\nM.BTests/testThree\nM.BTests/swiftTesting()\n"
+
+    def run_main(self, skip_run: str = "") -> tuple[int, str]:
+        def fake_run(cmd, **kw):
+            out = str(self.dir) if "--show-bin-path" in cmd else self.LISTING if "list" in cmd else "built\n"
+            return subprocess.CompletedProcess(cmd, 0, out)
+
+        def fake_shard(k, cmd, limit, lock):
+            classes = cmd[-1] if cmd[0] != "xcrun" else cmd[3]
+            tests = [t for t in shards.listed_tests(self.LISTING) if f"M.{t[0]}" in classes.split(",") and t[1] != skip_run]
+            skipped = sum(name == "testTwo" for _, name in tests)
+            log = "".join(f"Test Case '{c}.{n}' {'skipped' if n == 'testTwo' else 'passed'} (0.1 seconds)\n"
+                          for c, n in tests)
+            log += f"\t Executed {len(tests)} tests, with {skipped} tests skipped and 0 failures (0 unexpected)\n"
+            print(log, end="")
+            return {**shards.parse_log(log), "hung": False, "crashed": False}
+
+        out = io.StringIO()
+        out.reconfigure = lambda **kw: None
+        with mock.patch.object(shards, "run", fake_run), mock.patch.object(shards, "run_shard", fake_shard), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = shards.main(["--package-path", "x", "--junit", str(self.dir / "j.xml"), "--shard", "BTests"])
+        return status, out.getvalue()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        (self.dir / "P.xctest").touch()
+
+    def prove(self, output: str) -> str:
+        log = self.dir / "test.log"
+        log.write_text(output)
+        script = HERE.parent.parent / "scripts/ci/prove-tests-ran.sh"
+        return subprocess.run(["bash", str(script), str(log), "1", "5", "x"], capture_output=True, text=True).stdout
+
+    def test_prove_tests_ran_reads_the_sum_of_the_shards(self):
+        status, output = self.run_main()
+        self.assertEqual(status, 0, output)
+        self.assertIn("x: 3 tests executed, 1 skipped", self.prove(output))
+
+    def test_a_listed_test_that_never_ran_is_red(self):
+        status, output = self.run_main(skip_run="testOne")
+        self.assertEqual(status, 1)
+        self.assertIn("1 listed tests never ran: counted red: ATests.testOne", output)
 
 
 class SampleTests(unittest.TestCase):
