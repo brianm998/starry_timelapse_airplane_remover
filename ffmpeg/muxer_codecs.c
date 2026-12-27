@@ -6,6 +6,10 @@
 // Run by StarCore/regenerate_ffmpeg_tables.sh, which builds it against the same FFmpeg the
 // codec and pixel format tables are generated from, so the three agree.
 //
+// A container is listed for an encoder only if it can really hold what the encoder writes, in one
+// video file (see muxer_holds): the dialog offers exactly these, and any other fails the render.
+// Every muxer stays an enum case, listed or not, since config.json names containers by case.
+//
 // extra_encoders.txt is StarCore's list of encoders that FFmpeg cannot be built with here (see
 // that file).  An encoder fits a muxer when its codec does, so each is added to every muxer
 // that accepts its codec.
@@ -80,6 +84,68 @@ int is_excluded(const char *name) {
         }
     }
     return 0;
+}
+
+// Muxers that do not write one video file: checksums and test outputs, network streams,
+// playlists and segmenters that write many files, metadata, and audio or icon files whose only
+// "video" is an attached picture.  They hold nothing here.
+static const char *not_a_video_file[] = {
+    "null", "crc", "framecrc", "md5", "framemd5", "hash", "framehash", "streamhash",
+    "uncodedframecrc", "mkvtimestamp_v2", "ffmetadata", "data",
+    "rtsp", "rtp", "rtp_mpegts", "sap", "mpjpeg",
+    "tee", "fifo", "segment", "stream_segment,ssegment", "hls", "hds", "dash", "smoothstreaming",
+    "webm_chunk", "webm_dash_manifest", "image2",
+    "aiff", "flac", "mp3", "oga", "opus", "spx", "ico",
+    NULL
+};
+
+// Real containers that hold these codecs although FFmpeg cannot say so (avformat_query_codec
+// answers "unknown" for a muxer with no codec table, for all but its default codec).  Each pair
+// was checked by encoding into the container and reading the codec back with ffprobe.
+struct known_holder {
+    const char *muxer;
+    enum AVCodecID codec_id;
+};
+#define MPEG_STREAM(muxer) \
+    {muxer, AV_CODEC_ID_H264}, {muxer, AV_CODEC_ID_HEVC}, {muxer, AV_CODEC_ID_MPEG4}, \
+    {muxer, AV_CODEC_ID_MPEG1VIDEO}, {muxer, AV_CODEC_ID_MPEG2VIDEO}
+#define MXF_FILE(muxer) \
+    {muxer, AV_CODEC_ID_H264}, {muxer, AV_CODEC_ID_DNXHD}, {muxer, AV_CODEC_ID_PRORES}, \
+    {muxer, AV_CODEC_ID_DVVIDEO}, {muxer, AV_CODEC_ID_JPEG2000}, {muxer, AV_CODEC_ID_MPEG2VIDEO}
+static const struct known_holder known_holders[] = {
+    MPEG_STREAM("mpegts"), MPEG_STREAM("mpeg"), MPEG_STREAM("vob"), MPEG_STREAM("dvd"),
+    MXF_FILE("mxf"), MXF_FILE("mxf_opatom"),
+    {"gxf", AV_CODEC_ID_DVVIDEO},
+    {"ogg", AV_CODEC_ID_VP8},
+    {"swf", AV_CODEC_ID_MJPEG},
+};
+
+// Still-image codecs that no video container takes.  Their frames go one after another into a
+// single file, which is all image2pipe does, and it is offered for no other codec.
+static const enum AVCodecID image_pipe_codecs[] = {
+    AV_CODEC_ID_ALIAS_PIX, AV_CODEC_ID_BITPACKED, AV_CODEC_ID_BMP, AV_CODEC_ID_PAM,
+    AV_CODEC_ID_PBM, AV_CODEC_ID_PCX, AV_CODEC_ID_PFM, AV_CODEC_ID_PGM, AV_CODEC_ID_PGMYUV,
+    AV_CODEC_ID_PHM, AV_CODEC_ID_PPM, AV_CODEC_ID_QOI, AV_CODEC_ID_SUNRAST, AV_CODEC_ID_VBN,
+    AV_CODEC_ID_XBM, AV_CODEC_ID_XWD,
+};
+
+static int muxer_holds(const AVOutputFormat *ofmt, enum AVCodecID codec_id) {
+    for (int i = 0; not_a_video_file[i] != NULL; i++) {
+        if (strcmp(ofmt->name, not_a_video_file[i]) == 0) return 0;
+    }
+    if (strcmp(ofmt->name, "image2pipe") == 0) {
+        for (size_t i = 0; i < sizeof image_pipe_codecs / sizeof *image_pipe_codecs; i++) {
+            if (image_pipe_codecs[i] == codec_id) return 1;
+        }
+        return 0;
+    }
+    for (size_t i = 0; i < sizeof known_holders / sizeof *known_holders; i++) {
+        if (known_holders[i].codec_id == codec_id && strcmp(ofmt->name, known_holders[i].muxer) == 0) {
+            return 1;
+        }
+    }
+    // 1 is yes, 0 is no and a negative value is "unknown", which C would count as true
+    return avformat_query_codec(ofmt, codec_id, FF_COMPLIANCE_STRICT) == 1;
 }
 
 void print_swift_case_name(const char *name) {
@@ -208,7 +274,7 @@ int main(int argc, char **argv) {
                 codec_iter = NULL;
                 while ((codec = av_codec_iterate(&codec_iter))) {
                     if (!av_codec_is_encoder(codec)) continue;
-                    if (!is_excluded(codec->name) && avformat_query_codec(ofmt, codec->id, 1)) {
+                    if (!is_excluded(codec->name) && muxer_holds(ofmt, codec->id)) {
                         if (!first) printf(", ");
                         printf(".");
                         print_swift_case_name(codec->name);
@@ -217,7 +283,7 @@ int main(int argc, char **argv) {
                 }
                 // the encoders this FFmpeg cannot have: they fit wherever their codec does
                 for (int e = 0; e < extra_count; e++) {
-                    if (avformat_query_codec(ofmt, extras[e].codec_id, 1)) {
+                    if (muxer_holds(ofmt, extras[e].codec_id)) {
                         if (!first) printf(", ");
                         printf(".");
                         print_swift_case_name(extras[e].name);

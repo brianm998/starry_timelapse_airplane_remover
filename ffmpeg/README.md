@@ -157,6 +157,10 @@ It builds the `tables` target here (the native build plus AMD's AMF encoders, wh
 generators and `muxer_codecs.c` against that one build, so the three agree. The output is deterministic: a second
 run changes nothing, so a diff after a version bump is the real change.
 
+The muxer table lists only containers that can hold the codec, in one video file (`muxer_holds` in
+`muxer_codecs.c`; docs/decisions/3913). A new ffmpeg's new muxer is offered only if FFmpeg answers yes for it, or it is
+added to `known_holders` after checking that it works.
+
 NVIDIA's NVENC cannot be built on a Mac (FFmpeg's configure refuses), so its three encoders come from
 `StarCore/ffmpeg_extra_encoders.txt`, written by hand and **checked against the real Linux and Windows binaries in CI**
 (`check_extra_encoders.sh`), so a wrong line fails there rather than in a user's export.
