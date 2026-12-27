@@ -34,6 +34,16 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
         var values: [TimeInterval] { lock.lock(); defer { lock.unlock() }; return all }
     }
 
+    /// How far a test got, readable from another thread.
+    private final class Step: @unchecked Sendable {
+        private let lock = NSLock()
+        private var name = "the start"
+        var value: String {
+            get { lock.lock(); defer { lock.unlock() }; return name }
+            set { lock.lock(); name = newValue; lock.unlock() }
+        }
+    }
+
     private var queueRoot: URL { root.appendingPathComponent("uploads") }
 
     private func policy() -> HorizonUploadPolicy {
@@ -664,16 +674,44 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
     }
 
     func testTheStreamOfEveryUploadEndsWhenNoneIsActive() async throws {
+        // This hung once on a Linux CI runner with nothing to say where.  A thread of its own,
+        // so that it still reports when no task can run.
+        let step = Step()
+        let finished = DispatchSemaphore(value: 0)
+        let relay = relay!
+        Thread.detachNewThread {
+            guard finished.wait(timeout: .now() + 60) == .timedOut else { return }
+            let report = "stream of every upload: stuck after '\(step.value)'; "
+              + "relay was asked: \(relay.requests)\n"
+            FileHandle.standardError.write(Data(report.utf8))
+        }
+        defer { finished.signal() }
         let uploader = uploader()
         let none = await uploader.updates()
         for await snapshot in none { XCTFail("\(snapshot)") }
+        step.value = "the empty stream"
         let one = try await package(uploader)
         let two = try await package(uploader)
+        step.value = "packaging"
         try await uploader.enqueue(one)
         try await uploader.enqueue(two)
+        step.value = "enqueueing"
 
-        var final: [String: HorizonUploadState] = [:]
-        for await snapshot in await uploader.updates() { final[snapshot.uploadID] = snapshot.state }
+        let updates = await uploader.updates()
+        step.value = "subscribing"
+        let reader = Task { () -> [String: HorizonUploadState] in
+            var seen: [String: HorizonUploadState] = [:]
+            for await snapshot in updates { seen[snapshot.uploadID] = snapshot.state }
+            return seen
+        }
+        let timer = Task {
+            try await Task.sleep(nanoseconds: 30_000_000_000)
+            XCTFail("the stream did not end; relay was asked: \(relay.requests)")
+            reader.cancel()
+        }
+        defer { timer.cancel() }
+        let final = await reader.value
+        step.value = "the stream ended"
 
         XCTAssertEqual(final, [one.id: .complete, two.id: .complete])
     }

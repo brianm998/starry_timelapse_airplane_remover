@@ -298,6 +298,21 @@ class TotalTests(unittest.TestCase):
 
 
 class SampleTests(unittest.TestCase):
+    def test_linux_dumps_every_thread_with_lldb_as_root_without_asking(self):
+        done = subprocess.CompletedProcess([], 0, stdout="thread #1\n", stderr="")
+        with mock.patch("shards.shutil.which", return_value="/toolchain/lldb"), \
+                mock.patch("shards.subprocess.run", return_value=done) as run:
+            text = shards.sample(42, platform="linux")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[:3], ["sudo", "-n", "/toolchain/lldb"])
+        self.assertIn("thread backtrace all", cmd)
+        self.assertIn("42", cmd)
+        self.assertEqual(text, "thread #1")
+
+    def test_linux_without_lldb_says_so(self):
+        with mock.patch("shards.shutil.which", return_value=None):
+            self.assertIn("no lldb", shards.sample(42, platform="linux"))
+
     @unittest.skipUnless(Path("/usr/bin/sample").exists(), "no /usr/bin/sample")
     def test_sample_prints_a_call_graph_without_the_images(self):
         p = subprocess.Popen(["/bin/sleep", "60"])

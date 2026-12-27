@@ -10,7 +10,7 @@ runs in one more, catch-all shard, so a class added later is never lost. Serial 
 afterwards, each alone.
 
 Each shard's lines are printed as they arrive, prefixed `[shard N]`. A shard that prints nothing for
-`--silence-limit` seconds (default 420, 0: no limit) is hung: it is sampled (`/usr/bin/sample`), killed with its
+`--silence-limit` seconds (default 420, 0: no limit) is hung: it is sampled (`/usr/bin/sample`, on Linux `lldb`), killed with its
 descendants, the last test that started is named and written as failed in the JUnit file, and the run is red.
 Time the shard spends stopped (SIGSTOP) is not silence.
 
@@ -39,6 +39,7 @@ import argparse
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
@@ -145,8 +146,25 @@ def kill_remembered(remembered: dict[int, str]) -> None:
                 pass
 
 
-def sample(pid: int) -> str:
-    """The call graph `/usr/bin/sample` sees in `pid` over 5 s, or why there is none."""
+def lldb_sample(pid: int) -> str:
+    """Every thread's stack in `pid`, from the toolchain's lldb, or why there is none. Linux has no `sample`."""
+    lldb = shutil.which("lldb")
+    if not lldb:
+        return "shards: no sample: no lldb on PATH"
+    # A runner lets a process trace only its own descendants, so this needs root: `sudo -n` never asks.
+    cmd = [lldb, "--batch", "-p", str(pid), "-o", "thread backtrace all", "-o", "detach"]
+    try:
+        p = subprocess.run(["sudo", "-n", *cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"shards: no sample: {e}"
+    return "\n".join((p.stdout + p.stderr).splitlines()[:SAMPLE_LINES])
+
+
+def sample(pid: int, platform: str = sys.platform) -> str:
+    """The call graph `/usr/bin/sample` sees in `pid` over 5 s (Linux: `lldb_sample`), or why there is none."""
+    if platform != "darwin":
+        return lldb_sample(pid)
     try:
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "sample.txt"
