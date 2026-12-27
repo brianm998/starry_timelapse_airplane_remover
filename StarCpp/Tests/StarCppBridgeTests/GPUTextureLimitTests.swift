@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 import StarCpp
 @testable import StarCppBridge
 

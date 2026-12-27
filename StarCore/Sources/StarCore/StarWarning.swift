@@ -1,5 +1,6 @@
 import Foundation
 import logging
+import StarCppBridge
 
 /*
 
@@ -66,6 +67,11 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// The previous run died while a GPU (Metal) merge was in flight, so GPU merge has been
         /// turned off for this session.  Posted right after `previousRunDied`.
         case gpuMergeTurnedOff
+
+        /// The GPU reported a device error (or stopped answering) during this run, so the
+        /// rest of it merges on the CPU.  Nothing is saved: the next run tries the GPU again.
+        /// Unlike `gpuMergeTurnedOff`, on which clients turn the setting itself off.
+        case gpuMergeFailed
 
         /// star could not write an output frame — almost always a full disk or an output
         /// folder it cannot write to.  Distinct from every other kind here in that it is
@@ -181,6 +187,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .memoryGatingDisabled:  return localized("warning.title.memory_gating_disabled")
         case .previousRunDied:       return localized("warning.title.previous_run_died")
         case .gpuMergeTurnedOff:     return localized("warning.title.gpu_merge_turned_off")
+        case .gpuMergeFailed:        return localized("warning.title.gpu_merge_turned_off")
         case .outputWriteFailed:     return localized("warning.title.output_write_failed")
         case .lowDiskSpace:          return localized("warning.title.low_disk_space")
         case .artifactsInvalidated:  return localized("warning.title.artifacts_invalidated")
@@ -211,7 +218,9 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .memoryPressure, .lowSystemMemory, .footprintOverBudget:
             return true
         case .oversizedReservation, .memoryGatingDisabled, .previousRunDied,
-             .gpuMergeTurnedOff, .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
+             .gpuMergeTurnedOff,
+             .gpuMergeFailed,
+             .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
              .videoImportedShort,
              .settingsSaveFailed,
@@ -230,6 +239,21 @@ public struct StarWarning: Sendable, Codable, Equatable {
 }
 
 extension StarWarning {
+    /// The GPU gave up mid-run: see `Kind.gpuMergeFailed`.
+    static var gpuMergeFailed: StarWarning {
+        StarWarning(kind: .gpuMergeFailed,
+                    severity: .warning,
+                    message: localized("warning.gpu_merge_failed.message"),
+                    suggestion: localized("warning.gpu_merge_failed.suggestion"))
+    }
+
+    /// Posts `gpuMergeFailed` when the GPU layer turns merging off, which it does once a run.
+    static func installGPUMergeFailureWarning() {
+        GPUOps.setMergeTurnedOffHandler {
+            Task { await StarWarnings.shared.post(.gpuMergeFailed) }
+        }
+    }
+
     /// A video that came in short or with decode errors: see `Kind.videoImportedShort`.
     static func videoImportedShort(video: String, imported: Int, expected: Int) -> StarWarning {
         StarWarning(kind: .videoImportedShort,
@@ -281,6 +305,12 @@ extension StarWarning {
                     message: localized("warning.frame_finish_failed.message", frameIndex, reason),
                     suggestion: localized("warning.frame_finish_failed.suggestion"))
     }
+}
+
+/// A device error turns GPU merge off until the next run (`Kind.gpuMergeFailed`). The
+/// clients call `start()` where a run starts, beside `OutputWriteFailures`.
+public enum GPUMergeRun {
+    public static func start() { GPUOps.startRun() }
 }
 
 /// Posts `Kind.nothingToAlign` for the first frame of a run that needs it, and no other: a

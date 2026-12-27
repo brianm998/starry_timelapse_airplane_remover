@@ -43,16 +43,13 @@ static MatWrapperRef wrap(const cv::Mat& mat) {
     return new MatWrapperImpl(MatWrapperImpl::Adopt{}, mat);
 }
 
-// Wraps `mat`'s existing buffer with no copy and no ownership transfer — the
-// returned ref's mat.u is null, so mat_wrapper_release on it never touches
-// `mat`'s own refcount or lifetime. Only ever used to hand a GPU handler a view
-// into a cv::Mat this function already owns for the duration of the call
-// (never returned, never retained past it): a per-neighbour warp source, a
-// merge's sources/misses/output, all of which stay alive for as long as the
-// registered Swift closure runs synchronously on this thread.
+// Wraps `mat`'s existing buffer with no copy, so writes through the ref land in `mat`.
+// Only ever used to hand a GPU handler a view into a cv::Mat this function already owns
+// for the duration of the call: a per-neighbour warp source, a merge source or
+// destination.  The handler may hold the pixels past the call (`mat_wrapper_share`) when
+// the GPU misses its deadline, so a destination is replaced, not reused, after a failure.
 static MatWrapperRef wrapReadOnly(const cv::Mat& mat) {
-    return new MatWrapperImpl((int)mat.rows, (int)mat.cols, mat.type(),
-                              const_cast<uchar*>(mat.data), mat.step[0]);
+    return new MatWrapperImpl(MatWrapperImpl::View{}, mat);
 }
 
 // GPUOps_C.h declares only whether a handler is registered; ImageAligner.cpp is
@@ -113,9 +110,9 @@ static MatWrapperRef medianImageFromMats(const std::vector<cv::Mat>& mats,
             mat_wrapper_release(dstRef);
 
             if (ok) return wrap(output);
-            // Fall through to the CPU kernel below on failure. It overwrites every
-            // pixel of `output` unconditionally, so a partial GPU attempt cannot
-            // leak through — no re-zeroing needed here, unlike warpInto.
+            // Fall through to the CPU kernel below on failure, into a fresh buffer: a
+            // command the GPU has not finished may still write into the old one.
+            output = cv::Mat(rows, cols, first.type());
         }
     }
 
@@ -823,6 +820,8 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
         if (errorMsg) *errorMsg = "null base image";
         return nullptr;
     }
+    // The GPU reported an error earlier in this run: take the CPU paths from the start.
+    useGPU = useGPU && !gpu_ops_merge_is_off();
     try {
         // The all-resident path below holds every source at once.  When that would
         // exceed the threshold, stream from scratch files instead: same result,
@@ -4114,6 +4113,8 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         if (errorMsg) *errorMsg = "no neighbors to align";
         return nullptr;
     }
+    // The GPU reported an error earlier in this run: take the CPU paths from the start.
+    useGPU = useGPU && !gpu_ops_merge_is_off();
     try {
         const cv::Mat &base = baseImage->mat;
         const uint64_t frameBytes = (uint64_t)base.total() * base.elemSize();

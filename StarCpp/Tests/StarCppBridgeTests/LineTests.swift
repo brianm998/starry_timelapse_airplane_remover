@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `Line` is the polar form (theta in degrees, rho in pixels) that the Hough transform

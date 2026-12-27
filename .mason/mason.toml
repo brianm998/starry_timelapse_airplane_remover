@@ -296,7 +296,8 @@ uses = { compile = 1 }
 [suite.build-gui]
 runs_on = "macos-26" # on GitHub; Xcode 26.3's actool crashes on a macOS 15 host (see cli.yml macos-signed-release)
 timeout = "75m" # a cold Xcode-image build needs ~35 min for the Debug StarDecisionTrees prebuild (#2110) plus the StarCore compile and tests; 45m cancelled #2432 (#2573)
-# Builds the app only. It runs no tests, so it never touches the display.
+# Builds the app, then compiles the UI tests (starUITests) with `build-for-testing` (#4050). It runs no tests, so it never
+# touches the display.
 # Signed with the owner's Apple Development certificate where one can sign, not ad hoc (`-`): an ad-hoc build's identity is
 # its cdhash, new every build, so the "access files on a removable volume" Allow (worktrees are on /Volumes/sp) never sticks.
 # test-gui signs the same way. See .mason/scripts/xcodebuild-signed.sh. Where no identity can sign (a node
@@ -338,7 +339,7 @@ uses = { test-suite = 1 }
 # StarCpp: parallel, with the one class that measures QoS skipped here and run alone below.
 [suite.test-StarCpp]
 remote = false # needs the linked OpenCV/StarDecisionTrees artifacts; see "Suites that stay on this Mac"
-command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter StarCppBridgeTests --parallel --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests 2>&1"
+command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --filter StarCppBridge --parallel --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests 2>&1"
 parser = "junit"
 results_file = ".build/test-StarCpp.xml"
 min_tests = 254
@@ -347,10 +348,10 @@ uses = { test-suite = 1 }
 # In a task's test step, only the XCTest classes the change needs (classes holding an edited line or naming a
 # changed file). The whole suite runs once at landing instead: the batch tier in landing.toml (pr-gate runs no StarCpp tests).
 narrow_command = "bash .mason/scripts/link-artifacts.sh; env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path StarCpp --parallel --disable-swift-testing --num-workers 8 --xunit-output .build/test-StarCpp.xml --skip OpenCVQoSTests {tests} 2>&1"
-narrow_tests = "StarCpp/Tests/StarCppBridgeTests/*.swift"
+narrow_tests = "StarCpp/Tests/StarCppBridge*Tests/*.swift"
 narrow_split = "(?m)^\\s*(?:@\\w+\\s+)*(?:(?:public|internal|private|final|open)\\s+)*class (\\w+)\\s*:\\s*\\w*TestCase"
-narrow_each = "--filter StarCppBridgeTests.{}"
-narrow_never = ["StarCpp/Package.swift", "StarCpp/Package.resolved", "StarCpp/Tests/StarCppBridgeTests/KeypointFootprintMeasurement.swift"]
+narrow_each = "--filter Tests.{}/"
+narrow_never = ["StarCpp/Package.swift", "StarCpp/Package.resolved", "StarCpp/Tests/StarCppBridgeMacTests/KeypointFootprintMeasurement.swift", "StarCpp/Tests/StarCppTestSupport/**"]
 whole_later = "batch"
 
 [suite.test-StarCpp-qos]
@@ -563,20 +564,18 @@ uses = { test-suite = 1 }
 # in for the release shell scripts too (t485). Shell scripts and entitlements map to nothing.
 "gui/star/**" = ["test-gui", "build-gui"]
 "gui/starTests/**" = ["test-gui", "build-gui"]
+# build-gui is what compiles starUITests (test-gui never does). They also link StarGherkinKernel (the two entries below).
 "gui/starUITests/**" = ["test-gui", "build-gui"]
+"gherkin/StarGherkin/Sources/StarGherkinKernel/**" = ["build-gui"]
+"gherkin/StarGherkin/Package.swift" = ["build-gui"]
 "gui/star.xcodeproj/**" = ["test-gui", "build-gui", "t0-xcodeproj"]
 "gui/Assets.xcassets/**" = ["test-gui", "build-gui"]
 "gui/images/**" = ["test-gui", "build-gui"]
-"gui/mri" = ["test-gui", "build-gui"]
-"gui/Info.plist" = ["test-gui", "build-gui"]
 "gui/Makefile" = ["test-gui", "build-gui"]
 "gui/appstore.xcconfig" = ["test-gui", "build-gui"]
-"gui/star_works.json" = ["test-gui", "build-gui"]
-"gui/.star_custom_processing_steps.json" = ["test-gui", "build-gui"]
 "gui/.periphery.yml" = ["test-gui", "build-gui"]
 "gui/*.sh" = []
 "gui/*.entitlements.plist" = []
-"gui/app_specific_password.txt" = []
 "star-desktop/**" = ["test-desktop", "build-desktop", "t0-proto-sync"]
 "trail_tools/**" = ["test-trail_tools", "build-trail_tools"]
 "decision_tree_generator/**" = ["test-decision_tree_generator", "build-decision_tree_generator"]

@@ -289,38 +289,55 @@ let libraryTargets: [Target] = [
 
 // The geometry in StarCppBridge (Line, StandardLine, DoubleCoord) is pure Swift
 // and every horizon/blob decision downstream is built on it, so it is worth
-// pinning independently of the OpenCV code it sits next to.  platformLinkerSettings
-// is repeated here because the test bundle links OpenCV itself: `kht` carries
-// those settings for the library link, but a test target gets its own link step.
+// pinning independently of the OpenCV code it sits next to.
+//
+// Three test targets: StarCppBridgeTests builds on macOS, Linux and Windows; StarCppBridgeMacTests
+// holds the tests that need Darwin or Metal and exists only on macOS; StarCppWGPUTests is the wgpu
+// backend's. SwiftPM compiles every test target even for `--filter`, so a file that imports an Apple
+// module belongs in the macOS target.
+//
+// On macOS platformLinkerSettings is repeated on each test target because the test bundle links
+// OpenCV itself: `kht` carries those settings for the library link, but a test target gets its own
+// link step. On Linux and Windows `kht` already carries OpenCV's whole-archive link (and wgpu's), and
+// a test bundle inherits it through its dependencies; repeating it there made every OpenCV member
+// defined twice ("multiple definition of 'zlibVersion'" from ld.gold).
+#if os(macOS)
+let testLinkerSettings: [LinkerSetting] = platformLinkerSettings + wgpuLinkerSettings
+#else
+let testLinkerSettings: [LinkerSetting] = []
+#endif
+
+// Helpers that more than one test target uses.
+let testSupport: Target = .target(name: "StarCppTestSupport", path: "Tests/StarCppTestSupport")
+
 let bridgeTests: Target = .testTarget(
     name: "StarCppBridgeTests",
-    dependencies: ["StarCppBridge"],
+    dependencies: ["StarCppBridge", "StarCppTestSupport"],
     path: "Tests/StarCppBridgeTests",
-    linkerSettings: platformLinkerSettings + wgpuLinkerSettings
+    linkerSettings: testLinkerSettings
 )
-
-// The wgpu backend's tests, in a target of their own. StarCppBridgeTests uses Darwin and Metal, so it does not
-// compile on Linux or Windows (it does compile on a hosted macOS runner, and gpu-merge.yml runs its GPU classes
-// there). SwiftPM compiles a whole test target even for `--filter`, so Linux and Windows build only this target:
-// wgpu.yml sets STAR_ONLY_WGPU_TESTS to build just this one; a plain `swift test` is unchanged.
-#if os(macOS)
-let wgpuTestLinkerSettings: [LinkerSetting] = platformLinkerSettings + wgpuLinkerSettings
-#else
-// On Linux and Windows `kht` already carries OpenCV's whole-archive link (and wgpu's), and a test bundle
-// inherits it through its dependencies; repeating it here made every OpenCV member defined twice
-// ("multiple definition of 'zlibVersion'" from ld.gold). macOS links archives lazily, so the repeat is harmless there.
-let wgpuTestLinkerSettings: [LinkerSetting] = []
-#endif
 
 let wgpuTests: Target = .testTarget(
     name: "StarCppWGPUTests",
     dependencies: ["StarCppBridge"],
     path: "Tests/StarCppWGPUTests",
-    linkerSettings: wgpuTestLinkerSettings
+    linkerSettings: testLinkerSettings
 )
 
-let onlyWGPUTests = ProcessInfo.processInfo.environment["STAR_ONLY_WGPU_TESTS"] != nil
-let testTargets: [Target] = onlyWGPUTests ? [wgpuTests] : [bridgeTests, wgpuTests]
+#if os(macOS)
+let macTests: [Target] = [
+    .testTarget(
+        name: "StarCppBridgeMacTests",
+        dependencies: ["StarCppBridge", "StarCppTestSupport"],
+        path: "Tests/StarCppBridgeMacTests",
+        linkerSettings: testLinkerSettings
+    ),
+]
+#else
+let macTests: [Target] = []
+#endif
+
+let testTargets: [Target] = [testSupport, bridgeTests, wgpuTests] + macTests
 
 let package = Package(
     name: "StarCpp",

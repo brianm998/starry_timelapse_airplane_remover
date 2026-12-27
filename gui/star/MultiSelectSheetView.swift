@@ -10,7 +10,7 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     case someBefore = "some previous frames ending here"
     
     var localizedName: String {
-        localized("multi_selection.\(rawValue)")
+        localized("multi_selection.\(idName)")
     }
 
     /// "some frames" has a number the user types and no sentence under the choices.

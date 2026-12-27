@@ -15,6 +15,10 @@ struct MatWrapperImpl {
     // of an alias, the caller keeps its own handle for a moment and then drops it.
     struct Alias {};
 
+    // Tag for a plain header copy: the same pixels, never a clone, holding a reference on
+    // the buffer when OpenCV owns it. For handing a GPU handler a view it may have to keep.
+    struct View {};
+
     // Deep-copying constructor. Keep using this wherever the wrapper must be
     // independent of the source:
     //   mat_wrapper_clone     (MatWrapper.cpp:77) — the public detach primitive.
@@ -41,6 +45,8 @@ struct MatWrapperImpl {
     // Aliasing constructor: shares the source's buffer when it is an ordinary, packed,
     // OpenCV-owned one, whatever its refcount (see canAlias), and copies otherwise.
     MatWrapperImpl(Alias, const cv::Mat& m) : mat(canAlias(m) ? m : m.clone()) { account(); }
+
+    MatWrapperImpl(View, const cv::Mat& m) : mat(m) { account(); }
 
     // Zero-copy: wrap external data
     MatWrapperImpl(int height, int width, int cvType, void* data, size_t step)

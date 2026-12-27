@@ -24,7 +24,7 @@ You should have received a copy of the GNU General Public License along with sta
 /// stages after it: the outlier subtraction and the output composite the two aligned layers
 /// across the horizon.
 ///
-/// `alignedMerge` is the star aligned merge on its own, apart from the homographies it warps
+/// `alignedMerge` is the aligned merges on their own, apart from the homographies it warps
 /// by: a setting that changes only how the warped neighbours are combined redoes the merge
 /// and keeps the alignment, which is the expensive half.  After `horizonConsensus` because
 /// the cloud-aware merge keeps itself off the ground with the final horizon mask, which is
@@ -88,7 +88,8 @@ public enum ArtifactStage: String, Codable, CaseIterable, Sendable {
             return "<temp>/horizonConsensus/<frame>.json, the calibration.json beside them, " +
               "and <temp>/consensusHorizon*/ (the lines drawn as masks)"
         case .alignedMerge:
-            return "the starAligned and subtraction images, rebuilt from the stored homographies"
+            return "the starAligned and subtraction images (and earthAligned, where what changed " +
+                   "reaches it), rebuilt from the stored homographies"
         case .outliers:
             return "<outliers>/<frame>/, the classified outlier group binary"
         case .output:
@@ -377,19 +378,18 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
 
     /// What `FrameHorizonProcessor.createMergedHorizonMask` reads.
     ///
-    /// Includes the neighbour counts and their per-frame overrides, since those decide
-    /// which masks are voted over.  The override maps are recorded whole: an override
+    /// Includes the aligned neighbour count and its per-frame overrides, since those decide
+    /// which masks a moving sequence votes over (a static one votes over every frame).  Not
+    /// `pixelThreshold`: the mask merge counts every source, where the threshold rejects
+    /// nothing.  The override maps are recorded whole: an override
     /// added for one frame changes that frame's merge, and the stage is invalidated
     /// sequence-wide because this record has no per-frame granularity.
     private static func mergedHorizonInputs(_ config: Config) -> [String: String] {
         var inputs: [String: String] = [
             "tripodHeadWasMoving":          str(config.tripodHeadWasMoving),
             "hasStaticReferenceHorizon":    str(config.hasStaticReferenceHorizon),
-            "pixelThreshold":               str(config.pixelThreshold),
             "numberAlignedNeighborFrames":  str(config.numberAlignedNeighborFrames),
-            "numberStaticNeighborFrames":   str(config.numberStaticNeighborFrames),
             "alignedNeighborFrameOverrides": str(config.alignedNeighborFrameOverrides),
-            "staticNeighborFrameOverrides":  str(config.staticNeighborFrameOverrides),
             "intermediateFormatVersion":     str(intermediateFormatVersion),
         ]
 
@@ -452,7 +452,6 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             "detectionAlgorithmVersion":       str(detectionAlgorithmVersion),
             "keypointDetectionScale":          str(config.keypointDetectionScale),
             "alignmentMaxKeypoints":           str(config.alignmentMaxKeypoints),
-            "alignmentGroundHorizonExtension": str(config.alignmentGroundHorizonExtension),
             "alignmentSkyHorizonExtension":    str(config.alignmentSkyHorizonExtension),
             "alignmentBaseImageDilateSize":    str(config.alignmentBaseImageDilateSize),
             "alignmentBaseImageThresholdValue": str(config.alignmentBaseImageThresholdValue),
@@ -464,9 +463,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// What `FrameAlignmentProcessor`, `HomographyOp` and `AlignmentValidationOp` read.
     ///
     /// The stored homography is fitted to the keypoints and to a particular set of
-    /// neighbours, so which neighbours and how many is an input to it, as is
-    /// `pixelThreshold` — the outlier threshold the aligned neighbours are median merged
-    /// under, which decides the pixels the merged neighbour ends up with.
+    /// neighbours, so which neighbours and how many is an input to it.  What only the merges
+    /// read — `pixelThreshold`, the static neighbour counts — is `alignedMergeInputs`'s.
     ///
     /// `alignmentNeighborDilateSize` and `alignmentNeighborThresholdValue` are absent on
     /// purpose: they are `Config` fields with a `FocusedField` case each and no reader
@@ -476,12 +474,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var inputs: [String: String] = [
             "tripodHeadWasMoving":           str(config.tripodHeadWasMoving),
             "allowEarthAlignment":           str(config.allowEarthAlignment),
-            "homographySmoothingEpsilon":    str(config.homographySmoothingEpsilon),
-            "pixelThreshold":                str(config.pixelThreshold),
             "numberAlignedNeighborFrames":   str(config.numberAlignedNeighborFrames),
-            "numberStaticNeighborFrames":    str(config.numberStaticNeighborFrames),
             "alignedNeighborFrameOverrides": str(config.alignedNeighborFrameOverrides),
-            "staticNeighborFrameOverrides":  str(config.staticNeighborFrameOverrides),
             // Whether the merge is masked with a horizon, and so whether the sky and the
             // ground are aligned separately at all.
             "horizonDetectionEnabled":       str(config.horizonDetectionEnabled),
@@ -504,8 +498,14 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         return inputs
     }
 
-    /// What the star aligned merge reads beyond the homographies it warps by: whether the
-    /// cloud-aware stage runs, and while it does, the version of its code.
+    /// What the merges read beyond the homographies they warp by: the outlier threshold the
+    /// neighbours are median merged under, the static earth merge's neighbour counts, and
+    /// whether the cloud-aware stage runs, and while it does, the version of its code.
+    ///
+    /// The static counts only where that merge is built: a fixed camera with horizon
+    /// detection on.  Its image is in the subtraction and the output.  A change to these
+    /// (not to the cloud-aware keys) also discards the earth aligned merge, see
+    /// `earthMergeIsStale`.
     ///
     /// It used to be recorded under `alignment`, and only while on, which threw away every
     /// homography — and the horizon consensus fitted along them — to change how the warped
@@ -514,7 +514,14 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// appearing is not a change to any of them.  See `cloudAwareMergeAlgorithmVersion` for
     /// the other key.
     private static func alignedMergeInputs(_ config: Config) -> [String: String] {
-        var inputs = ["cloudAwareMerge": str(config.cloudAwareMerge)]
+        var inputs = [
+            "cloudAwareMerge": str(config.cloudAwareMerge),
+            "pixelThreshold":  str(config.pixelThreshold),
+        ]
+        if !config.tripodHeadWasMoving && config.horizonDetectionEnabled {
+            inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
+            inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
+        }
         if config.cloudAwareMerge {
             inputs["cloudAwareMergeAlgorithmVersion"] = str(cloudAwareMergeAlgorithmVersion)
         }
@@ -624,6 +631,26 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// skipped only while the current value is still this one, so raising the version reaches it too.
     static let valuesAssumedWhenMissing: [String: String] = ["outlierAlgorithmVersion": "1"]
 
+    /// Keys a stage used to record and no longer does.  A stored record that still has one
+    /// where the current record does not is not a change, or every existing sequence would be
+    /// rebuilt once on upgrade just for the key leaving.  A key that moved to another stage is
+    /// carried there by `inCurrentShape` first, so its value is still compared.
+    static let retiredKeys: [ArtifactStage: Set<String>] = [
+        .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
+                         "staticNeighborFrameOverrides"],
+        .keypoints: ["alignmentGroundHorizonExtension"],
+        .alignment: ["homographySmoothingEpsilon", "pixelThreshold",
+                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
+        // a fixed camera's counts, carried over from the alignment of a record whose current
+        // one builds no static earth merge
+        .alignedMerge: ["numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
+    ]
+
+    /// Settings the merges read that older records kept under `alignment`.
+    static let keysMovedToTheMergeStage = [
+        "pixelThreshold", "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
+    ]
+
     /// Which recorded settings differ from `other`, per stage, as
     /// `"name 2000 -> 3000"` strings ready for a log line.
     ///
@@ -633,9 +660,11 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// version check and the downstream cascade are not skipped.
     public func differences(from other: ArtifactInputs) -> [ArtifactStage: [String]] {
         var ret: [ArtifactStage: [String]] = [:]
+        // Here as well as in `load`: `PartialBuilds` decodes its records without it.
+        let older = other.inCurrentShape()
         for stage in ArtifactStage.allCases {
             guard let mine = stages[stage.rawValue],
-                  let theirs = other.stages[stage.rawValue]
+                  let theirs = older.stages[stage.rawValue]
             else { continue }
 
             // Settings that moved come before settings that merely started or stopped
@@ -655,6 +684,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                     before = assumed
                 }
                 guard before != after else { continue }
+                if after == nil, Self.retiredKeys[stage]?.contains(key) == true { continue }
                 let described = "\(key) \(before ?? "<unset>") -> \(after ?? "<unset>")"
                 if before != nil, after != nil {
                     moved.append(described)
@@ -716,6 +746,18 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         return stale
     }
 
+    /// Whether the earth aligned merge made under `stored` has to be discarded along with the
+    /// star aligned one: something both merges read has changed, not only the cloud-aware
+    /// stage, which the earth merge never runs.
+    public func earthMergeIsStale(comparedTo stored: ArtifactInputs?) -> Bool {
+        guard let stored, stored.version == version,
+              let changes = differences(from: stored)[.alignedMerge]
+        else { return false }
+        return changes.contains { change in
+            Self.keysMovedToTheMergeStage.contains { change.hasPrefix("\($0) ") }
+        }
+    }
+
     // MARK: - Persistence
 
     /// Where the record lives, next to the artifacts it describes.
@@ -734,7 +776,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         do {
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             return try JSONDecoder().decode(ArtifactInputs.self, from: data)
-              .movingMergeInputsToTheirOwnStage()
+              .inCurrentShape()
         } catch {
             Log.w("could not read \(path): \(error) — treating it as absent")
             return nil
@@ -758,6 +800,22 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         let merge = ["cloudAwareMerge":
                        alignment.removeValue(forKey: "cloudAwareMerge") ?? Self.str(false)]
         var moved = stages
+        moved[ArtifactStage.alignment.rawValue] = alignment
+        moved[ArtifactStage.alignedMerge.rawValue] = merge
+        return ArtifactInputs(version: version, stages: moved, inputFrames: inputFrames)
+    }
+
+    /// A stored record with each setting under the stage that records it now.
+    func inCurrentShape() -> ArtifactInputs {
+        let record = movingMergeInputsToTheirOwnStage()
+        guard var alignment = record.stages[ArtifactStage.alignment.rawValue],
+              var merge = record.stages[ArtifactStage.alignedMerge.rawValue]
+        else { return record }
+        for key in Self.keysMovedToTheMergeStage {
+            guard let value = alignment.removeValue(forKey: key) else { continue }
+            if merge[key] == nil { merge[key] = value }
+        }
+        var moved = record.stages
         moved[ArtifactStage.alignment.rawValue] = alignment
         moved[ArtifactStage.alignedMerge.rawValue] = merge
         return ArtifactInputs(version: version, stages: moved, inputFrames: inputFrames)

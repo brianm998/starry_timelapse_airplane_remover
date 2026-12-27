@@ -201,7 +201,7 @@ final class PreviewGenerationTests: XCTestCase {
         func answer(_ n: Int) async {
             await copies.hold(path(n))
             if !FileManager.default.fileExists(atPath: path(n)) {
-                FileManager.default.createFile(atPath: path(n), contents: Data())
+                _ = FileManager.default.createFile(atPath: path(n), contents: Data())
             }
             await copies.release(path(n), answered: true)
         }

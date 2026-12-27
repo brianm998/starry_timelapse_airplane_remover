@@ -46,7 +46,7 @@ final class VideoFrameSourceTests: XCTestCase {
     // MARK: fixtures
 
     private func ffmpeg(_ arguments: [String]) throws {
-        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + arguments)
+        _ = try shellOut(to: ToolPaths.ffmpeg, arguments: ["-hide_banner", "-nostdin", "-loglevel", "error", "-y"] + arguments, timeout: nil)
     }
 
     /// A video in its own folder (so its frames folder is its own too): a copy of the class's clip of these settings, so a test
@@ -477,7 +477,13 @@ final class VideoFrameSourceTests: XCTestCase {
 
     func testALongGOPVideoJumpsOnlyForTheUsersFrameAndNotForThePipeline() async throws {
         let video = try h264("gop", frames: 60)
-        let fake = try useHeldFFmpeg()
+        // Windows cannot run the fake ffmpeg: the rest of the test runs there without it.
+        let fake: (log: String, release: String)?
+        #if os(Windows)
+        fake = nil
+        #else
+        fake = try useHeldFFmpeg()
+        #endif
         let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
         XCTAssertEqual(source.accessKind, .longGOP)
         source.prioritize([50], reason: .pipeline)
@@ -489,8 +495,15 @@ final class VideoFrameSourceTests: XCTestCase {
 
         source.prioritize([45], reason: .userViewing)
         try await source.waitUntilAvailable(45)
-        XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep")
-        XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        if let fake {
+            XCTAssertFalse(source.isAvailable(0), "the jump did not run ahead of the sweep")
+            XCTAssertLessThanOrEqual(source.progress.extracted, VideoFrameSource.userForwardFrames + 1)
+            // Read before the release: the sweep seeks too when it starts again past the jumped frames.
+            let jumps = seeks(in: fake.log)
+            XCTAssertEqual(jumps.count, 1, "one jump, for the user's frame: \(jumps)")
+            XCTAssertTrue(jumps.first?.contains("-start_number 46 ") == true, "\(jumps)")
+            XCTAssertTrue(FileManager.default.createFile(atPath: fake.release, contents: nil))
+        }
         try await source.waitUntilFinished()
         let expected = try await reference(of: video, copyAs: "gop_reference")
         for file in files(in: source.outputFolder) {
@@ -677,11 +690,21 @@ final class VideoFrameSourceTests: XCTestCase {
             FFmpegRun.resetAfterTerminateForTesting()
             ChildCancellation.resetAfterTerminateForTesting()
         }
+        // For each read that has ended, whether it came back with no table: the fake answers by itself after 30 s, so only a
+        // read that was cut short has none.
+        let reads = LockedBox([Bool]())
+        let original = VideoFrameSource.timesReader
+        defer { VideoFrameSource.timesReader = original }
+        VideoFrameSource.timesReader = { path, expected in
+            let table = original(path, expected)
+            reads.withValue { $0.append(table == nil) }
+            return table
+        }
         let ends: [(String, (VideoFrameSource) -> Void)] = [
           ("stop", { $0.stop() }),
           ("quit", { _ in FFmpegProcesses.terminateAllNow() }),
         ]
-        for (name, end) in ends {
+        for (number, (name, end)) in ends.enumerated() {
             try? FileManager.default.removeItem(atPath: fake.pidFile)
             let source = try await VideoFrameSource.make(videoPath: video, settings: .default)
             let ffprobe = try await pid(in: fake.pidFile)
@@ -689,8 +712,10 @@ final class VideoFrameSourceTests: XCTestCase {
             try await source.waitUntilAvailable(0)
             XCTAssertTrue(isAlive(ffprobe), "the table is still being read")
             end(source)
-            let gone = await waitUntil(1) { !isAlive(ffprobe) }
-            XCTAssertTrue(gone, "\(name) left the ffprobe running")
+            // Not by the pid: a killed child answers `kill(pid, 0)` until it has been reaped.
+            let ended = await waitUntil { reads.get().count > number }
+            XCTAssertTrue(ended, "\(name) did not end the table read")
+            XCTAssertEqual(reads.get().last, true, "\(name) left the ffprobe to answer")
             await source.stopAndWaitForTheWriters()
             // Frames left behind would make the next `make` a resume, which waits for the table before it returns.
             try FileManager.default.removeItem(atPath: source.outputFolder)

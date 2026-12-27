@@ -13,7 +13,7 @@ video that will not load), and gave Windows and Linux nothing at all.
 
 | Script | Builds | Used by |
 |---|---|---|
-| `build.sh` (with `lib/`, `versions.env`, `smoke_test.sh`) | FFmpeg 9.0.2 with the GPU encoders compiled in (NVENC/AMF/D3D/Media Foundation/Vulkan; the rest of this file), plus Linux arm64 | **the installers**: `.github/workflows/ffmpeg-gpu.yml`, reused by `cli.yml`, `kotlin-client.yml` and `gherkin.yml`; and local builds (`./ffmpeg/build.sh --install`) |
+| `build.sh` (with `lib/`, `versions.env`, `smoke_test.sh`) | FFmpeg 9.0.3 with the GPU encoders compiled in (NVENC/AMF/D3D/Media Foundation/Vulkan; the rest of this file), plus Linux arm64 | **the installers**: `.github/workflows/ffmpeg-gpu.yml`, reused by `cli.yml`, `kotlin-client.yml` and `gherkin.yml`; and local builds (`./ffmpeg/build.sh --install`) |
 | `build_ci.sh` | FFmpeg 7.1.1, GPL, x264/x265/libvpx/lame/opus; macOS universal (VideoToolbox), Linux and Windows x86_64 | **nothing in CI any more**: it was the installers' build until they moved to `build.sh`. Kept only for local use until it is removed |
 
 The rest of this file describes `build.sh`. `ffmpeg-gpu.yml` was green on all three platforms (2026-10-14) before
@@ -35,7 +35,7 @@ says why (including "built for x86_64, but star is running as arm64").
 
 ## What is in them
 
-FFmpeg **9.0.2**, `--enable-gpl`, linked fully statically (macOS: system frameworks only; Windows:
+FFmpeg **9.0.3**, `--enable-gpl`, linked fully statically (macOS: system frameworks only; Windows:
 nothing but Windows; Linux: glibc only). Versions and checksums are pinned in `versions.env`.
 
 | | |
@@ -113,7 +113,7 @@ x86_64 targets (without it the codecs fall back to C and encode several times sl
 |---|---|
 | macOS | Xcode command line tools, `brew install nasm pkgconf meson ninja cmake`. An arm64 Mac cross-compiles the x86_64 slice. |
 | Linux | `sudo apt-get install build-essential nasm pkg-config cmake meson ninja-build git curl xz-utils` |
-| Windows | an MSYS2 **MINGW64** shell with `base-devel git curl xz diffutils file` and the `mingw-w64-x86_64-` `toolchain nasm cmake ninja meson pkgconf` packages |
+| Windows | an MSYS2 **MINGW64** shell with `base-devel git curl xz diffutils file perl` and the `mingw-w64-x86_64-` `toolchain nasm cmake ninja meson pkgconf` packages |
 
 `start_development.sh` builds it for the active architecture; `release_darwin.sh` builds the universal one;
 `preflight.sh` stops `gui/release.sh` and `gui/local_release.sh` up front if it is missing or lacks a slice.
