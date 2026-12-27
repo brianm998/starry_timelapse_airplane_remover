@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "引擎程序缺失或无法运行。请重新安装 star，并检查杀毒软件是否拦截了它。",
   "warning.gpu_merge_failed.message": "GPU 报告了错误，因此本次运行的剩余部分将在 CPU 上合并。",
   "warning.gpu_merge_failed.suggestion": "无需任何操作：运行会继续，只是速度较慢。如果反复出现，请在处理设置中关闭 GPU 合并。",
-  "error.outlier_file_unreadable": "无法读取已保存的离群点文件 {0}。star 未改动该文件，也没有重新检测此帧的离群点。"
+  "error.outlier_file_unreadable": "无法读取已保存的离群点文件 {0}。star 未改动该文件，也没有重新检测此帧的离群点。",
+  "error.star_keypoints_failed": "帧 {0}：星点关键点检测失败：{1}",
+  "error.ground_keypoints_failed": "帧 {0}：地面关键点检测失败：{1}",
+  "error.star_alignment_failed": "帧 {0}：星空对齐失败：{1}",
+  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}"
 }

@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "Het engineprogramma ontbreekt of kan niet worden uitgevoerd. Installeer star opnieuw en controleer of antivirussoftware het niet heeft geblokkeerd.",
   "warning.gpu_merge_failed.message": "De GPU meldde een fout, dus de rest van deze run wordt op de CPU samengevoegd.",
   "warning.gpu_merge_failed.suggestion": "Je hoeft niets te doen: de run gaat door, maar langzamer. Blijft dit gebeuren, zet dan samenvoegen op de GPU uit in de verwerkingsinstellingen.",
-  "error.outlier_file_unreadable": "Het opgeslagen uitschieterbestand {0} kan niet worden gelezen. star heeft het ongewijzigd gelaten en de uitschieters van dit beeld niet opnieuw gezocht."
+  "error.outlier_file_unreadable": "Het opgeslagen uitschieterbestand {0} kan niet worden gelezen. star heeft het ongewijzigd gelaten en de uitschieters van dit beeld niet opnieuw gezocht.",
+  "error.star_keypoints_failed": "frame {0}: detectie van sterrenkernpunten is mislukt: {1}",
+  "error.ground_keypoints_failed": "frame {0}: detectie van grondkernpunten is mislukt: {1}",
+  "error.star_alignment_failed": "frame {0}: uitlijnen van de sterren is mislukt: {1}",
+  "error.ground_alignment_failed": "frame {0}: uitlijnen van de grond is mislukt: {1}"
 }

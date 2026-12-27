@@ -1354,5 +1354,9 @@
   "ui.engine_death.not_found": "El programa del motor falta o no se puede ejecutar. Reinstale star y compruebe que el antivirus no lo haya bloqueado.",
   "warning.gpu_merge_failed.message": "La GPU informó de un error, así que el resto de esta ejecución se fusiona en la CPU.",
   "warning.gpu_merge_failed.suggestion": "No hay que hacer nada: la ejecución continúa, más despacio. Si sigue ocurriendo, desactiva la fusión en la GPU en los ajustes de procesamiento.",
-  "error.outlier_file_unreadable": "No se puede leer el archivo de atípicos guardado {0}. star lo ha dejado sin cambios y no ha vuelto a buscar los atípicos de este fotograma."
+  "error.outlier_file_unreadable": "No se puede leer el archivo de atípicos guardado {0}. star lo ha dejado sin cambios y no ha vuelto a buscar los atípicos de este fotograma.",
+  "error.star_keypoints_failed": "fotograma {0}: falló la detección de puntos clave de las estrellas: {1}",
+  "error.ground_keypoints_failed": "fotograma {0}: falló la detección de puntos clave del suelo: {1}",
+  "error.star_alignment_failed": "fotograma {0}: falló la alineación de las estrellas: {1}",
+  "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}"
 }
