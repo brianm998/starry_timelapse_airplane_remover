@@ -72,6 +72,7 @@ not apply to it: don't translate it and don't build a Kotlin twin. The old pipel
 - **MASON files develop-red tickets.** `[watch.ci]` in `.mason/mason.toml` watches the CI of `develop`
   (gate `pr-gate`); Gherkin is watched too, and its long reds (about 3 h after a red nightly)
   are filed as tasks, at most 2 open, after which they are filed as proposed.
+- Before `file_proposal`, read the code on `origin/develop`, not your branch, and do not file what develop has already fixed.
 - `mason check --explain` says which builds and tests a change needs; `mason check` runs them.
 - **File every new star ticket in MASON.** The file-tickets skill files through MASON. The owner approves the task list in
   conversation first. Then file each task with
