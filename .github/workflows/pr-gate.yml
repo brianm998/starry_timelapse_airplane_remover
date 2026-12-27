@@ -344,23 +344,38 @@ jobs:
             cd StarDecisionTrees && bash release.sh
           fi
 
+      # All four SwiftPM calls of this job share one build folder, so StarCore (and StarCpp, kht, logging) is compiled once
+      # (docs/decisions/3883-pr-gate-one-swift-build-folder.md).  It has to be daemon/.build: the daemon tests run
+      # daemon/.build/debug/stard, found from their own source path.
+      # --disable-build-manifest-caching is required: without it SwiftPM can reuse the build plan of the last root package and
+      # build nothing for this one (seen locally: StarCoreTests was never built).
       # --verbose: swiftbuild (the default from Swift 6.4) names the modules it compiles only then, and the warning
       # check at the end needs that proof. The same goes for the two test steps.
       - name: Build cli and daemon
         shell: bash
         run: |
-          swift build --verbose --package-path cli 2>&1 | tee cli-build.log
-          swift build --verbose --package-path daemon 2>&1 | tee daemon-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path cli --scratch-path daemon/.build 2>&1 | tee cli-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-build.log
 
+      # The daemon tests run first: StarCore's package graph has no swift-argument-parser or swift-protobuf, so resolving it
+      # in the shared folder can drop their checkouts, and daemon tests run after it would fetch and compile them again.
       # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
-      - name: StarCore tests
-        shell: bash
-        run: swift test --verbose --package-path StarCore 2>&1 | tee starcore-test.log
-
       - name: Daemon tests
         shell: bash
-        run: swift test --verbose --package-path daemon 2>&1 | tee daemon-test.log
+        run: swift test --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
+
+      - name: StarCore tests
+        shell: bash
+        run: swift test --verbose --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
+
+      # A warning, not a failure: a SwiftPM that stops reusing the module costs time, and must not block landings.
+      - name: StarCore was compiled once
+        shell: bash
+        run: |
+          n=$(cat cli-build.log daemon-build.log daemon-test.log starcore-test.log | grep -cE '(^|\] )Emitting module( for)? StarCore$' || true)
+          echo "StarCore was compiled $n time(s)"
+          [ "$n" -eq 1 ] || echo "::warning::StarCore was compiled $n times in this job, not once: see the shared build folder in pr-gate.yml"
 
       # The red feedback keeps only the tail of the job log, so name the failed tests there.
       - name: List failed tests
@@ -393,7 +408,8 @@ jobs:
             fi
           done
 
-      # The logs of the builds above: a hosted runner starts with no .build, so every file of ours was compiled.
+      # The logs of the builds above: a hosted runner starts with no .build, and none is cached, so every file of ours was
+      # compiled, each in whichever of the four logs built it first (they share one build folder).
       - name: No new compiler warnings
         run: >-
           python3 scripts/ci/check_warnings.py

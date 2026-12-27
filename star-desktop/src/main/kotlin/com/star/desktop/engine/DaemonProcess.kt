@@ -6,6 +6,7 @@ import com.star.desktop.util.LogBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -73,18 +74,26 @@ class DaemonProcess(
         shutdownHook = hook
         stderrJob = logScope.launch(Dispatchers.IO) {
             try {
-                proc.errorStream.bufferedReader().forEachLine { line ->
-                    synchronized(stderrLock) {
-                        recentStderr.addLast(line)
-                        while (recentStderr.size > STDERR_TAIL) recentStderr.removeFirst()
+                try {
+                    proc.errorStream.bufferedReader().forEachLine { line ->
+                        synchronized(stderrLock) {
+                            recentStderr.addLast(line)
+                            while (recentStderr.size > STDERR_TAIL) recentStderr.removeFirst()
+                        }
+                        log.line(line)
+                        onStderrLine(line)
                     }
-                    log.line(line)
-                    onStderrLine(line)
+                } catch (e: IOException) {
+                    // destroy() and stop() cancel this job and then close the stream under the read; any other failure is worth a word
+                    if (isActive) Log.w("Daemon") { "the engine's stderr can no longer be read: ${e.message}" }
                 }
                 // stderr closes when the process exits; record how, so the log stands on its own.
-                val _ = runCatching { proc.waitFor() }
+                // Bounded: after destroy() the stream is closed even if the process ignores the request to leave.
+                val _ = runCatching { proc.waitFor(KILL_GRACE_MS + FORCE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
                 // the status, not the sentence: the log is read by whoever gets the bug report, in whatever language the user reads
-                log.line("# stard exited: ${exitValueOrNull()?.let { "status $it" } ?: "still running"}")
+                // from `proc`, not `process`, which destroy() has already cleared
+                val status = runCatching { proc.exitValue() }.getOrNull()
+                log.line("# stard exited: ${status?.let { "status $it" } ?: "still running"}")
             } finally {
                 log.close()
             }
