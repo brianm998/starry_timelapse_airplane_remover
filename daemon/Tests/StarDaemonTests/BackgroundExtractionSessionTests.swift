@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// A session opened on a video whose frames are still being extracted: it opens once the first frame is out, tells its progress
 /// subscribers which frames are there, moves the extractor when asked, and stops it when it closes.
@@ -32,8 +32,7 @@ final class BackgroundExtractionSessionTests: XCTestCase {
 #if !os(Windows)
         stub?.killAll()
 #endif
-        if let previousOverride { setenv(ToolPaths.directoryOverrideVariable, previousOverride, 1) }
-        else { unsetenv(ToolPaths.directoryOverrideVariable) }
+        setTestEnvironment(ToolPaths.directoryOverrideVariable, previousOverride)
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
     }
 
@@ -44,7 +43,7 @@ final class BackgroundExtractionSessionTests: XCTestCase {
             try XCTSkipUnless(FileManager.default.fileExists(atPath: directory.appendingPathComponent(tool).path),
                               "ffmpeg is not built here; run ffmpeg/build.sh --install")
         }
-        setenv(ToolPaths.directoryOverrideVariable, directory.path, 1)
+        setTestEnvironment(ToolPaths.directoryOverrideVariable, directory.path)
         let folder = scratch.appendingPathComponent("video")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let path = folder.appendingPathComponent("clip.mov").path
@@ -64,7 +63,7 @@ final class BackgroundExtractionSessionTests: XCTestCase {
     private func useStubTools(frames: Int, holdingUntilReleased: Bool = false) throws -> StubVideoTools {
         let tools = try StubVideoTools(in: scratch, frames: frames, holdingUntilReleased: holdingUntilReleased)
         stub = tools
-        setenv(ToolPaths.directoryOverrideVariable, tools.directory.path, 1)
+        setTestEnvironment(ToolPaths.directoryOverrideVariable, tools.directory.path)
         return tools
     }
 #endif
@@ -197,13 +196,12 @@ final class AbandonedVideoOpenTests: XCTestCase {
         previousOverride = ProcessInfo.processInfo.environment[ToolPaths.directoryOverrideVariable]
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("AbandonedOpen-\(UUID().uuidString)")
         stub = try StubVideoTools(in: scratch)
-        setenv(ToolPaths.directoryOverrideVariable, stub.directory.path, 1)
+        setTestEnvironment(ToolPaths.directoryOverrideVariable, stub.directory.path)
     }
 
     override func tearDown() {
         stub?.killAll()
-        if let previousOverride { setenv(ToolPaths.directoryOverrideVariable, previousOverride, 1) }
-        else { unsetenv(ToolPaths.directoryOverrideVariable) }
+        setTestEnvironment(ToolPaths.directoryOverrideVariable, previousOverride)
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
     }
 

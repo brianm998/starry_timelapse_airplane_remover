@@ -60,43 +60,78 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         }
     }
 
+    /// The texture pool is one per process, so what it holds by the time a run reports says
+    /// nothing about that run: other work in the test process may have used it since. Whether
+    /// the trim emptied it is checked inside the trim; these only record it for a failure message.
+    private final class PoolLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+
+        func record(_ when: String) {
+            let s = GPUOps.texturePoolStats
+            lock.lock(); defer { lock.unlock() }
+            lines.append("\(when): hits \(s.hits), misses \(s.misses), heldBytes \(s.heldBytes)")
+        }
+
+        var text: String { lock.lock(); defer { lock.unlock() }; return lines.joined(separator: "; ") }
+    }
+
+    private struct TrimRecord: Sendable {
+        let trims = Counter()
+        /// Trims that left the texture pool empty.
+        let emptied = Counter()
+        let pool = PoolLog()
+        let errors = ErrorList()
+
+        func builder() -> FrameGraphBuilder {
+            FrameGraphBuilder(trimGPUPools: { [trims, emptied, pool] in
+                GPUOps.trimTexturePool()
+                if GPUOps.texturePoolStats.heldBytes == 0 { emptied.bump() }
+                pool.record("trim")
+                trims.bump()
+            })
+        }
+
+        var diagnostics: String {
+            "errors: \(errors.elements()); trims: \(trims.value), emptied: \(emptied.value); \(pool.text)"
+        }
+    }
+
     func testAFinishedRunHasEmptiedThePoolsWhenItReports() async throws {
         let h = try await alignableHarness(named: "pooltrim")
         harness = h
-        let trims = Counter()
-        let builder = FrameGraphBuilder(trimGPUPools: {
-            GPUOps.trimTexturePool()
-            trims.bump()
-        })
+        let record = TrimRecord()
+        let builder = record.builder()
         await builder.set(configManager: h.configManager)
 
         let completed = Counter()
-        let errors = ErrorList()
+        let trimsAtReport = Counter()
         await builder.build(frames: h.frames,
-                            closure: { _ in completed.bump() },
-                            errorClosure: { errors.append($0) })
+                            closure: { _ in
+                                if record.trims.value > 0 { trimsAtReport.bump() }
+                                record.pool.record("report")
+                                completed.bump()
+                            },
+                            errorClosure: { record.errors.append($0) })
         try await waitUntil("the run to finish") { completed.value == 1 }
-        XCTAssertEqual(errors.elements(), [])
+        XCTAssertEqual(record.errors.elements(), [], record.diagnostics)
 
-        XCTAssertGreaterThan(trims.value, 0, "the run ended without emptying the GPU pools")
-        XCTAssertEqual(GPUOps.texturePoolStats.heldBytes, 0)
+        XCTAssertEqual(trimsAtReport.value, 1,
+                       "the run reported without emptying the GPU pools; \(record.diagnostics)")
+        XCTAssertGreaterThan(record.emptied.value, 0,
+                             "the trim left the texture pool full; \(record.diagnostics)")
     }
 
     /// A very short graph can report before `build` has returned.
     func testARunThatReportsBeforeBuildReturnsHasEmptiedThePools() async throws {
         let h = try await alignableHarness(named: "pooltrimearly")
         harness = h
-        let trims = Counter()
-        let builder = FrameGraphBuilder(trimGPUPools: {
-            GPUOps.trimTexturePool()
-            trims.bump()
-        })
+        let record = TrimRecord()
+        let builder = record.builder()
         await builder.set(configManager: h.configManager)
 
         let completed = Counter()
         let trimsAtReport = Counter()
-        let bytesEmptyAtReport = Counter()
-        let errors = ErrorList()
         // holds `build` after the enqueue until the run has reported
         await builder.set(afterEnqueue: {
             let deadline = Date().addingTimeInterval(120)
@@ -106,18 +141,19 @@ final class GPUPoolTrimTests: FrameHarnessTestCase {
         })
         await builder.build(frames: h.frames,
                             closure: { _ in
-                                if trims.value > 0 { trimsAtReport.bump() }
-                                if GPUOps.texturePoolStats.heldBytes == 0 { bytesEmptyAtReport.bump() }
+                                if record.trims.value > 0 { trimsAtReport.bump() }
+                                record.pool.record("report")
                                 completed.bump()
                             },
-                            errorClosure: { errors.append($0) })
+                            errorClosure: { record.errors.append($0) })
 
-        XCTAssertEqual(errors.elements(), [])
-        XCTAssertEqual(completed.value, 1, "the run did not report while `build` was held")
+        XCTAssertEqual(record.errors.elements(), [], record.diagnostics)
+        XCTAssertEqual(completed.value, 1,
+                       "the run did not report while `build` was held; \(record.diagnostics)")
         XCTAssertEqual(trimsAtReport.value, 1,
-                       "the run reported without emptying the GPU pools; errors: \(errors.elements())")
-        XCTAssertEqual(bytesEmptyAtReport.value, 1,
-                       "the run reported with the GPU pools still full; errors: \(errors.elements())")
+                       "the run reported without emptying the GPU pools; \(record.diagnostics)")
+        XCTAssertGreaterThan(record.emptied.value, 0,
+                             "the trim left the texture pool full; \(record.diagnostics)")
     }
 
     /// An aborted run asks for its report from inside the validation op, which is still unfinished.

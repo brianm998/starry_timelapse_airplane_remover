@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `VideoExport` itself is tested in StarCore (`VideoExportTests`); this is the one piece that needs the daemon's own request handling.
 final class VideoExportResolutionTests: XCTestCase {

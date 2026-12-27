@@ -23,47 +23,26 @@ let dtLib     = "\(dtRoot)/lib/release/macos"
 let dtLibFile = "\(dtRoot)/lib/release/macos/libStarDecisionTrees.a"
 #endif
 
-// SwiftPM on Windows does not rename an executable target's `main` for the test bundle, so `@testable import stard` fails to
-// link with "duplicate symbol: main" (see cli/Package.swift). With STARD_TEST_LIBRARY set, only for running the tests there
-// (cli.yml's `windows` job), stard is a library without `@main`, and the test target compiles only the files listed below:
-// much of the rest is POSIX-only. Unset, which every build of the stard program is, nothing changes.
-// A new test of Windows-only behaviour has to be added to the list.
-// Whoever runs the tests with it set must also pass `-Xswiftc -I<the dtInclude directory>`: SwiftPM's generated
-// test-discovery module gets none of the flags below, and a library's module, unlike an executable's, does not pass the
-// include path on to it ("missing required module 'StarDecisionTrees'").
-let stardAsLibrary = Context.environment["STARD_TEST_LIBRARY"] != nil
-let libraryTestSources: [String]? = stardAsLibrary
-    ? ["FramingTests.swift", "LabelImageCacheTests.swift", "StdioTransportTests.swift"]
-    : nil
+// SwiftPM on Windows does not rename an executable target's `main` for the test bundle, so `@testable import` of an executable
+// fails to link with "duplicate symbol: main" (see cli/Package.swift). So on every platform stard's code is the library
+// `StardLib` and the `stard` program is one file over it. StarDecisionTrees is imported and linked by the program only: a
+// library that imports it breaks SwiftPM's test discovery on Windows ("missing required module 'StarDecisionTrees'").
 
-let stardDependencies: [Target.Dependency] = [
-    "StarDaemonMessages",
-    .product(name: "StarCore",     package: "StarCore"),
-    .product(name: "ArgumentParser", package: "swift-argument-parser"),
-    .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+// Left out of the test build on Windows, each for the reason beside it. Every other test file runs there, a new one included.
+// Where one test of a file cannot run on Windows, use `#if !os(Windows)` around it rather than excluding the file.
+#if os(Windows)
+let testsNotBuiltHere: [String] = [
+    "StubVideoTools.swift",                      // fake ffmpeg and ffprobe that are /bin/sh scripts
+    "DownloadVideoHandlerTests.swift",           // needs VideoDownloadStubServer
+    "VideoDownloadStubServer.swift",             // stub HTTP server on BSD sockets
+    "HelpRPCTests.swift",                        // stub HTTP server on BSD sockets
+    "HorizonSubmissionRPCTests.swift",           // stub HTTP server on BSD sockets
+    "DaemonRawCallNotificationTests.swift",      // the daemon it talks to is /bin/sh
+    "DaemonTestTimeoutTests.swift",              // its stuck and dead daemons are /bin/sleep and /usr/bin/true
 ]
-let stardSwiftSettings: [SwiftSetting] = [
-    .unsafeFlags(["-l", "StarDecisionTrees", "-I", dtInclude]),
-]
-let stardLinkerSettings: [LinkerSetting] = [
-    .unsafeFlags(["-L\(dtLib)", "-Xlinker", dtLibFile]),
-    .linkedLibrary("StarDecisionTrees"),
-]
-let stardTarget: Target = stardAsLibrary
-    ? .target(
-        name: "stard",
-        dependencies: stardDependencies,
-        path: "Sources/stard",
-        swiftSettings: stardSwiftSettings + [.define("STARD_AS_LIBRARY")],
-        linkerSettings: stardLinkerSettings
-    )
-    : .executableTarget(
-        name: "stard",
-        dependencies: stardDependencies,
-        path: "Sources/stard",
-        swiftSettings: stardSwiftSettings,
-        linkerSettings: stardLinkerSettings
-    )
+#else
+let testsNotBuiltHere: [String] = []
+#endif
 
 let package = Package(
     name: "StarDaemon",
@@ -83,33 +62,43 @@ let package = Package(
             ],
             path: "Sources/StarDaemonMessages"
         ),
-        stardTarget,
-        .testTarget(
-            name: "StarDaemonTests",
+        .target(
+            name: "StardLib",
             dependencies: [
-                // Depending on stard itself is what lets the tests exercise the real
-                // Mapping/Dispatcher/SessionManager, so a change there fails a test.
-                // cli/Package.swift already takes this shape for the `star`
-                // executable target.
-                "stard",
                 "StarDaemonMessages",
-                .product(name: "StarCore", package: "StarCore"),
+                .product(name: "StarCore",     package: "StarCore"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
-            path: "Tests/StarDaemonTests",
-            sources: libraryTestSources,
-            // `@testable import stard` pulls in stard's own `import StarDecisionTrees`, so
-            // the test bundle needs the same include path and archive the executable does.
-            // Joined `-I<path>`, not `-I <path>`: SwiftPM appends `-plugin-path` for the
-            // testing library right after a test target's unsafeFlags, and a trailing `-I`
-            // would swallow it.
+            path: "Sources/stard"
+        ),
+        .executableTarget(
+            name: "stard",
+            dependencies: [
+                "StardLib",
+                .product(name: "StarCore", package: "StarCore"),
+            ],
+            path: "Sources/stard-main",
             swiftSettings: [
-                .unsafeFlags(["-I\(dtInclude)"]),
+                .unsafeFlags(["-l", "StarDecisionTrees", "-I", dtInclude]),
             ],
             linkerSettings: [
                 .unsafeFlags(["-L\(dtLib)", "-Xlinker", dtLibFile]),
                 .linkedLibrary("StarDecisionTrees"),
             ]
+        ),
+        .testTarget(
+            name: "StarDaemonTests",
+            dependencies: [
+                // Depending on StardLib is what lets the tests exercise the real
+                // Mapping/Dispatcher/SessionManager, so a change there fails a test.
+                "StardLib",
+                "StarDaemonMessages",
+                .product(name: "StarCore", package: "StarCore"),
+                .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+            ],
+            path: "Tests/StarDaemonTests",
+            exclude: testsNotBuiltHere
         ),
     ]
 )

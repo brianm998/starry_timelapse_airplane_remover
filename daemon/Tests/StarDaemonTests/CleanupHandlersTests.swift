@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `Session.InspectConfig`, `Cleanup.Estimate` and `Cleanup.Run` on a temp tree laid out the way a video run leaves it.
 final class CleanupHandlersTests: XCTestCase {

@@ -9,14 +9,7 @@ import SwiftProtobuf
 
 final class DaemonIntegrationTests: XCTestCase {
 
-    static var stardPath: String {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // StarDaemonTests/
-            .deletingLastPathComponent()   // Tests/
-            .deletingLastPathComponent()   // daemon/
-            .appendingPathComponent(".build/debug/stard")
-        return url.path
-    }
+    static var stardPath: String { builtStardPath }
 
     // Returns a DaemonProcess, or skips the test if the binary is absent.
     func launchDaemon(scratchDir: String) throws -> DaemonProcess {
@@ -28,7 +21,7 @@ final class DaemonIntegrationTests: XCTestCase {
 
     func makeScratchDir() throws -> String {
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("stard-test-\(arc4random())").path
+            .appendingPathComponent("stard-test-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: tmp, withIntermediateDirectories: true)
         return tmp
     }
@@ -187,7 +180,9 @@ final class DaemonProcess: @unchecked Sendable {
         process.standardOutput = stdoutPipe
         process.standardError  = FileHandle.standardError
         // Writing to a daemon that has already died must be an error, not a SIGPIPE that kills xctest.
+#if !os(Windows)
         signal(SIGPIPE, SIG_IGN)
+#endif
         try process.run()
         // The daemon holds its ends now.  Keeping ours open means the read end never sees end of
         // file when the daemon dies, so a crashed daemon looked exactly like a quiet one: a hang.
@@ -242,8 +237,7 @@ final class DaemonProcess: @unchecked Sendable {
             lock.lock(); timedOutWaitingFor = what; lock.unlock()
             process.terminate()
             // A daemon that ignores SIGTERM, or a child of it holding the pipe open, must not outlive this.
-            let pid = process.processIdentifier
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if self.process.isRunning { kill(pid, SIGKILL) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if self.process.isRunning { forceKill(self.process) } }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + idleTimeout, execute: watchdog)
         defer { watchdog.cancel() }

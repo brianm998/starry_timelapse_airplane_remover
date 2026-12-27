@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// L8 and L11 of the parity plan: what a start during a run does, and which runs reset the settings baseline.
 final class ProcessingSupersedeTests: XCTestCase {

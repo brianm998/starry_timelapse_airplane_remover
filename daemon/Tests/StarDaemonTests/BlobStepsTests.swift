@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// H9: the blob processing steps as a client lists them, and the changes it makes to the custom detection type.
 final class BlobStepsTests: XCTestCase {
@@ -19,14 +19,14 @@ final class BlobStepsTests: XCTestCase {
         savedHome = ProcessInfo.processInfo.environment["HOME"]
         home = FileManager.default.temporaryDirectory.appendingPathComponent("star-blob-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        setenv("HOME", home.path, 1)
+        setTestEnvironment("HOME", home.path)
         realFileBefore = try? Data(contentsOf: stepsFile)
     }
 
     override func tearDown() {
         // when HOME was not honoured the test wrote the real file: put back what was there
         if let realFileBefore { try? realFileBefore.write(to: stepsFile) } else if !stepsFile.path.hasPrefix(home.path) { try? FileManager.default.removeItem(at: stepsFile) }
-        if let savedHome { setenv("HOME", savedHome, 1) } else { unsetenv("HOME") }
+        setTestEnvironment("HOME", savedHome)
         try? FileManager.default.removeItem(at: home)
         StarLocalization.shared.languageOverride = nil
         super.tearDown()
