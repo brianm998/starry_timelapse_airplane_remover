@@ -20,7 +20,7 @@ private final class FdProbe: NSObject, XCTestObservation {
         }
         guard total > last + 10 || total + 10 < last else { return }
         let top = kinds.sorted { $0.value > $1.value }.prefix(6).map { "\($0.value)x \($0.key)" }
-        fputs("FDPROBE \(testSuite.name) total=\(total) delta=\(total - last) \(top)\n", stderr)
+        FileHandle.standardError.write(Data("FDPROBE \(testSuite.name) total=\(total) delta=\(total - last) \(top)\n".utf8))
         last = total
     }
 }
