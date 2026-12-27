@@ -47,8 +47,7 @@ public extension FFmpegCodec {
     }
 
     /// The container this codec belongs in, among the ones `encoder` can write: what people
-    /// expect of the format, rather than whichever happens to come first in a list of nearly
-    /// two hundred.
+    /// expect of the format, rather than whichever happens to come first in the list.
     func defaultMuxer(for encoder: FFmpegEncoder) -> FFmpegMuxer? {
         let muxers = encoder.supportedMuxers
         let preferences: [FFmpegMuxer]

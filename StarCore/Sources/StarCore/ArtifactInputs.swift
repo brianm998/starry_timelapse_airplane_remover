@@ -354,11 +354,6 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             return inputs
         }
 
-        inputs["useCannyForHorizonDetection"] = str(config.useCannyForHorizonDetection)
-        inputs["cannyMinThreshold"]           = str(config.cannyMinThreshold)
-        inputs["cannyMaxThreshold"]           = str(config.cannyMaxThreshold)
-        inputs["cannyUseL2Gradient"]          = str(config.cannyUseL2Gradient)
-
         // The adaptive search runs only with at least two crop bounds; the single
         // parameter-set fallback reads none of the search settings.
         guard config.horizonSearchCropBounds.count >= 2 else { return inputs }
@@ -636,6 +631,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// rebuilt once on upgrade just for the key leaving.  A key that moved to another stage is
     /// carried there by `inCurrentShape` first, so its value is still compared.
     static let retiredKeys: [ArtifactStage: Set<String>] = [
+        .horizon: ["useCannyForHorizonDetection", "cannyMinThreshold",
+                   "cannyMaxThreshold", "cannyUseL2Gradient"],
         .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
                          "staticNeighborFrameOverrides"],
         .keypoints: ["alignmentGroundHorizonExtension"],

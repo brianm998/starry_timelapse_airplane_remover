@@ -85,7 +85,7 @@ public enum VideoExport {
     /// `values` with the entries named in `preferred` moved to the front, in that order; the
     /// rest keep their relative order.  The Render Video dialog opens on the first entry of
     /// each list, and the capability graph is generated alphabetically, so an unordered list
-    /// opens on `a64` (the Commodore 64 muxer, which cannot hold h264 at all) and on whichever
+    /// opens on `3g2` rather than `mp4` for h264 and on whichever
     /// pixel format sorts first, which ffmpeg then cannot write a header for.
     public static func prioritized(_ values: [String], preferred: [String]) -> [String] {
         preferred.filter(values.contains) + values.filter { !preferred.contains($0) }
