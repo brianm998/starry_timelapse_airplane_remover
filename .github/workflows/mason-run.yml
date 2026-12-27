@@ -23,7 +23,7 @@
 # job, so a red or cut-off suite would never warm it and every run would build from scratch.
 # Copied from the MASON repository's .github/workflows/mason-run.yml, with its Rust and Java
 # setup replaced by star's macOS setup. MASON runs the copy on the base branch, never a task's.
-# Two local changes to keep when copying again from MASON: `matrix.shard` reaches the script only
+# Three local changes to keep when copying again from MASON (the Linux setup steps are the third): `matrix.shard` reaches the script only
 # through `env:` (MASON_SHARD_IN), and `runs-on` is limited to an allow-list of runner labels.
 name: mason-run
 
@@ -243,6 +243,74 @@ jobs:
             StarDecisionTrees/lib/debug/macos
             StarDecisionTrees/include/debug/macos
           key: dt-debug-macos-${{ steps.toolchain.outputs.id }}-${{ runner.arch }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/build_debug_lib.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+      # The Linux setup, as pr-gate.yml's `linux` job has it (same Swift version and cache keys). Keyed on the label and
+      # not on runner.os: the Python checks run on `ubuntu-latest` and need none of this. Only build-linux asks for it.
+      - name: Install apt prerequisites
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        run: |
+          scripts/ci/apt-install-retry.sh \
+            cmake make git pkg-config perl \
+            libeigen3-dev zlib1g-dev libpng-dev libtiff-dev libjpeg-dev \
+            libcurl4-openssl-dev
+      - name: Set up Swift
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
+        with:
+          swift-version: '6.0'
+      - name: OpenCV cache key (Linux)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        id: opencv-linux-key
+        shell: bash
+        run: echo "key=$(opencv/cache_key.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache OpenCV (Linux)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        id: opencv-linux-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            opencv/lib/linux
+            opencv/include
+          key: opencv-linux-${{ steps.opencv-linux-key.outputs.key }}
+      - name: Restore OpenCV from the opencv-prebuilt release (Linux)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04' && steps.opencv-linux-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          opencv/ci_release_asset.sh download opencv-linux linux libopencv2.a || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "::warning::no prebuilt OpenCV; building it"
+            (cd opencv && ./release.sh)
+          elif [ "$rc" != 0 ]; then
+            echo "::error::the prebuilt OpenCV exists but could not be restored (exit $rc); not building it from source"
+            exit "$rc"
+          fi
+          test -f opencv/lib/linux/libopencv2.a
+      - name: Cache StarDecisionTrees (Linux)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        id: dt-linux-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/linux
+            StarDecisionTrees/include/release/linux
+          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+      - name: Build StarDecisionTrees (Linux, if not cached)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          if [ ! -f StarDecisionTrees/lib/release/linux/libStarDecisionTrees.a ]; then
+            cd StarDecisionTrees && bash release.sh
+          fi
+      - name: Save StarDecisionTrees cache (Linux)
+        if: fromJSON(inputs.runs_on) == 'ubuntu-24.04' && steps.dt-linux-cache.outputs.cache-hit != 'true' && hashFiles('StarDecisionTrees/lib/release/linux/libStarDecisionTrees.a') != ''
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/linux
+            StarDecisionTrees/include/release/linux
+          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
       - name: run
         shell: bash
         timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}
