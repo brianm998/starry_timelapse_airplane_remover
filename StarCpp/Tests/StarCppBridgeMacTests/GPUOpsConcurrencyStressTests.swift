@@ -1,6 +1,7 @@
 import XCTest
 import Darwin
 @testable import StarCppBridge
+import StarCppTestSupport
 
 /// A real-run report: GPU-accelerated SIFT was fast, but the median-merge step
 /// was "really slow" on a 20-frame 42MP sequence and may have contributed to a

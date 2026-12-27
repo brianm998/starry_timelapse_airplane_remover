@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `MatWrapper` is the seam between Swift and OpenCV: every image star loads, scales,

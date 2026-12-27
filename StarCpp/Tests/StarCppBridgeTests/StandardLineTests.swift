@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `StandardLine` (a*x + b*y + c = 0) is the form all the line-following code actually

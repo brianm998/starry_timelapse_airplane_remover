@@ -78,12 +78,17 @@ final class CloudAwareMergeReplayTests: XCTestCase {
         return (v?.isEmpty ?? true) ? nil : v
     }
 
-    /// CPU seconds this process has used so far, user plus system.
+    /// CPU seconds this process has used so far, user plus system; NaN off Apple platforms, where
+    /// `getrusage` is spelled differently or missing.
     private func cpuSeconds() -> Double {
+        #if canImport(Darwin)
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
         func s(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1e6 }
         return s(usage.ru_utime) + s(usage.ru_stime)
+        #else
+        return .nan
+        #endif
     }
 
     /// One frame's stored star row, read with the sqlite3 command line tool so this file

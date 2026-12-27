@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 import StarCpp
 
 /// opencv/build.sh patches cv::parallel_for_'s GCD branch to DISPATCH_APPLY_AUTO. Without it

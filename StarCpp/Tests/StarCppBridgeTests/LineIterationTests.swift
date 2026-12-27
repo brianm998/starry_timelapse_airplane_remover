@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// `Line+Iteration` walks the pixels under a line.  It is what the blob line trimming and

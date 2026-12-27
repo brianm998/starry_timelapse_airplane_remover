@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import StarCppBridge
 
 /// 8 <-> 16 bit conversions scale by 257 (255 <-> 65535), and a 16-bit frame's preview is
