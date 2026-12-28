@@ -260,20 +260,23 @@ tasks.register("stageAppResources") {
 
         // StarCore's resources: the localization tables (and, on macOS, the tile classifier).
         // `swift build` leaves them beside the binary as StarCore_StarCore.resources (Linux,
-        // Windows) or StarCore_StarCore.bundle (macOS). Shipping stard without them is what
+        // Windows) or StarCore_StarCore.bundle (macOS). The macOS bundle is flat from SwiftPM's
+        // native build system and nests its files in Contents/Resources under swiftbuild (the
+        // default from Swift 6.4 / Xcode 27). Shipping stard without them is what
         // killed the engine on users' machines: the first localized string (Daemon.Hello sets
         // the language) went through SwiftPM's Bundle.module, which fatalErrors when the bundle
         // is missing — and never fails on the build machine, because its fallback is the
-        // absolute build path. Staged as `.resources` on every OS (StarCore.StarResources looks
+        // absolute build path. Staged flat as `.resources` on every OS (StarCore.StarResources looks
         // for both names); a `.bundle` with no Info.plist inside a signed .app upsets codesign.
         val resourcesName = "StarCore_StarCore.resources"
         val resourcesDst = File(outDir, resourcesName)
         resourcesDst.deleteRecursively()
         val resourcesSrc = listOf("resources", "bundle")
             .map { File(stard.parentFile, "StarCore_StarCore.$it") }
+            .flatMap { listOf(File(it, "Contents/Resources"), it) }
             .firstOrNull { File(it, "Localizations").isDirectory }
         if (resourcesSrc == null) {
-            val msg = "stageAppResources: StarCore_StarCore.{resources,bundle} not found beside $stard — the bundled engine would run without its localization tables."
+            val msg = "stageAppResources: no StarCore_StarCore.{resources,bundle} holding Localizations/ (flat or in Contents/Resources/) beside $stard — the bundled engine would run without its localization tables."
             if (packagingRequested) throw GradleException(msg)
             logger.warn(msg)
         } else {
