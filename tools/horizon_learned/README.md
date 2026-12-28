@@ -2,7 +2,16 @@
 
 Scratch-style prototypes for `docs/horizon-learned-segmentation.md`. Not shipped, not imported by star.
 
-Python 3.11 venv on an Intel Mac: `torch==2.2.2 "numpy<2" onnx onnxruntime pillow opencv-python-headless coremltools`.
+Setup on an Apple silicon Mac (Python 3.12, pinned in `uv.lock`). Name Homebrew's `uv`: an Intel one may come first on the
+PATH, and an Intel Python cannot use the GPU.
+
+```
+cd tools/horizon_learned
+/opt/homebrew/bin/uv sync
+/opt/homebrew/bin/uv run python check_env.py    # GPU and Neural Engine work; trains nothing
+```
+
+The spike's numbers came from an Intel Mac with torch 2.2.2. `train_unet.py` still runs on the CPU only.
 
 1. `horizon_test_bench corpus-eval --split dev --out <o> --dump-masks <shipped>`: baseline and the shipped masks.
 2. `train_unet.py <unet-dir>`: leave-scene-groups-out U-Net on the **dev** split (out-of-fold probabilities).

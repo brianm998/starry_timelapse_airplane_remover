@@ -1,0 +1,21 @@
+[project]
+name = "horizon-learned"
+version = "0.1.0"
+description = "Research tooling: learned horizon segmentation (not shipped, not imported by star)"
+requires-python = "==3.12.*"
+# torch is held to the newest version coremltools 9 was tested with.
+dependencies = [
+  "torch==2.7.0",
+  "coremltools==9.*",
+  "numpy",
+  "onnx",
+  "onnxruntime",
+  "opencv-python-headless",
+  "pillow",
+]
+
+[tool.uv]
+package = false
+# An Intel Python under Rosetta has no GPU support, so only arm64 macOS resolves.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
+python-preference = "only-managed"
