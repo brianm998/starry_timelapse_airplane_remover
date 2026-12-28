@@ -153,15 +153,8 @@ func shellOut(
     cancellation?.track(process)
     defer { cancellation?.untrack(process) }
 
-    /// The child's status, reading its output meanwhile.  Nil if it has not ended after `seconds`.
     func status(within seconds: TimeInterval?) -> Int32? {
-        let deadline = seconds.map { DispatchTime.now() + $0 } ?? .distantFuture
-        while true {
-            if let status = exitStatus(of: process, signalled: exited) { return status }
-            if DispatchTime.now() >= deadline { return nil }
-            // Output and end of file wake this at once; an exit that closes neither pipe is noticed a step later.
-            collected.collect(for: collected.isAtEnd ? 0.005 : 0.05)
-        }
+        awaitExit(of: process, signalled: exited, collecting: collected, within: seconds)
     }
 
     var timedOut = false
@@ -213,6 +206,19 @@ func shellOut(
 }
 
 
+/// The child's status, reading its output meanwhile.  Nil if it has not ended after `seconds` (nil waits for ever).
+func awaitExit(of process: Process, signalled: DispatchSemaphore, collecting output: ChildOutput,
+               within seconds: TimeInterval?) -> Int32?
+{
+    let deadline = seconds.map { DispatchTime.now() + $0 } ?? .distantFuture
+    while true {
+        if let status = exitStatus(of: process, signalled: signalled) { return status }
+        if DispatchTime.now() >= deadline { return nil }
+        // Output and end of file wake this at once; an exit that closes no pipe is noticed a step later.
+        output.collect(for: output.isAtEnd ? 0.005 : 0.05)
+    }
+}
+
 /// The exit status of `process` (its exit code, or the signal that ended it), nil while it runs.
 ///
 /// `signalled` is what its `terminationHandler` signals, but on Linux that alone is not enough: Foundation learns of the
@@ -232,18 +238,18 @@ private func exitStatus(of process: Process, signalled: DispatchSemaphore) -> In
 }
 
 #if os(Windows)
-/// Collects what a child writes to its two pipes.
-private final class ChildOutput {
+/// Collects what a child writes to its pipes: stdout's and stderr's, or one that takes both.
+final class ChildOutput {
     private let readers: [PipeReader]
 
-    init(_ out: Pipe, _ err: Pipe) { readers = [PipeReader(out), PipeReader(err)] }
+    init(_ pipes: Pipe...) { readers = pipes.map { PipeReader($0) } }
 
     func collect(for seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
     func stop() { readers.forEach { $0.stop() } }
 
     var isAtEnd: Bool { readers.allSatisfy { $0.isAtEnd } }
     var stdout: Data { readers[0].data }
-    var stderr: Data { readers[1].data }
+    var stderr: Data { readers.count > 1 ? readers[1].data : Data() }
 }
 
 /// Collects what comes out of one pipe.
@@ -271,17 +277,18 @@ private final class PipeReader: @unchecked Sendable {
     var data: Data { collected.get() }
 }
 #else
-/// Collects what a child writes to its two pipes, on the calling thread.  Not with a `readabilityHandler`: on Linux it
+/// Collects what a child writes to its pipes (stdout's and stderr's, or one that takes both), on the calling thread.  Not with a `readabilityHandler`: on Linux it
 /// can miss an end of file that arrives along with the last of the output.
-private final class ChildOutput {
+final class ChildOutput {
     private let handles: [FileHandle]      // kept open while their descriptors are read
     private var descriptors: [Int32]       // -1 once at end of file, which `poll` skips
-    private var collected = [Data(), Data()]
+    private var collected: [Data]
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
-    init(_ out: Pipe, _ err: Pipe) {
-        handles = [out.fileHandleForReading, err.fileHandleForReading]
+    init(_ pipes: Pipe...) {
+        handles = pipes.map { $0.fileHandleForReading }
         descriptors = handles.map { $0.fileDescriptor }
+        collected = pipes.map { _ in Data() }
     }
 
     /// Takes what there is to read, waiting at most `seconds` for some.
@@ -306,7 +313,7 @@ private final class ChildOutput {
 
     var isAtEnd: Bool { descriptors.allSatisfy { $0 < 0 } }
     var stdout: Data { collected[0] }
-    var stderr: Data { collected[1] }
+    var stderr: Data { collected.count > 1 ? collected[1] : Data() }
 }
 #endif
 
