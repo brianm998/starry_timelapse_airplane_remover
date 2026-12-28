@@ -66,6 +66,7 @@ final class DaemonIntegrationTests: XCTestCase {
         // After Shutdown the process should exit within 1 second.
         try await Task.sleep(nanoseconds: 1_500_000_000)
         XCTAssertTrue(daemon.waitUntilTerminated())
+        daemon.terminate()   // fails the test if it died of a signal
     }
 
 #if !os(Windows)
@@ -119,7 +120,50 @@ final class DaemonIntegrationTests: XCTestCase {
         let daemon = try launchDaemon(scratchDir: try makeScratchDir())
         try daemon.writeRawFrame(Data([0xFF, 0xFF, 0xFF, 0xFF]))
         XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "the daemon kept running after an undecodable frame")
+        daemon.terminate()   // fails the test if it died of a signal
     }
+
+#if !os(Windows)
+    /// stard ended at once after an open, while the preview pre-warm is at work, over and over.  It died of SIGSEGV now
+    /// and then on Linux when it ran the exit handlers under its own threads.
+    func testEndingTheDaemonDuringPreviewPrewarmIsANormalExit() async throws {
+        guard FileManager.default.fileExists(atPath: Self.stardPath) else {
+            throw XCTSkip("stard binary not found at \(Self.stardPath) — run `swift build` first")
+        }
+        let tmp = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: tmp) }
+        try FileManager.default.createDirectory(atPath: "\(tmp)/seq", withIntermediateDirectories: true)
+        for i in 0..<8 {
+            var bytes = Data("P6\n320 240\n65535\n".utf8)
+            bytes.append(Data(repeating: UInt8(10 + i), count: 320 * 240 * 6))
+            try bytes.write(to: URL(fileURLWithPath: "\(tmp)/seq/frame_00\(i).ppm"))
+        }
+        var environment = ProcessInfo.processInfo.environment
+        environment["STAR_RUN_MARKER_DIR"] = "\(tmp)/runs"
+        environment["STAR_USE_GPU_FOR_MERGE"] = "0"
+
+        for round in 0..<21 {
+            let path = ExitPath.allCases[round % ExitPath.allCases.count]
+            let daemon = try DaemonProcess(binaryPath: Self.stardPath, scratchDir: "\(tmp)/scratch",
+                                           environment: environment)
+            defer { daemon.terminate() }
+            var open = Star_V1_OpenSequenceRequest()
+            open.sequenceDir = "\(tmp)/seq"
+            // A new output folder each time, so that there are previews to make again.
+            open.initialConfig.outputPath = "\(tmp)/out-\(round)"
+            let _: Star_V1_SessionInfo = try await daemon.call(method: "Session.OpenSequence", request: open)
+
+            switch path {
+            case .shutdown:
+                let _: Star_V1_ShutdownResponse = try await daemon.call(method: "Daemon.Shutdown", request: Star_V1_ShutdownRequest())
+            case .sigterm: daemon.terminate()
+            case .stdinEOF: daemon.closeStdin()
+            }
+            XCTAssertTrue(daemon.waitUntilTerminated(within: 10), "\(path) round \(round): the daemon did not exit")
+            XCTAssertEqual(daemon.exitStatus, path == .sigterm ? 128 + SIGTERM : 0, "\(path) round \(round)")
+        }
+    }
+#endif
 
     func testEmptySessionList() async throws {
         let tmp = try makeScratchDir()
@@ -152,6 +196,10 @@ final class DaemonProcess: @unchecked Sendable {
     private let idleTimeout: TimeInterval
     private var timedOutWaitingFor: String?
     private var warnings: [Star_V1_Warning] = []
+    /// The signals this driver has sent the daemon: dying of one of them is not a crash.
+    private var sentSignals: Set<Int32> = []
+    private var reportedDeath = false
+    private let reportFailure: @Sendable (String) -> Void
 
     /// The warnings the daemon has volunteered so far, as seen by `call`.
     var receivedWarnings: [Star_V1_Warning] {
@@ -166,9 +214,12 @@ final class DaemonProcess: @unchecked Sendable {
         warnings.append(warning)
     }
 
-    /// `environment` replaces the daemon's whole environment if given; nil is this process's own.
+    /// `environment` replaces the daemon's whole environment if given; nil is this process's own.  `reportFailure` fails
+    /// the test; `terminate()` calls it for a daemon that died of a signal it was not sent, so every test ends with that.
     init(binaryPath: String, scratchDir: String, environment: [String: String]? = nil,
-         arguments: [String]? = nil, idleTimeout: TimeInterval = 60) throws {
+         arguments: [String]? = nil, idleTimeout: TimeInterval = 60,
+         reportFailure: @escaping @Sendable (String) -> Void = { XCTFail($0) }) throws {
+        self.reportFailure = reportFailure
         process = Process()
         process.executableURL = URL(fileURLWithPath: binaryPath)
         process.arguments = arguments ?? ["--scratch", scratchDir]
@@ -202,7 +253,40 @@ final class DaemonProcess: @unchecked Sendable {
         return hasTerminated
     }
 
-    func terminate() { process.terminate() }
+    /// Ends the daemon with SIGTERM if it is still running, waits for it, and fails the test if it died of a signal that
+    /// this driver did not send, whether that was just now or some time before.
+    func terminate() {
+#if os(Windows)
+        process.terminate()
+#else
+        if process.isRunning {
+            sent(SIGTERM)
+            process.terminate()
+        }
+        // Longer than `StarShutdown.gracePeriod`, after which stard ends itself whatever it was doing.
+        if !waitUntilTerminated(within: 10) {
+            reportFailure("the daemon did not exit within 10s of SIGTERM")
+            sent(SIGKILL)
+            forceKill(process)
+            guard waitUntilTerminated() else { return }
+        }
+        guard process.terminationReason == .uncaughtSignal else { return }
+        let signo = process.terminationStatus
+        lock.lock()
+        let report = !sentSignals.contains(signo) && !reportedDeath
+        if report { reportedDeath = true }
+        lock.unlock()
+        if report { reportFailure("the daemon died of signal \(signo), which it was not sent: it crashed") }
+#endif
+    }
+
+    /// The exit code of a daemon that has exited.
+    var exitStatus: Int32? { process.isRunning ? nil : process.terminationStatus }
+
+    private func sent(_ signo: Int32) {
+        lock.lock(); defer { lock.unlock() }
+        sentSignals.insert(signo)
+    }
 
     /// Closes the daemon's stdin: the client going away.
     func closeStdin() { try? stdinPipe.fileHandleForWriting.close() }
@@ -235,9 +319,18 @@ final class DaemonProcess: @unchecked Sendable {
     private func readEnvelope(waitingFor what: String) throws -> Star_V1_Envelope {
         let watchdog = DispatchWorkItem { [self] in
             lock.lock(); timedOutWaitingFor = what; lock.unlock()
+#if !os(Windows)
+            sent(SIGTERM)
+#endif
             process.terminate()
             // A daemon that ignores SIGTERM, or a child of it holding the pipe open, must not outlive this.
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if self.process.isRunning { forceKill(self.process) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { 
+                guard self.process.isRunning else { return }
+#if !os(Windows)
+                self.sent(SIGKILL)
+#endif
+                forceKill(self.process)
+            }
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + idleTimeout, execute: watchdog)
         defer { watchdog.cancel() }

@@ -83,8 +83,37 @@ final class StarShutdownTests: XCTestCase {
         let tail = String(source[perform.upperBound...])
         let kill = try XCTUnwrap(tail.range(of: call), "performShutdown does not kill ffmpeg")
         let hook = try XCTUnwrap(tail.range(of: "await hook?()"))
-        let exit = try XCTUnwrap(tail.range(of: "exit(128 + signo)"))
+        let exit = try XCTUnwrap(tail.range(of: "quickExit(128 + signo)"))
         XCTAssertTrue(hook.upperBound <= kill.lowerBound && kill.upperBound <= exit.lowerBound)
+    }
+
+    func testOnlyACoverageBuildRunsTheExitHandlers() {
+        XCTAssertFalse(StarShutdown.runsExitHandlers(environment: [:]))
+        XCTAssertFalse(StarShutdown.runsExitHandlers(environment: ["HOME": "/home/x"]))
+        XCTAssertTrue(StarShutdown.runsExitHandlers(environment: ["LLVM_PROFILE_FILE": "star-%p.profraw"]))
+    }
+
+    /// A plain `exit` runs the exit handlers while other threads work, which crashed stard on Linux.  The race cannot be
+    /// forced, so this checks that no way out of an orderly stop takes it.
+    func testNoOrderlyStopRunsTheExitHandlers() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let plain = try NSRegularExpression(pattern: #"(?<![_A-Za-z0-9])exit\("#)
+        func source(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        let shutdown = try source("StarCore/Sources/StarCore/StarShutdown.swift")
+        let perform = try XCTUnwrap(shutdown.range(of: "private static func performShutdown"))
+        for (name, text) in [("performShutdown", String(shutdown[perform.upperBound...])),
+                             ("Stard.swift", try source("daemon/Sources/stard/Stard.swift")),
+                             ("DaemonHandlers.swift", try source("daemon/Sources/stard/handlers/DaemonHandlers.swift"))] {
+            let code = text.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+                .joined(separator: "\n")
+            XCTAssertEqual(plain.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code)), 0,
+                           "\(name) calls exit(); use StarShutdown.quickExit")
+            XCTAssertTrue(code.contains("quickExit("), "\(name) does not end with quickExit")
+        }
     }
 
     /// The non-throwing `write` raises once the terminal is gone, so neither this file nor the cli may use it on stderr.

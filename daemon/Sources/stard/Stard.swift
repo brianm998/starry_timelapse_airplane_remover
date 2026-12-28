@@ -162,6 +162,8 @@ struct Stard: AsyncParsableCommand {
 
         await TaskWaiter.shared.finish()
         await logging.gremlin.finishLogging()
+        // Not by returning, which runs the exit handlers under threads still at work (see `quickExit`).
+        StarShutdown.quickExit(0)
     }
 }
 

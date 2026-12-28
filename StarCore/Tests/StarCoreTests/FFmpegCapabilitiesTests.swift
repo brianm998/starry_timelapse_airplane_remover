@@ -196,6 +196,20 @@ final class FFmpegCapabilitiesTests: XCTestCase {
         #endif
     }
 
+    /// The probes run side by side, each reading its own pipe: all of what each says, and its status.
+    func testManyConcurrentRunsEachReturnAllTheirOutput() {
+        #if !os(Windows)
+        // More than a pipe holds, on stdout and stderr, which `run` merges.
+        let script = "i=0; while [ $i -lt 2000 ]; do echo 0123456789012345678901234567890123456789; i=$((i+1)); done; echo end >&2"
+        let expected = String(repeating: "0123456789012345678901234567890123456789\n", count: 2000) + "end\n"
+        DispatchQueue.concurrentPerform(iterations: 40) { index in
+            let result = FFmpegCapabilities.run(executable: "/bin/sh", arguments: ["-c", script])
+            XCTAssertEqual(result?.status, 0, "run \(index)")
+            XCTAssertTrue(result?.output == expected, "run \(index) returned \(result?.output.count ?? -1) characters")
+        }
+        #endif
+    }
+
     func testAStuckProbeBlocksNeitherSoftwareNorForever() {
         let gate = DispatchSemaphore(value: 0)
         release = gate
