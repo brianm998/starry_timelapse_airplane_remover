@@ -4,7 +4,7 @@ import logging
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
-@preconcurrency import Glibc   // for `stdout` and `stderr`
+import Glibc
 #elseif os(Windows)
 import ucrt
 #endif
@@ -144,12 +144,8 @@ public enum StarShutdown {
     /// flushed here.  A build instrumented for coverage (`LLVM_PROFILE_FILE` set) still uses `exit`, because its
     /// profile is written by an exit handler.
     public static func quickExit(_ status: Int32) -> Never {
-        #if os(Windows)
+        // All streams, by nil: the `stdout` and `stderr` globals are mutable vars, an error in Swift 6 on Linux.
         fflush(nil)
-        #else
-        fflush(stdout)
-        fflush(stderr)
-        #endif
         if runsExitHandlers(environment: ProcessInfo.processInfo.environment) { exit(status) }
         _exit(status)
     }
