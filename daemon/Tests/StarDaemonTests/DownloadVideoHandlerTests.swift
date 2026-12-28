@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import StarCore
 import StarDaemonMessages
 import SwiftProtobuf
@@ -37,6 +40,25 @@ final class DownloadVideoHandlerTests: XCTestCase {
         let result = try await daemon.stream(method: "Session.DownloadVideo", request: request(url))
         XCTAssertNil(result.failure)
         return try result.items.map { try Star_V1_DownloadVideoProgress(serializedBytes: $0) }
+    }
+
+    func testAStoppedStubServerLeavesTheNextOneAlone() async throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var stopped: [VideoDownloadStubServer] = []
+        for round in 0..<300 {
+            let old = try VideoDownloadStubServer()
+            old.stop()
+            stopped.append(old)
+            let next = try VideoDownloadStubServer()
+            defer { next.stop() }
+            for _ in 0..<4 {
+                let request = URLRequest(url: try XCTUnwrap(URL(string: next.base + "/x")), timeoutInterval: 10)
+                _ = try? await session.data(for: request)
+            }
+            XCTAssertEqual(next.requests.count, 4, "round \(round)")
+            if next.requests.count != 4 { break }
+        }
     }
 
     func testDownloadsToFolder() async throws {

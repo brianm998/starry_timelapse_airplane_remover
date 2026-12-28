@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Foundation
 import StarCppBridge
 import StarCore
@@ -31,6 +34,25 @@ final class HorizonSubmissionRPCTests: XCTestCase {
     override func tearDownWithError() throws {
         relay?.stop()
         if let scratch { try? FileManager.default.removeItem(atPath: scratch) }
+    }
+
+    func testAStoppedStubRelayLeavesTheNextOneAlone() async throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var stopped: [StubRelay] = []
+        for round in 0..<300 {
+            let old = try StubRelay()
+            old.stop()
+            stopped.append(old)
+            let next = try StubRelay()
+            defer { next.stop() }
+            for _ in 0..<4 {
+                let request = URLRequest(url: try XCTUnwrap(URL(string: next.url + "/v1/submissions/0000000000000001")), timeoutInterval: 10)
+                _ = try? await session.data(for: request)
+            }
+            XCTAssertEqual(next.requests.count, 4, "round \(round)")
+            if next.requests.count != 4 { break }
+        }
     }
 
     func testEstimateStartProgressAndCancel() async throws {
@@ -348,7 +370,10 @@ private final class StubRelay: @unchecked Sendable {
     private var submissions: [String: Submission] = [:]
     private var created = 0
     private var gate: DispatchSemaphore?
-    private let listener: Int32
+    private var listener: Int32 = -1
+    private let port: UInt16
+    /// Signalled when the accept thread will not touch `listener` again.
+    private let acceptDone = DispatchSemaphore(value: 0)
     let url: String
 
     static func id(_ n: Int) -> String { String(format: "%016x", n) }
@@ -389,11 +414,15 @@ private final class StubRelay: @unchecked Sendable {
         // the daemon must not hold the listening socket open
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         listener = fd
-        url = "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))"
+        port = UInt16(bigEndian: address.sin_port)
+        url = "http://127.0.0.1:\(port)"
+        let done = acceptDone
         Thread.detachNewThread { [weak self] in
+            defer { done.signal() }
             while true {
                 let connection = accept(fd, nil, nil)
                 if connection < 0 { return }
+                if self?.stopping ?? true { close(connection); return }
                 Thread.detachNewThread { [weak self] in
                     self?.serve(connection)
                     close(connection)
@@ -402,10 +431,39 @@ private final class StubRelay: @unchecked Sendable {
         }
     }
 
+    private var stopping: Bool { locked { listener < 0 } }
+
+    /// The descriptor is closed only once the accept thread has left it: the next socket opened
+    /// gets the same number, and a thread that started late would accept on that one.
     func stop() {
         releaseParts()
-        shutdown(listener, Int32(SHUT_RDWR))
-        close(listener)
+        let fd = locked { () -> Int32 in
+            defer { listener = -1 }
+            return listener
+        }
+        guard fd >= 0 else { return }
+        wake()
+        acceptDone.wait()
+        close(fd)
+    }
+
+    /// A connection of its own, to bring `accept` back.
+    private func wake() {
+        #if canImport(Darwin)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = port.bigEndian
+        _ = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        close(fd)
     }
 
     private func locked<T>(_ body: () -> T) -> T {
