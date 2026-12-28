@@ -50,8 +50,8 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
         .package(name: "StarCore", path: "../StarCore"),
-        // The floor is the newest release Swift 6.0 (the Linux builds) can use: 1.38.0 needs 6.1 and
-        // 1.40.0 needs 6.2.  Package.resolved pins the newest; an older toolchain resolves below it.
+        // Every release build uses Swift 6.4.4 and gets the release Package.resolved pins.  The floor
+        // stays low so an older local toolchain still resolves: 1.38.0 needs Swift 6.1, 1.40.0 needs 6.2.
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.37.0"),
     ],
     targets: [
