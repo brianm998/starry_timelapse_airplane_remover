@@ -18,6 +18,8 @@ final class HorizonStubRelay: @unchecked Sendable {
         case drop
         /// Do what was asked, then close the connection without saying so.
         case dropAfter
+        /// Answer 200 to a part and keep nothing.
+        case forget
         /// Wait for the semaphore, then carry on as usual.
         case hold(DispatchSemaphore)
     }
@@ -209,6 +211,8 @@ final class HorizonStubRelay: @unchecked Sendable {
             return answer(connection, status, ["error": code])
         case .drop:
             return
+        case .forget:
+            return answer(connection, 200, [:])
         case .hold(let semaphore):
             _ = semaphore.wait(timeout: .now() + 60)
         case .dropAfter, nil:

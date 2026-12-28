@@ -341,6 +341,25 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
         XCTAssertEqual(relay.count("DELETE"), 0, "it can still be resumed")
     }
 
+    func testAPartTheRelayAcceptsButNeverRecordsGivesUp() async throws {
+        var policy = policy()
+        policy.pollDelay = 100
+        let uploader = uploader(policy: policy)
+        let submission = try await package(uploader)
+        let part = "\(anyID)/files/0/parts/0"
+        relay.inject(.forget, "PUT", part, times: 1000)
+        try await uploader.enqueue(submission)
+        let stopped = try await last(uploader, submission.id)
+
+        XCTAssertEqual(stopped.state, .failed)
+        XCTAssertEqual(stopped.errorCode, "incomplete")
+        XCTAssertTrue(stopped.retryable)
+        XCTAssertEqual(relay.count("PUT", part), 4)
+        XCTAssertEqual(relay.count("POST", "\(anyID)/complete"), 4)
+        XCTAssertEqual(sleeps.values, [2, 4, 8])
+        XCTAssertEqual(relay.count("DELETE"), 0, "it can still be resumed")
+    }
+
     // MARK: - Cancel
 
     func testCancelInTheMiddleOfAPart() async throws {
