@@ -4,7 +4,8 @@
 #   scripts/ci/prove-tests-ran.sh <log> <min executed> <max skipped> [label]
 #
 # Reads the last "Executed N tests, with K tests skipped" line of the log (the suite total).  Fails when N is under the floor or K over the
-# ceiling.  Floors are about 94% of what a green run executed and ceilings about twice what it skipped (pr-gate run 48816234108).
+# ceiling.  Floors are about 98% of what a green run executed (check_test_floors.py marks stale ones)
+# and ceilings about twice what it skipped.
 set -u
 if [ $# -lt 3 ]; then
     echo "usage: $0 <log> <min executed> <max skipped> [label]" >&2
