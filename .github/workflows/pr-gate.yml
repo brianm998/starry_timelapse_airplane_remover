@@ -179,7 +179,7 @@ jobs:
       - name: Set up Swift (for the Gherkin generator)
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
@@ -316,7 +316,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       - name: Download OpenCV
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -345,7 +345,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -358,11 +358,13 @@ jobs:
       # daemon/.build/debug/stard, found from their own source path.
       # --disable-build-manifest-caching is required: without it SwiftPM can reuse the build plan of the last root package and
       # build nothing for this one (seen locally: StarCoreTests was never built).
+      # --verbose: swiftbuild (the default from Swift 6.4) names the modules it compiles only then, and the warning
+      # check at the end needs that proof. The same goes for the test steps.
       - name: Build cli and daemon
         shell: bash
         run: |
-          swift build --disable-build-manifest-caching --package-path cli --scratch-path daemon/.build 2>&1 | tee cli-build.log
-          swift build --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path cli --scratch-path daemon/.build 2>&1 | tee cli-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-build.log
 
       # The daemon tests run first: StarCore's package graph has no swift-argument-parser or swift-protobuf, so resolving it
       # in the shared folder can drop their checkouts, and daemon tests run after it would fetch and compile them again.
@@ -370,11 +372,11 @@ jobs:
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
       - name: Daemon tests
         shell: bash
-        run: swift test --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
+        run: swift test --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
 
       - name: StarCore tests
         shell: bash
-        run: swift test --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
+        run: swift test --verbose --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
 
       # The C++ layer's own tests, including the kernels that exist only on x86-64 (docs/decisions/3966-*.md). Last of the test
       # runs: StarCpp's graph is smaller than the others', and resolving it can drop their checkouts from the shared folder.
@@ -382,7 +384,7 @@ jobs:
       - name: StarCpp tests
         shell: bash
         run: >-
-          swift test --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
+          swift test --verbose --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
           --filter StarCppBridgeTests --skip OpenCVQoSTests 2>&1 | tee starcpp-test.log
 
       - name: Prove the x86-64 kernel tests ran
@@ -393,7 +395,7 @@ jobs:
       - name: StarCore was compiled once
         shell: bash
         run: |
-          n=$(cat cli-build.log daemon-build.log daemon-test.log starcore-test.log | grep -c '] Emitting module StarCore$' || true)
+          n=$(cat cli-build.log daemon-build.log daemon-test.log starcore-test.log | grep -cE '(^|\] )Emitting module( for)? StarCore$' || true)
           echo "StarCore was compiled $n time(s)"
           [ "$n" -eq 1 ] || echo "::warning::StarCore was compiled $n times in this job, not once: see the shared build folder in pr-gate.yml"
 

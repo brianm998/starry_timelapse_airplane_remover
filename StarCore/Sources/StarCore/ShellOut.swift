@@ -298,7 +298,11 @@ private final class ChildOutput {
         }
     }
 
-    func stop() {}
+    /// Closes the read ends.  Deallocation is not enough: on Linux (Swift 6.4) a `Process` waited for through its
+    /// `terminationHandler` keeps its pipes open for ever.
+    func stop() {
+        for handle in handles { try? handle.close() }
+    }
 
     var isAtEnd: Bool { descriptors.allSatisfy { $0 < 0 } }
     var stdout: Data { collected[0] }

@@ -235,7 +235,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       # OpenCV comes from opencv.yml (the opencv-linux job), as in cli.yml's `linux` job.
       - name: Download OpenCV
@@ -250,7 +250,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
