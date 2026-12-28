@@ -47,7 +47,7 @@ final class FFmpegRunOutputTests: XCTestCase {
         XCTAssertEqual(frames.get(), [1])
         XCTAssertTrue(run.process.isRunning)
 
-        FileManager.default.createFile(atPath: go, contents: nil)
+        XCTAssertTrue(FileManager.default.createFile(atPath: go, contents: nil))
         await run.exit()
         try run.finish()
         XCTAssertEqual(frames.get(), [1, 2])

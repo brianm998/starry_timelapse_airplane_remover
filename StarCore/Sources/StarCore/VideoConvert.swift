@@ -618,11 +618,17 @@ private final class FFmpegOutputReader: @unchecked Sendable {
             var polled = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
             let ready = poll(&polled, 1, 50)
             if ready == 0 || (ready < 0 && errno == EINTR) { continue }
-            guard ready > 0 else { return }
+            guard ready > 0 else {
+                Log.e("could not wait for ffmpeg's output, the rest is lost: errno \(errno)")
+                return
+            }
             let count = read(descriptor, &buffer, buffer.count)
             if count > 0 {
                 handle(Data(buffer[0..<count]))
-            } else if count == 0 || (errno != EINTR && errno != EAGAIN) {
+            } else if count == 0 {
+                return
+            } else if errno != EINTR && errno != EAGAIN {
+                Log.e("could not read ffmpeg's output, the rest is lost: errno \(errno)")
                 return
             }
         }
