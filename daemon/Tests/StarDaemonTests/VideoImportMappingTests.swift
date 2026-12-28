@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// How `Session.OpenVideo` says what the frames are written as, and what `Session.ProbeVideo` answers.
 final class VideoImportMappingTests: XCTestCase {

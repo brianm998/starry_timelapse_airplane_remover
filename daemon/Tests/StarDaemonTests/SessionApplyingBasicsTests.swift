@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// Clean method, detection type, horizon detection and the tripod setting are explicit-presence in the proto:
 /// absent keeps the session's value, and at open means StarCore's default.
@@ -18,8 +18,7 @@ final class SessionApplyingBasicsTests: XCTestCase {
         XCTAssertEqual(applied.cleanMethod, .automatic(false))
 
         // And through a real open, with a config that only sets the output path.
-        let stard = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent(".build/debug/stard").path
+        let stard = builtStardPath
         guard FileManager.default.fileExists(atPath: stard) else { throw XCTSkip("stard not built") }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-basics-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: "\(scratch)/seq", withIntermediateDirectories: true)

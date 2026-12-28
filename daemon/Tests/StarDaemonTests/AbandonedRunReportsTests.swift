@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// What a client is told about a daemon that was killed: once, after Hello, as a critical warning, with a config to restart from only when
 /// that config is still there.

@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `Processing.Pause` and `Processing.Resume`: the session's state, the frame graph builder's, and the `paused` flag of the step reports.
 final class ProcessingPauseTests: XCTestCase {

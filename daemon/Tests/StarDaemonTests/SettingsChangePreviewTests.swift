@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// What a settings change would do to work already on disk, asked before it is applied (the settings sheet's red line, and Process Now turning
 /// into Update).  The rules are StarCore's (`ArtifactInputs`, `SettingsChangeState`); this is the session's side of it: what it compares

@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `Session.Close` used to remove the registry entry and nothing else: a run kept going against the
 /// shared frame-graph builder, the progress streams stayed open, and a pending config write was left

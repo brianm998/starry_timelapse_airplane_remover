@@ -1,6 +1,6 @@
 import XCTest
 import logging
-@testable import stard
+@testable import StardLib
 
 /// `Daemon.SetLogLevel`: what a request changes, and that one that cannot be done changes nothing.
 final class LogControlTests: XCTestCase {

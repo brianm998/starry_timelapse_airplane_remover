@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// The outlier stage reads the detection strength from the global `constants`, which was set when
 /// a session opened and never again, so changing Detection Strength in the settings had no effect

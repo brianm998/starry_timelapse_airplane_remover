@@ -2,7 +2,7 @@ import XCTest
 import StarCore
 import StarCppBridge
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// `SessionManager` is the daemon's whole notion of open work: every handler beyond
 /// `Daemon.Hello` looks its session up here by id, and a lost or cross-wired entry means a

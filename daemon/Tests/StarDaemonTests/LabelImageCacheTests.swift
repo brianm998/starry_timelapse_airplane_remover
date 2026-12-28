@@ -1,7 +1,7 @@
 import XCTest
 import StarCore
 import StarCppBridge
-@testable import stard
+@testable import StardLib
 #if os(Windows)
 import WinSDK
 #endif

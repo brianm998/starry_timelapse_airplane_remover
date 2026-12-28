@@ -1,15 +1,14 @@
 import XCTest
 import Foundation
 import StarDaemonMessages
-@testable import stard
+@testable import StardLib
 
 /// What has not been made yet is answered with `StdioTransport.notReadyCode`: clients show nothing for that code and
 /// report every other error, so a real failure answered with it would look like an empty frame.
 final class NotReadyCodeTests: XCTestCase {
 
     func testOutliersThatWereNeverFoundAreNotReady() async throws {
-        let stard = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent(".build/debug/stard").path
+        let stard = builtStardPath
         guard FileManager.default.fileExists(atPath: stard) else { throw XCTSkip("stard not built") }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("stard-not-ready-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: "\(scratch)/seq", withIntermediateDirectories: true)

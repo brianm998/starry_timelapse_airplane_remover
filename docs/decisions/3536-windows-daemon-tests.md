@@ -1,5 +1,7 @@
 # 3536: the daemon tests run on Windows as an env-gated subset
 
+Replaced by 3914 (task #4062).
+
 `stard` has Windows-only behaviour (file replace, stdio setup), and `swift test --package-path daemon` ran only on Linux and
 macOS. The `windows` job of `.github/workflows/cli.yml` now runs part of the suite.
 
