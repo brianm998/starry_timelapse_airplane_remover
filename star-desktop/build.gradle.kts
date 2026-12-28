@@ -452,9 +452,17 @@ tasks.register("fixBundledBinaries") {
             // do. Before any codesign, so the re-seal below covers it.
             val iconBundle = rootProject.file("../gui/star/StarIcon.icon")
             val onCi = !System.getenv("CI").isNullOrBlank()
-            // Best-effort everywhere: hosted macos-15 runners' ibtoold crashes on Icon Composer bundles
-            // (docs/decisions/0652, 0688). Retry once, then ship star.icns only rather than fail the installer.
             val res = File(app, "Contents/Resources")
+            // Retry once, then fall back to star.icns only. A release build (STAR_REQUIRE_MACOS_ICON=true, set by
+            // kotlin-client.yml) fails instead, so no installer ships without the icon unnoticed; other builds warn
+            // (docs/decisions/4066).
+            val iconRequired = System.getenv("STAR_REQUIRE_MACOS_ICON") == "true"
+            fun iconMissing(message: String) {
+                File(res, "Assets.car").delete()
+                if (iconRequired) throw GradleException("fixBundledBinaries: $message; a release build must have the macOS 26 icon")
+                logger.warn("fixBundledBinaries: $message; keeping star.icns only")
+                if (onCi) println("::warning::fixBundledBinaries: macOS 26 icon not compiled, shipping star.icns only")
+            }
             var compiled = false
             var lastOutput = ""
             for (attempt in 1..2) {
@@ -483,13 +491,11 @@ tasks.register("fixBundledBinaries") {
                     if (set.exitValue != 0) execOps.exec { commandLine(pb, "-c", "Add :CFBundleIconName string StarIcon", plist) }
                     logger.lifecycle("fixBundledBinaries: compiled StarIcon.icon into ${app.name}")
                 } catch (e: Exception) {
-                    File(res, "Assets.car").delete()
-                    logger.warn("fixBundledBinaries: could not set CFBundleIconName in ${app.name} (${e.message}); keeping star.icns only")
+                    iconMissing("could not set CFBundleIconName in ${app.name} (${e.message})")
                 }
             } else {
                 val errLines = lastOutput.lines().filter { it.contains("error", true) || it.contains("ibtoold", true) }.take(10)
-                logger.warn("fixBundledBinaries: macOS 26 icon not compiled for ${app.name}; keeping star.icns only\n" + errLines.joinToString("\n"))
-                if (onCi) println("::warning::fixBundledBinaries: macOS 26 icon not compiled, shipping star.icns only")
+                iconMissing("macOS 26 icon not compiled for ${app.name}\n" + errLines.joinToString("\n") + "\n")
             }
             val bins = listOf("stard", "ffmpeg", "ffprobe").map { File(resDir, it) }.filter { it.exists() }
             if (bins.isEmpty()) continue
