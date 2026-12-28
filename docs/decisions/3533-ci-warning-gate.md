@@ -23,6 +23,8 @@ A cached build prints no warnings.
 - SwiftPM and Xcode: hosted runners start with no `.build` or DerivedData, and no workflow caches either (only the
   prebuilt OpenCV, StarDecisionTrees and protoc).
 - Gradle: the warm-up and test steps of pr-gate pass `--no-build-cache`.
+- From Swift 6.4 the default build system (swiftbuild) names what it compiles only under `--verbose`, so the
+  pr-gate Linux builds and tests pass it (docs/decisions/3427-linux-swift-6-4-4.md).
 - `--must-compile` names the targets or Gradle tasks a log must show compiling. If caching is added later, the gate
   turns red instead of passing on an empty log.
 

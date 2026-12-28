@@ -175,7 +175,7 @@ jobs:
       platforms: windows
 
   # opencv.yml (cache, then the opencv-prebuilt release, then a build) for the two installers built here. Not for macos-signed: it
-  # runs on macos-15 and keeps its own opencv-release-macos15- cache. Skipped on pull_request like the installers that need it.
+  # keeps its own opencv-release-macos15- cache. Skipped on pull_request like the installers that need it.
   opencv-linux:
     needs: resolve-release
     name: OpenCV (linux)
@@ -235,7 +235,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       # OpenCV comes from opencv.yml (the opencv-linux job), as in cli.yml's `linux` job.
       - name: Download OpenCV
@@ -250,7 +250,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -517,8 +517,8 @@ jobs:
   # ─── macOS signed + notarized installer ──────────────────────────────────────
   # Builds the Compose Desktop app, bundles a natively-built stard + ffmpeg/ffprobe,
   # signs with Developer ID (hardened runtime), then notarizes + staples the .dmg —
-  # reusing the same Apple secrets as cli.yml. Apple Silicon runner (macos-15) with
-  # Xcode's Swift 6 (the proven cli.yml toolchain); the app + stard are arm64. Intel
+  # reusing the same Apple secrets as cli.yml. Apple Silicon runner (xcode-27, as cli.yml's
+  # macos-signed-release) with Xcode 27's Swift 6; the app + stard are arm64. Intel
   # is built/tested locally and is not produced here. The ffmpeg/ffprobe come from the
   # ffmpeg job (ffmpeg/build.sh) and are universal, so video import and export run natively
   # on both architectures with no Rosetta.
@@ -531,8 +531,11 @@ jobs:
   # The job is bound to the `release-signing` environment, so only the refs that environment allows
   # (develop, main and release/* tags) can read the secrets, also on workflow_dispatch.
   macos-signed:
+    # Runs on the xcode-27 image, not macos-15: fixBundledBinaries compiles the macOS 26 icon (StarIcon.icon)
+    # with actool, which macos-15's Xcode cannot do. Keeps "(macos-15)" in the check name, as cli.yml's
+    # macos-signed-release keeps "(macos-26)".
     name: macOS signed + notarized installer (macos-15)
-    runs-on: macos-15
+    runs-on: xcode-27
     needs: [resolve-release, check-release-secrets, release-guard, ffmpeg-macos]
     environment: release-signing
     if: >-
@@ -560,10 +563,10 @@ jobs:
             case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "$t lacks an arm64 or x86_64 slice" >&2; exit 1 ;; esac
           done
 
-      - name: Select latest Xcode (Swift 6)
+      - name: Select Xcode 27.2
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Install Eigen3 via Homebrew
         run: brew install eigen
@@ -586,7 +589,7 @@ jobs:
         shell: bash
         run: echo "key=$(opencv/cache_key.sh)" >> "$GITHUB_OUTPUT"
 
-      # Same cache keys as cli.yml's macos-signed-release (also macos-15) so the
+      # Same cache keys as cli.yml's macos-signed-release (also xcode-27) so the
       # universal OpenCV / StarDecisionTrees builds are shared instead of rebuilt.
       # (GitHub retired macos-14 on 2026-11-02 and cancels its jobs before they get a runner.)
       - name: Cache OpenCV
@@ -597,13 +600,18 @@ jobs:
             opencv/include
           key: opencv-release-macos15-${{ steps.opencv-key.outputs.key }}
 
+      # A StarDecisionTrees .swiftmodule only imports under the compiler that built it: key on the toolchain.
+      - name: Toolchain id for the cache key
+        id: toolchain
+        run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
+
       - name: Cache StarDecisionTrees
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             StarDecisionTrees/lib/release/macos
             StarDecisionTrees/include/release/macos
-          key: dt-macos15-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build OpenCV (if not cached)
         run: |
@@ -660,6 +668,8 @@ jobs:
           STAR_SIGN_IDENTITY: >-
             ${{ needs.check-release-secrets.outputs.developer_id != 'false' &&
             format('Developer ID Application: Brian Martin ({0})', secrets.APPLE_TEAM_ID) || '' }}
+          # A real release fails without the macOS 26 icon; dry runs and branch pushes only warn.
+          STAR_REQUIRE_MACOS_ICON: ${{ needs.resolve-release.outputs.dry_run == 'false' }}
         run: |
           ./gradlew packageDmg -Pffmpegdir="$PWD/../ffmpeg-bin" --no-daemon --stacktrace
           packaging/name-installers.sh build/compose/binaries/main/dmg
@@ -728,6 +738,7 @@ jobs:
           STAR_SIGN_IDENTITY: >-
             ${{ needs.check-release-secrets.outputs.developer_id != 'false' &&
             format('Developer ID Application: Brian Martin ({0})', secrets.APPLE_TEAM_ID) || '' }}
+          STAR_REQUIRE_MACOS_ICON: ${{ needs.resolve-release.outputs.dry_run == 'false' }}
         run: |
           ./gradlew createDistributable -Pffmpegdir="$PWD/../ffmpeg-bin" --no-daemon --stacktrace
           tar -C build/compose/binaries/main/app -cf ../star-desktop-app.tar .
@@ -856,7 +867,7 @@ jobs:
 
   macos-e2e:
     name: macOS end-to-end (installed app)
-    # macos-15, like the installer build: daemon/Package.swift declares
+    # macos-15, not the installer build's xcode-27: daemon/Package.swift declares
     # `platforms: [.macOS("15.0")]`, so the shipped stard needs macOS 15 and on 14 dyld aborts with
     # "Library not loaded: /usr/lib/swift/libswift_errno.dylib (built for macOS 15.0 which is newer
     # than running OS)". The test runs on the oldest OS the app claims to support.

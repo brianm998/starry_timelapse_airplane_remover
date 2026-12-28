@@ -321,7 +321,7 @@ public func runCancellableFFmpegWithProgress(
         run.cancel()
     }
     if run.wasCancelled {
-        run.stopListening()
+        run.closePipe()
         throw CancellationError()
     }
     try run.finish()
@@ -331,11 +331,10 @@ public func runCancellableFFmpegWithProgress(
 /// all of it is kept for the error message if it fails.
 final class FFmpegRun: @unchecked Sendable {
     let process = Process()
-    private let pipe = Pipe()
+    private let output: FFmpegOutputReader
     private let stderrCollector = StderrCollector()
     private let lock = NSLock()
     private var cancelled = false
-    private var handleOutput: @Sendable (Data) -> Void = { _ in }
     private let errorLines = FFmpegErrorLines()
 
     /// Whether ffmpeg has reported an error so far, whatever its exit status: it exits 0 after decoding what it can of a damaged
@@ -361,6 +360,7 @@ final class FFmpegRun: @unchecked Sendable {
         //   inherits a terminal or a pipe takes input meant for whoever else reads it.
         process.arguments = ["-hide_banner", "-nostdin"] + arguments
         process.standardInput = FileHandle.nullDevice
+        let pipe = Pipe()
         process.standardError = pipe
         process.standardOutput = nil
 
@@ -383,27 +383,15 @@ final class FFmpegRun: @unchecked Sendable {
                 }
             }
         }
-        handleOutput = handle
-        // Typed as @Sendable here rather than left to be inferred from the assignment: Swift 6.0 (CI's, on both macOS and Linux) does not
-        // infer it for a closure assigned to this optional property inside an initializer, and rejects the assignment as converting a
-        // non-sendable function value.  Newer compilers accept either.
-        let onReadable: @Sendable (FileHandle) -> Void = { fileHandle in
-            let data = fileHandle.availableData
-            // Empty data is end of file: ffmpeg has closed its end.  A pipe at end of file stays readable for ever, so a handler that
-            // merely returns is called again at once, in a loop, until someone removes it.  That someone is `finish()`, which only runs
-            // once `exit()` has been resumed on the cooperative pool; if the pool is busy (see `shellOutOffPool`) the loop starves the
-            // dispatch workers the probes need and the whole import stops, with a core at 100% (hosted 3-CPU macOS runners, BUG-006).
-            guard !data.isEmpty else { fileHandle.readabilityHandler = nil; return }
-            handle(data)
-        }
-        pipe.fileHandleForReading.readabilityHandler = onReadable
+        output = FFmpegOutputReader(pipe, handle)
 
         do {
             try process.run()
         } catch {
-            pipe.fileHandleForReading.readabilityHandler = nil
+            output.discard()
             throw ToolLaunchError(path: ffmpegPath, underlying: error)
         }
+        output.start()
         if Self.register(self) { killNow() }
     }
 
@@ -484,16 +472,15 @@ final class FFmpegRun: @unchecked Sendable {
         #endif
     }
 
-    func stopListening() {
-        pipe.fileHandleForReading.readabilityHandler = nil
+    /// Stop listening and close the read end, which deallocation does not do on Linux (see `ChildOutput.stop`).
+    func closePipe() {
+        output.close()
     }
 
     /// Throw if ffmpeg did not end well; call once it has exited.
     func finish() throws {
-        // A short run exits having printed all its progress at the very end, which the handler may not have been given yet:
-        // stop it, and take what is left in the pipe.
-        stopListening()
-        if let rest = try? pipe.fileHandleForReading.readToEnd(), !rest.isEmpty { handleOutput(rest) }
+        // A short run exits having printed all its progress at the very end, which may not have been read yet.
+        output.finish()
         errorLines.finish()
 
         if process.terminationStatus != 0 {
@@ -511,6 +498,143 @@ final class FFmpegRun: @unchecked Sendable {
         Log.d("ending ffmpeg run")
     }
 }
+
+#if os(Windows)
+/// Passes on what ffmpeg writes to its pipe, as it arrives.  Windows has no `poll`, so it is a `readabilityHandler`.
+private final class FFmpegOutputReader: @unchecked Sendable {
+    private let pipe: Pipe
+    private let handle: @Sendable (Data) -> Void
+    /// Set once the pipe is closed; held while it is read, so a handler still in flight never reads a closed handle.
+    private let pipeClosed = LockedBox(false)
+
+    init(_ pipe: Pipe, _ handle: @escaping @Sendable (Data) -> Void) {
+        self.pipe = pipe
+        self.handle = handle
+        // Typed as @Sendable here rather than left to be inferred from the assignment: Swift 6.0 did not
+        // infer it for a closure assigned to this optional property inside an initializer, and rejects the assignment as converting a
+        // non-sendable function value.  Newer compilers accept either.
+        let onReadable: @Sendable (FileHandle) -> Void = { [pipeClosed] fileHandle in
+            guard let data = pipeClosed.withValue({ closed in closed ? nil : fileHandle.availableData }) else { return }
+            // Empty data is end of file: ffmpeg has closed its end.  A pipe at end of file stays readable for ever, so a handler that
+            // merely returns is called again at once, in a loop, until someone removes it.  That someone is `finish()`, which only runs
+            // once `exit()` has been resumed on the cooperative pool; if the pool is busy (see `shellOutOffPool`) the loop starves the
+            // dispatch workers the probes need and the whole import stops, with a core at 100% (hosted 3-CPU macOS runners, BUG-006).
+            guard !data.isEmpty else { fileHandle.readabilityHandler = nil; return }
+            handle(data)
+        }
+        pipe.fileHandleForReading.readabilityHandler = onReadable
+    }
+
+    func start() {}
+
+    /// For a child that could not be launched.
+    func discard() {
+        pipe.fileHandleForReading.readabilityHandler = nil
+    }
+
+    /// Pass on what is left, then close.
+    func finish() {
+        pipe.fileHandleForReading.readabilityHandler = nil
+        if let rest = try? pipe.fileHandleForReading.readToEnd(), !rest.isEmpty { handle(rest) }
+        close()
+    }
+
+    /// Stop listening and close the read end.
+    func close() {
+        pipe.fileHandleForReading.readabilityHandler = nil
+        pipeClosed.withValue { closed in
+            if !closed { try? pipe.fileHandleForReading.close() }
+            closed = true
+        }
+    }
+}
+#else
+/// Passes on what ffmpeg writes to its pipe, as it arrives, from a thread of its own.  Not with a `readabilityHandler`: on
+/// Linux that is a libdispatch source on the descriptor, cancelled and closed under it from another thread, a suspect for
+/// crashes inside libdispatch.  A thread rather than a queue or a task, so that a busy pool cannot stop the pipe being
+/// drained.  Once started, only that thread reads or closes the descriptor.
+private final class FFmpegOutputReader: @unchecked Sendable {
+    /// How long `finish()` reads on for, when a grandchild of ffmpeg holds the pipe open.
+    private static let drainLimit: TimeInterval = 5
+
+    private let pipe: Pipe          // kept open while its descriptor is read
+    private let handle: @Sendable (Data) -> Void
+    private let lock = NSLock()
+    private var stopped = false
+    private var drainDeadline: DispatchTime?
+    /// Left once the thread has closed the pipe; any number of callers can wait for it.
+    private let done = DispatchGroup()
+
+    init(_ pipe: Pipe, _ handle: @escaping @Sendable (Data) -> Void) {
+        self.pipe = pipe
+        self.handle = handle
+    }
+
+    /// Call once the child is running.  `finish()` and `close()` wait for the thread this starts.
+    func start() {
+        done.enter()
+        let thread = Thread {
+            self.readToEndOfFile()
+            try? self.pipe.fileHandleForReading.close()
+            self.done.leave()
+        }
+        thread.name = "ffmpeg output"
+        thread.start()
+    }
+
+    /// For a child that could not be launched, so `start()` is never called.
+    func discard() {
+        try? pipe.fileHandleForReading.close()
+    }
+
+    /// Pass on what is left, then close.  Every call of `handle` has returned when this does.
+    func finish() {
+        lock.lock()
+        if drainDeadline == nil { drainDeadline = .now() + Self.drainLimit }
+        lock.unlock()
+        done.wait()
+    }
+
+    /// Stop listening without reading the rest; the read end is closed when this returns.
+    func close() {
+        lock.lock()
+        stopped = true
+        lock.unlock()
+        done.wait()
+    }
+
+    private var isOver: Bool {
+        lock.lock(); defer { lock.unlock() }
+        if stopped { return true }
+        guard let drainDeadline else { return false }
+        return DispatchTime.now() >= drainDeadline
+    }
+
+    private func readToEndOfFile() {
+        let descriptor = pipe.fileHandleForReading.fileDescriptor
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        // Asked before every read, so a grandchild that keeps writing cannot hold `finish()` either.
+        while !isOver {
+            var polled = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&polled, 1, 50)
+            if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+            guard ready > 0 else {
+                Log.e("could not wait for ffmpeg's output, the rest is lost: errno \(errno)")
+                return
+            }
+            let count = read(descriptor, &buffer, buffer.count)
+            if count > 0 {
+                handle(Data(buffer[0..<count]))
+            } else if count == 0 {
+                return
+            } else if errno != EINTR && errno != EAGAIN {
+                Log.e("could not read ffmpeg's output, the rest is lost: errno \(errno)")
+                return
+            }
+        }
+    }
+}
+#endif
 
 /// Resumes a continuation the first time it is asked to and never again, so two things that can both
 /// say "the process is done" cannot resume it twice.

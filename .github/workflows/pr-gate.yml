@@ -159,6 +159,9 @@ jobs:
       - name: Compiler warning check (its own tests)
         run: python3 scripts/ci/test_check_warnings.py
 
+      - name: Test count floor check (its own tests)
+        run: python3 scripts/ci/test_check_test_floors.py
+
       - name: Gradle warm-up retries downloads only (its own tests)
         run: bash scripts/ci/test_gradle_warm_retry.sh
 
@@ -176,7 +179,7 @@ jobs:
       - name: Set up Swift (for the Gherkin generator)
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
@@ -284,7 +287,7 @@ jobs:
           done
           echo "desktop: $n tests, $k skipped"
           # No skip ceiling yet: this prints the real skip count; set one from a run.
-          [ "$n" -ge 700 ] || { echo "::error::desktop executed $n tests, under the floor of 700; update the floor in pr-gate.yml when tests are deliberately removed"; exit 1; }
+          [ "$n" -ge 1069 ] || { echo "::error::desktop executed $n tests, under the floor of 1069; update the floor in pr-gate.yml when tests are deliberately removed"; exit 1; }
 
       # docs/decisions/3533-ci-warning-gate.md. `python`: python3 is not a given on the Windows image.
       - name: No new compiler warnings
@@ -313,7 +316,7 @@ jobs:
       - name: Set up Swift
         uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # was @latest, pinned 2026-12-12
         with:
-          swift-version: '6.0'
+          swift-version: '6.4.4'
 
       - name: Download OpenCV
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -342,7 +345,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/linux
             StarDecisionTrees/include/release/linux
-          key: dt-linux-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-linux-swift6.4.4-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -355,11 +358,13 @@ jobs:
       # daemon/.build/debug/stard, found from their own source path.
       # --disable-build-manifest-caching is required: without it SwiftPM can reuse the build plan of the last root package and
       # build nothing for this one (seen locally: StarCoreTests was never built).
+      # --verbose: swiftbuild (the default from Swift 6.4) names the modules it compiles only then, and the warning
+      # check at the end needs that proof. The same goes for the test steps.
       - name: Build cli and daemon
         shell: bash
         run: |
-          swift build --disable-build-manifest-caching --package-path cli --scratch-path daemon/.build 2>&1 | tee cli-build.log
-          swift build --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path cli --scratch-path daemon/.build 2>&1 | tee cli-build.log
+          swift build --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-build.log
 
       # The daemon tests run first: StarCore's package graph has no swift-argument-parser or swift-protobuf, so resolving it
       # in the shared folder can drop their checkouts, and daemon tests run after it would fetch and compile them again.
@@ -367,11 +372,11 @@ jobs:
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
       - name: Daemon tests
         shell: bash
-        run: swift test --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
+        run: swift test --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
 
       - name: StarCore tests
         shell: bash
-        run: swift test --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
+        run: swift test --verbose --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
 
       # The C++ layer's own tests, including the kernels that exist only on x86-64 (docs/decisions/3966-*.md). Last of the test
       # runs: StarCpp's graph is smaller than the others', and resolving it can drop their checkouts from the shared folder.
@@ -379,7 +384,7 @@ jobs:
       - name: StarCpp tests
         shell: bash
         run: >-
-          swift test --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
+          swift test --verbose --disable-build-manifest-caching --package-path StarCpp --scratch-path daemon/.build
           --filter StarCppBridgeTests --skip OpenCVQoSTests 2>&1 | tee starcpp-test.log
 
       - name: Prove the x86-64 kernel tests ran
@@ -390,7 +395,7 @@ jobs:
       - name: StarCore was compiled once
         shell: bash
         run: |
-          n=$(cat cli-build.log daemon-build.log daemon-test.log starcore-test.log | grep -c '] Emitting module StarCore$' || true)
+          n=$(cat cli-build.log daemon-build.log daemon-test.log starcore-test.log | grep -cE '(^|\] )Emitting module( for)? StarCore$' || true)
           echo "StarCore was compiled $n time(s)"
           [ "$n" -eq 1 ] || echo "::warning::StarCore was compiled $n times in this job, not once: see the shared build folder in pr-gate.yml"
 
@@ -404,12 +409,12 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # floors ~94% and skip ceilings ~2x of run 48816234108 (StarCore 1813 executed / 14 skipped, daemon 336 / 3)
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 30 "Linux StarCore"
-          scripts/ci/prove-tests-ran.sh daemon-test.log 315 8 "Linux daemon"
-          # floor and ceiling from a static count, not from a run: 267 test functions outside OpenCVQoSTests and the Metal-only
-          # class, 16 of them skipping for want of Metal or recorded frames
-          scripts/ci/prove-tests-ran.sh starcpp-test.log 250 25 "Linux StarCpp"
+          # floors ~98% of runs 52152616243 (Linux: StarCore 2088 executed / 14 skipped, daemon 400 / 3, StarCpp 269 / 15),
+          # skip ceilings ~2x of run 48816234108 (StarCpp: from its Metal-only and recorded-frame skips);
+          # scripts/ci/check_test_floors.py compares the floors with a job log
+          scripts/ci/prove-tests-ran.sh starcore-test.log 2046 30 "Linux StarCore"
+          scripts/ci/prove-tests-ran.sh daemon-test.log 392 8 "Linux daemon"
+          scripts/ci/prove-tests-ran.sh starcpp-test.log 263 25 "Linux StarCpp"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for pair in \
@@ -527,8 +532,8 @@ jobs:
 
       - name: Prove tests ran (not a vacuous green)
         run: |
-          # With ffmpeg, develop run 52060595725 executed 2138 tests and skipped 12. Allow three more skips.
-          scripts/ci/prove-tests-ran.sh starcore-test.log 1700 15 "macOS StarCore"
+          # With ffmpeg, develop run 52152085585 executed 2104 tests and skipped 11. Allow four more skips.
+          scripts/ci/prove-tests-ran.sh starcore-test.log 2061 15 "macOS StarCore"
           # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
           # Matches both XCTest line formats.
           for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do

@@ -39,7 +39,7 @@ BUDGET_S = 180
 CALL_S = 60
 # job id in pr-gate.yml -> (the name GitHub gives the job, the prefix of the cache key it saves on develop)
 JOBS = {
-    "linux": ("Linux build + tests (ubuntu-24.04)", "dt-linux-"),
+    "linux": ("Linux build + tests (ubuntu-24.04)", "dt-linux-swift6.4.4-"),
     "macos": ("macOS build + tests (macos-15)", "dt-macos15-"),
 }
 

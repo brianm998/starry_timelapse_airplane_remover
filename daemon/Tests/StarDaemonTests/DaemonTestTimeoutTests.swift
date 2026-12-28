@@ -19,6 +19,7 @@ final class DaemonTestTimeoutTests: XCTestCase {
 
         // 2. A daemon that exits at once: the read sees end of file, it does not wait for ever.
         let gone = try DaemonProcess(binaryPath: "/usr/bin/true", scratchDir: "", arguments: [], idleTimeout: 20)
+        defer { gone.terminate() }
         let goneStart = Date()
         let goneResult = await gone.rawCall(id: 1, method: "Daemon.Hello", payload: Data())
         guard case .error(let goneMessage, _) = goneResult else { return XCTFail("a dead daemon answered") }
@@ -59,4 +60,47 @@ final class DaemonTestTimeoutTests: XCTestCase {
             XCTAssertEqual(timeout.what, "a continuation nobody resumes")
         }
     }
+
+#if !os(Windows)
+    // MARK: - a daemon that dies of a signal fails its test
+
+    private func standIn(_ script: String, _ failures: Locked<[String]>) throws -> DaemonProcess {
+        try DaemonProcess(binaryPath: "/bin/sh", scratchDir: "", arguments: ["-c", script],
+                          reportFailure: { message in failures.withLock { $0.append(message) } })
+    }
+
+    func testADaemonThatCrashesWhileRunningIsReported() throws {
+        let failures = Locked<[String]>([])
+        let daemon = try standIn("kill -SEGV $$", failures)
+        XCTAssertTrue(daemon.waitUntilTerminated())
+        daemon.terminate()
+        daemon.terminate()   // told once
+        let told = failures.withLock { $0 }
+        XCTAssertEqual(told.count, 1, "\(told)")
+        XCTAssertTrue(told.first?.contains("signal \(SIGSEGV)") == true, "\(told)")
+    }
+
+    func testADaemonThatCrashesAsItShutsDownIsReported() throws {
+        let ready = FileManager.default.temporaryDirectory.appendingPathComponent("stand-in-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: ready) }
+        let failures = Locked<[String]>([])
+        let daemon = try standIn("trap 'kill -SEGV $$' TERM; : > '\(ready)'; while :; do sleep 0.05; done", failures)
+        let deadline = Date().addingTimeInterval(10)
+        while !FileManager.default.fileExists(atPath: ready), Date() < deadline { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ready), "the stand-in never set its trap")
+        daemon.terminate()
+        let told = failures.withLock { $0 }
+        XCTAssertEqual(told.count, 1, "\(told)")
+        XCTAssertTrue(told.first?.contains("signal \(SIGSEGV)") == true, "\(told)")
+    }
+
+    func testADaemonEndedByTheDriverIsNotReported() throws {
+        let failures = Locked<[String]>([])
+        let daemon = try DaemonProcess(binaryPath: "/bin/sleep", scratchDir: "", arguments: ["600"],
+                                       reportFailure: { message in failures.withLock { $0.append(message) } })
+        daemon.terminate()
+        XCTAssertTrue(daemon.hasTerminated)
+        XCTAssertEqual(failures.withLock { $0 }, [])
+    }
+#endif
 }
