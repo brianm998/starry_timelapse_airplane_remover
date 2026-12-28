@@ -235,7 +235,7 @@ class BundleTests(unittest.TestCase):
     def test_a_shared_folder_needs_the_bundle_named(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
-            with self.assertRaisesRegex(SystemExit, "no .xctest"):
+            with self.assertRaisesRegex(SystemExit, "no test bundle"):
                 shards.pick_bundle(d, None)
             (d / "Core.xctest").touch()
             self.assertEqual(shards.pick_bundle(d, None), d / "Core.xctest")
@@ -243,8 +243,17 @@ class BundleTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "say which with --bundle"):
                 shards.pick_bundle(d, None)
             self.assertEqual(shards.pick_bundle(d, "Daemon"), d / "Daemon.xctest")
-            with self.assertRaisesRegex(SystemExit, "no Other.xctest"):
+            with self.assertRaisesRegex(SystemExit, "no test bundle Other"):
                 shards.pick_bundle(d, "Other")
+            (d / "CoreTests-test-runner").touch()
+            (d / "CoreTests.so").touch()
+            self.assertEqual(shards.pick_bundle(d, "CoreTests-test-runner"), d / "CoreTests-test-runner")
+
+    def test_a_swiftbuild_test_runner_is_a_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "CoreTests-test-runner").touch()
+            self.assertEqual(shards.pick_bundle(d, None), d / "CoreTests-test-runner")
 
 
 class TotalTests(unittest.TestCase):

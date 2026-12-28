@@ -103,7 +103,7 @@ public enum AudioSidecar {
                   } onCancel: {
                       run.cancel()
                   }
-                  run.stopListening()
+                  run.closePipe()
                   // Not `finish()`: an attempt that fails on purpose is not an error to log.
                   let ok = !run.wasCancelled && run.process.terminationStatus == 0
                   if !ok { Log.d("ffmpeg \(arguments.joined(separator: " ")) failed or was stopped") }

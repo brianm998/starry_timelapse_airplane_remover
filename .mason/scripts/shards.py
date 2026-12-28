@@ -17,8 +17,10 @@ Time the shard spends stopped (SIGSTOP) is not silence.
     shards.py --package-path StarCore --junit out.xml --workers 8 \
         --shard HorizonConsensusTests --shard A,B --serial-shard MemoryMonitorTests
 
-`--scratch-path` is passed to SwiftPM. A scratch folder shared by several packages holds several test bundles:
-`--bundle NAME` picks `NAME.xctest`, and without it more than one bundle is an error.
+`--scratch-path` is passed to SwiftPM, `--verbose` to the build. A test bundle is `NAME.xctest`, or the
+`NAME-test-runner` executable of SwiftPM's swiftbuild build system (Linux from Swift 6.4). A scratch folder shared by
+several packages holds several: `--bundle` picks one by its name (with `-test-runner`), and without it more than one
+is an error.
 
 `--parse-only LOG` reads an xctest log, prints the counts and writes `--junit` from it, with no build:
 that is how this file is tested without a star build.
@@ -382,12 +384,12 @@ def shard_command(bundle: Path, classes: list[str], platform: str = sys.platform
 
 def pick_bundle(bin_dir: Path, name: str | None) -> Path:
     """The test bundle in `bin_dir`. Raises when `name` is not there, or without one when there is not exactly one."""
-    found = sorted(bin_dir.glob("*.xctest"))
+    found = sorted([*bin_dir.glob("*.xctest"), *bin_dir.glob("*-test-runner")])
     if name:
-        found = [b for b in found if b.stem == name]
+        found = [b for b in found if name in (b.name, b.stem)]
     if len(found) != 1:
-        what = f"no {name}.xctest" if name else "no .xctest" if not found else (
-            f"more than one .xctest ({', '.join(b.name for b in found)}): say which with --bundle")
+        what = f"no test bundle {name}" if name else "no test bundle" if not found else (
+            f"more than one test bundle ({', '.join(b.name for b in found)}): say which with --bundle")
         raise SystemExit(f"shards: {what} in {bin_dir}")
     return found[0]
 
@@ -401,6 +403,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--package-path")
     ap.add_argument("--scratch-path", help="SwiftPM's build folder")
     ap.add_argument("--bundle", help="name of the test bundle to run, without .xctest")
+    ap.add_argument("--verbose", action="store_true", help="build with --verbose (the log then names what was compiled)")
     ap.add_argument("--junit", required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--shard", action="append", default=[], help="comma-separated classes run together")
@@ -426,7 +429,7 @@ def main(argv: list[str]) -> int:
     where = ["--package-path", a.package_path]
     if a.scratch_path:
         where += ["--scratch-path", a.scratch_path]
-    build = run(["swift", "build", *SWIFTPM_FLAGS, "--build-tests", *where])
+    build = run(["swift", "build", *(["--verbose"] if a.verbose else []), *SWIFTPM_FLAGS, "--build-tests", *where])
     print(build.stdout, end="")
     if build.returncode:
         return 1

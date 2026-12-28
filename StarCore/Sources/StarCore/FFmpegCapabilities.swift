@@ -192,8 +192,18 @@ public final class FFmpegCapabilities: @unchecked Sendable {
 
         let buffer = LockedBox(Data())
         let eof = DispatchSemaphore(value: 0)
+        // Closed on the way out, not left to deallocation (see `ChildOutput.stop`); held while it is read, so a handler
+        // still in flight never reads a closed handle.  End of file is no guide: on Linux the handler can miss it.
+        let pipeClosed = LockedBox(false)
+        defer {
+            pipe.fileHandleForReading.readabilityHandler = nil
+            pipeClosed.withValue { closed in
+                try? pipe.fileHandleForReading.close()
+                closed = true
+            }
+        }
         pipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
+            guard let data = pipeClosed.withValue({ closed in closed ? nil : handle.availableData }) else { return }
             if data.isEmpty {
                 handle.readabilityHandler = nil
                 eof.signal()
