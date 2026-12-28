@@ -70,6 +70,7 @@ enum DaemonHandlers {
         }
         // Give the response time to flush, then exit.
         try? await Task.sleep(nanoseconds: 100_000_000)
-        Foundation.exit(0)
+        await logging.gremlin.finishLogging()
+        StarShutdown.quickExit(0)
     }
 }
