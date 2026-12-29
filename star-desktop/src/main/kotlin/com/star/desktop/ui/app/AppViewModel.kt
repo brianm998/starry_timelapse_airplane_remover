@@ -53,6 +53,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
+/** A quit's wait for a close in progress: the engine gives a run 120 s to stop and the saves 120 s, and then some. */
+private const val CLOSE_WAIT_MS = 250_000L
 /** How long quitting waits for the engine to shut down before it goes without it. */
 private const val QUIT_WAIT_MS = EngineState.SHUTDOWN_ANSWER_MS + DaemonProcess.KILL_GRACE_MS + DaemonProcess.FORCE_WAIT_MS
 
@@ -489,9 +491,10 @@ class AppViewModel(
         val deleted = _cleanedUpAfterRender.value
         _cleanedUpAfterRender.value = false
         if (deleted) {
-            scope.launch {
-                unloadSession()
-                if (revealAfter != null) revealVideo(revealAfter)
+            val closed = unloadSession()
+            if (revealAfter != null) scope.launch {
+                closed.join()
+                revealVideo(revealAfter)
             }
         }
         _showRenderVideo.value = false
@@ -641,7 +644,7 @@ class AppViewModel(
         if (request != openRequest) return false
         val cleaned = com.star.desktop.domain.CleanedUpSequence.of(configPath, inspect) ?: return false
         // what was open is replaced by this, as an open would
-        openJob?.cancel()
+        lifecycle.cancelOpen()
         unloadSession()
         _cleanedUp.value = cleaned
         return true
@@ -1178,7 +1181,14 @@ class AppViewModel(
         configEdits.edit { withRemovalChoices(it, cleanMethod, allowEarthAlignment) }
 
     // Above `init`, which may already open something: an initializer further down would reset these after it had.
-    private var openJob: Job? = null
+    /** The order opens, closes and the quit happen in. */
+    private val lifecycle = SessionLifecycle(scope) { sessions.close() }
+
+    /** True from the moment a quit starts: the app says so and takes no input until it exits. */
+    val quitting: StateFlow<Boolean> = lifecycle.quitting
+
+    /** What the close still in progress interrupted, so that a quit during it still counts it (see [pendingWork]). */
+    private var closingWork = PendingWork.NONE
 
     /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
     private var openRequest = 0L
@@ -1351,7 +1361,7 @@ class AppViewModel(
     fun cancelOpen() {
         var wasOpening = false
         _screen.update { wasOpening = it is AppScreen.Opening; if (wasOpening) AppScreen.Initial else it }
-        if (wasOpening) openJob?.cancel()
+        if (wasOpening) lifecycle.cancelOpen()
     }
 
     /**
@@ -1376,23 +1386,25 @@ class AppViewModel(
     /** Open a source from [source], which streams how it is going and ends with the session: shows that on the loading screen, then the sequence. */
     private fun launchOpen(path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, source: () -> Flow<OpenProgress>) {
         openRequest++
-        // One open at a time: the one in flight is given up (the daemon is told), and has finished unwinding before this one starts.
-        val previous = openJob
-        previous?.cancel()
-        openJob = scope.launch {
-            previous?.join()
+        val name = java.io.File(path).name
+        val starting = com.star.desktop.domain.LoadingProgress.starting(name, video)
+        // One open at a time, and none until a close in progress has been answered: the loading screen says which it is waiting on.
+        lifecycle.open(onWaiting = { _screen.value = AppScreen.Opening(starting.copy(finishingPrevious = true)) }) {
             ensureConnected()
             if (engine.client == null) {
                 // Opening would only fail with "RPC error -1: engine not connected" — what the Windows
                 // user kept getting. Show why the engine isn't there, with Restart, instead.
                 // Disconnected is a shutdown cutting the start short, which is no failure to report.
                 if (engine.status.value !is EngineStatus.Disconnected) showEngineDown()
-                return@launch
+                _screen.update { if (it is AppScreen.Opening) AppScreen.Initial else it }
+                return@open
             }
-            var progress = com.star.desktop.domain.LoadingProgress.starting(java.io.File(path).name, video)
+            var progress = starting
             _screen.value = AppScreen.Opening(progress)
             try {
-                closeOpenSession() // opening over an open session: cancel it, close it, then open
+                // opening over an open session: cancel it, close it, then open
+                closeOpenSession(onWaiting = { _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress.copy(finishingPrevious = true)) else it } })
+                _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress) else it }
                 var info: SessionInfo? = null
                 source().collect { event ->
                     // Listed as soon as its config.json is there, so a load that is cancelled or quit during is still on the list.
@@ -1405,14 +1417,16 @@ class AppViewModel(
                         _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress) else it }
                     }
                 }
-                val opened = info ?: run { fail(localized(if (video) "ui.video_import_produced_no_session" else "ui.opening_produced_no_session")); return@launch }
+                val opened = info ?: run { fail(localized(if (video) "ui.video_import_produced_no_session" else "ui.opening_produced_no_session")); return@open }
                 if (_screen.value !is AppScreen.Opening) {
                     // Cancelled just as it finished: the daemon has a session nobody here will use.
                     withContext(NonCancellable) { runCatching { engine.client?.closeSession(opened.sessionId) } }
-                    return@launch
+                    return@open
                 }
                 sessions.applySessionInfo(opened)
-                onOpened(path, withGpuPreferences(opened), promptStartup = promptStartup, showProgress = com.star.desktop.domain.ResumedRun.showsProgressPanel(resuming = afterOpen != null))
+                val prepared = withGpuPreferences(opened)
+                if (_screen.value !is AppScreen.Opening) return@open // closed while that was asked: the close has this session
+                onOpened(path, prepared, promptStartup = promptStartup, showProgress = com.star.desktop.domain.ResumedRun.showsProgressPanel(resuming = afterOpen != null))
                 afterOpen?.invoke()
             } catch (e: CancellationException) {
                 throw e
@@ -1430,8 +1444,15 @@ class AppViewModel(
     /** The question up over the window before something that would interrupt work; null when none is. */
     val closeConfirmation: StateFlow<CloseConfirmation?> = _closeConfirmation.asStateFlow()
 
-    /** What leaving would interrupt: a run, frames rendered again, a video encoded, edits not yet saved. */
-    fun pendingWork(): PendingWork {
+    /**
+     * What leaving the app would interrupt: what the open sequence is doing ([sequenceWork]), or, while the engine is still closing the last one,
+     * what that was doing.
+     */
+    fun pendingWork(): PendingWork =
+        if (currentSequence == null && lifecycle.isClosing) closingWork else sequenceWork()
+
+    /** What closing the open sequence would interrupt: a run, frames rendered again, a video encoded, edits not yet saved. */
+    private fun sequenceWork(): PendingWork {
         val svm = currentSequence ?: return PendingWork.NONE
         return PendingWork(
             processing = svm.isProcessing.value, renderingFrames = svm.rendering.value, renderingVideo = isRendering, savingFrames = svm.pendingSaves.value,
@@ -1456,7 +1477,7 @@ class AppViewModel(
      */
     fun requestCloseWindow() {
         if (mainWindowClose == com.star.desktop.domain.MainWindowClose.QUIT) { requestQuit(); return }
-        val work = pendingWork()
+        val work = sequenceWork()
         if (work.isPending) _closeConfirmation.value = CloseConfirmation(CloseAction.CLOSE_WINDOW, work.description()) else closeWindowNow()
     }
 
@@ -1464,22 +1485,26 @@ class AppViewModel(
     fun reopenMainWindow() { _mainWindowVisible.value = true }
 
     private fun closeWindowNow() {
-        scope.launch {
-            unloadSession()
-            _mainWindowVisible.value = false
-        }
+        unloadSession()
+        _mainWindowVisible.value = false
     }
 
     /** Cmd-Q (and Quit in the app menu): quit, after asking if that would interrupt anything. */
     fun requestQuit() {
+        if (quitting.value) return
         val work = pendingWork()
-        if (work.isPending) _closeConfirmation.value = CloseConfirmation(CloseAction.QUIT, work.description()) else quitNow()
+        if (!work.isPending) {
+            quitNow()
+            return
+        }
+        _mainWindowVisible.value = true // the question is drawn in the window, which may have been closed
+        _closeConfirmation.value = CloseConfirmation(CloseAction.QUIT, work.description())
     }
 
     /** File ▸ Close: close the sequence, after asking if that would interrupt anything. */
     fun requestCloseSession() {
         if (currentSequence == null) return
-        val work = pendingWork()
+        val work = sequenceWork()
         if (work.isPending) _closeConfirmation.value = CloseConfirmation(CloseAction.CLOSE_SESSION, work.description()) else closeSession()
     }
 
@@ -1493,7 +1518,7 @@ class AppViewModel(
      * a file to be told it cannot be opened.
      */
     fun requestOpen(open: () -> Unit) {
-        val work = pendingWork()
+        val work = sequenceWork()
         if (!work.isPending) {
             open()
             return
@@ -1525,24 +1550,29 @@ class AppViewModel(
     /**
      * Quit: ask the engine to shut down first, so it writes out what is pending and clears its run marker. Killing it instead leaves the marker,
      * and the next launch reports a crash that did not happen (Windows has no gentler way to stop a process than the one the JVM's exit hook
-     * uses). Waits a few seconds at most, and goes on without it if the engine does not answer.
+     * uses). A close still in progress is waited for first, so that its saves finish; the shutdown itself waits a few seconds at most, and goes on
+     * without the engine if it does not answer.
      */
     private fun quitNow() {
         sleepInhibitor.release()
-        scope.launch {
-            withTimeoutOrNull(QUIT_WAIT_MS) { runCatching { shutdown() } }
-            onQuit()
-        }
+        if (lifecycle.isClosing) _mainWindowVisible.value = true // so that "Quitting…" is seen for as long as it takes
+        lifecycle.quit(CLOSE_WAIT_MS, QUIT_WAIT_MS, shutdown = { shutdown() }, exit = { onQuit() })
     }
 
     fun closeSession() {
-        scope.launch { unloadSession() }
+        unloadSession()
     }
 
-    private suspend fun unloadSession() {
-        closeOpenSession()
+    /** Shows the start screen at once and closes the session behind it; the job is that close. */
+    private fun unloadSession(): Job = lifecycle.unload {
+        teardownForClose()
         lastResumePath = null // nothing is open, so a crash from here on has nothing to resume
         _screen.value = AppScreen.Initial
+    }
+
+    private fun teardownForClose() {
+        if (currentSequence != null) closingWork = sequenceWork() else if (!lifecycle.isClosing) closingWork = PendingWork.NONE
+        teardownSequence()
     }
 
     /**
@@ -1550,10 +1580,12 @@ class AppViewModel(
      * its run and waits for it, writes out what is pending, and ends its streams. Opening a new
      * source goes through here first, so the old session is closed rather than just forgotten.
      */
-    private suspend fun closeOpenSession() {
-        teardownSequence()
-        // Not to be cut short by a newer open: the session is forgotten here, so nothing would close it later.
-        withContext(NonCancellable) { val _ = runCatching { sessions.close() } }
+    private suspend fun closeOpenSession(onWaiting: () -> Unit) {
+        val wasOpen = sessions.sessionId != null
+        teardownForClose()
+        if (wasOpen) onWaiting()
+        // A newer open cancels the wait, not the close: it runs on its own, and the newer open waits for it.
+        lifecycle.close().join()
     }
 
     /**

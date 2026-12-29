@@ -112,6 +112,7 @@ private fun runApp(args: Array<String>) = application {
             }
         }
     }
+    val quitting by vm.quitting.collectAsState()
     val mainState = rememberWindowState(size = DpSize(1280.dp, 800.dp))
     // Cmd-H on a Mac hides every window without telling Compose; the processing screen's flipbook stops for it too.
     var appHidden by remember { mutableStateOf(false) }
@@ -131,9 +132,10 @@ private fun runApp(args: Array<String>) = application {
         onCloseRequest = vm::requestCloseWindow,
         title = mainTitle,
         state = mainState,
+        onPreviewKeyEvent = { vm.quitting.value }, // no input once quitting
         onKeyEvent = { handleGlobalKey(it, vm) },
     ) {
-        StarMenuBar(vm)
+        if (!quitting) StarMenuBar(vm)
         // Fallback for the tray icon's finished/failed badge where the tray gives no mouse events: looking at the main window clears it too.
         androidx.compose.runtime.DisposableEffect(window) {
             val l = object : java.awt.event.WindowAdapter() {
@@ -153,7 +155,8 @@ private fun runApp(args: Array<String>) = application {
     // Secondary Outlier table window (macOS multi-window behavior), toggled from the Window menu.
     val showOutlier by vm.showOutlierWindow.collectAsState()
     val screen by vm.screen.collectAsState()
-    val svm = (screen as? com.star.desktop.ui.app.AppScreen.Sequence)?.vm
+    // Null once quitting, so the windows about the sequence go: nothing takes input then.
+    val svm = (screen as? com.star.desktop.ui.app.AppScreen.Sequence)?.vm?.takeUnless { quitting }
     if (showOutlier && svm != null) {
         // The window follows the frame: its title names the frame its table lists (the same function the Gherkin runner reads).
         val listed by svm.infoRows.collectAsState()
@@ -174,7 +177,7 @@ private fun runApp(args: Array<String>) = application {
 
     // The Blob Processing window (a developer tool): the steps each detection type takes a frame's blobs through.
     val showBlob by vm.showBlobWindow.collectAsState()
-    if (showBlob) {
+    if (showBlob && !quitting) {
         val windowState = rememberWindowState(size = SecondaryWindow.BLOB.size)
         Window(
             onCloseRequest = vm::closeBlobWindow,
@@ -191,7 +194,7 @@ private fun runApp(args: Array<String>) = application {
 
     // The Debug window: the log, live. Open from the Window menu on any screen, since an engine that will not start is the time it is wanted.
     val showDebug by vm.showDebugWindow.collectAsState()
-    if (showDebug) {
+    if (showDebug && !quitting) {
         val windowState = rememberWindowState(size = SecondaryWindow.DEBUG.size)
         Window(
             onCloseRequest = vm::closeDebugWindow,
