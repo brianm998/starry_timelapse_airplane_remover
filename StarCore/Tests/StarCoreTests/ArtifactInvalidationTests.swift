@@ -426,6 +426,130 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertEqual(left[.mergedHorizon], 3)
     }
 
+    // MARK: - one frame's override
+
+    /// Which frames still hold each file after `change` was made to the settings.  Frames'
+    /// neighbour lists follow the new settings, as the clients set them.
+    private func survivors(
+      frameCount: Int,
+      configure: @escaping @Sendable (inout Config) -> Void = { _ in },
+      change: @escaping @Sendable (inout Config) -> Void,
+      discardsOutputsOf types: [FrameViewMode] = []
+    ) async throws -> (FrameHarness, [String: Set<Int>]) {
+        let h = try await FrameHarness.make(frameCount: frameCount, named: "override",
+                                            configure: { config, _ in
+                                                config.useGPUForMerge = false
+                                                config.numberAlignedNeighborFrames = 2
+                                                configure(&config)
+                                            })
+        harness = h
+        try await plantEveryArtifact(in: h)
+        for frame in h.frames {
+            let index = frame.frameIndex
+            let image = try await h.imageSequence.getImage(withName:
+                          await h.imageSequence.filenames[index]).image()
+            for type in types {
+                try await h.imageAccessor.save(image, frameIndex: index, as: type,
+                                               atSize: .original, overwrite: true)
+            }
+        }
+        let before = h.config
+        await h.updateConfig(change)
+        let now = await h.configManager.config()
+        for frame in h.frames { await frame.setNumberOfAlignedFrames(with: now) }
+        try await invalidate(h, builtWith: before, nowUsing: now)
+
+        var left: [String: Set<Int>] = [:]
+        for frame in h.frames {
+            let index = frame.frameIndex
+            func keep(_ name: String, _ there: Bool) {
+                if there { left[name, default: []].insert(index) }
+            }
+            func image(_ type: FrameViewMode) -> Bool {
+                h.imageAccessor.imageExists(frameIndex: index, ofType: type, atSize: .original)
+            }
+            keep("horizon", frame.horizonMaskExistsOnDisk())
+            keep("mergedHorizon", frame.mergedHorizonMaskExistsOnDisk())
+            keep("keypoints", frame.keypointsExistOnDisk(ofType: .starAligned, config: now))
+            keep("starAligned", image(.starAligned))
+            keep("earthAligned", image(.earthAligned))
+            keep("outliers", frame.outliersExistOnDisk(config: now))
+            keep("final", image(.final))
+            for type in types { keep(type.rawValue, image(type)) }
+        }
+        return (h, left)
+    }
+
+    func testACleanMethodOverrideRemovesOnlyThatFramesOutput() async throws {
+        let (_, left) = try await survivors(
+          frameCount: 6,
+          change: { $0.pixelReplacementOverrides[4] = .selective },
+          discardsOutputsOf: [.autoProcessed])
+        let all = Set(0..<6)
+        let others = all.subtracting([4])
+        XCTAssertEqual(left["final"], others)
+        XCTAssertEqual(left[FrameViewMode.autoProcessed.rawValue], others)
+        for name in ["horizon", "mergedHorizon", "keypoints", "starAligned",
+                     "earthAligned", "outliers"]
+        {
+            XCTAssertEqual(left[name], all, name)
+        }
+    }
+
+    func testAStaticNeighbourOverrideRedoesOnlyThatFramesMerge() async throws {
+        let (_, left) = try await survivors(
+          frameCount: 6,
+          configure: { $0.tripodHeadWasMoving = false; $0.horizonDetectionEnabled = true },
+          change: { $0.staticNeighborFrameOverrides[3] = 4 })
+        let all = Set(0..<6)
+        let others = all.subtracting([3])
+        for name in ["starAligned", "earthAligned", "outliers", "final"] {
+            XCTAssertEqual(left[name], others, name)
+        }
+        for name in ["horizon", "mergedHorizon", "keypoints"] {
+            XCTAssertEqual(left[name], all, name)
+        }
+    }
+
+    /// Six frames, two aligned neighbours each, and frame 3 given four.
+    ///
+    /// Frame 3's merged horizon votes over its neighbours' masks, so it is rebuilt, and its
+    /// keypoints are masked with it.  Frames 2 and 4 align against frame 3 (their neighbours
+    /// are 1, 3 and 3, 5), so their homographies were fitted to those keypoints and are
+    /// stale.  Frames 0, 1 and 5 align against none of them.  Frame 1 and frame 5 are among
+    /// frame 3's four new neighbours, but it is frame 3 that aligns against them, not them
+    /// against it.
+    func testAnAlignedNeighbourOverrideRedoesItsFrameAndTheFramesThatAlignAgainstIt()
+      async throws
+    {
+        let (_, left) = try await survivors(
+          frameCount: 6,
+          configure: { $0.tripodHeadWasMoving = true; $0.horizonDetectionEnabled = true },
+          change: { $0.alignedNeighborFrameOverrides[3] = 4 })
+        let all = Set(0..<6)
+        XCTAssertEqual(left["horizon"], all)
+        XCTAssertEqual(left["mergedHorizon"], all.subtracting([3]))
+        XCTAssertEqual(left["keypoints"], all.subtracting([3]))
+        for name in ["starAligned", "earthAligned", "outliers", "final"] {
+            XCTAssertEqual(left[name], [0, 1, 5], name)
+        }
+    }
+
+    /// A fixed camera's merged horizon is one vote over the whole sequence, which no
+    /// neighbour count changes.
+    func testAnAlignedNeighbourOverrideOnAFixedCameraRealignsOnlyItsFrame() async throws {
+        let (_, left) = try await survivors(
+          frameCount: 6,
+          configure: { $0.tripodHeadWasMoving = false; $0.horizonDetectionEnabled = true },
+          change: { $0.alignedNeighborFrameOverrides[3] = 4 })
+        let all = Set(0..<6)
+        XCTAssertEqual(left["mergedHorizon"], all)
+        XCTAssertEqual(left["keypoints"], all)
+        for name in ["starAligned", "outliers", "final"] {
+            XCTAssertEqual(left[name], all.subtracting([3]), name)
+        }
+    }
+
     // MARK: - settings that change nothing on disk
 
     /// The other failure mode, and the worse one: this must never delete anything.

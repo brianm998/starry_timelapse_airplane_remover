@@ -375,8 +375,11 @@ public final actor FrameGraphBuilder {
         let current = ArtifactInputs.current(from: config, inputFrames: inputFrames)
         let stored = ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath)
         let stale = current.staleStages(comparedTo: stored)
+        // Single frames whose override moved, apart from the sequence-wide stages.
+        let overridden = await framesAffectedByOverrides(current, comparedTo: stored,
+                                                         frames: frames)
 
-        guard !stale.isEmpty, let stored else {
+        guard !stale.isEmpty || !overridden.isEmpty, let stored else {
             if stored == nil {
                 // Every sequence processed before this existed is in this state.  Adopt
                 // the current settings rather than assuming the worst — see
@@ -452,8 +455,13 @@ public final actor FrameGraphBuilder {
               : changes.joined(separator: ", ")
             Log.i("\(stage.logDescription) inputs changed: \(described)")
         }
+        for stage in ArtifactStage.allCases where !stale.contains(stage) {
+            guard let indices = overridden[stage] else { continue }
+            Log.i("\(stage.logDescription) changed by per-frame overrides for " +
+                  "\(indices.count) frame(s)")
+        }
         let described = ArtifactStage.allCases
-          .filter { stale.contains($0) }
+          .filter { stale.contains($0) || overridden[$0] != nil }
           .map { $0.logDescription }
           .joined(separator: ", ")
 
@@ -494,6 +502,16 @@ public final actor FrameGraphBuilder {
                                          config: config)
         var touched = main.touched
         var aligned = main.alignmentInvalidated
+        let single = await deleteArtifacts(ofFrames: overridden,
+                                           except: stale,
+                                           horizonFrames: range.horizon,
+                                           keypointFrames: range.keypoint,
+                                           outputFrames: range.output,
+                                           frames: frames,
+                                           framesByIndex: framesByIndex,
+                                           config: config)
+        touched.formUnion(single.touched)
+        aligned += single.alignmentInvalidated
         let partial = await rebuildPartialBuilds(current: current, frames: frames,
                                                  range: range,
                                                  framesByIndex: framesByIndex,
@@ -509,6 +527,63 @@ public final actor FrameGraphBuilder {
                               range: range,
                               frames: frames,
                               reprocessOnSettingsChange: config.reprocessOnSettingsChange)
+    }
+
+    /// `ArtifactInputs.framesAffectedByOverrides` over these frames' alignment neighbours.
+    private func framesAffectedByOverrides(
+      _ current: ArtifactInputs,
+      comparedTo stored: ArtifactInputs?,
+      frames: [FrameAirplaneRemover]
+    ) async -> [ArtifactStage: Set<Int>] {
+        guard !current.changedOverrideFrames(comparedTo: stored).isEmpty else { return [:] }
+        var neighbours: [Int: [Int]] = [:]
+        for frame in frames {
+            neighbours[frame.frameIndex] = await frame.getAlignmentFrameIndices()
+        }
+        return current.framesAffectedByOverrides(comparedTo: stored,
+                                                 alignmentNeighbours: neighbours)
+    }
+
+    /// `deleteArtifacts(of:)` for single frames: each stage in `affected` over its own frames
+    /// within the given ranges.  Stages in `except` were already deleted over the whole range.
+    private func deleteArtifacts(
+      ofFrames affected: [ArtifactStage: Set<Int>],
+      except: Set<ArtifactStage>,
+      horizonFrames: [Int],
+      keypointFrames: [Int],
+      outputFrames: [Int],
+      frames: [FrameAirplaneRemover],
+      framesByIndex: [Int: FrameAirplaneRemover],
+      config: Config
+    ) async -> (touched: Set<Int>, alignmentInvalidated: Int) {
+        var touched: Set<Int> = []
+        var aligned = 0
+        for stage in ArtifactStage.allCases where !except.contains(stage) {
+            guard let indices = affected[stage] else { continue }
+            let h = horizonFrames.filter(indices.contains)
+            let k = keypointFrames.filter(indices.contains)
+            let o = outputFrames.filter(indices.contains)
+            let used: [Int]
+            switch stage {
+            case .horizon: used = h
+            case .mergedHorizon, .keypoints: used = k
+            default: used = o
+            }
+            guard !used.isEmpty else { continue }
+            // The only per-frame change to a merge is a static neighbour count, which the
+            // earth merge reads (an aligned one discards both merges with the alignment).
+            let r = await deleteArtifacts(of: [stage],
+                                          discardEarthMerge: true,
+                                          horizonFrames: h,
+                                          keypointFrames: k,
+                                          outputFrames: o,
+                                          frames: frames,
+                                          framesByIndex: framesByIndex,
+                                          config: config)
+            touched.formUnion(r.touched)
+            aligned += r.alignmentInvalidated
+        }
+        return (touched, aligned)
     }
 
     /// Deletes the artifacts of the `stale` stages over the given frames: horizon masks over
@@ -713,7 +788,10 @@ public final actor FrameGraphBuilder {
         let marker = PartialBuilds.load(fromTempOutputPath: config.tempOutputPath)
         for entry in marker.entries {
             let staleE = current.staleStages(comparedTo: entry.builtWith)
-            guard !staleE.isEmpty else { continue }
+            let overriddenE = await framesAffectedByOverrides(current,
+                                                              comparedTo: entry.builtWith,
+                                                              frames: frames)
+            guard !staleE.isEmpty || !overriddenE.isEmpty else { continue }
             let h = Set(range.horizon)
             let k = Set(range.keypoint)
             let o = Set(range.output)
@@ -722,7 +800,7 @@ public final actor FrameGraphBuilder {
             let eo = entry.output.filter { o.contains($0) }
             guard !(eh.isEmpty && ek.isEmpty && eo.isEmpty) else { continue }
             let described = ArtifactStage.allCases
-              .filter { staleE.contains($0) }
+              .filter { staleE.contains($0) || overriddenE[$0] != nil }
               .map { $0.logDescription }
               .joined(separator: ", ")
             Log.i("\(eo.count) frame(s) built by a partial run with other settings: " +
@@ -738,6 +816,16 @@ public final actor FrameGraphBuilder {
                                           config: config)
             touched.formUnion(r.touched)
             aligned += r.alignmentInvalidated
+            let single = await deleteArtifacts(ofFrames: overriddenE,
+                                               except: staleE,
+                                               horizonFrames: eh,
+                                               keypointFrames: ek,
+                                               outputFrames: eo,
+                                               frames: frames,
+                                               framesByIndex: framesByIndex,
+                                               config: config)
+            touched.formUnion(single.touched)
+            aligned += single.alignmentInvalidated
         }
         return (touched, aligned)
     }
@@ -771,7 +859,7 @@ public final actor FrameGraphBuilder {
             var marker = PartialBuilds.load(fromTempOutputPath: tempOutputPath)
             marker.remove(horizon: range.horizon, keypoint: range.keypoint,
                           output: range.output)
-            if stored == nil || !inputs.staleStages(comparedTo: stored).isEmpty {
+            if stored == nil || inputs.hasChanges(comparedTo: stored) {
                 marker.add(builtWith: inputs, horizon: range.horizon,
                            keypoint: range.keypoint, output: range.output)
             }
