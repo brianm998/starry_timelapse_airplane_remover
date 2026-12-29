@@ -72,7 +72,8 @@ public enum HorizonUploadError: Error, Equatable, Sendable {
 
 /// How patient the uploader is.  Times are in seconds.
 public struct HorizonUploadPolicy: Sendable {
-    /// Failures in a row, with no part getting through, before an upload gives up for now.
+    /// Failures in a row, with no new part getting through, before an upload gives up for now.
+    /// Sending again a part the relay had already acknowledged does not count as getting through.
     public var maxAttempts = 8
     public var firstDelay: TimeInterval = 2
     public var maxDelay: TimeInterval = 120
@@ -628,6 +629,8 @@ public actor HorizonSubmissionUploader {
     private func upload(_ id: String) async throws {
         guard let client else { return }
         var failures = 0
+        // parts the relay has answered for, as `<relay id>/<file>/<part>`
+        var acknowledged: Set<String> = []
         var completingWaited: TimeInterval = 0
         while true {
             try checkCancel(id)
@@ -661,7 +664,13 @@ public actor HorizonSubmissionUploader {
                     throw HorizonRelayError(status: 409, code: "retry")
                 }
                 if status.state == "open" {
-                    try await sendMissing(id, relayID, status) { failures = 0 }
+                    // Only the first time: a relay that accepts a part and never records it
+                    // must not keep this going for ever.
+                    try await sendMissing(id, relayID, status) { file, part in
+                        if acknowledged.insert("\(relayID)/\(file)/\(part)").inserted {
+                            failures = 0
+                        }
+                    }
                 }
                 try checkCancel(id)
                 setState(id, .completing)
@@ -735,7 +744,7 @@ public actor HorizonSubmissionUploader {
     /// Send, one at a time, the parts the relay does not list as received.
     private func sendMissing(_ id: String, _ relayID: String,
                              _ status: HorizonRelayClient.Parts,
-                             sent: () -> Void) async throws
+                             sent: (_ file: Int, _ part: Int) -> Void) async throws
     {
         guard let client, let files = records[id]?.files else { return }
         let partSize = status.partSize
@@ -771,7 +780,7 @@ public actor HorizonSubmissionUploader {
                                      interval: policy.progressInterval)
             { [weak self] bytes in await self?.progressed(id, bytes) }
             inFlight[id] = nil
-            sent()
+            sent(file, part)
             update(id) { $0.bytesSent += data.count }
         }
     }

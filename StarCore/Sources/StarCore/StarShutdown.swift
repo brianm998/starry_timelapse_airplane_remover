@@ -5,6 +5,8 @@ import logging
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif os(Windows)
+import ucrt
 #endif
 
 /*
@@ -134,6 +136,24 @@ public enum StarShutdown {
         #endif
     }
 
+    /// Ends the process after an orderly stop, running no exit handlers and no static destructors.
+    ///
+    /// `exit` runs them while dispatch queues and the Swift pool still have threads at work (preview pre-warm, ffmpeg
+    /// probes), which then use what has just been destroyed: stard died of SIGSEGV inside libdispatch on Linux this way.
+    /// So everything that has to be written must have been by the time this is called; only C's stdio buffers are
+    /// flushed here.  A build instrumented for coverage (`LLVM_PROFILE_FILE` set) still uses `exit`, because its
+    /// profile is written by an exit handler.
+    public static func quickExit(_ status: Int32) -> Never {
+        // All streams, by nil: the `stdout` and `stderr` globals are mutable vars, an error in Swift 6 on Linux.
+        fflush(nil)
+        if runsExitHandlers(environment: ProcessInfo.processInfo.environment) { exit(status) }
+        _exit(status)
+    }
+
+    static func runsExitHandlers(environment: [String: String]) -> Bool {
+        environment["LLVM_PROFILE_FILE"] != nil
+    }
+
     /// Whether an orderly shutdown is under way. Long-running work can poll this to bail out
     /// early rather than being cut off by the watchdog.
     public static var isShuttingDown: Bool {
@@ -256,7 +276,7 @@ public enum StarShutdown {
         Log.i("\(clientName) interrupted by \(name(of: signo)), shutting down")
         await logging.gremlin.finishLogging()
 
-        exit(128 + signo)
+        quickExit(128 + signo)
     }
 
     #endif   // !os(Windows)

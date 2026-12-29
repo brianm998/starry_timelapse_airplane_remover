@@ -25,7 +25,7 @@ final class DaemonRawCallNotificationTests: XCTestCase {
 
         // A stand-in daemon: replays the two frames, then stays up (stdin open) until terminated.
         let daemon = try DaemonProcess(binaryPath: "/bin/sh", scratchDir: "",
-                                       arguments: ["-c", "cat \"$0\"; sleep 30", fixture.path], idleTimeout: 10)
+                                       arguments: ["-c", "cat \"$0\"; exec sleep 30", fixture.path], idleTimeout: 10)
         defer { daemon.terminate() }
 
         let result = await daemon.rawCall(id: 1, method: "Daemon.Hello", payload: Data())

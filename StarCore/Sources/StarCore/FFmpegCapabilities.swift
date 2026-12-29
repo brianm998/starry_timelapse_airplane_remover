@@ -190,68 +190,48 @@ public final class FFmpegCapabilities: @unchecked Sendable {
         process.standardOutput = pipe
         process.standardError = pipe
 
-        let buffer = LockedBox(Data())
-        let eof = DispatchSemaphore(value: 0)
-        // Closed on the way out, not left to deallocation (see `ChildOutput.stop`); held while it is read, so a handler
-        // still in flight never reads a closed handle.  End of file is no guide: on Linux the handler can miss it.
-        let pipeClosed = LockedBox(false)
-        defer {
-            pipe.fileHandleForReading.readabilityHandler = nil
-            pipeClosed.withValue { closed in
-                try? pipe.fileHandleForReading.close()
-                closed = true
-            }
-        }
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            guard let data = pipeClosed.withValue({ closed in closed ? nil : handle.availableData }) else { return }
-            if data.isEmpty {
-                handle.readabilityHandler = nil
-                eof.signal()
-            } else {
-                buffer.withValue { $0.append(data) }
-            }
-        }
+        // Read as `shellOut` reads, not with a `readabilityHandler`: on Linux that is a libdispatch source on the
+        // descriptor, which was cancelled and then closed from another thread.
+        let collected = ChildOutput(pipe)
+        defer { collected.stop() }
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
 
         do {
             try process.run()
         } catch {
-            pipe.fileHandleForReading.readabilityHandler = nil
             return nil
         }
 
-        let timedOut = LockedBox(false)
-        let terminate = DispatchWorkItem {
-            guard process.isRunning else { return }
-            timedOut.set(true)
-            process.terminate()
+        func status(within seconds: TimeInterval) -> Int32? {
+            awaitExit(of: process, signalled: exited, collecting: collected, within: seconds)
         }
-        let killItem = DispatchWorkItem {
-            guard process.isRunning else { return }
-            #if os(Windows)
-            process.terminate()
-            #else
-            kill(process.processIdentifier, SIGKILL)
-            #endif
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: terminate)
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout + killGrace, execute: killItem)
 
-        let waited = exited.wait(timeout: .now() + timeout + killGrace + 0.5)
-        terminate.cancel()
-        killItem.cancel()
-        if waited == .timedOut {
-            pipe.fileHandleForReading.readabilityHandler = nil
-            return nil
+        var timedOut = false
+        var ended = status(within: timeout)
+        if ended == nil {
+            timedOut = true
+            process.terminate()
+            ended = status(within: killGrace)
+            if ended == nil {
+                #if os(Windows)
+                process.terminate()
+                #else
+                kill(process.processIdentifier, SIGKILL)
+                #endif
+                ended = status(within: 0.5)
+            }
         }
+        guard var result = ended else { return nil }
+
         // The rest of the output: at end of file at once, unless a grandchild holds the pipe.
-        _ = eof.wait(timeout: .now() + 1)
-        pipe.fileHandleForReading.readabilityHandler = nil
+        let drainDeadline = DispatchTime.now() + 1
+        while !collected.isAtEnd, DispatchTime.now() < drainDeadline {
+            collected.collect(for: 0.05)
+        }
 
-        var status = process.terminationStatus
-        if timedOut.get(), status == 0 { status = 124 }
-        return (status, String(decoding: buffer.get(), as: UTF8.self))
+        if timedOut, result == 0 { result = 124 }
+        return (result, String(decoding: collected.stdout, as: UTF8.self))
     }
 }
 
