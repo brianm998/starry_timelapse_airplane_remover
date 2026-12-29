@@ -59,6 +59,7 @@
   "ui.folder_access_*": {"side": "gui", "why": "platform: the macOS sandbox asks the user to grant folder access (FolderAccess.swift); the desktop is not sandboxed"},
   "ui.location_grant_message": {"side": "gui", "why": "platform: the macOS sandbox asks the user to grant folder access (FolderAccess.swift); the desktop is not sandboxed"},
   "ui.horizon_save_failed": {"side": "gui", "why": "engine: thrown by StarCore, which localises it before any client receives it; stard sends the desktop the finished text"},
+  "ui.render_video_edits_not_saved": {"side": "gui", "why": "engine: thrown by StarCore, which localises it before any client receives it; stard sends the desktop the finished text"},
   "ui.frames_differ_only_by_extension": {"side": "gui", "why": "engine: thrown by StarCore, which localises it before any client receives it; stard sends the desktop the finished text"},
   "ui.unsupported_bit_depth": {"side": "gui", "why": "engine: thrown by StarCore, which localises it before any client receives it; stard sends the desktop the finished text"},
   "ui.preview_creation_error": {"side": "gui", "why": "platform: logged by the gui's own preview operation (PreviewOp.swift); the desktop's previews are made by stard"},
