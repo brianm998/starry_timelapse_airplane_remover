@@ -1,6 +1,6 @@
 {
   "input_mode": "reduced",
-  "manifest_sha256": "272b05003e39b5cc02a721621a0cace273b3c2879fa85ee14f1e912129875ce5",
+  "manifest_sha256": "6f8f2ff27e5bfb4f8445bddea4f1151149d8f30c2400f5e77597e9fb946fc7ec",
   "sample_tolerances": {
     "ground_leak_pct": 1.0,
     "mean_error_pct": 0.5,
@@ -12,15 +12,15 @@
     "dev": {
       "aggregates": {
         "moving/per-frame/exact": {
-          "frames": 47,
+          "frames": 38,
           "metrics": {
-            "columns_off_pct": 14.124051816239316,
-            "mean_error_pct": 0.530783194038732,
-            "p95_error_pct": 2.399192982877934,
-            "signed_mean_pct": -0.1981529503307808,
-            "sky_iou": 0.9934818275367032
+            "columns_off_pct": 15.895482772435898,
+            "mean_error_pct": 0.5519907191403104,
+            "p95_error_pct": 2.3798039357111085,
+            "signed_mean_pct": -0.26923370407185016,
+            "sky_iou": 0.9930546274233905
           },
-          "samples": 5
+          "samples": 4
         },
         "stationary/band-guided/exact": {
           "frames": 1,
@@ -33,27 +33,54 @@
           },
           "samples": 1
         },
-        "stationary/per-frame/exact": {
-          "frames": 148,
+        "stationary/first-fit/exact": {
+          "frames": 1,
           "metrics": {
-            "columns_off_pct": 18.524138366284014,
-            "mean_error_pct": 1.9390829597446297,
-            "p95_error_pct": 5.430586521107442,
-            "signed_mean_pct": -1.797448150725043,
-            "sky_iou": 0.9776278080314431
+            "columns_off_pct": 6.5,
+            "mean_error_pct": 0.17508481516144128,
+            "p95_error_pct": 1.6378100140383716,
+            "signed_mean_pct": -0.014023748245203554,
+            "sky_iou": 0.9980230582115488
           },
-          "samples": 4
+          "samples": 1
+        },
+        "stationary/per-frame/approximate": {
+          "frames": 48,
+          "metrics": {
+            "ground_leak_pct": 1.374253936010905,
+            "sky_miss_pct": 0.33609067426133993
+          },
+          "samples": 1
+        },
+        "stationary/per-frame/exact": {
+          "frames": 196,
+          "metrics": {
+            "columns_off_pct": 20.975903486394557,
+            "mean_error_pct": 1.6059384586370888,
+            "p95_error_pct": 4.855708357190589,
+            "signed_mean_pct": -1.3083952512619081,
+            "sky_iou": 0.9811563916819985
+          },
+          "samples": 5
+        },
+        "stationary/temporal/approximate": {
+          "frames": 48,
+          "metrics": {
+            "ground_leak_pct": 0.004752114582986825,
+            "sky_miss_pct": 0.17704757223073517
+          },
+          "samples": 1
         },
         "stationary/temporal/exact": {
-          "frames": 148,
+          "frames": 196,
           "metrics": {
-            "columns_off_pct": 3.3515625,
-            "mean_error_pct": 0.3440364615426026,
-            "p95_error_pct": 2.4333670733745025,
-            "signed_mean_pct": -0.27184953359198993,
-            "sky_iou": 0.9960935317900961
+            "columns_off_pct": 2.7,
+            "mean_error_pct": 0.2979974447729762,
+            "p95_error_pct": 1.9935540148383086,
+            "signed_mean_pct": -0.23962114514913085,
+            "sky_iou": 0.9965721510818787
           },
-          "samples": 4
+          "samples": 5
         }
       },
       "samples": [
@@ -68,6 +95,18 @@
             "sky_iou": 0.9978873388262084
           },
           "path": "band-guided"
+        },
+        {
+          "category": "stationary/first-fit/exact",
+          "id": "79a13e978e91cd05",
+          "metrics": {
+            "columns_off_pct": 6.5,
+            "mean_error_pct": 0.17508481516144128,
+            "p95_error_pct": 1.6378100140383716,
+            "signed_mean_pct": -0.014023748245203554,
+            "sky_iou": 0.9980230582115488
+          },
+          "path": "first-fit"
         },
         {
           "category": "stationary/per-frame/exact",
@@ -97,23 +136,11 @@
           "category": "moving/per-frame/exact",
           "id": "p0-03_01_2025-a9-1",
           "metrics": {
-            "columns_off_pct": 8.794270833333334,
-            "mean_error_pct": 0.30445797194874197,
+            "columns_off_pct": 8.7578125,
+            "mean_error_pct": 0.30356916119706207,
             "p95_error_pct": 1.7776215033599,
-            "signed_mean_pct": -0.08433080364119394,
-            "sky_iou": 0.9962717932780003
-          },
-          "path": "per-frame"
-        },
-        {
-          "category": "moving/per-frame/exact",
-          "id": "p0-03_16_2024-a9-2",
-          "metrics": {
-            "columns_off_pct": 10.942307692307692,
-            "mean_error_pct": 0.3467612878214143,
-            "p95_error_pct": 1.7743156983663309,
-            "signed_mean_pct": 0.18473101265822786,
-            "sky_iou": 0.9957776323169789
+            "signed_mean_pct": -0.083441992889514,
+            "sky_iou": 0.9962821774922145
           },
           "path": "per-frame"
         },
@@ -130,26 +157,56 @@
           "path": "per-frame"
         },
         {
-          "category": "moving/per-frame/exact",
-          "id": "p0-07_11_2026-a9-1",
+          "category": "stationary/per-frame/exact",
+          "id": "p0-06_27_2022-a7riii-1",
           "metrics": {
-            "columns_off_pct": 14.98263888888889,
-            "mean_error_pct": 0.7528422409751524,
-            "p95_error_pct": 3.9120695942074284,
-            "signed_mean_pct": -0.7130736573422931,
-            "sky_iou": 0.9915333812569522
+            "columns_off_pct": 30.580078125,
+            "mean_error_pct": 1.2092485746641675,
+            "p95_error_pct": 3.895267104029992,
+            "signed_mean_pct": -0.5465320895813809,
+            "sky_iou": 0.9840642087883835
           },
           "path": "per-frame"
+        },
+        {
+          "category": "stationary/temporal/exact",
+          "id": "p0-06_27_2022-a7riii-1",
+          "metrics": {
+            "columns_off_pct": 0.09375,
+            "mean_error_pct": 0.11384137769447047,
+            "p95_error_pct": 0.23430178069353325,
+            "signed_mean_pct": -0.11070759137769447,
+            "sky_iou": 0.998486628249009
+          },
+          "path": "temporal"
+        },
+        {
+          "category": "stationary/per-frame/approximate",
+          "id": "p0-08_12_2023-a7riiia-3",
+          "metrics": {
+            "ground_leak_pct": 1.374253936010905,
+            "sky_miss_pct": 0.33609067426133993
+          },
+          "path": "per-frame"
+        },
+        {
+          "category": "stationary/temporal/approximate",
+          "id": "p0-08_12_2023-a7riiia-3",
+          "metrics": {
+            "ground_leak_pct": 0.004752114582986825,
+            "sky_miss_pct": 0.17704757223073517
+          },
+          "path": "temporal"
         },
         {
           "category": "stationary/per-frame/exact",
           "id": "p0-08_15_2026-a7riii-1-aurora",
           "metrics": {
-            "columns_off_pct": 36.49234693877551,
-            "mean_error_pct": 4.990033806399787,
-            "p95_error_pct": 8.287588699959835,
-            "signed_mean_pct": -4.96941584740738,
-            "sky_iou": 0.9417777392470504
+            "columns_off_pct": 36.503826530612244,
+            "mean_error_pct": 4.052398126542091,
+            "p95_error_pct": 6.9592410534973155,
+            "signed_mean_pct": -3.783985114664423,
+            "sky_iou": 0.9530033802609809
           },
           "path": "per-frame"
         },
@@ -169,11 +226,11 @@
           "category": "stationary/per-frame/exact",
           "id": "p0-09_16_2023-a7sii-1",
           "metrics": {
-            "columns_off_pct": 28.496744791666668,
-            "mean_error_pct": 2.459971752651692,
-            "p95_error_pct": 11.22777257838091,
-            "signed_mean_pct": -2.144696980775231,
-            "sky_iou": 0.9722392043213558
+            "columns_off_pct": 28.688151041666668,
+            "mean_error_pct": 2.4617228932693807,
+            "p95_error_pct": 11.217048822336613,
+            "signed_mean_pct": -2.1357828585634073,
+            "sky_iou": 0.9722200380773734
           },
           "path": "per-frame"
         },
@@ -206,10 +263,10 @@
           "id": "p0-10_17_2026-fx3-1",
           "metrics": {
             "columns_off_pct": 0.8418367346938775,
-            "mean_error_pct": 0.07467852606648649,
+            "mean_error_pct": 0.07467494484925463,
             "p95_error_pct": 0.2884073610726465,
-            "signed_mean_pct": -0.05457834748312053,
-            "sky_iou": 0.9991090621227282
+            "signed_mean_pct": -0.05457476626588866,
+            "sky_iou": 0.999109104848617
           },
           "path": "per-frame"
         },
@@ -224,19 +281,69 @@
             "sky_iou": 0.9989253518801373
           },
           "path": "temporal"
+        },
+        {
+          "category": "moving/per-frame/exact",
+          "id": "p0-11_30_2024-a9-1",
+          "metrics": {
+            "columns_off_pct": 18.923076923076923,
+            "mean_error_pct": 0.6545392459158281,
+            "p95_error_pct": 3.209636121028526,
+            "signed_mean_pct": -0.6154015200692415,
+            "sky_iou": 0.9921100013697625
+          },
+          "path": "per-frame"
         }
       ]
     },
     "holdout": {
       "aggregates": {
+        "moving/per-frame/approximate": {
+          "frames": 13,
+          "metrics": {
+            "ground_leak_pct": 0.21605752081257368,
+            "sky_miss_pct": 0.14615726942131302
+          },
+          "samples": 1
+        },
+        "moving/per-frame/exact": {
+          "frames": 22,
+          "metrics": {
+            "columns_off_pct": 13.067708333333332,
+            "mean_error_pct": 0.5504564139629188,
+            "p95_error_pct": 2.895284118912811,
+            "signed_mean_pct": -0.26302631170335106,
+            "sky_iou": 0.9936454196014699
+          },
+          "samples": 2
+        },
         "stationary/band-guided/exact": {
           "frames": 1,
           "metrics": {
             "columns_off_pct": 0.5,
-            "mean_error_pct": 0.05267396907216495,
+            "mean_error_pct": 0.05268861293345829,
             "p95_error_pct": 0.32802249297094654,
-            "signed_mean_pct": 0.044824859418931585,
-            "sky_iou": 0.9993337641547334
+            "signed_mean_pct": 0.04486879100281162,
+            "sky_iou": 0.9993335791817397
+          },
+          "samples": 1
+        },
+        "stationary/first-fit/exact": {
+          "frames": 1,
+          "metrics": {
+            "columns_off_pct": 0.5625,
+            "mean_error_pct": 0.04500058575445173,
+            "p95_error_pct": 0.32802249297094654,
+            "signed_mean_pct": 0.04500058575445173,
+            "sky_iou": 0.9994307923729512
+          },
+          "samples": 1
+        },
+        "stationary/per-frame/approximate": {
+          "frames": 41,
+          "metrics": {
+            "ground_leak_pct": 0,
+            "sky_miss_pct": 0.10653636325933191
           },
           "samples": 1
         },
@@ -244,12 +351,20 @@
           "frames": 50,
           "metrics": {
             "columns_off_pct": 11.370442708333334,
-            "mean_error_pct": 0.48698270057462223,
-            "p95_error_pct": 1.7226160387700555,
-            "signed_mean_pct": 0.37757648300765717,
-            "sky_iou": 0.9939703215916404
+            "mean_error_pct": 0.4854119140358607,
+            "p95_error_pct": 1.7196913780307013,
+            "signed_mean_pct": 0.3791423951118531,
+            "sky_iou": 0.9939894407816926
           },
           "samples": 2
+        },
+        "stationary/temporal/approximate": {
+          "frames": 41,
+          "metrics": {
+            "ground_leak_pct": 0,
+            "sky_miss_pct": 0.012093075905495423
+          },
+          "samples": 1
         },
         "stationary/temporal/exact": {
           "frames": 50,
@@ -265,7 +380,7 @@
       }
     }
   },
-  "star_sha": "b33b9121d8108ba32174414d3b6266ef96294ccb-dirty",
+  "star_sha": "f3402c1002f4362a6fb530f44e9cfb2014b90f68-dirty",
   "tolerances": {
     "columns_off_pct": null,
     "ground_leak_pct": 0.2,

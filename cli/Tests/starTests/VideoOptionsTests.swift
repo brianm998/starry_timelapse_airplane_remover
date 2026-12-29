@@ -1,5 +1,8 @@
 import ArgumentParser
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import StarCore
 @testable import star
 
@@ -103,6 +106,27 @@ extension VideoOptionsTests {
         let log = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         try verify(downloads, process.terminationStatus, log)
+    }
+
+    func testAStoppedDownloadStubServerLeavesTheNextOneAlone() async throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var stopped: [DownloadStubServer] = []
+        for round in 0..<300 {
+            let old = try DownloadStubServer(body: Data("old".utf8), contentType: "text/plain")
+            old.stop()
+            stopped.append(old)
+            let next = try DownloadStubServer(body: Data("next".utf8), contentType: "text/plain")
+            defer { next.stop() }
+            var answers: [String] = []
+            for _ in 0..<4 {
+                let request = URLRequest(url: try XCTUnwrap(URL(string: next.base + "/x")), timeoutInterval: 10)
+                let data = try? await session.data(for: request).0
+                answers.append(String(decoding: data ?? Data(), as: UTF8.self))
+            }
+            XCTAssertEqual(answers, Array(repeating: "next", count: 4), "round \(round)")
+            if answers != Array(repeating: "next", count: 4) { break }
+        }
     }
 
     func testURLInputDownloadsThenProcesses() throws {

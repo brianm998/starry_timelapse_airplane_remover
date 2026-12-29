@@ -67,6 +67,25 @@ final class VideoDownloadTests: XCTestCase {
         XCTAssertEqual(files(), [], file: file, line: line)
     }
 
+    func testAStoppedStubServerLeavesTheNextOneAlone() async throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        var stopped: [VideoDownloadStubServer] = []
+        for round in 0..<300 {
+            let old = try VideoDownloadStubServer()
+            old.stop()
+            stopped.append(old)
+            let next = try VideoDownloadStubServer()
+            defer { next.stop() }
+            for _ in 0..<4 {
+                let request = URLRequest(url: try XCTUnwrap(URL(string: next.base + "/x")), timeoutInterval: 10)
+                _ = try? await session.data(for: request)
+            }
+            XCTAssertEqual(next.requests.count, 4, "round \(round)")
+            if next.requests.count != 4 { break }
+        }
+    }
+
     func testDownloadsNamedVideo() async throws {
         try requireVideo()
         server.set("/get", .response(status: 200, headers: [

@@ -11,7 +11,10 @@ import Glibc
 final class DownloadStubServer: @unchecked Sendable {
     private let body: Data
     private let contentType: String
+    private let lock = NSLock()
     private var listener: Int32 = -1
+    /// Signalled when the accept thread will not touch `listener` again.
+    private let acceptDone = DispatchSemaphore(value: 0)
     private(set) var port: UInt16 = 0
 
     var base: String { "http://127.0.0.1:\(port)" }
@@ -38,10 +41,13 @@ final class DownloadStubServer: @unchecked Sendable {
         guard fd >= 0, bound else { throw CocoaError(.featureUnsupported) }
         listener = fd
         port = UInt16(bigEndian: address.sin_port)
+        let done = acceptDone
         Thread.detachNewThread { [weak self] in
+            defer { done.signal() }
             while true {
                 let connection = accept(fd, nil, nil)
                 if connection < 0 { return }
+                if self?.stopping ?? true { close(connection); return }
                 Thread.detachNewThread { [weak self] in
                     self?.serve(connection)
                     close(connection)
@@ -50,9 +56,38 @@ final class DownloadStubServer: @unchecked Sendable {
         }
     }
 
+    private var stopping: Bool { lock.lock(); defer { lock.unlock() }; return listener < 0 }
+
+    /// The descriptor is closed only once the accept thread has left it: the next socket opened
+    /// gets the same number, and a thread that started late would accept on that one.
     func stop() {
-        shutdown(listener, Int32(SHUT_RDWR))
-        close(listener)
+        lock.lock()
+        let fd = listener
+        listener = -1
+        lock.unlock()
+        guard fd >= 0 else { return }
+        wake()
+        acceptDone.wait()
+        close(fd)
+    }
+
+    /// A connection of its own, to bring `accept` back.
+    private func wake() {
+        #if canImport(Darwin)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = port.bigEndian
+        _ = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        close(fd)
     }
 
     private func serve(_ fd: Int32) {
