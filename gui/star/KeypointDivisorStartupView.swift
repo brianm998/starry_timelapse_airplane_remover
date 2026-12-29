@@ -154,7 +154,7 @@ struct KeypointDivisorStartupView: View {
 
     private var advice: Config.KeypointDivisorAdvice? {
         viewModel?.config.config()
-          .keypointDivisorAdvice(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+          .keypointDivisorAdvice(physicalMemory: MachineMemory.budgetBytes)
     }
 
     var body: some View {
@@ -404,7 +404,7 @@ struct KeypointDivisorStartupView: View {
 
     /// The machine's memory, as someone would say it out loud.
     private static var memoryDescription: String {
-        let gb = ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024)
+        let gb = MachineMemory.budgetBytes / (1024 * 1024 * 1024)
         return "\(gb)GB"
     }
 }

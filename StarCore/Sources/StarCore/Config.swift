@@ -1494,6 +1494,9 @@ public struct Config: Codable, Sendable {
     ///
     /// `physicalMemory` is a parameter so tests can ask about a machine they are not
     /// running on; nothing in the pipeline passes it.
+    ///
+    /// The real figure, not `MachineMemory.budgetBytes`: this one changes the output and
+    /// is saved with the config, and `STAR_MEMORY_LIMIT_MB` must do neither.
     mutating public func resolveAutomaticKeypointDivisor(
       physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
     ) {
