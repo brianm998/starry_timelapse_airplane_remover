@@ -1,0 +1,439 @@
+name: macOS nightly
+
+# The one clean-machine check of macOS on a GitHub runner, besides the full Gherkin matrix (gherkin-nightly.yml).
+# A push to develop no longer runs these: MASON builds and tests on its own Macs before landing (.mason/landing.toml).
+# Here is what those runs do not cover: a clean checkout with the runner's own Xcode, GPU merge left on, the macOS
+# warning gate, the release build of the cli with its installer package, the desktop app, and both on a fresh runner.
+# The steps are copies of the ones named beside each job; .github/scripts/test_macos_nightly.py fails when a copy
+# differs from its source. A workflow of its own, so that no skipped job of a push can clear a red one here in MASON's
+# CI watch. At most two of its jobs run at once (the account runs 5 macOS jobs at a time).
+
+on:
+  schedule:
+    - cron: '0 5 * * *'   # 05:00 UTC, two hours before gherkin-nightly.yml
+  workflow_dispatch:
+
+concurrency:
+  group: macos-nightly-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  opencv-macos:
+    name: OpenCV (macos)
+    permissions:
+      contents: write
+    uses: ./.github/workflows/opencv.yml
+    with:
+      platforms: macos
+
+  ffmpeg-macos:
+    name: ffmpeg (macos)
+    uses: ./.github/workflows/ffmpeg-gpu.yml
+    with:
+      platforms: macos
+
+  # pr-gate.yml's `macos` and cli.yml's `macos`. A red step does not hide the other half.
+  package-tests:
+    name: StarCore tests and cli package (macos-15)
+    needs: [opencv-macos, ffmpeg-macos]
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install Eigen3 via Homebrew
+        run: brew install eigen
+
+      - name: Download OpenCV
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: opencv-macos
+          path: opencv
+
+      - name: Fetch ffmpeg/ffprobe
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ffmpeg-macos-universal
+          path: external_binaries/bin
+
+      - name: Make ffmpeg/ffprobe executable and point STAR_FFMPEG_DIR at them
+        run: |
+          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
+          external_binaries/bin/ffmpeg -hide_banner -version
+          external_binaries/bin/ffprobe -hide_banner -version
+          echo "STAR_FFMPEG_DIR=$GITHUB_WORKSPACE/external_binaries/bin" >> "$GITHUB_ENV"
+
+      - name: Cache StarDecisionTrees
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/macos
+            StarDecisionTrees/include/release/macos
+          key: dt-macos15-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+
+      - name: Build StarDecisionTrees (if not cached)
+        id: deps
+        run: |
+          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
+            cd StarDecisionTrees && ./release.sh
+          fi
+
+      - name: Build cli and daemon
+        shell: bash
+        run: |
+          swift build --package-path cli 2>&1 | tee cli-build.log
+          swift build --package-path daemon 2>&1 | tee daemon-build.log
+
+      - name: StarCore tests
+        shell: bash
+        run: >-
+          python3 .mason/scripts/shards.py --package-path StarCore --bundle StarCorePackageTests
+          --junit .build/test-StarCore.xml --workers 3
+          --shard HorizonConsensusTests,OutlierGroupsTests --shard VideoFrameSourceTests,HorizonSubmissionTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests
+          2>&1 | tee starcore-test.log
+
+      - name: Prove tests ran (not a vacuous green)
+        run: |
+          # With ffmpeg, develop run 52152085585 executed 2104 tests and skipped 11. Allow four more skips.
+          scripts/ci/prove-tests-ran.sh starcore-test.log 2061 15 "macOS StarCore"
+          # The ffmpeg tests skip where the tools are missing, so each class must show a pass, and no failure.
+          # Matches both XCTest line formats.
+          for class in VideoConvertTests VideoFrameSourceTests VideoDownloadTests; do
+            grep -Eq "Test Case '[^']*$class[. ][^']*' passed" starcore-test.log ||
+              { echo "::error::no test of $class passed in starcore-test.log"; exit 1; }
+            if grep -E "Test Case '[^']*$class[. ][^']*' failed" starcore-test.log; then
+              echo "::error::a test of $class failed in starcore-test.log"; exit 1
+            fi
+          done
+
+      - name: No new compiler warnings
+        run: >-
+          python3 scripts/ci/check_warnings.py
+          --must-compile star --must-compile stard --must-compile StardLib --must-compile StarCore --must-compile StarCoreTests
+          cli-build.log daemon-build.log starcore-test.log
+
+      - name: Build CLI
+        id: release
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        working-directory: cli
+        run: |
+          swift build -c release
+          strip .build/release/star
+
+      - name: Smoke-test CLI
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          # The 7GB hosted runner really is short on memory: the MemoryMonitor breakdown line shows
+          # ~4.0GB counted as available (free + purgeable + file cache) and ~3.4GB of runner-owned
+          # anonymous + wired + compressed pages that star cannot reclaim (star itself is ~50MB).
+          # Each op asks for ~2.2GB, so against the default 2GB floor the headroom is ~140MB short and
+          # the first op waits a minute for a forced admission. Same override as the gherkin jobs.
+          STAR_SYSTEM_FLOOR_MB: 512
+        run: |
+          cli/.build/release/star -l info test_data/test_a7sii_10 star-smoke-output
+          # Count the visible directory entries as in the existing smoke test.
+          # shellcheck disable=SC2012
+          ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
+          if [ "$ACTUAL" -ne 19 ]; then
+            echo "::error::Expected 19 output files, got $ACTUAL"
+            ls -la star-smoke-output/ || true
+            exit 1
+          fi
+          echo "Smoke test passed: $ACTUAL/19 output files"
+
+      - name: Check the package's resources match what SwiftPM bundles
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
+
+      - name: Build the installer package (unsigned)
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        run: |
+          VERSION=$(cd StarCore && perl version.pl)
+          cli/make_pkg.sh cli/.build/release/star StarCore/Sources/StarCore/Resources \
+            "$VERSION" "cli/.build/star_cli_${VERSION}_unsigned.pkg"
+
+      - name: Upload unsigned .pkg
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: star-cli-macos-pkg-unsigned
+          path: cli/.build/star_cli_*_unsigned.pkg
+          retention-days: 3
+          if-no-files-found: error
+          include-hidden-files: true
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macos-nightly-log
+          path: |
+            starcore-test.log
+            *-build.log
+
+  # wgpu.yml's `macos`, gpu-merge.yml's `gpu-merge`, and the app image of kotlin-client.yml's `macos-signed`, unsigned.
+  # The cache keys are those of the release jobs (kotlin-client.yml macos-signed, cli.yml macos-signed-release), which
+  # restore what this job saves on develop.
+  metal-app:
+    name: Metal tests and desktop app (xcode-27)
+    needs: ffmpeg-macos
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      STAR_REQUIRE_MACOS_ICON: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Install Eigen3 via Homebrew
+        run: brew install eigen
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ffmpeg-macos-universal
+          path: ffmpeg-bin
+
+      - name: Check ffmpeg/ffprobe are universal
+        run: |
+          chmod +x ffmpeg-bin/*
+          for t in ffmpeg ffprobe; do
+            archs="$(lipo -archs "ffmpeg-bin/$t")"
+            echo "$t: $archs"
+            case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "$t lacks an arm64 or x86_64 slice" >&2; exit 1 ;; esac
+          done
+
+      - name: Set up JDK 21 (Temurin — bundles jpackage; non-Homebrew vendor)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-read-only: true
+          cache-cleanup: on-success
+
+      - name: OpenCV cache key
+        id: opencv-key
+        shell: bash
+        run: echo "key=$(opencv/cache_key.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache OpenCV
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            opencv/lib/macos
+            opencv/include
+          key: opencv-release-macos15-${{ steps.opencv-key.outputs.key }}
+
+      - name: Toolchain id for the cache key
+        id: toolchain
+        run: echo "id=$(xcodebuild -version | tr -c 'A-Za-z0-9.\n' _ | tr '\n' - | sed 's/-$//')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache StarDecisionTrees
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            StarDecisionTrees/lib/release/macos
+            StarDecisionTrees/include/release/macos
+          key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+
+      - name: Build OpenCV (if not cached)
+        run: |
+          if [ ! -f opencv/lib/macos/libopencv2.a ]; then cd opencv && ./release.sh; else echo "OpenCV: restored from cache"; fi
+
+      - name: Build StarDecisionTrees (if not cached)
+        id: deps
+        run: |
+          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then cd StarDecisionTrees && ./release.sh; else echo "StarDecisionTrees: restored from cache"; fi
+
+      - name: Fetch wgpu-native
+        run: wgpu/fetch.sh
+
+      - name: Test the wgpu backend
+        # explicit shell: bash runs with -o pipefail, so the exit status of swift test survives `| tee`
+        shell: bash
+        env:
+          STAR_WGPU: '1'
+          STAR_WGPU_ALLOW_CPU_ADAPTER: '1'
+        run: |
+          swift test --package-path StarCpp --filter StarCppWGPUTests 2>&1 | tee wgpu-test.log
+          # a skipped suite is a pass to XCTest; say so loudly, and fail if nothing ran at all
+          grep -E "Executed [0-9]+ tests?, with ([0-9]+ tests? skipped and )?0 failures" wgpu-test.log
+          grep -E "wgpu backend ready on" wgpu-test.log
+
+      - name: Assert the CPU-merge override is unset
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        shell: bash
+        run: |
+          if [ -n "${STAR_USE_GPU_FOR_MERGE+x}" ]; then
+            echo "STAR_USE_GPU_FOR_MERGE is set to '$STAR_USE_GPU_FOR_MERGE'; the GPU tests would skip" >&2
+            exit 1
+          fi
+          if [ -n "${STAR_WGPU+x}" ]; then
+            echo "STAR_WGPU must be unset here" >&2
+            exit 1
+          fi
+
+      - name: Run the GPU merge tests
+        id: gpu
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        # explicit shell: bash runs with -o pipefail, so the exit status of swift test survives `| tee`
+        shell: bash
+        run: |
+          swift test --package-path StarCpp --filter 'GPUOpsTests|GPUOpsConcurrencyStressTests|GPUBufferLifetimeTests|GPUMergeEnvironmentTests|ZeroCopyReadbackTests|CloudAwareMergeTests' 2>&1 | tee gpu-tests.log
+
+      - name: Prove the GPU tests ran
+        if: ${{ !cancelled() && steps.gpu.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          # a skipped test is a pass to XCTest, so say so loudly
+          if ! grep -qE "Test Suite 'GPUOpsTests' passed" gpu-tests.log; then
+            echo "GPUOpsTests did not pass as a suite" >&2; exit 1
+          fi
+          # both XCTest line formats: "Test Case '-[Mod.GPUOpsTests t]' skipped" and "Test Case 'GPUOpsTests.t' skipped"
+          if grep -E "Test Case '(-\[)?(StarCppBridgeMacTests\.)?GPUOpsTests[. ].*' skipped" gpu-tests.log; then
+            echo "GPUOpsTests skipped tests: the GPU did not run" >&2; exit 1
+          fi
+          passed=$(grep -cE "Test Case '(-\[)?(StarCppBridgeMacTests\.)?GPUOpsTests[. ].*' passed" gpu-tests.log || true)
+          echo "GPUOpsTests cases passed: $passed"
+          # 11 = number of `func test` in final class GPUOpsTests (GPUOpsTests.swift); update when tests are added or removed
+          if [ "$passed" -lt 11 ]; then
+            echo "expected at least 11 GPUOpsTests cases passed, got $passed" >&2; exit 1
+          fi
+
+      - name: Build stard (release)
+        id: stard
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        working-directory: daemon
+        run: swift build -c release
+
+      - name: Build the app image (ad hoc signed)
+        id: app
+        if: ${{ !cancelled() && steps.stard.outcome == 'success' }}
+        working-directory: star-desktop
+        run: |
+          ./gradlew createDistributable -Pffmpegdir="$PWD/../ffmpeg-bin" --no-daemon --stacktrace
+          tar -C build/compose/binaries/main/app -cf ../star-desktop-app.tar .
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        with:
+          name: app-image-macos
+          path: star-desktop-app.tar
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macos-nightly-metal-logs
+          path: |
+            wgpu-test.log
+            gpu-tests.log
+          if-no-files-found: ignore
+
+  # cli.yml's `macos-e2e` and kotlin-client.yml's `macos-e2e`, on one runner with no build tree. The app goes first:
+  # its engine must find its resources in the app, not in the /usr/local/share/star the .pkg installs.
+  fresh-runner:
+    name: desktop app and cli .pkg on a fresh runner (macos-15)
+    needs: [package-tests, metal-app]
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          sparse-checkout: |
+            cli/packaging
+            star-desktop/packaging
+            test_data/test_a7sii_10
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        id: app
+        with:
+          name: app-image-macos
+
+      - name: Unpack the app image
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        # Workspace-relative paths: on Windows, $RUNNER_TEMP is a D:\ path, and GNU tar reads
+        # a colon in a path as host:path.
+        run: mkdir -p e2e-app && tar -C e2e-app -xf star-desktop-app.tar
+
+      - name: Licence files are in the app
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "e2e-app/Star.app/Contents/app/resources/$f" || { echo "::error::$f is missing or empty in the app's resources"; exit 1; }
+          done
+
+      - name: Star --self-test
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: bash star-desktop/packaging/self-test.sh e2e-app e2e-work
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        id: pkg
+        if: ${{ !cancelled() }}
+        with:
+          name: star-cli-macos-pkg-unsigned
+          path: e2e-pkg
+
+      - name: Install the .pkg
+        id: installed
+        if: ${{ !cancelled() && steps.pkg.outcome == 'success' }}
+        run: |
+          sudo installer -pkg e2e-pkg/star_cli_*_unsigned.pkg -target / -verbose
+          find /usr/local/bin/star /usr/local/share/star -maxdepth 3
+
+      - name: Licence files are installed
+        if: ${{ !cancelled() && steps.installed.outcome == 'success' }}
+        run: |
+          for f in COPYING THIRD-PARTY-NOTICES.txt; do
+            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
+          done
+
+      - name: star self-test
+        if: ${{ !cancelled() && steps.installed.outcome == 'success' }}
+        run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work-cli
+
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          sleep 15  # ReportCrash writes the .ips asynchronously
+          mkdir -p crash-reports
+          cp ~/Library/Logs/DiagnosticReports/*star* crash-reports/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/Retired/*star* crash-reports/ 2>/dev/null || true
+          cp -R "$HOME/Library/Application Support/star/runs" crash-reports/runs 2>/dev/null || true
+          ls -la crash-reports
+
+      - name: Upload crash reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: star-macos-e2e-crash-reports
+          path: crash-reports
+          if-no-files-found: ignore
+
+      - name: Keep the app's report and engine log
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: e2e-macos-report
+          path: |
+            e2e-work/self-test.txt
+            e2e-work/scratch/logs/
+          retention-days: 14
+          if-no-files-found: ignore
