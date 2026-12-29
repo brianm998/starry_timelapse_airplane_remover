@@ -1022,10 +1022,12 @@ final public actor FrameOutlierProcessor {
         return didChange
     }
     
+    /// Decide every group inside the rectangle. True if any decision changed or any group came out of the trash.
+    @discardableResult
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool,
                                       between startLocation: CGPoint,
                                       and endLocation: CGPoint,
-                                      includingTrash: Bool) async throws
+                                      includingTrash: Bool) async throws -> Bool
     {
         editsStarted += 1
         editsInFlight += 1
@@ -1047,6 +1049,7 @@ final public actor FrameOutlierProcessor {
         if didChange { await frame?.markAsChanged() }
         await frame?.updateCombineSubjects()
         try await writePromotions()
+        return didChange
     }
     // Mark - File output
 
