@@ -1240,6 +1240,15 @@ message HorizonSubmissionOptions {
   repeated string tags          = 5;
   string notes                  = 6;
   string scene_group            = 7;  // the shoot; empty = the sequence's name
+  // Moving sequences only; a stationary one has a single mask and ignores both.
+  repeated int32 frames         = 8;  // the painted frames to send; empty = all
+  repeated HorizonSubmissionFrameDetails frame_details = 9;  // a repeated frame_index: the last one wins
+}
+// Where one painted frame differs from the set.
+message HorizonSubmissionFrameDetails {
+  int32 frame_index                    = 1;
+  HorizonSubmissionPrecision precision = 2;  // unspecified = the set's
+  repeated string tags                 = 3;  // the frame's whole list, replacing the set's
 }
 // Which frames would be sent and about how many bytes.  Errors: 404 unknown session, 422 cannot be packaged.
 message EstimateHorizonSubmissionRequest { string session_id = 1; HorizonSubmissionOptions options = 2; }

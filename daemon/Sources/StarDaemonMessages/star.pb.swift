@@ -5045,6 +5045,31 @@ public struct Star_V1_HorizonSubmissionOptions: Sendable {
   /// the shoot; empty = the sequence's name
   public var sceneGroup: String = String()
 
+  /// Moving sequences only; a stationary one has a single mask and ignores both.
+  public var frames: [Int32] = []
+
+  /// a repeated frame_index: the last one wins
+  public var frameDetails: [Star_V1_HorizonSubmissionFrameDetails] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Where one painted frame differs from the set.
+public struct Star_V1_HorizonSubmissionFrameDetails: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var frameIndex: Int32 = 0
+
+  /// unspecified = the set's
+  public var precision: Star_V1_HorizonSubmissionPrecision = .unspecified
+
+  /// the frame's whole list, replacing the set's
+  public var tags: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -12448,7 +12473,7 @@ extension Star_V1_GetAutomaticHorizonResponse: SwiftProtobuf.Message, SwiftProto
 
 extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionOptions"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}licence\0\u{3}extra_frames\0\u{3}full_resolution_extras\0\u{1}precision\0\u{1}tags\0\u{1}notes\0\u{3}scene_group\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}licence\0\u{3}extra_frames\0\u{3}full_resolution_extras\0\u{1}precision\0\u{1}tags\0\u{1}notes\0\u{3}scene_group\0\u{1}frames\0\u{3}frame_details\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -12463,6 +12488,8 @@ extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.tags) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.notes) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.sceneGroup) }()
+      case 8: try { try decoder.decodeRepeatedInt32Field(value: &self.frames) }()
+      case 9: try { try decoder.decodeRepeatedMessageField(value: &self.frameDetails) }()
       default: break
       }
     }
@@ -12490,6 +12517,12 @@ extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf
     if !self.sceneGroup.isEmpty {
       try visitor.visitSingularStringField(value: self.sceneGroup, fieldNumber: 7)
     }
+    if !self.frames.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.frames, fieldNumber: 8)
+    }
+    if !self.frameDetails.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.frameDetails, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -12501,6 +12534,48 @@ extension Star_V1_HorizonSubmissionOptions: SwiftProtobuf.Message, SwiftProtobuf
     if lhs.tags != rhs.tags {return false}
     if lhs.notes != rhs.notes {return false}
     if lhs.sceneGroup != rhs.sceneGroup {return false}
+    if lhs.frames != rhs.frames {return false}
+    if lhs.frameDetails != rhs.frameDetails {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_HorizonSubmissionFrameDetails: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionFrameDetails"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}frame_index\0\u{1}precision\0\u{1}tags\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.frameIndex) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.precision) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.tags) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.frameIndex != 0 {
+      try visitor.visitSingularInt32Field(value: self.frameIndex, fieldNumber: 1)
+    }
+    if self.precision != .unspecified {
+      try visitor.visitSingularEnumField(value: self.precision, fieldNumber: 2)
+    }
+    if !self.tags.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.tags, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_HorizonSubmissionFrameDetails, rhs: Star_V1_HorizonSubmissionFrameDetails) -> Bool {
+    if lhs.frameIndex != rhs.frameIndex {return false}
+    if lhs.precision != rhs.precision {return false}
+    if lhs.tags != rhs.tags {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
