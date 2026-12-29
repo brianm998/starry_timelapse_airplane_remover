@@ -86,6 +86,20 @@ final class SequenceOwnershipTests: XCTestCase {
     }
 
     #if !os(Windows)
+    /// The folder is not there when it is claimed and is when it is asked about.
+    func testASymlinkedPathIsTheSameSequenceBeforeAndAfterItsFolderIsMade() throws {
+        let link = "\(scratch)/link"
+        try fm.createDirectory(atPath: "\(scratch)/real", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: link, withDestinationPath: "\(scratch)/real")
+
+        let claim = try SequenceOwnership.claim(folder: "\(link)/star_temp_x", client: .cli)
+        defer { claim.release() }
+
+        XCTAssertTrue(SequenceOwnership.holds(folder: "\(link)/star_temp_x"))
+        XCTAssertTrue(SequenceOwnership.holds(folder: "\(scratch)/real/star_temp_x"))
+        XCTAssertNil(SequenceOwnership.otherOwner(folder: "\(link)/star_temp_x"))
+    }
+
     func testAFolderThatCannotBeWrittenBlocksNobody() throws {
         try XCTSkipIf(getuid() == 0, "root writes anywhere")
         try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: scratch)

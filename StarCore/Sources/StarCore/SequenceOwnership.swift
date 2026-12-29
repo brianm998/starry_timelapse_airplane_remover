@@ -52,7 +52,16 @@ public enum SequenceOwnership {
 
     public static let folderName = "owners"
 
-    public static func ownersFolder(in folder: String) -> String { "\(resolvedPath(folder))/\(folderName)" }
+    public static func ownersFolder(in folder: String) -> String { "\(key(folder))/\(folderName)" }
+
+    /// One spelling for a folder whether or not it is there yet: symlinks are only followed in what exists, so the part
+    /// that does is resolved and the rest put back on the end.
+    public static func key(_ folder: String) -> String {
+        let url = URL(fileURLWithPath: folder).standardizedFileURL
+        let parent = url.deletingLastPathComponent().path
+        if FileManager.default.fileExists(atPath: url.path) || parent == url.path { return resolvedPath(url.path) }
+        return (key(parent) as NSString).appendingPathComponent(url.lastPathComponent)
+    }
 
     /// The temp folder the sequence of a video's frames will have, known before any of them is extracted: `framesParent` as
     /// `VideoFrameSource.outputFolder` takes it, and the output beside the frames unless `outputPath` says otherwise.
@@ -68,7 +77,7 @@ public enum SequenceOwnership {
     /// `openAnyway`, which takes it alongside them.
     public static func claim(folder: String, client: Client, openAnyway: Bool = false) throws -> SequenceClaim {
         guard !folder.isEmpty else { return SequenceClaim(key: nil) }
-        let key = resolvedPath(folder)
+        let key = key(folder)
         registryLock.lock()
         defer { registryLock.unlock() }
         if registry[key] != nil {
@@ -90,7 +99,7 @@ public enum SequenceOwnership {
     /// The client of another live process that has `folder`, nil when there is none.  Removes leftovers on the way.
     public static func otherOwner(folder: String) -> Client? {
         guard !folder.isEmpty else { return nil }
-        let key = resolvedPath(folder)
+        let key = key(folder)
         registryLock.lock()
         defer { registryLock.unlock() }
         return scan(key, excluding: registry[key]?.id)
@@ -100,7 +109,7 @@ public enum SequenceOwnership {
     public static func holds(folder: String) -> Bool {
         registryLock.lock()
         defer { registryLock.unlock() }
-        return registry[resolvedPath(folder)] != nil
+        return registry[key(folder)] != nil
     }
 
     /// Gives up everything this process has, for a process that is quitting.
@@ -113,7 +122,7 @@ public enum SequenceOwnership {
 
     /// For tests: an owner as another process would be, outside this process's count.  It goes when the result is released.
     public static func holdAsAnotherProcess(folder: String, client: Client) -> ForeignSequenceOwner? {
-        let key = resolvedPath(folder)
+        let key = key(folder)
         return record(in: key, client: client).map { ForeignSequenceOwner(folder: key, owned: $0) }
     }
 

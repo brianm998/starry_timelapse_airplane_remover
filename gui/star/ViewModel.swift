@@ -223,7 +223,7 @@ public final class ViewModel {
 
     /// Takes a sequence's working folder for this app, before anything of it is written.
     func claimSequence(folder: String) throws -> SequenceClaim {
-        let anyway = openAnywayFolder == resolvedPath(folder)
+        let anyway = openAnywayFolder == SequenceOwnership.key(folder)
         if anyway { openAnywayFolder = nil }
         return try SequenceOwnership.claim(folder: folder, client: .gui, openAnyway: anyway)
     }
