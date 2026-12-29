@@ -172,6 +172,46 @@ final class PartialBuildsInvalidationTests: FrameHarnessTestCase {
           atPath: PartialBuilds.filename(inTempOutputPath: harness.config.tempOutputPath)))
     }
 
+    /// The partial run cannot write the record, so the next full run still sees the override
+    /// against it and rebuilds the frame the partial run left out.
+    func testAnOverrideOutsideAPartialRunsRangeIsRebuiltByTheNextFullRun() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        try recordA(harness)
+        var b = harness.config
+        b.pixelReplacementOverrides[2] = .selective
+
+        await run(harness, partial: true, config: b)   // frame 0 only
+        XCTAssertTrue(hasOutput(harness, 2), "outside the range, not touched yet")
+        XCTAssertTrue(hasOutput(harness, 0), "frame 0's settings did not change")
+
+        await run(harness, partial: false, config: b)
+        XCTAssertFalse(hasOutput(harness, 2))
+        XCTAssertTrue(hasOutput(harness, 0))
+        XCTAssertTrue(hasOutput(harness, 1))
+        XCTAssertTrue(marker(harness).entries.isEmpty)
+    }
+
+    /// The other direction: a partial run builds a frame with an override that is then taken
+    /// away again, so the record matches and only the marker remembers.
+    func testRemovingAnOverrideRebuildsTheFrameAPartialRunBuiltWithIt() async throws {
+        let harness = try await makeHarness()
+        try await plantEveryArtifact(in: harness)
+        try recordA(harness)
+        var b = harness.config
+        b.pixelReplacementOverrides[0] = .selective
+
+        await run(harness, partial: true, config: b)
+        XCTAssertFalse(hasOutput(harness, 0))
+        XCTAssertEqual(marker(harness).entries.count, 1)
+        try await plantEveryArtifact(in: harness, only: [0])   // the partial run's rebuild
+
+        await run(harness, partial: false, config: harness.config)
+        XCTAssertFalse(hasOutput(harness, 0), "built with the override, now without it")
+        XCTAssertTrue(hasOutput(harness, 1))
+        XCTAssertTrue(hasOutput(harness, 2))
+    }
+
     func testKeepingOldOutputLeavesTheMarkerAlone() async throws {
         let harness = try await makeHarness()
         try await plantEveryArtifact(in: harness)
