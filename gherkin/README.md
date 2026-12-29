@@ -163,7 +163,8 @@ branch (a newer push used to cancel the older run, and on a busy day none finish
   full run only when a file matching `.github/workflows/gherkin-smoke.yml`'s `on.pull_request.paths` list (the PR workflow;
   `gherkin.yml` has no PR trigger) changed since the last green full run, or when there has never been a green full run. It skips,
   and records why in the job summary, when nothing relevant changed, when a full run is already queued or running, or when the last
-  full run (green or red) already tested the current tip. A red run is filed as a task by MASON's CI watch (`[watch.ci]`).
+  full run (green or red) already tested the current tip. A run in which GitHub never gave some job a runner did not test it:
+  `rerun-unacquired.yml` reruns such a run when nothing else failed, and the next nightly dispatches that commit again. A red run is filed as a task by MASON's CI watch (`[watch.ci]`).
 * On a **push to `main`** (releases) and on **`workflow_dispatch`**. A pull request runs the smoke subset instead (below).
 
 Run by hand, on the base branch:

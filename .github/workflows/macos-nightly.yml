@@ -351,7 +351,13 @@ jobs:
   fresh-runner:
     name: desktop app and cli .pkg on a fresh runner (macos-15)
     needs: [package-tests, metal-app]
-    if: ${{ !cancelled() }}
+    # A half whose producer never ran (skipped, or no runner: `cancelled`) is left out. A download that failed here
+    # instead would be a red job with steps, and rerun_unacquired.py would then not rerun the run. When the producer is
+    # rerun, this job is rerun with it, so its uploads overwrite.
+    if: >-
+      ${{ !cancelled()
+      && (contains(fromJSON('["success","failure"]'), needs.package-tests.result)
+      || contains(fromJSON('["success","failure"]'), needs.metal-app.result)) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -364,6 +370,7 @@ jobs:
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         id: app
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.metal-app.result) }}
         with:
           name: app-image-macos
 
@@ -386,7 +393,7 @@ jobs:
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         id: pkg
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), needs.package-tests.result) }}
         with:
           name: star-cli-macos-pkg-unsigned
           path: e2e-pkg
@@ -424,6 +431,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: star-macos-e2e-crash-reports
+          overwrite: true
           path: crash-reports
           if-no-files-found: ignore
 
@@ -432,6 +440,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: e2e-macos-report
+          overwrite: true
           path: |
             e2e-work/self-test.txt
             e2e-work/scratch/logs/

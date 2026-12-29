@@ -71,6 +71,13 @@ class Copies(unittest.TestCase):
         self.assertRegex(triggers, r"(?m)^  workflow_dispatch:")
         self.assertNotRegex(triggers, r"(?m)^  (push|pull_request):")
 
+    def test_fresh_runner_leaves_out_a_half_whose_producer_never_ran(self):
+        block = jobs(NIGHTLY)["fresh-runner"]
+        for step, producer in (("app", "metal-app"), ("pkg", "package-tests")):
+            ran = "contains(fromJSON('[\"success\",\"failure\"]'), needs.%s.result)" % producer
+            self.assertRegex(block, r"(?m)^        id: %s\n        if: .*%s" % (step, re.escape(ran)))
+            self.assertIn(ran, block.split("\n    runs-on:")[0])
+
     def test_no_nightly_step_forces_the_cpu_merge(self):
         self.assertNotRegex(read(NIGHTLY), r"STAR_USE_GPU_FOR_MERGE[:=]\s*['\"]?(0|false|no|off)")
 
