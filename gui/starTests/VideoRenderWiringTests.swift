@@ -42,7 +42,7 @@ final class VideoRenderWiringTests: XCTestCase {
         XCTAssertTrue(body.contains("videoRenderEnded(token)"), "however the render ends, the flag comes down")
         XCTAssertTrue(try source("ImageSequenceViewModel+VideoRender.swift").contains("isRenderingVideo = false"))
         // The button that opened the sheet used to put the flag down again as it was opened.
-        XCTAssertFalse(try source("BottomRightView.swift").contains("isRenderingVideo = false"))
+        XCTAssertFalse(try source("ImageSequenceView.swift").contains("isRenderingVideo = false"))
     }
 
     func testTheSheetHasACancelAndClosingTheSequenceStopsTheRender() throws {
