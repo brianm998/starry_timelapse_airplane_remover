@@ -157,6 +157,101 @@ final class VideoConvertTests: XCTestCase {
         XCTAssertLessThan(sizes[.jpeg]!, sizes[.tiff8]!)
     }
 
+    // MARK: - colours
+
+    /// Four flat colour blocks, converted with `matrix` and tagged BT.709, or left untagged.
+    private func makeColourVideo(size: String, matrix: String = "bt709", tagged: Bool) throws -> String {
+        let path = scratch.appendingPathComponent("colour-\(UUID().uuidString).mp4").path
+        let blocks = ["0xC83214", "0x1E9632", "0x2846C8", "0xB4A03C"]
+        var arguments: [String] = []
+        for colour in blocks { arguments += ["-f", "lavfi", "-i", "color=c=\(colour):size=\(size):rate=24,format=rgb24"] }
+        let tags = tagged ? "colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+            : "colorspace=unknown:color_primaries=unknown:color_trc=unknown:range=unknown"
+        arguments += ["-filter_complex",
+                      "hstack=inputs=4,scale=out_color_matrix=\(matrix):out_range=tv:flags=accurate_rnd+full_chroma_int,"
+                        + "format=yuv420p,setparams=\(tags)",
+                      "-frames:v", "4", "-c:v", "libx264", "-qp", "0", path]
+        try ffmpeg(arguments)
+        return path
+    }
+
+    /// The 8 bit values in the middle of each of the four blocks of a decoded frame.
+    private func blockColours(of frame: String) throws -> [Int] {
+        let raw = scratch.appendingPathComponent("\(UUID().uuidString).rgb").path
+        try ffmpeg(["-i", frame, "-f", "rawvideo", "-pix_fmt", "rgb24", raw])
+        let probe = try XCTUnwrap(VideoProbe.probe(videoAt: frame))
+        let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: raw)))
+        return (0..<4).flatMap { block -> [Int] in
+            let x = probe.width * (2 * block + 1) / 8
+            let start = (probe.height / 2 * probe.width + x) * 3
+            return (start..<(start + 3)).map { Int(bytes[$0]) }
+        }
+    }
+
+    private func assertColours(_ actual: [Int], _ expected: [Int], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.count, expected.count, file: file, line: line)
+        XCTAssertTrue(zip(actual, expected).allSatisfy { abs($0 - $1) <= 2 },
+                      "\(actual) is not \(expected)", file: file, line: line)
+    }
+
+    private let blockValues = [200, 50, 20, 30, 150, 50, 40, 70, 200, 180, 160, 60]
+
+    func testABT709VideoKeepsItsColoursThroughImportAndRender() async throws {
+        let video = try makeColourVideo(size: "64x64", tagged: true)
+        let (directory, info) = try await decodeVideo(named: video) { _, _, _ in }
+        let frames = try FileManager.default.contentsOfDirectory(atPath: directory)
+            .filter { $0.hasPrefix("image_") }.sorted()
+        let imported = try blockColours(of: "\(directory)/\(frames[0])")
+        assertColours(imported, blockValues)
+
+        var config = Config(outputPath: scratch.appendingPathComponent("out").path,
+                            imageSequenceName: directory.pathLastComponent,
+                            imageSequencePath: directory.pathDeletingLastComponent,
+                            writeOutlierGroupFiles: false, writeFramePreviewFiles: false,
+                            writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
+        config.set(videoInfo: info)
+        config.imageWidth = 256
+        config.imageHeight = 64
+        try FileManager.default.createDirectory(atPath: config.outputSequenceDirname, withIntermediateDirectories: true)
+        for frame in frames {
+            try FileManager.default.copyItem(atPath: "\(directory)/\(frame)",
+                                             toPath: "\(config.outputSequenceDirname)/\(frame)")
+        }
+        let rendered = try await renderOutputVideo(config: config,
+                                                   sourceFilenames: frames.map { "\(directory)/\($0)" })
+
+        let renderedInfo = try await probeVideoInfo(named: rendered.path)
+        XCTAssertEqual(renderedInfo.color, VideoColor(space: "bt709", primaries: "bt709", transfer: "bt709", range: "tv"))
+        XCTAssertEqual(renderedInfo.color, info.color)
+
+        let (again, _) = try await decodeVideo(named: rendered.path) { _, _, _ in }
+        assertColours(try blockColours(of: "\(again)/\(frames[0])"), imported)
+    }
+
+    /// The decode assumes what the render will: BT.709 for an untagged HD video, where ffmpeg alone would take BT.601.
+    func testAnUntaggedVideoIsDecodedWithTheMatrixAssumedForItsSize() async throws {
+        for (size, matrix) in [("320x720", "bt709"), ("64x64", "smpte170m")] {
+            let video = try makeColourVideo(size: size, matrix: matrix, tagged: false)
+            let probed = try await probeVideoInfo(named: video)
+            XCTAssertNil(probed.color.space)
+            let (directory, _) = try await decodeVideo(named: video) { _, _, _ in }
+            assertColours(try blockColours(of: "\(directory)/image_0001.tiff"), blockValues)
+            try FileManager.default.removeItem(atPath: directory)
+        }
+    }
+
+    /// Frames of an HLG video hold its own values: the decode converts the matrix, never the transfer or primaries.
+    func testAnHLGVideoIsDecodedWithoutToneConversion() async throws {
+        let video = try makeColourVideo(size: "64x64", matrix: "bt2020", tagged: false)
+        let tagged = scratch.appendingPathComponent("hlg.mp4").path
+        try ffmpeg(["-i", video, "-vf", "setparams=colorspace=bt2020nc:color_primaries=bt2020:color_trc=arib-std-b67:range=tv",
+                    "-c:v", "libx264", "-qp", "0", tagged])
+        let probed = try await probeVideoInfo(named: tagged)
+        XCTAssertEqual(probed.color.transfer, "arib-std-b67")
+        let (directory, _) = try await decodeVideo(named: tagged) { _, _, _ in }
+        assertColours(try blockColours(of: "\(directory)/image_0001.tiff"), blockValues)
+    }
+
     func testProbingAVideoGivesItsSizeAndFrameCount() throws {
         let video = try makeSourceVideo()
         let probe = try XCTUnwrap(VideoProbe.probe(videoAt: video))

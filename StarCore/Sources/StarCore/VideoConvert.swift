@@ -20,10 +20,15 @@ public struct VideoInfo: Sendable {
     public let resolution: OutputResolution
     /// The video this describes, when it was read from one (`readVideoInfo`).
     public let sourcePath: String?
+    /// The colour description of the video, for a render to carry.
+    public let color: VideoColor
+    /// The shorter side of the frames, which says what to assume where `color` does not; nil where not known.
+    public let lines: Int?
 
     public init(frameRate: FrameRate, codec: FFmpegCodec, encoder: FFmpegEncoder?,
                 pixelFormat: FFmpegPixelFormat, muxer: FFmpegMuxer, hasAudio: Bool,
-                resolution: OutputResolution = .original, sourcePath: String? = nil) {
+                resolution: OutputResolution = .original, sourcePath: String? = nil,
+                color: VideoColor = VideoColor(), lines: Int? = nil) {
         self.frameRate = frameRate
         self.codec = codec
         self.encoder = encoder
@@ -32,6 +37,8 @@ public struct VideoInfo: Sendable {
         self.hasAudio = hasAudio
         self.resolution = resolution
         self.sourcePath = sourcePath
+        self.color = color
+        self.lines = lines
     }
 }
 
@@ -50,7 +57,7 @@ public func readVideoInfo(named inputPath: String, outputFolder: String) async t
 extension VideoInfo {
     func with(hasAudio: Bool) -> VideoInfo {
         VideoInfo(frameRate: frameRate, codec: codec, encoder: encoder, pixelFormat: pixelFormat, muxer: muxer,
-                  hasAudio: hasAudio, resolution: resolution, sourcePath: sourcePath)
+                  hasAudio: hasAudio, resolution: resolution, sourcePath: sourcePath, color: color, lines: lines)
     }
 }
 
@@ -84,7 +91,18 @@ func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
     }
     let frameRateTask = probe("stream=r_frame_rate")
     let codecTask = probe("stream=codec_name")
-    let pixFmtTask = probe("stream=pix_fmt")
+    // the pixel format and the colour description, `key=value`, in one probe
+    let pixelsTask = Task {
+        try await shellOutOffPool(
+          to: ffprobePath,
+          arguments: [
+            "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=pix_fmt,color_space,color_primaries,color_transfer,color_range",
+            "-of", "default=noprint_wrappers=1",
+            inputPath
+          ]
+        )
+    }
 
     let hasAudio = await hasAudioTask.value
 
@@ -100,19 +118,20 @@ func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
     }
 
     var pixFmt: FFmpegPixelFormat = .yuv444p10le
-    let stringValue = try await pixFmtTask.value
-    if let value = FFmpegPixelFormat(rawValue: stringValue) {
+    let pixelValues = VideoProbe.keyValues(try await pixelsTask.value)
+    if let value = pixelValues["pix_fmt"].flatMap(FFmpegPixelFormat.init(rawValue:)) {
         pixFmt = value
     }
 
-    return VideoInfo.imported(from: inputPath, frameRate: frameRate, codec: codec, pixelFormat: pixFmt, hasAudio: hasAudio)
+    return VideoInfo.imported(from: inputPath, frameRate: frameRate, codec: codec, pixelFormat: pixFmt, hasAudio: hasAudio,
+                              color: VideoColor(ffprobeValues: pixelValues))
 }
 
 extension VideoInfo {
     /// What an imported video's render starts with: its own codec, pixel format and container where they go together, and
     /// otherwise the nearest set that does (`FFmpegCodec.consistentSettings`), since a render uses these as they are.
     static func imported(from path: String, frameRate: FrameRate, codec: FFmpegCodec,
-                         pixelFormat: FFmpegPixelFormat, hasAudio: Bool) -> VideoInfo
+                         pixelFormat: FFmpegPixelFormat, hasAudio: Bool, color: VideoColor = VideoColor()) -> VideoInfo
     {
         let muxer = importedMuxer(for: path)
         // A codec nothing takes this pixel format to still has its own first encoder, with another pixel format.
@@ -127,7 +146,8 @@ extension VideoInfo {
           pixelFormat: settings?.pixelFormat ?? pixelFormat,
           muxer: settings?.muxer ?? muxer,
           hasAudio: hasAudio,
-          sourcePath: path
+          sourcePath: path,
+          color: color
         )
     }
 
