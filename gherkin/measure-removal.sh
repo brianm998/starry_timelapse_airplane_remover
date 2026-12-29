@@ -6,6 +6,8 @@
 # Needs: cli built (cli/.build/release/star), trail_tools built (trail_tools/.build/release/star-removal-verify),
 # test data fetched (test_data/fetch.sh a7sii_10 a7sii_10_crop16).
 set -uo pipefail
+# Holds star on a very large machine well under all of its memory (README.md); a value already set wins.
+export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
 os="${1:?os label}"; out="$(mkdir -p "$2" && cd "$2" && pwd)"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 star="$repo/cli/.build/release/star"

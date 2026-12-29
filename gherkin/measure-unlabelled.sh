@@ -34,6 +34,8 @@ if [ -n "$(git -C "$repo" status --porcelain -- "$models" 2>/dev/null)" ] || \
 fi
 
 export STAR_USE_GPU_FOR_MERGE=0
+# Holds star on a very large machine well under all of its memory (README.md); a value already set wins.
+export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
 cpu=(--no-use-gpu --no-use-gpu-for-sift --no-use-gpu-for-akaze)
 failed=0; reports=()
 for arm in legacy tables; do
