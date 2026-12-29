@@ -83,6 +83,7 @@ suites = [
   "test-trail_tools",
   "test-decision_tree_generator",
   "test-horizon_test_bench",
+  "test-horizon_review",
   "test-gherkin",
   "test-gui",
   "test-desktop",
@@ -467,6 +468,15 @@ min_tests = 86 # 88 ran
 level = "t1"
 uses = { test-suite = 1 }
 
+# horizon_review/ is the owner's macOS review app (SwiftUI, #4568): macOS only, never give it a Linux runner. It has no
+# remote package and links no artifact, so no seed-swiftpm.sh and no link-artifacts.sh.
+[suite.test-horizon_review]
+command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path horizon_review 2>&1"
+parser = "xctest"
+min_tests = 1
+level = "t1"
+uses = { test-suite = 1 }
+
 [suite.test-decision_tree_generator]
 command = "bash .mason/scripts/link-artifacts.sh; bash .mason/scripts/seed-swiftpm.sh decision_tree_generator && env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --skip-update --package-path decision_tree_generator 2>&1"
 parser = "xctest"
@@ -643,6 +653,7 @@ uses = { test-suite = 1 }
 "logging-objc/**" = []
 "removal_tools/**" = []
 "horizon_test_bench/**" = ["test-horizon_test_bench", "build-horizon_test_bench"]
+"horizon_review/**" = ["test-horizon_review"]
 # The horizon corpus gate (one test-suite slot: a release build of the bench and a run over the corpus) is selected only by
 # its inputs: gate.sh runs baseline.py, then run_eval.sh (swift build -c release, corpus-eval). It does not build or
 # run horizon_test_bench/Tests, the Makefile, relay/ or band_fit_report.py, and does not read horizon_corpus's
