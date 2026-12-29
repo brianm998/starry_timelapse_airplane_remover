@@ -20,7 +20,6 @@ Feature: Changing a setting during a run and choosing Process Now restarts it, a
     When  I open the processed copy
       And I make the window large
       And I click "sequenceprogress.close"
-      And I click "mode.edit"
       And I choose the menu command "processingSettings"
       And I click "settings.tab.alignment"
       And I type "50" into "settings.alignment.maxkeypoints"
@@ -34,8 +33,7 @@ Feature: Changing a setting during a run and choosing Process Now restarts it, a
     Then  "processing.modal" is shown
     When  I press "return"
     Then  "processing.modal" is not shown
-    When  I click "mode.edit"
-      And I choose the menu command "processingSettings"
+    When  I choose the menu command "processingSettings"
     Then  the menu command "cancelProcessing" is enabled
     When  I click the label "ui.update"
       And I click the label "ui.no"

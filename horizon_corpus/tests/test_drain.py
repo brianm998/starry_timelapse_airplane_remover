@@ -173,8 +173,13 @@ class Base(unittest.TestCase):
         with open(self.manifest, "w") as f:
             f.write('{"schema": 1, "samples": []}\n')
         self.cache = os.path.join(self.tmp, "cache")
+        self.bench = os.path.join(self.tmp, "bench")
+        with open(self.bench, "w"):
+            pass
+        os.chmod(self.bench, 0o755)
         self.github = FakeGitHub()
-        self.env = {"STAR_HORIZON_CORPUS": self.root, "STAR_HORIZON_BENCH": "/bench",
+        self.env = {"STAR_HORIZON_CORPUS": self.root, "STAR_HORIZON_BENCH": self.bench,
+                    "MASON_BIN": "/mason", "MASON_BASE_SHA": "0" * 40,
                     "STAR_HORIZON_MANIFEST": self.manifest,
                     "STAR_HORIZON_NOTIFIER": "/notifier"}
         self.commands = []  # (argv, env)
@@ -187,6 +192,9 @@ class Base(unittest.TestCase):
 
     def runner(self, argv, cwd=None, env=None):
         self.commands.append((argv, env))
+        if argv[0] == "/mason":
+            self.assertEqual(argv[1:5], ["run", "--needs", "compile", "--"])
+            argv = argv[5:]
 
         def done(status=0, out="", err=""):
             return subprocess.CompletedProcess(argv, status, out, err)
@@ -287,6 +295,10 @@ class Base(unittest.TestCase):
     def incoming(self):
         return sorted(os.listdir(os.path.join(self.root, "incoming")))
 
+    def status(self):
+        with open(os.path.join(self.root, "reports", "drain-status.json")) as f:
+            return json.load(f)
+
 
 class Notification(Base):
     def script(self):
@@ -356,7 +368,7 @@ class DrainReleases(Base):
                          ["auto-masks", "frames", "frames-reduced", "masks", "submission.json"])
         self.assertEqual(self.incoming(), [SID])
         self.assertEqual(self.ingests(),
-                         [["/bench", "ingest", "review", "--only", SID, "--root", self.root]])
+                         [[self.bench, "ingest", "review", "--only", SID, "--root", self.root]])
         self.assertEqual([c for c in self.commands if c[0][0] != "/notifier"][-1][1]["STAR_USE_GPU_FOR_MERGE"], "0")
         [report] = self.github.bodies()
         self.assertIn(f"{SID}: ok", report)
@@ -542,6 +554,31 @@ class DrainReleases(Base):
         self.assertEqual(self.github.releases, [])
         self.assertEqual(self.github.downloads, [])
 
+    def test_a_repeated_failure_is_in_the_status_file_on_every_pass(self):
+        self.submission()
+        self.github.issue(SID)
+        self.broken["review"] = (1, "boom")
+        for code in (1, 0, 0):
+            self.assertEqual(self.run_drain(), code, self.logged)
+            status = self.status()
+            self.assertEqual((status["schema"], status["ok"], status["drained"]), (1, False, []))
+            self.assertRegex(status["finished_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            [error] = status["errors"]
+            self.assertEqual((error["id"], error["what"]), (SID, f"download and check `{SID}`"))
+            self.assertEqual(error["message"], "ingest review failed with exit status 1:")
+        self.assertEqual(len(self.github.bodies()), 1)
+        self.broken.clear()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        status = self.status()
+        self.assertEqual((status["ok"], status["drained"], status["errors"]), (True, [SID], []))
+        self.assertEqual(os.listdir(os.path.join(self.root, "reports")), ["drain-status.json"])
+
+    def test_a_status_file_that_cannot_be_written_does_not_fail_the_pass(self):
+        with open(os.path.join(self.root, "reports"), "w"):
+            pass
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertTrue(any("could not write drain-status.json" in line for line in self.logged))
+
     def test_one_failure_does_not_stop_the_others(self):
         self.submission(edit=lambda d: d.update(id="x"))
         self.submission(OTHER)
@@ -567,7 +604,7 @@ class Accept(Base):
         # the manifest of the main checkout, not of the checkout the schedule runs in
         self.assertFalse(self.manifest.startswith(drain.REPO_DIR + os.sep))
         self.assertEqual(self.ingests(), [[
-            "/bench", "ingest", "accept", SID, "--precision", "approximate", "--tags", "aurora,trees",
+            self.bench, "ingest", "accept", SID, "--precision", "approximate", "--tags", "aurora,trees",
             "--manifest", self.manifest, "--root", self.root]])
         self.assertEqual(self.github.issues[0]["state"], "closed")
         self.assertIn("Commit the manifest", self.github.bodies()[0])
@@ -630,7 +667,7 @@ class Reject(Base):
         self.github.issue(SID, ("rejected",))
         self.assertEqual(self.run_drain(), 0, self.logged)
         self.assertEqual(self.ingests(), [[
-            "/bench", "ingest", "reject", SID, "--reason", "rejected label on issue #1",
+            self.bench, "ingest", "reject", SID, "--reason", "rejected label on issue #1",
             "--root", self.root]])
         self.assertEqual(self.incoming(), [])
         self.assertEqual(self.github.issues[0]["state"], "closed")
@@ -690,6 +727,23 @@ class Secrets(Base):
         for argv, env in self.commands:
             self.assertNotIn(TOKEN, " ".join(argv) + json.dumps(env))
 
+    def test_the_status_file_never_holds_the_token(self):
+        self.submission()
+        self.github.issue(SID)
+        # past the message's limit too, so a cut cannot leave half a token behind
+        for padding in (0, drain.MAX_STATUS_MESSAGE - 40):
+            def leak(argv, cwd=None, env=None):
+                if argv[1:2] == ["ingest"]:
+                    raise OSError("x" * padding + f" leaked {TOKEN}")
+                return self.runner(argv, cwd=cwd, env=env)
+
+            drain.main(env=self.env, opener=self.github, runner=leak, cache_dir=self.cache,
+                       log=self.logged.append)
+            with open(os.path.join(self.root, "reports", "drain-status.json")) as f:
+                written = f.read()
+            self.assertNotIn(TOKEN[:8], written)
+            self.assertLessEqual(len(self.status()["errors"][0]["message"]), drain.MAX_STATUS_MESSAGE)
+
     def test_an_api_failure_is_reported_without_the_token(self):
         self.github.issue(SID)
         self.github.fail[("POST", r"^/graphql$")] = 401
@@ -733,6 +787,67 @@ class Setup(Base):
         os.remove(self.manifest)
         self.assertEqual(self.run_drain(), 1)
         self.assertEqual(self.github.requests, [])
+        [error] = self.status()["errors"]
+        self.assertEqual(error["id"], "")
+        self.assertIn("manifest not found", error["message"])
+
+    def test_a_pass_that_stops_early_writes_the_status(self):
+        self.token = ""
+        self.assertEqual(self.run_drain(), 1)
+        self.assertFalse(self.status()["ok"])
+        self.assertIn("Keychain", self.status()["errors"][0]["message"])
+        self.token = TOKEN
+        self.github.fail[("POST", r"^/graphql$")] = 401
+        self.assertEqual(self.run_drain(), 1)
+        [error] = self.status()["errors"]
+        self.assertEqual(error["id"], "")
+        self.assertIn("401", error["message"])
+
+    def test_a_named_bench_that_cannot_run_is_built_instead(self):
+        plain = os.path.join(self.tmp, "not executable")
+        with open(plain, "w"):
+            pass
+        for named in (os.path.join(self.tmp, "gone"), plain, self.tmp):
+            with self.subTest(named=named):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                self.env["STAR_HORIZON_BENCH"] = named
+                sid = f"{len(self.github.issues):016x}"
+                self.submission(sid)
+                self.github.issue(sid)
+                self.commands.clear()
+                self.assertEqual(self.run_drain(), 0, self.logged)
+                self.assertTrue(any(c[0] == "/usr/bin/swift" for c, _ in self.commands))
+                self.assertEqual(self.ingests()[0][:3],
+                                 [os.path.join(self.cache, "build", "release", "horizon_test_bench"),
+                                  "ingest", "review"])
+                self.assertEqual(self.status()["drained"], [sid])
+
+    def test_outside_a_schedule_the_build_is_queued_through_mason(self):
+        del self.env["STAR_HORIZON_BENCH"]
+
+        def build():
+            shutil.rmtree(self.cache, ignore_errors=True)
+            self.commands.clear()
+            drain.Bench(self.env, self.runner, self.cache, self.logged.append).path()
+            [argv] = [c for c, _ in self.commands if "/usr/bin/swift" in c]
+            return argv
+
+        self.assertEqual(build()[0], "/usr/bin/swift")
+        del self.env["MASON_BASE_SHA"]
+        self.assertEqual(build()[:6], ["/mason", "run", "--needs", "compile", "--", "/usr/bin/swift"])
+        del self.env["MASON_BIN"]
+        self.commands.clear()
+        shutil.rmtree(self.cache)
+        queued = []
+
+        def record(argv, cwd=None, env=None):
+            if "/usr/bin/swift" not in argv:
+                return self.runner(argv, cwd=cwd, env=env)
+            queued.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        drain.Bench(self.env, record, self.cache, self.logged.append).path()
+        self.assertEqual(queued[0][0], os.path.expanduser("~/.config/mason/bin/mason"))
 
     def test_a_second_drain_does_nothing(self):
         os.makedirs(self.cache)
@@ -740,6 +855,7 @@ class Setup(Base):
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.assertEqual(self.run_drain(), 0)
         self.assertEqual(self.github.requests, [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "reports")))
 
     def test_nothing_to_do_builds_nothing(self):
         del self.env["STAR_HORIZON_BENCH"]

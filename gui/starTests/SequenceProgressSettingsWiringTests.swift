@@ -15,8 +15,8 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
         return try String(contentsOf: dir.appendingPathComponent("star/\(name)"), encoding: .utf8)
     }
 
-    /// The sheet is attached inside `BottomRightView`'s edit-mode branch and a re-opened
-    /// sequence is in `.scrub`, so raising the flag without entering edit mode shows nothing.
+    /// A re-opened sequence is in `.scrub`; the button leaves the panel for edit mode with the sheet up.  The
+    /// sheet hangs off `ImageSequenceView`, which every mode shows.
     func testSettingsClosesThePanelEntersEditModeAndRaisesTheSettingsSheet() throws {
         let model = try source("ImageSequenceViewModel.swift")
         let start = try XCTUnwrap(model.range(of: "func openSettingsForOpenedSequence()"))
@@ -27,13 +27,12 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
         let edit = try XCTUnwrap(body.range(of: "enterEditMode()"))
         let sheet = try XCTUnwrap(body.range(of: "shouldShowProcessingSettings = true"))
         XCTAssertLessThan(close.lowerBound, edit.lowerBound)
-        XCTAssertLessThan(edit.lowerBound, sheet.lowerBound,
-                          "the flag set before edit mode is set from .scrub, where no sheet is attached")
+        XCTAssertLessThan(edit.lowerBound, sheet.lowerBound)
 
         XCTAssertTrue(try source("SequenceProgressView.swift")
                         .contains("openSettings: { viewModel.openSettingsForOpenedSequence() }"))
-        XCTAssertTrue(try source("BottomRightView.swift")
-                        .contains("$viewModel.shouldShowProcessingSettings"))
+        XCTAssertTrue(try source("ImageSequenceView.swift")
+                        .contains(".sheet(isPresented: $viewModel.shouldShowProcessingSettings)"))
     }
 }
 
