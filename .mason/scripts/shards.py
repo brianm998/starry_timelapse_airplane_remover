@@ -1,28 +1,37 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run one Swift package's XCTest classes as several concurrent `xcrun xctest` processes, and write JUnit.
+"""Run one Swift package's XCTest classes as several concurrent XCTest processes, and write JUnit.
 
 An extension step for star's `.mason/` (Stage 27). `swift test --parallel` starts one xctest process per
 test, about a second each, which loses on a package with many small tests (StarCore has 1,625). This
-builds the tests once, then starts one process per shard (a group of classes). A class named in no shard
+builds the tests once, then starts one process per shard (a group of classes): `xcrun xctest` on macOS, the
+test bundle itself on Linux (where it is an executable). A class named in no shard
 runs in one more, catch-all shard, so a class added later is never lost. Serial shards run one at a time
 afterwards, each alone.
 
 Each shard's lines are printed as they arrive, prefixed `[shard N]`. A shard that prints nothing for
-`--silence-limit` seconds (default 420, 0: no limit) is hung: it is sampled (`/usr/bin/sample`), killed with its
+`--silence-limit` seconds (default 420, 0: no limit) is hung: it is sampled (`/usr/bin/sample`, on Linux `lldb`), killed with its
 descendants, the last test that started is named and written as failed in the JUnit file, and the run is red.
 Time the shard spends stopped (SIGSTOP) is not silence.
 
     shards.py --package-path StarCore --junit out.xml --workers 8 \
         --shard HorizonConsensusTests --shard A,B --serial-shard MemoryMonitorTests
 
+`--scratch-path` is passed to SwiftPM, `--verbose` to the build. A test bundle is `NAME.xctest`, or the
+`NAME-test-runner` executable of SwiftPM's swiftbuild build system (Linux from Swift 6.4). A scratch folder shared by
+several packages holds several: `--bundle` picks one by its name (with `-test-runner`), and without it more than one
+is an error.
+
 `--parse-only LOG` reads an xctest log, prints the counts and writes `--junit` from it, with no build:
 that is how this file is tested without a star build.
 
-After the run it prints `shards: slowest tests` and the `--slowest N` (default 15) longest cases.
+After the run it prints `shards: slowest tests` and the `--slowest N` (default 15) longest cases, and last the
+whole suite's `Executed N tests, with K tests skipped and F failures`, summed over the shards
+(scripts/ci/prove-tests-ran.sh reads the last such line).
 
 Exit status: 0 when every shard ran, said how many tests it executed and failed none; 1 otherwise
-(a build failure, an unknown class, a shard that hung, crashed or printed no summary, a failed test).
+(a build failure, an unknown class, a shard that hung, crashed or printed no summary, a failed test, a test that
+`swift test list` names and no shard reported).
 Only XCTest is run here. Tests written with swift-testing (`@Test`) are not seen by `xctest`.
 """
 
@@ -32,6 +41,7 @@ import argparse
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
@@ -42,13 +52,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-CASE = re.compile(r"^Test Case '-\[(?P<cls>\S+) (?P<name>\S+)\]' (?P<verdict>passed|failed|skipped) \((?P<secs>[\d.]+) seconds\)")
+# A test case is `-[Module.Class test]` in Darwin's XCTest and `Class.test` in Linux's (swift-corelibs-xctest).
+CASE_ID = r"'(?:-\[)?(?P<cls>[\w.]+)[ .](?P<name>[^\s\]']+)\]?'"
+# Not anchored: a test's own unfinished output may precede the line.
+CASE = re.compile(rf"Test Case {CASE_ID} (?P<verdict>passed|failed|skipped) \((?P<secs>[\d.]+) seconds\)")
 BANNER = re.compile(r"^\s*Executed (?P<n>\d+) tests?, with (?:(?P<skipped>\d+) tests? skipped and )?(?P<failures>\d+) failures?")
 FAILURE = re.compile(r"^(?P<where>\S.*): error: -\[(?P<cls>\S+) (?P<name>\S+)\] : (?P<msg>.*)$")
+LINUX_FAILURE = re.compile(r"^(?P<where>\S.*:\d+): error: (?P<cls>\w+)\.(?P<name>\w+) : (?P<msg>.*)$")
 
 
-STARTED = re.compile(r"Test Case '-\[(?P<cls>\S+) (?P<name>\S+)\]' started")
-ENDED = re.compile(r"Test Case '-\[(?P<cls>\S+) (?P<name>\S+)\]' (?:passed|failed|skipped) \(")
+STARTED = re.compile(rf"Test Case {CASE_ID} started")
+ENDED = re.compile(rf"Test Case {CASE_ID} (?:passed|failed|skipped) \(")
 SUITE = re.compile(r"Test Suite '.*' started")
 
 SILENCE_LIMIT = 420.0
@@ -60,10 +74,10 @@ def parse_log(text: str) -> dict:
     cases: dict[tuple[str, str], dict] = {}
     banner = None
     for line in text.splitlines():
-        if m := CASE.match(line):
+        if m := CASE.search(line):
             key = (m["cls"], m["name"])
             cases[key] = {"cls": m["cls"], "name": m["name"], "verdict": m["verdict"], "secs": float(m["secs"]), "msgs": cases.get(key, {}).get("msgs", [])}
-        elif m := FAILURE.match(line):
+        elif m := FAILURE.match(line) or LINUX_FAILURE.match(line):
             key = (m["cls"], m["name"])
             cases.setdefault(key, {"cls": m["cls"], "name": m["name"], "verdict": "failed", "secs": 0.0, "msgs": []})["msgs"].append(f"{m['where']}: {m['msg']}")
         elif m := BANNER.match(line):
@@ -134,8 +148,25 @@ def kill_remembered(remembered: dict[int, str]) -> None:
                 pass
 
 
-def sample(pid: int) -> str:
-    """The call graph `/usr/bin/sample` sees in `pid` over 5 s, or why there is none."""
+def lldb_sample(pid: int) -> str:
+    """Every thread's stack in `pid`, from the toolchain's lldb, or why there is none. Linux has no `sample`."""
+    lldb = shutil.which("lldb")
+    if not lldb:
+        return "shards: no sample: no lldb on PATH"
+    # A runner lets a process trace only its own descendants, so this needs root: `sudo -n` never asks.
+    cmd = [lldb, "--batch", "-p", str(pid), "-o", "thread backtrace all", "-o", "detach"]
+    try:
+        p = subprocess.run(["sudo", "-n", *cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"shards: no sample: {e}"
+    return "\n".join((p.stdout + p.stderr).splitlines()[:SAMPLE_LINES])
+
+
+def sample(pid: int, platform: str = sys.platform) -> str:
+    """The call graph `/usr/bin/sample` sees in `pid` over 5 s (Linux: `lldb_sample`), or why there is none."""
+    if platform != "darwin":
+        return lldb_sample(pid)
     try:
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "sample.txt"
@@ -321,6 +352,48 @@ def plan(known: dict[str, str], shards: list[list[str]], serial: list[str]) -> t
     return [[known[c] for c in g] for g in groups if g], [known[c] for c in serial]
 
 
+def listed_tests(listing: str) -> set[tuple[str, str]]:
+    """(short class, test) of every XCTest case in `swift test list`. swift-testing's entries end in `()`."""
+    out = set()
+    for line in listing.splitlines():
+        head, _, test = line.strip().partition("/")
+        if "." in head and test and " " not in head + test and "(" not in test:
+            out.add((head.rsplit(".", 1)[1], test))
+    return out
+
+
+def never_ran(listed: set[tuple[str, str]], results: list[dict]) -> list[str]:
+    """The listed tests no shard reported a case for, as `Class.test`."""
+    ran = {(c["cls"].rsplit(".", 1)[-1], c["name"]) for r in results for c in r["cases"]}
+    return [f"{cls}.{name}" for cls, name in sorted(listed - ran)]
+
+
+def total_line(results: list[dict]) -> str:
+    """One XCTest summary line for the whole suite, out of the shards' own."""
+    banners = [r["banner"] for r in results if r["banner"]]
+    n, k, f = (sum(b[key] for b in banners) for key in ("executed", "skipped", "failures"))
+    return f"Executed {n} tests, with {k} tests skipped and {f} failures"
+
+
+def shard_command(bundle: Path, classes: list[str], platform: str = sys.platform) -> list[str]:
+    """Run `classes` (`Module.Class`) of a built test bundle. Linux's bundle is an executable taking the list."""
+    if platform == "darwin":
+        return ["xcrun", "xctest", "-XCTest", ",".join(classes), str(bundle)]
+    return [str(bundle), ",".join(classes)]
+
+
+def pick_bundle(bin_dir: Path, name: str | None) -> Path:
+    """The test bundle in `bin_dir`. Raises when `name` is not there, or without one when there is not exactly one."""
+    found = sorted([*bin_dir.glob("*.xctest"), *bin_dir.glob("*-test-runner")])
+    if name:
+        found = [b for b in found if name in (b.name, b.stem)]
+    if len(found) != 1:
+        what = f"no test bundle {name}" if name else "no test bundle" if not found else (
+            f"more than one test bundle ({', '.join(b.name for b in found)}): say which with --bundle")
+        raise SystemExit(f"shards: {what} in {bin_dir}")
+    return found[0]
+
+
 # SwiftPM reuses a stale build plan when a file is added to a local dependency (task #985).
 SWIFTPM_FLAGS = ["--disable-build-manifest-caching"]
 
@@ -328,6 +401,9 @@ SWIFTPM_FLAGS = ["--disable-build-manifest-caching"]
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--package-path")
+    ap.add_argument("--scratch-path", help="SwiftPM's build folder")
+    ap.add_argument("--bundle", help="name of the test bundle to run, without .xctest")
+    ap.add_argument("--verbose", action="store_true", help="build with --verbose (the log then names what was compiled)")
     ap.add_argument("--junit", required=True)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--shard", action="append", default=[], help="comma-separated classes run together")
@@ -350,17 +426,16 @@ def main(argv: list[str]) -> int:
 
     if not a.package_path:
         ap.error("--package-path is required")
-    pkg = a.package_path
-    build = run(["swift", "build", *SWIFTPM_FLAGS, "--build-tests", "--package-path", pkg])
+    where = ["--package-path", a.package_path]
+    if a.scratch_path:
+        where += ["--scratch-path", a.scratch_path]
+    build = run(["swift", "build", *(["--verbose"] if a.verbose else []), *SWIFTPM_FLAGS, "--build-tests", *where])
     print(build.stdout, end="")
     if build.returncode:
         return 1
-    bin_dir = run(["swift", "build", *SWIFTPM_FLAGS, "--build-tests", "--package-path", pkg, "--show-bin-path"]).stdout.strip().splitlines()[-1]
-    bundles = sorted(Path(bin_dir).glob("*.xctest"))
-    if not bundles:
-        print(f"shards: no .xctest bundle in {bin_dir}", file=sys.stderr)
-        return 1
-    listing = run(["swift", "test", "list", *SWIFTPM_FLAGS, "--skip-build", "--package-path", pkg])
+    bin_dir = run(["swift", "build", *SWIFTPM_FLAGS, "--build-tests", *where, "--show-bin-path"]).stdout.strip().splitlines()[-1]
+    bundle = pick_bundle(Path(bin_dir), a.bundle)
+    listing = run(["swift", "test", "list", *SWIFTPM_FLAGS, "--skip-build", *where])
     if listing.returncode:
         print(listing.stdout, file=sys.stderr)
         return 1
@@ -370,8 +445,7 @@ def main(argv: list[str]) -> int:
 
     def one(k_classes: tuple[int, list[str]]) -> dict:
         k, classes = k_classes
-        cmd = ["xcrun", "xctest", "-XCTest", ",".join(classes), str(bundles[0])]
-        return run_shard(k, cmd, a.silence_limit, lock)
+        return run_shard(k, shard_command(bundle, classes), a.silence_limit, lock)
 
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
@@ -390,8 +464,12 @@ def main(argv: list[str]) -> int:
             print(f"shards: shard {k} printed no summary or crashed: counted red", file=sys.stderr)
             bad = True
         bad = bad or any(c["verdict"] == "failed" for c in r["cases"])
+    if missing := never_ran(listed_tests(listing.stdout), results):
+        print(f"shards: {len(missing)} listed tests never ran: counted red: {', '.join(missing[:50])}", file=sys.stderr)
+        bad = True
     total = sum(len(r["cases"]) for r in results)
     print(f"shards: {total} test cases in {len(results)} shards")
+    print(total_line(results))
     return 1 if bad else 0
 
 
