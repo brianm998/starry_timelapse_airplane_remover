@@ -355,9 +355,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// Includes the aligned neighbour count and its per-frame overrides, since those decide
     /// which masks a moving sequence votes over (a static one votes over every frame).  Not
     /// `pixelThreshold`: the mask merge counts every source, where the threshold rejects
-    /// nothing.  The override maps are recorded whole: an override
-    /// added for one frame changes that frame's merge, and the stage is invalidated
-    /// sequence-wide because this record has no per-frame granularity.
+    /// nothing.  The override maps are recorded whole and compared frame by frame
+    /// (`changedOverrideFrames`).
     private static func mergedHorizonInputs(_ config: Config) -> [String: String] {
         var inputs: [String: String] = [
             "tripodHeadWasMoving":          str(config.tripodHeadWasMoving),
@@ -593,6 +592,99 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         return inputs
     }
 
+    // MARK: - Per-frame overrides
+
+    /// Recorded maps of frame index to a setting for that frame alone.  `differences` leaves
+    /// them out; `changedOverrideFrames` compares them frame by frame, so that one frame's
+    /// override does not rebuild the sequence.
+    static let overrideKeys: Set<String> = [
+        "alignedNeighborFrameOverrides", "staticNeighborFrameOverrides",
+        "pixelReplacementOverrides",
+    ]
+
+    /// An override map as `str` records it, `[3:4,7:selective]`.  Nil for anything else.
+    static func parseOverrides(_ recorded: String) -> [Int: String]? {
+        guard recorded.hasPrefix("["), recorded.hasSuffix("]") else { return nil }
+        var ret: [Int: String] = [:]
+        for entry in recorded.dropFirst().dropLast().split(separator: ",") {
+            let parts = entry.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, let frameIndex = Int(parts[0]) else { return nil }
+            ret[frameIndex] = String(parts[1])
+        }
+        return ret
+    }
+
+    /// The frames whose override differs from `stored`, under each stage that records the
+    /// map.  Empty where `staleStages` would say nothing: no record, or another version.
+    ///
+    /// A map that only one side has, or that cannot be read, is not compared here:
+    /// `differences` reports it and the whole stage is stale.
+    public func changedOverrideFrames(comparedTo stored: ArtifactInputs?)
+      -> [ArtifactStage: Set<Int>]
+    {
+        guard let stored, stored.version == version else { return [:] }
+        let older = stored.inCurrentShape()
+        var ret: [ArtifactStage: Set<Int>] = [:]
+        for stage in ArtifactStage.allCases {
+            guard let mine = stages[stage.rawValue],
+                  let theirs = older.stages[stage.rawValue]
+            else { continue }
+            for key in Self.overrideKeys {
+                guard let after = mine[key].flatMap(Self.parseOverrides),
+                      let before = theirs[key].flatMap(Self.parseOverrides)
+                else { continue }
+                let changed = Set(after.keys).union(before.keys)
+                  .filter { after[$0] != before[$0] }
+                if !changed.isEmpty { ret[stage, default: []].formUnion(changed) }
+            }
+        }
+        return ret
+    }
+
+    /// The frames whose artifacts of each stage the changed overrides reach.
+    ///
+    /// A clean method is read only by its frame's output, and a static neighbour count by its
+    /// frame's merge and what follows.  An aligned neighbour count changes its frame's
+    /// alignment.  On a moving camera with horizon detection it also decides which masks that
+    /// frame's merged horizon votes over, and its keypoints are masked with that: so every
+    /// frame that aligns against it (`alignmentNeighbours`) has a homography fitted to
+    /// keypoints that are rebuilt, and is re-aligned too.
+    public func framesAffectedByOverrides(
+      comparedTo stored: ArtifactInputs?,
+      alignmentNeighbours: [Int: [Int]]
+    ) -> [ArtifactStage: Set<Int>] {
+        let changed = changedOverrideFrames(comparedTo: stored)
+        var ret: [ArtifactStage: Set<Int>] = [:]
+        func add(_ frames: Set<Int>, to stages: [ArtifactStage]) {
+            guard !frames.isEmpty else { return }
+            for stage in stages { ret[stage, default: []].formUnion(frames) }
+        }
+
+        add(changed[.output] ?? [], to: ArtifactStage.output.andDownstream)
+        add(changed[.alignedMerge] ?? [], to: ArtifactStage.alignedMerge.andDownstream)
+
+        var aligned = (changed[.alignment] ?? []).union(changed[.mergedHorizon] ?? [])
+        if stages[ArtifactStage.mergedHorizon.rawValue]?["tripodHeadWasMoving"] == Self.str(true),
+           stages[ArtifactStage.alignment.rawValue]?["horizonDetectionEnabled"] == Self.str(true)
+        {
+            add(aligned, to: [.mergedHorizon, .keypoints])
+            let rekeyed = aligned
+            for (frameIndex, neighbours) in alignmentNeighbours
+              where neighbours.contains(where: rekeyed.contains)
+            {
+                aligned.insert(frameIndex)
+            }
+        }
+        add(aligned, to: ArtifactStage.alignment.andDownstream)
+        return ret
+    }
+
+    /// Whether anything at all, sequence-wide or for single frames, differs from `stored`.
+    func hasChanges(comparedTo stored: ArtifactInputs?) -> Bool {
+        !staleStages(comparedTo: stored).isEmpty
+          || !changedOverrideFrames(comparedTo: stored).isEmpty
+    }
+
     // MARK: - Comparison
 
     /// Keys that were added to a stage's inputs after records already existed on disk.  When the stored record lacks one, it
@@ -635,6 +727,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// Which recorded settings differ from `other`, per stage, as
     /// `"name 2000 -> 3000"` strings ready for a log line.
     ///
+    /// The per-frame override maps are not here: see `changedOverrideFrames`.
+    ///
     /// A stage missing from either side yields no differences: that is the shape of an
     /// older record, and a stage that was never recorded is not evidence of a change.
     /// Compare via `staleStages(comparedTo:)` rather than reading this directly, so the
@@ -668,6 +762,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                 if before == nil, stage == .horizon, key == "movingHorizonDetectionAlgorithmVersion",
                    theirs["useCombinedHorizonDetection"] == "false" { continue }
                 guard before != after else { continue }
+                if Self.overrideKeys.contains(key),
+                   before.flatMap(Self.parseOverrides) != nil,
+                   after.flatMap(Self.parseOverrides) != nil
+                { continue }
                 if after == nil, Self.retiredKeys[stage]?.contains(key) == true { continue }
                 let described = "\(key) \(before ?? "<unset>") -> \(after ?? "<unset>")"
                 if before != nil, after != nil {
@@ -730,8 +828,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         return stale
     }
 
-    /// Whether the earth aligned merge made under `stored` has to be discarded along with the
-    /// star aligned one: something both merges read has changed, not only the cloud-aware
+    /// Whether the earth aligned merge made under `stored` has to be discarded, for every
+    /// frame, along with the star aligned one: something both merges read has changed, not only the cloud-aware
     /// stage, which the earth merge never runs.
     public func earthMergeIsStale(comparedTo stored: ArtifactInputs?) -> Bool {
         guard let stored, stored.version == version,
