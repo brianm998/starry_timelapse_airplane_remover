@@ -778,6 +778,8 @@ final class IngestTests: XCTestCase {
         for (id, ext, bits, width, height) in [
             ("jpeg8", "png", 8, 3200, 96), ("tiff16", "tiff", 16, 96, 3200),
         ] {
+            // clients send no copies of the frames in frames/: accepting makes them
+            XCTAssertFalse(exists("\(root)/incoming/\(id)/frames-reduced"), id)
             let sample = try accept(id)
             XCTAssertEqual(sample.bitDepth, bits)
             XCTAssertEqual(sample.reducedFrames?.map(\.file),

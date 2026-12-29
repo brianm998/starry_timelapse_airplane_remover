@@ -1369,6 +1369,7 @@
   "error.ground_keypoints_failed": "quadro {0}: falha na detecção de pontos-chave do solo: {1}",
   "error.star_alignment_failed": "quadro {0}: falha no alinhamento das estrelas: {1}",
   "error.ground_alignment_failed": "quadro {0}: falha no alinhamento do solo: {1}",
+  "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas.",
   "ui.saving_n_edited_frames": "Salvando {0} quadros editados…",
   "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado."
 }
