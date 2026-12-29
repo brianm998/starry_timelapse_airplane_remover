@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on duplicate or dangling object IDs in star's Xcode project files (task #2063).
+"""Fail on duplicate or dangling object IDs in star's Xcode project file (task #2063).
 
 An agent that hand-writes pbxproj entries with sequential IDs can reuse an ID that already belongs to another
 file (#1744), which Xcode accepts silently and then looks in the wrong folder. Stdlib only.
@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-PROJECTS = ["gui/star.xcodeproj/project.pbxproj", "cli/star.xcodeproj/project.pbxproj"]
+PROJECTS = ["gui/star.xcodeproj/project.pbxproj"]
 HEX = r"[0-9A-Fa-f]{24}"
 DEFINITION = re.compile(rf"^\t\t({HEX})(?: /\* (.*?) \*/)? = \{{")
 SCALAR_REF = re.compile(rf"\b(?:fileRef|productRef) = ({HEX})")

@@ -303,8 +303,7 @@ encoders"); don't unify it here.
 - Help text goes in all 22 catalogues (`cli.*` keys; run `i18n/check.py`).
 - cli unit tests cover argument parsing and the format option.
 - The output-video feature covers the encode itself.
-- Build the cli with `swift build`, never `cli/star.xcodeproj`, which can't link (memory
-  `cli-xcodeproj-ld-broken`).
+- Build the cli with `swift build`.
 
 ## Phase 4: runner support in each client
 

@@ -348,10 +348,9 @@ jobs:
           # cli/.build is hidden; upload-artifact@v4 skips hidden paths by default.
           include-hidden-files: true
 
-      # The release package (cli/release.sh) is assembled by cli/make_pkg.sh from the Xcode-built
-      # star and StarCore/Sources/StarCore/Resources: Xcode builds StarCore's resource bundle but
-      # leaves it out of the archive, so the package takes the resources from the source tree.
-      # SwiftPM's bundle is a copy of exactly that directory. If Package.swift ever lists another
+      # The release package (cli/release.sh) is assembled by cli/make_pkg.sh from a SwiftPM-built
+      # star and StarCore/Sources/StarCore/Resources: the package takes the resources from the source
+      # tree. SwiftPM's bundle is a copy of exactly that directory. If Package.swift ever lists another
       # resource this stops matching, and the package would be missing it.
       - name: Check the package's resources match what SwiftPM bundles
         run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
