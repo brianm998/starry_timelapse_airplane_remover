@@ -411,6 +411,10 @@ public final class ImageSequenceViewModel {
     /// How far the video render has got, 0...1, for the menu-bar wand; the render sheet keeps
     /// its own copy for its bar.  Only meaningful while `isRenderingVideo`.
     var videoRenderFraction = 0.0
+    /// How many edited frames a render is still waiting to have written; 0 once it encodes.
+    var videoRenderSavingCount = 0
+    /// How long that number may stay where it is before the render fails.  Tests shorten it.
+    @ObservationIgnored var videoRenderSaveStallTimeout: TimeInterval = 600
 
     var hasPendingWork: Bool {
         isProcessingFrames ||
@@ -2090,7 +2094,7 @@ public final class ImageSequenceViewModel {
     // number of frames in the sequence we're processing
     var imageSequenceSize: Int = 0
     /// The sequence's file names in frame order: the output frames carry the same names, and a video is made from those.
-    private(set) var sourceFilenames: [String] = []
+    var sourceFilenames: [String] = []
 
     var shouldShowInitialInstructions: Bool = false
 

@@ -68,11 +68,12 @@ public struct CombinedHoughLineFinder: Sendable {
 
         // as a last ditch, add in two lines, from each opposite corners of the bounding box
         // this might be better than the line we get from KHT :(
+        // They are made up, so they carry no votes: maxHoughTransformCount reads them.
 
         let f1 = Line(point1: DoubleCoord(x: 0.1, y: 0.1), // avoid having line pass through origin
                       point2: DoubleCoord(x: Double(bounds.width),
                                           y: Double(bounds.height)),
-                      votes: 66)
+                      votes: 0)
 
         let f1IntensityScore =
           self.finders[0].intensityScore(for: self.finders[0].originZeroLine(from: f1))
@@ -87,7 +88,7 @@ public struct CombinedHoughLineFinder: Sendable {
 
         let f2 = Line(point1: DoubleCoord(x: Double(bounds.width), y: 0),
                       point2: DoubleCoord(x: 0, y: Double(bounds.height)),
-                      votes: 68)
+                      votes: 0)
 
         let f2IntensityScore =
           self.finders[0].intensityScore(for: self.finders[0].originZeroLine(from: f2))

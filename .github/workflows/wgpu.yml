@@ -127,6 +127,8 @@ jobs:
   macos:
     name: macOS · Metal
     needs: opencv-macos
+    # Not on a push to develop: macos-nightly.yml runs the same test there. PRs, main and manual runs do.
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -179,32 +181,12 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          # Bumped from 6.0 to 6.1: Swift 6.0 on Windows has a swift-driver
-          # bug that deterministically aborts the StarCore module compile
-          # with
-          #   <unknown>:0: error: supplementary output file map
-          #   '…\supplementaryOutputs-N' is missing an entry for
-          #   '…\StarCore\Sources\StarCore\AbstractBlobProcessor.swift'
-          # No build-config flag (-wmo, -disable-batch-mode, -j 1,
-          # SWIFTPM_USE_INTEGRATED_DRIVER=0) avoided it on 6.0. Hoping the
-          # newer driver in 6.1 has the fix.
+          # The same Swift as the Linux builds (docs/decisions/4065-windows-swift-6-4-4.md); move them together,
+          # and rename the dt-windows-swift* cache keys with it.
           #
-          # Watch for two earlier-known 6.1 gotchas:
-          #   1. The 6.1 installer no longer leaves an MSVC dev env that
-          #      OpenCV's CMake can auto-discover. The "Pin MSVC dev env"
-          #      step below explicitly runs vcvars64.bat afterwards and
-          #      exports INCLUDE/LIB/PATH to GITHUB_ENV, which should
-          #      satisfy CMake — but if CMake still says "No CMAKE_CXX_COMPILER
-          #      could be found" we'll need to also force the Visual Studio
-          #      generator with -G "Visual Studio 17 2022" -A x64 in
-          #      opencv/build.sh.
-          #   2. The 6.1 Clang version may not trip the MSVC 14.44 STL
-          #      static_assert the way 6.0's Clang 17 did. If StarCpp now
-          #      compiles cleanly we can drop the
-          #      _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH workaround in
-          #      StarCpp/Package.swift later.
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          # StarCpp/Package.swift still passes _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH for the MSVC STL.
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -276,24 +258,29 @@ jobs:
           Write-Host "Active UCRTVersion:       $ucrt"
 
       - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
-        # Swift's Windows installer copies four modulemap/apinotes files from
-        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset it
-        # detected at install time. Since we just switched both SDK and MSVC
-        # to non-default versions, the active include directories don't have
-        # those files — which makes Swift's Clang importer fail with
-        #     <unknown>:0: error: missing required module 'ucrt'
-        # the moment any Swift file imports anything that pulls in ucrt.
+        # Swift's Windows installer copies modulemap/apinotes files from
+        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset. We
+        # switch both to non-default versions, so the pinned include
+        # directories need those files too: without them Swift's Clang
+        # importer fails with errors like
+        #     <unknown>:0: error: cannot load underlying module for 'WinSDK'
+        # The file names below are those of Swift 6.4. The compiler can inject
+        # these maps itself, but (inferred, not confirmed) into the SDK it
+        # finds on its own rather than the pinned 22621, hence the copy.
         #
-        # Replicate the installer's copy step for the active SDK + toolset.
-        # Files are tolerant: if a source is missing on this Swift version,
-        # we skip it rather than fail.
+        # A missing source file is skipped, not fatal; the listing printed
+        # first shows what the toolchain really ships.
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
 
           # Normalise WindowsSDKVersion (vcvars emits it with a trailing '\').
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
@@ -301,10 +288,11 @@ jobs:
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
 
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src

@@ -76,20 +76,24 @@ fi
 echo "==> Building star CLI (release configuration)..."
 cd "$REPO_ROOT/cli"
 # No -static-stdlib on Windows; Swift runtime DLLs are bundled in the zip instead.
-if ! swift build -c release; then
-    echo "==> swift build failed; re-running verbose to show the link command" >&2
-    swift build -c release -v 2>&1 | tail -n 120 >&2 || true
-    exit 1
-fi
+# --verbose: swiftbuild names the modules it compiles only then, for CI's warning check.
+swift build -c release --verbose
 
-BINARY="$REPO_ROOT/cli/.build/release/star.exe"
+# Ask where the products went rather than assume a layout (swiftbuild, the default from Swift 6.4,
+# uses .build/out/Products/...), and leave cli/.build/release leading there: CI runs star from it.
+BIN_PATH="$(swift build -c release --show-bin-path)"
+BIN_PATH="$(cygpath -u "${BIN_PATH%$'\r'}")"
+"$REPO_ROOT/scripts/swift-bin-link.sh" "$REPO_ROOT/cli"
+BINARY="$BIN_PATH/star.exe"
 
 # SwiftPM leaves StarCore's resources beside the binary. SwiftPM's own lookup only ever finds them
 # on the machine that built it (it falls back to the absolute build directory), so the package has
 # to carry them: see StarCore/Sources/StarCore/StarResources.swift.
-RESOURCES="$REPO_ROOT/cli/.build/release/StarCore_StarCore.resources"
+# The directory is .resources or .bundle, depending on the build system; it is packaged as .resources.
+RESOURCES="$BIN_PATH/StarCore_StarCore.resources"
+[ -d "$RESOURCES" ] || RESOURCES="$BIN_PATH/StarCore_StarCore.bundle"
 if [ ! -d "$RESOURCES/Localizations" ]; then
-    echo "ERROR: $RESOURCES/Localizations not found - swift build did not produce StarCore's resources." >&2
+    echo "ERROR: no StarCore_StarCore.{resources,bundle}/Localizations in $BIN_PATH - swift build did not produce StarCore's resources." >&2
     exit 1
 fi
 

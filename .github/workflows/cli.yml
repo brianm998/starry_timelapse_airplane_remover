@@ -2,7 +2,8 @@ name: CLI Build
 
 # A change that only touches paths that cannot affect the star program does not start this workflow.
 # The same list is decided in pr-gate.yml's `changes` job: keep the two in step.
-# Legacy release/X.Y.Z tag pushes run everything. MASON builds run by dispatch only.
+# No tag push starts this workflow: release builds run by dispatch only, on MASON's release/X.Y.Z-N tag. A plain
+# release/X.Y.Z tag is added afterwards with the same files (scripts/plain-release.sh, decision 4327), and must not build.
 # A pull request (the batch PR) skips the Windows jobs, `windows` and `windows-e2e`: they are the slowest legs and run post-merge on
 # the push to develop instead.
 on:
@@ -14,10 +15,6 @@ on:
       - '.claude/**'
       - '**/*.md'
       - '.github/ISSUE_TEMPLATE/**'
-    # Legacy release tags also trigger the workflow so the macos-signed-release job
-    # (gated below with `if:`) runs. The standard per-platform smoke builds run
-    # on tag pushes too, which is fine — they're cached and cheap.
-    tags: ['release/*', '!release/*-*']
   pull_request:
     branches: [main, develop]
     paths-ignore:
@@ -116,8 +113,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
 
   # A pull request runs the macOS jobs (`macos`, `macos-e2e` through `needs`, and the OpenCV build they use) only when it touches a
-  # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR, and macOS runs post-merge
-  # on the push to develop. Every other event (push, tags, workflow_dispatch) runs them. pr-gate.yml's `changes` job decides the same.
+  # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR. A push to develop skips
+  # `macos` and `macos-e2e` (macos-nightly.yml runs their commands once a night) but still calls OpenCV. A release tag, a push to
+  # main and workflow_dispatch run them all. pr-gate.yml's `changes` job decides the same.
   changes:
     name: macOS-specific change?
     runs-on: ubuntu-24.04
@@ -268,6 +266,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
+      && !(github.event_name == 'push' && github.ref == 'refs/heads/develop')
       && needs.opencv-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
@@ -358,7 +357,7 @@ jobs:
         run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
 
       # An unsigned package from the same script, so macos-e2e below can install it on a fresh
-      # runner on every push (the signed one only exists on release tags).
+      # runner (the signed one only exists on release tags).
       - name: Build the installer package (unsigned)
         run: |
           VERSION=$(cd StarCore && perl version.pl)
@@ -879,32 +878,12 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main as of 2026-12-02
         with:
-          # Bumped from 6.0 to 6.1: Swift 6.0 on Windows has a swift-driver
-          # bug that deterministically aborts the StarCore module compile
-          # with
-          #   <unknown>:0: error: supplementary output file map
-          #   '…\supplementaryOutputs-N' is missing an entry for
-          #   '…\StarCore\Sources\StarCore\AbstractBlobProcessor.swift'
-          # No build-config flag (-wmo, -disable-batch-mode, -j 1,
-          # SWIFTPM_USE_INTEGRATED_DRIVER=0) avoided it on 6.0. Hoping the
-          # newer driver in 6.1 has the fix.
+          # The same Swift as the Linux builds (docs/decisions/4065-windows-swift-6-4-4.md); move them together,
+          # and rename the dt-windows-swift* cache keys with it.
           #
-          # Watch for two earlier-known 6.1 gotchas:
-          #   1. The 6.1 installer no longer leaves an MSVC dev env that
-          #      OpenCV's CMake can auto-discover. The "Pin MSVC dev env"
-          #      step below explicitly runs vcvars64.bat afterwards and
-          #      exports INCLUDE/LIB/PATH to GITHUB_ENV, which should
-          #      satisfy CMake — but if CMake still says "No CMAKE_CXX_COMPILER
-          #      could be found" we'll need to also force the Visual Studio
-          #      generator with -G "Visual Studio 17 2022" -A x64 in
-          #      opencv/build.sh.
-          #   2. The 6.1 Clang version may not trip the MSVC 14.44 STL
-          #      static_assert the way 6.0's Clang 17 did. If StarCpp now
-          #      compiles cleanly we can drop the
-          #      _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH workaround in
-          #      StarCpp/Package.swift later.
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          # StarCpp/Package.swift still passes _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH for the MSVC STL.
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -976,24 +955,29 @@ jobs:
           Write-Host "Active UCRTVersion:       $ucrt"
 
       - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
-        # Swift's Windows installer copies four modulemap/apinotes files from
-        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset it
-        # detected at install time. Since we just switched both SDK and MSVC
-        # to non-default versions, the active include directories don't have
-        # those files — which makes Swift's Clang importer fail with
-        #     <unknown>:0: error: missing required module 'ucrt'
-        # the moment any Swift file imports anything that pulls in ucrt.
+        # Swift's Windows installer copies modulemap/apinotes files from
+        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset. We
+        # switch both to non-default versions, so the pinned include
+        # directories need those files too: without them Swift's Clang
+        # importer fails with errors like
+        #     <unknown>:0: error: cannot load underlying module for 'WinSDK'
+        # The file names below are those of Swift 6.4. The compiler can inject
+        # these maps itself, but (inferred, not confirmed) into the SDK it
+        # finds on its own rather than the pinned 22621, hence the copy.
         #
-        # Replicate the installer's copy step for the active SDK + toolset.
-        # Files are tolerant: if a source is missing on this Swift version,
-        # we skip it rather than fail.
+        # A missing source file is skipped, not fatal; the listing printed
+        # first shows what the toolchain really ships.
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
 
           # Normalise WindowsSDKVersion (vcvars emits it with a trailing '\').
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
@@ -1001,10 +985,11 @@ jobs:
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
 
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src
@@ -1030,7 +1015,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/windows
             StarDecisionTrees/include/release/windows
-          key: dt-windows-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Add NSIS to PATH
         shell: pwsh
@@ -1104,6 +1089,8 @@ jobs:
         timeout-minutes: 45
         run: |
           scripts/ci/swift-resolve-retry.sh daemon
+          # Before the tests: they run daemon/.build/release/stard.exe, and skip quietly when it is not there.
+          scripts/swift-bin-link.sh daemon
           swift test -c release -Xswiftc -enable-testing --disable-swift-testing --package-path daemon 2>&1 | tee daemon-windows-test.log
 
       - name: Prove the daemon tests ran (not a vacuous green)
@@ -1184,7 +1171,7 @@ jobs:
             exit 1
           fi
 
-  # Runs on every PR after `macos` (no `if:`), so it leaves the retiring macos-14 image too.
+  # Runs after `macos` (no `if:`), so it is skipped wherever that job is; it leaves the retiring macos-14 image too.
   macos-e2e:
     name: macOS end-to-end (installed .pkg)
     runs-on: macos-15

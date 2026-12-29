@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.security.MessageDigest
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,6 +33,8 @@ import kotlin.test.assertTrue
  *   - `-Dstar.it.config=/abs/config.json`  → the config of the cross-client resume test (§8.3 gate); without it one is made from the sequence.
  *   - `-Dstar.it.seq=/abs/sequence`         → RPC smoke against a fresh sequence (§8.2).
  *   - `-Dstar.it.process=true`              → also the tests that process the sequence.
+ *   - `-Dstar.it.scratch=/abs/folder`       → stard's scratch folder; without it each test uses a temporary one and removes it
+ *     ([InteropScratch]). Never the user's `~/.star-scratch`: stard keeps the sessions there that hold output.
  * stard is resolved by DaemonProcess (../daemon/.build/debug/stard from the gradle project, or
  * -Dstar.stard.path / STARD_PATH).
  */
@@ -41,6 +44,11 @@ class InteropIntegrationTest {
     private val seqPath: String? = System.getProperty("star.it.seq")?.takeIf { it.isNotBlank() }
     private val runProcess: Boolean = System.getProperty("star.it.process") == "true"
     private fun stardPath(): String? = System.getProperty("star.stard.path")?.takeIf { it.isNotBlank() }
+
+    private val scratch = InteropScratch(System.getProperty("star.it.scratch"))
+
+    @AfterTest
+    fun removeScratch() = scratch.close()
 
     /** [value], or the test ends here and is reported as skipped (a JUnit assumption) with [why]: a return would count it as passed. */
     private fun <T : Any> need(value: T?, why: String): T {
@@ -59,9 +67,11 @@ class InteropIntegrationTest {
     /** Spawn a fresh stard, run [block] with a connected client, then shut down. */
     private fun <T> withEngine(block: suspend (StarClient) -> T): T = runBlocking {
         val scope = CoroutineScope(SupervisorJob())
-        val engine = EngineState(scope)
+        val engine = scratch.engine(scope)
         assertTrue(engine.start(), "engine failed to start: ${engine.status.value}")
         try {
+            val used = (engine.status.value as EngineStatus.Connected).scratchDir
+            assertEquals(scratch.dir.canonicalFile, File(used).canonicalFile, "stard is not using the tests' scratch folder")
             block(engine.client ?: error("no client after start"))
         } finally {
             engine.shutdown()
@@ -688,7 +698,7 @@ class InteropIntegrationTest {
         try {
             runBlocking {
                 val scope = CoroutineScope(SupervisorJob())
-                val engine = EngineState(scope)
+                val engine = scratch.engine(scope)
                 val heard = java.util.concurrent.CopyOnWriteArrayList<com.star.proto.Warning>()
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { engine.warnings.collect { heard.add(it) } }
                 assertTrue(engine.start(), "engine failed to start: ${engine.status.value}")
@@ -1309,7 +1319,7 @@ class InteropIntegrationTest {
     /** Open → process(all) → render the sequence; return SHA-256 of each rendered output frame by relative path. */
     private fun processAndRenderHashes(seqDir: String): Map<String, String> = runBlocking {
         val scope = CoroutineScope(SupervisorJob())
-        val engine = EngineState(scope)
+        val engine = scratch.engine(scope)
         assertTrue(engine.start(), "engine failed to start: ${engine.status.value}")
         try {
             val client = engine.client ?: error("no client after start")
@@ -1629,7 +1639,7 @@ class InteropIntegrationTest {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob())
             com.star.desktop.i18n.Strings.setOverride("en")
-            val engine = EngineState(scope)
+            val engine = scratch.engine(scope)
             assertTrue(engine.start(), "engine failed to start: ${engine.status.value}")
             try {
                 val client = engine.client ?: error("no client after start")

@@ -1364,6 +1364,8 @@
   "ui.horizon_submission.upload.done_many": "지평선 {0}개를 보냈습니다. ID: {1}",
   "cli.using_saved_config": "{0}에 저장된 설정을 사용합니다. 명령줄 플래그가 이 설정보다 우선합니다.",
   "ui.finishing_last_sequence": "이전 시퀀스를 마무리하는 중…",
+  "ui.saving_n_edited_frames": "편집한 프레임 {0}개 저장 중…",
+  "ui.render_video_edits_not_saved": "편집한 프레임 {0}개를 저장할 수 없어 동영상을 만들지 않았습니다.",
   "ui.quitting": "종료하는 중…",
   "ui.processing_run_going_stop_or_wait": "처리가 실행 중입니다. 먼저 중지하거나 끝날 때까지 기다리세요."
 }

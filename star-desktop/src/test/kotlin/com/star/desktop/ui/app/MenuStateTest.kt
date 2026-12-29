@@ -1,5 +1,7 @@
 package com.star.desktop.ui.app
 
+import com.star.proto.SequenceProgress
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -29,6 +31,23 @@ class MenuStateTest {
 
     @Test fun underTheProcessingScreenOnlyCancelStaysOn() {
         assertEquals(listOf(false, false, true, false), rules(MenuState(hasSession = true, modalUp = true, processing = true)))
+    }
+
+    @Test fun theReopenPanelTurnsTheSingleKeyCommandsOffUntilItIsClosed() {
+        val panel = SequenceProgress.getDefaultInstance()
+        val up = MenuState(hasSession = true, modalUp = menuModalUp(false, panel))
+        assertEquals(listOf(false, false, false, false), rules(up))
+        val closed = MenuState(hasSession = true, modalUp = menuModalUp(false, null))
+        assertEquals(listOf(true, true, false, true), rules(closed))
+        assertEquals(true, menuModalUp(true, null))
+    }
+
+    /** `AppViewModel` cannot be built in a unit test, so that both ways of making the menus ask about the panel is read from the source. */
+    @Test fun bothMenuBuildersCountTheReopenPanel() {
+        val path = "star-desktop/src/main/kotlin/com/star/desktop/ui/app/StarMenuBar.kt"
+        val menu = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        val calls = menu.lines().filter { it.trim().startsWith("modalUp = menuModalUp(") && it.contains("app.sequenceProgress") }
+        assertEquals(2, calls.size)
     }
 
     @Test fun aRunGoingMakesCancelAvailableAndNothingElseDifferent() {

@@ -139,7 +139,12 @@ struct RenderVideoSheetView: View {
                 ArtImage(Self.renderArt(for: .rendering), fitting: 96)
                 Text(localized("ui.rendering_file", videoFilename))
                   .font(.title)
-                Text(localized("ui.frame_n_of_m", encodingFrameNumber, totalFrames))
+                if viewModel.videoRenderSavingCount > 0 {
+                    Text(localized("ui.saving_n_edited_frames", viewModel.videoRenderSavingCount))
+                      .accessibilityIdentifier("render.saving")
+                } else {
+                    Text(localized("ui.frame_n_of_m", encodingFrameNumber, totalFrames))
+                }
                 ProgressBarView(progress: $encodingProgress, barColor: .green)
                 Button(localized("ui.cancel")) {
                     viewModel.cancelVideoRender()
@@ -160,7 +165,7 @@ struct RenderVideoSheetView: View {
                 VStack {
                     Space(height: 20)
                     ArtImage(Self.renderArt(for: .failure), fitting: 96)
-                    Text(localized("ui.rendering_error", String(describing: renderingError)))
+                    Text(localized("ui.rendering_error", renderingError.map { String(describing: $0) } ?? ""))
                       .accessibilityIdentifier("render.error")
                       .font(.title)
                     Button(localized("ui.dismiss")) {

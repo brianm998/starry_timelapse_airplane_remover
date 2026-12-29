@@ -10,7 +10,8 @@ vendored code are left out. Exit 1 lists each distinct warning.
 A build that compiled nothing prints no warnings, so --must-compile requires a log to show that X
 was compiled: a SwiftPM or Xcode target name, or a Gradle task (written `:compileKotlin`) that ran
 rather than being UP-TO-DATE or FROM-CACHE. swiftbuild (the `swift build` default from Swift 6.4) names
-what it compiles only under --verbose, as `Emitting module for X`. See docs/decisions/3533-ci-warning-gate.md.
+what it compiles only under --verbose: as `Emitting module for X`, or in a release (whole-module) build as
+`Compile X (arch)`. See docs/decisions/3533-ci-warning-gate.md.
 
 The allow list has one entry per line, `path | message substring | reason`; `#` starts a comment line.
 A path ending in `/` covers every file below that directory.
@@ -117,9 +118,10 @@ def compiled(name, lines):
         return any((m := task.match(line)) and not m.group("state") for line in lines)
     quoted = re.escape(name)
     swiftpm = re.compile(r"(?:^|\] )(?:Compiling|Emitting module(?: for)?) " + quoted + r"(?: |$)")
+    whole_module = re.compile(r"^Compile " + quoted + r" \(\w+\)$")
     xcode = re.compile(r"^(?:SwiftCompile|CompileSwift|SwiftDriver|CompileC)\b.*\(in target '"
                        + quoted + r"' from project")
-    return any(swiftpm.search(line) or xcode.match(line) for line in lines)
+    return any(swiftpm.search(line) or whole_module.match(line) or xcode.match(line) for line in lines)
 
 
 def read_allow(path):
