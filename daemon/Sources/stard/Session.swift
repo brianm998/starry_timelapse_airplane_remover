@@ -839,11 +839,9 @@ actor Session {
     /// which would only have it rendered again when its save timer fired, and left "user modified" until then.  A frame a run is still
     /// working on, or has not reached, is left to the run, which reads the override when it gets to the end.
     func setCleanMethod(_ method: CleanMethod, of frame: FrameAirplaneRemover) async {
-        let state = await frame.processingState()
-        let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(state)
         // A render that needs the groups loads them itself; none may be released while it works with them.
         await beginOutlierUse(at: nil)
-        let madeFinal = await frame.set(cleanMethod: method, process: atRest)
+        let madeFinal = await frame.changeCleanMethod(to: method)
         await endOutlierUse()
         let index = frame.frameIndex
         await configManager.mutate { $0.pixelReplacementOverrides[index] = method }
@@ -860,10 +858,7 @@ actor Session {
     func findOutliers(of frame: FrameAirplaneRemover, startOver: Bool, type: FrameReprocessingType) async throws {
         guard !closed else { return }
         if activeRun != nil { throw SessionError.runInProgress }
-        if startOver {
-            frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: type)
-            try? await frame.deleteOutliers()
-        }
+        if startOver { await frame.startOver(deleting: type) }
         // a saved file that cannot be read throws here: finding again would write over it
         try await frame.loadOutliers(loadOnly: true)
         await frame.initializeEmptyOutlierGroups()
@@ -879,7 +874,7 @@ actor Session {
 
         var description: String {
             switch self {
-            case .runInProgress: return "a processing run is going; stop it, or wait for it, first"
+            case .runInProgress: return localized("ui.processing_run_going_stop_or_wait")
             case .frameNotRendered(let index): return "frame \(index) was found but its finished image was not written"
             }
         }

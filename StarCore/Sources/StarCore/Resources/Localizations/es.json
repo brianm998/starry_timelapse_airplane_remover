@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}",
   "cli.using_saved_config": "Se usan los ajustes guardados en {0}. Los indicadores de la línea de comandos tienen prioridad sobre ellos.",
   "ui.saving_n_edited_frames": "Guardando {0} fotogramas editados…",
-  "ui.render_video_edits_not_saved": "No se pudieron guardar {0} fotogramas editados, así que no se creó ningún vídeo."
+  "ui.render_video_edits_not_saved": "No se pudieron guardar {0} fotogramas editados, así que no se creó ningún vídeo.",
+  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero."
 }

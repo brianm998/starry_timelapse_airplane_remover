@@ -67,7 +67,7 @@ final class OffDisplayWindow: NSWindow {
 extension XCTestCase {
     /// A model over three small frames on disk, and the directory to remove afterwards.
     @MainActor
-    func threeFrameModel() async throws -> (ImageSequenceViewModel, ConfigManager, URL) {
+    func threeFrameModel(configure: (inout Config) -> Void = { _ in }) async throws -> (ImageSequenceViewModel, ConfigManager, URL) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("refinedrop-\(UUID().uuidString)")
         let seqDir = dir.appendingPathComponent("seq")
         try FileManager.default.createDirectory(at: seqDir, withIntermediateDirectories: true)
@@ -87,6 +87,7 @@ extension XCTestCase {
         let imageSequence = try ImageSequence(dirname: seqDir.path, supportedImageFileTypes: [".tiff"])
         let imageInfo = try await imageSequence.getImageInfo()
         config.set(imageInfo: imageInfo)
+        configure(&config)
         let manager = ConfigManager(configFilename: dir.appendingPathComponent("c.json").path, config: config)
         let names = [0: "frame_000", 1: "frame_001", 2: "frame_002"]
         let accessor = ImageAccessor(config: config, imageSequence: imageSequence, frameIndexToBaseNameMap: names)

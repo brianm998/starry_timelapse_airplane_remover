@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}",
   "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo.",
   "ui.saving_n_edited_frames": "Zapisywanie edytowanych klatek: {0}…",
-  "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał."
+  "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał.",
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
 }

@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}",
   "cli.using_saved_config": "Používají se nastavení uložená v {0}. Příznaky příkazového řádku mají před nimi přednost.",
   "ui.saving_n_edited_frames": "Ukládání upravených snímků: {0}…",
-  "ui.render_video_edits_not_saved": "Upravené snímky, které se nepodařilo uložit: {0}. Video proto nebylo vytvořeno."
+  "ui.render_video_edits_not_saved": "Upravené snímky, které se nepodařilo uložit: {0}. Video proto nebylo vytvořeno.",
+  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí."
 }

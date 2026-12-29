@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "frame {0}: penyelarasan tanah gagal: {1}",
   "cli.using_saved_config": "Menggunakan pengaturan yang disimpan di {0}. Flag baris perintah menggantikannya.",
   "ui.saving_n_edited_frames": "Menyimpan {0} frame yang diedit…",
-  "ui.render_video_edits_not_saved": "{0} frame yang diedit tidak dapat disimpan, sehingga video tidak dibuat."
+  "ui.render_video_edits_not_saved": "{0} frame yang diedit tidak dapat disimpan, sehingga video tidak dibuat.",
+  "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu."
 }

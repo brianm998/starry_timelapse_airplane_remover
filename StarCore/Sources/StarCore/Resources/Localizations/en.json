@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}",
   "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them.",
   "ui.saving_n_edited_frames": "Saving {0} edited frames…",
-  "ui.render_video_edits_not_saved": "{0} edited frames could not be saved, so no video was made."
+  "ui.render_video_edits_not_saved": "{0} edited frames could not be saved, so no video was made.",
+  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first."
 }
