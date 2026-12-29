@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "{0} افق کی ترسیل تیار کی جا رہی ہے…",
   "ui.horizon_submission.upload.uploading_many": "{0} افق کی ترسیل اپ لوڈ ہو رہی ہے: {1}%",
   "ui.horizon_submission.upload.done_many": "{0} افق بھیج دیے گئے۔ شناخت: {1}",
-  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔",
   "cli.using_saved_config": "{0} میں محفوظ کردہ ترتیبات استعمال کی جا رہی ہیں۔ کمانڈ لائن فلیگز انہیں اوور رائڈ کرتے ہیں۔",
   "ui.finishing_last_sequence": "پچھلے سیکوئنس کا کام مکمل کیا جا رہا ہے…",
-  "ui.quitting": "باہر نکل رہا ہے…"
+  "ui.quitting": "باہر نکل رہا ہے…",
+  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔"
 }

@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "Preparing the submission of {0} horizons…",
   "ui.horizon_submission.upload.uploading_many": "Uploading the submission of {0} horizons: {1}%",
   "ui.horizon_submission.upload.done_many": "Submission of {0} horizons sent. ID: {1}",
-  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
   "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them.",
   "ui.finishing_last_sequence": "Still finishing the last sequence…",
-  "ui.quitting": "Quitting…"
+  "ui.quitting": "Quitting…",
+  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first."
 }

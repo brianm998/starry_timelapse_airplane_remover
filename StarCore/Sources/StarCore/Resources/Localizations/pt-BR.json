@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "Preparando o envio de {0} horizontes…",
   "ui.horizon_submission.upload.uploading_many": "Enviando {0} horizontes: {1}%",
   "ui.horizon_submission.upload.done_many": "Envio de {0} horizontes concluído. ID: {1}",
-  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
   "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas.",
   "ui.finishing_last_sequence": "Ainda finalizando a última sequência…",
-  "ui.quitting": "Saindo…"
+  "ui.quitting": "Saindo…",
+  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término."
 }

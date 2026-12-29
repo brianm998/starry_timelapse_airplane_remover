@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "جارٍ تحضير إرسال الآفاق (العدد: {0})…",
   "ui.horizon_submission.upload.uploading_many": "جارٍ رفع إرسال الآفاق (العدد: {0}): {1}%",
   "ui.horizon_submission.upload.done_many": "أُرسلت الآفاق (العدد: {0}). المعرّف: {1}",
-  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً.",
   "cli.using_saved_config": "تُستخدم الإعدادات المحفوظة في {0}. خيارات سطر الأوامر تتجاوزها.",
   "ui.finishing_last_sequence": "جارٍ إنهاء العمل على التسلسل السابق…",
-  "ui.quitting": "جارٍ الخروج…"
+  "ui.quitting": "جارٍ الخروج…",
+  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً."
 }

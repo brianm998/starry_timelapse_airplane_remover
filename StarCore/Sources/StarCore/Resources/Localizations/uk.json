@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "Підготовка надсилання горизонтів (кількість: {0})…",
   "ui.horizon_submission.upload.uploading_many": "Вивантаження горизонтів (кількість: {0}): {1}%",
   "ui.horizon_submission.upload.done_many": "Горизонти надіслано (кількість: {0}). Ідентифікатор: {1}",
-  "ui.processing_run_going_stop_or_wait": "Триває обробка. Спочатку зупиніть її або дочекайтеся завершення.",
   "cli.using_saved_config": "Використовуються налаштування, збережені в {0}. Прапорці командного рядка мають пріоритет.",
   "ui.finishing_last_sequence": "Завершується робота з попередньою послідовністю…",
-  "ui.quitting": "Вихід…"
+  "ui.quitting": "Вихід…",
+  "ui.processing_run_going_stop_or_wait": "Триває обробка. Спочатку зупиніть її або дочекайтеся завершення."
 }

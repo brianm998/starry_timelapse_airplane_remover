@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "Подготовка отправки горизонтов (количество: {0})…",
   "ui.horizon_submission.upload.uploading_many": "Загрузка горизонтов (количество: {0}): {1}%",
   "ui.horizon_submission.upload.done_many": "Горизонты отправлены (количество: {0}). Идентификатор: {1}",
-  "ui.processing_run_going_stop_or_wait": "Идёт обработка. Сначала остановите её или дождитесь завершения.",
   "cli.using_saved_config": "Используются настройки, сохранённые в {0}. Флаги командной строки имеют приоритет.",
   "ui.finishing_last_sequence": "Завершается работа с предыдущей последовательностью…",
-  "ui.quitting": "Выход…"
+  "ui.quitting": "Выход…",
+  "ui.processing_run_going_stop_or_wait": "Идёт обработка. Сначала остановите её или дождитесь завершения."
 }

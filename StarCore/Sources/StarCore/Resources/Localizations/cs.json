@@ -1377,8 +1377,8 @@
   "ui.horizon_submission.upload.preparing_many": "Připravuje se zásilka s horizonty (počet: {0})…",
   "ui.horizon_submission.upload.uploading_many": "Nahrávají se horizonty (počet: {0}): {1}%",
   "ui.horizon_submission.upload.done_many": "Horizonty byly odeslány (počet: {0}). ID: {1}",
-  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí.",
   "cli.using_saved_config": "Používají se nastavení uložená v {0}. Příznaky příkazového řádku mají před nimi přednost.",
   "ui.finishing_last_sequence": "Dokončuje se poslední sekvence…",
-  "ui.quitting": "Ukončování…"
+  "ui.quitting": "Ukončování…",
+  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí."
 }
