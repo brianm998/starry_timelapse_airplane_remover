@@ -18,8 +18,17 @@ public struct ReleaseVersion: CustomStringConvertible {
     let minor: Int
     let patch: Int
 
+    /// Three numbers, optionally followed by a build number ("1.0.1-2", the form release tags take),
+    /// which is dropped: two builds of one version compare as equal.
     init?(_ versionString: String) {
-        let components = versionString.components(separatedBy: ".")
+        var components = versionString.components(separatedBy: ".")
+        if components.count == 3,
+           let dash = components[2].firstIndex(of: "-")
+        {
+            let build = components[2][components[2].index(after: dash)...]
+            guard !build.isEmpty, build.allSatisfy({ "0"..."9" ~= $0 }) else { return nil }
+            components[2] = String(components[2][..<dash])
+        }
         if components.count == 3,
            let majorVersion = Int(components[0]),
            let minorVersion = Int(components[1]),
