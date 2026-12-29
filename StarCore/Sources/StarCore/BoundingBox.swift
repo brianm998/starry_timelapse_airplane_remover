@@ -280,58 +280,38 @@ public struct BoundingBox: Codable,
         return false
     }
     
+    /// Where [line] crosses the edges of this box, all edges included, so that a box one pixel
+    /// high or wide still has its two ends.  No point is reported twice: a line through a corner
+    /// meets two edges there.
     public func intersections(with line: StandardLine) -> [DoubleCoord] {
-        //Log.d("intersections of \(self) with line \(line)")
-        var ret: [DoubleCoord] = []
-
         let minY = Double(min.y)
         let minX = Double(min.x)
         let maxY = Double(max.y)
         let maxX = Double(max.x)
-        
-        let yForMinX = line.y(forX: minX)
-        
-        if yForMinX > minY,
-           yForMinX <= maxY
-        {
-            //Log.d("yForMinX \(yForMinX) is within range")
-            ret.append(DoubleCoord(x: minX, y: yForMinX))
-        } else {
-            //Log.d("yForMinX \(yForMinX) is NOT within range")
+
+        // a line along an edge can come out of the floating point math just past it
+        let tolerance = 1e-6
+
+        var ret: [DoubleCoord] = []
+
+        func append(_ x: Double, _ y: Double) {
+            // false for the nan and infinity that a parallel line gives
+            guard x >= minX - tolerance, x <= maxX + tolerance,
+                  y >= minY - tolerance, y <= maxY + tolerance
+            else { return }
+            let point = DoubleCoord(x: Swift.min(Swift.max(x, minX), maxX),
+                                    y: Swift.min(Swift.max(y, minY), maxY))
+            if !ret.contains(where: { abs($0.x - point.x) <= tolerance &&
+                                      abs($0.y - point.y) <= tolerance })
+            {
+                ret.append(point)
+            }
         }
 
-        let yForMaxX = line.y(forX: maxX)
-            
-        if yForMaxX > minY,
-           yForMaxX <= maxY
-        {
-            //Log.d("yForMaxX \(yForMaxX) is within range")
-            ret.append(DoubleCoord(x: maxX, y: yForMaxX))
-        } else {
-            //Log.d("yForMaxX \(yForMaxX) is NOT within range")
-        }
-        
-        let xForMinY = line.x(forY: minY)
-
-        if xForMinY > minX,
-           xForMinY <= maxX
-        {
-            //Log.d("xForMinY \(xForMinY) is within range")
-            ret.append(DoubleCoord(x: xForMinY, y: minY))
-        } else {
-            //Log.d("xForMinY \(xForMinY) is NOT within range")
-        }
-        
-        let xForMaxY = line.x(forY: maxY)
-
-        if xForMaxY > minX,
-           xForMaxY <= maxX
-        {
-            //Log.d("xForMaxY \(xForMaxY) is within range")
-            ret.append(DoubleCoord(x: xForMaxY, y: maxY))
-        } else {
-            //Log.d("xForMaxY \(xForMaxY) is NOT within range")
-        }            
+        append(minX, line.y(forX: minX))
+        append(maxX, line.y(forX: maxX))
+        append(line.x(forY: minY), minY)
+        append(line.x(forY: maxY), maxY)
 
         return ret
     }

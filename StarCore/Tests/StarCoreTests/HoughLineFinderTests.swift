@@ -263,4 +263,32 @@ final class HoughLineFinderTests: XCTestCase {
         XCTAssertLessThan(farAway, 3.0,
                           "the same shape fitted worse at [1000, 700]: \(farAway) vs \(atOrigin)")
     }
+
+    // MARK: - the fallback lines are made up
+
+    func testTheFallbackLinesHaveNoVotes() {
+        let fallbacks = finder([(5, 5), (20, 9)]).lineData.filter { $0.border < 0 }
+        XCTAssertEqual(fallbacks.count, 2)
+        for info in fallbacks { XCTAssertEqual(info.line.votes, 0) }
+    }
+
+    /// A disc is not a trail.  Its best line is one of the two corner fallbacks, which nothing
+    /// voted for.
+    func testADiscWhoseBestLineIsAFallbackHasNoHoughCount() async throws {
+        var disc: [(Int, Int)] = []
+        for y in 0...6 {
+            for x in 0...6 where (x - 3) * (x - 3) + (y - 3) * (y - 3) <= 9 { disc.append((x, y)) }
+        }
+        let box = bounds(disc)
+        var values = [UInt16](repeating: 0, count: box.size)
+        for (x, y) in disc { values[y * box.width + x] = 30000 }
+        let group = OutlierGroup(id: 1, size: UInt(disc.count), brightness: 30000, bounds: box,
+                                 frameIndex: 0, imageWidth: 100, imageHeight: 100,
+                                 pixels: values, pixelSet: Set(pixels(disc)))
+
+        let best = await group.lineFinder.line
+        XCTAssertLessThan(try XCTUnwrap(best).border, 0, "the best line is not a fallback")
+        let count = await group.decisionTreeValueAsync(for: .maxHoughTransformCount)
+        XCTAssertEqual(count, 0)
+    }
 }
