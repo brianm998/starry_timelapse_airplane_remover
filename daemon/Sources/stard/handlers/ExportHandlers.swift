@@ -288,6 +288,25 @@ enum ExportHandlers {
 
             let outputPath = config.outputPath
 
+            // An edit waits in the save queue for some seconds before the frame's image is rewritten: write every one
+            // now, so the video does not hold the old version.  Cancelling the request ends the wait.
+            do {
+                try await session.saveEditsForExport { left, total in
+                    var io = Star_V1_IoProgress()
+                    io.current = Int32(total - left)
+                    io.total = Int32(total)
+                    io.savingEdits = Int32(left)
+                    var prog = Star_V1_ProgressEvent()
+                    prog.kind = .ioProgress(io)
+                    if let data = try? prog.serializedData() {
+                        await transport.sendStreamItem(id: id, payload: data, droppable: true)
+                    }
+                }
+            } catch is CancellationError {
+                await transport.sendError(id: id, message: "cancelled", code: 499)
+                return
+            }
+
             // The frames processing wrote, in frame order.
             let filenames = await session.imageSequence.filenames
             let frameDir  = config.outputSequenceDirname

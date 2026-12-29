@@ -1381,6 +1381,8 @@
   "ui.horizon_submission.upload.done_many": "{0} ufuk gönderildi. Kimlik: {1}",
   "cli.using_saved_config": "{0} içinde kayıtlı ayarlar kullanılıyor. Komut satırı bayrakları bunları geçersiz kılar.",
   "ui.finishing_last_sequence": "Son dizi hâlâ tamamlanıyor…",
+  "ui.saving_n_edited_frames": "Düzenlenen {0} kare kaydediliyor…",
+  "ui.render_video_edits_not_saved": "Düzenlenen {0} kare kaydedilemediği için video oluşturulmadı.",
   "ui.quitting": "Çıkılıyor…",
   "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin."
 }

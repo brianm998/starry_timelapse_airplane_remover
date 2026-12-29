@@ -1381,6 +1381,8 @@
   "ui.horizon_submission.upload.done_many": "Invio di {0} orizzonti completato. ID: {1}",
   "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza.",
   "ui.finishing_last_sequence": "Completamento dell'ultima sequenza in corso…",
+  "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
+  "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video.",
   "ui.quitting": "Uscita in corso…",
   "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
 }

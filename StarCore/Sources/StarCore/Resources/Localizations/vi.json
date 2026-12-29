@@ -1381,6 +1381,8 @@
   "ui.horizon_submission.upload.done_many": "Đã gửi {0} đường chân trời. ID: {1}",
   "cli.using_saved_config": "Đang dùng các thiết đặt đã lưu trong {0}. Các cờ dòng lệnh sẽ ghi đè lên chúng.",
   "ui.finishing_last_sequence": "Đang hoàn tất chuỗi ảnh trước…",
+  "ui.saving_n_edited_frames": "Đang lưu {0} khung hình đã chỉnh sửa…",
+  "ui.render_video_edits_not_saved": "Không thể lưu {0} khung hình đã chỉnh sửa nên không tạo video.",
   "ui.quitting": "Đang thoát…",
   "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước."
 }

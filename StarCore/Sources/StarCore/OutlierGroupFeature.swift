@@ -630,8 +630,7 @@ fileprivate func calculatePixelBorderAmount(from pixelSet: Set<SortablePixel>,
 
         for neighborX in leftIndex...rightIndex {
             for neighborY in topIndex...bottomIndex {
-                if neighborX != x,
-                   neighborY != y,
+                if neighborX != x || neighborY != y,
                    pixels[neighborY*bounds.width + neighborX] != 0
                 {
                     totalNeighbors += 1

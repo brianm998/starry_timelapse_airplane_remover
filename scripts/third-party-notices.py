@@ -60,7 +60,7 @@ COMPONENTS = [
      "sqlite.txt", LINUX | WIN, None),
     ("argument-parser", "swift-argument-parser", "1.8.2", "command-line parsing in the cli and the daemon.",
      "swift-argument-parser.txt", {"cli-linux", "cli-macos", "cli-windows"} | DESKTOP, None),
-    ("protobuf", "swift-protobuf", "1.44.0 (1.37.0 in Linux builds, 1.39.0 in Windows builds)", "wire messages between the Star Desktop client and its daemon (stard).",
+    ("protobuf", "swift-protobuf", "1.44.0", "wire messages between the Star Desktop client and its daemon (stard).",
      "swift-protobuf.txt", DESKTOP, None),
     ("semaphore", "Semaphore", "0.1.0", "async semaphore used by StarCore.",
      "semaphore.txt", ALL, None),

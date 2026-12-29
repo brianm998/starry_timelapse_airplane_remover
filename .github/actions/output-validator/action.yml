@@ -37,7 +37,10 @@ runs:
     - name: Build the output validator
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
-      run: swift build -c release --package-path removal_tools
+      run: |
+        swift build -c release --package-path removal_tools
+        # Windows: the save below, the report and the runners look in removal_tools/.build/release.
+        if [ "$RUNNER_OS" = Windows ]; then scripts/swift-bin-link.sh removal_tools; fi
 
     - name: Save the output validator
       if: steps.restore.outputs.cache-hit != 'true'

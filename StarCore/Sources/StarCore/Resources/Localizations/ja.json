@@ -1381,6 +1381,8 @@
   "ui.horizon_submission.upload.done_many": "{0}本の地平線を送信しました。ID: {1}",
   "cli.using_saved_config": "{0} に保存された設定を使用します。コマンドラインのフラグが優先されます。",
   "ui.finishing_last_sequence": "前のシーケンスの処理を終了しています…",
+  "ui.saving_n_edited_frames": "編集した {0} フレームを保存中…",
+  "ui.render_video_edits_not_saved": "編集した {0} フレームを保存できなかったため、動画は作成されませんでした。",
   "ui.quitting": "終了しています…",
   "ui.processing_run_going_stop_or_wait": "処理を実行中です。先に停止するか、完了するまでお待ちください。"
 }

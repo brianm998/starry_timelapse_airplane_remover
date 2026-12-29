@@ -1,6 +1,14 @@
 import Foundation
 import logging
 
+/// Edited frames that a render asked for could not be written, so there is no video: a video never holds the old
+/// version of an edited frame.
+public struct UnsavedEditsError: LocalizedError, CustomStringConvertible {
+    public let frameCount: Int
+    public var description: String { localized("ui.render_video_edits_not_saved", frameCount) }
+    public var errorDescription: String? { description }
+}
+
 @MainActor
 public class FrameSaveQueue {
 
@@ -21,7 +29,7 @@ public class FrameSaveQueue {
     var memoryMonitor: MemoryMonitor = .shared
 
     /// What a save does with a frame.  Tests replace it to hold a save open.
-    var writeFrame: @Sendable (FrameAirplaneRemover) async throws -> Void = { frame in
+    public var writeFrame: @Sendable (FrameAirplaneRemover) async throws -> Void = { frame in
         try await frame.loadOutliers()
         try await frame.finish()
     }
@@ -205,6 +213,63 @@ public class FrameSaveQueue {
                 return
             }
             do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return }
+        }
+    }
+
+    /// Before a render reads the finished frames: save every frame that holds an edit its image does not have yet, without
+    /// waiting for its timer, and return once all are written.  `waiting` is told, whenever it changes, how many are left
+    /// and how many there were.  Throws `UnsavedEditsError` if a save fails, or if the number left has not fallen for
+    /// `stallTimeout`, and `CancellationError` if the caller is cancelled (the saves themselves carry on).
+    public func saveEditsForRender(frames: [FrameAirplaneRemover],
+                                   stallTimeout: TimeInterval = 600,
+                                   waiting: @Sendable (_ left: Int, _ total: Int) async -> Void = { _, _ in }) async throws
+    {
+        var started = Set<ObjectIdentifier>()
+        var fewest = Int.max
+        var total = 0
+        var reported = 0
+        var deadline = Date()
+        while true {
+            try Task.checkCancellation()
+            var left = 0
+            var failed = 0
+            for frame in frames {
+                switch await frame.savingState() {
+                case .notSaving:
+                    guard await frame.hasUnwrittenEdits() else { continue }
+                    // a save started here has read every edit and ended, and the edit is still not written
+                    if started.contains(ObjectIdentifier(frame)), !(await frame.hasEditsSinceLastSave()) {
+                        failed += 1
+                        continue
+                    }
+                    fallthrough
+                case .inPurgatory:
+                    // claimed before the frame's own timer can, which only saves a frame still in purgatory
+                    started.insert(ObjectIdentifier(frame))
+                    await frame.set(frameSavingState: .savePending)
+                    await beginSave(of: frame)
+                case .savePending, .saving:
+                    break
+                }
+                left += 1
+            }
+            if left == 0 {
+                if failed > 0 { throw UnsavedEditsError(frameCount: failed) }
+                return
+            }
+            total = max(total, left)
+            if left != reported {
+                reported = left
+                await waiting(left, total)
+            }
+            if left < fewest {
+                fewest = left
+                deadline = Date().addingTimeInterval(stallTimeout)
+            } else if Date() > deadline {
+                Log.e("FrameSaveQueue: \(left) frame(s) stopped saving before a render")
+                throw UnsavedEditsError(frameCount: left + failed)
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
         }
     }
 

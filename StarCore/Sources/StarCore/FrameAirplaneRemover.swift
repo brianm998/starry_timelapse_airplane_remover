@@ -535,6 +535,10 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     /// but what it holds was read from disk.
     public func hasUnsavedEdits() -> Bool { hasChanges() && editCount != handledEditCount }
 
+    /// Whether an edit is not yet in the finished image, whatever `state` says: a save that fails part way leaves
+    /// the frame in the state it got to, not `.userModified`.
+    func hasUnwrittenEdits() -> Bool { editCount != handledEditCount }
+
     public let outputFilename: String
 
     public let configManager: ConfigManager
