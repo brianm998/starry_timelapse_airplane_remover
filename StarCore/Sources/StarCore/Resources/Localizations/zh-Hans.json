@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "帧 {0}：星点关键点检测失败：{1}",
   "error.ground_keypoints_failed": "帧 {0}：地面关键点检测失败：{1}",
   "error.star_alignment_failed": "帧 {0}：星空对齐失败：{1}",
-  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}"
+  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}",
+  "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。"
 }

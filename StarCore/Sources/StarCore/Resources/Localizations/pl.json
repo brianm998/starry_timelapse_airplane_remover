@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "klatka {0}: wykrywanie punktów kluczowych gwiazd nie powiodło się: {1}",
   "error.ground_keypoints_failed": "klatka {0}: wykrywanie punktów kluczowych ziemi nie powiodło się: {1}",
   "error.star_alignment_failed": "klatka {0}: wyrównanie gwiazd nie powiodło się: {1}",
-  "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}"
+  "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}",
+  "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo."
 }

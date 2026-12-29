@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "fotograma {0}: falló la detección de puntos clave de las estrellas: {1}",
   "error.ground_keypoints_failed": "fotograma {0}: falló la detección de puntos clave del suelo: {1}",
   "error.star_alignment_failed": "fotograma {0}: falló la alineación de las estrellas: {1}",
-  "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}"
+  "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}",
+  "cli.using_saved_config": "Se usan los ajustes guardados en {0}. Los indicadores de la línea de comandos tienen prioridad sobre ellos."
 }
