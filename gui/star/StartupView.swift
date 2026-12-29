@@ -496,8 +496,8 @@ struct RemovalView: View {
     @State private var autoSelective: Bool = false
     @State private var groundAlignment: Bool = true
 
-    /// The Speed vs. Sharpness sheet. Attached to this view, not to `BottomRightView`'s
-    /// edit-mode branch: this view is itself that branch's sheet, and a sheet hung off the
+    /// The Speed vs. Sharpness sheet. Attached to this view, not beside the bottom
+    /// bar's sheets: this view is itself one of them, and a sheet hung off the
     /// wrong mode silently does not show.
     @State private var showSpeedSheet: Bool = false
 

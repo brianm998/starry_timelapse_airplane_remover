@@ -10,8 +10,8 @@ import logging
 /// reasons.  An overlay is sized by what it is attached to and reports nothing back, so
 /// this panel can never become part of the window's minimum size — the mistake that once
 /// let a hand-drawn alert grow the main window to 1452x3104 (see the note in
-/// `ContentView`).  And the sheets are attached inside `BottomRightView`'s edit-mode
-/// branch, which a re-opened sequence is not in: it opens in `.scrub`, where a `.sheet`
+/// `ContentView`).  And the sheets are attached to `BottomControls` in edit mode only,
+/// which a re-opened sequence is not in: it opens in `.scrub`, where a `.sheet`
 /// binding set here would flip a flag and show nothing.
 ///
 /// This is only the wiring; everything drawn lives in `SequenceProgressPanel`, which takes

@@ -7,6 +7,8 @@ import Combine
 // below the image frame and above the filmstrip and scrub bar
 
 struct BottomRightView: View {
+    static let gearSize: CGFloat = 28
+
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
     @Environment(FrameGraphViewModel.self) var frameGraphViewModel: FrameGraphViewModel
 
@@ -78,7 +80,7 @@ struct BottomRightView: View {
                 
                 let frameView = viewModel.currentFrameView
                 
-                VStack(alignment: .trailing) {
+                VStack(alignment: .trailing, spacing: 0) {
                     let numPurgatory = viewModel.frameSaveQueue.purgatoryCount
                     if numPurgatory > 0 {
                         Text(localized("ui.n_frames_in_purgatory", numPurgatory))
@@ -97,6 +99,7 @@ struct BottomRightView: View {
                           .foregroundColor(.green)
                     }
                 }
+                  .font(.system(size: BottomBarContent.countFontSize))
 
                 if viewModel.isProcessingFrames {
                     ProgressView()
@@ -150,7 +153,7 @@ struct BottomRightView: View {
                 }
                  */
                 
-                VStack {
+                VStack(spacing: 0) {
                     if let _ = frameView.outlierViews, frameView.cleanMethod.usesOutliers {
                         
                         if let numPositive = frameView.frameObserver.numberOfPositiveOutliers {
@@ -177,13 +180,16 @@ struct BottomRightView: View {
                         }
                     }
                 }
+                  .font(.system(size: BottomBarContent.countFontSize))
+                  .frame(maxHeight: BottomBarRow.height)
+                  .clipped()
 
                 Space(width: 5)
 
                 ProcessingButtonsView()
 
                 EditableFrameNumberView()
-
+                  .bottomBarPart(.frameNumber)
 
                 Button() {
                     withAnimation {
@@ -191,7 +197,7 @@ struct BottomRightView: View {
                     }
                 } label: {
                     Text("⚙")
-                      .font(.system(size: 60))
+                      .font(.system(size: Self.gearSize))
                       .foregroundColor(.white)
                       .help(localized("ui.show_settings"))
                 }
@@ -199,69 +205,7 @@ struct BottomRightView: View {
 
                 
                 ExpandUpButton($viewModel.showFilmstrip)
-                
-              .sheet(isPresented: $viewModel.multiChoiceSheetShowing) {
-                  if let multiChoiceOutlierView = viewModel.multiChoiceOutlierView {
-                      MultiChoiceSheetView(isVisible: $viewModel.multiChoiceSheetShowing,
-                                           multiChoicePaintType: $viewModel.multiChoicePaintType,
-                                           multiChoiceType: $viewModel.multiChoiceType,
-                                           frames: $viewModel.frames,
-                                           currentIndex: $viewModel.currentIndex,
-                                           number_of_frames: $viewModel.number_of_frames,
-                                           multiChoiceOutlierView: multiChoiceOutlierView)
-                        .onAppear { UITestTrace.note("multiChoice sheet appeared") }
-                  }
-              }
-              .sheet(isPresented: $viewModel.multiSelectSheetShowing) {
-                  MultiSelectSheetView(isVisible: $viewModel.multiSelectSheetShowing,
-                                       multiSelectionType: $viewModel.multiSelectionType,
-                                       multiSelectionRemovalType: $viewModel.multiSelectionRemovalType,
-                                       frames: $viewModel.frames,
-                                       currentIndex: $viewModel.currentIndex,
-                                       selectionStart: $viewModel.selectionStart,
-                                       selectionEnd: $viewModel.selectionEnd,
-                                       number_of_frames: $viewModel.number_of_frames)
-                    .onAppear { UITestTrace.note("multiSelect sheet appeared") }
-              }
-              .sheet(isPresented: $viewModel.renderVideoSheetShowing) {
-                  RenderVideoSheetView(isVisible: $viewModel.renderVideoSheetShowing,
-                                       viewModel: viewModel,
-                                       autoStart: viewModel.renderVideoAutoStart,
-                                       autoChoice: viewModel.renderVideoAutoChoice)
-                    .onDisappear {
-                        // reset so a later manual open shows the choice view
-                        viewModel.renderVideoAutoStart = false
-                        viewModel.renderVideoAutoChoice = nil
-                    }
-              }
-              .sheet(isPresented: $viewModel.preProcessingRenderPromptShowing) {
-                  // Yes swaps the question for the render options inside this sheet, rather than dismissing one sheet and presenting another.
-                  if viewModel.preProcessingFlow.step == .choosingOptions {
-                      PreProcessingRenderOptionsView(initial: viewModel.initialRenderChoice)
-                  } else {
-                      PreProcessingRenderPromptView()
-                  }
-              }
-              .sheet(isPresented: $viewModel.postProcessingRenderPromptShowing) {
-                  PostProcessingRenderPromptView()
-              }
-              .sheet(isPresented: $viewModel.shouldShowProcessingSettings) {
-                  ProcessingSettingsView(viewModel: viewModel)
-              }
-              .sheet(isPresented: Binding(
-                       get: { viewModel.presentsInitialInstructions },
-                       // not while the submission prompt holds it back: that is not the user closing it
-                       set: { shown in
-                           if shown || !viewModel.isHorizonSubmissionPromptUp {
-                               viewModel.shouldShowInitialInstructions = shown
-                           }
-                       })) {
-                  StartupView()
-              }
             } else {
-                Spacer()
-                  .border(.purple)
-
                 // show current frame number on the side
                 // but not when animating
                 if viewModel.videoPlaying {
@@ -308,6 +252,76 @@ struct BottomRightView: View {
                   //await classificationTimingDataHolder.setCallback(nil)
                   //await frameDataHarvesterDataHolder.setCallback(nil)
               }
+          }
+    }
+}
+
+
+/// The sheets of the bar's edit mode.  `BottomControls` attaches them outside its scroll view.
+struct BottomBarSheets: ViewModifier {
+    @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
+
+    func body(content: Content) -> some View {
+        @Bindable var viewModel = viewModel
+
+        content
+          .sheet(isPresented: $viewModel.multiChoiceSheetShowing) {
+              if let multiChoiceOutlierView = viewModel.multiChoiceOutlierView {
+                  MultiChoiceSheetView(isVisible: $viewModel.multiChoiceSheetShowing,
+                                       multiChoicePaintType: $viewModel.multiChoicePaintType,
+                                       multiChoiceType: $viewModel.multiChoiceType,
+                                       frames: $viewModel.frames,
+                                       currentIndex: $viewModel.currentIndex,
+                                       number_of_frames: $viewModel.number_of_frames,
+                                       multiChoiceOutlierView: multiChoiceOutlierView)
+                    .onAppear { UITestTrace.note("multiChoice sheet appeared") }
+              }
+          }
+          .sheet(isPresented: $viewModel.multiSelectSheetShowing) {
+              MultiSelectSheetView(isVisible: $viewModel.multiSelectSheetShowing,
+                                   multiSelectionType: $viewModel.multiSelectionType,
+                                   multiSelectionRemovalType: $viewModel.multiSelectionRemovalType,
+                                   frames: $viewModel.frames,
+                                   currentIndex: $viewModel.currentIndex,
+                                   selectionStart: $viewModel.selectionStart,
+                                   selectionEnd: $viewModel.selectionEnd,
+                                   number_of_frames: $viewModel.number_of_frames)
+                .onAppear { UITestTrace.note("multiSelect sheet appeared") }
+          }
+          .sheet(isPresented: $viewModel.renderVideoSheetShowing) {
+              RenderVideoSheetView(isVisible: $viewModel.renderVideoSheetShowing,
+                                   viewModel: viewModel,
+                                   autoStart: viewModel.renderVideoAutoStart,
+                                   autoChoice: viewModel.renderVideoAutoChoice)
+                .onDisappear {
+                    // reset so a later manual open shows the choice view
+                    viewModel.renderVideoAutoStart = false
+                    viewModel.renderVideoAutoChoice = nil
+                }
+          }
+          .sheet(isPresented: $viewModel.preProcessingRenderPromptShowing) {
+              // Yes swaps the question for the render options inside this sheet, rather than dismissing one sheet and presenting another.
+              if viewModel.preProcessingFlow.step == .choosingOptions {
+                  PreProcessingRenderOptionsView(initial: viewModel.initialRenderChoice)
+              } else {
+                  PreProcessingRenderPromptView()
+              }
+          }
+          .sheet(isPresented: $viewModel.postProcessingRenderPromptShowing) {
+              PostProcessingRenderPromptView()
+          }
+          .sheet(isPresented: $viewModel.shouldShowProcessingSettings) {
+              ProcessingSettingsView(viewModel: viewModel)
+          }
+          .sheet(isPresented: Binding(
+                   get: { viewModel.presentsInitialInstructions },
+                   // not while the submission prompt holds it back: that is not the user closing it
+                   set: { shown in
+                       if shown || !viewModel.isHorizonSubmissionPromptUp {
+                           viewModel.shouldShowInitialInstructions = shown
+                       }
+                   })) {
+              StartupView()
           }
     }
 }

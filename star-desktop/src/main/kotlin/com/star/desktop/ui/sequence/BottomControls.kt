@@ -3,6 +3,12 @@ package com.star.desktop.ui.sequence
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,8 +49,7 @@ import com.star.desktop.ui.components.HoverTip
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.i18n.localized
 
-/** Bottom transport bar: playback buttons, editable frame number, filmstrip toggle. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** The bar under the frame: the pickers, playback buttons, status, editable frame number and filmstrip toggle, always in one row. */
 @Composable
 fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewModel, modifier: Modifier = Modifier) {
     val idx by vm.currentIndex.collectAsState()
@@ -53,57 +58,83 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
     val mode by vm.mode.collectAsState()
     val skip by vm.fastSkipAmount.collectAsState()
     val selected by vm.selected.collectAsState()
+    val content = bottomBarContent(vm)
+    val widths = BottomBarLevel.entries.associateWith { bottomBarWidth(content, it) }
+    val scroll = rememberScrollState()
 
-    // Wraps onto a second and third row when the window is too narrow for all of it (macOS lays it out in rows).
-    androidx.compose.foundation.layout.FlowRow(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // "[edit] with [original] frames" at the left, as the gui has it; not there while the sequence plays.
-        if (!playing) ModeAndViewPickers(vm, mode)
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 12.dp).height(BOTTOM_BAR_HEIGHT).testTag("bottom.bar")) {
+        val level = BottomBarLevel.level(maxWidth) { widths.getValue(it) }
+        CompositionLocalProvider(LocalBottomBarLevel provides level) {
+            BottomBarRow(
+                Modifier.horizontalScroll(scroll).widthIn(min = maxWidth),
+                left = {
+                    // "[edit] with [original] frames" at the left, as the gui has it; not there while the sequence plays.
+                    Box(Modifier.testTag("bottom.left")) { if (!playing) ModeAndViewPickers(vm, mode) }
+                },
+                transport = {
+                    // transport — 8 buttons when stopped; collapses to just play/pause while playing (macOS)
+                    Row(Modifier.testTag("bottom.transport"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (playing) {
+                            GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
+                        } else {
+                            // With several frames selected the arrows go round them, so there is no start or end to be at.
+                            val atStart = idx <= 0 && selected.size <= 1
+                            val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
+                            val multi = vm.frameCount > 1
+                            GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
+                            GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
+                            GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
+                            GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
+                            GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
+                            GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
+                            GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
+                            GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
+                        }
+                    }
+                },
+                right = {
+                    Row(Modifier.testTag("bottom.right"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Process / Show Progress and Render Video, which used to sit at the top of the left panel; the left panel is the edit view's.
+                        if (mode == com.star.desktop.domain.InteractionMode.EDIT) ProcessingButtons(app, vm)
 
-        // transport — 8 buttons when stopped; collapses to just play/pause while playing (macOS)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (playing) {
-                GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
-            } else {
-                // With several frames selected the arrows go round them, so there is no start or end to be at.
-                val atStart = idx <= 0 && selected.size <= 1
-                val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
-                val multi = vm.frameCount > 1
-                GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
-                GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
-                GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
-                GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
-                GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
-                GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
-                GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
-                GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
-            }
-        }
+                        // What a run is doing, with its Stop, in every mode; scrub and grid hide it while playing (macOS: nothing else competes then).
+                        if (mode == com.star.desktop.domain.InteractionMode.EDIT || !playing) ProcessingStatus(vm, mode)
+                        // The rest of the read-outs are the edit view's: what the frame is doing, its outlier counts, and what is being saved.
+                        if (mode == com.star.desktop.domain.InteractionMode.EDIT) BottomStatus(vm)
 
-        // Process / Show Progress and Render Video, which used to sit at the top of the left panel; the left panel is the edit view's.
-        if (mode == com.star.desktop.domain.InteractionMode.EDIT) ProcessingButtons(app, vm)
+                        // The frame number is not shown while playing (macOS), when it would only blur past.
+                        if (!playing) EditableFrameNumber(idx, vm.frameCount, onSet = vm::setCurrentIndex)
 
-        // What a run is doing, with its Stop, in every mode; scrub and grid hide it while playing (macOS: nothing else competes then).
-        if (mode == com.star.desktop.domain.InteractionMode.EDIT || !playing) ProcessingStatus(vm, mode)
-        // The rest of the read-outs are the edit view's: what the frame is doing, its outlier counts, and what is being saved.
-        if (mode == com.star.desktop.domain.InteractionMode.EDIT) BottomStatus(vm)
-
-        // The frame number is not shown while playing (macOS), when it would only blur past.
-        if (!playing) EditableFrameNumber(idx, vm.frameCount, onSet = vm::setCurrentIndex)
-
-        // filmstrip toggle (the playback speed is the Display section's picker, as in the gui)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            GlyphButton(if (showFilmstrip) "▥" else "▤", localized("ui.toggle_filmstrip"), vm::toggleFilmstrip, size = 26, fontSize = 14)
-            if (mode == com.star.desktop.domain.InteractionMode.EDIT) {
-                com.star.desktop.ui.components.HoverTip(localized("ui.show_settings")) {
-                    GlyphButton("⚙", localized("ui.show_settings"), app::openSettings, size = 26, fontSize = 16)
-                }
-            }
+                        // filmstrip toggle (the playback speed is the Display section's picker, as in the gui)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            GlyphButton(if (showFilmstrip) "▥" else "▤", localized("ui.toggle_filmstrip"), vm::toggleFilmstrip, size = 26, fontSize = 14)
+                            if (mode == com.star.desktop.domain.InteractionMode.EDIT) {
+                                com.star.desktop.ui.components.HoverTip(localized("ui.show_settings")) {
+                                    GlyphButton("⚙", localized("ui.show_settings"), app::openSettings, size = 26, fontSize = 16)
+                                }
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
+}
+
+/** What the bar's width depends on, read from the session. */
+@Composable
+internal fun bottomBarContent(vm: SequenceViewModel): BottomBarContent {
+    val mode by vm.mode.collectAsState()
+    val processing by vm.isProcessing.collectAsState()
+    val rendering by vm.rendering.collectAsState()
+    val states by vm.frameStates.collectAsState()
+    val refinementPending by vm.refinementPending.collectAsState()
+    val total = vm.frameCount
+    val complete = remember(states, total) { com.star.desktop.domain.FrameStateCounts(states, total).complete }
+    return BottomBarContent(
+        mode, processing,
+        com.star.desktop.domain.ProcessingButtonsLayout.current(processing, rendering, complete, total, refinementPending),
+    )
 }
 
 /** The label on the view picker's two choices (the gui's `BottomLeftView.viewLabel`, the same two keys). */
@@ -210,6 +241,8 @@ private fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     if (editing) {
+        // the box reports "not focused" once before it has ever had the focus, which must not close it
+        var hadFocus by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { focus.requestFocus() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(localized("ui.frame_2"), color = StarColors.white, fontSize = 13.sp)
@@ -225,7 +258,7 @@ private fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
                     .background(StarColors.sidePanel)
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .focusRequester(focus)
-                    .onFocusChanged { if (!it.isFocused) editing = false }
+                    .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) editing = false }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (e.key) {

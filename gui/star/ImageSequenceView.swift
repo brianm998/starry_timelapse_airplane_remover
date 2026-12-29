@@ -111,7 +111,7 @@ struct ImageSequenceView: View {
               }
           }
         // Also an overlay, for the same reason — and because the sheets are attached
-        // inside `BottomRightView`'s edit-mode branch, which a sequence re-opened from a
+        // to `BottomControls` in edit mode only, which a sequence re-opened from a
         // config file is not in.  Stood down the moment a run starts, so the panel cannot
         // still be sitting over the frames describing a state its own button changed.
           .overlay {
@@ -128,7 +128,7 @@ struct ImageSequenceView: View {
               Text(viewModel.errorMessage)
           }
         // The offer to send a corrected horizon.  Here, on the view every interaction mode shows, and not beside the
-        // painter that raises it or in `BottomRightView`'s edit-mode branch.  Only its own buttons dismiss it.
+        // painter that raises it or with the bottom bar's edit-mode sheets.  Only its own buttons dismiss it.
           .sheet(item: Binding(get: { viewModel.horizonSubmission.dialog }, set: { _ in })) { dialog in
               HorizonSubmissionPromptView(model: dialog)
           }
@@ -137,7 +137,7 @@ struct ImageSequenceView: View {
         // here, and not in the painter's own toolbar or the right panel that opens it:
         // saving closes the painter, and an alert hung off a view that is going away goes
         // with it.  This view outlives both, and is not inside an interaction-mode branch
-        // — the trap the sheets in `BottomRightView` fell into.
+        // — the trap the bottom bar's sheets fell into.
         //
         // "Later" is the cancel role, so Escape lands on the answer that starts nothing.
           .alert(localized("ui.horizon_refinement_prompt_title"),

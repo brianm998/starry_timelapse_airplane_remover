@@ -1,0 +1,151 @@
+package com.star.desktop.ui.sequence
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.star.desktop.domain.FrameState
+import com.star.desktop.domain.InteractionMode
+import com.star.desktop.domain.ProcessingButtonsLayout
+import com.star.desktop.i18n.localized
+import com.star.desktop.ui.components.widestWord
+import com.star.desktop.ui.theme.StarType
+
+// The bar under the frame (mode and view pickers, transport, status and buttons) is always one row [BOTTOM_BAR_HEIGHT] high. It never
+// stacks or wraps: its items get shorter level by level, and what still does not fit scrolls sideways. The gui's `BottomBarLayout.swift`
+// is the same.
+
+/** How short the bar's items are. Each level keeps what the one before it shortened. */
+enum class BottomBarLevel {
+    /** Everything in words. */
+    FULL,
+
+    /** Status text as numbers and a dot, buttons as icons, "with" / "frames" dropped. */
+    COMPACT,
+
+    /** Also without the first / last frame buttons. */
+    NO_ENDS,
+
+    /** Also without the fast-skip pair. */
+    NO_SKIPS,
+
+    /** The pickers are drop-down menus too. */
+    MENUS;
+
+    companion object {
+        /** The first level whose needed width fits, [MENUS] when none does (the bar then scrolls). */
+        fun level(available: Dp, needed: (BottomBarLevel) -> Dp): BottomBarLevel = entries.firstOrNull { needed(it) <= available } ?: MENUS
+    }
+}
+
+val LocalBottomBarLevel = staticCompositionLocalOf { BottomBarLevel.FULL }
+
+val BOTTOM_BAR_HEIGHT = 40.dp
+
+/** The least space between the transport and a side that has something in it. */
+val BOTTOM_BAR_GAP = 8.dp
+
+/** The text size of the bar's stacked counts, small enough for four lines in the row. */
+val BOTTOM_BAR_COUNT_SIZE = 8.sp
+val BOTTOM_BAR_COUNT_LINE_HEIGHT = 10.sp
+
+/**
+ * What the bar's width depends on, and nothing else: not the current frame's counts, its state or playback, or the bar would change level
+ * while scrubbing or playing. Those texts are measured at their worst case.
+ */
+data class BottomBarContent(val mode: InteractionMode, val isRunning: Boolean, val buttons: ProcessingButtonsLayout)
+
+/** Stands in for any count the bar shows. */
+private const val WORST_NUMBER = 9999
+
+/** The transport as it is drawn when nothing is playing: six 30 and two 40 wide glyph buttons, 2 apart. */
+private val TRANSPORT_WIDTH = 274.dp
+private val SPACING = 8.dp
+
+private fun sum(widths: List<Dp>): Dp = widths.fold(0.dp) { a, b -> a + b } + SPACING * (widths.size - 1).coerceAtLeast(0)
+
+/** The width the whole row needs at [level]. Every level is the same width until the items differ between them. */
+@Composable
+fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + TRANSPORT_WIDTH + rightWidth(content) + BOTTOM_BAR_GAP * 2
+
+@Composable
+private fun text(vararg texts: String, size: androidx.compose.ui.unit.TextUnit = 13.sp): Dp = widestWord(texts.toList(), size, wholeText = true)
+
+@Composable
+private fun leftWidth(): Dp {
+    val optionPadding = 20.dp
+    val modes = InteractionMode.entries.map { text(localized(it.labelKey), size = StarType.body.fontSize) + optionPadding }
+    val views = VIEW_PICKER_MODES.map { text(viewPickerLabel(it), size = StarType.body.fontSize) + optionPadding }
+    return sum(listOf(sum(modes), text(localized("ui.with")), sum(views), text(localized("ui.frames"))))
+}
+
+@Composable
+private fun rightWidth(content: BottomBarContent): Dp {
+    val n = WORST_NUMBER
+    val pieces = mutableListOf<Dp>()
+    val frameNumber = text(localized("ui.frame_n_lower", n)) + 12.dp
+    val filmstrip = 26.dp
+    if (content.mode != InteractionMode.EDIT) {
+        if (content.isRunning) pieces += statusWidth(localized("ui.processing_n_more_frames", n))
+        return sum(pieces + frameNumber + filmstrip)
+    }
+    val buttonPadding = 48.dp
+    if (content.buttons.showsProcess) pieces += text(localized("ui.process_frames"), localized("ui.show_progress"), size = 14.sp) + buttonPadding
+    if (content.buttons.showsRender) pieces += text(localized("ui.render_video"), size = 14.sp) + buttonPadding
+    if (content.isRunning) pieces += statusWidth(localized("ui.n_frames_processing", n))
+    pieces += text(
+        localized("ui.n_frames_in_purgatory", n), localized("ui.n_frames_waiting_to_save", n), localized("ui.saving_n_frames", n),
+        size = BOTTOM_BAR_COUNT_SIZE,
+    )
+    val states = com.star.proto.FrameProcessingState.entries.filter { it != com.star.proto.FrameProcessingState.UNRECOGNIZED }
+    pieces += text(*states.map { localized("ui.frame_is_state", FrameState.message(it)) }.toTypedArray(), size = 11.sp)
+    pieces += text(localized("ui.loading_outlier_views"), localized("ui.loading_outlier_trash_views"), size = 11.sp)
+    pieces += text(
+        localized("ui.n_will_remove", n), localized("ui.n_will_keep", n), localized("ui.n_undecided", n), localized("ui.n_in_trash", n),
+        size = BOTTOM_BAR_COUNT_SIZE,
+    )
+    pieces += frameNumber
+    pieces += filmstrip + 4.dp + 26.dp // the filmstrip toggle and the gear
+    return sum(pieces)
+}
+
+/** The spinner, the words and the Stop / Resume button. */
+@Composable
+private fun statusWidth(words: String): Dp =
+    16.dp + SPACING + text(words, size = 12.sp) + SPACING + text(localized("ui.stop"), localized("ui.resume"), size = 12.sp) + 16.dp
+
+/** Where the parts of a row of width [width] start: the row is wider than [minWidth] only when its parts are. */
+data class BottomBarPlacement(val width: Int, val transportX: Int, val rightX: Int)
+
+/**
+ * The left part leading, the right one trailing, and the transport centred on the whole width while neither side reaches it, otherwise
+ * moved just far enough not to overlap.
+ */
+fun bottomBarPlacement(minWidth: Int, left: Int, transport: Int, right: Int, gap: Int): BottomBarPlacement {
+    val leftEdge = if (left > 0) left + gap else 0
+    val rightEdge = if (right > 0) right + gap else 0
+    val width = maxOf(minWidth, leftEdge + transport + rightEdge)
+    val transportX = ((width - transport) / 2).coerceAtLeast(leftEdge).coerceAtMost(width - rightEdge - transport)
+    return BottomBarPlacement(width, transportX, width - right)
+}
+
+/** The three parts of the bar in one row. One composition at every width, so nothing in it is recreated as the window is resized. */
+@Composable
+fun BottomBarRow(modifier: Modifier, left: @Composable () -> Unit, transport: @Composable () -> Unit, right: @Composable () -> Unit) {
+    Layout(contents = listOf(left, transport, right), modifier = modifier) { (lefts, transports, rights), constraints ->
+        val height = BOTTOM_BAR_HEIGHT.roundToPx()
+        val loose = Constraints(maxHeight = height)
+        val parts = listOf(lefts, transports, rights).map { group -> group.map { it.measure(loose) } }
+        val widths = parts.map { group -> group.maxOfOrNull { it.width } ?: 0 }
+        val placement = bottomBarPlacement(constraints.minWidth, widths[0], widths[1], widths[2], BOTTOM_BAR_GAP.roundToPx())
+        layout(placement.width, height) {
+            listOf(0, placement.transportX, placement.rightX).forEachIndexed { i, x ->
+                parts[i].forEach { it.placeRelative(x, (height - it.height) / 2) }
+            }
+        }
+    }
+}

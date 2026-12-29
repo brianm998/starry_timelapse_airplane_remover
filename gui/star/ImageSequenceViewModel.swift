@@ -3336,7 +3336,7 @@ public final class ImageSequenceViewModel {
     ///
     /// A sequence re-opened from a config file starts in `.scrub`, and every sheet those
     /// actions raise — the render sheet, the pre-processing render prompt and the
-    /// processing settings — is attached inside `BottomRightView`'s edit-mode branch.
+    /// processing settings — is attached to `BottomControls` in edit mode only.
     /// Setting their flag from `.scrub` would show nothing at all, and in the processing
     /// case would leave a run that never starts.  Edit mode is also where the frames, the
     /// outlier tools and the progress panels are, which is where someone who just asked for
