@@ -1431,6 +1431,11 @@ public struct Config: Codable, Sendable {
         if let sourcePath = videoInfo.sourcePath { self.sourceVideoPath = sourcePath }
     }
 
+    /// Only what a video says about its sound, for a sequence whose saved render settings are kept.
+    mutating public func set(audioFrom videoInfo: VideoInfo) {
+        self.hasAudio = videoInfo.hasAudio
+    }
+
     mutating public func set(imageInfo: ImageInfo) {
         self.imageWidth = imageInfo.imageWidth
         self.imageHeight = imageInfo.imageHeight

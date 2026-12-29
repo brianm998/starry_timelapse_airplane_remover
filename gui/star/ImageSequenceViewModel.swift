@@ -1196,7 +1196,14 @@ public final class ImageSequenceViewModel {
         // update the frame view model
         frames[frameIndex].frameObserver.set(cleanMethod: cleanMethod)
 
-        Task { await frames[frameIndex].frame?.set(cleanMethod: cleanMethod) }
+        if let frame = frames[frameIndex].frame {
+            // a render may need the groups: the outlier window releases none of this frame's while it works
+            holdOutliers(of: frameIndex)
+            Task {
+                await frame.changeCleanMethod(to: cleanMethod)
+                endHoldingOutliers(of: frameIndex)
+            }
+        }
         
         // update local overrides
         pixelReplacementOverrides[frameIndex] = cleanMethod
@@ -4017,6 +4024,20 @@ public final class ImageSequenceViewModel {
         }.value
     }
     
+    /// True, having said why, when a frame may not be processed again now: a run is working on the frames, or the working
+    /// files were deleted after a render.  Asked before anything is deleted.
+    private func refuseIfFrameCannotBeReprocessed() -> Bool {
+        if isProcessingFrames {
+            report(error: localized("ui.processing_run_going_stop_or_wait"))
+            return true
+        }
+        guard isAvailable(.frameReprocess) else {
+            report(error: localized("ui.working_files_deleted_after_rendering"))
+            return true
+        }
+        return false
+    }
+
     /// "Re-process This Frame": deletes what the current frame has and finds its outliers again.
     func reprocessCurrentFrameFromStart() async {
         guard let frame = currentFrame else {
@@ -4024,26 +4045,17 @@ public final class ImageSequenceViewModel {
             return
         }
         // asked before anything is deleted: the refusal in findOutliersAndRender comes too late for the files
-        if refuseIfHorizonPainterUnsaved() { return }
-        frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: reprocessingType)
+        if refuseIfHorizonPainterUnsaved() || refuseIfFrameCannotBeReprocessed() { return }
+        await frame.startOver(deleting: reprocessingType)
         frameViewMode = .original
         frames[frame.frameIndex].existingImages = [.original]
-        let binaryBlobFilename = await frame.blobBinaryFilename
-        // get rid of the outlier files
-        do {
-            Log.d("trying to remove \(binaryBlobFilename)")
-            try FileManager.default.removeItem(atPath: binaryBlobFilename)
-        } catch {
-            Log.e("error removing \(binaryBlobFilename): \(error)")
-        }
         // re-find them
         findOutliersAndRender(frame: frame)
     }
 
     // used to re-process a particular frame 
     func findOutliersAndRender(frame: FrameAirplaneRemover) {
-        if refuseIfHorizonPainterUnsaved() { return }
-        guard isAvailable(.frameReprocess) else { return }
+        if refuseIfHorizonPainterUnsaved() || refuseIfFrameCannotBeReprocessed() { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
         frameView.dropOutlierViews()
@@ -4133,6 +4145,9 @@ public final class ImageSequenceViewModel {
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
+    /// Frames whose groups something is working with now, and how many times over (see `holdOutliers`).
+    @ObservationIgnored private var outlierUses: [Int: Int] = [:]
+
     /// How many window updates have been started (read by the tests).
     @ObservationIgnored private(set) var outlierWindowUpdates = 0
 
@@ -4149,6 +4164,23 @@ public final class ImageSequenceViewModel {
         return wanted
     }
 
+    /// Keep the outlier groups of `index` in memory until `endHoldingOutliers`, wherever the user browses to.
+    func holdOutliers(of index: Int) {
+        outlierUses[index, default: 0] += 1
+        frames[index].frame?.setHoldsOutlierGroups(true)
+    }
+
+    func endHoldingOutliers(of index: Int) {
+        guard let uses = outlierUses[index] else { return }
+        outlierUses[index] = uses > 1 ? uses - 1 : nil
+        if uses == 1, frames.indices.contains(index) { frames[index].frame?.setHoldsOutlierGroups(isInOutlierWindow(index)) }
+    }
+
+    /// Whether the window, or the selection, keeps the groups of `index`.
+    private func isInOutlierWindow(_ index: Int) -> Bool {
+        abs(index - currentIndex) <= Self.outlierWindowRadius + 1 || selectedFrameIndices.contains(index)
+    }
+
     /// Load full groups for the frames in the window, nearest first, and release those well outside it
     /// (a frame with an unsaved edit refuses to release). One task at a time, so quick moves don't interleave.
     /// Nothing while the video plays, which draws no outliers: `stopVideo` catches the window up.
@@ -4160,8 +4192,7 @@ public final class ImageSequenceViewModel {
         let center = currentIndex
         // said at once, not in the task: a run releases groups no client holds
         for (index, view) in frames.enumerated() {
-            view.frame?.setHoldsOutlierGroups(abs(index - center) <= Self.outlierWindowRadius + 1
-                                                || selectedFrameIndices.contains(index))
+            view.frame?.setHoldsOutlierGroups(isInOutlierWindow(index) || outlierUses[index] != nil)
         }
         outlierWindowTask = Task { @MainActor [weak self] in
             await previous?.value
@@ -4184,7 +4215,8 @@ public final class ImageSequenceViewModel {
             let keepRadius = OutlierMemoryWindow.keepRadius
             for (index, view) in self.frames.enumerated() {
                 if Task.isCancelled { return }
-                if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index) { continue }
+                if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index)
+                     || self.outlierUses[index] != nil { continue }
                 await view.unloadFullOutliers()
             }
         }
