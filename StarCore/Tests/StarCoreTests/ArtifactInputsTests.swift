@@ -615,6 +615,8 @@ final class ArtifactInputsTests: XCTestCase {
                                             String(ArtifactInputs.mergeAlgorithmVersion),
                                           "numberStaticNeighborFrames": "16",
                                           "staticNeighborFrameOverrides": "[]",
+                                          "mergeExcludesWarpedGround":
+                                            String(onConfig.starMergeExcludesWarpedGround),
                                           "cloudAwareMergeAlgorithmVersion":
                                             String(ArtifactInputs.cloudAwareMergeAlgorithmVersion)])
         XCTAssertNil(on.stages[ArtifactStage.alignment.rawValue]?["cloudAwareMerge"],
@@ -714,6 +716,27 @@ final class ArtifactInputsTests: XCTestCase {
                            [.alignedMerge, .outliers, .output])
             XCTAssertTrue(now.earthMergeIsStale(comparedTo: before))
         }
+    }
+
+    /// The CPU star merge leaves warped ground out and the GPU one does not, so a stored
+    /// merge made the other way is redone, and the earth merge and alignment are not.
+    func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        var cpu = config()
+        cpu.useGPUForMerge = false
+        let now = ArtifactInputs.current(from: cpu)
+        XCTAssertTrue(cpu.starMergeExcludesWarpedGround)
+        XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
+
+        var stages = now.stages
+        stages[merge]?["mergeExcludesWarpedGround"] = "false"
+        let gpuMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+        XCTAssertEqual(now.staleStages(comparedTo: gpuMade), [.alignedMerge, .outliers, .output])
+        XCTAssertFalse(now.earthMergeIsStale(comparedTo: gpuMade))
+
+        var noHorizon = cpu
+        noHorizon.horizonDetectionEnabled = false
+        XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
     }
 
     /// A fixed camera has no ground to align — the earth branch median merges the static
