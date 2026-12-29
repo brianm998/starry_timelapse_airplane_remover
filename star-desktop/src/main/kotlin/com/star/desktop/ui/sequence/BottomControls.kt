@@ -153,6 +153,9 @@ private fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.dom
     val viewMode by vm.viewMode.collectAsState()
     val current by vm.currentIndex.collectAsState()
     val states by vm.frameStates.collectAsState()
+    // Off while the startup horizon painter is up, as the mode menu items are (macOS `modeSwitchingDisabled`).
+    val painting by vm.horizonPaintMode.collectAsState()
+    val startupPainter by vm.horizonPainterStartup.collectAsState()
     // The images the frame has, fetched again when the frame or what it is doing changes.
     var available by remember { mutableStateOf(setOf(com.star.proto.FrameViewMode.VIEW_ORIGINAL)) }
     LaunchedEffect(current, states[current]) { available = vm.availableViewModes(current).toSet() }
@@ -163,6 +166,7 @@ private fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.dom
                 selected = mode,
                 label = { localized(it.labelKey) },
                 onSelect = { vm.setMode(it) },
+                enabled = !(painting && startupPainter),
                 tag = {
                     when (it) {
                         com.star.desktop.domain.InteractionMode.EDIT -> "mode.edit"

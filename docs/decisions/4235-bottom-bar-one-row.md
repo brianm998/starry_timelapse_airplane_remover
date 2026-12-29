@@ -8,7 +8,6 @@ The level depends on the interaction mode, the language, whether a run is going 
 current frame's counts, its state text or playback (those are measured at their worst case), or the bar would change level while
 scrubbing or playing.
 
-One view tree at every width: switching between layouts recreated the right side, which hosts the frame number's typing state (and, on
-the gui, the sheets).
+One view tree at every width: switching between layouts recreated the right side, which hosts the frame number's typing state.
 
 The gui's stacked counts are drawn at 8 points, and the desktop's at 8 sp, so that four lines fit the row.

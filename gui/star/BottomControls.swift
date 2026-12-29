@@ -33,14 +33,6 @@ struct BottomControls: View {
         }
           .frame(height: BottomBarRow.height)
           .bottomBarPart(.bar)
-          // The sheets hang outside the scroll view, so no change of the bar's layout touches them.
-          .background {
-              if viewModel.interactionMode == .edit {
-                  Color.clear
-                    .frame(width: 0, height: 0)
-                    .modifier(BottomBarSheets())
-              }
-          }
     }
 }
 

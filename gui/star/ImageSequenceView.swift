@@ -97,6 +97,67 @@ struct ImageSequenceView: View {
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }
+        // The sheets the menu and the run raise hang here, on the view every interaction mode shows.  Inside an
+        // interaction-mode branch they showed nothing until the user switched to that mode.
+        // Before `.environment` below, so they keep its `hotkeysEnabled`.
+          .sheet(isPresented: $viewModel.multiChoiceSheetShowing) {
+              if let multiChoiceOutlierView = viewModel.multiChoiceOutlierView {
+                  MultiChoiceSheetView(isVisible: $viewModel.multiChoiceSheetShowing,
+                                       multiChoicePaintType: $viewModel.multiChoicePaintType,
+                                       multiChoiceType: $viewModel.multiChoiceType,
+                                       frames: $viewModel.frames,
+                                       currentIndex: $viewModel.currentIndex,
+                                       number_of_frames: $viewModel.number_of_frames,
+                                       multiChoiceOutlierView: multiChoiceOutlierView)
+                    .onAppear { UITestTrace.note("multiChoice sheet appeared") }
+              }
+          }
+          .sheet(isPresented: $viewModel.multiSelectSheetShowing) {
+              MultiSelectSheetView(isVisible: $viewModel.multiSelectSheetShowing,
+                                   multiSelectionType: $viewModel.multiSelectionType,
+                                   multiSelectionRemovalType: $viewModel.multiSelectionRemovalType,
+                                   frames: $viewModel.frames,
+                                   currentIndex: $viewModel.currentIndex,
+                                   selectionStart: $viewModel.selectionStart,
+                                   selectionEnd: $viewModel.selectionEnd,
+                                   number_of_frames: $viewModel.number_of_frames)
+                .onAppear { UITestTrace.note("multiSelect sheet appeared") }
+          }
+          .sheet(isPresented: $viewModel.renderVideoSheetShowing) {
+              RenderVideoSheetView(isVisible: $viewModel.renderVideoSheetShowing,
+                                   viewModel: viewModel,
+                                   autoStart: viewModel.renderVideoAutoStart,
+                                   autoChoice: viewModel.renderVideoAutoChoice)
+                .onDisappear {
+                    // reset so a later manual open shows the choice view
+                    viewModel.renderVideoAutoStart = false
+                    viewModel.renderVideoAutoChoice = nil
+                }
+          }
+          .sheet(isPresented: $viewModel.preProcessingRenderPromptShowing) {
+              // Yes swaps the question for the render options inside this sheet, rather than dismissing one sheet and presenting another.
+              if viewModel.preProcessingFlow.step == .choosingOptions {
+                  PreProcessingRenderOptionsView(initial: viewModel.initialRenderChoice)
+              } else {
+                  PreProcessingRenderPromptView()
+              }
+          }
+          .sheet(isPresented: $viewModel.postProcessingRenderPromptShowing) {
+              PostProcessingRenderPromptView()
+          }
+          .sheet(isPresented: $viewModel.shouldShowProcessingSettings) {
+              ProcessingSettingsView(viewModel: viewModel)
+          }
+          .sheet(isPresented: Binding(
+                   get: { viewModel.presentsInitialInstructions },
+                   // not while the submission prompt holds it back: that is not the user closing it
+                   set: { shown in
+                       if shown || !viewModel.isHorizonSubmissionPromptUp {
+                           viewModel.shouldShowInitialInstructions = shown
+                       }
+                   })) {
+              StartupView()
+          }
         // An overlay rather than another member of the `ZStack` above, so that the modal
         // cannot become part of this window's minimum size — the same reason the warning
         // banner in `ContentView` is one.  Conditioned on the run still being live, so a
@@ -110,9 +171,7 @@ struct ImageSequenceView: View {
                     .showsSystemCursorOverHorizonPainter()
               }
           }
-        // Also an overlay, for the same reason — and because the sheets are attached
-        // to `BottomControls` in edit mode only, which a sequence re-opened from a
-        // config file is not in.  Stood down the moment a run starts, so the panel cannot
+        // Also an overlay, for the same reason.  Stood down the moment a run starts, so the panel cannot
         // still be sitting over the frames describing a state its own button changed.
           .overlay {
               if viewModel.sequenceProgressModalShowing,
@@ -128,7 +187,7 @@ struct ImageSequenceView: View {
               Text(viewModel.errorMessage)
           }
         // The offer to send a corrected horizon.  Here, on the view every interaction mode shows, and not beside the
-        // painter that raises it or with the bottom bar's edit-mode sheets.  Only its own buttons dismiss it.
+        // painter that raises it.  Only its own buttons dismiss it.
           .sheet(item: Binding(get: { viewModel.horizonSubmission.dialog }, set: { _ in })) { dialog in
               HorizonSubmissionPromptView(model: dialog)
           }
@@ -136,8 +195,7 @@ struct ImageSequenceView: View {
         // because saying yes puts a span of frames back through the pipeline.  Attached
         // here, and not in the painter's own toolbar or the right panel that opens it:
         // saving closes the painter, and an alert hung off a view that is going away goes
-        // with it.  This view outlives both, and is not inside an interaction-mode branch
-        // — the trap the bottom bar's sheets fell into.
+        // with it.  This view outlives both, and is not inside an interaction-mode branch.
         //
         // "Later" is the cancel role, so Escape lands on the answer that starts nothing.
           .alert(localized("ui.horizon_refinement_prompt_title"),

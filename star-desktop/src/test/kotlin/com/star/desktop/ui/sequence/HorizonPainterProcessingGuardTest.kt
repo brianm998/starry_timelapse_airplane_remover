@@ -6,6 +6,7 @@ import com.star.desktop.data.HorizonRepository
 import com.star.desktop.data.ImageCache
 import com.star.desktop.data.OutlierRepository
 import com.star.desktop.data.ProcessingRepository
+import com.star.desktop.domain.InteractionMode
 import com.star.desktop.engine.StarClient
 import com.star.desktop.engine.StdioConnection
 import com.star.proto.SessionInfo
@@ -80,5 +81,29 @@ class HorizonPainterProcessingGuardTest {
         assertFalse(v.processingBlockedByHorizonPainter)
         v.setHorizonPaintStarted(true)
         assertTrue(v.processingBlockedByHorizonPainter)
+    }
+
+    /** #4538: leaving edit mode closes the painter, so a frame change is not held back with no question shown. */
+    @Test fun leavingEditModeClosesThePainterAndFramesMoveAgain() {
+        for (mode in listOf(InteractionMode.SCRUB, InteractionMode.GRID)) {
+            val v = vm()
+            v.setMode(InteractionMode.EDIT)
+            v.toggleHorizonPaint()
+            v.setHorizonPaintStarted(true)
+            v.setCurrentIndex(2)
+            assertEquals(2, v.pendingHorizonFrameChange.value)
+            v.setMode(mode)
+            assertFalse(v.horizonPaintMode.value, "$mode")
+            assertEquals(null, v.pendingHorizonFrameChange.value)
+            v.setCurrentIndex(2)
+            assertEquals(2, v.currentIndex.value, "$mode")
+        }
+    }
+
+    @Test fun theStartupPainterStaysOpenThroughAModeChange() {
+        val v = vm()
+        v.beginStartupHorizon(listOf(0))
+        v.setMode(InteractionMode.SCRUB)
+        assertTrue(v.horizonPaintMode.value)
     }
 }
