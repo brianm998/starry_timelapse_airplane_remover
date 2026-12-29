@@ -251,6 +251,22 @@ submissions. The pass that first reports it exits 1.
 - An `incoming/<id>` that differs from its release is never overwritten: move it away to download again.
 - A missing corpus root, manifest or token fails the whole pass.
 
+### The status file
+
+Every pass replaces `<corpus>/reports/drain-status.json` (a temporary file, then a rename):
+
+```json
+{"schema": 1, "finished_at": "2026-12-28T20:00:00Z", "ok": false, "drained": [],
+ "errors": [{"id": "0123456789abcdef", "what": "download and check `0123456789abcdef`",
+             "message": "ingest review failed with exit status 1:"}]}
+```
+
+`errors` lists every failure of that pass, including those already commented on their issue (the exit code does not
+change for those). A bad submission that a later pass skips is not a failure of that pass. `message` is the first
+line, without the token, at most 300 characters. A pass that stops early (no token, no manifest, GitHub down) has an
+entry with an empty `id`. Nothing is written when the corpus root is missing or another drain is running. A status file
+that cannot be written is logged and does not fail the pass.
+
 ### Setting up the drain
 
 1. Create a GitHub fine-grained token for the `star-horizon-test-data` repository only, with **Contents** and
@@ -274,11 +290,12 @@ submissions. The pass that first reports it exits 1.
 
 The schedule runs in a temporary checkout. When there is work, the drain links the build artifacts there and
 builds `horizon_test_bench` into `~/Library/Caches/star-horizon-drain/`, again only after `horizon_test_bench`,
-`StarCore`, `StarCpp` or `logging` changed.
+`StarCore`, `StarCpp` or `logging` changed. Outside a schedule (no `MASON_BASE_SHA`, as when `review.py` runs a pass)
+the build is queued with `mason run --needs compile` (`MASON_BIN`, default `~/.config/mason/bin/mason`).
 
 | environment variable | default |
 |---|---|
 | `STAR_HORIZON_CORPUS` | `/mammoth/star_horizon_test_data` |
 | `STAR_HORIZON_REPO` | `brianm998/star-horizon-test-data` |
 | `STAR_HORIZON_MANIFEST` | `horizon_test_bench/corpus/manifest.json` in the main checkout |
-| `STAR_HORIZON_BENCH` | a `horizon_test_bench` binary to use instead of building one |
+| `STAR_HORIZON_BENCH` | a `horizon_test_bench` binary to use instead of building one; if it is missing or not executable, one is built |
