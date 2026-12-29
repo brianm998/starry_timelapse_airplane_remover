@@ -85,6 +85,9 @@ public enum StarShutdown {
 
     private static let state = State()
 
+    /// How long `install` waits for the signal sources to be registered before it warns and carries on.
+    static let registrationLimit: TimeInterval = 5
+
     /// Begin handling interruptions.
     ///
     /// - Parameters:
@@ -96,6 +99,9 @@ public enum StarShutdown {
     ///     inside the grace period, before the log queue is drained.
     ///
     /// Idempotent.
+    ///
+    /// Returns once every signal source is registered (waiting at most `registrationLimit`), so that a signal sent from
+    /// then on is handled.  `activate()` alone does not say so: on Linux libdispatch registers later, on its own thread.
     ///
     /// A no-op on Windows, which has no POSIX signals and would need `SetConsoleCtrlHandler`
     /// instead. The consequence there is worth knowing: Ctrl-C still kills the process
@@ -117,22 +123,35 @@ public enum StarShutdown {
 
         guard state.sources.isEmpty else { return }   // already installed; hook updated above
 
+        let registration = DispatchGroup()
         for signo in handledSignals {
-            // Required: a dispatch signal source *observes* delivery, it does not replace the
-            // disposition. Without this the default action still terminates the process
-            // before the handler ever runs.
-            signal(signo, SIG_IGN)
-
             let source = DispatchSource.makeSignalSource(signal: signo,
                                                          queue: .global(qos: .userInitiated))
             source.setEventHandler { @Sendable in
                 StarShutdown.received(signo)
             }
+            registration.enter()
+            // Runs on the source's queue and takes no lock, so the wait below cannot hold it up.
+            source.setRegistrationHandler { @Sendable in
+                // A dispatch signal source on Darwin *observes* delivery, it does not replace the disposition, so the
+                // default action would end the process before the handler ran.  Only now, so that a signal is never
+                // ignored while nothing is observing it: it would be discarded.  Not on Linux, where libdispatch has
+                // installed its own handler by now and SIG_IGN would undo it.
+                #if canImport(Darwin)
+                signal(signo, SIG_IGN)
+                #endif
+                registration.leave()
+            }
             source.activate()
             state.sources.append(source)
         }
 
-        Log.i("shutdown handlers installed for \(handledSignals.map(String.init).joined(separator: ", "))")
+        let installed = handledSignals.map(String.init).joined(separator: ", ")
+        if registration.wait(timeout: .now() + registrationLimit) == .success {
+            Log.i("shutdown handlers installed for \(installed)")
+        } else {
+            Log.w("shutdown handlers for \(installed) are not registered after \(Int(registrationLimit))s")
+        }
         #endif
     }
 

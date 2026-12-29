@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "फ़्रेम {0}: तारों के कीपॉइंट की पहचान विफल रही: {1}",
   "error.ground_keypoints_failed": "फ़्रेम {0}: भूमि के कीपॉइंट की पहचान विफल रही: {1}",
   "error.star_alignment_failed": "फ़्रेम {0}: तारों का संरेखण विफल रहा: {1}",
-  "error.ground_alignment_failed": "फ़्रेम {0}: भूमि का संरेखण विफल रहा: {1}"
+  "error.ground_alignment_failed": "फ़्रेम {0}: भूमि का संरेखण विफल रहा: {1}",
+  "ui.processing_run_going_stop_or_wait": "प्रोसेसिंग चल रही है। पहले उसे रोकें या पूरा होने की प्रतीक्षा करें।",
+  "cli.using_saved_config": "{0} में सहेजी गई सेटिंग्स का उपयोग किया जा रहा है। कमांड लाइन फ़्लैग उन्हें ओवरराइड करते हैं।"
 }

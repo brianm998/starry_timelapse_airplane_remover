@@ -387,10 +387,10 @@ final class HorizonSubmissionTests: XCTestCase {
                        try Data(contentsOf: URL(fileURLWithPath: s.paths[1])),
                        "the original, byte for byte", file: file, line: line)
         let reducedExt = ext == "jpg" ? "png" : ext
-        let reduced = [1: "frames-reduced/frame_001.\(reducedExt)",
-                       0: "frames-reduced/frame_000.\(reducedExt)",
-                       2: "frames-reduced/frame_002.\(reducedExt)"]
-        for (_, path) in reduced {
+        // only the extras are reduced: the painted frame goes once, at full resolution
+        let reduced = ["frames-reduced/frame_000.\(reducedExt)",
+                       "frames-reduced/frame_002.\(reducedExt)"]
+        for path in reduced {
             let image = try XCTUnwrap(PixelatedImage(
               filename: submission.directory.appendingPathComponent(path).path), path,
               file: file, line: line)
@@ -399,7 +399,7 @@ final class HorizonSubmissionTests: XCTestCase {
                            file: file, line: line)
         }
         XCTAssertEqual(Set(written.keys.filter { $0.hasPrefix("frames") }),
-                       Set(reduced.values).union(["frames/\(name)"]), file: file, line: line)
+                       Set(reduced + ["frames/\(name)"]), file: file, line: line)
         let json = try readJSON(submission)
         XCTAssertEqual((json["sequence"] as? [String: Any])?["bit_depth"] as? Int, bits,
                        file: file, line: line)
@@ -474,7 +474,7 @@ final class HorizonSubmissionTests: XCTestCase {
         let reducedOnly = try await s.builder.write(
           HorizonSubmissionOptions(licence: "CC0", extraFrames: 8), to: staging())
         var names = Set(try files(reducedOnly).keys.filter { $0.hasPrefix("frames") })
-        // small frames get no second copy, and a reduced-only one keeps its size
+        // a frame goes in one folder only, and a small reduced-only one keeps its size
         XCTAssertEqual(names, ["frames/frame_000.jpg", "frames-reduced/frame_001.png",
                                "frames-reduced/frame_002.png", "frames-reduced/frame_003.png"])
         let small = try XCTUnwrap(PixelatedImage(filename: reducedOnly.directory
