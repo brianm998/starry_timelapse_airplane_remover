@@ -56,6 +56,8 @@ final class HorizonStubRelay: @unchecked Sendable {
     private var _helpUploads: [String: (token: String, sizes: [Int])] = [:]
     private var _helpLogs: [String: Data] = [:]
     private var listener: Int32 = -1
+    /// Signalled when the accept thread will not touch `listener` again.
+    private let acceptDone = DispatchSemaphore(value: 0)
 
     let partSize: Int
     /// Refuse a create while another submission is open, as the relay does for one address.
@@ -83,10 +85,13 @@ final class HorizonStubRelay: @unchecked Sendable {
         guard fd >= 0, bound else { throw CocoaError(.featureUnsupported) }
         listener = fd
         url = URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))")!
+        let done = acceptDone
         Thread.detachNewThread { [weak self] in
+            defer { done.signal() }
             while true {
                 let connection = accept(fd, nil, nil)
                 if connection < 0 { return }
+                if self?.stopping ?? true { close(connection); return }
                 Thread.detachNewThread { [weak self] in
                     self?.serve(connection)
                     close(connection)
@@ -95,16 +100,39 @@ final class HorizonStubRelay: @unchecked Sendable {
         }
     }
 
+    private var stopping: Bool { locked { listener < 0 } }
+
+    /// The descriptor is closed only once the accept thread has left it: the next socket opened
+    /// gets the same number, and a thread that started late would accept on that one.
     func stop() {
         let fd = locked { () -> Int32 in
             defer { listener = -1 }
             rules.removeAll()
             return listener
         }
-        if fd >= 0 {
-            shutdown(fd, Int32(SHUT_RDWR))
-            close(fd)
+        guard fd >= 0 else { return }
+        wake()
+        acceptDone.wait()
+        close(fd)
+    }
+
+    /// A connection of its own, to bring `accept` back.
+    private func wake() {
+        #if canImport(Darwin)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        #else
+        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        #endif
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = UInt16(url.port ?? 0).bigEndian
+        _ = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
         }
+        close(fd)
     }
 
     // MARK: - What the tests ask

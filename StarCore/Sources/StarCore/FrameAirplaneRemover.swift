@@ -1949,7 +1949,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if !process { return false }
 
         // after setting the clean mode on a frame, we need to
-        // 1. check to see if there is a processed type for this method
+        // 1. check to see if there is a processed type for this method, made from the current decisions
         // 2. create one if not
         // 3. link to the final image
 
@@ -1964,13 +1964,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                                                                 atSize: .original)
                 else { throw "frame \(frameIndex) has no filename for \(type)" }
 
-                if FileManager.default.fileExists(atPath: filename) {
+                let exists = FileManager.default.fileExists(atPath: filename)
+                let outdated = exists ? await processedImageIsOutdated(for: cleanMethod) : false
+                if exists, !outdated {
                     try await imageAccessor.linkFinals(frameIndex: frameIndex,
                                                        as: type,
                                                        atSizes: outputSizes)
                 } else {
-                    // no file exists
-                    try await renderAutoWithReservation(preserving: usesOutliers)
+                    // no file exists, or it was made from other decisions
+                    try await renderAutoWithReservation(preserving: usesOutliers,
+                                                        refreshing: outdated)
                 }
             case .dirty:
                 // finishDirty links the cached processed image when it is on disk, and makes it
@@ -1984,21 +1987,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                       )
                 else { throw "frame \(frameIndex) has no filename for selectiveProcessed" }
 
-                if FileManager.default.fileExists(atPath: filename) {
+                let exists = FileManager.default.fileExists(atPath: filename)
+                let outdated = exists ? await processedImageIsOutdated(for: cleanMethod) : false
+                if exists, !outdated {
                     try await imageAccessor.linkFinals(
                       frameIndex: frameIndex,
                       as: .selectiveProcessed,
                       atSizes: outputSizes
                     )
                 } else {
-                    // no file exists
+                    // no file exists, or it was made from other decisions
 
                     try await self.loadOutliers()
 
                     self.set(state: .secondClassification)
 
-                    // 3. classify outliers
-                    await self.applyDecisionTreeToAllOutliers()
+                    // 3. classify outliers.  A refresh of an outdated image only fills in the
+                    // groups that have no decision yet.
+                    await self.applyDecisionTreeToAllOutliers(overwrite: !outdated,
+                                                              keepingUserDecisions: true)
 
                     try await self.finishSelective()
 
@@ -2018,14 +2025,25 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
     }
 
+    /// Whether the processed image `cleanMethod` left on disk no longer matches this frame's
+    /// decisions.  An edit not saved yet is not on disk to compare with, so it counts as a change.
+    private func processedImageIsOutdated(for cleanMethod: CleanMethod) async -> Bool {
+        guard cleanMethod.usesOutliers else { return false }
+        if hasUnsavedEdits() { return true }
+        let config = await configManager.config()
+        return OutputDecisions(frameIndex: frameIndex, config: config)
+          .isStale(cleanMethod: cleanMethod)
+    }
+
     /// An automatic-with-preservation render of a frame that may have no groups in memory: without
     /// them there is nothing to put back.  Keeps the user's own Keep/Remove, as the merge does.
-    private func finishAutoPreserving() async throws {
+    /// `refreshing` an outdated image also keeps the classifier's earlier decisions.
+    private func finishAutoPreserving(refreshing: Bool) async throws {
         try await loadOutliers()
         // the classifier's features also read the neighbours' groups
         try await loadOutliersForMerge()
         set(state: .secondClassification)
-        await applyDecisionTreeToAllOutliers(keepingUserDecisions: true)
+        await applyDecisionTreeToAllOutliers(overwrite: !refreshing, keepingUserDecisions: true)
         try await finishAuto(useOutliers: true)
         await updateCombineSubjects()
     }
@@ -2037,7 +2055,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
     /// A render outside the frame graph, charged to the memory gate as `FrameSaveQueue.saveNow`
     /// charges its own.
-    private func renderAutoWithReservation(preserving: Bool) async throws {
+    private func renderAutoWithReservation(preserving: Bool, refreshing: Bool) async throws {
         await setNumberOfAlignedFrames()
         let config = await configManager.config()
         let monitor = memoryMonitor
@@ -2048,7 +2066,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         try await monitor.reserveOrCancel(bytes: reservation)
         do {
             if preserving {
-                try await finishAutoPreserving()
+                try await finishAutoPreserving(refreshing: refreshing)
             } else {
                 try await finishAuto(useOutliers: false)
             }
