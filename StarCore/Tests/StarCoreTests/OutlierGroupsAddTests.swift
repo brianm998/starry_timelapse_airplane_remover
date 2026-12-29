@@ -56,4 +56,87 @@ final class OutlierGroupsAddTests: XCTestCase {
         // the larger blob got the last free id
         XCTAssertEqual(members[65_534]?.size, 2)
     }
+
+    // MARK: - groups cut by the box keep their decision
+
+    /// A box over the right half of `straddling`'s group.
+    private let cut = BoundingBox(min: Coord(x: 15, y: 0), max: Coord(x: 30, y: 10))
+
+    private var straddleConfig: Config {
+        var config = Config()
+        config.useGPUForMerge = false
+        config.imageWidth = 100
+        config.imageHeight = 100
+        return config
+    }
+
+    /// A group with one pixel outside `cut` and one inside it.
+    private func straddling(id: UInt16) async -> OutlierGroup {
+        await Blob([SortablePixel(x: 10, y: 5, value: .sixteenBit(1000)),
+                    SortablePixel(x: 20, y: 5, value: .sixteenBit(1000))], id: Int32(id), frameIndex: 0)
+          .outlierGroup(at: 0, withId: id, imageWidth: 100, imageHeight: 100)
+    }
+
+    /// Cuts a member and a trashed group, each decided as `reason`, and checks what is left.
+    private func assertCutKeeps(_ reason: RemoveReason?, file: StaticString = #filePath, line: UInt = #line) async {
+        let groups = OutlierGroups(frameIndex: 0, config: straddleConfig)
+        let member = await straddling(id: 1)
+        let trashed = await straddling(id: 2)
+        if let reason {
+            _ = await member.shouldRemove(reason)
+            _ = await trashed.shouldRemove(reason)
+        }
+        await groups.add(member)
+        await groups.dumpInTrash(trashed)
+
+        await groups.add(blobs: [:], within: cut)
+
+        let newMember = await groups.members[1]
+        let newTrashed = await groups.trash[2]
+        for group in [newMember, newTrashed] {
+            XCTAssertEqual(group?.size, 1, file: file, line: line)
+            let kept = await group?.shouldRemove()
+            XCTAssertEqual(kept, reason, file: file, line: line)
+        }
+    }
+
+    func testCutGroupStaysMarkedRemove() async {
+        await assertCutKeeps(.userSelected(true))
+        await assertCutKeeps(.fromClassifier(0.75))
+    }
+
+    func testCutGroupStaysMarkedKeep() async {
+        await assertCutKeeps(.userSelected(false))
+        await assertCutKeeps(.fromClassifier(-0.75))
+    }
+
+    func testCutUndecidedGroupStaysUndecided() async {
+        await assertCutKeeps(nil)
+    }
+
+    func testCutGroupDecisionSurvivesSaveAndLoad() async throws {
+        let dir = FileManager.default.temporaryDirectory
+          .appendingPathComponent("OutlierGroupsAddTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let frameDir = dir.appendingPathComponent("0").path
+
+        let config = straddleConfig
+        let groups = OutlierGroups(frameIndex: 0, config: config)
+        let removed = await straddling(id: 1)
+        _ = await removed.shouldRemove(.userSelected(true))
+        let keptGroup = await straddling(id: 2)
+        _ = await keptGroup.shouldRemove(.userSelected(false))
+        await groups.add([removed, keptGroup])
+
+        await groups.add(blobs: [:], within: cut)
+        try await groups.writeOutliersBinary(to: frameDir)
+        try await groups.write(to: dir.path)
+
+        let loaded = try await OutlierGroups(at: 0, fromOutlierDir: frameDir, config: config)
+        let first = await loaded.members[1]?.shouldRemove()
+        let second = await loaded.members[2]?.shouldRemove()
+        XCTAssertEqual(first, .userSelected(true))
+        XCTAssertEqual(second, .userSelected(false))
+    }
 }
