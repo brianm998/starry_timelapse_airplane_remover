@@ -155,7 +155,9 @@ struct ProcessingModalView: View {
               .foregroundColor(.gray)
             AlignmentDeviationChart(
               frames: viewModel.starAlignmentInfo,
-              foregroundColor: .white
+              foregroundColor: .white,
+              imageWidth: viewModel.config.config().imageWidth,
+              imageHeight: viewModel.config.config().imageHeight
             )
               .frame(height: 220)
 
@@ -167,7 +169,9 @@ struct ProcessingModalView: View {
                   .foregroundColor(.gray)
                 AlignmentDeviationChart(
                   frames: viewModel.earthAlignmentInfo,
-                  foregroundColor: .white
+                  foregroundColor: .white,
+                  imageWidth: viewModel.config.config().imageWidth,
+                  imageHeight: viewModel.config.config().imageHeight
                 )
                   .frame(height: 220)
             }

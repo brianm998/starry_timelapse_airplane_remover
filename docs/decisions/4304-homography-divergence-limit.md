@@ -1,7 +1,7 @@
 # 4304: how far a neighbor warp may move
 
-The limit on a warp's deviation per frame of distance is 20 px at 6000 x 4000, multiplied by the frame's diagonal over that
-frame's diagonal (31.7 px at 9504 x 6336). With no frame size it is 20.
+The limit on a warp's deviation per frame of distance is 20 px at 6000 x 4000, multiplied by the frame's diagonal over the
+6000 x 4000 diagonal (31.7 px at 9504 x 6336). With no frame size it is 20.
 
 A static sequence with no warp within the limit uses the sets whose warps failed on magnitude alone, if they agree: each set's
 shift (median translation per frame, as a vector) lies within 8% of the median shift, and the agreeing sets are at least two

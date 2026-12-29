@@ -472,8 +472,8 @@ struct AlignmentDeviationChart: View {
     init(
       frames: [[AlignmentWarpInfoCodable]],
       foregroundColor: Color,
-      imageWidth: Int = 0,
-      imageHeight: Int = 0
+      imageWidth: Int,
+      imageHeight: Int
     ) {
         self.init(
           index: PointIndex(AlignmentDeviationChart.deviationPoints(frames: frames,
