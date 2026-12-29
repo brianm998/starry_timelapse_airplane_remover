@@ -532,19 +532,10 @@ struct HorizonPainterToolbarView: View {
                 let w = Int(paintState.viewWidth)
                 let h = Int(paintState.viewHeight)
                 let interaction = paintState.interaction
-                // The painter is gone by the time the save ends, so a failure goes to the app's alert.
-                let model = viewModel
-                Task {
-                    guard let frame else { return }
-                    await model.reportingHorizonSaveFailure {
-                        try await frame.saveHorizonReferenceMask(
-                            paintedYPerColumn: rawY,
-                            viewWidth:  w,
-                            viewHeight: h,
-                            interaction: interaction
-                        )
-                    }
-                }
+                // The painter is gone by the time the save ends, so the view model runs it and tells of a failure.
+                guard let frame else { return }
+                viewModel.saveHorizonOnPainterClose(frame: frame, paintedY: rawY, width: w, height: h,
+                                                    interaction: interaction)
             }
             .background(actionKeyboardHandlers)
     }

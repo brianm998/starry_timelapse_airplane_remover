@@ -204,6 +204,177 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
         XCTAssertNotEqual(state, .complete)
     }
 
+    // MARK: - switching back to a method whose image is older than the decisions
+
+    private static let size = (width: 128, height: 96)
+    private static let original: UInt16 = 50000
+    private static let cleaned: UInt16 = 1000
+
+    private func squareGroup(id: UInt16, at origin: Int) -> OutlierGroup {
+        var pixelSet: Set<SortablePixel> = []
+        for y in origin..<origin+8 { for x in origin..<origin+8 {
+            pixelSet.insert(SortablePixel(x: x, y: y, value: .sixteenBit(1000)))
+        } }
+        return OutlierGroup(id: id, size: 64, brightness: 1000,
+                            bounds: BoundingBox(min: Coord(x: origin, y: origin),
+                                                max: Coord(x: origin+7, y: origin+7)),
+                            frameIndex: 0, imageWidth: Double(Self.size.width), imageHeight: Double(Self.size.height),
+                            pixels: [UInt16](repeating: 1000, count: 64), pixelSet: pixelSet)
+    }
+
+    /// A frame of `method`, with stored groups 1 (at 20,20) and 2 (at 60,60) decided as `decisions`,
+    /// and what a render needs: the star aligned and automatic images, both `cleaned` all over.
+    private func decidedFrame(method: CleanMethod,
+                              decisions: [UInt16: RemoveReason],
+                              named name: String) async throws -> FrameHarness
+    {
+        await currentClassifier.set(for: .all) { StubClassifier() }
+        let original = flat(Self.original)
+        let h = try await FrameHarness.make(frameCount: 1, frameWriter: { _ in original }, named: name,
+                                            configure: { config, _ in
+                                                config.cleanMethod = method
+                                                config.horizonDetectionEnabled = false
+                                                config.useGPUForMerge = false
+                                            })
+        harness = h
+        try h.plantImage(flat(Self.cleaned), ofType: .starAligned)
+        try h.plantImage(flat(Self.cleaned), ofType: .autoProcessed)
+
+        let groups = OutlierGroups(frameIndex: 0, config: h.config)
+        for (id, origin) in [(UInt16(1), 20), (UInt16(2), 60)] {
+            let group = squareGroup(id: id, at: origin)
+            if let reason = decisions[id] { _ = await group.shouldRemove(reason) }
+            await groups.add(group)
+        }
+        try await groups.writeOutliersBinary(to: await h.frame.outlierProcessor.outliersDirname)
+        try await groups.write(to: h.config.outlierOutputDirname)
+        return h
+    }
+
+    /// An edit as the clients make one, finished under the method the frame is then in.
+    private func editAndFinish(_ h: FrameHarness, _ decisions: [UInt16: RemoveReason]) async throws {
+        try await h.frame.loadOutliers(loadOnly: true)
+        try await set(decisions, on: h)
+        await h.frame.markAsChanged()
+        try await h.frame.saveOutliersRemoveReasons()
+        try await h.frame.finish()
+    }
+
+    private func set(_ decisions: [UInt16: RemoveReason], on h: FrameHarness) async throws {
+        let loaded = await h.frame.getOutlierGroups()
+        let members = try await XCTUnwrap(loaded).getMembers()
+        for (id, reason) in decisions { _ = await members[id]?.shouldRemove(reason) }
+    }
+
+    private func decisions(_ h: FrameHarness) async throws -> [UInt16: RemoveReason] {
+        let loaded = await h.frame.getOutlierGroups()
+        var result: [UInt16: RemoveReason] = [:]
+        for (id, group) in try await XCTUnwrap(loaded).getMembers() {
+            result[id] = await group.shouldRemove()
+        }
+        return result
+    }
+
+    /// The final at the middle of groups 1 and 2.
+    private func finalAtGroups(_ h: FrameHarness) throws -> [UInt16] {
+        let image = try XCTUnwrap(PixelatedImage(filename: try finalPath(h)))
+        return try [24, 64].map { UInt16(try image.readPixel(atX: $0, andY: $0).red) }
+    }
+
+    private let before: [UInt16: RemoveReason] = [1: .userSelected(true), 2: .userSelected(false)]
+    private let after: [UInt16: RemoveReason] = [1: .userSelected(false), 2: .userSelected(true)]
+
+    /// Renders `method`, moves to `other`, flips both decisions there, and comes back.
+    private func switchAwayEditAndBack(method: CleanMethod,
+                                       other: CleanMethod,
+                                       named name: String) async throws -> FrameHarness
+    {
+        let h = try await decidedFrame(method: method, decisions: before, named: name)
+        let first = await h.frame.set(cleanMethod: method)
+        XCTAssertTrue(first)
+        await h.frame.set(cleanMethod: other)
+        try await editAndFinish(h, after)
+        let back = await h.frame.set(cleanMethod: method)
+        XCTAssertTrue(back)
+        return h
+    }
+
+    func testSwitchingBackToSelectiveRendersTheNewDecisions() async throws {
+        let h = try await switchAwayEditAndBack(method: .selective, other: .automatic(true),
+                                                named: "method-back-selective")
+        // group 1 is now kept and group 2 removed, as a first selective render of them would be
+        XCTAssertEqual(try finalAtGroups(h), [Self.original, Self.cleaned])
+        let kept = try await decisions(h)
+        XCTAssertEqual(kept, after, "the switch changed the user's decisions")
+        let state = await h.frame.processingState()
+        XCTAssertEqual(state, .complete)
+    }
+
+    func testSwitchingBackToPreservationRendersTheNewDecisions() async throws {
+        let h = try await switchAwayEditAndBack(method: .automatic(true), other: .selective,
+                                                named: "method-back-preserve")
+        XCTAssertEqual(try finalAtGroups(h), [Self.original, Self.cleaned])
+        let kept = try await decisions(h)
+        XCTAssertEqual(kept, after, "the switch changed the user's decisions")
+    }
+
+    func testSwitchingBackWithAnEditNotYetSavedRendersIt() async throws {
+        let h = try await decidedFrame(method: .selective, decisions: before, named: "method-back-unsaved")
+        await h.frame.set(cleanMethod: .selective)
+        await h.frame.set(cleanMethod: .automatic(false))
+        try await h.frame.loadOutliers(loadOnly: true)
+        try await set(after, on: h)
+        await h.frame.markAsChanged()
+
+        await h.frame.set(cleanMethod: .selective)
+
+        XCTAssertEqual(try finalAtGroups(h), [Self.original, Self.cleaned])
+    }
+
+    func testRefreshingAnOutdatedImageKeepsTheClassifiersEarlierDecisions() async throws {
+        // the stub calls every group a keeper, so a reclassification would lose this removal
+        let earlier: [UInt16: RemoveReason] = [1: .userSelected(true), 2: .fromClassifier(1)]
+        for (method, other) in [(CleanMethod.selective, CleanMethod.automatic(true)),
+                                (CleanMethod.automatic(true), CleanMethod.selective)]
+        {
+            let h = try await decidedFrame(method: method, decisions: earlier, named: "method-back-classified")
+            defer { h.cleanUp() }
+            // the first image, made from the stored decisions as they are
+            try await editAndFinish(h, [:])
+            // only choose `other`: rendering it here would be a first render, which classifies
+            await h.frame.set(cleanMethod: other, process: false)
+            try await editAndFinish(h, [1: .userSelected(false)])
+
+            await h.frame.set(cleanMethod: method)
+
+            let now = try await decisions(h)
+            XCTAssertEqual(now[2], .fromClassifier(1), "\(method)")
+            XCTAssertEqual(now[1], .userSelected(false), "\(method)")
+            XCTAssertEqual(try finalAtGroups(h), [Self.original, Self.cleaned], "\(method)")
+        }
+    }
+
+    func testSwitchingBackWithUnchangedDecisionsLinksTheExistingImage() async throws {
+        for (method, other, type) in [(CleanMethod.selective, CleanMethod.automatic(true),
+                                       FrameViewMode.selectiveProcessed),
+                                      (CleanMethod.automatic(true), CleanMethod.selective,
+                                       FrameViewMode.autoSelectiveProcessed)]
+        {
+            let h = try await decidedFrame(method: method, decisions: before, named: "method-back-same")
+            defer { h.cleanUp() }
+            await h.frame.set(cleanMethod: method)
+            let path = try XCTUnwrap(h.imageAccessor.nameForImage(frameIndex: 0, ofType: type,
+                                                                  atSize: .original))
+            let written = try inode(path)
+            await h.frame.set(cleanMethod: other)
+
+            await h.frame.set(cleanMethod: method)
+
+            XCTAssertEqual(try inode(path), written, "\(method) was rendered again")
+            XCTAssertEqual(try inode(try finalPath(h)), written, "\(method)")
+        }
+    }
+
     /// The render waits for the memory gate, and gives back what it booked.
     func testThePreservationRenderHoldsAMemoryReservation() async throws {
         let h = try await automaticFrameWithAStoredKeepGroup(named: "method-preserve-memory")
