@@ -82,7 +82,7 @@ public actor OutlierGroups {
 
         // iterate through all existing outlier groups, 
         //  if they're inside the bounding box, discard them
-        //  if they're overlapping the bounding box, remove offending pixels
+        //  if they're overlapping the bounding box, remove offending pixels, keeping the decision
         //  if they're outside the bounding box, keep them
         for (id, _) in members {
             if id > maxID { maxID = id }
@@ -97,9 +97,11 @@ public actor OutlierGroups {
                     Log.i("splitting group of size \(group.size) becasue it overlaps with bounds")
                     let blob = await group.blob()
                     await blob.removePixels(within: overlap)
-                    newMembers[id] = await blob.outlierGroup(at: frameIndex, withId: id,
-                                                          imageWidth: Double(config.imageWidth),
-                                                          imageHeight: Double(config.imageHeight))
+                    let remainder = await blob.outlierGroup(at: frameIndex, withId: id,
+                                                            imageWidth: Double(config.imageWidth),
+                                                            imageHeight: Double(config.imageHeight))
+                    if let reason = await group.shouldRemove() { _ = await remainder.shouldRemove(reason) }
+                    newMembers[id] = remainder
                 }
             } else {
                 // this outlier doesn't overlap at all, keep it
@@ -116,9 +118,11 @@ public actor OutlierGroups {
                 } else {
                     let blob = await group.blob()
                     await blob.removePixels(within: overlap)
-                    newTrash[id] = await blob.outlierGroup(at: frameIndex, withId: id,
-                                                          imageWidth: Double(config.imageWidth),
-                                                          imageHeight: Double(config.imageHeight))
+                    let remainder = await blob.outlierGroup(at: frameIndex, withId: id,
+                                                            imageWidth: Double(config.imageWidth),
+                                                            imageHeight: Double(config.imageHeight))
+                    if let reason = await group.shouldRemove() { _ = await remainder.shouldRemove(reason) }
+                    newTrash[id] = remainder
                 }
             } else {
                 // this outlier doesn't overlap at all, keep it
