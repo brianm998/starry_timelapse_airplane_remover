@@ -121,6 +121,8 @@ A video can be opened directly (the GUI and `star` both take one): its frames ar
 
 Either or both can be installed. The installers are self-contained — they bundle OpenCV and ffmpeg (native on Apple silicon and Intel, with VideoToolbox hardware encoding on a Mac) with no external dependencies required. The `star` command-line tool needs ffmpeg only for video input and `--render-video`; it uses `$STAR_FFMPEG_DIR` if set, otherwise a copy beside itself, otherwise one on `PATH`. See [ffmpeg/README.md](ffmpeg/README.md) for how ffmpeg is built.
 
+star budgets its memory as a share of the machine's. To budget as if the machine had less, set `STAR_MEMORY_LIMIT_MB` (megabytes) in the environment of `star` or `stard`: at most that much is treated as the machine's memory. It limits how much work runs at once, not the process itself, so actual use can go somewhat higher, and it does not change the output or any saved setting.
+
 Star is under active development. For questions or bug reports, open an issue on GitHub.
 
 ---

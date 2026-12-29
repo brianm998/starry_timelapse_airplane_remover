@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Owns the open-session lifecycle and config. Holds no StarCore format knowledge — every byte of
@@ -60,9 +61,15 @@ class SessionRepository(private val clientProvider: () -> StarClient?) {
     /** Apply a `SessionInfo` learned out-of-band (e.g. the terminal item of `openVideo`). */
     fun applySessionInfo(info: SessionInfo) { _session.value = info }
 
+    /**
+     * `Session.Close` on the open session, which the engine may take minutes over. The session is forgotten only if it is still the one that was
+     * closed: one opened while the answer was awaited stays.
+     */
     suspend fun close() {
-        _session.value?.let { val _ = runCatching { client().closeSession(it.sessionId) } }
-        _session.value = null
+        val closing = sessionId ?: return
+        val _ = runCatching { client().closeSession(closing) }
+        // By id, not identity: a config change can replace the object while the close is out.
+        _session.update { if (it?.sessionId == closing) null else it }
     }
 
     suspend fun inspectConfig(configJsonPath: String): com.star.proto.InspectConfigResponse = client().inspectConfig(configJsonPath)

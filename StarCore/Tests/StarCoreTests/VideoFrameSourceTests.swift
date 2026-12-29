@@ -677,7 +677,10 @@ final class VideoFrameSourceTests: XCTestCase {
             XCTAssertTrue(error is CancellationError, "\(error)")
         }
         XCTAssertLessThan(Date().timeIntervalSince(cancelled), 1)
-        XCTAssertFalse(isAlive(ffprobe))
+        // Waited for: a killed child answers `kill(pid, 0)` until it has been reaped, which on Linux can be after `make` has
+        // returned.  Under the 30 s after which the fake ends by itself, so a child that was not killed still fails this.
+        let ended = await waitUntil(20) { !self.isAlive(ffprobe) }
+        XCTAssertTrue(ended, "the cancel left the ffprobe running")
         XCTAssertFalse(FileManager.default.fileExists(atPath: VideoFrameSource.outputFolder(forVideoAt: video)))
     }
 
