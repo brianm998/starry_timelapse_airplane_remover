@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}",
   "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo.",
   "ui.finishing_last_sequence": "Kończenie poprzedniej sekwencji…",
-  "ui.quitting": "Zamykanie programu…"
+  "ui.quitting": "Zamykanie programu…",
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
 }

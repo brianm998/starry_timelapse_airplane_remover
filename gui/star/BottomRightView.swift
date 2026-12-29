@@ -199,65 +199,6 @@ struct BottomRightView: View {
 
                 
                 ExpandUpButton($viewModel.showFilmstrip)
-                
-              .sheet(isPresented: $viewModel.multiChoiceSheetShowing) {
-                  if let multiChoiceOutlierView = viewModel.multiChoiceOutlierView {
-                      MultiChoiceSheetView(isVisible: $viewModel.multiChoiceSheetShowing,
-                                           multiChoicePaintType: $viewModel.multiChoicePaintType,
-                                           multiChoiceType: $viewModel.multiChoiceType,
-                                           frames: $viewModel.frames,
-                                           currentIndex: $viewModel.currentIndex,
-                                           number_of_frames: $viewModel.number_of_frames,
-                                           multiChoiceOutlierView: multiChoiceOutlierView)
-                        .onAppear { UITestTrace.note("multiChoice sheet appeared") }
-                  }
-              }
-              .sheet(isPresented: $viewModel.multiSelectSheetShowing) {
-                  MultiSelectSheetView(isVisible: $viewModel.multiSelectSheetShowing,
-                                       multiSelectionType: $viewModel.multiSelectionType,
-                                       multiSelectionRemovalType: $viewModel.multiSelectionRemovalType,
-                                       frames: $viewModel.frames,
-                                       currentIndex: $viewModel.currentIndex,
-                                       selectionStart: $viewModel.selectionStart,
-                                       selectionEnd: $viewModel.selectionEnd,
-                                       number_of_frames: $viewModel.number_of_frames)
-                    .onAppear { UITestTrace.note("multiSelect sheet appeared") }
-              }
-              .sheet(isPresented: $viewModel.renderVideoSheetShowing) {
-                  RenderVideoSheetView(isVisible: $viewModel.renderVideoSheetShowing,
-                                       viewModel: viewModel,
-                                       autoStart: viewModel.renderVideoAutoStart,
-                                       autoChoice: viewModel.renderVideoAutoChoice)
-                    .onDisappear {
-                        // reset so a later manual open shows the choice view
-                        viewModel.renderVideoAutoStart = false
-                        viewModel.renderVideoAutoChoice = nil
-                    }
-              }
-              .sheet(isPresented: $viewModel.preProcessingRenderPromptShowing) {
-                  // Yes swaps the question for the render options inside this sheet, rather than dismissing one sheet and presenting another.
-                  if viewModel.preProcessingFlow.step == .choosingOptions {
-                      PreProcessingRenderOptionsView(initial: viewModel.initialRenderChoice)
-                  } else {
-                      PreProcessingRenderPromptView()
-                  }
-              }
-              .sheet(isPresented: $viewModel.postProcessingRenderPromptShowing) {
-                  PostProcessingRenderPromptView()
-              }
-              .sheet(isPresented: $viewModel.shouldShowProcessingSettings) {
-                  ProcessingSettingsView(viewModel: viewModel)
-              }
-              .sheet(isPresented: Binding(
-                       get: { viewModel.presentsInitialInstructions },
-                       // not while the submission prompt holds it back: that is not the user closing it
-                       set: { shown in
-                           if shown || !viewModel.isHorizonSubmissionPromptUp {
-                               viewModel.shouldShowInitialInstructions = shown
-                           }
-                       })) {
-                  StartupView()
-              }
             } else {
                 Spacer()
                   .border(.purple)

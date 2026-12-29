@@ -72,6 +72,56 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
                        "process: false only records the method; nothing is linked")
     }
 
+    // MARK: - the rule both clients use
+
+    func testAFrameNotAtRestOnlyRecordsTheMethod() async throws {
+        let (h, _, _, _) = try await frameWithAnImagePerMethod(named: "method-not-at-rest")
+
+        for state in [FrameProcessingState.unprocessed, .starAlignment(.start)] {
+            await h.frame.set(state: state)
+            let madeFinal = await h.frame.changeCleanMethod(to: .selective)
+
+            XCTAssertFalse(madeFinal, "\(state)")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: try finalPath(h)), "\(state) wrote a final")
+            let after = await h.frame.processingState()
+            XCTAssertEqual(after, state, "the state was left to the run")
+            let config = await h.configManager.config()
+            XCTAssertEqual(config.pixelReplacementOverrides[0], .selective)
+        }
+    }
+
+    func testAFrameAtRestGetsItsNewFinal() async throws {
+        let (h, _, _, selective) = try await frameWithAnImagePerMethod(named: "method-at-rest")
+        await h.frame.set(state: .complete)
+
+        let madeFinal = await h.frame.changeCleanMethod(to: .selective)
+
+        XCTAssertTrue(madeFinal)
+        XCTAssertEqual(try inode(try finalPath(h)), try inode(selective))
+    }
+
+    func testStartingAFrameOverRemovesBothOutlierFilesAndTheGroups() async throws {
+        let h = try await automaticFrameWithAStoredKeepGroup(named: "start-over")
+        let dir = await h.frame.outliersDirname
+        let outliers = await h.frame.blobBinaryFilename
+        let dust = await h.frame.trashBinaryFilename
+        if !FileManager.default.fileExists(atPath: dust) {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: URL(fileURLWithPath: dust))
+        }
+        try await h.frame.loadOutliers()
+        let loaded = await h.frame.getOutlierGroups()
+        XCTAssertNotNil(loaded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outliers))
+
+        await h.frame.startOver(deleting: .outliers)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outliers))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dust))
+        let groups = await h.frame.getOutlierGroups()
+        XCTAssertNil(groups)
+    }
+
     // MARK: - switching to preservation with nothing in memory
 
     private func flat(_ value: UInt16) -> PixelatedImage {

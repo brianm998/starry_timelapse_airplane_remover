@@ -1371,5 +1371,6 @@
   "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
   "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza.",
   "ui.finishing_last_sequence": "Completamento dell'ultima sequenza in corso…",
-  "ui.quitting": "Uscita in corso…"
+  "ui.quitting": "Uscita in corso…",
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
 }
