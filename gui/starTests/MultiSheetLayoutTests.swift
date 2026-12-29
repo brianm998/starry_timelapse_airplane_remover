@@ -37,7 +37,8 @@ final class MultiSheetLayoutTests: XCTestCase {
         let area = try source("MultiSelectSheetView.swift")
         XCTAssertTrue(area.contains("Toggle(localized(\"\(label)\"), isOn: $includingTrash)"), "the sheet has no Trash switch")
         XCTAssertTrue(area.contains("includingTrash = viewModel.shouldShowTrash"), "the switch does not start at Show Trash")
-        XCTAssertEqual(area.components(separatedBy: "includingTrash: includingTrash").count - 1, 2, "both applies should use the switch")
+        // the area apply hands the switch to `apply`, which hands it on to the engine; the overlap apply uses it directly
+        XCTAssertEqual(area.components(separatedBy: "includingTrash: includingTrash").count - 1, 3, "both applies should use the switch")
         XCTAssertFalse(area.contains("includingTrash: viewModel.shouldShowTrash"), "an apply still ignores the switch")
     }
 }
