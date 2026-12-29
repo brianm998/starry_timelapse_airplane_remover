@@ -730,7 +730,16 @@ enum Mapping {
                                  precision: horizonSubmissionPrecision(from: proto.precision),
                                  tags: proto.tags,
                                  notes: proto.notes,
-                                 sceneGroup: proto.sceneGroup.isEmpty ? nil : proto.sceneGroup)
+                                 sceneGroup: proto.sceneGroup.isEmpty ? nil : proto.sceneGroup,
+                                 frames: proto.frames.isEmpty ? nil : proto.frames.map { Int($0) },
+                                 frameDetails: Dictionary(
+                                   proto.frameDetails.map {
+                                       (Int($0.frameIndex),
+                                        HorizonFrameDetails(
+                                          precision: horizonSubmissionPrecision(from: $0.precision),
+                                          tags: $0.tags))
+                                   },
+                                   uniquingKeysWith: { _, last in last }))
     }
 
     static func horizonUploadState(_ state: HorizonUploadState) -> Star_V1_HorizonUploadState {
