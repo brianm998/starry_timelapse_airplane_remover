@@ -57,6 +57,13 @@ typedef struct {
 // rest of the frame is the base's own.  Honoured on the all-resident CPU path when every source
 // matches the base's geometry; anywhere else the whole frame is merged.
 //
+// frameOffsets (nullable) turns exposure matching on (see ExposureMatch.hpp): it holds each
+// file's frame index less the base's, and every source is scaled, one gain per channel, to
+// the level the base frame should have on the ramp of the window.  Levels that do not move
+// leave every source as it is.  levelMask (nullable, white = sky) says where to measure: its
+// sky, or its ground when levelFromGround; without one the whole frame is measured, and
+// levelFromGround then matches nothing.  Ignored under includeAll.
+//
 // Returns NULL with errorMsg set when the merge failed, and NULL with errorMsg left
 // alone when count > 0 but none of the files is a source that can be merged.
 MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
@@ -67,6 +74,9 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                                                     int loadConcurrency,
                                                     bool useGPU,
                                                     int rowStart, int rowEnd,
+                                                    const int *frameOffsets,
+                                                    MatWrapperRef levelMask,
+                                                    bool levelFromGround,
                                                     const char **errorMsg);
 
 // --- Feature detection ---
@@ -237,6 +247,11 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 // per-tile cloud velocity in full resolution pixels per frame), for checking what it
 // decided.  Nothing is written when it is null.
 //
+// matchExposure, levelMask and levelFromGround: as frameOffsets and the two of
+// ia_median_merge_image_with_filenames above, the offsets coming from the neighbours'
+// frameIndex.  Under it the base and every neighbour are scaled before they are warped or
+// merged, on every path, the cloud-aware stage included.
+//
 // rowStart / rowEnd (both -1, or rowStart 0 and rowEnd the height, for the whole frame) ask for
 // only the rows [rowStart, rowEnd) of the merge, for a caller that is going to read only those:
 // the final composite takes the earth merge from the horizon down and nothing above.  Each
@@ -258,6 +273,9 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                                         bool cloudAware,
                                         MatWrapperRef skyMask,
                                         const char *cloudDebugDir,
+                                        bool matchExposure,
+                                        MatWrapperRef levelMask,
+                                        bool levelFromGround,
                                         int rowStart, int rowEnd,
                                         int *outWarpCount,
                                         const char **errorMsg);

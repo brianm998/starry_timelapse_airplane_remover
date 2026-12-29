@@ -1,9 +1,11 @@
 name: Rerun unacquired jobs
 
-# GitHub sometimes never gives a hosted job (mostly macOS) a runner: the job is cancelled with no steps and develop
-# shows red although no code failed. This reruns such a run's failed jobs, at most three times, while its commit is
-# still develop's tip; .github/scripts/rerun_unacquired.py decides. MASON's mason/** branches are left to MASON.
-# A workflow_run trigger only fires from the copy of this file on the default branch.
+# GitHub sometimes never gives a hosted job (mostly macOS) a runner: the job is cancelled with no steps and the run
+# shows red although no code failed. This reruns such a run's failed jobs, at most three times: a develop push run while
+# its commit is still develop's tip, and the nightly macOS checks (macos-nightly.yml, the full Gherkin run) while no
+# other run of theirs is waiting or has replaced them; .github/scripts/rerun_unacquired.py decides. MASON's mason/**
+# branches are left to MASON.
+# A workflow_run trigger and a schedule only fire from the copy of this file on the default branch.
 
 on:
   workflow_run:
@@ -14,8 +16,13 @@ on:
       - 'Gherkin smoke'
       - 'wgpu GPU backend'
       - 'GPU merge (Metal)'
+      - 'macOS nightly'
+      - 'Gherkin'
     types: [completed]
     branches: [develop]
+  # the nightly checks again: it is not certain that a run dispatched with GITHUB_TOKEN raises workflow_run
+  schedule:
+    - cron: '41 */2 * * *'
 
 permissions:
   actions: write
@@ -26,10 +33,13 @@ jobs:
   rerun:
     name: rerun if no runner was acquired
     if: >-
-      github.event.workflow_run.event == 'push'
-      && github.event.workflow_run.head_branch == 'develop'
+      github.event_name == 'schedule'
+      || (github.event.workflow_run.head_branch == 'develop'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+      && (github.event.workflow_run.event == 'push'
+      || github.event.workflow_run.path == '.github/workflows/macos-nightly.yml'
+      || github.event.workflow_run.path == '.github/workflows/gherkin.yml'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -40,7 +50,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
       - name: Decide, and rerun the failed jobs
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: python3 .github/scripts/rerun_unacquired.py --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID"
+      - name: Look at the newest nightly runs
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rerun_unacquired.py --repo "$GITHUB_REPOSITORY" --sweep

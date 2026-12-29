@@ -1347,7 +1347,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, overlapping group: OutlierGroup) async -> Bool {
         await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, overlapping: group)
     }
-    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async throws {
+    @discardableResult
+    public func userSelectAllOutliers(toShouldRemove shouldRemove: Bool, between startLocation: CGPoint, and endLocation: CGPoint, includingTrash: Bool) async throws -> Bool {
         try await outlierProcessor.userSelectAllOutliers(toShouldRemove: shouldRemove, between: startLocation, and: endLocation, includingTrash: includingTrash)
     }
 

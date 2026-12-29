@@ -611,7 +611,7 @@ tasks.test {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     // Forward integration-test opt-ins to the test JVM (InteropIntegrationTest's tests are skipped without them).
-    for (k in listOf("star.it.config", "star.it.seq", "star.it.process", "star.stard.path", "star.render.dump")) {
+    for (k in listOf("star.it.config", "star.it.seq", "star.it.process", "star.it.scratch", "star.stard.path", "star.render.dump")) {
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     // Every daemon a test starts finds (and clears) the run markers in its own directory, never the ones a real run left in the user's

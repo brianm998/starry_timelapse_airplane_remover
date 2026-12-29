@@ -8,7 +8,9 @@ name: pr-gate
 # (MASON runs this workflow on mason/ci/<batch> and then fast-forwards develop to the commit it tested):
 # see the `changes` job and .github/scripts/already_proven.py.
 # On mason/ci/<batch> the macOS jobs are skipped: the macOS build and package tests run before landing on a MASON
-# node, in the batch tier (.mason/landing.toml). The push to develop runs them.
+# node, in the batch tier (.mason/landing.toml). A push to develop skips the `macos` job too: macos-nightly.yml runs it
+# on GitHub once a night. The OpenCV and ffmpeg calls still run there (Linux lookups; a macOS runner only to build one
+# that is missing).
 # The slow workflows (Gherkin smoke, the installers, wgpu) are not part of this gate; they block a merge only
 # when they fail on a PR where develop passes them. The full Gherkin matrix is post-merge only.
 #
@@ -36,6 +38,7 @@ jobs:
   # Only pull_request is narrowed by path: `program` and `macos` are true for a push to develop or a manual run,
   # because develop's result is the baseline the pipeline's CI judge compares PRs with. The exception is a run on
   # a mason/ci/** landing branch, where `macos` is false (the batch tier ran those tests on a MASON node).
+  # The `macos` job itself never runs on a push to develop.
   # A push to develop may still skip `linux` or `macos`, each only when that very job passed on the same
   # SHA in an earlier run and develop holds the cache it would save (.github/scripts/already_proven.py; the job
   # log names the run). Any doubt runs it. A manual run (the proof itself) and a pull_request never skip for this.
@@ -91,7 +94,7 @@ jobs:
       program: ${{ steps.decide.outputs.program }}
       # false on a mason/ci/** landing branch. Otherwise true on every event but a pull_request; on a PR only when it touches a
       # macOS-specific path (.github/scripts/macos-paths.sh).
-      # Everything else the macOS jobs do, Linux does on the PR, and macOS runs post-merge on the push to develop.
+      # Everything else the macOS jobs do, Linux does on the PR; MASON runs the macOS tests at landing, and macos-nightly.yml on GitHub.
       macos: ${{ steps.decide.outputs.macos }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -125,7 +128,7 @@ jobs:
           case "${GITHUB_REF:-}" in
             refs/heads/mason/ci/*)
               macos=false
-              echo "Landing batch ${GITHUB_REF#refs/heads/mason/ci/}: the macOS tests ran on a MASON node, in the batch tier (the suites this batch's diff selects). pr-gate's macOS jobs are skipped; the push to develop runs them." >> "$GITHUB_STEP_SUMMARY" ;;
+              echo "Landing batch ${GITHUB_REF#refs/heads/mason/ci/}: the macOS tests ran on a MASON node, in the batch tier (the suites this batch's diff selects). pr-gate's macOS jobs are skipped; macos-nightly.yml runs them on GitHub." >> "$GITHUB_STEP_SUMMARY" ;;
           esac
           echo "program=$program"
           echo "macos=$macos"
@@ -170,6 +173,9 @@ jobs:
 
       - name: Plain release script, and no tag-triggered release builds (its own tests)
         run: bash scripts/test_plain_release.sh
+
+      - name: macOS nightly runs the same commands as the jobs it copies
+        run: python3 .github/scripts/test_macos_nightly.py
 
       - name: Localization catalogue
         run: python3 i18n/check.py
@@ -483,6 +489,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
+      && !(github.event_name == 'push' && github.ref == 'refs/heads/develop')
       && needs.changes.outputs.macos_proven != 'true'
       && needs.opencv-macos.result == 'success'
       && needs.ffmpeg-macos.result == 'success'

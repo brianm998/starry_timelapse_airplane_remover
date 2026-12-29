@@ -18,6 +18,7 @@ on:
 
 permissions:
   actions: write
+  checks: read   # the decide step reads job annotations (a run GitHub never ran in full)
   contents: read
 
 concurrency:
