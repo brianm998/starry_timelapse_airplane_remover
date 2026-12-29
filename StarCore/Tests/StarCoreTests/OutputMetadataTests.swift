@@ -249,6 +249,8 @@ final class OutputMetadataTests: XCTestCase {
         let bytes = try await save(tagged)
         XCTAssertEqual(directory(bytes)[34675], icc)
 
+        try ensureParentDirectoriesExist(for: XCTUnwrap(tagged.accessor.nameForImage(
+                                                  frameIndex: 0, ofType: .selectiveProcessed, atSize: .original)))
         try await tagged.accessor.save(picture(), frameIndex: 0, as: .selectiveProcessed,
                                        atSize: .original, overwrite: true)
         try FileManager.default.removeItem(atPath: tagged.output)
