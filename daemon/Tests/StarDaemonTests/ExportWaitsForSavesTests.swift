@@ -81,23 +81,31 @@ final class ExportWaitsForSavesTests: XCTestCase {
     }
 
     /// What a save writes: each frame's finished image, under the name the export looks for.
-    private func writeAllImages(_ fixture: Fixture) async throws {
-        let config = await fixture.session.config()
-        let rendered = config.outputSequenceDirname
+    private static func writeAllImages(rendered: String, from source: String) throws {
         try FileManager.default.createDirectory(atPath: rendered, withIntermediateDirectories: true)
         for n in 0..<3 {
             let target = "\(rendered)/frame\(n).tif"
             try? FileManager.default.removeItem(atPath: target)
-            try FileManager.default.copyItem(atPath: "\(scratch.path)/seq/frame\(n).tif", toPath: target)
+            try FileManager.default.copyItem(atPath: "\(source)/frame\(n).tif", toPath: target)
         }
     }
 
-    private func edit(_ fixture: Fixture) async {
-        await fixture.frame.markAsChanged()
-        await fixture.session.frameEdited(fixture.frame)
+    private func writeAllImages(_ fixture: Fixture) async throws {
+        try Self.writeAllImages(rendered: await fixture.session.config().outputSequenceDirname, from: "\(scratch.path)/seq")
     }
 
-    private func export(_ fixture: Fixture, over transport: StdioTransport) async throws {
+    /// An edit as a client's request makes it, returned once it waits for its save timer (ten seconds from now).
+    private func edit(_ fixture: Fixture) async throws {
+        await fixture.frame.markAsChanged()
+        await fixture.session.frameEdited(fixture.frame)
+        for _ in 0..<600 where await fixture.frame.savingState() != .inPurgatory {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let saving = await fixture.frame.savingState()
+        XCTAssertEqual(saving, .inPurgatory)
+    }
+
+    private static func export(_ fixture: Fixture, over transport: StdioTransport) async throws {
         var request = Star_V1_ExportVideoRequest()
         request.sessionID = "s"
         request.outputVideoPath = fixture.video
@@ -135,15 +143,17 @@ final class ExportWaitsForSavesTests: XCTestCase {
     func testAFrameEditedJustBeforeAnExportIsWrittenBeforeTheFramesAreListed() async throws {
         let fixture = try await makeFixture()
         let gate = Gate()
+        let rendered = await fixture.session.config().outputSequenceDirname
+        let source = "\(scratch.path)/seq"
         await fixture.session.replaceFrameWrites(stallTimeout: 60) { frame in
             await gate.wrote()
-            try await self.writeAllImages(fixture)
+            try Self.writeAllImages(rendered: rendered, from: source)
             await frame.set(state: .complete)
         }
-        await edit(fixture)
+        try await edit(fixture)
         let transport = StdioTransport()
 
-        try await export(fixture, over: transport)
+        try await Self.export(fixture, over: transport)
 
         let writes = await gate.writes
         XCTAssertEqual(writes, 1, "the edited frame was not saved before the export ran")
@@ -161,10 +171,10 @@ final class ExportWaitsForSavesTests: XCTestCase {
         try await writeAllImages(fixture)
         let gate = Gate()
         await fixture.session.replaceFrameWrites(stallTimeout: 1) { _ in await gate.hold() }
-        await edit(fixture)
+        try await edit(fixture)
         let transport = StdioTransport()
 
-        try await export(fixture, over: transport)
+        try await Self.export(fixture, over: transport)
 
         let envelopes = await drain(transport)
         XCTAssertEqual(failure(envelopes)?.error, localized("ui.render_video_edits_not_saved", 1))
@@ -180,10 +190,10 @@ final class ExportWaitsForSavesTests: XCTestCase {
             await frame.set(state: .writingOutputFile)
             throw "the disk is full"
         }
-        await edit(fixture)
+        try await edit(fixture)
         let transport = StdioTransport()
 
-        try await export(fixture, over: transport)
+        try await Self.export(fixture, over: transport)
 
         let envelopes = await drain(transport)
         XCTAssertEqual(failure(envelopes)?.error, localized("ui.render_video_edits_not_saved", 1))
@@ -198,12 +208,12 @@ final class ExportWaitsForSavesTests: XCTestCase {
         try await writeAllImages(fixture)
         let gate = Gate()
         await fixture.session.replaceFrameWrites(stallTimeout: 600) { _ in await gate.hold() }
-        await edit(fixture)
+        try await edit(fixture)
         let transport = StdioTransport()
 
         let ended = expectation(description: "the export ended")
         let export = Task {
-            try await self.export(fixture, over: transport)
+            try await Self.export(fixture, over: transport)
             ended.fulfill()
         }
         for _ in 0..<600 where await transport.queuedCount == 0 {
