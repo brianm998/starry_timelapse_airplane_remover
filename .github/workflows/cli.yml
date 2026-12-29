@@ -953,17 +953,18 @@ jobs:
           Write-Host "Active UCRTVersion:       $ucrt"
 
       - name: Install Swift modulemaps into the pinned SDK and MSVC toolset
-        # Swift's Windows installer copies four modulemap/apinotes files from
-        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset it
-        # detected at install time. Since we just switched both SDK and MSVC
-        # to non-default versions, the active include directories don't have
-        # those files — which makes Swift's Clang importer fail with
-        #     <unknown>:0: error: missing required module 'ucrt'
-        # the moment any Swift file imports anything that pulls in ucrt.
+        # Swift's Windows installer copies modulemap/apinotes files from
+        # $SDKROOT\usr\share\ into the Windows SDK and the MSVC toolset. We
+        # switch both to non-default versions, so the pinned include
+        # directories need those files too: without them Swift's Clang
+        # importer fails with errors like
+        #     <unknown>:0: error: cannot load underlying module for 'WinSDK'
+        # The file names below are those of Swift 6.4. The compiler can inject
+        # these maps itself, but (inferred, not confirmed) into the SDK it
+        # finds on its own rather than the pinned 22621, hence the copy.
         #
-        # Replicate the installer's copy step for the active SDK + toolset.
-        # Files are tolerant: if a source is missing on this Swift version,
-        # we skip it rather than fail.
+        # A missing source file is skipped, not fatal; the listing printed
+        # first shows what the toolchain really ships.
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -973,6 +974,8 @@ jobs:
               Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
               exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
 
           # Normalise WindowsSDKVersion (vcvars emits it with a trailing '\').
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
@@ -980,10 +983,11 @@ jobs:
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
 
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src
