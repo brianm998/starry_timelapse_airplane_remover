@@ -45,7 +45,9 @@ extension ImageSequenceViewModel {
                              pixelFormat: pixelFormat,
                              muxer: muxer,
                              hasAudio: realConfig.hasAudio,
-                             resolution: resolution)
+                             resolution: resolution,
+                             color: realConfig.videoColor,
+                             lines: realConfig.videoLines)
         let audioDirectory = "\(realConfig.imageSequencePath)/\(realConfig.imageSequenceDirname)"
         let frameDirectory = realConfig.outputSequenceDirname
 

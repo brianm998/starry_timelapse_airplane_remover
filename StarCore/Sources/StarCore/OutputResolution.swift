@@ -55,7 +55,11 @@ public enum OutputResolution: Equatable, CaseIterable, Hashable, Codable, Sendab
     /// the aspect ratio, rounded to an even number as most encoders need.  A video already smaller
     /// than the height is left as it is, not blown up.
     public var ffmpegArguments: [String] {
-        guard height > 0 else { return [] }
-        return ["-vf", "scale=-2:'min(\(height),ih)'"]
+        ffmpegScaleSize.map { ["-vf", "scale=\($0)"] } ?? []
+    }
+
+    /// The `w:h` argument of the `scale` filter that does the same; nil for the frames' own size.
+    public var ffmpegScaleSize: String? {
+        height > 0 ? "-2:'min(\(height),ih)'" : nil
     }
 }

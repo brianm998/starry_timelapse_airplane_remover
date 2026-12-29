@@ -162,15 +162,21 @@ public struct VideoProbe: Sendable, Equatable {
     public let codecName: String?
     /// Whether every frame is a keyframe, so that any one can be extracted on its own; nil when that could not be told.
     public let seekable: Bool?
+    /// The video stream's pixel format, as ffprobe says it, and its colour description.
+    public let pixelFormat: String?
+    public let color: VideoColor
 
     public init(width: Int, height: Int, frameCount: Int?, frameCountIsExact: Bool = false,
-                codecName: String? = nil, seekable: Bool? = nil) {
+                codecName: String? = nil, seekable: Bool? = nil,
+                pixelFormat: String? = nil, color: VideoColor = VideoColor()) {
         self.width = width
         self.height = height
         self.frameCount = frameCount
         self.frameCountIsExact = frameCountIsExact
         self.codecName = codecName
         self.seekable = seekable
+        self.pixelFormat = pixelFormat
+        self.color = color
     }
 
     /// The default for "extract in the background": on where any frame can be had cheaply.
@@ -191,23 +197,30 @@ public struct VideoProbe: Sendable, Equatable {
           to: ToolPaths.ffprobe,
           arguments: [
             "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height,nb_frames,duration,r_frame_rate,avg_frame_rate,codec_name",
+            "-show_entries", "stream=width,height,nb_frames,duration,r_frame_rate,avg_frame_rate,codec_name,pix_fmt,color_space,color_primaries,color_transfer,color_range",
             "-of", "default=noprint_wrappers=1",
             path
           ]) else { return nil }
         guard let probe = parse(ffprobeOutput: output) else { return nil }
         return VideoProbe(width: probe.width, height: probe.height, frameCount: probe.frameCount,
                           frameCountIsExact: probe.frameCountIsExact, codecName: probe.codecName,
-                          seekable: VideoAccess.isIntraOnly(videoAt: path))
+                          seekable: VideoAccess.isIntraOnly(videoAt: path),
+                          pixelFormat: probe.pixelFormat, color: probe.color)
     }
 
-    /// Parses `key=value` lines as ffprobe prints them.
-    static func parse(ffprobeOutput output: String) -> VideoProbe? {
+    /// The `key=value` lines ffprobe prints.
+    static func keyValues(_ output: String) -> [String: String] {
         var values: [String: String] = [:]
         for line in output.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
             if parts.count == 2 { values[parts[0]] = parts[1].trimmingCharacters(in: .whitespaces) }
         }
+        return values
+    }
+
+    /// Parses `key=value` lines as ffprobe prints them.
+    static func parse(ffprobeOutput output: String) -> VideoProbe? {
+        let values = keyValues(output)
         guard let width = values["width"].flatMap({ Int($0) }),
               let height = values["height"].flatMap({ Int($0) }),
               width > 0, height > 0 else { return nil }
@@ -225,7 +238,8 @@ public struct VideoProbe: Sendable, Equatable {
             }
         }
         return VideoProbe(width: width, height: height, frameCount: frames, frameCountIsExact: exact && frames != nil,
-                          codecName: values["codec_name"])
+                          codecName: values["codec_name"], pixelFormat: values["pix_fmt"],
+                          color: VideoColor(ffprobeValues: values))
     }
 }
 

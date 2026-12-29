@@ -953,6 +953,22 @@ public struct Config: Codable, Sendable {
     // cleanup after a render (`RunCleanup`) tell frames star made from images it must never delete.
     public var sourceVideoPath: String? = nil
 
+    // the colour description of that video, in ffprobe's names (`VideoColor`); nil where it did not say.  Not settings: they are
+    // facts about the source, and a render carries them.
+    public var videoColorSpace: String? = nil
+    public var videoColorPrimaries: String? = nil
+    public var videoColorTransfer: String? = nil
+    public var videoColorRange: String? = nil
+
+    public var videoColor: VideoColor {
+        VideoColor(space: videoColorSpace, primaries: videoColorPrimaries, transfer: videoColorTransfer, range: videoColorRange)
+    }
+
+    /// The shorter side of the frames, nil while their size is not known (`VideoInfo.lines`).
+    public var videoLines: Int? {
+        imageWidth > 0 && imageHeight > 0 ? min(imageWidth, imageHeight) : nil
+    }
+
     // set once the intermediate data of a finished run was deleted after a render (`RunCleanup.markDeleted`): the temp working
     // files, and for a video source the extracted and output frames.  What lets a reopened sequence say what is gone and turn off
     // what needs it, instead of failing on missing files.
@@ -1428,12 +1444,23 @@ public struct Config: Codable, Sendable {
         self.muxer = videoInfo.muxer
         self.hasAudio = videoInfo.hasAudio
         // only a description read from a video names one; render settings made up later do not clear it
-        if let sourcePath = videoInfo.sourcePath { self.sourceVideoPath = sourcePath }
+        if let sourcePath = videoInfo.sourcePath {
+            self.sourceVideoPath = sourcePath
+            set(videoColor: videoInfo.color)
+        }
     }
 
-    /// Only what a video says about its sound, for a sequence whose saved render settings are kept.
+    private mutating func set(videoColor color: VideoColor) {
+        self.videoColorSpace = color.space
+        self.videoColorPrimaries = color.primaries
+        self.videoColorTransfer = color.transfer
+        self.videoColorRange = color.range
+    }
+
+    /// Only what a video says about itself (its sound and colours), for a sequence whose saved render settings are kept.
     mutating public func set(audioFrom videoInfo: VideoInfo) {
         self.hasAudio = videoInfo.hasAudio
+        set(videoColor: videoInfo.color)
     }
 
     mutating public func set(imageInfo: ImageInfo) {
@@ -1640,6 +1667,10 @@ public struct Config: Codable, Sendable {
         self.renderVideoAfterProcessing = try c.decodeIfPresent(Bool.self, forKey: .renderVideoAfterProcessing)
         self.hasAudio = try c.decodeIfPresent(Bool.self, forKey: .hasAudio) ?? self.hasAudio
         self.sourceVideoPath = try c.decodeIfPresent(String.self, forKey: .sourceVideoPath)
+        self.videoColorSpace = try c.decodeIfPresent(String.self, forKey: .videoColorSpace)
+        self.videoColorPrimaries = try c.decodeIfPresent(String.self, forKey: .videoColorPrimaries)
+        self.videoColorTransfer = try c.decodeIfPresent(String.self, forKey: .videoColorTransfer)
+        self.videoColorRange = try c.decodeIfPresent(String.self, forKey: .videoColorRange)
         self.intermediateDataDeleted = try c.decodeIfPresent(Bool.self, forKey: .intermediateDataDeleted) ?? self.intermediateDataDeleted
 
         self.horizonDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .horizonDetectionEnabled) ?? self.horizonDetectionEnabled

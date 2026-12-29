@@ -24,7 +24,8 @@ public func renderOutputVideo(
     progress: @escaping ProgressCallback = { _, _, _ in }
 ) async throws -> RenderedVideo {
     let videoInfo = VideoInfo(frameRate: config.frameRate, codec: config.codec, encoder: config.encoder,
-                              pixelFormat: config.pixelFormat, muxer: config.muxer, hasAudio: config.hasAudio)
+                              pixelFormat: config.pixelFormat, muxer: config.muxer, hasAudio: config.hasAudio,
+                              color: config.videoColor, lines: config.videoLines)
     guard videoInfo.frameRate.rawValue > 0 else { throw "invalid frame rate \(videoInfo.frameRate.rawValue)" }
 
     let target = videoPath ?? VideoExport.defaultOutputPath(config: config, muxer: videoInfo.muxer)

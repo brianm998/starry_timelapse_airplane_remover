@@ -581,7 +581,9 @@ enum Mapping {
             encoder: c.encoder,
             pixelFormat: c.pixelFormat,
             muxer: c.muxer,
-            hasAudio: c.hasAudio
+            hasAudio: c.hasAudio,
+            color: c.videoColor,
+            lines: c.videoLines
         )
     }
 
@@ -606,7 +608,8 @@ enum Mapping {
     }
 
     // Returns nil when the VideoEncodeSettings carries no codec (i.e. the client omitted it).
-    static func videoInfo(from proto: Star_V1_VideoEncodeSettings, hasAudio: Bool) -> VideoInfo? {
+    static func videoInfo(from proto: Star_V1_VideoEncodeSettings, hasAudio: Bool,
+                          color: VideoColor = VideoColor(), lines: Int? = nil) -> VideoInfo? {
         guard !proto.codec.isEmpty,
               let codec  = FFmpegCodec(rawValue: proto.codec),
               let pixFmt = FFmpegPixelFormat(rawValue: proto.pixelFormat),
@@ -621,7 +624,9 @@ enum Mapping {
             pixelFormat: pixFmt,
             muxer: muxer,
             hasAudio: hasAudio,
-            resolution: OutputResolution(height: Int(proto.outputHeight))
+            resolution: OutputResolution(height: Int(proto.outputHeight)),
+            color: color,
+            lines: lines
         )
     }
 
