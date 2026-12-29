@@ -159,6 +159,22 @@ downloads it to `incoming/<id>/`, verifies every sha256, comments the check resu
 
 Add the other labels before `accepted`, so that a pass cannot run between them.
 
+**Correcting a mask.** A waiting submission's mask is listed with a sha256 that `accept` checks, so do not
+overwrite the file. Use:
+
+```
+horizon_test_bench ingest revise-mask <id> --mask masks/<name> --from <image>
+horizon_test_bench ingest revise-mask <id> --mask masks/<name> --revert
+```
+
+`--from` takes an image of the present mask's size, thresholds it at half range and writes it (8-bit, one channel,
+0 and 255) under the mask's name, which must be a tif, tiff or png. An all-sky or all-ground result is refused. The
+first revision copies the submitted mask to `incoming/<id>/masks-submitted/<name>`; later ones leave that copy
+alone, and `--revert` puts it back byte for byte. The mask's sha256 in submission.json is updated with it, and the
+submission is reviewed again. It refuses a submission the drain has not finished with (no
+`review/findings.json`). `accept` keeps `masks-submitted/` with the sample, renamed like the masks for a user
+upload.
+
 **Commit the manifest.** `accept` adds the sample to `horizon_test_bench/corpus/manifest.json` in the main
 checkout. The drain does not commit it: the nightly run files a task that lands it.
 
