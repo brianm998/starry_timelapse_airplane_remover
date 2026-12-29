@@ -59,7 +59,7 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
             let saved = OutlierGroups(frameIndex: i, config: finalConfig)
             await saved.add(OutlierGroup(id: 1, size: 16, brightness: 1000,
                                          bounds: BoundingBox(min: Coord(x: 4, y: 4), max: Coord(x: 7, y: 7)),
-                                         frameIndex: i, imageWidth: side, imageHeight: side,
+                                         frameIndex: i, imageWidth: Double(side), imageHeight: Double(side),
                                          pixels: [UInt16](repeating: 1000, count: 16), pixelSet: pixelSet))
             try await saved.writeOutliersBinary(to: "\(finalConfig.outlierOutputDirname)/\(i)")
         }
@@ -108,7 +108,7 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
             req.shouldRemove = true
             req.overlapping = request == .areaOverlapping
             req.startIndex = 0
-            req.endIndex = UInt32(frameCount - 1)
+            req.endIndex = Int32(frameCount - 1)
             req.endLocation.x = 20
             req.endLocation.y = 20
             await OutlierHandlers.setDecisionsInArea(id: 1, payload: try req.serializedData(),
@@ -120,7 +120,7 @@ final class BulkOutlierDecisionSaveTests: XCTestCase {
             req.referenceFrame = 2
             req.referenceGroupID = 1
             req.startIndex = 0
-            req.endIndex = UInt32(frameCount - 1)
+            req.endIndex = Int32(frameCount - 1)
             await OutlierHandlers.setDecisionsOverlapping(id: 1, payload: try req.serializedData(),
                                                           transport: transport, sessions: sessions)
         }
