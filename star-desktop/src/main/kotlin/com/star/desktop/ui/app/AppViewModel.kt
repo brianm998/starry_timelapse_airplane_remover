@@ -282,7 +282,7 @@ class AppViewModel(
                     loadPreview = { svm.loadThumb(request.preview.frameIndex) },
                 )
             },
-            send = { horizonUploads.submit(svm.sessionId, it) },
+            send = { options, count -> horizonUploads.submit(svm.sessionId, options, count) },
             reopen = { backToHorizonPainting(svm, it) },
         )
     }

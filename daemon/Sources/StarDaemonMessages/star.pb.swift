@@ -5164,6 +5164,9 @@ public struct Star_V1_HorizonSubmissionProgressEvent: Sendable {
   /// failed, and tried again the next time uploads are resumed
   public var retryable: Bool = false
 
+  /// how many horizons the submission carries: one per painted mask
+  public var horizonCount: Int32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -12674,7 +12677,7 @@ extension Star_V1_HorizonSubmissionProgressRequest: SwiftProtobuf.Message, Swift
 
 extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HorizonSubmissionProgressEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}state\0\u{3}bytes_sent\0\u{3}bytes_total\0\u{3}submission_id\0\u{3}issue_url\0\u{3}error_code\0\u{3}error_message\0\u{1}retryable\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}upload_id\0\u{1}state\0\u{3}bytes_sent\0\u{3}bytes_total\0\u{3}submission_id\0\u{3}issue_url\0\u{3}error_code\0\u{3}error_message\0\u{1}retryable\0\u{3}horizon_count\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -12691,6 +12694,7 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
       case 7: try { try decoder.decodeSingularStringField(value: &self.errorCode) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.errorMessage) }()
       case 9: try { try decoder.decodeSingularBoolField(value: &self.retryable) }()
+      case 10: try { try decoder.decodeSingularInt32Field(value: &self.horizonCount) }()
       default: break
       }
     }
@@ -12724,6 +12728,9 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
     if self.retryable != false {
       try visitor.visitSingularBoolField(value: self.retryable, fieldNumber: 9)
     }
+    if self.horizonCount != 0 {
+      try visitor.visitSingularInt32Field(value: self.horizonCount, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -12737,6 +12744,7 @@ extension Star_V1_HorizonSubmissionProgressEvent: SwiftProtobuf.Message, SwiftPr
     if lhs.errorCode != rhs.errorCode {return false}
     if lhs.errorMessage != rhs.errorMessage {return false}
     if lhs.retryable != rhs.retryable {return false}
+    if lhs.horizonCount != rhs.horizonCount {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

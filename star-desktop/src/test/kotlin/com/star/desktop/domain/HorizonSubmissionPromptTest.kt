@@ -52,6 +52,9 @@ internal class StubHorizonSubmissions : HorizonSubmissionRepository {
     /** Packaging ends when this completes; it never does by itself. */
     var packaging = CompletableDeferred<String>()
     var estimateError: Throwable? = null
+
+    /** The painted frames the estimate lists, as the packager finds them on disk. */
+    var painted = listOf(0)
     private val streams = mutableMapOf<String, Channel<HorizonSubmissionProgressEvent>>()
 
     override suspend fun automatic(sessionId: String, frameIndex: Int, width: Int, height: Int) = AutomaticHorizon(null, true)
@@ -59,7 +62,7 @@ internal class StubHorizonSubmissions : HorizonSubmissionRepository {
     override suspend fun estimate(sessionId: String, options: HorizonSubmissionOptions): HorizonSubmissionEstimate {
         estimates += options
         estimateError?.let { throw it }
-        return HorizonSubmissionEstimate(1_000_000L * (1 + options.extraFrames), 1 + options.extraFrames)
+        return HorizonSubmissionEstimate(1_000_000L * (1 + options.extraFrames), 1 + options.extraFrames, painted)
     }
 
     override suspend fun start(sessionId: String, options: HorizonSubmissionOptions): String {
@@ -74,11 +77,12 @@ internal class StubHorizonSubmissions : HorizonSubmissionRepository {
 
     fun send(
         stream: String, state: HorizonUploadState, id: String = stream, sent: Long = 0, total: Long = 0,
-        submission: String = "", error: String = "", retryable: Boolean = false,
+        submission: String = "", error: String = "", retryable: Boolean = false, horizons: Int = 0,
     ) {
         streams.getValue(stream).trySend(
             HorizonSubmissionProgressEvent.newBuilder().setUploadId(id).setState(state).setBytesSent(sent).setBytesTotal(total)
-                .setSubmissionId(submission).setErrorMessage(error).setRetryable(retryable).build(),
+                .setSubmissionId(submission).setErrorMessage(error).setRetryable(retryable)
+                .setHorizonCount(horizons).build(),
         )
     }
 
@@ -123,13 +127,14 @@ class HorizonSubmissionPromptTest {
     private fun save(frame: Int, corrected: Boolean) = HorizonSave(frame, corrected, listOf(10, 10), 2, 20)
 
     private val sent = mutableListOf<HorizonSubmissionOptions>()
+    private val sentCounts = mutableListOf<Int>()
     private val reopened = mutableListOf<HorizonSubmissionRequest>()
 
     private fun offer(flow: HorizonSubmissionFlow, savedFrame: Int, stationary: Boolean = true, startup: List<Int>? = null, relay: Boolean = true) {
         flow.offer(
             savedFrame, stationary, startup, relay,
             makeDialog = { HorizonSubmissionDialogModel(scope, it, stationary, "s", stub) },
-            send = { sent += it }, reopen = { reopened += it },
+            send = { options, count -> sent += options; sentCounts += count }, reopen = { reopened += it },
         )
     }
 
@@ -298,7 +303,7 @@ class HorizonSubmissionPromptTest {
     @Test fun theEstimateIsAskedAgainWhenWhatItDependsOnChanges() {
         val (_, model) = dialog()
         model.appear()
-        assertEquals(HorizonSubmissionDialogModel.Estimate.Ready(HorizonSubmissionEstimate(2_000_000, 2)), model.estimate)
+        assertEquals(HorizonSubmissionDialogModel.Estimate.Ready(HorizonSubmissionEstimate(2_000_000, 2, listOf(0))), model.estimate)
         model.extraFrames = 8
         model.fullResolution = true
         assertEquals(listOf(1, 8, 8), stub.estimates.map { it.extraFrames })
@@ -314,6 +319,53 @@ class HorizonSubmissionPromptTest {
         model.fullResolution = true
         assertEquals(0, model.options.extraFrames)
         assertFalse(model.options.fullResolutionExtras)
+    }
+
+    // ---- how many horizons are sent ----
+
+    @Test fun aMovingSequenceCountsEveryPaintedFrameThoseOfEarlierSessionsIncluded() {
+        stub.painted = (0 until 13).toList()
+        val flow = HorizonSubmissionFlow(question(HorizonSubmissionPreference.ASK))
+        flow.record(save(0, true))
+        flow.record(save(1, true))
+        offer(flow, 1, stationary = false)
+        val model = assertNotNull(flow.dialog.value)
+        assertEquals(2, model.horizonCount, "the saves, until an estimate answers")
+        model.appear()
+        assertEquals(13, model.horizonCount)
+        stub.estimateError = IllegalStateException("nope")
+        model.estimateSize()
+        assertEquals(13, model.horizonCount, "a failed estimate keeps the count")
+        model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+        model.send()
+        assertEquals(listOf(13), sentCounts)
+    }
+
+    @Test fun aStationarySequenceAndASingleFrameCountOne() {
+        stub.painted = listOf(0, 1, 2)
+        val (_, stationary) = dialog()
+        stationary.appear()
+        assertEquals(1, stationary.horizonCount)
+        stub.painted = listOf(0)
+        val (_, moving) = dialog(stationary = false)
+        moving.appear()
+        assertEquals(1, moving.horizonCount)
+    }
+
+    @Test fun aSubmittedAndAResumedUploadCarryTheirCounts() {
+        val uploads = HorizonSubmissionUploads(scope, stub)
+        uploads.submit("s", exact, 13)
+        assertEquals(13, uploads.items.value.single().horizonCount)
+        stub.packaging.complete("u1")
+        stub.send("u1", HorizonUploadState.HORIZON_UPLOAD_STATE_WAITING)
+        assertEquals(13, uploads.items.value.single().horizonCount, "an event that does not say keeps the count")
+
+        val later = HorizonSubmissionUploads(scope, stub)
+        scope.launch { later.resume() }
+        stub.send("", HorizonUploadState.HORIZON_UPLOAD_STATE_UPLOADING, id = "left", sent = 1, total = 4, horizons = 5)
+        assertEquals(5, later.items.value.single().horizonCount)
+        stub.send("", HorizonUploadState.HORIZON_UPLOAD_STATE_COMPLETE, id = "left", submission = "s9", horizons = 5)
+        assertEquals(5, later.items.value.single().horizonCount)
     }
 
     // ---- going back to painting ----
@@ -436,8 +488,12 @@ class HorizonSubmissionPromptTest {
         val names = listOf(
             "title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags", "extra_frames",
             "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
+            "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many",
         ) + HorizonSubmissionPrompt.tags.map { "tag.$it" } +
-            listOf("preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy").map { "upload.$it" }
+            listOf(
+                "preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",
+                "preparing_many", "uploading_many", "done_many",
+            ).map { "upload.$it" }
         val keys = names.map { "ui.horizon_submission.$it" }
         Strings.setOverride("en")
         val english = keys.map { localized(it) }

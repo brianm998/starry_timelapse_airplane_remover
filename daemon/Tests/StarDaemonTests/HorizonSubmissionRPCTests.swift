@@ -144,6 +144,7 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         XCTAssertEqual(done.errorCode, "")
         XCTAssertGreaterThan(done.bytesTotal, 0)
         XCTAssertEqual(done.bytesSent, done.bytesTotal)
+        XCTAssertEqual(done.horizonCount, 1)
         XCTAssertEqual(relay.bytesReceived, Int(done.bytesTotal))
         XCTAssertEqual(relay.precisions, ["approximate"])
         // what `paint` sent with the horizon is in the packaged submission
