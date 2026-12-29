@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "image {0} : échec de la détection des points clés des étoiles : {1}",
   "error.ground_keypoints_failed": "image {0} : échec de la détection des points clés du sol : {1}",
   "error.star_alignment_failed": "image {0} : échec de l'alignement des étoiles : {1}",
-  "error.ground_alignment_failed": "image {0} : échec de l'alignement du sol : {1}"
+  "error.ground_alignment_failed": "image {0} : échec de l'alignement du sol : {1}",
+  "ui.saving_n_edited_frames": "Enregistrement de {0} images modifiées…",
+  "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée."
 }

@@ -14,6 +14,25 @@ extension ImageSequenceViewModel {
         videoRenderTask = nil
         isRenderingVideo = false
         videoRenderFraction = 0
+        videoRenderSavingCount = 0
+    }
+
+    /// Waits for a classification of all frames that is under way, then for every edited frame to be written.
+    /// `videoRenderSavingCount` says how many are left, and `progress` moves the bar.
+    private func saveEditsBeforeRender(token: UUID, progress: @escaping ProgressCallback) async throws {
+        // polled rather than awaited, so that a cancel ends the wait
+        while isApplyingDecisionTree { try await Task.sleep(nanoseconds: 50_000_000) }
+        try await frameSaveQueue.saveEditsForRender(frames: frames.compactMap { $0.frame },
+                                                    stallTimeout: videoRenderSaveStallTimeout) { [weak self] left, total in
+            await self?.noteSaving(left, token: token)
+            progress(total - left, total, "")
+        }
+        noteSaving(0, token: token)
+    }
+
+    private func noteSaving(_ count: Int, token: UUID) {
+        guard token == videoRenderToken else { return }
+        videoRenderSavingCount = count
     }
 
     /// Stops the render that is going, if any: ffmpeg is terminated, and the partial video is removed; an earlier video is kept.
@@ -56,6 +75,7 @@ extension ImageSequenceViewModel {
         isRenderingVideo = true
         topViewModel?.menuBarOutcome.runStarted()
         videoRenderFraction = 0
+        videoRenderSavingCount = 0
         let token = UUID()
         videoRenderToken = token
         let progress: ProgressCallback = { [weak self] current, total, outputDir in
@@ -75,6 +95,9 @@ extension ImageSequenceViewModel {
             var outcome: Result<Void, Error> = .success(())
             var missingFrames = 0
             do {
+                // An edit is written some seconds after it is made: write them all first, so the video has no old frame.
+                try await self?.saveEditsBeforeRender(token: token, progress: progress)
+
                 // A partly processed sequence still renders what it has, as it always did here.
                 let found = VideoExport.finalFrames(outputDir: frameDirectory, sourceFilenames: sourceFilenames)
                 missingFrames = found.missing.count

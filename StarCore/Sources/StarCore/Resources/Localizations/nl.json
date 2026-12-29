@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "frame {0}: detectie van sterrenkernpunten is mislukt: {1}",
   "error.ground_keypoints_failed": "frame {0}: detectie van grondkernpunten is mislukt: {1}",
   "error.star_alignment_failed": "frame {0}: uitlijnen van de sterren is mislukt: {1}",
-  "error.ground_alignment_failed": "frame {0}: uitlijnen van de grond is mislukt: {1}"
+  "error.ground_alignment_failed": "frame {0}: uitlijnen van de grond is mislukt: {1}",
+  "ui.saving_n_edited_frames": "{0} bewerkte frames opslaan…",
+  "ui.render_video_edits_not_saved": "{0} bewerkte frames konden niet worden opgeslagen, dus er is geen video gemaakt."
 }

@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "кадр {0}: не вдалося виявити ключові точки зірок: {1}",
   "error.ground_keypoints_failed": "кадр {0}: не вдалося виявити ключові точки землі: {1}",
   "error.star_alignment_failed": "кадр {0}: не вдалося вирівняти зірки: {1}",
-  "error.ground_alignment_failed": "кадр {0}: не вдалося вирівняти землю: {1}"
+  "error.ground_alignment_failed": "кадр {0}: не вдалося вирівняти землю: {1}",
+  "ui.saving_n_edited_frames": "Збереження змінених кадрів: {0}…",
+  "ui.render_video_edits_not_saved": "Не вдалося зберегти змінені кадри: {0}, тому відео не створено."
 }

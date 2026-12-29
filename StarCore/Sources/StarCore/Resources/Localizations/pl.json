@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "klatka {0}: wykrywanie punktów kluczowych gwiazd nie powiodło się: {1}",
   "error.ground_keypoints_failed": "klatka {0}: wykrywanie punktów kluczowych ziemi nie powiodło się: {1}",
   "error.star_alignment_failed": "klatka {0}: wyrównanie gwiazd nie powiodło się: {1}",
-  "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}"
+  "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}",
+  "ui.saving_n_edited_frames": "Zapisywanie edytowanych klatek: {0}…",
+  "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał."
 }

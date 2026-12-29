@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave delle stelle non riuscito: {1}",
   "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
-  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}"
+  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
+  "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
+  "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video."
 }

@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "snímek {0}: detekce klíčových bodů hvězd selhala: {1}",
   "error.ground_keypoints_failed": "snímek {0}: detekce klíčových bodů země selhala: {1}",
   "error.star_alignment_failed": "snímek {0}: zarovnání hvězd selhalo: {1}",
-  "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}"
+  "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}",
+  "ui.saving_n_edited_frames": "Ukládání upravených snímků: {0}…",
+  "ui.render_video_edits_not_saved": "Upravené snímky, které se nepodařilo uložit: {0}. Video proto nebylo vytvořeno."
 }

@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "帧 {0}：星点关键点检测失败：{1}",
   "error.ground_keypoints_failed": "帧 {0}：地面关键点检测失败：{1}",
   "error.star_alignment_failed": "帧 {0}：星空对齐失败：{1}",
-  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}"
+  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}",
+  "ui.saving_n_edited_frames": "正在保存 {0} 个已编辑的帧…",
+  "ui.render_video_edits_not_saved": "有 {0} 个已编辑的帧无法保存，因此未生成视频。"
 }

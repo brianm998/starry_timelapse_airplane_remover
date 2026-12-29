@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "프레임 {0}: 별 특징점 검출에 실패했습니다: {1}",
   "error.ground_keypoints_failed": "프레임 {0}: 지면 특징점 검출에 실패했습니다: {1}",
   "error.star_alignment_failed": "프레임 {0}: 별 정렬에 실패했습니다: {1}",
-  "error.ground_alignment_failed": "프레임 {0}: 지면 정렬에 실패했습니다: {1}"
+  "error.ground_alignment_failed": "프레임 {0}: 지면 정렬에 실패했습니다: {1}",
+  "ui.saving_n_edited_frames": "편집한 프레임 {0}개 저장 중…",
+  "ui.render_video_edits_not_saved": "편집한 프레임 {0}개를 저장할 수 없어 동영상을 만들지 않았습니다."
 }

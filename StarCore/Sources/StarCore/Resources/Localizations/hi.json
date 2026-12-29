@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "फ़्रेम {0}: तारों के कीपॉइंट की पहचान विफल रही: {1}",
   "error.ground_keypoints_failed": "फ़्रेम {0}: भूमि के कीपॉइंट की पहचान विफल रही: {1}",
   "error.star_alignment_failed": "फ़्रेम {0}: तारों का संरेखण विफल रहा: {1}",
-  "error.ground_alignment_failed": "फ़्रेम {0}: भूमि का संरेखण विफल रहा: {1}"
+  "error.ground_alignment_failed": "फ़्रेम {0}: भूमि का संरेखण विफल रहा: {1}",
+  "ui.saving_n_edited_frames": "{0} संपादित फ़्रेम सहेजे जा रहे हैं…",
+  "ui.render_video_edits_not_saved": "{0} संपादित फ़्रेम सहेजे नहीं जा सके, इसलिए कोई वीडियो नहीं बना।"
 }

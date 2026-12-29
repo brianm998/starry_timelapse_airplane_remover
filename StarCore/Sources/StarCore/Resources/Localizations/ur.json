@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "فریم {0}: ستاروں کے کلیدی نکات کی شناخت ناکام ہوئی: {1}",
   "error.ground_keypoints_failed": "فریم {0}: زمین کے کلیدی نکات کی شناخت ناکام ہوئی: {1}",
   "error.star_alignment_failed": "فریم {0}: ستاروں کی سیدھ بندی ناکام ہوئی: {1}",
-  "error.ground_alignment_failed": "فریم {0}: زمین کی سیدھ بندی ناکام ہوئی: {1}"
+  "error.ground_alignment_failed": "فریم {0}: زمین کی سیدھ بندی ناکام ہوئی: {1}",
+  "ui.saving_n_edited_frames": "{0} ترمیم شدہ فریم محفوظ کیے جا رہے ہیں…",
+  "ui.render_video_edits_not_saved": "{0} ترمیم شدہ فریم محفوظ نہیں ہو سکے، اس لیے کوئی ویڈیو نہیں بنی۔"
 }

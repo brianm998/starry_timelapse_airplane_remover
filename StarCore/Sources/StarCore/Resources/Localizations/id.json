@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "frame {0}: deteksi titik kunci bintang gagal: {1}",
   "error.ground_keypoints_failed": "frame {0}: deteksi titik kunci tanah gagal: {1}",
   "error.star_alignment_failed": "frame {0}: penyelarasan bintang gagal: {1}",
-  "error.ground_alignment_failed": "frame {0}: penyelarasan tanah gagal: {1}"
+  "error.ground_alignment_failed": "frame {0}: penyelarasan tanah gagal: {1}",
+  "ui.saving_n_edited_frames": "Menyimpan {0} frame yang diedit…",
+  "ui.render_video_edits_not_saved": "{0} frame yang diedit tidak dapat disimpan, sehingga video tidak dibuat."
 }
