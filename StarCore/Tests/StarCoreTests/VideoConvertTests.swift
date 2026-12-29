@@ -217,8 +217,10 @@ final class VideoConvertTests: XCTestCase {
             try FileManager.default.copyItem(atPath: "\(directory)/\(frame)",
                                              toPath: "\(config.outputSequenceDirname)/\(frame)")
         }
+        // beside neither folder: decoding it again makes a folder named after it
         let rendered = try await renderOutputVideo(config: config,
-                                                   sourceFilenames: frames.map { "\(directory)/\($0)" })
+                                                   sourceFilenames: frames.map { "\(directory)/\($0)" },
+                                                   videoPath: scratch.appendingPathComponent("rendered.mp4").path)
 
         let renderedInfo = try await probeVideoInfo(named: rendered.path)
         XCTAssertEqual(renderedInfo.color, VideoColor(space: "bt709", primaries: "bt709", transfer: "bt709", range: "tv"))
