@@ -356,14 +356,15 @@ enum Mapping {
         return out
     }
 
-    static func protoHomographyResults(_ h: HomographyResultsCodable, includeHomography: Bool) -> Star_V1_HomographyResults {
+    static func protoHomographyResults(_ h: HomographyResultsCodable, includeHomography: Bool,
+                                       imageWidth: Int = 0, imageHeight: Int = 0) -> Star_V1_HomographyResults {
         var out = Star_V1_HomographyResults()
         out.frameIndex = Int32(h.frameIndex)
         out.compositeDeviation = h.compositeDeviation
-        out.alignmentLooksOk = h.alignmentLooksOk
+        out.alignmentLooksOk = h.looksAligned(imageWidth: imageWidth, imageHeight: imageHeight)
         // Worked out here, on the whole set with its matrices, whatever the client asked to be sent: the heuristics fit a line through all of
         // a frame's neighbors, so a client given only the deviations could not reproduce them.
-        let suspect = Set(h.partitionWarps().suspect.map(\.frameIndex))
+        let suspect = Set(h.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight).suspect.map(\.frameIndex))
         out.neighbors = h.neighborHomography.map {
             protoNeighborHomography($0, includeHomography: includeHomography, suspect: suspect.contains($0.frameIndex))
         }

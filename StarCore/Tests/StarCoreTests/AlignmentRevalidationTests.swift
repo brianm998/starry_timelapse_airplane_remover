@@ -52,6 +52,9 @@ final class AlignmentRevalidationTests: FrameHarnessTestCase {
             config, _ in
             config.useGPUForMerge = false
         }
+        // the pan is a full size camera's: at the harness's own few pixels it is far over
+        // the limit `partitionWarps` scales to the frame
+        await h.updateConfig { $0.imageWidth = 6000; $0.imageHeight = 4000 }
         for frame in h.frames {
             let results = await measured(frame, bad[frame.frameIndex] ?? .good)
             try await h.configManager.homographyDatabase.write(frameIndex: frame.frameIndex,

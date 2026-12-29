@@ -548,6 +548,133 @@ final class AlignmentValidationTests: XCTestCase {
                            "source frame \(source.frameIndex) truncated an interior frame")
         }
     }
+
+    // MARK: - stars that move further than 20px between frames
+
+    /// A set whose stars move (`dx`, `dy`) px per frame.
+    private func moving(_ dx: Double, _ dy: Double, frame: Int = 9) -> HomographyResultsCodable {
+        HomographyResultsCodable(
+          for: frame,
+          with: offsetsOfEight.map { offset in
+              AlignmentWarpInfoCodable(
+                homography: [1, 0, dx * Double(offset), 0, 1, dy * Double(offset), 0, 0, 1],
+                alignmentState: .homographySuccess,
+                frameIndex: frame + offset)
+          })
+    }
+
+    func testTheLimitScalesWithTheFrame() {
+        XCTAssertEqual(HomographyResultsCodable.maxDivergence(imageWidth: 0, imageHeight: 0), 20)
+        XCTAssertEqual(HomographyResultsCodable.maxDivergence(imageWidth: 6000, imageHeight: 4000), 20)
+        XCTAssertEqual(HomographyResultsCodable.maxDivergence(imageWidth: 9504, imageHeight: 6336),
+                       31.68, accuracy: 1e-9)
+    }
+
+    /// 29px per frame is within a 61MP frame's limit, and beyond a 24MP one's.
+    func testSteadyFastMotionIsGoodOnALargeFrame() {
+        let set = moving(29, 0)
+        XCTAssertEqual(set.partitionWarps(imageWidth: 9504, imageHeight: 6336).good.count, 8)
+        XCTAssertTrue(set.looksAligned(imageWidth: 9504, imageHeight: 6336))
+        let small = set.partitionWarps(imageWidth: 6000, imageHeight: 4000)
+        XCTAssertTrue(small.good.isEmpty)
+        XCTAssertEqual(small.oversized.count, 8)
+    }
+
+    func testAWarpThatAlsoFailsAnotherTestIsNotOversized() {
+        let partition = corrupting([1], in: moving(25, 10)).partitionWarps()
+        XCTAssertEqual(partition.suspect.count, 8)
+        XCTAssertEqual(partition.oversized.count, 7)
+    }
+
+    func testAgreeingFastSetsAreAccepted() throws {
+        let sets = (0..<5).map { moving(25, 10, frame: 9 + $0) } + [moving(60, -40, frame: 20)]
+        XCTAssertTrue(leastDoubtfulHomographies(among: sets).isEmpty, "precondition")
+        let fast = try XCTUnwrap(consistentFastHomographies(among: sets))
+        XCTAssertEqual(fast.sets.map(\.frameIndex), [9, 10, 11, 12, 13])
+        XCTAssertEqual(fast.shift, hypot(25, 10), accuracy: 1e-9)
+    }
+
+    func testDisagreeingOrLoneFastSetsAreRefused() {
+        XCTAssertNil(consistentFastHomographies(among: []))
+        XCTAssertNil(consistentFastHomographies(among: [moving(25, 10)]))
+        XCTAssertNil(consistentFastHomographies(among: [moving(25, 10), moving(60, -40)]))
+        // as fast as each other, in different directions
+        XCTAssertNil(consistentFastHomographies(
+                       among: [moving(25, 10), moving(-25, 10), moving(10, -25), moving(-10, -25)]))
+    }
+
+    private final class Messages: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: [String] = []
+        func add(_ message: String) { lock.lock(); all.append(message); lock.unlock() }
+        var values: [String] { lock.lock(); defer { lock.unlock() }; return all }
+    }
+
+    /// Runs static validation over a sequence whose frame `i` measured a sky moving
+    /// `shift(i)`, returning what was aborted with and each frame's stored set.
+    private func validateStatic(
+      _ shift: (Int) -> (Double, Double)
+    ) async throws -> (aborts: [String], stored: [HomographyResultsCodable]) {
+        let harness = try await FrameHarness.make(frameCount: 10, named: "fast-stars")
+        defer { harness.cleanUp() }
+        await harness.updateConfig {
+            $0.useGPUForMerge = false
+            $0.imageWidth = 6000        // 24MP, so the limit is 20px
+            $0.imageHeight = 4000
+        }
+        for frame in harness.frames {
+            let (dx, dy) = shift(frame.frameIndex)
+            let neighbors = await frame.getAlignmentFrameIndices()
+            let warps = neighbors.map { neighbor in
+                let d = Double(neighbor - frame.frameIndex)
+                return AlignmentWarpInfoCodable(
+                  homography: [1, 0, dx * d, 0, 1, dy * d, 0, 0, 1],
+                  alignmentState: .homographySuccess,
+                  frameIndex: neighbor)
+            }
+            try await harness.configManager.homographyDatabase.write(
+              frameIndex: frame.frameIndex, type: .star,
+              results: HomographyResultsCodable(for: frame.frameIndex, with: warps))
+            await frame.alignmentProcessor.clearHomographyCache()
+            _ = try await frame.loadOrCreateHomography(of: .starAligned)
+        }
+        let messages = Messages()
+        let op = AlignmentValidationOp(frames: harness.frames,
+                                       configManager: harness.configManager,
+                                       errorClosure: { messages.add($0) },
+                                       abortClosure: { messages.add($0) })
+        try await op.validateStaticStarAlignment()
+        var stored: [HomographyResultsCodable] = []
+        for frame in harness.frames {
+            if let set = await frame.getNeighborStarHomography() { stored.append(set) }
+        }
+        return (messages.values, stored)
+    }
+
+    func testAStaticSequenceWithFastStarsIsStamped() async throws {
+        // one frame's fit is off, and has to be replaced by the others' motion
+        let run = try await validateStatic { $0 == 4 ? (70, -30) : (25, 10) }
+        XCTAssertEqual(run.aborts, [])
+        XCTAssertEqual(run.stored.count, 10)
+        for set in run.stored {
+            for warp in set.neighborHomography {
+                let d = Double(warp.frameIndex - set.frameIndex)
+                XCTAssertEqual(try XCTUnwrap(warp.homography)[2], 25 * d, accuracy: 1e-6)
+                XCTAssertEqual(try XCTUnwrap(warp.homography)[5], 10 * d, accuracy: 1e-6)
+            }
+        }
+    }
+
+    func testAStaticSequenceWithDisagreeingLargeShiftsStillAborts() async throws {
+        let run = try await validateStatic { i in
+            let angle = Double(i) * 0.9
+            let length = 30 + 9 * Double(i)
+            return (length * cos(angle), length * sin(angle))
+        }
+        XCTAssertEqual(run.aborts,
+                       ["no usable star alignment was found between these frames, " +
+                        "so the sequence cannot be processed"])
+    }
 }
 
 

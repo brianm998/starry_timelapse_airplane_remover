@@ -99,6 +99,23 @@ final class AlignmentDeviationPointTests: XCTestCase {
         }
     }
 
+    /// A steady 29px per frame is within a 61MP frame's limit and beyond the unsized one.
+    func testTheFrameSizeScalesTheMarking() {
+        let fast = Dictionary(uniqueKeysWithValues: [-2, -1, 1, 2].map { ($0, 6.0) })
+        let frames = [warps(forFrame: 0, slopes: fast).map {
+            AlignmentWarpInfoCodable(
+              homography: [1, 0, 29 * Double($0.frameIndex), 0, 1, 0, 0, 0, 1],
+              alignmentState: .homographySuccess,
+              frameIndex: $0.frameIndex)
+        }]
+        XCTAssertTrue(AlignmentDeviationChart.deviationPoints(frames: frames)
+                        .allSatisfy { !$0.isGood })
+        XCTAssertTrue(AlignmentDeviationChart.deviationPoints(frames: frames,
+                                                             imageWidth: 9504,
+                                                             imageHeight: 6336)
+                        .allSatisfy(\.isGood))
+    }
+
     /// Chart point ids are deterministic (not a fresh UUID per computation) and unique.
     func testPointIdsAreStableAcrossRecomputationAndUnique() {
         let uniform = Dictionary(uniqueKeysWithValues:
