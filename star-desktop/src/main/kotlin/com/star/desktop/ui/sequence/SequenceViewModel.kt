@@ -578,7 +578,18 @@ class SequenceViewModel(
     }
 
     // ---- actions ----
-    fun setMode(m: InteractionMode) { _mode.value = m }
+    /**
+     * Leaving edit mode closes the horizon painter (macOS `interactionMode`'s didSet): it lives in the edit view, and left
+     * open behind another mode it held back every frame change. The painter saves what is on it as it goes. The startup
+     * painter has its own Continue / Cancel, and the mode picker is off while it is up.
+     */
+    fun setMode(m: InteractionMode) {
+        if (_mode.value == InteractionMode.EDIT && m != InteractionMode.EDIT && _horizonPaintMode.value && !_horizonPainterStartup.value) {
+            toggleHorizonPaint()
+            _pendingHorizonFrameChange.value = null
+        }
+        _mode.value = m
+    }
     fun setViewMode(m: FrameViewMode) { _viewMode.value = m }
     /**
      * Whether the current frame's clean method reviews outliers (macOS `currentFrameUsesOutliers`).
