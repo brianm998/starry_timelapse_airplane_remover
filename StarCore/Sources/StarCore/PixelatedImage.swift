@@ -960,13 +960,21 @@ extension PixelatedImage {
     /// everything resident, which is `frames.count + 1` whole frames, and loads them
     /// one at a time.
     ///
+    /// `frameOffsets` (one per frame: its index less this image's) turns exposure matching on:
+    /// every source is scaled to the level this image should have on the window's brightness
+    /// ramp, measured on the sky of `levelMask` (white = sky), or its ground when
+    /// `levelFromGround`.  See `ImageAligner.medianMergeImage`.
+    ///
     /// Throws when the merge broke, and returns nil when none of `frames` can be merged.
     public func medianMerge(
       with frames: [String],
       outlierThreshold: Double = 1.2,
       includeAll: Bool = false,
       config: Config? = nil,
-      rows: Range<Int>? = nil
+      rows: Range<Int>? = nil,
+      frameOffsets: [Int]? = nil,
+      levelMask: PixelatedImage? = nil,
+      levelFromGround: Bool = false
     ) throws -> PixelatedImage? {
         guard let mat = try ImageAligner.medianMergeImage(
             self.mat,
@@ -977,7 +985,10 @@ extension PixelatedImage {
             streamingThresholdBytes: Int64(config?.mergeStreamingThresholdMB ?? 0) * 1024 * 1024,
             loadConcurrency: config?.mergeLoadConcurrency ?? 1,
             useGPU: config?.useGPUForMerge ?? true,
-            rows: rows
+            rows: rows,
+            frameOffsets: frameOffsets,
+            levelMask: levelMask?.mat,
+            levelFromGround: levelFromGround
         ) else {
             Log.w("median merge had no usable source to merge")
             return nil
