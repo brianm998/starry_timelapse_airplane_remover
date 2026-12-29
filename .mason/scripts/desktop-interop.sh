@@ -5,6 +5,9 @@
 # tests write beside their sequence, so they never get the checkout's. Run from the top of the checkout.
 set -euo pipefail
 export STAR_USE_GPU_FOR_MERGE=0
+# star budgets against all of the machine's memory, and on a 256 GB Mac one stard passed MASON's 32 GB limit on a
+# single process. This one is inherited by gradlew, the test JVM and every stard it starts.
+export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
 bash .mason/scripts/link-artifacts.sh
 bash .mason/scripts/seed-swiftpm.sh daemon
 swift build --disable-build-manifest-caching --skip-update --package-path daemon -c release
