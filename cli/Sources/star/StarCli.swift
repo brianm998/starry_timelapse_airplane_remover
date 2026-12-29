@@ -1333,7 +1333,7 @@ func cleanUpAfterRun(
     guard !keepTempFiles, frameErrors.isEmpty, (rendered?.missingFrames ?? 0) == 0 else { return false }
     // somebody opened it anyway: what they are working with stays
     if SequenceOwnership.otherOwner(folder: config.tempOutputPath) != nil {
-        writeToStderr(localized("error.cleanup_sequence_in_use") + "\n")
+        writeToStderr(localized("ui.cleanup_sequence_in_use") + "\n")
         return false
     }
     let removesFrames = RunCleanup.removesFrames(config, rendered: rendered)

@@ -43,7 +43,7 @@ final class SequenceOwnershipViewModelTests: XCTestCase {
         let notice = try XCTUnwrap(viewModel.sequenceInUse)
         XCTAssertEqual(notice.refusal.client, .cli)
         XCTAssertEqual(notice.refusal.description,
-                       localized("error.sequence_in_use", localized("sequence_client.cli")))
+                       localized("ui.sequence_in_use", localized("sequence_client.cli")))
         XCTAssertFalse(viewModel.showErrorAlert)
         XCTAssertNil(viewModel.imageSequence)
         XCTAssertFalse(viewModel.isLoadingImageSequence)

@@ -195,7 +195,7 @@ extension ImageSequenceViewModel {
         cleanupPrompt = nil
         // somebody opened it anyway: before anything is stopped or marked, leave what they are working with
         if SequenceOwnership.otherOwner(folder: config.config().tempOutputPath) != nil {
-            topViewModel?.report(error: localized("error.cleanup_sequence_in_use"))
+            topViewModel?.report(error: localized("ui.cleanup_sequence_in_use"))
             return nil
         }
         renderedVideoPath = prompt.videoPath

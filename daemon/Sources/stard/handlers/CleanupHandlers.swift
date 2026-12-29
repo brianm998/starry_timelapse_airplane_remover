@@ -113,7 +113,7 @@ enum CleanupHandlers {
             let config = await session.configManager.config()
             // before anything is stopped or closed: the session stays as it was
             if SequenceOwnership.otherOwner(folder: config.tempOutputPath) != nil {
-                await transport.sendError(id: id, message: localized("error.cleanup_sequence_in_use"), code: 409)
+                await transport.sendError(id: id, message: localized("ui.cleanup_sequence_in_use"), code: 409)
                 return
             }
             let configPath = session.configJsonPath

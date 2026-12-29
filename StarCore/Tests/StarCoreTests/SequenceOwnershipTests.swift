@@ -25,7 +25,7 @@ final class SequenceOwnershipTests: XCTestCase {
 
         XCTAssertThrowsError(try SequenceOwnership.claim(folder: folder, client: .cli)) { error in
             XCTAssertEqual((error as? SequenceInUse)?.client, .desktop)
-            XCTAssertEqual("\(error)", localized("error.sequence_in_use", SequenceOwnership.Client.desktop.displayName))
+            XCTAssertEqual("\(error)", localized("ui.sequence_in_use", SequenceOwnership.Client.desktop.displayName))
         }
         XCTAssertFalse(SequenceOwnership.holds(folder: folder))
         XCTAssertEqual(files().filter { $0.hasSuffix(".lock") }.count, 1, "the refused claim left nothing")

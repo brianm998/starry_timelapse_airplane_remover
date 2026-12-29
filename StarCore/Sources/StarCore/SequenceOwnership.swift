@@ -24,7 +24,7 @@ public struct SequenceInUse: LocalizedError, CustomStringConvertible, Equatable 
         self.folder = folder
     }
 
-    public var description: String { localized("error.sequence_in_use", client.displayName) }
+    public var description: String { localized("ui.sequence_in_use", client.displayName) }
     public var errorDescription: String? { description }
 }
 

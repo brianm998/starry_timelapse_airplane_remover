@@ -387,7 +387,7 @@ private fun ConfirmCloseOverlay(confirmation: com.star.desktop.domain.CloseConfi
 internal fun SequenceInUseDialog(client: String, onOpenAnyway: () -> Unit, onCancel: () -> Unit) {
     PromptCard(onScrimClick = null, onDefaultAction = onCancel, onEscape = onCancel) {
         Text(localized("ui.sequence_in_use_title"), color = StarColors.textPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
-        Text(localized("error.sequence_in_use", localized("sequence_client.$client")), color = StarColors.textPrimary, fontSize = 13.sp)
+        Text(localized("ui.sequence_in_use", localized("sequence_client.$client")), color = StarColors.textPrimary, fontSize = 13.sp)
         Text(localized("ui.sequence_in_use_advice"), color = StarColors.textSecondary, fontSize = 13.sp)
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),

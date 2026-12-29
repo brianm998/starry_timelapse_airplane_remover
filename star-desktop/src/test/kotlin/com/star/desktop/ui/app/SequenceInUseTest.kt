@@ -117,7 +117,7 @@ class SequenceInUseTest {
                            "sequence_client.desktop", "sequence_client.unknown")) {
             assertNotEquals(key, localized(key))
         }
-        assertTrue(localized("error.sequence_in_use", localized("sequence_client.gui")).contains(localized("sequence_client.gui")))
+        assertTrue(localized("ui.sequence_in_use", localized("sequence_client.gui")).contains(localized("sequence_client.gui")))
     }
 
     private companion object {
