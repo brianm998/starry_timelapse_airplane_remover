@@ -155,8 +155,9 @@ private fun runApp(args: Array<String>) = application {
     // Secondary Outlier table window (macOS multi-window behavior), toggled from the Window menu.
     val showOutlier by vm.showOutlierWindow.collectAsState()
     val screen by vm.screen.collectAsState()
-    val svm = (screen as? com.star.desktop.ui.app.AppScreen.Sequence)?.vm
-    if (!quitting && showOutlier && svm != null) {
+    // Null once quitting, so the windows about the sequence go: nothing takes input then.
+    val svm = (screen as? com.star.desktop.ui.app.AppScreen.Sequence)?.vm?.takeUnless { quitting }
+    if (showOutlier && svm != null) {
         // The window follows the frame: its title names the frame its table lists (the same function the Gherkin runner reads).
         val listed by svm.infoRows.collectAsState()
         val looking by svm.restingIndex.collectAsState()
@@ -176,7 +177,7 @@ private fun runApp(args: Array<String>) = application {
 
     // The Blob Processing window (a developer tool): the steps each detection type takes a frame's blobs through.
     val showBlob by vm.showBlobWindow.collectAsState()
-    if (!quitting && showBlob) {
+    if (showBlob && !quitting) {
         val windowState = rememberWindowState(size = SecondaryWindow.BLOB.size)
         Window(
             onCloseRequest = vm::closeBlobWindow,
@@ -193,7 +194,7 @@ private fun runApp(args: Array<String>) = application {
 
     // The Debug window: the log, live. Open from the Window menu on any screen, since an engine that will not start is the time it is wanted.
     val showDebug by vm.showDebugWindow.collectAsState()
-    if (!quitting && showDebug) {
+    if (showDebug && !quitting) {
         val windowState = rememberWindowState(size = SecondaryWindow.DEBUG.size)
         Window(
             onCloseRequest = vm::closeDebugWindow,
@@ -210,7 +211,7 @@ private fun runApp(args: Array<String>) = application {
 
     // Secondary Alignment diagnostics window.
     val showAlign by vm.showAlignmentWindow.collectAsState()
-    if (!quitting && showAlign && svm != null) {
+    if (showAlign && svm != null) {
         val windowState = rememberWindowState(size = SecondaryWindow.ALIGNMENT.size)
         Window(
             onCloseRequest = vm::closeAlignmentWindow,
