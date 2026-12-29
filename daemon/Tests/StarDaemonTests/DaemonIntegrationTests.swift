@@ -163,6 +163,31 @@ final class DaemonIntegrationTests: XCTestCase {
             XCTAssertEqual(daemon.exitStatus, path == .sigterm ? 128 + SIGTERM : 0, "\(path) round \(round)")
         }
     }
+
+    /// SIGTERM as soon as stard answers its first call, over and over.  On Linux it could arrive before the signal source
+    /// was registered, while the signal was ignored: it was lost and stard kept running.
+    func testSigtermRightAfterTheFirstCallStopsTheDaemon() async throws {
+        guard FileManager.default.fileExists(atPath: Self.stardPath) else {
+            throw XCTSkip("stard binary not found at \(Self.stardPath) — run `swift build` first")
+        }
+        let tmp = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(atPath: tmp) }
+        var environment = ProcessInfo.processInfo.environment
+        environment["STAR_RUN_MARKER_DIR"] = "\(tmp)/runs"
+        environment["STAR_USE_GPU_FOR_MERGE"] = "0"
+
+        for round in 0..<50 {
+            let daemon = try DaemonProcess(binaryPath: Self.stardPath, scratchDir: "\(tmp)/scratch",
+                                           environment: environment)
+            defer { daemon.terminate() }
+            let _: Star_V1_ListSessionsResponse = try await daemon.call(method: "Session.List",
+                                                                        request: Star_V1_ListSessionsRequest())
+            daemon.terminate()   // fails the test if stard does not exit
+            XCTAssertEqual(daemon.exitStatus, 128 + SIGTERM, "round \(round)")
+            // One lost signal says it all, and each further one costs the whole wait.
+            if daemon.exitStatus != 128 + SIGTERM { break }
+        }
+    }
 #endif
 
     func testEmptySessionList() async throws {
