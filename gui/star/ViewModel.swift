@@ -685,6 +685,14 @@ public final class ViewModel {
 
     var showUserPreferencesSheet = false
 
+    /// One of the dialogs `ContentView` shows over the sequence is up.  The banner and the upload
+    /// indicator are not dialogs.
+    var isAppDialogUp: Bool {
+        showUserPreferencesSheet || helpRequest != nil || horizonSubmissionQuestion.isShowing
+          || showInfoDialog || showErrorAlert || showCloseConfirmation
+          || showSystemWarningAlert || showStoppedRunSheet
+    }
+
     func pushCursor(_ cursor: NSCursor) {
         cursorStack.append(.literal(cursor))
         self.cursor = cursor
