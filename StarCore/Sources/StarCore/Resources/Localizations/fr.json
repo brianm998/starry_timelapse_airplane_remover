@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Avant l’envoi, indiquez si ces horizons sont précis ou seulement approximatifs (arbres, branches, obstacles complexes). star utilise différemment les horizons précis et approximatifs pour tester la détection.",
   "ui.horizon_submission.upload.preparing_many": "Préparation de l'envoi de {0} horizons…",
   "ui.horizon_submission.upload.uploading_many": "Téléversement de {0} horizons : {1}%",
-  "ui.horizon_submission.upload.done_many": "Envoi de {0} horizons terminé. Identifiant : {1}"
+  "ui.horizon_submission.upload.done_many": "Envoi de {0} horizons terminé. Identifiant : {1}",
+  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine.",
+  "cli.using_saved_config": "Utilisation des réglages enregistrés dans {0}. Les indicateurs de la ligne de commande sont prioritaires."
 }

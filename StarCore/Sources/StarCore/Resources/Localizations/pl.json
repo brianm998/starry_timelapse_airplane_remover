@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Przed wysłaniem powiedz, czy te horyzonty są dokładne, czy tylko przybliżone (drzewa, gałęzie, złożone przeszkody). star inaczej wykorzystuje horyzonty dokładne i przybliżone podczas testowania wykrywania.",
   "ui.horizon_submission.upload.preparing_many": "Przygotowywanie zgłoszenia horyzontów (liczba: {0})…",
   "ui.horizon_submission.upload.uploading_many": "Przesyłanie zgłoszenia horyzontów (liczba: {0}): {1}%",
-  "ui.horizon_submission.upload.done_many": "Horyzonty wysłane (liczba: {0}). ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Horyzonty wysłane (liczba: {0}). ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy.",
+  "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo."
 }

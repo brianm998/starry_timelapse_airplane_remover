@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Antes de enviar, diga se estes horizontes são exatos ou apenas aproximados (árvores, galhos, obstruções complexas). O star usa horizontes exatos e aproximados de maneiras diferentes ao testar a detecção.",
   "ui.horizon_submission.upload.preparing_many": "Preparando o envio de {0} horizontes…",
   "ui.horizon_submission.upload.uploading_many": "Enviando {0} horizontes: {1}%",
-  "ui.horizon_submission.upload.done_many": "Envio de {0} horizontes concluído. ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Envio de {0} horizontes concluído. ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
+  "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas."
 }

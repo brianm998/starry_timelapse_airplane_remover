@@ -45,6 +45,18 @@ extension FrameAirplaneRemover {
         }
     }
 
+    /// "Re-process this frame from the start", before its outliers are found again, in both clients: delete the images `type` says
+    /// and the stored outliers (both files, and the groups in memory), without resetting the frame's state.  The caller has already
+    /// checked that it may (no run going, the working files still there).
+    public func startOver(deleting type: FrameReprocessingType) async {
+        imageAccessor.deleteAllImages(frameIndex: frameIndex, reprocessingType: type)
+        do {
+            try await deleteOutliers()
+        } catch {
+            Log.e("frame \(frameIndex) error removing its outliers: \(error)")
+        }
+    }
+
     /// Prepare this frame for a reprocess of `type`.  The per-type work is:
     ///
     /// - `.none`: nothing.  The next run keeps whatever is already done.

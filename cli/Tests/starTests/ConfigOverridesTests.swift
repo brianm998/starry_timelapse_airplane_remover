@@ -489,6 +489,9 @@ final class ConfigOverridesTests: XCTestCase {
                       + "this is the original bug")
         XCTAssertTrue(applications.contains { $0 > sequenceBranch },
                       "the image sequence path does not apply the command line overrides")
+        // that one sits in configForSequence, so run() has to hand it the flags
+        XCTAssertGreaterThan(try offset(of: "configOverrides: configOverrides,", in: source), sequenceBranch,
+                             "the image sequence path does not pass the flags to configForSequence")
     }
 
     /// The invariant that keeps the two paths from drifting apart again: `run()` never

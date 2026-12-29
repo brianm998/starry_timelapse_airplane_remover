@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Geef vóór het verzenden aan of deze horizons precies zijn, of slechts bij benadering (bomen, takken, ingewikkelde obstakels). star gebruikt precieze en benaderde horizons verschillend bij het testen van detectie.",
   "ui.horizon_submission.upload.preparing_many": "Inzending van {0} horizons wordt voorbereid…",
   "ui.horizon_submission.upload.uploading_many": "Inzending van {0} horizons wordt geüpload: {1}%",
-  "ui.horizon_submission.upload.done_many": "Inzending van {0} horizons verstuurd. ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Inzending van {0} horizons verstuurd. ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is.",
+  "cli.using_saved_config": "De in {0} opgeslagen instellingen worden gebruikt. Vlaggen op de opdrachtregel gaan voor."
 }

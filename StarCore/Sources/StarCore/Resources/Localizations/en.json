@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Before sending, say whether these horizons are exact, or only approximate (trees, branches, complex obstructions). star uses exact and approximate horizons differently when testing detection.",
   "ui.horizon_submission.upload.preparing_many": "Preparing the submission of {0} horizons…",
   "ui.horizon_submission.upload.uploading_many": "Uploading the submission of {0} horizons: {1}%",
-  "ui.horizon_submission.upload.done_many": "Submission of {0} horizons sent. ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Submission of {0} horizons sent. ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
+  "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them."
 }

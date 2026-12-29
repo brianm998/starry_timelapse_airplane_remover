@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Trước khi gửi, hãy cho biết các đường chân trời này là chính xác hay chỉ gần đúng (cây, cành, vật cản phức tạp). star dùng đường chân trời chính xác và gần đúng theo cách khác nhau khi kiểm thử việc phát hiện.",
   "ui.horizon_submission.upload.preparing_many": "Đang chuẩn bị bài gửi {0} đường chân trời…",
   "ui.horizon_submission.upload.uploading_many": "Đang tải lên {0} đường chân trời: {1}%",
-  "ui.horizon_submission.upload.done_many": "Đã gửi {0} đường chân trời. ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Đã gửi {0} đường chân trời. ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước.",
+  "cli.using_saved_config": "Đang dùng các thiết đặt đã lưu trong {0}. Các cờ dòng lệnh sẽ ghi đè lên chúng."
 }

@@ -1376,5 +1376,7 @@
   "ui.horizon_submission.precision_needed.message_many": "Gib vor dem Senden an, ob diese Horizonte exakt oder nur ungefähr sind (Bäume, Äste, komplexe Hindernisse). star verwendet exakte und ungefähre Horizonte beim Testen der Erkennung unterschiedlich.",
   "ui.horizon_submission.upload.preparing_many": "Einsendung mit {0} Horizonten wird vorbereitet…",
   "ui.horizon_submission.upload.uploading_many": "Einsendung mit {0} Horizonten wird hochgeladen: {1}%",
-  "ui.horizon_submission.upload.done_many": "Einsendung mit {0} Horizonten gesendet. ID: {1}"
+  "ui.horizon_submission.upload.done_many": "Einsendung mit {0} Horizonten gesendet. ID: {1}",
+  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
+  "cli.using_saved_config": "Die in {0} gespeicherten Einstellungen werden verwendet. Befehlszeilen-Flags haben Vorrang."
 }
