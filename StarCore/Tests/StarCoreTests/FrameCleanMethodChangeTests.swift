@@ -168,7 +168,7 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
         return OutlierGroup(id: id, size: 64, brightness: 1000,
                             bounds: BoundingBox(min: Coord(x: origin, y: origin),
                                                 max: Coord(x: origin+7, y: origin+7)),
-                            frameIndex: 0, imageWidth: Self.size.width, imageHeight: Self.size.height,
+                            frameIndex: 0, imageWidth: Double(Self.size.width), imageHeight: Double(Self.size.height),
                             pixels: [UInt16](repeating: 1000, count: 64), pixelSet: pixelSet)
     }
 
@@ -212,14 +212,14 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
 
     private func set(_ decisions: [UInt16: RemoveReason], on h: FrameHarness) async throws {
         let loaded = await h.frame.getOutlierGroups()
-        let members = await try XCTUnwrap(loaded).getMembers()
+        let members = try await XCTUnwrap(loaded).getMembers()
         for (id, reason) in decisions { _ = await members[id]?.shouldRemove(reason) }
     }
 
     private func decisions(_ h: FrameHarness) async throws -> [UInt16: RemoveReason] {
         let loaded = await h.frame.getOutlierGroups()
         var result: [UInt16: RemoveReason] = [:]
-        for (id, group) in await try XCTUnwrap(loaded).getMembers() {
+        for (id, group) in try await XCTUnwrap(loaded).getMembers() {
             result[id] = await group.shouldRemove()
         }
         return result
