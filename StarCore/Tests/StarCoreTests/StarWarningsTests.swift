@@ -284,6 +284,7 @@ final class PassingConditionTests: XCTestCase {
                      .oversizedReservation, .memoryGatingDisabled, .artifactsInvalidated,
                      .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
                      .videoImportedShort,
+                     .videoTimingEvened,
                      .settingsSaveFailed,
                      .nothingToAlign, .homographySaveFailed] {
             XCTAssertFalse(warning(kind).describesAPassingCondition, "\(kind)")
@@ -302,6 +303,7 @@ final class PassingConditionTests: XCTestCase {
                                              .artifactsInvalidated, .groundAlignmentFailed,
                                              .frameFinishFailed, .decisionsSaveFailed, .tooManyBlobs,
                                              .videoImportedShort,
+                                             .videoTimingEvened,
                                              .settingsSaveFailed,
                                              .nothingToAlign, .homographySaveFailed]
         XCTAssertTrue(passing.isDisjoint(with: staying))

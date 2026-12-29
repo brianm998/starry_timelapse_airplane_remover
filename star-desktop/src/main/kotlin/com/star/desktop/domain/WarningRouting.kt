@@ -28,6 +28,9 @@ object WarningRouting {
     /** What passes on its own, for an engine that does not say (StarCore's `describesAPassingCondition`). */
     private val PASSING_KINDS = setOf("memoryPressure", "lowSystemMemory", "footprintOverBudget")
 
+    /** What is reported while a video is being imported, before its sequence is shown. */
+    private val IMPORT_KINDS = setOf("videoImportedShort", "videoTimingEvened")
+
     fun passes(warning: Warning): Boolean = warning.passingCondition || warning.kind in PASSING_KINDS
 
     /** How long a banner showing [warning] stays, or null for until it is dismissed. */
@@ -56,9 +59,9 @@ object WarningRouting {
 
     /**
      * The sequence was closed: a condition acknowledged about it is not acknowledged about the next, and a banner about it is not still up.
-     * With [openingNext], the reset is the one made as a new sequence is shown: a video that came in short was reported while it was being
-     * imported, before that, so its banner stays.
+     * With [openingNext], the reset is the one made as a new sequence is shown: a video that came in short, or with a variable frame rate, was
+     * reported while it was being imported, before that, so its banner stays.
      */
     fun reset(state: WarningState, openingNext: Boolean = false): WarningState =
-        WarningState(critical = state.critical, banner = state.banner?.takeIf { openingNext && it.warning.kind == "videoImportedShort" })
+        WarningState(critical = state.critical, banner = state.banner?.takeIf { openingNext && it.warning.kind in IMPORT_KINDS })
 }
