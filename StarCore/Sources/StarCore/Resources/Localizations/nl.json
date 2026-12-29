@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "Inzending van {0} horizons verstuurd. ID: {1}",
   "cli.using_saved_config": "De in {0} opgeslagen instellingen worden gebruikt. Vlaggen op de opdrachtregel gaan voor.",
   "ui.finishing_last_sequence": "De laatste reeks wordt nog afgerond…",
+  "ui.saving_n_edited_frames": "{0} bewerkte frames opslaan…",
+  "ui.render_video_edits_not_saved": "{0} bewerkte frames konden niet worden opgeslagen, dus er is geen video gemaakt.",
   "ui.quitting": "Bezig met stoppen…",
   "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is."
 }

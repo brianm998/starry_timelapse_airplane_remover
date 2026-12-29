@@ -290,11 +290,18 @@ internal fun RenderOptions(app: AppViewModel, state: RenderOptionsState, frameCo
 
 /** What the render has got to: the file, the frame, a bar, and a Cancel that makes the daemon terminate ffmpeg. */
 @Composable
-private fun RenderingView(state: RenderState.Rendering, onCancel: () -> Unit) {
+internal fun RenderingView(state: RenderState.Rendering, onCancel: () -> Unit) {
     // above the text rather than beside it, so the bar keeps its width
     renderStateArt(state)?.let { ArtImage(it, fitting = 96) }
     Text(localized("ui.rendering_file", state.fileName), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-    Text(localized("ui.frame_n_of_m", state.current, state.total), color = StarColors.textSecondary, fontSize = 13.sp)
+    if (state.savingEdits > 0) {
+        Text(
+            localized("ui.saving_n_edited_frames", state.savingEdits),
+            color = StarColors.textSecondary, fontSize = 13.sp, modifier = Modifier.semantics(mergeDescendants = true) { testTag = "render.saving" },
+        )
+    } else {
+        Text(localized("ui.frame_n_of_m", state.current, state.total), color = StarColors.textSecondary, fontSize = 13.sp)
+    }
     LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth(), color = StarColors.green, trackColor = StarColors.cellDefault)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
         OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("render.cancel")) { Text(localized("ui.cancel")) }

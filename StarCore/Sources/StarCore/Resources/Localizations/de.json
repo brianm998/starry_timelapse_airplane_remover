@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "Einsendung mit {0} Horizonten gesendet. ID: {1}",
   "cli.using_saved_config": "Die in {0} gespeicherten Einstellungen werden verwendet. Befehlszeilen-Flags haben Vorrang.",
   "ui.finishing_last_sequence": "Die letzte Sequenz wird noch abgeschlossen…",
+  "ui.saving_n_edited_frames": "{0} bearbeitete Bilder werden gespeichert…",
+  "ui.render_video_edits_not_saved": "{0} bearbeitete Bilder konnten nicht gespeichert werden, daher wurde kein Video erstellt.",
   "ui.quitting": "Wird beendet…",
   "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist."
 }

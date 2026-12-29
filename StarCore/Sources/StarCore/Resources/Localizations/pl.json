@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "Horyzonty wysłane (liczba: {0}). ID: {1}",
   "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo.",
   "ui.finishing_last_sequence": "Kończenie poprzedniej sekwencji…",
+  "ui.saving_n_edited_frames": "Zapisywanie edytowanych klatek: {0}…",
+  "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał.",
   "ui.quitting": "Zamykanie programu…",
   "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
 }

@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "ส่งเส้นขอบฟ้า {0} เส้นแล้ว รหัส: {1}",
   "cli.using_saved_config": "กำลังใช้การตั้งค่าที่บันทึกไว้ใน {0} แฟล็กบรรทัดคำสั่งจะแทนที่การตั้งค่าเหล่านั้น",
   "ui.finishing_last_sequence": "กำลังจัดการลำดับภาพก่อนหน้าให้เสร็จ…",
+  "ui.saving_n_edited_frames": "กำลังบันทึกเฟรมที่แก้ไข {0} เฟรม…",
+  "ui.render_video_edits_not_saved": "บันทึกเฟรมที่แก้ไข {0} เฟรมไม่ได้ จึงไม่ได้สร้างวิดีโอ",
   "ui.quitting": "กำลังออก…",
   "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน"
 }
