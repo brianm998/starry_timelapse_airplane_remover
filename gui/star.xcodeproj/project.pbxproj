@@ -70,6 +70,7 @@
 		A8EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift */; };
 		A8FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */; };
 		A8FBB9520000000000359401 /* OutlierEditFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */; };
+		A8FBB9520000000000453501 /* TrashFinalImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000453501 /* TrashFinalImageTests.swift */; };
 		A8FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */; };
 		A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */; };
 		A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */; };
@@ -299,6 +300,7 @@
 		A7EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignmentExamplesTests.swift; sourceTree = "<group>"; };
 		A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPaintStateFailureTests.swift; sourceTree = "<group>"; };
 		A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierEditFailureTests.swift; sourceTree = "<group>"; };
+		A7FBB9520000000000453501 /* TrashFinalImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashFinalImageTests.swift; sourceTree = "<group>"; };
 		A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignmentWindowTextsTests.swift; sourceTree = "<group>"; };
 		A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomStatusTests.swift; sourceTree = "<group>"; };
 		A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingPauseTests.swift; sourceTree = "<group>"; };
@@ -640,6 +642,7 @@
 				A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */,
 				A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */,
 				A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */,
+				A7FBB9520000000000453501 /* TrashFinalImageTests.swift */,
 				A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */,
 				A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */,
 				D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */,
@@ -1012,6 +1015,7 @@
 				A8FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift in Sources */,
 				A8FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift in Sources */,
 				A8FBB9520000000000359401 /* OutlierEditFailureTests.swift in Sources */,
+				A8FBB9520000000000453501 /* TrashFinalImageTests.swift in Sources */,
 				A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */,
 				A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */,
 				D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */,

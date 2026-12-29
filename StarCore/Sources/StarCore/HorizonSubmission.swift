@@ -24,7 +24,9 @@ You should have received a copy of the GNU General Public License along with sta
 //   <staging>/<id>/overlay.jpg          the first masked frame with the mask's edge, for review
 //   <staging>/<id>/frames/              masked frames (and full-resolution extras): the original
 //                                       bytes, unless they carry location metadata
-//   <staging>/<id>/frames-reduced/      long edge 3200, lossless, same bit depth
+//   <staging>/<id>/frames-reduced/      extras sent only reduced: long edge 3200 at most,
+//                                       lossless, same bit depth.  A file in frames/ gets no
+//                                       reduced copy: ingest makes those.
 //   <staging>/<id>/masks/               painted masks, 8-bit, white = sky
 //   <staging>/<id>/auto-masks/          the automatic masks from before the user's edit
 //   <staging>/<id>/interaction/         per painted frame, the painted band and the first mask
@@ -44,7 +46,7 @@ public struct HorizonSubmissionOptions: Sendable {
     /// are added when the painted frames leave less room under `maxStationaryFrames`.
     /// A moving sequence sends only its painted frames.
     public var extraFrames: Int
-    /// Send the extras at full resolution as well as reduced.
+    /// Send the extras at full resolution, not reduced.
     public var fullResolutionExtras: Bool
     public var precision: HorizonSubmissionPrecision?
     public var tags: [String]
@@ -128,12 +130,11 @@ public struct HorizonSubmissionBuilder: Sendable {
         // generated frame files, by how they are made
         var unknown: [Treatment: [(frame: FrameEntry, output: Output)]] = [:]
         for frame in layout.frames {
-            for output in frame.outputs {
-                if let bytes = output.bytes {
-                    total += bytes
-                } else {
-                    unknown[output.treatment, default: []].append((frame, output))
-                }
+            let output = frame.output
+            if let bytes = output.bytes {
+                total += bytes
+            } else {
+                unknown[output.treatment, default: []].append((frame, output))
             }
         }
         for (_, group) in unknown {
@@ -188,24 +189,21 @@ public struct HorizonSubmissionBuilder: Sendable {
             try Task.checkCancellation()
             // a masked frame is decoded even when only copied, to check the mask fits it
             var image: PixelatedImage?
-            if frame.role == "masked" || frame.outputs.contains(where: { $0.bytes == nil }) {
+            if frame.role == "masked" || frame.output.bytes == nil {
                 image = try await decode(frame, layout: layout)
             }
-            for output in frame.outputs {
-                let url = directory.appendingPathComponent(output.file)
-                try createParent(of: url)
-                switch output.treatment {
-                case .copy:
-                    try write(try await read(frame.source), to: url)
-                case .stripJPEG:
-                    try write(try await strippedJPEG(frame.source), to: url)
-                case .reencode, .reducedCopy, .reducedOnly:
-                    guard let image else { throw HorizonSubmissionError.unreadable(frame.name) }
-                    try await encode(image, output.treatment, to: url)
-                }
+            let url = directory.appendingPathComponent(frame.output.file)
+            try createParent(of: url)
+            switch frame.output.treatment {
+            case .copy:
+                try write(try await read(frame.source), to: url)
+            case .stripJPEG:
+                try write(try await strippedJPEG(frame.source), to: url)
+            case .reencode, .reducedOnly:
+                guard let image else { throw HorizonSubmissionError.unreadable(frame.name) }
+                try await encode(image, frame.output.treatment, to: url)
             }
-            shas.append(Self.sha256Hex(
-                          try await read(directory.appendingPathComponent(frame.file).path)))
+            shas.append(Self.sha256Hex(try await read(url.path)))
         }
 
         _ = try await writeOverlay(layout, into: directory)
@@ -224,8 +222,6 @@ public struct HorizonSubmissionBuilder: Sendable {
         case stripJPEG
         /// A TIFF or PNG decoded and written again, which leaves its metadata behind.
         case reencode
-        /// The reduced copy beside a file in `frames/`.
-        case reducedCopy
         /// An extra sent only reduced (at its own size when that is small).
         case reducedOnly
     }
@@ -242,9 +238,8 @@ public struct HorizonSubmissionBuilder: Sendable {
         let name: String
         let source: String
         let role: String
-        /// The first is the frame's `file`.
-        let outputs: [Output]
-        var file: String { outputs[0].file }
+        let output: Output
+        var file: String { output.file }
     }
 
     private struct MaskSource: Sendable {
@@ -317,7 +312,6 @@ public struct HorizonSubmissionBuilder: Sendable {
         let first = masked[0]
         let firstImage = try await decode(index: first, path: paths[first], name: names[first])
         let width = firstImage.width, height = firstImage.height
-        let needsReduced = max(width, height) > Self.reducedLongEdge
 
         var frames: [FrameEntry] = []
         var stems = Set<String>()
@@ -344,32 +338,26 @@ public struct HorizonSubmissionBuilder: Sendable {
             case .jpeg: lossless = stem + ".png"
             }
 
-            var outputs: [Output] = []
+            let output: Output
             if role == "masked" || options.fullResolutionExtras {
                 let located = await NativeWork.run {
                     HorizonSubmissionMetadata.carriesLocation(data)
                 }
                 if !located {
-                    outputs.append(Output(file: "frames/\(name)", treatment: .copy,
-                                          bytes: data.count))
+                    output = Output(file: "frames/\(name)", treatment: .copy, bytes: data.count)
                 } else if format == .jpeg {
                     let stripped = try await strippedJPEG(path)
-                    outputs.append(Output(file: "frames/\(name)", treatment: .stripJPEG,
-                                          bytes: stripped.count))
+                    output = Output(file: "frames/\(name)", treatment: .stripJPEG,
+                                    bytes: stripped.count)
                 } else {
-                    outputs.append(Output(file: "frames/\(lossless)", treatment: .reencode,
-                                          bytes: nil))
-                }
-                if needsReduced {
-                    outputs.append(Output(file: "frames-reduced/\(lossless)",
-                                          treatment: .reducedCopy, bytes: nil))
+                    output = Output(file: "frames/\(lossless)", treatment: .reencode, bytes: nil)
                 }
             } else {
-                outputs.append(Output(file: "frames-reduced/\(lossless)",
-                                      treatment: .reducedOnly, bytes: nil))
+                output = Output(file: "frames-reduced/\(lossless)", treatment: .reducedOnly,
+                                bytes: nil)
             }
             frames.append(FrameEntry(index: index, name: name, source: path, role: role,
-                                     outputs: outputs))
+                                     output: output))
         }
 
         let automaticDir = HorizonAutomaticMask.directory(config)
@@ -448,7 +436,7 @@ public struct HorizonSubmissionBuilder: Sendable {
         return image
     }
 
-    /// Write `image` losslessly, shrunk (area averaged, same depth) for the reduced kinds.
+    /// Write `image` losslessly, shrunk (area averaged, same depth) for a reduced-only extra.
     private func encode(_ image: PixelatedImage, _ treatment: Treatment,
                         to url: URL) async throws
     {

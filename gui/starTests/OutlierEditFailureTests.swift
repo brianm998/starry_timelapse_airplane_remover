@@ -126,6 +126,19 @@ final class OutlierEditFailureTests: XCTestCase {
         try await assertReported(f)
     }
 
+    /// The group is in the trash in memory even though the write failed, so the frame still has an edit to save.
+    func testAFailedTrashWriteLeavesTheFrameMarked() async throws {
+        let f = try await fixture()
+        defer { remove(f) }
+        let before = await f.frame.hasUnsavedEdits()
+        XCTAssertFalse(before)
+        await f.model.frames[0].setOutlierGroups()
+        f.model.frames[0].dumpInTrash(group(id: 1, at: 2))
+        try await assertReported(f)
+        let after = await f.frame.hasUnsavedEdits()
+        XCTAssertTrue(after)
+    }
+
     func testGetFromTrashReports() async throws {
         let f = try await fixture()
         defer { remove(f) }
