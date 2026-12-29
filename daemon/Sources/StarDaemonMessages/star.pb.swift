@@ -4249,6 +4249,8 @@ public struct Star_V1_OutliersLoaded: Sendable {
   public init() {}
 }
 
+/// saving_edits > 0: Export.Video is still writing edited frames, that many of them, before it encodes; current of total are
+/// then the edited frames written.
 public struct Star_V1_IoProgress: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -4259,6 +4261,8 @@ public struct Star_V1_IoProgress: Sendable {
   public var total: Int32 = 0
 
   public var outputDir: String = String()
+
+  public var savingEdits: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -10950,7 +10954,7 @@ extension Star_V1_OutliersLoaded: SwiftProtobuf.Message, SwiftProtobuf._MessageI
 
 extension Star_V1_IoProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".IoProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}current\0\u{1}total\0\u{3}output_dir\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}current\0\u{1}total\0\u{3}output_dir\0\u{3}saving_edits\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10961,6 +10965,7 @@ extension Star_V1_IoProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       case 1: try { try decoder.decodeSingularInt32Field(value: &self.current) }()
       case 2: try { try decoder.decodeSingularInt32Field(value: &self.total) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.outputDir) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.savingEdits) }()
       default: break
       }
     }
@@ -10976,6 +10981,9 @@ extension Star_V1_IoProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if !self.outputDir.isEmpty {
       try visitor.visitSingularStringField(value: self.outputDir, fieldNumber: 3)
     }
+    if self.savingEdits != 0 {
+      try visitor.visitSingularInt32Field(value: self.savingEdits, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -10983,6 +10991,7 @@ extension Star_V1_IoProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     if lhs.current != rhs.current {return false}
     if lhs.total != rhs.total {return false}
     if lhs.outputDir != rhs.outputDir {return false}
+    if lhs.savingEdits != rhs.savingEdits {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

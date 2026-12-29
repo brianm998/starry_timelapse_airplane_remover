@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "Envio de {0} horizontes concluído. ID: {1}",
   "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas.",
   "ui.finishing_last_sequence": "Ainda finalizando a última sequência…",
+  "ui.saving_n_edited_frames": "Salvando {0} quadros editados…",
+  "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado.",
   "ui.quitting": "Saindo…",
   "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
   "error.sequence_in_use": "Esta sequência já está aberta em outra cópia do star ({0}).",
