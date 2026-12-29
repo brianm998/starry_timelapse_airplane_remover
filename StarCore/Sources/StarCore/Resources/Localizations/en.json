@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "frame {0}: star keypoint detection failed: {1}",
   "error.ground_keypoints_failed": "frame {0}: ground keypoint detection failed: {1}",
   "error.star_alignment_failed": "frame {0}: star alignment failed: {1}",
-  "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}"
+  "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}",
+  "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them."
 }

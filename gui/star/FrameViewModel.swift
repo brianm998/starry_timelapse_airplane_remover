@@ -288,6 +288,9 @@ public class FrameViewModel {
             await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: sequence) {
                 await frame.getOutlierGroups()?.dumpInTrash(trash)
                 await frame.updateCombineSubjects()
+                // queues the frame's save, so the final image gets these pixels back; before the write below,
+                // which can throw, so a failed one still leaves the edit to be saved
+                if !trash.isEmpty { await frame.markAsChanged() }
                 // saved before anything is drawn, as the groups may be released while drawing
                 try await frame.getOutlierGroups()?.writeOutliersBinary(to: frame.outliersDirname)
             }
