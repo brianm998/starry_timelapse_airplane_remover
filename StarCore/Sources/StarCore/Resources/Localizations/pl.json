@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Używane są ustawienia zapisane w {0}. Flagi wiersza poleceń mają przed nimi pierwszeństwo.",
   "ui.finishing_last_sequence": "Kończenie poprzedniej sekwencji…",
   "ui.quitting": "Zamykanie programu…",
-  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy.",
+  "error.sequence_in_use": "Ta sekwencja jest już otwarta w innej kopii programu star ({0}).",
+  "error.sequence_in_use_cli_advice": "Zamknij ją tam, a potem uruchom star ponownie.",
+  "error.cleanup_sequence_in_use": "Pliki robocze nie zostały usunięte: inna kopia programu star ma otwartą tę sekwencję.",
+  "sequence_client.cli": "wiersz poleceń",
+  "sequence_client.gui": "aplikacja na Maca",
+  "sequence_client.desktop": "aplikacja na komputer",
+  "sequence_client.unknown": "nieznany klient",
+  "ui.sequence_in_use_title": "Sekwencja jest już otwarta",
+  "ui.sequence_in_use_advice": "Otwarcie jej także tutaj może nadpisać jej ustawienia lub pliki robocze. Otwórz ją mimo to tylko wtedy, gdy druga kopia już z niej nie korzysta.",
+  "ui.open_anyway": "Otwórz mimo to"
 }

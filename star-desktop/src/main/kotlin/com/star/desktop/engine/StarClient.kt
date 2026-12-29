@@ -215,6 +215,8 @@ class StarClient(private val conn: StdioConnection) {
         /** The most ffmpeg processes that extract ahead of the in-order one; 0 leaves it to the engine's default. */
         maxJumpWorkers: Int = 0,
         maxLongGopJumpWorkers: Int = 0,
+        /** Open although another star process has the sequence, which is otherwise an error 423 naming it. */
+        openAnyway: Boolean = false,
     ): Flow<OpenProgress> =
         serverStream(
             "Session.OpenVideo",
@@ -224,7 +226,7 @@ class StarClient(private val conn: StdioConnection) {
                 .setExtractionSettings(
                     com.star.proto.ExtractionSettings.newBuilder()
                         .setMaxJumpWorkers(maxJumpWorkers).setMaxLongGopJumpWorkers(maxLongGopJumpWorkers),
-                ).build(),
+                ).setOpenAnyway(openAnyway).build(),
             OpenProgress.parser(),
         )
 
@@ -237,18 +239,18 @@ class StarClient(private val conn: StdioConnection) {
         call("Session.GetFreeSpace", FreeSpaceRequest.newBuilder().setPath(path).build(), FreeSpaceResponse.parser())
 
     /** As [openSequence], but streams how the frames are coming, and cancelling the collector cancels the open (no session is left behind). */
-    fun openSequenceStream(sequenceDir: String, initialConfig: Config = Config.getDefaultInstance()): Flow<OpenProgress> =
+    fun openSequenceStream(sequenceDir: String, initialConfig: Config = Config.getDefaultInstance(), openAnyway: Boolean = false): Flow<OpenProgress> =
         serverStream(
             "Session.OpenSequenceStream",
-            OpenSequenceRequest.newBuilder().setSequenceDir(sequenceDir).setInitialConfig(initialConfig).build(),
+            OpenSequenceRequest.newBuilder().setSequenceDir(sequenceDir).setInitialConfig(initialConfig).setOpenAnyway(openAnyway).build(),
             OpenProgress.parser(),
         )
 
     /** As [openConfig], streamed and cancellable like [openSequenceStream]. */
-    fun openConfigStream(configJsonPath: String): Flow<OpenProgress> =
+    fun openConfigStream(configJsonPath: String, openAnyway: Boolean = false): Flow<OpenProgress> =
         serverStream(
             "Session.OpenConfigStream",
-            OpenConfigRequest.newBuilder().setConfigJsonPath(configJsonPath).build(),
+            OpenConfigRequest.newBuilder().setConfigJsonPath(configJsonPath).setOpenAnyway(openAnyway).build(),
             OpenProgress.parser(),
         )
 

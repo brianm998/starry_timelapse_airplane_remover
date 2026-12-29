@@ -16,7 +16,8 @@ enum SessionHandlers {
                     sessionID: sessionID,
                     scratchSessionDir: scratchDir,
                     sequenceDir: req.sequenceDir,
-                    protoConfig: req.initialConfig
+                    protoConfig: req.initialConfig,
+                    openAnyway: req.openAnyway
                 )
             } catch {
                 try? FileManager.default.removeItem(atPath: scratchDir)
@@ -28,7 +29,7 @@ enum SessionHandlers {
             }
             try await transport.respond(id: id, payload: info.serializedData())
         } catch {
-            await transport.sendError(id: id, message: "\(error)")
+            await sendOpenError(id: id, error: error, transport: transport)
         }
     }
 
@@ -42,7 +43,8 @@ enum SessionHandlers {
                 session = try await Session.openConfig(
                     sessionID: sessionID,
                     scratchSessionDir: scratchDir,
-                    configPath: req.configJsonPath
+                    configPath: req.configJsonPath,
+                    openAnyway: req.openAnyway
                 )
             } catch {
                 try? FileManager.default.removeItem(atPath: scratchDir)
@@ -54,7 +56,7 @@ enum SessionHandlers {
             }
             try await transport.respond(id: id, payload: info.serializedData())
         } catch {
-            await transport.sendError(id: id, message: "\(error)")
+            await sendOpenError(id: id, error: error, transport: transport)
         }
     }
 
@@ -127,10 +129,10 @@ enum SessionHandlers {
                 try await Session.openVideo(sessionID: sessionID, scratchSessionDir: scratchDir, videoPath: req.videoPath,
                                             protoConfig: req.initialConfig, frameFormat: Mapping.frameDecodeFormat(from: req),
                                             extractInBackground: req.extractInBackground,
-                                            extractionSettings: Mapping.extractionSettings(from: req), report: report)
+                                            extractionSettings: Mapping.extractionSettings(from: req), openAnyway: req.openAnyway, report: report)
             }
         } catch {
-            await transport.sendError(id: id, message: "\(error)")
+            await sendOpenError(id: id, error: error, transport: transport)
         }
     }
 
@@ -162,10 +164,10 @@ enum SessionHandlers {
             let scratchDir = await sessions.scratchDir(for: sessionID)
             await streamOpen(id: id, transport: transport, sessions: sessions, scratchDir: scratchDir) { report in
                 try await Session.openSequence(sessionID: sessionID, scratchSessionDir: scratchDir, sequenceDir: req.sequenceDir,
-                                               protoConfig: req.initialConfig, report: report)
+                                               protoConfig: req.initialConfig, openAnyway: req.openAnyway, report: report)
             }
         } catch {
-            await transport.sendError(id: id, message: "\(error)")
+            await sendOpenError(id: id, error: error, transport: transport)
         }
     }
 
@@ -176,9 +178,18 @@ enum SessionHandlers {
             let sessionID = await sessions.newSessionID()
             let scratchDir = await sessions.scratchDir(for: sessionID)
             await streamOpen(id: id, transport: transport, sessions: sessions, scratchDir: scratchDir) { report in
-                try await Session.openConfig(sessionID: sessionID, scratchSessionDir: scratchDir, configPath: req.configJsonPath, report: report)
+                try await Session.openConfig(sessionID: sessionID, scratchSessionDir: scratchDir, configPath: req.configJsonPath, openAnyway: req.openAnyway, report: report)
             }
         } catch {
+            await sendOpenError(id: id, error: error, transport: transport)
+        }
+    }
+
+    /// A sequence another star has is code 423 with that client's name, for the client to word and to offer to open anyway.
+    private static func sendOpenError(id: UInt64, error: Error, transport: StdioTransport) async {
+        if let refusal = error as? SequenceInUse {
+            await transport.sendError(id: id, message: refusal.client.rawValue, code: 423)
+        } else {
             await transport.sendError(id: id, message: "\(error)")
         }
     }
@@ -222,7 +233,7 @@ enum SessionHandlers {
         switch outcome {
         case .failure(let error):
             try? FileManager.default.removeItem(atPath: scratchDir)
-            await transport.sendError(id: id, message: "\(error)")
+            await sendOpenError(id: id, error: error, transport: transport)
         case .success(let session):
             guard let info = await publish(session, sessions: sessions) else {
                 try? FileManager.default.removeItem(atPath: scratchDir)

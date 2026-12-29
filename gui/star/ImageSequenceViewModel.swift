@@ -2449,6 +2449,9 @@ public final class ImageSequenceViewModel {
         Log.i("DEINIT")
     }
     
+    /// Keeps other star processes off this sequence while it is open; given up once it is closed and written out.
+    @ObservationIgnored private(set) var sequenceClaim: SequenceClaim?
+
     private var matInstancesTask: Task<Void,Never>? = nil
 
     /// Set by `disable()`: the sequence is closed, and nothing more is started for it.
@@ -2490,6 +2493,9 @@ public final class ImageSequenceViewModel {
 
         var config = configManager.config()
 
+        // before anything of the sequence's is written
+        let claim = try viewModel.claimSequence(folder: config.tempOutputPath)
+
         // turn on previews if they're off as the gui needs them
         if !config.writeFramePreviewFiles {
             config.writeFramePreviewFiles = true
@@ -2498,6 +2504,7 @@ public final class ImageSequenceViewModel {
 
         self.init(viewModel: viewModel, configManager: configManager,
                   trashLevel: trashLevel, smallTrashMax: smallTrashMax)
+        self.sequenceClaim = claim
 
         // A sequence being re-opened has its config.json already, so it is listed before anything of it is loaded.  A new one has
         // none yet, and is listed when `openSequence` first writes it.
@@ -2505,8 +2512,13 @@ public final class ImageSequenceViewModel {
 
         Log.d("loaded config \(config.imageSequenceDirname)")
 
-        try await openSequence(configManager: configManager, config: config,
-                               frameSource: frameSource, closure: closure)
+        do {
+            try await openSequence(configManager: configManager, config: config,
+                                   frameSource: frameSource, closure: closure)
+        } catch {
+            claim.release()
+            throw error
+        }
     }
 
     /// The settings half of opening a sequence: every stored property from the config, and

@@ -27,6 +27,9 @@ actor Session {
     /// was fully extracted before the session opened.
     nonisolated let extractionSource: FrameSource?
 
+    /// Keeps other star processes off this sequence until the session is closed.
+    private let sequenceClaim: SequenceClaim?
+
     /// Every open progress stream, keyed by a token its handler holds.  `Processing.StreamProgress`
     /// is the long-lived one; `Export.RenderSequence` and `Horizon.Reprocess` add a short-lived
     /// one for their own duration.  Each handler removes only its own token when its stream ends,
@@ -122,8 +125,10 @@ actor Session {
         configManager: ConfigManager,
         imageSequence: ImageSequence,
         imageInfo: ImageInfo,
-        videoInfo: VideoInfo? = nil
+        videoInfo: VideoInfo? = nil,
+        sequenceClaim: SequenceClaim? = nil
     ) {
+        self.sequenceClaim = sequenceClaim
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
         self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
@@ -1123,6 +1128,7 @@ actor Session {
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
         await configManager.homographyDatabase.close()
+        sequenceClaim?.release()
         await removeScratch()
         // This sequence's cached reference statistics must not outlive it (another session may
         // open a sequence whose frames share these indices).
@@ -1397,6 +1403,7 @@ extension Session {
         scratchSessionDir: String,
         sequenceDir: String,
         protoConfig: Star_V1_Config,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1438,6 +1445,8 @@ extension Session {
                 config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
             }
         }
+        // before anything of the sequence's is written
+        let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1466,7 +1475,8 @@ extension Session {
             configJsonPath: configFilename,
             configManager: configManager,
             imageSequence: imageSequence,
-            imageInfo: imageInfo
+            imageInfo: imageInfo,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session
@@ -1482,6 +1492,7 @@ extension Session {
         frameFormat: FrameDecodeFormat = .tiff16,
         extractInBackground: Bool = false,
         extractionSettings: FrameExtractionSettings = .default,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1490,6 +1501,15 @@ extension Session {
         let videoName = videoPath.pathLastComponent
         // The frames go where the output does when the client chose a place for it (a volume with room), else beside the video.
         let framesParent: String? = protoConfig.outputPath.isEmpty ? nil : protoConfig.outputPath
+        // Held while the frames are extracted, before any is written; the session then takes a claim of its own.  With no output
+        // folder chosen the working folder is in this session's scratch, where nobody else can be.
+        var extractionClaim: SequenceClaim?
+        defer { extractionClaim?.release() }
+        if !protoConfig.outputPath.isEmpty {
+            let working = SequenceOwnership.workingFolder(forVideoAt: videoPath, framesParent: framesParent,
+                                                          outputPath: protoConfig.outputPath)
+            extractionClaim = try SequenceOwnership.claim(folder: working, client: .desktop, openAnyway: openAnyway)
+        }
         report(OpenEvents.stage(.examiningVideo, name: videoName))
         let sequenceDir: String
         let vi: VideoInfo
@@ -1523,7 +1543,7 @@ extension Session {
         do {
             let session = try await openDecodedVideo(
               sessionID: sessionID, scratchSessionDir: scratchSessionDir, sequenceDir: sequenceDir, videoInfo: vi,
-              frameSource: frameSource, protoConfig: protoConfig, report: report)
+              frameSource: frameSource, protoConfig: protoConfig, openAnyway: openAnyway, report: report)
             if let frameSource { await session.setExtractionStartedByOpen(frameSource) }
             return session
         } catch {
@@ -1549,6 +1569,7 @@ extension Session {
         videoInfo vi: VideoInfo,
         frameSource: FrameSource?,
         protoConfig: Star_V1_Config,
+        openAnyway: Bool,
         report: @escaping OpenReport
     ) async throws -> Session {
         report(OpenEvents.stage(.loadingFrames))
@@ -1585,6 +1606,7 @@ extension Session {
             }
             config.set(videoInfo: vi)
         }
+        let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1617,7 +1639,8 @@ extension Session {
             configManager: configManager,
             imageSequence: imageSequence,
             imageInfo: imageInfo,
-            videoInfo: vi
+            videoInfo: vi,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session
@@ -1628,6 +1651,7 @@ extension Session {
         sessionID: String,
         scratchSessionDir: String,
         configPath: String,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1635,6 +1659,9 @@ extension Session {
 
         let configManager = try await ConfigManager(configFilename: configPath)
         let config = await configManager.config()
+        // a path with no config behind it reads as an empty one, whose working folder is nobody's
+        let claim = try SequenceOwnership.claim(folder: FileManager.default.fileExists(atPath: configPath) ? config.tempOutputPath : "",
+                                                client: .desktop, openAnyway: openAnyway)
         report(OpenEvents.stage(.loadingFrames, name: config.imageSequenceDirname))
         OpenEvents.reportConfig(configPath, to: report)
         await constants.set(detectionType: config.detectionType)
@@ -1664,7 +1691,8 @@ extension Session {
             configJsonPath: configPath,   // the caller's own file, not one in the scratch dir
             configManager: configManager,
             imageSequence: imageSequence,
-            imageInfo: imageInfo
+            imageInfo: imageInfo,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session

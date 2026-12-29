@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "تُستخدم الإعدادات المحفوظة في {0}. خيارات سطر الأوامر تتجاوزها.",
   "ui.finishing_last_sequence": "جارٍ إنهاء العمل على التسلسل السابق…",
   "ui.quitting": "جارٍ الخروج…",
-  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً."
+  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً.",
+  "error.sequence_in_use": "هذا التسلسل مفتوح بالفعل في نسخة أخرى من star ‏({0}).",
+  "error.sequence_in_use_cli_advice": "أغلقه هناك، ثم شغّل star من جديد.",
+  "error.cleanup_sequence_in_use": "لم تُحذف ملفات العمل: نسخة أخرى من star تفتح هذا التسلسل.",
+  "sequence_client.cli": "سطر الأوامر",
+  "sequence_client.gui": "تطبيق Mac",
+  "sequence_client.desktop": "تطبيق سطح المكتب",
+  "sequence_client.unknown": "عميل غير معروف",
+  "ui.sequence_in_use_title": "التسلسل مفتوح بالفعل",
+  "ui.sequence_in_use_advice": "قد يؤدي فتحه هنا أيضًا إلى الكتابة فوق إعداداته أو ملفات عمله. لا تفتحه على أي حال إلا إذا لم تعد النسخة الأخرى تستخدمه.",
+  "ui.open_anyway": "افتح على أي حال"
 }

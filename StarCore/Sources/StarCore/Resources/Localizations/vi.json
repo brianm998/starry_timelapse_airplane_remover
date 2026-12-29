@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Đang dùng các thiết đặt đã lưu trong {0}. Các cờ dòng lệnh sẽ ghi đè lên chúng.",
   "ui.finishing_last_sequence": "Đang hoàn tất chuỗi ảnh trước…",
   "ui.quitting": "Đang thoát…",
-  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước."
+  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước.",
+  "error.sequence_in_use": "Chuỗi này đang được mở trong một bản star khác ({0}).",
+  "error.sequence_in_use_cli_advice": "Hãy đóng chuỗi ở đó rồi chạy lại star.",
+  "error.cleanup_sequence_in_use": "Các tệp làm việc chưa bị xóa: một bản star khác đang mở chuỗi này.",
+  "sequence_client.cli": "dòng lệnh",
+  "sequence_client.gui": "ứng dụng Mac",
+  "sequence_client.desktop": "ứng dụng máy tính",
+  "sequence_client.unknown": "ứng dụng không xác định",
+  "ui.sequence_in_use_title": "Chuỗi đang được mở",
+  "ui.sequence_in_use_advice": "Mở chuỗi ở cả đây có thể ghi đè cài đặt hoặc tệp làm việc của nó. Chỉ vẫn mở khi bản kia không còn dùng chuỗi này.",
+  "ui.open_anyway": "Vẫn mở"
 }

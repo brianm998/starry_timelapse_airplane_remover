@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza.",
   "ui.finishing_last_sequence": "Completamento dell'ultima sequenza in corso…",
   "ui.quitting": "Uscita in corso…",
-  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca.",
+  "error.sequence_in_use": "Questa sequenza è già aperta in un’altra copia di star ({0}).",
+  "error.sequence_in_use_cli_advice": "Chiudila lì, poi esegui di nuovo star.",
+  "error.cleanup_sequence_in_use": "I file di lavoro non sono stati eliminati: un’altra copia di star ha aperto questa sequenza.",
+  "sequence_client.cli": "riga di comando",
+  "sequence_client.gui": "app per Mac",
+  "sequence_client.desktop": "app desktop",
+  "sequence_client.unknown": "client sconosciuto",
+  "ui.sequence_in_use_title": "Sequenza già aperta",
+  "ui.sequence_in_use_advice": "Aprirla anche qui può sovrascrivere le sue impostazioni o i file di lavoro. Aprila comunque solo se l’altra copia non la sta più usando.",
+  "ui.open_anyway": "Apri comunque"
 }

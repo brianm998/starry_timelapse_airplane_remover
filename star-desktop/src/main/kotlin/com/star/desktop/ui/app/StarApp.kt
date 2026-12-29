@@ -159,6 +159,9 @@ fun StarApp(vm: AppViewModel) {
                 )
             }
 
+            val sequenceInUse by vm.sequenceInUse.collectAsState()
+            sequenceInUse?.let { SequenceInUseDialog(it.client, onOpenAnyway = vm::openSequenceAnyway, onCancel = vm::dismissSequenceInUse) }
+
             // Over everything but the engine's own failure: leaving with work going is asked about wherever the user happens to be.
             val closeConfirmation by vm.closeConfirmation.collectAsState()
             closeConfirmation?.let { ConfirmCloseOverlay(it, onConfirm = vm::confirmClose, onCancel = vm::cancelClose) }
@@ -374,6 +377,25 @@ private fun ConfirmCloseOverlay(confirmation: com.star.desktop.domain.CloseConfi
             OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("closeconfirm.cancel")) { Text(localized("ui.cancel")) }
             OutlinedButton(onClick = onConfirm, modifier = Modifier.testTag("closeconfirm.confirm"), colors = ButtonDefaults.outlinedButtonColors(contentColor = StarColors.red)) {
                 Text(localized(confirmation.action.confirmKey))
+            }
+        }
+    }
+}
+
+/** Another star has the sequence being opened (macOS alert): which one, and the way in all the same, since no lock may shut a user out. */
+@Composable
+internal fun SequenceInUseDialog(client: String, onOpenAnyway: () -> Unit, onCancel: () -> Unit) {
+    PromptCard(onScrimClick = null, onDefaultAction = onCancel, onEscape = onCancel) {
+        Text(localized("ui.sequence_in_use_title"), color = StarColors.textPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
+        Text(localized("error.sequence_in_use", localized("sequence_client.$client")), color = StarColors.textPrimary, fontSize = 13.sp)
+        Text(localized("ui.sequence_in_use_advice"), color = StarColors.textSecondary, fontSize = 13.sp)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            OutlinedButton(onClick = onOpenAnyway, modifier = Modifier.testTag("sequenceinuse.open")) { Text(localized("ui.open_anyway")) }
+            Button(onClick = onCancel, modifier = Modifier.testTag("sequenceinuse.cancel"), colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent)) {
+                Text(localized("ui.cancel"))
             }
         }
     }

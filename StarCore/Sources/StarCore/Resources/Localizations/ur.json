@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "{0} میں محفوظ کردہ ترتیبات استعمال کی جا رہی ہیں۔ کمانڈ لائن فلیگز انہیں اوور رائڈ کرتے ہیں۔",
   "ui.finishing_last_sequence": "پچھلے سیکوئنس کا کام مکمل کیا جا رہا ہے…",
   "ui.quitting": "باہر نکل رہا ہے…",
-  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔"
+  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔",
+  "error.sequence_in_use": "یہ سیکوینس پہلے ہی star کی ایک اور کاپی میں کھلا ہے ({0})۔",
+  "error.sequence_in_use_cli_advice": "اسے وہاں بند کریں، پھر star دوبارہ چلائیں۔",
+  "error.cleanup_sequence_in_use": "کام کی فائلیں حذف نہیں کی گئیں: star کی ایک اور کاپی میں یہ سیکوینس کھلا ہے۔",
+  "sequence_client.cli": "کمانڈ لائن",
+  "sequence_client.gui": "Mac ایپ",
+  "sequence_client.desktop": "ڈیسک ٹاپ ایپ",
+  "sequence_client.unknown": "نامعلوم کلائنٹ",
+  "ui.sequence_in_use_title": "سیکوینس پہلے سے کھلا ہے",
+  "ui.sequence_in_use_advice": "اسے یہاں بھی کھولنے سے اس کی ترتیبات یا کام کی فائلیں اوور رائٹ ہو سکتی ہیں۔ پھر بھی صرف اسی صورت میں کھولیں جب دوسری کاپی اسے مزید استعمال نہ کر رہی ہو۔",
+  "ui.open_anyway": "پھر بھی کھولیں"
 }

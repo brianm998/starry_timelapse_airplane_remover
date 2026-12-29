@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。",
   "ui.finishing_last_sequence": "仍在完成上一个序列的收尾工作…",
   "ui.quitting": "正在退出…",
-  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。"
+  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。",
+  "error.sequence_in_use": "此序列已在另一个 star（{0}）中打开。",
+  "error.sequence_in_use_cli_advice": "请在那边关闭它，然后重新运行 star。",
+  "error.cleanup_sequence_in_use": "未删除工作文件：另一个 star 正打开着此序列。",
+  "sequence_client.cli": "命令行",
+  "sequence_client.gui": "Mac 应用",
+  "sequence_client.desktop": "桌面应用",
+  "sequence_client.unknown": "未知客户端",
+  "ui.sequence_in_use_title": "序列已打开",
+  "ui.sequence_in_use_advice": "在这里同时打开可能会覆盖它的设置或工作文件。仅当另一方已不再使用它时才选择仍要打开。",
+  "ui.open_anyway": "仍要打开"
 }

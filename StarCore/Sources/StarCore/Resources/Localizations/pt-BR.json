@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas.",
   "ui.finishing_last_sequence": "Ainda finalizando a última sequência…",
   "ui.quitting": "Saindo…",
-  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término."
+  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
+  "error.sequence_in_use": "Esta sequência já está aberta em outra cópia do star ({0}).",
+  "error.sequence_in_use_cli_advice": "Feche-a lá e execute o star novamente.",
+  "error.cleanup_sequence_in_use": "Os arquivos de trabalho não foram excluídos: outra cópia do star está com esta sequência aberta.",
+  "sequence_client.cli": "linha de comando",
+  "sequence_client.gui": "app para Mac",
+  "sequence_client.desktop": "app de desktop",
+  "sequence_client.unknown": "cliente desconhecido",
+  "ui.sequence_in_use_title": "Sequência já aberta",
+  "ui.sequence_in_use_advice": "Abri-la aqui também pode sobrescrever as configurações ou os arquivos de trabalho dela. Abra mesmo assim apenas se a outra cópia não a estiver mais usando.",
+  "ui.open_anyway": "Abrir mesmo assim"
 }

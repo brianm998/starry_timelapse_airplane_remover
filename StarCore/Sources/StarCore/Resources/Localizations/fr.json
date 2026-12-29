@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Utilisation des réglages enregistrés dans {0}. Les indicateurs de la ligne de commande sont prioritaires.",
   "ui.finishing_last_sequence": "Finalisation de la séquence précédente…",
   "ui.quitting": "Fermeture en cours…",
-  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine."
+  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine.",
+  "error.sequence_in_use": "Cette séquence est déjà ouverte dans une autre copie de star ({0}).",
+  "error.sequence_in_use_cli_advice": "Fermez-la là-bas, puis relancez star.",
+  "error.cleanup_sequence_in_use": "Les fichiers de travail n’ont pas été supprimés : une autre copie de star a ouvert cette séquence.",
+  "sequence_client.cli": "ligne de commande",
+  "sequence_client.gui": "app Mac",
+  "sequence_client.desktop": "application de bureau",
+  "sequence_client.unknown": "client inconnu",
+  "ui.sequence_in_use_title": "Séquence déjà ouverte",
+  "ui.sequence_in_use_advice": "L’ouvrir ici aussi peut écraser ses réglages ou ses fichiers de travail. Ne l’ouvrez quand même que si l’autre copie ne l’utilise plus.",
+  "ui.open_anyway": "Ouvrir quand même"
 }

@@ -133,6 +133,7 @@ message OpenVideoRequest {
   bool            extract_in_background = 5;
   TiffCompression tiff_compression      = 6;
   ExtractionSettings extraction_settings = 7;
+  bool            open_anyway = 8;   // open although another star process has the sequence (see OpenSequenceRequest)
 }
 
 // Session.GetFreeSpace: the bytes free on the volume holding `path` (the nearest folder that exists, since an output folder usually does not yet),
@@ -166,8 +167,10 @@ message ProbeVideoResponse {
   // Whether frame_count is the video's own count rather than an estimate from its duration.
   bool   frame_count_exact = 12;
 }
-message OpenSequenceRequest { string sequence_dir = 1; Config initial_config = 2; }
-message OpenConfigRequest   { string config_json_path = 1; }
+// An open of a sequence another star process is working on fails with error_code 423 and the other client's name (cli, gui,
+// desktop, unknown) as the error; open_anyway opens it all the same.
+message OpenSequenceRequest { string sequence_dir = 1; Config initial_config = 2; bool open_anyway = 3; }
+message OpenConfigRequest   { string config_json_path = 1; bool open_anyway = 2; }
 
 // Session.InspectConfig: what a saved config.json says about whether the intermediate data was deleted after a render (StarCore
 // `RunCleanup.State`), read without opening a session. A client asks before Session.OpenConfig: a sequence whose frames are gone cannot be

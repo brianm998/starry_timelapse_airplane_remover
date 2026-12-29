@@ -1380,5 +1380,15 @@
   "cli.using_saved_config": "Se usan los ajustes guardados en {0}. Los indicadores de la línea de comandos tienen prioridad sobre ellos.",
   "ui.finishing_last_sequence": "Terminando aún con la última secuencia…",
   "ui.quitting": "Saliendo…",
-  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero."
+  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero.",
+  "error.sequence_in_use": "Esta secuencia ya está abierta en otra copia de star ({0}).",
+  "error.sequence_in_use_cli_advice": "Ciérrala allí y vuelve a ejecutar star.",
+  "error.cleanup_sequence_in_use": "No se han eliminado los archivos de trabajo: otra copia de star tiene abierta esta secuencia.",
+  "sequence_client.cli": "línea de comandos",
+  "sequence_client.gui": "app para Mac",
+  "sequence_client.desktop": "app de escritorio",
+  "sequence_client.unknown": "cliente desconocido",
+  "ui.sequence_in_use_title": "La secuencia ya está abierta",
+  "ui.sequence_in_use_advice": "Abrirla también aquí puede sobrescribir sus ajustes o archivos de trabajo. Ábrela de todos modos solo si la otra copia ya no la está usando.",
+  "ui.open_anyway": "Abrir de todos modos"
 }
