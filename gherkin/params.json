@@ -75,6 +75,9 @@
     "uiSettingsFromStartup": {
       "sequence": "test_data/test_a7sii_10"
     },
+    "uiSettingsFromScrub": {
+      "sequence": "test_data/test_a7sii_10"
+    },
     "uiSettingsTabs": {
       "sequence": "test_data/test_a7sii_10"
     },
@@ -190,6 +193,9 @@
       "sequence": "test_data/test_a7sii_10"
     },
     "uiUpdateSettingsMidRun": {
+      "sequence": "test_data/test_a7sii_10"
+    },
+    "uiSheetsInEveryMode": {
       "sequence": "test_data/test_a7sii_10"
     },
     "uiRenderAllFrames": {

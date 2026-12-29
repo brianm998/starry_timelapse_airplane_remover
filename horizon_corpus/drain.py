@@ -13,6 +13,7 @@ Standard library only; runs with macOS's /usr/bin/python3 (3.9).
 
 from __future__ import annotations
 
+import datetime
 import fcntl
 import hashlib
 import http.client
@@ -23,6 +24,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import urllib.error
 import urllib.request
@@ -52,6 +54,7 @@ MAX_THUMBNAIL_BYTES = 1_000_000
 MAX_METADATA_BYTES = 8 * 1024 * 1024  # submission.json and files.json
 MAX_COMMENT_TEXT = 30_000
 CHUNK = 1 << 20
+MAX_STATUS_MESSAGE = 300
 
 TITLE = re.compile(r"^Horizon submission ([0-9a-f]{16}) ")
 TAG = re.compile(r"^incoming-([0-9a-f]{16})$")
@@ -353,48 +356,52 @@ def fenced(text):
     return f"{fence}text\n{text}\n{fence}"
 
 
-class Drain:
-    def __init__(self, github, token, root, manifest, env, runner, cache_dir, log):
-        self.github = github
-        self.root = root
-        self.manifest = manifest
+def run_tool(runner, env, argv, what):
+    """Runs a command from the checkout with the CPU merge; returns its standard output."""
+    env = dict(env, STAR_USE_GPU_FOR_MERGE="0")
+    try:
+        done = runner(argv, cwd=REPO_DIR, env=env)
+    except OSError as e:
+        raise DrainError(f"{what} could not run: {e}") from None
+    if done.returncode != 0:
+        tail = (done.stdout + done.stderr).strip()[-4000:]
+        raise DrainError(f"{what} failed with exit status {done.returncode}:\n{tail}")
+    return done.stdout
+
+
+class Bench:
+    """The horizon_test_bench binary. Needs no GitHub token."""
+
+    def __init__(self, env, runner=run_command, cache_dir=CACHE_DIR, log=print):
         self.env = env
         self.runner = runner
         self.cache_dir = cache_dir
-        self._token = token
-        self._log = log
-        self._bench = env.get("STAR_HORIZON_BENCH")
-        self.failed = False
-        self.drained = []  # the ids downloaded in this pass
+        self.log = log
+        self._path = None
 
-    def redact(self, text):
-        return text.replace(self._token, "[token]")
-
-    def log(self, text):
-        self._log(self.redact(text))
-
-    # ------------------------------------------------------------------------------------ the bench
-
-    def tool(self, argv, what):
-        """Runs a command from the checkout with the CPU merge; returns its standard output."""
-        env = dict(self.env, STAR_USE_GPU_FOR_MERGE="0")
-        try:
-            done = self.runner(argv, cwd=REPO_DIR, env=env)
-        except OSError as e:
-            raise DrainError(f"{what} could not run: {e}") from None
-        if done.returncode != 0:
-            tail = (done.stdout + done.stderr).strip()[-4000:]
-            raise DrainError(f"{what} failed with exit status {done.returncode}:\n{tail}")
-        return done.stdout
-
-    def bench(self):
-        """The horizon_test_bench binary, built on first use unless STAR_HORIZON_BENCH names one.
-
-        A command schedule runs in a throwaway worktree, so the build lives in the cache folder.
+    def path(self):
+        """The binary STAR_HORIZON_BENCH names if it can be run, else the one in the cache folder, built
+        when missing or older than its sources. A command schedule runs in a throwaway worktree, so the
+        build lives in the cache folder.
         """
-        if self._bench:
-            return self._bench
-        revisions = self.tool(
+        if self._path:
+            return self._path
+        named = self.env.get("STAR_HORIZON_BENCH")
+        if named:
+            # the tools run in REPO_DIR, so that is where a relative path starts
+            binary = os.path.join(REPO_DIR, named)
+            if os.path.isfile(binary) and os.access(binary, os.X_OK):
+                self._path = binary
+                return binary
+            self.log(f"STAR_HORIZON_BENCH is not an executable file: {named}; building instead")
+        self._path = self._build()
+        return self._path
+
+    def _tool(self, argv, what):
+        return run_tool(self.runner, self.env, argv, what)
+
+    def _build(self):
+        revisions = self._tool(
             ["/usr/bin/git", "rev-parse"] + [f"HEAD:{d}" for d in BENCH_SOURCES], "git rev-parse")
         build = os.path.join(self.cache_dir, "build")
         stamp = os.path.join(self.cache_dir, "build.stamp")
@@ -404,24 +411,79 @@ class Drain:
                 built = f.read()
         except OSError:
             built = None
-        if built != revisions or not os.path.exists(binary):
-            self.log("building horizon_test_bench")
-            # from nothing: a build folder remembers the paths of the worktree that filled it
-            remove_tree(stamp)
-            remove_tree(build)
-            self.tool(["/bin/bash", ".mason/scripts/link-artifacts.sh"], "link-artifacts")
-            self.tool(["/usr/bin/swift", "build", "-c", "release", "--disable-build-manifest-caching",
-                       "--package-path", "horizon_test_bench", "--scratch-path", build],
-                      "the horizon_test_bench build")
-            with open(stamp, "w") as f:
-                f.write(revisions)
-        self._bench = binary
+        if built == revisions and os.path.exists(binary):
+            return binary
+        self.log("building horizon_test_bench")
+        os.makedirs(self.cache_dir, exist_ok=True)
+        # from nothing: a build folder remembers the paths of the worktree that filled it
+        remove_tree(stamp)
+        remove_tree(build)
+        self._tool(["/bin/bash", ".mason/scripts/link-artifacts.sh"], "link-artifacts")
+        command = ["/usr/bin/swift", "build", "-c", "release", "--disable-build-manifest-caching",
+                   "--package-path", "horizon_test_bench", "--scratch-path", build]
+        # MASON sets MASON_BASE_SHA for a schedule, which already holds the compile slot
+        if "MASON_BASE_SHA" not in self.env:
+            mason = self.env.get("MASON_BIN") or os.path.expanduser("~/.config/mason/bin/mason")
+            command = [mason, "run", "--needs", "compile", "--"] + command
+        self._tool(command, "the horizon_test_bench build")
+        with open(stamp, "w") as f:
+            f.write(revisions)
         return binary
 
+
+def write_status(root, drained, errors, log):
+    """Replaces `<root>/reports/drain-status.json`, which records how the last pass went. Never fails."""
+    status = {"schema": 1,
+              "finished_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "ok": not errors, "drained": drained, "errors": errors}
+    scratch = None
+    try:
+        reports = os.path.join(root, "reports")
+        os.makedirs(reports, exist_ok=True)
+        handle, scratch = tempfile.mkstemp(prefix=".drain-status.", dir=reports)
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            os.fchmod(f.fileno(), 0o644)
+            json.dump(status, f, indent=2)
+            f.write("\n")
+        os.replace(scratch, os.path.join(reports, "drain-status.json"))
+    except OSError as e:
+        log(f"could not write drain-status.json: {e}")
+        if scratch and os.path.exists(scratch):
+            os.remove(scratch)
+
+
+def status_error(sid, what, message):
+    """One entry of the status file's `errors`; `message` must be redacted already."""
+    first = (message.splitlines() or [""])[0]
+    return {"id": sid, "what": what, "message": first[:MAX_STATUS_MESSAGE]}
+
+
+class Drain:
+    def __init__(self, github, token, root, manifest, env, runner, cache_dir, log):
+        self.github = github
+        self.root = root
+        self.manifest = manifest
+        self.env = env
+        self.runner = runner
+        self.bench = Bench(env, runner, cache_dir, self.log)
+        self._token = token
+        self._log = log
+        self.failed = False
+        self.drained = []  # the ids downloaded in this pass
+        self.errors = []  # every failure of this pass, for drain-status.json
+
+    def redact(self, text):
+        return text.replace(self._token, "[token]")
+
+    def log(self, text):
+        self._log(self.redact(text))
+
+    # ------------------------------------------------------------------------------------ the bench
+
     def ingest(self, *arguments):
-        binary = self.bench()
-        return self.tool([binary, "ingest", *arguments, "--root", self.root],
-                         f"ingest {arguments[0]}")
+        binary = self.bench.path()
+        return run_tool(self.runner, self.env, [binary, "ingest", *arguments, "--root", self.root],
+                        f"ingest {arguments[0]}")
 
     # ------------------------------------------------------------------------------------- comments
 
@@ -440,12 +502,13 @@ class Drain:
         self.github.comment(number, f"{marker}\n{text}")
         return True
 
-    def attempt(self, number, what, action):
+    def attempt(self, sid, number, what, action):
         """Runs one item; a failure is commented once and does not stop the others."""
         try:
             action()
         except (DrainError, OSError) as e:
             self.log(f"{what} failed: {e}")
+            self.errors.append(status_error(sid, what, self.redact(str(e))))
             bad = isinstance(e, ContentError)
             advice = ("The submission is not downloaded again; delete this comment to retry, or label the "
                       "issue `rejected`." if bad else "It is tried again on the next pass.")
@@ -457,6 +520,7 @@ class Drain:
                     self.failed = True
             except DrainError as again:
                 self.log(f"could not comment on issue #{number}: {again}")
+                self.errors.append(status_error(sid, f"comment on issue #{number}", self.redact(str(again))))
                 self.failed = True
 
     # -------------------------------------------------------------------------------------- folders
@@ -632,11 +696,11 @@ class Drain:
                 continue
             number = issues[sid]["number"]
             if "accepted" in labels[sid]:
-                self.attempt(number, f"act on `{sid}`", lambda: self.say(
+                self.attempt(sid, number, f"act on `{sid}`", lambda: self.say(
                     number, "conflict",
                     "This issue is labelled both `accepted` and `rejected`; remove one. Nothing was done."))
             else:
-                self.attempt(number, f"reject `{sid}`",
+                self.attempt(sid, number, f"reject `{sid}`",
                              lambda: self.reject(sid, number, drafts.pop(sid, [])))
 
         for sid, releases in list(drafts.items()):
@@ -646,7 +710,7 @@ class Drain:
             number = issue["number"]
             if self.in_corpus(sid):
                 for release in releases:
-                    self.attempt(number, f"delete the release of `{sid}`",
+                    self.attempt(sid, number, f"delete the release of `{sid}`",
                                  lambda: self.github.delete_release(release["id"]))
                 continue
             rejected_only = "rejected" in labels[sid] and "accepted" not in labels[sid]
@@ -655,13 +719,13 @@ class Drain:
                 continue
             # a second release of one id is verified against the first one's folder
             for release in releases:
-                self.attempt(number, f"download and check `{sid}`",
+                self.attempt(sid, number, f"download and check `{sid}`",
                              lambda: self.drain(release, sid, issue))
 
         for sid in open_ids:
             if "accepted" in labels[sid] and "rejected" not in labels[sid]:
                 number = issues[sid]["number"]
-                self.attempt(number, f"accept `{sid}`",
+                self.attempt(sid, number, f"accept `{sid}`",
                              lambda: self.accept(sid, number, labels[sid]))
         if self.drained:
             self.notify(self.drained)
@@ -728,12 +792,13 @@ def manifest_path(env, runner):
 def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None):
     env = dict(os.environ if env is None else env)
     log = log or (lambda text: print(text, flush=True))
-    token = None
+    token = root = one_pass = None
     try:
-        root = os.path.abspath(env.get("STAR_HORIZON_CORPUS") or DEFAULT_ROOT)
-        if not os.path.isdir(os.path.join(root, "incoming")):
-            raise DrainError(f"horizon corpus not found: {root}/incoming does not exist "
+        corpus = os.path.abspath(env.get("STAR_HORIZON_CORPUS") or DEFAULT_ROOT)
+        if not os.path.isdir(os.path.join(corpus, "incoming")):
+            raise DrainError(f"horizon corpus not found: {corpus}/incoming does not exist "
                              "(set STAR_HORIZON_CORPUS; the corpus is on the owner's Mac)")
+        root = corpus
         manifest = manifest_path(env, runner)
         token = keychain_token(runner)
         os.makedirs(cache_dir, exist_ok=True)
@@ -744,10 +809,17 @@ def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=Non
                 log("another drain is running")
                 return 0
             github = GitHub(token, env.get("STAR_HORIZON_REPO") or DEFAULT_REPO, opener)
-            return Drain(github, token, root, manifest, env, runner, cache_dir, log).run()
+            one_pass = Drain(github, token, root, manifest, env, runner, cache_dir, log)
+            code = one_pass.run()
+            # still under the lock, so an older pass cannot overwrite a newer one's status
+            write_status(root, one_pass.drained, one_pass.errors, log)
+            return code
     except (DrainError, OSError) as e:
-        text = str(e)
-        log("drain failed: " + (text.replace(token, "[token]") if token else text))
+        text = str(e).replace(token, "[token]") if token else str(e)
+        log("drain failed: " + text)
+        if root:
+            drained, errors = (one_pass.drained, one_pass.errors) if one_pass else ([], [])
+            write_status(root, drained, errors + [status_error("", "run the drain", text)], log)
         return 1
 
 

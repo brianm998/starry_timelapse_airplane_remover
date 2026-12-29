@@ -1369,6 +1369,8 @@
   "error.ground_keypoints_failed": "帧 {0}：地面关键点检测失败：{1}",
   "error.star_alignment_failed": "帧 {0}：星空对齐失败：{1}",
   "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}",
-  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。",
-  "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。"
+  "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。",
+  "ui.finishing_last_sequence": "仍在完成上一个序列的收尾工作…",
+  "ui.quitting": "正在退出…",
+  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。"
 }

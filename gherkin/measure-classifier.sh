@@ -24,6 +24,9 @@ done
 command -v python3 >/dev/null || { echo "python3 is needed to read the reports" >&2; exit 2; }
 
 export STAR_USE_GPU_FOR_MERGE=0
+# Without a cap star budgets against all of the machine's memory, which on a very large one is far more than these runs
+# need (over 40 GB was seen on a 256 GB Mac, against about 11 GB capped, with the same output).
+export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
 cpu=(--no-use-gpu --no-use-gpu-for-sift --no-use-gpu-for-akaze)
 # case name : dataset : clean method : tail of the verifier options (trailsRemoved / nothingElseChanged)
 pins=(--pins "$repo/gherkin/removal-pins.json")
