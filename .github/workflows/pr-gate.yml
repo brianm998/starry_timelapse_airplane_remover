@@ -370,13 +370,24 @@ jobs:
       # in the shared folder can drop their checkouts, and daemon tests run after it would fetch and compile them again.
       # The default shell is `bash -e`, with no pipefail: only an explicit `shell: bash` adds `-o pipefail`, so that
       # swift test's exit status survives `| tee`. Every step that pipes a test run into tee needs it.
+      # Both suites run as class shards, several test processes at once, with the timing-sensitive classes alone
+      # afterwards (docs/decisions/3965-pr-gate-sharded-tests.md). --bundle: the shared folder holds both test bundles.
       - name: Daemon tests
         shell: bash
-        run: swift test --verbose --disable-build-manifest-caching --package-path daemon 2>&1 | tee daemon-test.log
+        run: >-
+          python3 .mason/scripts/shards.py --verbose --package-path daemon --bundle StarDaemonTests-test-runner
+          --junit .build/test-daemon.xml --workers 4
+          --shard ExportSequenceTests --shard ExportVideoAudioTests,SessionConfigPersistenceTests
+          --serial-shard BackgroundExtractionSessionTests
+          2>&1 | tee daemon-test.log
 
       - name: StarCore tests
         shell: bash
-        run: swift test --verbose --disable-build-manifest-caching --package-path StarCore --scratch-path daemon/.build 2>&1 | tee starcore-test.log
+        run: >-
+          python3 .mason/scripts/shards.py --verbose --package-path StarCore --scratch-path daemon/.build --bundle StarCoreTests-test-runner
+          --junit .build/test-StarCore.xml --workers 4
+          --shard HorizonConsensusTests,OutlierGroupsTests --shard VideoFrameSourceTests,HorizonSubmissionTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests
+          2>&1 | tee starcore-test.log
 
       # The C++ layer's own tests, including the kernels that exist only on x86-64 (docs/decisions/3966-*.md). Last of the test
       # runs: StarCpp's graph is smaller than the others', and resolving it can drop their checkouts from the shared folder.
@@ -526,9 +537,14 @@ jobs:
           swift build --package-path cli 2>&1 | tee cli-build.log
           swift build --package-path daemon 2>&1 | tee daemon-build.log
 
+      # Sharded as in the linux job, with fewer processes for the smaller runner.
       - name: StarCore tests
         shell: bash
-        run: swift test --package-path StarCore 2>&1 | tee starcore-test.log
+        run: >-
+          python3 .mason/scripts/shards.py --package-path StarCore --bundle StarCorePackageTests
+          --junit .build/test-StarCore.xml --workers 3
+          --shard HorizonConsensusTests,OutlierGroupsTests --shard VideoFrameSourceTests,HorizonSubmissionTests --shard TemporalHorizonDetectorTests,FullFrameBlobberIdentityTests,VideoConvertTests --serial-shard MemoryMonitorTests
+          2>&1 | tee starcore-test.log
 
       - name: Prove tests ran (not a vacuous green)
         run: |

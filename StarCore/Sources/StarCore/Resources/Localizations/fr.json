@@ -1372,5 +1372,7 @@
   "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine.",
   "cli.using_saved_config": "Utilisation des réglages enregistrés dans {0}. Les indicateurs de la ligne de commande sont prioritaires.",
   "ui.saving_n_edited_frames": "Enregistrement de {0} images modifiées…",
-  "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée."
+  "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée.",
+  "ui.finishing_last_sequence": "Finalisation de la séquence précédente…",
+  "ui.quitting": "Fermeture en cours…"
 }

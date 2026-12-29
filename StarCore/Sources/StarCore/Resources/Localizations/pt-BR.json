@@ -1372,5 +1372,7 @@
   "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
   "cli.using_saved_config": "Usando as configurações salvas em {0}. As opções de linha de comando têm prioridade sobre elas.",
   "ui.saving_n_edited_frames": "Salvando {0} quadros editados…",
-  "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado."
+  "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado.",
+  "ui.finishing_last_sequence": "Ainda finalizando a última sequência…",
+  "ui.quitting": "Saindo…"
 }

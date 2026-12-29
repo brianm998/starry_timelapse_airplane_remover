@@ -294,7 +294,7 @@ actor Session {
     /// `Sequence.GetKeypointAdvice`: whether full resolution keypoint detection suits this sequence on this machine.  Asked fresh each time, since
     /// it depends on the settings that move it (use of this Mac, concurrency).
     func keypointAdvice() async -> Star_V1_KeypointDivisorAdvice {
-        let memory = ProcessInfo.processInfo.physicalMemory
+        let memory = MachineMemory.budgetBytes
         var out = Star_V1_KeypointDivisorAdvice()
         out.physicalMemoryBytes = memory
         guard let advice = await configManager.config().keypointDivisorAdvice(physicalMemory: memory) else { return out }
