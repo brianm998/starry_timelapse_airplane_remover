@@ -114,6 +114,9 @@ class MenuState(
     /** The gui's `isProcessingFrames`: there is a run to cancel. */
     val canCancel: Boolean get() = hasSession && processing
 
+    /** The gui's `.disabled(isProcessingFrames)`: Re-process This Frame and Find Outliers, which a run refuses. */
+    val canReprocessFrame: Boolean get() = hasSession && !processing
+
     /** The gui's `!isProcessingModalUp && !isRenderingVideo`. */
     val canRenderVideo: Boolean get() = notUnderModal && !renderingVideo
 }
@@ -202,8 +205,8 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
             Item(localized("ui.cancel_processing"), enabled = state.canCancel) { svm?.cancelProcessing() }
             Item(localized("ui.processing_settings_2"), enabled = state.notUnderModal, shortcut = primaryShortcut(Key.Comma, shift = true)) { app.openSettings() }
             Item(localized("ui.render_video_2"), enabled = state.canRenderVideo) { app.openRenderVideo() }
-            Item(localized("ui.re_process_this_frame_from_the_start"), enabled = hasSession) { svm?.reprocessCurrent() }
-            Item(localized("ui.find_outliers_for_this_frame"), enabled = hasSession) { svm?.findOutliersCurrent() }
+            Item(localized("ui.re_process_this_frame_from_the_start"), enabled = state.canReprocessFrame) { svm?.reprocessCurrent() }
+            Item(localized("ui.find_outliers_for_this_frame"), enabled = state.canReprocessFrame) { svm?.findOutliersCurrent() }
             Item(localized("ui.decision_tree_all"), enabled = hotkeys) { svm?.applyDecisionTreeToCurrentFrame() }
             // Every frame at once: this was a button in the right panel, which the gui's panel never had (owner decision D8), so it is a command.
             Item(localized("ui.decision_tree_all_frames"), enabled = hotkeys) { svm?.applyDecisionTreeAll() }

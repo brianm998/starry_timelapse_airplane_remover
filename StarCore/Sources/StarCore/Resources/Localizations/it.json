@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave delle stelle non riuscito: {1}",
   "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
-  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}"
+  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
 }

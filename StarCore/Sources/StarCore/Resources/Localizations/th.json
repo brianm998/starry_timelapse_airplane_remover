@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "เฟรม {0}: ตรวจหาจุดสำคัญของดาวไม่สำเร็จ: {1}",
   "error.ground_keypoints_failed": "เฟรม {0}: ตรวจหาจุดสำคัญของพื้นดินไม่สำเร็จ: {1}",
   "error.star_alignment_failed": "เฟรม {0}: จัดแนวดาวไม่สำเร็จ: {1}",
-  "error.ground_alignment_failed": "เฟรม {0}: จัดแนวพื้นดินไม่สำเร็จ: {1}"
+  "error.ground_alignment_failed": "เฟรม {0}: จัดแนวพื้นดินไม่สำเร็จ: {1}",
+  "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน"
 }

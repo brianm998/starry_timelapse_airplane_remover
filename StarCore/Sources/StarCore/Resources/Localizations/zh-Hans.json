@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "帧 {0}：星点关键点检测失败：{1}",
   "error.ground_keypoints_failed": "帧 {0}：地面关键点检测失败：{1}",
   "error.star_alignment_failed": "帧 {0}：星空对齐失败：{1}",
-  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}"
+  "error.ground_alignment_failed": "帧 {0}：地面对齐失败：{1}",
+  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。"
 }
