@@ -1378,5 +1378,7 @@
   "ui.horizon_submission.upload.uploading_many": "{0} ufukluk gönderim yükleniyor: {1}%",
   "ui.horizon_submission.upload.done_many": "{0} ufuk gönderildi. Kimlik: {1}",
   "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin.",
-  "cli.using_saved_config": "{0} içinde kayıtlı ayarlar kullanılıyor. Komut satırı bayrakları bunları geçersiz kılar."
+  "cli.using_saved_config": "{0} içinde kayıtlı ayarlar kullanılıyor. Komut satırı bayrakları bunları geçersiz kılar.",
+  "ui.finishing_last_sequence": "Son dizi hâlâ tamamlanıyor…",
+  "ui.quitting": "Çıkılıyor…"
 }

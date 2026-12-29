@@ -1378,5 +1378,7 @@
   "ui.horizon_submission.upload.uploading_many": "Mengunggah kiriman {0} horizon: {1}%",
   "ui.horizon_submission.upload.done_many": "Kiriman {0} horizon terkirim. ID: {1}",
   "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu.",
-  "cli.using_saved_config": "Menggunakan pengaturan yang disimpan di {0}. Flag baris perintah menggantikannya."
+  "cli.using_saved_config": "Menggunakan pengaturan yang disimpan di {0}. Flag baris perintah menggantikannya.",
+  "ui.finishing_last_sequence": "Masih menyelesaikan urutan sebelumnya…",
+  "ui.quitting": "Sedang keluar…"
 }

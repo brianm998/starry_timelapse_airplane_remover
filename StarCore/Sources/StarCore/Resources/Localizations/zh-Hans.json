@@ -1378,5 +1378,7 @@
   "ui.horizon_submission.upload.uploading_many": "正在上传 {0} 条地平线的提交：{1}%",
   "ui.horizon_submission.upload.done_many": "{0} 条地平线已发送。ID：{1}",
   "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。",
-  "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。"
+  "cli.using_saved_config": "正在使用 {0} 中保存的设置。命令行标志会覆盖这些设置。",
+  "ui.finishing_last_sequence": "仍在完成上一个序列的收尾工作…",
+  "ui.quitting": "正在退出…"
 }

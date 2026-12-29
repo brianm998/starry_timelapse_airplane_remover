@@ -1378,5 +1378,7 @@
   "ui.horizon_submission.upload.uploading_many": "Einsendung mit {0} Horizonten wird hochgeladen: {1}%",
   "ui.horizon_submission.upload.done_many": "Einsendung mit {0} Horizonten gesendet. ID: {1}",
   "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
-  "cli.using_saved_config": "Die in {0} gespeicherten Einstellungen werden verwendet. Befehlszeilen-Flags haben Vorrang."
+  "cli.using_saved_config": "Die in {0} gespeicherten Einstellungen werden verwendet. Befehlszeilen-Flags haben Vorrang.",
+  "ui.finishing_last_sequence": "Die letzte Sequenz wird noch abgeschlossen…",
+  "ui.quitting": "Wird beendet…"
 }

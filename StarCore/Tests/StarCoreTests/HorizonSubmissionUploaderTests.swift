@@ -1,5 +1,8 @@
 import XCTest
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // URLSession lives here on Linux
+#endif
 import StarCppBridge
 @testable import StarCore
 
@@ -700,6 +703,7 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
     }
 
     func testTheStreamOfEveryUploadEndsWhenNoneIsActive() async throws {
+        let relay = relay!
         let uploader = uploader()
         let none = await uploader.updates()
         for await snapshot in none { XCTFail("\(snapshot)") }
@@ -708,10 +712,41 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
         try await uploader.enqueue(one)
         try await uploader.enqueue(two)
 
-        var final: [String: HorizonUploadState] = [:]
-        for await snapshot in await uploader.updates() { final[snapshot.uploadID] = snapshot.state }
+        let updates = await uploader.updates()
+        let reader = Task { () -> [String: HorizonUploadState] in
+            var seen: [String: HorizonUploadState] = [:]
+            for await snapshot in updates { seen[snapshot.uploadID] = snapshot.state }
+            return seen
+        }
+        let timer = Task {
+            try await Task.sleep(nanoseconds: 30_000_000_000)
+            XCTFail("the stream did not end; the relay was last asked: \(relay.requests.suffix(20))")
+            reader.cancel()
+        }
+        defer { timer.cancel() }
+        let final = await reader.value
 
         XCTAssertEqual(final, [one.id: .complete, two.id: .complete])
+    }
+
+    /// The next relay's socket gets the stopped one's descriptor number.  A stopped relay whose
+    /// accept thread had not run yet used to accept on it, and answer requests from its own
+    /// state: the upload above then looped for ever.
+    func testAStoppedStubRelayLeavesTheNextOneAlone() async throws {
+        let session = URLSession(configuration: .ephemeral)
+        // kept alive, as XCTest keeps every test case and so its relay
+        var stopped: [HorizonStubRelay] = []
+        for round in 0..<300 {
+            let old = try HorizonStubRelay()
+            old.stop()
+            stopped.append(old)
+            let next = try HorizonStubRelay()
+            defer { next.stop() }
+            let client = HorizonRelayClient(baseURL: next.url, session: session)
+            for _ in 0..<4 { _ = try? await client.parts("0000000000000001") }
+            XCTAssertEqual(next.requests.count, 4, "round \(round)")
+            if next.requests.count != 4 { break }
+        }
     }
 
     func testUnclaimedStagingFoldersAreTidiedAfterADay() async throws {
