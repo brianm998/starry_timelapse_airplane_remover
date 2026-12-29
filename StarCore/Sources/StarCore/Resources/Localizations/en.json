@@ -1379,6 +1379,8 @@
   "ui.horizon_submission.upload.done_many": "Submission of {0} horizons sent. ID: {1}",
   "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them.",
   "ui.finishing_last_sequence": "Still finishing the last sequence…",
+  "ui.saving_n_edited_frames": "Saving {0} edited frames…",
+  "ui.render_video_edits_not_saved": "{0} edited frames could not be saved, so no video was made.",
   "ui.quitting": "Quitting…",
   "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
   "cli.working_files_kept_partial_run": "Working files were kept, because --last-frame stopped the run before the end of the sequence."

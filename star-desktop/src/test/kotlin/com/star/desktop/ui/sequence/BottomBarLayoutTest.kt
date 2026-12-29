@@ -174,7 +174,10 @@ class BottomBarLayoutTest {
         assertEquals(BottomBarLevel.MENUS, BottomBarLevel.level(10.dp, needed))
     }
 
-    /** The level comes from [bottomBarContent], which follows neither the current frame nor playback. */
+    /**
+     * The level comes from [bottomBarContent], which follows neither the current frame nor playback. Playing from
+     * another mode switches to scrub (PlaybackTest), which is a mode change, so playback is checked from scrub.
+     */
     @Test fun theLevelDoesNotFollowTheFrameOrPlayback() = runComposeUiTest {
         val vm = model(InteractionMode.EDIT)
         var content: BottomBarContent? = null
@@ -185,11 +188,21 @@ class BottomBarLayoutTest {
             seen = BottomBarLevel.entries.map { bottomBarWidth(now, it) }
         }
         waitForIdle()
-        val before = content to seen
+        val editing = content to seen
         vm.setCurrentIndex(99)
+        waitForIdle()
+        assertEquals(editing, content to seen)
+
+        vm.setMode(InteractionMode.SCRUB)
+        vm.setCurrentIndex(0)
+        // slow enough that playback cannot reach the last frame, and stop, during the test
+        vm.setPlaybackFps(1)
+        waitForIdle()
+        val scrubbing = content to seen
         vm.togglePlayback()
         waitForIdle()
-        assertEquals(before, content to seen)
-        vm.togglePlayback()
+        assertTrue(vm.isPlaying.value)
+        assertEquals(scrubbing, content to seen)
+        vm.stopPlayback()
     }
 }

@@ -125,6 +125,7 @@
     "render.error",
     "render.frame_rate",
     "render.left_out",
+    "render.saving",
     "render.start",
     "right.changemode",
     "right.mode",
