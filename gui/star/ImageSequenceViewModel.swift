@@ -3856,6 +3856,7 @@ public final class ImageSequenceViewModel {
       overrideReprocessingType: FrameReprocessingType? = nil,
       onlyClearing selectedFrames: [Int]? = nil
     ) {
+        if refuseIfHorizonPainterUnsaved() { return }
         Log.d("processing frames from \(startIndex) to \(String(describing: endIndex))")
         //if isProcessingFrames { return }
         // A re-process asked for while a run is in flight (the menu items stay enabled) used to
@@ -4020,8 +4021,32 @@ public final class ImageSequenceViewModel {
         }.value
     }
     
+    /// "Re-process This Frame": deletes what the current frame has and finds its outliers again.
+    func reprocessCurrentFrameFromStart() async {
+        guard let frame = currentFrame else {
+            // XXX probably should do something here
+            return
+        }
+        // asked before anything is deleted: the refusal in findOutliersAndRender comes too late for the files
+        if refuseIfHorizonPainterUnsaved() { return }
+        frame.imageAccessor.deleteAllImages(frameIndex: frame.frameIndex, reprocessingType: reprocessingType)
+        frameViewMode = .original
+        frames[frame.frameIndex].existingImages = [.original]
+        let binaryBlobFilename = await frame.blobBinaryFilename
+        // get rid of the outlier files
+        do {
+            Log.d("trying to remove \(binaryBlobFilename)")
+            try FileManager.default.removeItem(atPath: binaryBlobFilename)
+        } catch {
+            Log.e("error removing \(binaryBlobFilename): \(error)")
+        }
+        // re-find them
+        findOutliersAndRender(frame: frame)
+    }
+
     // used to re-process a particular frame 
     func findOutliersAndRender(frame: FrameAirplaneRemover) {
+        if refuseIfHorizonPainterUnsaved() { return }
         guard isAvailable(.frameReprocess) else { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
