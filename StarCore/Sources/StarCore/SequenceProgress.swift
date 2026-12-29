@@ -117,11 +117,37 @@ public enum SequenceProgressSurvey {
         let types = ProcessingSteps.types(for: config)
         var framesOnDisk: [OperationType: Int] = [:]
 
+        // What the next run will throw away is not done: whole stages, and the single
+        // frames a per-frame override reaches.
+        var inputFrames: [InputFrame]? = nil
+        if let seq = frames.first?.imageAccessor.imageSequence {
+            inputFrames = await InputFrames.read(seq)
+        }
+        let current = ArtifactInputs.current(from: config, inputFrames: inputFrames)
+        let stored = ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath)
+        let stale = current.staleStages(comparedTo: stored)
+        var neighbours: [Int: [Int]] = [:]
+        if !current.changedOverrideFrames(comparedTo: stored).isEmpty {
+            for frame in frames {
+                neighbours[frame.frameIndex] = await frame.getAlignmentFrameIndices()
+            }
+        }
+        let overridden = current.framesAffectedByOverrides(comparedTo: stored,
+                                                           alignmentNeighbours: neighbours)
+        func framesToRedo(_ type: OperationType) -> Set<Int> {
+            overridden.reduce(into: []) { ret, entry in
+                if entry.key.operationTypes.contains(type) { ret.formUnion(entry.value) }
+            }
+        }
+
         func count(_ type: OperationType,
                    _ isOnDisk: (FrameAirplaneRemover) -> Bool)
         {
             guard types.contains(type) else { return }
-            framesOnDisk[type] = frames.filter(isOnDisk).count
+            let redone = framesToRedo(type)
+            framesOnDisk[type] = frames.filter {
+                !redone.contains($0.frameIndex) && isOnDisk($0)
+            }.count
         }
 
         count(.horizon)        { $0.horizonDetectionIsDone(config: config) }
@@ -147,7 +173,8 @@ public enum SequenceProgressSurvey {
         for (type, stored) in alignmentSteps where types.contains(type) {
             do {
                 let indices = try await homographyDatabase.storedFrameIndices(type: stored)
-                framesOnDisk[type] = indices.intersection(sequenceIndices).count
+                framesOnDisk[type] = indices.intersection(sequenceIndices)
+                  .subtracting(framesToRedo(type)).count
             } catch {
                 // Unreadable is not the same as absent, and neither is worth failing an
                 // open over: the bar sits at zero and the run recomputes, which is what
@@ -156,13 +183,6 @@ public enum SequenceProgressSurvey {
             }
         }
 
-        // What the next run will throw away is not done.
-        var inputFrames: [InputFrame]? = nil
-        if let seq = frames.first?.imageAccessor.imageSequence {
-            inputFrames = await InputFrames.read(seq)
-        }
-        let stale = ArtifactInputs.current(from: config, inputFrames: inputFrames)
-          .staleStages(comparedTo: ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath))
         for stage in stale {
             for type in stage.operationTypes { framesOnDisk[type] = 0 }
         }

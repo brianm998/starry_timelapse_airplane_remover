@@ -20,11 +20,16 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int) {
     }
 
     companion object {
-        /** "0.12.4" or a tag ("release/0.12.4": the part after the last slash); null for anything that is not three numbers. */
+        private val buildSuffix = Regex("-[0-9]+$")
+
+        /**
+         * "0.12.4" or a tag ("release/0.12.4": the part after the last slash), optionally with a build number ("release/1.0.1-2"), which is
+         * dropped: two builds of one version compare as equal. Null for anything else that is not three numbers.
+         */
         fun parse(text: String?): ReleaseVersion? {
             val parts = text?.substringAfterLast('/')?.trim()?.split('.') ?: return null
             if (parts.size != 3) return null
-            val numbers = parts.map { it.toIntOrNull() ?: return null }
+            val numbers = listOf(parts[0], parts[1], parts[2].replace(buildSuffix, "")).map { it.toIntOrNull() ?: return null }
             return ReleaseVersion(numbers[0], numbers[1], numbers[2])
         }
     }

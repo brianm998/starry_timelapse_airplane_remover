@@ -496,8 +496,8 @@ struct RemovalView: View {
     @State private var autoSelective: Bool = false
     @State private var groundAlignment: Bool = true
 
-    /// The Speed vs. Sharpness sheet. Attached to this view, which is itself a sheet, so
-    /// that it is presented over it.
+    /// The Speed vs. Sharpness sheet. Attached to this view: this view is itself a sheet, and
+    /// a second one hung off the view behind it would not show.
     @State private var showSpeedSheet: Bool = false
 
     private var cleanMethod: CleanMethod {

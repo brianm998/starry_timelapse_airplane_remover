@@ -35,6 +35,13 @@ class MenuStateTest {
         assertEquals(listOf(true, true, true, true), rules(MenuState(hasSession = true, processing = true)))
     }
 
+    @Test fun aRunGoingTurnsReprocessingOneFrameOff() {
+        assertEquals(true, MenuState(hasSession = true).canReprocessFrame)
+        assertEquals(false, MenuState(hasSession = true, processing = true).canReprocessFrame)
+        assertEquals(false, MenuState(hasSession = true, modalUp = true, processing = true).canReprocessFrame)
+        assertEquals(false, MenuState(hasSession = false).canReprocessFrame)
+    }
+
     @Test fun aVideoRenderingMakesRenderVideoUnavailableAndNothingElseDifferent() {
         assertEquals(listOf(true, true, false, false), rules(MenuState(hasSession = true, renderingVideo = true)))
     }
