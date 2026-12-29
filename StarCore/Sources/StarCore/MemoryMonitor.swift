@@ -22,7 +22,8 @@ You should have received a copy of the GNU General Public License along with sta
 ///
 /// There are two budgets, and the difference between them matters:
 ///
-///   - `budget` is structural — `physicalMemory * budgetFraction`. It answers "could this
+///   - `budget` is structural — `physicalMemory * budgetFraction`, where `physicalMemory`
+///     is `MachineMemory.budgetBytes`. It answers "could this
 ///     machine ever do this", and is used for sizing advice and for the impossible-request
 ///     test in `reserve(bytes:)`.
 ///   - `effectiveBudget()` is the admission limit — what star may hold *right now*, given
@@ -64,6 +65,14 @@ public actor MemoryMonitor {
     // MARK: - Singleton
 
     public static let shared = MemoryMonitor()
+
+    /// `physicalMemory` is a parameter so tests can ask about a machine they are not
+    /// running on; nothing in the pipeline passes it.
+    public init(physicalMemory: UInt64 = MachineMemory.budgetBytes) {
+        self.physicalMemory = physicalMemory
+        self.systemFloorBytes = MemoryMonitor.defaultSystemFloorBytes(physicalMemory: physicalMemory)
+        self.realizationSampleFloor = physicalMemory / 32
+    }
 
     // MARK: - Configuration
 
@@ -134,14 +143,14 @@ public actor MemoryMonitor {
     ///
     /// `STAR_SYSTEM_FLOOR_MB` overrides it, for CI: a 7GB hosted macOS VM can start with under
     /// 2GB free, below the default floor, so nothing is ever admitted and a run stalls.
-    private var systemFloorBytes: UInt64 = MemoryMonitor.defaultSystemFloorBytes()
+    private var systemFloorBytes: UInt64
 
-    private static func defaultSystemFloorBytes() -> UInt64 {
+    private static func defaultSystemFloorBytes(physicalMemory: UInt64) -> UInt64 {
         if let text = ProcessInfo.processInfo.environment["STAR_SYSTEM_FLOOR_MB"],
            let megabytes = UInt64(text), megabytes < UInt64.max / (1024 * 1024) {
             return megabytes * 1024 * 1024
         }
-        return max(2 * 1024 * 1024 * 1024, UInt64(ProcessInfo.processInfo.physicalMemory) / 16)
+        return max(2 * 1024 * 1024 * 1024, physicalMemory / 16)
     }
 
     /// How loudly the OS is complaining about memory.
@@ -226,8 +235,7 @@ public actor MemoryMonitor {
     /// Proportional for the same reason `systemFloorBytes` is: 4GB at 128GB is a couple of
     /// keypoint ops, and 4GB at 16GB is a quarter of the machine, which would mean the
     /// correction never engaged there at all.
-    private let realizationSampleFloor: UInt64 =
-      UInt64(ProcessInfo.processInfo.physicalMemory) / 32
+    private let realizationSampleFloor: UInt64
 
     /// Asymmetric on purpose. A sample showing *more* of the ledger realized than we
     /// thought is taken immediately and in full — that is the machine telling us the
@@ -259,7 +267,7 @@ public actor MemoryMonitor {
 
     // MARK: - Derived limits
 
-    private let physicalMemory: UInt64 = UInt64(ProcessInfo.processInfo.physicalMemory)
+    private let physicalMemory: UInt64
 
     /// The structural ceiling: a fraction of the machine's RAM, and nothing else.
     ///

@@ -225,14 +225,17 @@ enum ExportHandlers {
                           config: Config) -> VideoInfo
     {
         let hasAudio = opened?.hasAudio ?? config.hasAudio
-        if let fromRequest = Mapping.videoInfo(from: request, hasAudio: hasAudio) {
+        // nor can they say what colours it had
+        let color = opened.flatMap { $0.color.isEmpty ? nil : $0.color } ?? config.videoColor
+        if let fromRequest = Mapping.videoInfo(from: request, hasAudio: hasAudio, color: color, lines: config.videoLines) {
             return fromRequest
         }
         // the resolution is a choice of this render, so it is kept when the rest is not the request's
         var base = opened ?? Mapping.videoInfoFromConfig(config)
         base = VideoInfo(frameRate: base.frameRate, codec: base.codec, encoder: base.encoder,
                          pixelFormat: base.pixelFormat, muxer: base.muxer, hasAudio: base.hasAudio,
-                         resolution: OutputResolution(height: Int(request.outputHeight)))
+                         resolution: OutputResolution(height: Int(request.outputHeight)),
+                         color: color, lines: config.videoLines)
         return base
     }
 

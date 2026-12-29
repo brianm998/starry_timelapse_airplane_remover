@@ -89,9 +89,12 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
     public func validateStaticStarAlignment() async throws {
         Log.d("doing static star alignment validation")
         var homographies: [HomographyResultsCodable] = []
+        // the frame size scales how far a warp may move
+        let size = await configManager.config()
+        let width = size.imageWidth, height = size.imageHeight
         for frame in frames {
             if let homography = await frame.getNeighborStarHomography(),
-               homography.alignmentLooksOk
+               homography.looksAligned(imageWidth: width, imageHeight: height)
             {
                 homographies.append(homography)
             }
@@ -104,11 +107,25 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             // "star alignment complete" (issue #5: a cloudy 25MP sequence where every
             // frame had at least one suspect neighbor warp), so use the least doubtful
             // sets instead and say so.
-            let fallback = await bestEffortHomographies()
+            let candidates = await measuredStarHomographies()
+            let fallback = leastDoubtfulHomographies(among: candidates,
+                                                     imageWidth: width,
+                                                     imageHeight: height)
             if !fallback.isEmpty {
                 Log.w("no frame's neighbor homographies all passed the alignment checks; " +
                       "using the \(fallback.count) least doubtful of \(frames.count) instead")
                 homographies = fallback
+            } else if let fast = consistentFastHomographies(among: candidates,
+                                                            imageWidth: width,
+                                                            imageHeight: height)
+            {
+                // No warp is within the limit, but the sets agree on how fast the sky
+                // moves, which bad fits on cloud do not.
+                var message = "stars move \(String(format: "%.1f", fast.shift))px per frame, "
+                message += "above the expected limit; using the \(fast.sets.count) of "
+                message += "\(frames.count) neighbor homography sets that agree on it"
+                Log.w(message)
+                homographies = fast.sets
             }
         }
 
@@ -203,17 +220,15 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         }
     }
 
-    /// Neighbor homography sets to fall back on when none passes `alignmentLooksOk`:
-    /// every set with a matrix for each neighbor and at least one warp the checks trust,
-    /// narrowed to those with the fewest suspect warps.
-    private func bestEffortHomographies() async -> [HomographyResultsCodable] {
+    /// Every frame's stored star homography set.
+    private func measuredStarHomographies() async -> [HomographyResultsCodable] {
         var candidates: [HomographyResultsCodable] = []
         for frame in frames {
             if let homography = await frame.getNeighborStarHomography() {
                 candidates.append(homography)
             }
         }
-        return leastDoubtfulHomographies(among: candidates)
+        return candidates
     }
 
     /// The consecutive capture gaps whose measured duration is not one nominal step:
@@ -519,6 +534,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         for index in entries.indices {
             let frame = entries[index].frame
             switch classifyStarHomography(measured[index],
+                                          imageWidth: config.imageWidth,
+                                          imageHeight: config.imageHeight,
                                           probes: probes,
                                           partnerSet: measuredSet)
             {
@@ -1375,6 +1392,8 @@ enum StarHomographyVerdict {
 /// trusting `partitionWarps` alone.
 func classifyStarHomography(
   _ homography: HomographyResultsCodable?,
+  imageWidth: Int = 0,
+  imageHeight: Int = 0,
   probes: [(x: Double, y: Double)]?,
   partnerSet: (Int) -> HomographyResultsCodable?
 ) -> StarHomographyVerdict {
@@ -1384,7 +1403,7 @@ func classifyStarHomography(
           })
     else { return .needsRepair(reciprocityScore: nil) }
 
-    let partition = homography.partitionWarps()
+    let partition = homography.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
     guard !partition.good.isEmpty else { return .needsRepair(reciprocityScore: nil) }
 
     // computed once, and used for both the corroboration decision and the frame's score
@@ -1538,18 +1557,62 @@ func retargetNeighborHomography(
 /// The sets in `candidates` with the fewest suspect warps, ignoring any that has an
 /// unsolved neighbor or no warp the checks trust.  Empty when none qualifies.
 func leastDoubtfulHomographies(
-  among candidates: [HomographyResultsCodable]
+  among candidates: [HomographyResultsCodable],
+  imageWidth: Int = 0,
+  imageHeight: Int = 0
 ) -> [HomographyResultsCodable] {
     let scored: [(set: HomographyResultsCodable, suspect: Int)] = candidates.compactMap { set in
         guard !set.neighborHomography.isEmpty,
               set.neighborHomography.allSatisfy({ $0.homography != nil })
         else { return nil }
-        let partition = set.partitionWarps()
+        let partition = set.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
         guard !partition.good.isEmpty else { return nil }
         return (set, partition.suspect.count)
     }
     guard let fewest = scored.map(\.suspect).min() else { return [] }
     return scored.filter { $0.suspect == fewest }.map(\.set)
+}
+
+/// The last resort for a static sequence whose stars move further between frames than
+/// `partitionWarps` expects: the sets whose warps all failed on magnitude alone and that
+/// agree with one another.
+///
+/// Each set's shift is the median of its warps' translation per frame of distance, as a
+/// vector, so that sets moving equally fast in different directions do not agree.  A set
+/// agrees when it lies within the slope band (8%) of the median shift.  Nil unless more
+/// than half of the eligible sets, and at least two, agree: one set, or a scatter of bad
+/// fits on cloud, proves nothing.  `shift` is the length of the median shift in pixels.
+func consistentFastHomographies(
+  among candidates: [HomographyResultsCodable],
+  imageWidth: Int = 0,
+  imageHeight: Int = 0
+) -> (sets: [HomographyResultsCodable], shift: Double)? {
+    func middle(_ values: [Double]) -> Double { values.sorted()[values.count/2] }
+
+    let eligible: [(set: HomographyResultsCodable, x: Double, y: Double)] =
+      candidates.compactMap { set in
+          guard set.neighborHomography.allSatisfy({ ($0.homography?.count ?? 0) >= 6 })
+          else { return nil }
+          let partition = set.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
+          guard partition.good.isEmpty,
+                !partition.oversized.isEmpty,
+                partition.oversized.count == partition.suspect.count
+          else { return nil }
+          let shifts = partition.oversized.compactMap { warp -> (x: Double, y: Double)? in
+              guard let m = warp.homography else { return nil }
+              let d = Double(warp.frameIndex - set.frameIndex)
+              return (x: m[2]/d, y: m[5]/d)
+          }
+          return (set, middle(shifts.map(\.x)), middle(shifts.map(\.y)))
+      }
+    guard !eligible.isEmpty else { return nil }
+
+    let x = middle(eligible.map(\.x))
+    let y = middle(eligible.map(\.y))
+    let shift = hypot(x, y)
+    let agreeing = eligible.filter { hypot($0.x - x, $0.y - y) <= shift * 0.08 }
+    guard agreeing.count >= 2, agreeing.count * 2 > eligible.count else { return nil }
+    return (agreeing.map(\.set), shift)
 }
 
 func medianHomography(

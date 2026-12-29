@@ -89,19 +89,39 @@ public struct HomographyResultsCodable: Codable, Sendable {
     public struct WarpPartition: Sendable {
         public let good: [AlignmentWarpInfoCodable]
         public let suspect: [AlignmentWarpInfoCodable]
+        /// The members of `suspect` that failed on magnitude alone: they passed the slope
+        /// and translation tests and only move further than `maxDivergence` allows.
+        public let oversized: [AlignmentWarpInfoCodable]
+    }
+
+    /// How far, in pixels per frame of distance, a warp may move before it is distrusted.
+    /// `deviation` is roughly a shift in full resolution pixels, so the 20px that suits a
+    /// 6000x4000 frame is scaled by the frame's diagonal.  20 when the size is not known.
+    public static func maxDivergence(imageWidth: Int, imageHeight: Int) -> Double {
+        let limit: Double = 20
+        guard imageWidth > 0, imageHeight > 0 else { return limit }
+        return limit * (hypot(Double(imageWidth), Double(imageHeight)) / hypot(6000, 4000))
     }
 
     // apply some basic heurstics to the neighbor homography to see if it looks ok
     // weeds out some obvously bad homographies
     public var alignmentLooksOk: Bool {
-        let partition = partitionWarps()
+        looksAligned(imageWidth: 0, imageHeight: 0)
+    }
+
+    /// `alignmentLooksOk` for a frame of a known size.
+    public func looksAligned(imageWidth: Int, imageHeight: Int) -> Bool {
+        let partition = partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
         return !partition.good.isEmpty && partition.suspect.isEmpty
     }
 
     /// Sort this frame's neighbor homographies by the heuristics `alignmentLooksOk`
     /// applies, but report the split instead of collapsing it to one Bool.  Same
     /// checks, same thresholds — `alignmentLooksOk` is defined in terms of this.
-    public func partitionWarps() -> WarpPartition {
+    public func partitionWarps(imageWidth: Int = 0, imageHeight: Int = 0) -> WarpPartition {
+
+        let maxHomographyDivergence = Self.maxDivergence(imageWidth: imageWidth,
+                                                         imageHeight: imageHeight)
 
         // A warp to this frame itself has no distance to take a slope over, and says
         // nothing about a neighbor, so it is in neither half of the split.
@@ -117,6 +137,7 @@ public struct HomographyResultsCodable: Codable, Sendable {
 
         var goodWarps: [AlignmentWarpInfoCodable] = []
         var badWarps: [AlignmentWarpInfoCodable] = []
+        var oversizedWarps: [AlignmentWarpInfoCodable] = []
 
         // Translation smoothness check: in a well-aligned moving timelapse,
         // each neighbor's tx and ty should track a roughly linear function of
@@ -185,7 +206,6 @@ public struct HomographyResultsCodable: Codable, Sendable {
                range but whose translation direction is wrong
              */
 
-            let maxHomographyDivergence: Double = 20 // XXX make this a parameter
             let maxSlopeDivergence: Double = 1.08    // XXX make this a parameter
 
             let slopeOk = !slopeTestApplies ||
@@ -214,10 +234,11 @@ public struct HomographyResultsCodable: Codable, Sendable {
                 goodWarps.append(homography)
             } else {
                 badWarps.append(homography)
+                if slopeOk, translationOk { oversizedWarps.append(homography) }
             }
         }
 
-        return WarpPartition(good: goodWarps, suspect: badWarps)
+        return WarpPartition(good: goodWarps, suspect: badWarps, oversized: oversizedWarps)
     }
 
     // There is deliberately no way to drop individual neighbors from a set here.  It was

@@ -222,7 +222,7 @@ enum Ingest {
     /// For a `user-upload` submission: renames every listed file on disk to a neutral name
     /// (`frames/frame-0001.<ext>`, `masks/frame-0001.<ext>`, `interaction/frame-0001-band.<ext>`, ...),
     /// rewrites submission.json to match, replaces the scene group and the sequence name, and
-    /// returns the reloaded submission. The bytes are untouched, so every sha256 stays valid.
+    /// returns the reloaded submission. A copy in `masks-submitted/` follows its mask's new name. The bytes are untouched, so every sha256 stays valid.
     /// Anything else (the maintainer's own corpus) returns nil and keeps its names.
     static func neutralize(_ submission: Submission) throws -> Neutralized? {
         guard submission.source == "user-upload" else { return nil }
@@ -302,6 +302,15 @@ enum Ingest {
         top["sequence"] = sequence
         let data = try JSONSerialization.data(
             withJSONObject: top, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+
+        // a mask revised before accepting has its submitted copy under the same, user's, name
+        let submitted = moves.compactMap { pair -> (from: String, to: String)? in
+            guard pair.from.hasPrefix("masks/"), pair.to.hasPrefix("masks/") else { return nil }
+            let folder = Submission.submittedMasksFolder
+            return ("\(folder)/" + pair.from.dropFirst("masks/".count),
+                    "\(folder)/" + pair.to.dropFirst("masks/".count))
+        }
+        moves += submitted
 
         let directory = submission.directory
         try relocate(moves, in: directory)

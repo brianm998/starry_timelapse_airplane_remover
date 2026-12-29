@@ -49,6 +49,8 @@ enum HorizonSubmissionPrompt {
 struct HorizonSubmissionEstimate: Sendable, Equatable {
     let bytes: Int
     let frames: Int
+    /// The painted frames among them, those of earlier sessions included.
+    let paintedFrames: [Int]
 }
 
 /// Where an upload stands, as the uploader says.
@@ -59,6 +61,8 @@ struct HorizonUploadStatus: Sendable, Equatable {
     var submissionID: String? = nil
     var errorMessage: String? = nil
     var retryable = false
+    /// How many horizons the submission carries; 0 when not said.
+    var horizonCount = 0
 }
 
 protocol HorizonUploadFollowing: Sendable {
@@ -86,7 +90,8 @@ struct LiveHorizonUploadQueue: HorizonUploadResuming {
     static func status(_ snapshot: HorizonUploadSnapshot) -> HorizonUploadStatus {
         HorizonUploadStatus(state: snapshot.state, bytesSent: snapshot.bytesSent, bytesTotal: snapshot.bytesTotal,
                             submissionID: snapshot.submissionID,
-                            errorMessage: snapshot.errorMessage ?? snapshot.errorCode, retryable: snapshot.retryable)
+                            errorMessage: snapshot.errorMessage ?? snapshot.errorCode, retryable: snapshot.retryable,
+                            horizonCount: snapshot.horizonCount)
     }
 
     func resume() async -> [String] {
@@ -120,7 +125,8 @@ struct LiveHorizonSubmissionBackend: HorizonSubmissionBackend {
     func estimate(_ options: HorizonSubmissionOptions) async throws -> HorizonSubmissionEstimate {
         let plan = try await builder.plan(options)
         return HorizonSubmissionEstimate(bytes: plan.estimatedBytes,
-                                         frames: plan.maskedFrames.count + plan.extraFrames.count)
+                                         frames: plan.maskedFrames.count + plan.extraFrames.count,
+                                         paintedFrames: plan.maskedFrames)
     }
 
     func start(_ options: HorizonSubmissionOptions) async throws -> String {
@@ -189,6 +195,14 @@ final class HorizonSubmissionDialogModel: Identifiable {
     }
     private(set) var estimate: Estimate = .estimating
     private(set) var preview: CGImage? = nil
+    /// The painted frames of the last estimate that answered; kept while another is asked or fails.
+    private var paintedCount: Int? = nil
+
+    /// How many horizons Send sends.  A stationary sequence has one mask however many frames were painted; a moving
+    /// one sends every painted frame on disk, which only the estimate knows.
+    var horizonCount: Int {
+        isStationary ? 1 : paintedCount ?? request.saves.count
+    }
 
     @ObservationIgnored private var estimating: Task<Void, Never>? = nil
     @ObservationIgnored var onSend: (HorizonSubmissionOptions) -> Void = { _ in }
@@ -238,6 +252,7 @@ final class HorizonSubmissionDialogModel: Identifiable {
             }
             guard !Task.isCancelled else { return }
             self?.estimate = answer
+            if case .ready(let size) = answer { self?.paintedCount = size.paintedFrames.count }
         }
     }
 
@@ -299,7 +314,7 @@ final class HorizonSubmissionFlow {
                question: HorizonSubmissionQuestion,
                backend: @escaping @MainActor () -> (any HorizonSubmissionBackend)?,
                preview: @escaping @Sendable (Int) async -> CGImage?,
-               send: @escaping @MainActor (any HorizonSubmissionBackend, HorizonSubmissionOptions) -> Void,
+               send: @escaping @MainActor (any HorizonSubmissionBackend, HorizonSubmissionOptions, Int) -> Void,
                reopen: @escaping @MainActor (HorizonSubmissionRequest) -> Void)
     {
         let recorded = saves
@@ -320,9 +335,10 @@ final class HorizonSubmissionFlow {
             let index = request.preview.frameIndex
             let model = HorizonSubmissionDialogModel(request: request, isStationary: isStationary, backend: backend,
                                                      loadPreview: { await preview(index) })
-            model.onSend = { [weak self] options in
+            model.onSend = { [weak self, weak model] options in
+                let count = model?.horizonCount ?? 1
                 self?.dialog = nil
-                send(backend, options)
+                send(backend, options, count)
             }
             model.onNotNow = { [weak self] in self?.dialog = nil }
             model.onBackToPainting = { [weak self] in

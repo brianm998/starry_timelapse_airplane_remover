@@ -94,7 +94,9 @@ struct AlignmentWindowView: View {
                             Text(localized("ui.deviation_in_star_alignment"))
                             AlignmentDeviationChart(
                               frames: viewModel.starAlignmentInfo,
-                              foregroundColor: .gray
+                              foregroundColor: .gray,
+                              imageWidth: viewModel.config.config().imageWidth,
+                              imageHeight: viewModel.config.config().imageHeight
                             )
                               .frame(minHeight: 320)
                         }
@@ -112,7 +114,9 @@ struct AlignmentWindowView: View {
                             Text(localized("ui.deviation_in_earth_alignment"))
                             AlignmentDeviationChart(
                               frames: viewModel.earthAlignmentInfo,
-                              foregroundColor: .gray
+                              foregroundColor: .gray,
+                              imageWidth: viewModel.config.config().imageWidth,
+                              imageHeight: viewModel.config.config().imageHeight
                             )
                               .frame(minHeight: 320)
                         }
@@ -467,10 +471,14 @@ struct AlignmentDeviationChart: View {
 
     init(
       frames: [[AlignmentWarpInfoCodable]],
-      foregroundColor: Color
+      foregroundColor: Color,
+      imageWidth: Int,
+      imageHeight: Int
     ) {
         self.init(
-          index: PointIndex(AlignmentDeviationChart.deviationPoints(frames: frames)),
+          index: PointIndex(AlignmentDeviationChart.deviationPoints(frames: frames,
+                                                                    imageWidth: imageWidth,
+                                                                    imageHeight: imageHeight)),
           frames: frames,
           examplePoints: nil,
           foregroundColor: foregroundColor,
@@ -761,12 +769,6 @@ struct AlignmentDeviationChart: View {
 
         if lower < upper { xDomain = lower ... upper }
     }
-    
-    func makeDeviationPoints(
-      frames: [[AlignmentWarpInfoCodable]]
-    ) -> [DeviationPoint] {
-        AlignmentDeviationChart.deviationPoints(frames: frames)
-    }
 }
 
 extension AlignmentDeviationChart {
@@ -777,7 +779,9 @@ extension AlignmentDeviationChart {
     /// Internal rather than private so the starTests target can check the marking against
     /// real homographies; nothing here touches the view or the environment.
     static func deviationPoints(
-      frames: [[AlignmentWarpInfoCodable]]
+      frames: [[AlignmentWarpInfoCodable]],
+      imageWidth: Int = 0,
+      imageHeight: Int = 0
     ) -> [DeviationPoint] {
 
         var points: [DeviationPoint] = []
@@ -795,7 +799,8 @@ extension AlignmentDeviationChart {
             // away" — see `HomographyResultsCodable.partitionWarps`.
             let suspect = Set(
               HomographyResultsCodable(for: baseFrameIndex, with: neighbors)
-                .partitionWarps().suspect.map(\.frameIndex)
+                .partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
+                .suspect.map(\.frameIndex)
             )
 
             for neighbor in neighbors {

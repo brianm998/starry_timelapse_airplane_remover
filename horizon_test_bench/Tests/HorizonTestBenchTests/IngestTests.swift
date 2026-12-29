@@ -970,4 +970,168 @@ final class IngestTests: XCTestCase {
         XCTAssertThrowsError(try Ingest.reject(id: "a", root: root))
         XCTAssertTrue(exists(dir + "/submission.json"))
     }
+
+    // MARK: - revise-mask
+
+    /// A reviewed submission, and an image with the horizon at row 40 instead of 60.
+    func reviewed(
+        _ id: String, source: String = "maintainer", stem: String = "f"
+    ) throws -> (dir: String, image: String) {
+        let dir = try submission(id, stem: stem, source: source)
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        masks[0]["painted_by"] = "kept"
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        try IngestReview.run(root: root, only: id, log: { _ in })
+        let image = root + "/new-\(id).png"
+        // values either side of half range, which a revision turns into 0 and 255
+        try writeImage(image, width: 200, height: 100) { _, y in y < 40 ? 128 : 127 }
+        return (dir, image)
+    }
+
+    func revise(
+        _ id: String, from image: String? = nil, mask: String = "masks/horizon.png",
+        replace: ((String, String) throws -> Void)? = nil
+    ) throws {
+        try IngestRevise.run(
+            id: id, root: root, mask: mask, source: image.map { .image($0) } ?? .submitted,
+            replace: replace ?? { try IngestRevise.rename($0, over: $1) }, log: { _ in })
+    }
+
+    /// Every file under `directory` with its bytes.
+    func snapshot(_ directory: String) throws -> [String: Data] {
+        var out: [String: Data] = [:]
+        for rel in try FileManager.default.subpathsOfDirectory(atPath: directory) {
+            out[rel] = FileManager.default.contents(atPath: directory + "/" + rel) ?? Data()
+        }
+        return out
+    }
+
+    func maskEntry(_ dir: String) throws -> [String: Any] {
+        let json = try readJSON(dir + "/submission.json")
+        return try XCTUnwrap((json["masks"] as? [[String: Any]])?.first)
+    }
+
+    // A1
+    func testRevisingAMaskPassesTheChecksAndKeepsTheSubmittedOne() throws {
+        let (dir, image) = try reviewed("a")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/horizon.png")
+        var expected = try readJSON(dir + "/submission.json")
+
+        try revise("a", from: image)
+
+        XCTAssertEqual(try codes("a").filter(\.isHard), [])
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/horizon.png"),
+                       submitted)
+        let mask = try XCTUnwrap(IngestImage.load(dir + "/masks/horizon.png"))
+        XCTAssertEqual(mask.componentsPerPixel, 1)
+        XCTAssertEqual(mask.bitsPerComponent, 8)
+        XCTAssertEqual(IngestImage.level(mask, x: 5, y: 39), 255)
+        XCTAssertEqual(IngestImage.level(mask, x: 5, y: 40), 0)
+        // only the sha changed
+        var masks = try XCTUnwrap(expected["masks"] as? [[String: Any]])
+        masks[0]["sha256"] = try CorpusLoader.sha256Hex(path: dir + "/masks/horizon.png")
+        expected["masks"] = masks
+        XCTAssertEqual(try readJSON(dir + "/submission.json") as NSDictionary, expected as NSDictionary)
+        XCTAssertTrue(exists(dir + "/review/findings.json"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir + "/masks"), ["horizon.png"])
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: dir)
+            .contains { $0.hasPrefix(".revise") })
+        try accept("a")
+        _ = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+    }
+
+    // A2
+    func testASecondRevisionKeepsTheFirstCopyAndRevertRestoresIt() throws {
+        let (dir, image) = try reviewed("a")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/horizon.png")
+        let sha = try XCTUnwrap(maskEntry(dir)["sha256"] as? String)
+        try revise("a", from: image)
+        let second = root + "/second.png"
+        try writeImage(second, width: 200, height: 100) { _, y in y < 50 ? 255 : 0 }
+        try revise("a", from: second)
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/horizon.png"),
+                       submitted)
+        XCTAssertNotEqual(try maskEntry(dir)["sha256"] as? String, sha)
+
+        try revise("a")
+
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks/horizon.png"), submitted)
+        XCTAssertEqual(try maskEntry(dir)["sha256"] as? String, sha)
+        XCTAssertEqual(try codes("a").filter(\.isHard), [])
+    }
+
+    // A3
+    func testRefusedRevisionsChangeNothing() throws {
+        let (dir, image) = try reviewed("a")
+        let small = root + "/small.png", sky = root + "/sky.png", ground = root + "/ground.png"
+        try writeImage(small, width: 100, height: 50) { _, y in y < 20 ? 255 : 0 }
+        try writeImage(sky, width: 200, height: 100) { _, _ in 200 }
+        try writeImage(ground, width: 200, height: 100) { _, _ in 20 }
+        let text = root + "/text.png"
+        try Data("not an image".utf8).write(to: URL(fileURLWithPath: text))
+        let before = try snapshot(root)
+
+        for bad in [small, sky, ground, text, root + "/absent.png"] {
+            XCTAssertThrowsError(try revise("a", from: bad), bad)
+        }
+        for mask in ["masks/other.png", "frames/f0.png", "horizon.png", "masks/../masks/horizon.png"] {
+            XCTAssertThrowsError(try revise("a", from: image, mask: mask), mask)
+        }
+        for id in ["..", "", ".hidden", "../a", "missing"] {
+            XCTAssertThrowsError(try revise(id, from: image), id)
+        }
+        XCTAssertThrowsError(try revise("a"), "nothing to revert")
+        XCTAssertEqual(try snapshot(root), before)
+
+        try FileManager.default.removeItem(atPath: dir + "/review/findings.json")
+        let unreviewed = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", from: image))
+        XCTAssertEqual(try snapshot(root), unreviewed)
+    }
+
+    // A4
+    func testAFailedJSONWriteLeavesTheOldMaskAndJSON() throws {
+        let (_, image) = try reviewed("a")
+        func failing(_ from: String, _ to: String) throws {
+            if to.hasSuffix("submission.json") { throw CorpusError("disk full") }
+            try IngestRevise.rename(from, over: to)
+        }
+        let before = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", from: image, replace: failing))
+        XCTAssertEqual(try snapshot(root), before)
+
+        // with a submitted copy already there, that copy stays
+        try revise("a", from: image)
+        let revised = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", replace: failing))
+        XCTAssertEqual(try snapshot(root), revised)
+    }
+
+    // A5
+    func testAcceptingARevisedUserUploadRenamesTheSubmittedCopy() throws {
+        let (dir, image) = try reviewed("u", source: "user-upload", stem: "IMG_Smith")
+        // the user's own mask name
+        try FileManager.default.moveItem(
+            atPath: dir + "/masks/horizon.png", toPath: dir + "/masks/Smith.png")
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        masks[0]["file"] = "masks/Smith.png"
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/Smith.png")
+        try revise("u", from: image, mask: "masks/Smith.png")
+
+        XCTAssertThrowsError(try accept("u", precision: nil))
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/Smith.png"),
+                       submitted)
+        XCTAssertFalse(exists(dir + "/masks-submitted/mask-0001.png"))
+
+        let sample = try accept("u")
+        XCTAssertEqual(sample.masks.map(\.file), ["masks/mask-0001.png"])
+        let moved = root + "/corpus/stationary/u/masks-submitted"
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved), ["mask-0001.png"])
+        XCTAssertEqual(FileManager.default.contents(atPath: moved + "/mask-0001.png"), submitted)
+    }
 }

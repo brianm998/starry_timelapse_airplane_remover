@@ -711,7 +711,7 @@ public final class ImageSequenceViewModel {
               guard paths.indices.contains(index) else { return nil }
               return await HorizonSubmissionPreview.load(paths[index])
           },
-          send: { backend, options in uploads.submit(backend, options) },
+          send: { backend, options, count in uploads.submit(backend, options, horizonCount: count) },
           reopen: { [weak self] request in self?.backToHorizonPainting(request) })
     }
 

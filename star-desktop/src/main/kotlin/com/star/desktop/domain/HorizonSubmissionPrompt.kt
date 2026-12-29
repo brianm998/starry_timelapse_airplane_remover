@@ -67,7 +67,12 @@ object HorizonSubmissionPrompt {
 }
 
 /** What would be sent. */
-data class HorizonSubmissionEstimate(val bytes: Long, val frames: Int)
+data class HorizonSubmissionEstimate(
+    val bytes: Long,
+    val frames: Int,
+    /** The painted frames among them, those of earlier sessions included. */
+    val paintedFrames: List<Int>,
+)
 
 /** One explicit save of the painter's: the saved line, per column of a view [width] by [height]. */
 data class HorizonSave(val frameIndex: Int, val corrected: Boolean, val line: List<Int>, val width: Int, val height: Int)
@@ -128,6 +133,16 @@ class HorizonSubmissionDialogModel(
     var preview by mutableStateOf<ImageBitmap?>(null)
         private set
 
+    /** The painted frames of the last estimate that answered; kept while another is asked or fails. */
+    private var paintedCount by mutableStateOf<Int?>(null)
+
+    /**
+     * How many horizons Send sends. A stationary sequence has one mask however many frames were painted; a moving one sends every
+     * painted frame on disk, which only the estimate knows.
+     */
+    val horizonCount: Int
+        get() = if (isStationary) 1 else paintedCount ?: request.saves.size
+
     private var estimating: Job? = null
 
     var onSend: (HorizonSubmissionOptions) -> Unit = {}
@@ -166,6 +181,7 @@ class HorizonSubmissionDialogModel(
             } catch (e: Throwable) {
                 Estimate.Failed(e.message ?: e.toString())
             }
+            (estimate as? Estimate.Ready)?.let { paintedCount = it.size.paintedFrames.size }
         }
     }
 
@@ -233,7 +249,7 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
         startupIndices: List<Int>?,
         relayConfigured: Boolean,
         makeDialog: (HorizonSubmissionRequest) -> HorizonSubmissionDialogModel,
-        send: (HorizonSubmissionOptions) -> Unit,
+        send: (HorizonSubmissionOptions, Int) -> Unit,
         reopen: (HorizonSubmissionRequest) -> Unit,
     ) {
         val recorded = saves
@@ -247,7 +263,7 @@ class HorizonSubmissionFlow(private val question: HorizonSubmissionQuestion) {
         question.offer {
             if (offeredFor != closed) return@offer
             val model = makeDialog(request)
-            model.onSend = { options -> _dialog.value = null; send(options) }
+            model.onSend = { options -> _dialog.value = null; send(options, model.horizonCount) }
             model.onNotNow = { _dialog.value = null }
             model.onBackToPainting = {
                 _dialog.value = null
@@ -272,7 +288,7 @@ class HorizonSubmissionUploads(private val scope: CoroutineScope, private val re
         val isTerminal: Boolean get() = this is Done || this is Failed
     }
 
-    data class Item(val key: Long, val uploadId: String?, val state: State)
+    data class Item(val key: Long, val uploadId: String?, val state: State, val horizonCount: Int = 1)
 
     private val _items = MutableStateFlow<List<Item>>(emptyList())
     val items: StateFlow<List<Item>> = _items.asStateFlow()
@@ -280,9 +296,9 @@ class HorizonSubmissionUploads(private val scope: CoroutineScope, private val re
     private var keys = 0L
 
     /** Package and upload in the background. Returns at once. */
-    fun submit(sessionId: String, options: HorizonSubmissionOptions): Job {
+    fun submit(sessionId: String, options: HorizonSubmissionOptions, horizonCount: Int = 1): Job {
         val key = ++keys
-        _items.update { it + Item(key, null, State.Preparing) }
+        _items.update { it + Item(key, null, State.Preparing, horizonCount) }
         return scope.launch {
             val uploadId = try {
                 repository.start(sessionId, options)
@@ -297,7 +313,7 @@ class HorizonSubmissionUploads(private val scope: CoroutineScope, private val re
             _items.update { all ->
                 all.filterNot { it.uploadId == uploadId && it.key != key }.map { if (it.key == key) it.copy(uploadId = uploadId) else it }
             }
-            follow(uploadId) { event, state -> set(key, state) }
+            follow(uploadId) { event, state -> set(key, state, event.horizonCount) }
             // Ended with nothing to say: cancelled, or nothing in this run can move it.
             _items.update { all -> all.filterNot { it.key == key && !it.state.isTerminal } }
         }
@@ -312,11 +328,11 @@ class HorizonSubmissionUploads(private val scope: CoroutineScope, private val re
         follow("") { event, state ->
             val known = _items.value.filter { it.uploadId == event.uploadId }
             if (known.isNotEmpty()) {
-                known.forEach { set(it.key, state) }
+                known.forEach { set(it.key, state, event.horizonCount) }
             } else if (!state.isTerminal) {
                 val key = ++keys
                 adopted += key
-                _items.update { it + Item(key, event.uploadId, state) }
+                _items.update { it + Item(key, event.uploadId, state, maxOf(1, event.horizonCount)) }
             }
         }
         _items.update { all -> all.filterNot { it.key in adopted && !it.state.isTerminal } }
@@ -327,8 +343,11 @@ class HorizonSubmissionUploads(private val scope: CoroutineScope, private val re
         _items.update { all -> all.filterNot { it.key == key && it.state.isTerminal } }
     }
 
-    private fun set(key: Long, state: State) {
-        _items.update { all -> all.map { if (it.key == key) it.copy(state = state) else it } }
+    /** A [horizonCount] of 0 says nothing about it. */
+    private fun set(key: Long, state: State, horizonCount: Int = 0) {
+        _items.update { all ->
+            all.map { if (it.key == key) it.copy(state = state, horizonCount = if (horizonCount > 0) horizonCount else it.horizonCount) else it }
+        }
     }
 
     /** One upload's events (until it is cancelled) or, for an empty id, every upload's. A stream that fails just ends. */

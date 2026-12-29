@@ -356,14 +356,15 @@ enum Mapping {
         return out
     }
 
-    static func protoHomographyResults(_ h: HomographyResultsCodable, includeHomography: Bool) -> Star_V1_HomographyResults {
+    static func protoHomographyResults(_ h: HomographyResultsCodable, includeHomography: Bool,
+                                       imageWidth: Int = 0, imageHeight: Int = 0) -> Star_V1_HomographyResults {
         var out = Star_V1_HomographyResults()
         out.frameIndex = Int32(h.frameIndex)
         out.compositeDeviation = h.compositeDeviation
-        out.alignmentLooksOk = h.alignmentLooksOk
+        out.alignmentLooksOk = h.looksAligned(imageWidth: imageWidth, imageHeight: imageHeight)
         // Worked out here, on the whole set with its matrices, whatever the client asked to be sent: the heuristics fit a line through all of
         // a frame's neighbors, so a client given only the deviations could not reproduce them.
-        let suspect = Set(h.partitionWarps().suspect.map(\.frameIndex))
+        let suspect = Set(h.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight).suspect.map(\.frameIndex))
         out.neighbors = h.neighborHomography.map {
             protoNeighborHomography($0, includeHomography: includeHomography, suspect: suspect.contains($0.frameIndex))
         }
@@ -581,7 +582,9 @@ enum Mapping {
             encoder: c.encoder,
             pixelFormat: c.pixelFormat,
             muxer: c.muxer,
-            hasAudio: c.hasAudio
+            hasAudio: c.hasAudio,
+            color: c.videoColor,
+            lines: c.videoLines
         )
     }
 
@@ -606,7 +609,8 @@ enum Mapping {
     }
 
     // Returns nil when the VideoEncodeSettings carries no codec (i.e. the client omitted it).
-    static func videoInfo(from proto: Star_V1_VideoEncodeSettings, hasAudio: Bool) -> VideoInfo? {
+    static func videoInfo(from proto: Star_V1_VideoEncodeSettings, hasAudio: Bool,
+                          color: VideoColor = VideoColor(), lines: Int? = nil) -> VideoInfo? {
         guard !proto.codec.isEmpty,
               let codec  = FFmpegCodec(rawValue: proto.codec),
               let pixFmt = FFmpegPixelFormat(rawValue: proto.pixelFormat),
@@ -621,7 +625,9 @@ enum Mapping {
             pixelFormat: pixFmt,
             muxer: muxer,
             hasAudio: hasAudio,
-            resolution: OutputResolution(height: Int(proto.outputHeight))
+            resolution: OutputResolution(height: Int(proto.outputHeight)),
+            color: color,
+            lines: lines
         )
     }
 
@@ -757,6 +763,7 @@ enum Mapping {
         event.errorCode = snapshot.errorCode ?? ""
         event.errorMessage = snapshot.errorMessage ?? ""
         event.retryable = snapshot.retryable
+        event.horizonCount = Int32(snapshot.horizonCount)
         return event
     }
 }

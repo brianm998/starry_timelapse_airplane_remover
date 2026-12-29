@@ -28,6 +28,8 @@ final class HorizonSubmissionUploads {
         let id: UUID
         var uploadID: String?
         var state: State
+        /// How many horizons it sends.
+        var horizonCount = 1
     }
 
     private(set) var items: [Item] = []
@@ -53,9 +55,11 @@ final class HorizonSubmissionUploads {
 
     /// Package and upload in the background.  Returns at once.
     @discardableResult
-    func submit(_ backend: any HorizonSubmissionBackend, _ options: HorizonSubmissionOptions) -> Task<Void, Never> {
+    func submit(_ backend: any HorizonSubmissionBackend, _ options: HorizonSubmissionOptions,
+                horizonCount: Int = 1) -> Task<Void, Never>
+    {
         let key = UUID()
-        items.append(Item(id: key, uploadID: nil, state: .preparing))
+        items.append(Item(id: key, uploadID: nil, state: .preparing, horizonCount: horizonCount))
         packaging += 1
         return Task(priority: .utility) {
             let uploadID: String
@@ -94,15 +98,17 @@ final class HorizonSubmissionUploads {
         if packaging == 0 { packagingEnded() }
     }
 
-    private func set(_ key: UUID, _ state: State) {
-        if let index = items.firstIndex(where: { $0.id == key }) { items[index].state = state }
+    private func set(_ key: UUID, _ state: State, horizonCount: Int = 0) {
+        guard let index = items.firstIndex(where: { $0.id == key }) else { return }
+        items[index].state = state
+        if horizonCount > 0 { items[index].horizonCount = horizonCount }
     }
 
     private func follow(_ key: UUID, _ uploadID: String, _ source: any HorizonUploadFollowing) async {
         if let updates = await source.updates(uploadID) {
             for await status in updates {
                 guard let state = Self.state(status, uploadID: uploadID) else { break }
-                set(key, state)
+                set(key, state, horizonCount: status.horizonCount)
             }
         }
         // Ended with nothing to say: cancelled, or nothing in this run can move it.
@@ -123,13 +129,20 @@ struct HorizonUploadIndicatorView: View {
         .padding(12)
     }
 
-    static func text(_ state: HorizonSubmissionUploads.State) -> String {
-        switch state {
-        case .preparing:              localized("ui.horizon_submission.upload.preparing")
-        case .uploading(let percent): localized("ui.horizon_submission.upload.uploading", percent)
+    static func text(_ state: HorizonSubmissionUploads.State, horizonCount: Int = 1) -> String {
+        let many = horizonCount > 1
+        return switch state {
+        case .preparing:
+            many ? localized("ui.horizon_submission.upload.preparing_many", horizonCount)
+                 : localized("ui.horizon_submission.upload.preparing")
+        case .uploading(let percent):
+            many ? localized("ui.horizon_submission.upload.uploading_many", horizonCount, percent)
+                 : localized("ui.horizon_submission.upload.uploading", percent)
         case .waiting:                localized("ui.horizon_submission.upload.waiting")
         case .finishing:              localized("ui.horizon_submission.upload.finishing")
-        case .done(let id):           localized("ui.horizon_submission.upload.done", id)
+        case .done(let id):
+            many ? localized("ui.horizon_submission.upload.done_many", horizonCount, id)
+                 : localized("ui.horizon_submission.upload.done", id)
         case .failed(let reason, _):  localized("ui.horizon_submission.upload.failed", reason)
         }
     }
@@ -148,7 +161,7 @@ struct HorizonUploadIndicatorView: View {
                 ProgressView().controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(Self.text(item.state))
+                Text(Self.text(item.state, horizonCount: item.horizonCount))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("horizon_upload.status")

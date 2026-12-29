@@ -7,6 +7,8 @@ import Combine
 // below the image frame and above the filmstrip and scrub bar
 
 struct BottomRightView: View {
+    static let gearSize: CGFloat = 28
+
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
     @Environment(FrameGraphViewModel.self) var frameGraphViewModel: FrameGraphViewModel
 
@@ -78,7 +80,7 @@ struct BottomRightView: View {
                 
                 let frameView = viewModel.currentFrameView
                 
-                VStack(alignment: .trailing) {
+                VStack(alignment: .trailing, spacing: 0) {
                     let numPurgatory = viewModel.frameSaveQueue.purgatoryCount
                     if numPurgatory > 0 {
                         Text(localized("ui.n_frames_in_purgatory", numPurgatory))
@@ -97,6 +99,7 @@ struct BottomRightView: View {
                           .foregroundColor(.green)
                     }
                 }
+                  .font(.system(size: BottomBarContent.countFontSize))
 
                 if viewModel.isProcessingFrames {
                     ProgressView()
@@ -150,7 +153,7 @@ struct BottomRightView: View {
                 }
                  */
                 
-                VStack {
+                VStack(spacing: 0) {
                     if let _ = frameView.outlierViews, frameView.cleanMethod.usesOutliers {
                         
                         if let numPositive = frameView.frameObserver.numberOfPositiveOutliers {
@@ -177,13 +180,16 @@ struct BottomRightView: View {
                         }
                     }
                 }
+                  .font(.system(size: BottomBarContent.countFontSize))
+                  .frame(maxHeight: BottomBarRow.height)
+                  .clipped()
 
                 Space(width: 5)
 
                 ProcessingButtonsView()
 
                 EditableFrameNumberView()
-
+                  .bottomBarPart(.frameNumber)
 
                 Button() {
                     withAnimation {
@@ -191,7 +197,7 @@ struct BottomRightView: View {
                     }
                 } label: {
                     Text("⚙")
-                      .font(.system(size: 60))
+                      .font(.system(size: Self.gearSize))
                       .foregroundColor(.white)
                       .help(localized("ui.show_settings"))
                 }
@@ -200,9 +206,6 @@ struct BottomRightView: View {
                 
                 ExpandUpButton($viewModel.showFilmstrip)
             } else {
-                Spacer()
-                  .border(.purple)
-
                 // show current frame number on the side
                 // but not when animating
                 if viewModel.videoPlaying {
