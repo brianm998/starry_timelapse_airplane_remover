@@ -63,3 +63,46 @@ final class OffDisplayWindow: NSWindow {
         XCTAssertEqual(shown.map(\.frame), [], "a test window is showing on a display", file: file, line: line)
     }
 }
+
+extension XCTestCase {
+    /// A model over three small frames on disk, and the directory to remove afterwards.
+    @MainActor
+    func threeFrameModel(configure: (inout Config) -> Void = { _ in }) async throws -> (ImageSequenceViewModel, ConfigManager, URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("refinedrop-\(UUID().uuidString)")
+        let seqDir = dir.appendingPathComponent("seq")
+        try FileManager.default.createDirectory(at: seqDir, withIntermediateDirectories: true)
+        for i in 0..<3 {
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+              bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 24, bitsPerSample: 8,
+              samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
+              colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            try XCTUnwrap(rep.representation(using: .tiff, properties: [:]))
+              .write(to: seqDir.appendingPathComponent(String(format: "frame_%03d.tiff", i)))
+        }
+        var config = Config(
+          outputPath: dir.path, imageSequenceName: "seq", imageSequencePath: dir.path,
+          writeOutlierGroupFiles: false, writeFramePreviewFiles: false,
+          writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
+        config.useGPUForMerge = false
+        let imageSequence = try ImageSequence(dirname: seqDir.path, supportedImageFileTypes: [".tiff"])
+        let imageInfo = try await imageSequence.getImageInfo()
+        config.set(imageInfo: imageInfo)
+        configure(&config)
+        let manager = ConfigManager(configFilename: dir.appendingPathComponent("c.json").path, config: config)
+        let names = [0: "frame_000", 1: "frame_001", 2: "frame_002"]
+        let accessor = ImageAccessor(config: config, imageSequence: imageSequence, frameIndexToBaseNameMap: names)
+
+        let model = ImageSequenceViewModel(viewModel: nil, configManager: manager, trashLevel: 0.5, smallTrashMax: 0)
+        model.set(numberOfFrames: 3)
+        for i in 0..<3 {
+            model.frames[i].frame = try await FrameAirplaneRemover(
+              with: manager, initialConfig: config,
+              width: imageInfo.imageWidth, height: imageInfo.imageHeight,
+              componentsPerPixel: imageInfo.componentsPerPixel, callbacks: Callbacks(),
+              imageSequence: imageSequence, atIndex: i,
+              outputFilename: "\(config.outputPath)/\(config.basename)",
+              baseName: "frame_00\(i)", writeOutputFiles: false, imageAccessor: accessor)
+        }
+        return (model, manager, dir)
+    }
+}

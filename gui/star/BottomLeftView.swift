@@ -42,7 +42,7 @@ struct BottomLeftView: View {
                     //.frame(width: pickerWidth)
                     //                              .background(Color(red: foobar, green: foobar, blue: foobar2))
                     //                              .cornerRadius(5)
-                      .disabled(viewModel.videoPlaying)
+                      .disabled(viewModel.videoPlaying || viewModel.modeSwitchingDisabled)
                       .help(localized("ui.interaction_mode_help"))
                     Spacer().frame(maxWidth: 6, maxHeight: 10)
                     Text(localized("ui.with"))

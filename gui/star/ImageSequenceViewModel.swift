@@ -438,7 +438,42 @@ public final class ImageSequenceViewModel {
     var trashOpacity = 0.7
 
     var interactionMode: InteractionMode = .scrub {
-        didSet { updateFullSizeLinesFrame() }
+        didSet {
+            if oldValue == .edit, interactionMode != .edit { closeHorizonPainterOnLeavingEditMode() }
+            updateFullSizeLinesFrame()
+        }
+    }
+
+    /// The painter lives in the edit view, and so does the "change frame?" alert: left open behind another mode it would
+    /// hold back every frame change with no question shown.  So it closes, saving as it does for H (the toolbar's
+    /// `onDisappear`).  The startup painter has its own Continue / Cancel, and the mode picker is off while it is up.
+    private func closeHorizonPainterOnLeavingEditMode() {
+        guard isShowingHorizonPainter, horizonPainterMode == .normal else { return }
+        isShowingHorizonPainter = false
+        horizonPaintingStarted = false
+        pendingHorizonFrameChange = nil
+    }
+
+    /// Off while the startup horizon painter is up, as the mode menu items are.
+    var modeSwitchingDisabled: Bool { isShowingHorizonPainter && horizonPainterMode == .startup }
+
+    /// How many saves closing the painter has started, and the last one.
+    @ObservationIgnored private(set) var painterCloseSaveCount = 0
+    @ObservationIgnored private(set) var painterCloseSave: Task<Void, Never>?
+
+    /// The automatic save of a painter closed with a horizon on it that was neither saved nor cancelled.
+    func saveHorizonOnPainterClose(frame: FrameAirplaneRemover, paintedY: [Int?], width: Int, height: Int,
+                                   interaction: HorizonPaintInteraction?)
+    {
+        painterCloseSaveCount += 1
+        painterCloseSave = Task {
+            await reportingHorizonSaveFailure {
+                try await frame.saveHorizonReferenceMask(paintedYPerColumn: paintedY,
+                                                         viewWidth: width,
+                                                         viewHeight: height,
+                                                         interaction: interaction)
+            }
+        }
     }
 
     /// The one frame view holding full-size horizon lines: the current frame while the edit view is up.
@@ -545,6 +580,9 @@ public final class ImageSequenceViewModel {
     /// Set by the callers that move the frame on purpose mid-paint (the startup flow's
     /// advance), so they are not asked about.
     private var horizonFrameChangeApproved = false
+
+    /// Set while a held-back frame change is being put back.
+    @ObservationIgnored private var revertingHeldFrameChange = false
 
     /// A modal panel (the processing dialog, the re-open progress panel) is over the window.
     /// Nothing under it should answer to a key.
@@ -1053,6 +1091,7 @@ public final class ImageSequenceViewModel {
     // the frame number of the frame we're currently showing
     var currentIndex = 0 {
         didSet {
+            if revertingHeldFrameChange { return }
             // Paint on a horizon reference belongs to the frame it was painted on: moving
             // off it by any route (filmstrip, arrows, playback) is held back and asked about.
             if oldValue != currentIndex,
@@ -1061,7 +1100,11 @@ public final class ImageSequenceViewModel {
                !horizonFrameChangeApproved
             {
                 pendingHorizonFrameChange = currentIndex
-                currentIndex = oldValue   // assigning in its own didSet does not recurse
+                // `@Observable` makes this a new observed write, which runs this didSet again: without the flag it
+                // recursed until the stack ran out.
+                revertingHeldFrameChange = true
+                currentIndex = oldValue
+                revertingHeldFrameChange = false
                 return
             }
             if oldValue != currentIndex { prioritizeForUser() }
@@ -1196,7 +1239,14 @@ public final class ImageSequenceViewModel {
         // update the frame view model
         frames[frameIndex].frameObserver.set(cleanMethod: cleanMethod)
 
-        Task { await frames[frameIndex].frame?.set(cleanMethod: cleanMethod) }
+        if let frame = frames[frameIndex].frame {
+            // a render may need the groups: the outlier window releases none of this frame's while it works
+            holdOutliers(of: frameIndex)
+            Task {
+                await frame.changeCleanMethod(to: cleanMethod)
+                endHoldingOutliers(of: frameIndex)
+            }
+        }
         
         // update local overrides
         pixelReplacementOverrides[frameIndex] = cleanMethod
@@ -3334,13 +3384,9 @@ public final class ImageSequenceViewModel {
 
     /// Move to the mode the panel's actions need, on the way out of it.
     ///
-    /// A sequence re-opened from a config file starts in `.scrub`, and every sheet those
-    /// actions raise — the render sheet, the pre-processing render prompt and the
-    /// processing settings — is attached inside `BottomRightView`'s edit-mode branch.
-    /// Setting their flag from `.scrub` would show nothing at all, and in the processing
-    /// case would leave a run that never starts.  Edit mode is also where the frames, the
-    /// outlier tools and the progress panels are, which is where someone who just asked for
-    /// any of these wants to be next.
+    /// A sequence re-opened from a config file starts in `.scrub`.  Edit mode is where the
+    /// frames, the outlier tools and the progress panels are, which is where someone who just
+    /// asked for a render, a run or the settings wants to be next.
     private func enterEditMode() {
         interactionMode = .edit
     }
@@ -3852,6 +3898,7 @@ public final class ImageSequenceViewModel {
       overrideReprocessingType: FrameReprocessingType? = nil,
       onlyClearing selectedFrames: [Int]? = nil
     ) {
+        if refuseIfHorizonPainterUnsaved() { return }
         Log.d("processing frames from \(startIndex) to \(String(describing: endIndex))")
         //if isProcessingFrames { return }
         // A re-process asked for while a run is in flight (the menu items stay enabled) used to
@@ -4016,9 +4063,38 @@ public final class ImageSequenceViewModel {
         }.value
     }
     
+    /// True, having said why, when a frame may not be processed again now: a run is working on the frames, or the working
+    /// files were deleted after a render.  Asked before anything is deleted.
+    private func refuseIfFrameCannotBeReprocessed() -> Bool {
+        if isProcessingFrames {
+            report(error: localized("ui.processing_run_going_stop_or_wait"))
+            return true
+        }
+        guard isAvailable(.frameReprocess) else {
+            report(error: localized("ui.working_files_deleted_after_rendering"))
+            return true
+        }
+        return false
+    }
+
+    /// "Re-process This Frame": deletes what the current frame has and finds its outliers again.
+    func reprocessCurrentFrameFromStart() async {
+        guard let frame = currentFrame else {
+            // XXX probably should do something here
+            return
+        }
+        // asked before anything is deleted: the refusal in findOutliersAndRender comes too late for the files
+        if refuseIfHorizonPainterUnsaved() || refuseIfFrameCannotBeReprocessed() { return }
+        await frame.startOver(deleting: reprocessingType)
+        frameViewMode = .original
+        frames[frame.frameIndex].existingImages = [.original]
+        // re-find them
+        findOutliersAndRender(frame: frame)
+    }
+
     // used to re-process a particular frame 
     func findOutliersAndRender(frame: FrameAirplaneRemover) {
-        guard isAvailable(.frameReprocess) else { return }
+        if refuseIfHorizonPainterUnsaved() || refuseIfFrameCannotBeReprocessed() { return }
         // XXX
         let frameView = self.frames[frame.frameIndex]
         frameView.dropOutlierViews()
@@ -4108,6 +4184,9 @@ public final class ImageSequenceViewModel {
 
     @ObservationIgnored var outlierWindowTask: Task<Void, Never>?
 
+    /// Frames whose groups something is working with now, and how many times over (see `holdOutliers`).
+    @ObservationIgnored private var outlierUses: [Int: Int] = [:]
+
     /// How many window updates have been started (read by the tests).
     @ObservationIgnored private(set) var outlierWindowUpdates = 0
 
@@ -4124,6 +4203,23 @@ public final class ImageSequenceViewModel {
         return wanted
     }
 
+    /// Keep the outlier groups of `index` in memory until `endHoldingOutliers`, wherever the user browses to.
+    func holdOutliers(of index: Int) {
+        outlierUses[index, default: 0] += 1
+        frames[index].frame?.setHoldsOutlierGroups(true)
+    }
+
+    func endHoldingOutliers(of index: Int) {
+        guard let uses = outlierUses[index] else { return }
+        outlierUses[index] = uses > 1 ? uses - 1 : nil
+        if uses == 1, frames.indices.contains(index) { frames[index].frame?.setHoldsOutlierGroups(isInOutlierWindow(index)) }
+    }
+
+    /// Whether the window, or the selection, keeps the groups of `index`.
+    private func isInOutlierWindow(_ index: Int) -> Bool {
+        abs(index - currentIndex) <= Self.outlierWindowRadius + 1 || selectedFrameIndices.contains(index)
+    }
+
     /// Load full groups for the frames in the window, nearest first, and release those well outside it
     /// (a frame with an unsaved edit refuses to release). One task at a time, so quick moves don't interleave.
     /// Nothing while the video plays, which draws no outliers: `stopVideo` catches the window up.
@@ -4135,8 +4231,7 @@ public final class ImageSequenceViewModel {
         let center = currentIndex
         // said at once, not in the task: a run releases groups no client holds
         for (index, view) in frames.enumerated() {
-            view.frame?.setHoldsOutlierGroups(abs(index - center) <= Self.outlierWindowRadius + 1
-                                                || selectedFrameIndices.contains(index))
+            view.frame?.setHoldsOutlierGroups(isInOutlierWindow(index) || outlierUses[index] != nil)
         }
         outlierWindowTask = Task { @MainActor [weak self] in
             await previous?.value
@@ -4159,7 +4254,8 @@ public final class ImageSequenceViewModel {
             let keepRadius = OutlierMemoryWindow.keepRadius
             for (index, view) in self.frames.enumerated() {
                 if Task.isCancelled { return }
-                if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index) { continue }
+                if abs(index - keep) <= keepRadius || self.selectedFrameIndices.contains(index)
+                     || self.outlierUses[index] != nil { continue }
                 await view.unloadFullOutliers()
             }
         }

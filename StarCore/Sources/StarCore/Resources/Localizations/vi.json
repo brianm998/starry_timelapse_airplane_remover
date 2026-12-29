@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của sao: {1}",
   "error.ground_keypoints_failed": "khung hình {0}: không phát hiện được điểm đặc trưng của mặt đất: {1}",
   "error.star_alignment_failed": "khung hình {0}: căn chỉnh sao thất bại: {1}",
-  "error.ground_alignment_failed": "khung hình {0}: căn chỉnh mặt đất thất bại: {1}"
+  "error.ground_alignment_failed": "khung hình {0}: căn chỉnh mặt đất thất bại: {1}",
+  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước.",
+  "cli.using_saved_config": "Đang dùng các thiết đặt đã lưu trong {0}. Các cờ dòng lệnh sẽ ghi đè lên chúng."
 }
