@@ -114,6 +114,7 @@ for ending in exit fail TERM KILL; do
     check "$ending: the user's keychain stays" grep -qx /Users/x/login.keychain-db "$T/list"
     [ "$how" != wait ] || check "$ending: and the one added meanwhile" grep -qx /Users/x/other.keychain-db "$T/list"
     check "$ending: the password is not in argv" refused grep -F 'word' "$T/argv"
+    check "$ending: the default keychain is never set" refused grep -q default-keychain "$T/argv" "$T/stdin"
     check "$ending: security read it from stdin" grep -q 'stdin: import' "$T/stdin"
     check "$ending: builds do not inherit it" refused grep -q APPLE_CERTIFICATE_PASSWORD "$T/child-env"
 done

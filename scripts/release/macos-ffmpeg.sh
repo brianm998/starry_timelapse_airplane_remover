@@ -19,6 +19,26 @@ esac
 shift
 dist="ffmpeg/dist/macos-universal$suffix"
 
+# Homebrew under /usr/local is Intel. Its meson runs under Rosetta, takes this Mac for x86_64 and
+# links dav1d's x86 assembly into the arm64 build. meson is pure Python, so run the same one with an
+# arm64 python3, from a wrapper in the temporary folder.
+native_meson() {
+    rl_on_github && return 0
+    [ "$(uname -m)" = arm64 ] || return 0
+    local meson python site
+    meson="$(command -v meson)"
+    python="$(sed -n '1s/^#!\([^ ]*\).*/\1/p' "$meson")"
+    { [ -n "$python" ] && ! lipo "$python" -verify_arch arm64 >/dev/null 2>&1; } || return 0
+    site="$("$python" -c 'import mesonbuild, os; print(os.path.dirname(os.path.dirname(mesonbuild.__file__)))')"
+    [ -x /opt/homebrew/bin/python3 ] ||
+        rl_die "$meson runs on an x86_64 Python: brew install meson under /opt/homebrew"
+    mkdir -p "$RL_TMP/bin"
+    printf '#!/bin/sh\nPYTHONPATH=%s exec /opt/homebrew/bin/python3 -m mesonbuild.mesonmain "$@"\n' \
+        "$(printf '%q' "$site")" > "$RL_TMP/bin/meson"
+    chmod +x "$RL_TMP/bin/meson"
+    export PATH="$RL_TMP/bin:$PATH"
+}
+
 build() { ./ffmpeg/build.sh $lgpl macos-universal; }
 
 smoke() { ./ffmpeg/smoke_test.sh $lgpl --target macos-universal "$dist"; }
@@ -40,7 +60,7 @@ if [ $# = 0 ]; then
 fi
 for phase in "$@"; do
     case "$phase" in
-        build) rl_need xcode git curl perl make cmake meson ninja nasm pkg-config; build ;;
+        build) rl_need xcode git curl perl make cmake meson ninja nasm pkg-config; native_meson; build ;;
         smoke) smoke ;;
         smoke-x86_64) smoke_x86_64 ;;
         smoke-x86_64-if-rosetta)
