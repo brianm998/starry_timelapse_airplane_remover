@@ -4,15 +4,13 @@ name: Kotlin Client
 # This covers §8.2's "CI on Linux and Windows": proto generation, compile, and the transport unit
 # tests run on both OSes. The integration tests (InteropIntegrationTest) self-skip here because no
 # -Dstar.it.* fixture / stard binary is provided — they're for local runs against a real daemon.
-# Legacy release/X.Y.Z tag pushes run everything. MASON builds run by dispatch only.
+# No tag push starts this workflow: release builds run by dispatch only, on MASON's release/X.Y.Z-N tag. A plain
+# release/X.Y.Z tag is added afterwards with the same files (scripts/plain-release.sh, decision 4327), and must not build.
 
 on:
   push:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
-    # Legacy release tags build the installers and attach them to the release (see release-upload).
-    # No paths filter applies to tag pushes.
-    tags: ['release/*', '!release/*-*']
   pull_request:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
