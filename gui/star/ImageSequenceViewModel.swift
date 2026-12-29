@@ -790,7 +790,7 @@ public final class ImageSequenceViewModel {
         shouldShowInitialInstructions = false
         // The painter is an overlay on `FrameEditView`, which only exists in edit mode — a
         // re-opened sequence starts in `.scrub`, where setting the flag below would show
-        // nothing at all.  Same trap as the sheets; see `enterEditMode`.
+        // nothing at all.
         interactionMode = .edit
         isShowingHorizonPainter = true
         return true
@@ -3334,13 +3334,9 @@ public final class ImageSequenceViewModel {
 
     /// Move to the mode the panel's actions need, on the way out of it.
     ///
-    /// A sequence re-opened from a config file starts in `.scrub`, and every sheet those
-    /// actions raise — the render sheet, the pre-processing render prompt and the
-    /// processing settings — is attached inside `BottomRightView`'s edit-mode branch.
-    /// Setting their flag from `.scrub` would show nothing at all, and in the processing
-    /// case would leave a run that never starts.  Edit mode is also where the frames, the
-    /// outlier tools and the progress panels are, which is where someone who just asked for
-    /// any of these wants to be next.
+    /// A sequence re-opened from a config file starts in `.scrub`.  Edit mode is where the
+    /// frames, the outlier tools and the progress panels are, which is where someone who just
+    /// asked for the render sheet, a run or the processing settings wants to be next.
     private func enterEditMode() {
         interactionMode = .edit
     }

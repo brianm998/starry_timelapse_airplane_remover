@@ -6,13 +6,10 @@ import logging
 /// one thing there is left to do about it — render the video if every frame is written,
 /// finish the processing if not.
 ///
-/// Presented as an `.overlay` on `ImageSequenceView` rather than as a `.sheet`, for two
-/// reasons.  An overlay is sized by what it is attached to and reports nothing back, so
-/// this panel can never become part of the window's minimum size — the mistake that once
-/// let a hand-drawn alert grow the main window to 1452x3104 (see the note in
-/// `ContentView`).  And the sheets are attached inside `BottomRightView`'s edit-mode
-/// branch, which a re-opened sequence is not in: it opens in `.scrub`, where a `.sheet`
-/// binding set here would flip a flag and show nothing.
+/// Presented as an `.overlay` on `ImageSequenceView` rather than as a `.sheet`: an overlay
+/// is sized by what it is attached to and reports nothing back, so this panel can never
+/// become part of the window's minimum size — the mistake that once let a hand-drawn alert
+/// grow the main window to 1452x3104 (see the note in `ContentView`).
 ///
 /// This is only the wiring; everything drawn lives in `SequenceProgressPanel`, which takes
 /// values rather than reading the view model and so can be rendered on its own.

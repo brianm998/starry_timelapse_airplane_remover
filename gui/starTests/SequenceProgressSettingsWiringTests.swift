@@ -15,8 +15,7 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
         return try String(contentsOf: dir.appendingPathComponent("star/\(name)"), encoding: .utf8)
     }
 
-    /// The sheet is attached inside `BottomRightView`'s edit-mode branch and a re-opened
-    /// sequence is in `.scrub`, so raising the flag without entering edit mode shows nothing.
+    /// A re-opened sequence is in `.scrub`; asking for the settings lands the user in edit mode.
     func testSettingsClosesThePanelEntersEditModeAndRaisesTheSettingsSheet() throws {
         let model = try source("ImageSequenceViewModel.swift")
         let start = try XCTUnwrap(model.range(of: "func openSettingsForOpenedSequence()"))
@@ -27,13 +26,35 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
         let edit = try XCTUnwrap(body.range(of: "enterEditMode()"))
         let sheet = try XCTUnwrap(body.range(of: "shouldShowProcessingSettings = true"))
         XCTAssertLessThan(close.lowerBound, edit.lowerBound)
-        XCTAssertLessThan(edit.lowerBound, sheet.lowerBound,
-                          "the flag set before edit mode is set from .scrub, where no sheet is attached")
+        XCTAssertLessThan(edit.lowerBound, sheet.lowerBound)
 
         XCTAssertTrue(try source("SequenceProgressView.swift")
                         .contains("openSettings: { viewModel.openSettingsForOpenedSequence() }"))
-        XCTAssertTrue(try source("BottomRightView.swift")
-                        .contains("$viewModel.shouldShowProcessingSettings"))
+    }
+
+    /// A sheet inside a mode's branch closes with the mode, and cannot be raised from another one.
+    func testTheSequenceSheetsAreAttachedInEveryMode() throws {
+        let bar = try source("BottomRightView.swift")
+        let view = try source("ImageSequenceView.swift")
+        let modifier = try XCTUnwrap(view.range(of: "private struct SequenceSheets: ViewModifier {"))
+        let sheets = String(view[modifier.upperBound...])
+
+        for flag in ["$viewModel.multiChoiceSheetShowing", "$viewModel.multiSelectSheetShowing",
+                     "$viewModel.renderVideoSheetShowing", "$viewModel.preProcessingRenderPromptShowing",
+                     "$viewModel.postProcessingRenderPromptShowing", "$viewModel.shouldShowProcessingSettings",
+                     "get: { viewModel.presentsInitialInstructions }"] {
+            XCTAssertTrue(sheets.contains(flag), "\(flag) is not attached in SequenceSheets")
+            XCTAssertFalse(bar.contains(".sheet(isPresented: \(flag)"), "\(flag) is attached in BottomRightView")
+        }
+        XCTAssertFalse(bar.contains(".sheet("), "BottomRightView is inside the edit-mode branch")
+        XCTAssertFalse(sheets.contains("interactionMode"), "no sheet depends on the mode")
+
+        // applied to the whole view, after the mode branches have closed, and inside the hotkey environment
+        let applied = try XCTUnwrap(view.range(of: ".modifier(SequenceSheets(viewModel: viewModel))"))
+        let tabCatcher = try XCTUnwrap(view.range(of: "TabCatcher {"))
+        let hotkeys = try XCTUnwrap(view.range(of: ".environment(\\.hotkeysEnabled"))
+        XCTAssertLessThan(tabCatcher.upperBound, applied.lowerBound)
+        XCTAssertLessThan(applied.upperBound, hotkeys.lowerBound)
     }
 }
 
@@ -72,7 +93,7 @@ final class ProcessingModalSettingsGearTests: XCTestCase {
         model.openSettingsFromProcessingModal()
 
         XCTAssertTrue(model.shouldShowProcessingSettings)
-        XCTAssertEqual(model.interactionMode, .edit, "the sheet is attached in edit mode only")
+        XCTAssertEqual(model.interactionMode, .edit)
         XCTAssertTrue(model.processingModalShowing)
 
         // what the sheet's Dismiss does
