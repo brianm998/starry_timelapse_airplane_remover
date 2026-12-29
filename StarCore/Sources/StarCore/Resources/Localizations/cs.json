@@ -1368,5 +1368,7 @@
   "error.star_keypoints_failed": "snímek {0}: detekce klíčových bodů hvězd selhala: {1}",
   "error.ground_keypoints_failed": "snímek {0}: detekce klíčových bodů země selhala: {1}",
   "error.star_alignment_failed": "snímek {0}: zarovnání hvězd selhalo: {1}",
-  "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}"
+  "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}",
+  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí.",
+  "cli.using_saved_config": "Používají se nastavení uložená v {0}. Příznaky příkazového řádku mají před nimi přednost."
 }

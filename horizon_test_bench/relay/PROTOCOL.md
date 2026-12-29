@@ -39,6 +39,8 @@ Body (at most 512 KiB):
 - `thumbnail.jpg` is required: a small JPEG of a frame with the mask overlaid, at most 1,000,000 bytes (and
   at most one part). It is shown in the review issue.
 - Every other file must be referenced by `submission`, except those in `frames-reduced/`.
+- Clients no longer send reduced copies of the frames in `frames/`; ingest makes them. The only
+  files a client puts in `frames-reduced/` are the extras it sends only reduced.
 
 #### `submission`
 

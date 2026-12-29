@@ -1913,6 +1913,16 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
     }
 
+    /// A user's change of this frame's clean method alone, the rule of both clients: a frame at rest has the image of the new method
+    /// made its final at once; one a run is working on, or has not reached, only records the override and is left to the run, which
+    /// reads it when it gets there.  Returns what `set(cleanMethod:process:update:)` does.  A caller that releases outlier groups holds
+    /// off while this runs, since a render may need them.
+    @discardableResult
+    public func changeCleanMethod(to cleanMethod: CleanMethod) async -> Bool {
+        let atRest = [.complete, .userModified, .outlierProcessingComplete].contains(processingState())
+        return await set(cleanMethod: cleanMethod, process: atRest)
+    }
+
     /// Returns true when the frame's final image is now the one `cleanMethod` makes, so the caller
     /// has a new final to announce.  False with `process: false`, or when it failed (which warns).
     @discardableResult
