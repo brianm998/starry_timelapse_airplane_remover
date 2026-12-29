@@ -77,6 +77,7 @@ final class DialogHotkeyTests: XCTestCase {
 
         model.set(numberOfFrames: 6)
         model.horizonRelayConfigured = true
+        model.horizonUploads = HorizonSubmissionUploads()
         preference = .ask
         model.horizonSubmissionBackend = { NoBackend() }
         check("horizon submission dialog", model,
