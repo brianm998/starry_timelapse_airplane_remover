@@ -54,7 +54,7 @@ The corpus schema 1 or 2 (`README.md` in the corpus root). Schema 2 adds `intera
 | `licence` | 1-2000 characters |
 | `precision` | `exact` or `approximate` (required in an upload) |
 | `frames[]` | `name` (plain file name, unique), `index` (≥ 0), `role` `masked` or `extra`, `file` in `frames/` (an `extra` may instead be in `frames-reduced/`), `sha256` equal to that of the file |
-| `masks[]` | `file` in `masks/`, `sha256`, `applies_to` |
+| `masks[]` | `file` in `masks/`, `sha256`, `applies_to`; optional `precision` (`exact` or `approximate`) and `tags` (strings), see below |
 | stationary | at most 48 frames; exactly one mask, `applies_to: "all"` |
 | moving | exactly one mask per `masked` frame, `applies_to` its name; at least one |
 | `auto_mask` | absent, `null`, or a non-empty list of `{ "file": "auto-masks/...", "sha256": "...", "applies_to": "..." }`; `applies_to` is `all` (stationary) or a masked frame's name (moving) |
@@ -63,6 +63,10 @@ The corpus schema 1 or 2 (`README.md` in the corpus root). Schema 2 adds `intera
 | `tags` | optional, at most 30 strings of 1-64 characters |
 | `notes` | optional, at most 4000 characters |
 | `created` | optional ISO 8601 string; the relay sets it if absent |
+
+A moving submission whose frames differ carries `precision` (the top-level one is then `approximate`)
+or `tags` (the top-level list is then their union) on every mask. A mask without them takes the
+top-level value. The relay does **not** check these two keys: whoever reads them must.
 
 Other keys are kept as sent. The relay **sets** `id` and `source: "user-upload"`, whatever was sent.
 

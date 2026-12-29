@@ -37,10 +37,26 @@ public enum HorizonSubmissionPrecision: String, Sendable, CaseIterable {
     case approximate
 }
 
+/// What one painted frame of a moving sequence says about itself.
+public struct HorizonFrameDetails: Sendable, Equatable {
+    /// nil = the set's precision.
+    public var precision: HorizonSubmissionPrecision?
+    /// The frame's whole list, replacing the set's.
+    public var tags: [String]
+
+    public init(precision: HorizonSubmissionPrecision? = nil, tags: [String] = []) {
+        self.precision = precision
+        self.tags = tags
+    }
+}
+
 public struct HorizonSubmissionOptions: Sendable {
     public static let extraFrameChoices = [0, 1, 8, 24, 48]
     /// The most frames, painted and extra together, in a stationary submission.
     public static let maxStationaryFrames = 48
+    /// The scene tags both apps offer, in the order they show and send them.
+    public static let tagOrder = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
+                                  "lit_foreground", "dark_foreground", "water", "city_lights"]
 
     /// Unpainted frames to add from a stationary sequence, one of `extraFrameChoices`; fewer
     /// are added when the painted frames leave less room under `maxStationaryFrames`.
@@ -55,6 +71,12 @@ public struct HorizonSubmissionOptions: Sendable {
     public var licence: String
     /// The shoot this sequence belongs to; the sequence's name when nil.
     public var sceneGroup: String?
+    /// The painted frames of a moving sequence to send, by index; nil = every one.  A
+    /// stationary sequence ignores it.
+    public var frames: [Int]?
+    /// Per frame index of a moving sequence, where a frame differs from the set.  A
+    /// stationary sequence ignores it.
+    public var frameDetails: [Int: HorizonFrameDetails]
 
     public init(licence: String,
                 extraFrames: Int = 0,
@@ -62,7 +84,9 @@ public struct HorizonSubmissionOptions: Sendable {
                 precision: HorizonSubmissionPrecision? = nil,
                 tags: [String] = [],
                 notes: String = "",
-                sceneGroup: String? = nil)
+                sceneGroup: String? = nil,
+                frames: [Int]? = nil,
+                frameDetails: [Int: HorizonFrameDetails] = [:])
     {
         self.licence = licence
         self.extraFrames = extraFrames
@@ -71,11 +95,15 @@ public struct HorizonSubmissionOptions: Sendable {
         self.tags = tags
         self.notes = notes
         self.sceneGroup = sceneGroup
+        self.frames = frames
+        self.frameDetails = frameDetails
     }
 }
 
 public enum HorizonSubmissionError: Error, Equatable, Sendable {
     case nothingPainted
+    /// A chosen frame that has no painting.
+    case notPainted(Int)
     case invalidExtraFrameCount(Int)
     case noFrames
     /// Not a JPEG, TIFF or PNG of 8 or 16 bits.
@@ -301,10 +329,18 @@ public struct HorizonSubmissionBuilder: Sendable {
               moving || references.contains(HorizonAutomaticMask.staticName)
         else { throw HorizonSubmissionError.nothingPainted }
 
+        var chosen = painted.keys.sorted()
+        if moving, let frames = options.frames {
+            chosen = Set(frames).sorted()
+            guard !chosen.isEmpty else { throw HorizonSubmissionError.nothingPainted }
+            if let missing = chosen.first(where: { painted[$0] == nil }) {
+                throw HorizonSubmissionError.notPainted(missing)
+            }
+        }
+
         let limit = HorizonSubmissionOptions.maxStationaryFrames
         // a stationary sequence has one mask, so painted frames past the limit add nothing
-        let masked = moving ? painted.keys.sorted()
-          : Self.evenlySpaced(limit, of: painted.keys.sorted())
+        let masked = moving ? chosen : Self.evenlySpaced(limit, of: chosen)
         let unpainted = names.indices.filter { painted[$0] == nil }
         let extras = moving ? [] : Self.evenlySpaced(
           min(options.extraFrames, limit - masked.count), of: unpainted)
@@ -725,6 +761,32 @@ public struct HorizonSubmissionBuilder: Sendable {
             ["name": frame.name, "index": frame.index, "role": frame.role,
              "file": frame.file, "sha256": sha]
         }
+        // A moving sequence's frames may differ: say so on the masks, and only then, so that a
+        // uniform set looks like any other and one precision label covers it.
+        var precision = options.precision
+        var tags = options.tags
+        var maskEntries = masks.masks.map(\.json)
+        if layout.kind == "moving" {
+            let sent = layout.frames.filter { $0.role == "masked" }
+            let details = sent.map { frame -> HorizonFrameDetails in
+                let own = options.frameDetails[frame.index]
+                return HorizonFrameDetails(precision: own?.precision ?? options.precision,
+                                           tags: Self.inTagOrder(own?.tags ?? options.tags))
+            }
+            let byName = Dictionary(uniqueKeysWithValues: zip(sent.map(\.name), details))
+            let mixedPrecision = Set(details.map(\.precision)).count > 1
+            let mixedTags = Set(details.map { Set($0.tags) }).count > 1
+            precision = mixedPrecision ? .approximate : details.first?.precision
+            tags = Self.inTagOrder(details.flatMap(\.tags))
+            for (i, mask) in masks.masks.enumerated() {
+                guard let own = byName[mask.appliesTo] else { continue }
+                // unsaid only in an estimate: a set cannot be sent without a precision
+                if mixedPrecision, let precision = own.precision {
+                    maskEntries[i]["precision"] = precision.rawValue
+                }
+                if mixedTags { maskEntries[i]["tags"] = own.tags }
+            }
+        }
         let object: [String: Any] = [
             "schema": 2,
             "id": id,
@@ -744,13 +806,13 @@ public struct HorizonSubmissionBuilder: Sendable {
             ] as [String: Any],
             "scene_group": options.sceneGroup.flatMap { $0.isEmpty ? nil : $0 } ?? name,
             "frames": frames,
-            "masks": masks.masks.map(\.json),
+            "masks": maskEntries,
             "auto_mask": masks.automatic.isEmpty
               ? NSNull() : masks.automatic.map(\.json) as Any,
             "interaction": masks.interaction.isEmpty
               ? NSNull() : masks.interaction.map(\.json) as Any,
-            "precision": options.precision?.rawValue as Any? ?? NSNull(),
-            "tags": options.tags,
+            "precision": precision?.rawValue as Any? ?? NSNull(),
+            "tags": tags,
             "notes": options.notes,
             "import_problems": [String](),
         ]
@@ -758,6 +820,14 @@ public struct HorizonSubmissionBuilder: Sendable {
           withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         data.append(0x0A)
         return data
+    }
+
+    /// `tags` without repeats, the app's own in the order it shows them, any other after.
+    static func inTagOrder(_ tags: [String]) -> [String] {
+        let order = HorizonSubmissionOptions.tagOrder
+        var seen = Set<String>()
+        let unique = tags.filter { seen.insert($0).inserted }
+        return order.filter(seen.contains) + unique.filter { !order.contains($0) }
     }
 
     // MARK: - Files

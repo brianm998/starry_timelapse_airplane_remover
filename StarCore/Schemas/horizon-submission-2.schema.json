@@ -63,7 +63,9 @@
           "file": { "type": "string", "pattern": "^masks/[^/]+$" },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "applies_to": { "type": "string", "minLength": 1 },
-          "painted_on": { "type": "array", "items": { "type": "string" } }
+          "painted_on": { "type": "array", "items": { "type": "string" } },
+          "precision": { "enum": ["exact", "approximate"] },
+          "tags": { "type": "array", "items": { "type": "string" } }
         }
       }
     },
