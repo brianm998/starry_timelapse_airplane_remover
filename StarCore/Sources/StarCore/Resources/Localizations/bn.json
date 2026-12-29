@@ -1369,8 +1369,18 @@
   "error.ground_keypoints_failed": "ফ্রেম {0}: ভূমির কীপয়েন্ট শনাক্তকরণ ব্যর্থ হয়েছে: {1}",
   "error.star_alignment_failed": "ফ্রেম {0}: তারার অ্যালাইনমেন্ট ব্যর্থ হয়েছে: {1}",
   "error.ground_alignment_failed": "ফ্রেম {0}: ভূমির অ্যালাইনমেন্ট ব্যর্থ হয়েছে: {1}",
+  "ui.horizon_submission.title_many": "এই {0}টি দিগন্ত পাঠাবেন?",
+  "ui.horizon_submission.set_explanation": "আঁকা {0}টি ফ্রেমই একসাথে একটি জমা হিসেবে পাঠানো হয়। ছবিতে তার একটি দেখানো হয়েছে।",
+  "ui.horizon_submission.precision_question_many": "এই দিগন্তগুলো কি নিখুঁত, নাকি আনুমানিক (গাছ, ডালপালা, জটিল বাধা)?",
+  "ui.horizon_submission.send_many": "{0}টি দিগন্ত পাঠান",
+  "ui.horizon_submission.precision_needed.message_many": "পাঠানোর আগে বলুন এই দিগন্তগুলো নিখুঁত, নাকি শুধু আনুমানিক (গাছ, ডালপালা, জটিল বাধা)। শনাক্তকরণ পরীক্ষা করার সময় star নিখুঁত ও আনুমানিক দিগন্ত আলাদাভাবে ব্যবহার করে।",
+  "ui.horizon_submission.upload.preparing_many": "{0}টি দিগন্তের জমা প্রস্তুত করা হচ্ছে…",
+  "ui.horizon_submission.upload.uploading_many": "{0}টি দিগন্তের জমা আপলোড হচ্ছে: {1}%",
+  "ui.horizon_submission.upload.done_many": "{0}টি দিগন্ত পাঠানো হয়েছে। আইডি: {1}",
   "cli.using_saved_config": "{0}-এ সংরক্ষিত সেটিংস ব্যবহার করা হচ্ছে। কমান্ড লাইন ফ্ল্যাগ সেগুলোকে অগ্রাহ্য করে।",
   "ui.finishing_last_sequence": "আগের সিকোয়েন্সের কাজ শেষ করা হচ্ছে…",
+  "ui.saving_n_edited_frames": "{0}টি সম্পাদিত ফ্রেম সংরক্ষণ করা হচ্ছে…",
+  "ui.render_video_edits_not_saved": "{0}টি সম্পাদিত ফ্রেম সংরক্ষণ করা যায়নি, তাই কোনো ভিডিও তৈরি হয়নি।",
   "ui.quitting": "প্রস্থান করা হচ্ছে…",
   "ui.processing_run_going_stop_or_wait": "একটি প্রক্রিয়াকরণ চলছে। আগে সেটি থামান, অথবা শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"
 }

@@ -471,4 +471,41 @@ final class BoundingBoxTests: XCTestCase {
         XCTAssertLessThan(fixed.edgeDistance(to: box(6, 0, 16, 4)), 0, "an overlap is negative")
         XCTAssertLessThan(fixed.edgeDistance(to: box(2, 1, 8, 3)), 0, "a nested box is negative")
     }
+
+    // MARK: - intersections of thin boxes and corners
+
+    func testAGroupOnePixelHighHasTwoDifferentIntersections() {
+        let b = box(10, 5, 109, 5)
+        let line = DoubleCoord(x: 0, y: 5).standardLine(with: DoubleCoord(x: 200, y: 5))
+        let points = b.intersections(with: line)
+
+        XCTAssertEqual(points.count, 2)
+        XCTAssertEqual(points.map { $0.x }.sorted(), [10, 109])
+        for point in points { XCTAssertEqual(point.y, 5, accuracy: 1e-9) }
+    }
+
+    func testAGroupOnePixelWideHasTwoDifferentIntersections() {
+        let b = box(5, 10, 5, 109)
+        let line = DoubleCoord(x: 5, y: 0).standardLine(with: DoubleCoord(x: 5, y: 200))
+        let points = b.intersections(with: line)
+
+        XCTAssertEqual(points.count, 2)
+        XCTAssertEqual(points.map { $0.y }.sorted(), [10, 109])
+        for point in points { XCTAssertEqual(point.x, 5, accuracy: 1e-9) }
+    }
+
+    /// A corner is on two edges, but it is one point.
+    func testALineThroughTwoCornersHasTwoIntersections() {
+        let b = box(0, 0, 10, 10)
+        let line = DoubleCoord(x: -5, y: -5).standardLine(with: DoubleCoord(x: 20, y: 20))
+        let points = b.intersections(with: line)
+
+        XCTAssertEqual(points.count, 2)
+        XCTAssertEqual(points.map { $0.x }.sorted(), [0, 10])
+    }
+
+    func testASinglePixelBoxHasAtMostOneIntersection() {
+        let line = DoubleCoord(x: 0, y: 7).standardLine(with: DoubleCoord(x: 20, y: 7))
+        XCTAssertEqual(box(7, 7, 7, 7).intersections(with: line).count, 1)
+    }
 }

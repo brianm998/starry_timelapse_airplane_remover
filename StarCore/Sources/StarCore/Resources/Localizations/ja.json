@@ -1369,8 +1369,18 @@
   "error.ground_keypoints_failed": "フレーム {0}: 地上の特徴点の検出に失敗しました: {1}",
   "error.star_alignment_failed": "フレーム {0}: 星の位置合わせに失敗しました: {1}",
   "error.ground_alignment_failed": "フレーム {0}: 地上の位置合わせに失敗しました: {1}",
+  "ui.horizon_submission.title_many": "この{0}本の地平線を送信しますか？",
+  "ui.horizon_submission.set_explanation": "ペイントした{0}枚のフレームは、すべてまとめて1件の送信になります。画像はそのうちの1枚です。",
+  "ui.horizon_submission.precision_question_many": "これらの地平線は正確ですか、それともおおよそですか（木、枝、複雑な障害物）？",
+  "ui.horizon_submission.send_many": "{0}本の地平線を送信",
+  "ui.horizon_submission.precision_needed.message_many": "送信する前に、これらの地平線が正確か、おおよそ（木、枝、複雑な障害物）のものかを教えてください。star は検出をテストする際、正確な地平線とおおよその地平線を使い分けます。",
+  "ui.horizon_submission.upload.preparing_many": "{0}本の地平線の送信データを準備しています…",
+  "ui.horizon_submission.upload.uploading_many": "{0}本の地平線の送信データをアップロード中: {1}%",
+  "ui.horizon_submission.upload.done_many": "{0}本の地平線を送信しました。ID: {1}",
   "cli.using_saved_config": "{0} に保存された設定を使用します。コマンドラインのフラグが優先されます。",
   "ui.finishing_last_sequence": "前のシーケンスの処理を終了しています…",
+  "ui.saving_n_edited_frames": "編集した {0} フレームを保存中…",
+  "ui.render_video_edits_not_saved": "編集した {0} フレームを保存できなかったため、動画は作成されませんでした。",
   "ui.quitting": "終了しています…",
   "ui.processing_run_going_stop_or_wait": "処理を実行中です。先に停止するか、完了するまでお待ちください。"
 }

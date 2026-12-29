@@ -169,6 +169,9 @@ final class VideoExportTests: XCTestCase {
         XCTAssertEqual(args, [
             "-f", "concat", "-safe", "0", "-i", "/scratch/list.ffconcat",
             "-r", "30",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv444p10le,"
+                + "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             "-c:v", "prores",
             "-pix_fmt", "yuv444p10le",
             "-f", "mov", "-y", "/o/out.mov",
@@ -188,14 +191,75 @@ final class VideoExportTests: XCTestCase {
                              pixelFormat: .yuv444p10le, muxer: .mov, hasAudio: false, resolution: .p1080)
         let args = VideoExport.arguments(listPath: "/l", audio: noAudio, videoInfo: info, outputVideoPath: "/o/out.mov")
         let vf = try XCTUnwrap(args.firstIndex(of: "-vf"))
-        XCTAssertEqual(args[vf + 1], "scale=-2:'min(1080,ih)'")
+        XCTAssertTrue(args[vf + 1].hasPrefix("scale=-2:'min(1080,ih)':out_color_matrix=bt709:"), args[vf + 1])
+        XCTAssertEqual(args.filter { $0 == "-vf" }.count, 1, "a second -vf would replace the first")
         XCTAssertGreaterThan(vf, try XCTUnwrap(args.lastIndex(of: "-i")))
     }
 
-    func testTheOriginalResolutionAddsNoFilter() {
+    func testTheOriginalResolutionDoesNotScale() {
         let args = VideoExport.arguments(
           listPath: "/l", audio: noAudio, videoInfo: videoInfo(), outputVideoPath: "/o/out.mov")
-        XCTAssertFalse(args.contains("-vf"))
+        XCTAssertFalse(args.contains { $0.contains("min(") })
+    }
+
+    // MARK: - colours
+
+    private func colourArguments(_ color: VideoColor, lines: Int? = nil,
+                                 pixelFormat: FFmpegPixelFormat = .yuv420p10le) -> [String] {
+        let info = VideoInfo(frameRate: .fps_24, codec: .h264, encoder: .libx264, pixelFormat: pixelFormat,
+                             muxer: .mp4, hasAudio: false, color: color, lines: lines)
+        return VideoExport.arguments(listPath: "/l", audio: noAudio, videoInfo: info, outputVideoPath: "/o/out.mp4")
+    }
+
+    private func assertTags(_ args: [String], matrix: String, primaries: String, transfer: String, range: String,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        func value(_ option: String) -> String? {
+            args.firstIndex(of: option).map { args[$0 + 1] }
+        }
+        XCTAssertEqual(value("-colorspace"), matrix, file: file, line: line)
+        XCTAssertEqual(value("-color_primaries"), primaries, file: file, line: line)
+        XCTAssertEqual(value("-color_trc"), transfer, file: file, line: line)
+        XCTAssertEqual(value("-color_range"), range, file: file, line: line)
+        let filter = value("-vf") ?? ""
+        XCTAssertTrue(filter.contains("out_color_matrix=\(matrix):out_range=\(range)"), filter, file: file, line: line)
+        XCTAssertTrue(filter.hasSuffix(
+          "setparams=colorspace=\(matrix):color_primaries=\(primaries):color_trc=\(transfer):range=\(range)"),
+                      filter, file: file, line: line)
+    }
+
+    func testTheSourcesColoursAreTaggedAndConvertedWith() {
+        assertTags(colourArguments(VideoColor(space: "bt709", primaries: "bt709", transfer: "bt709", range: "tv"), lines: 480),
+                   matrix: "bt709", primaries: "bt709", transfer: "bt709", range: "tv")
+        assertTags(colourArguments(VideoColor(space: "smpte170m", primaries: "smpte170m", transfer: "smpte170m", range: "tv"),
+                                   lines: 1080),
+                   matrix: "smpte170m", primaries: "smpte170m", transfer: "smpte170m", range: "tv")
+        assertTags(colourArguments(VideoColor(space: "bt2020nc", primaries: "bt2020", transfer: "arib-std-b67", range: "tv")),
+                   matrix: "bt2020nc", primaries: "bt2020", transfer: "arib-std-b67", range: "tv")
+        assertTags(colourArguments(VideoColor(space: "bt2020nc", primaries: "bt2020", transfer: "smpte2084", range: "pc")),
+                   matrix: "bt2020nc", primaries: "bt2020", transfer: "smpte2084", range: "pc")
+    }
+
+    func testAnUntaggedSourceGetsTheDefaultForItsHeight() {
+        assertTags(colourArguments(VideoColor(), lines: 720),
+                   matrix: "bt709", primaries: "bt709", transfer: "bt709", range: "tv")
+        assertTags(colourArguments(VideoColor(), lines: 2160),
+                   matrix: "bt709", primaries: "bt709", transfer: "bt709", range: "tv")
+        assertTags(colourArguments(VideoColor(), lines: 719),
+                   matrix: "smpte170m", primaries: "smpte170m", transfer: "smpte170m", range: "tv")
+    }
+
+    func testAMatrixFFmpegCannotConvertWithIsNotTagged() {
+        assertTags(colourArguments(VideoColor(space: "ictcp", transfer: "smpte2084"), lines: 1080),
+                   matrix: "bt709", primaries: "bt709", transfer: "smpte2084", range: "tv")
+        assertTags(colourArguments(VideoColor(space: "bt2020c"), lines: 1080),
+                   matrix: "bt2020nc", primaries: "bt709", transfer: "bt709", range: "tv")
+    }
+
+    func testAnRGBOutputGetsNoYUVOptions() {
+        let args = colourArguments(VideoColor(space: "bt709", range: "tv"), lines: 1080, pixelFormat: .rgb24)
+        for option in ["-vf", "-colorspace", "-color_range"] {
+            XCTAssertFalse(args.contains(option), "\(args)")
+        }
     }
 
     func testAudioIsAddedAsASecondInputAndCopied() {

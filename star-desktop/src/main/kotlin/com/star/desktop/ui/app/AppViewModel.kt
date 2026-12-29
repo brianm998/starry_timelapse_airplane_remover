@@ -282,7 +282,7 @@ class AppViewModel(
                     loadPreview = { svm.loadThumb(request.preview.frameIndex) },
                 )
             },
-            send = { horizonUploads.submit(svm.sessionId, it) },
+            send = { options, count -> horizonUploads.submit(svm.sessionId, options, count) },
             reopen = { backToHorizonPainting(svm, it) },
         )
     }
@@ -542,7 +542,7 @@ class AppViewModel(
                 export.exportVideo(sessionId, "", settings).collect { ev ->
                     when (ev.kindCase) {
                         ProgressEvent.KindCase.IO_PROGRESS ->
-                            _renderState.value = RenderState.Rendering(fileName, ev.ioProgress.current, ev.ioProgress.total)
+                            _renderState.value = RenderState.Rendering(fileName, ev.ioProgress.current, ev.ioProgress.total, ev.ioProgress.savingEdits)
                         ProgressEvent.KindCase.VIDEO_EXPORTED -> {
                             writtenTo = ev.videoExported.outputVideoPath
                             missing = ev.videoExported.missingFrames

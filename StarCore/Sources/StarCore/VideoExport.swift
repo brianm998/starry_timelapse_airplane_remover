@@ -118,6 +118,8 @@ public enum VideoExport {
     /// The ffmpeg command line that encodes the frames listed in `listPath` — plus the video's
     /// own sound, as `audio` plans it — to `outputVideoPath`, in the container `videoInfo` names.
     ///
+    /// The colours are converted and tagged as `videoInfo.color` says (`VideoColor`).
+    ///
     /// `-r` follows the inputs, so it is the output frame rate: with the list's per-frame
     /// durations it gives exactly one output frame per image in constant-frame-rate
     /// containers, and sets the stream's rate in the others.
@@ -134,7 +136,8 @@ public enum VideoExport {
         args += [
             "-r", videoInfo.frameRate.rawString,
         ]
-        args += videoInfo.resolution.ffmpegArguments
+        args += videoInfo.color.encodeArguments(pixelFormat: videoInfo.pixelFormat.rawValue,
+                                                size: videoInfo.resolution.ffmpegScaleSize, lines: videoInfo.lines)
         args += [
             "-c:v", encoderName,
             "-pix_fmt", videoInfo.pixelFormat.rawValue,

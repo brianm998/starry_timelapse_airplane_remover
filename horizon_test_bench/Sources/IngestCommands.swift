@@ -1,5 +1,5 @@
 /*
- IngestCommands.swift — `horizon_test_bench ingest review|accept|reject`.
+ IngestCommands.swift — `horizon_test_bench ingest review|accept|reject|revise-mask`.
 */
 
 import Foundation
@@ -9,7 +9,8 @@ struct IngestCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "ingest",
         abstract: "Review incoming horizon corpus submissions and accept or reject them",
-        subcommands: [IngestReviewCommand.self, IngestAcceptCommand.self, IngestRejectCommand.self]
+        subcommands: [IngestReviewCommand.self, IngestAcceptCommand.self, IngestRejectCommand.self,
+                      IngestReviseMaskCommand.self]
     )
 }
 
@@ -92,5 +93,38 @@ struct IngestRejectCommand: ParsableCommand {
     func run() throws {
         try Ingest.reject(id: id, root: corpus.path, reason: reason)
         print("rejected \(id)")
+    }
+}
+
+struct IngestReviseMaskCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "revise-mask",
+        abstract: "Replace a mask of an incoming submission, keeping the submitted one, and review it again"
+    )
+
+    @Argument(help: "Submission id (folder name under incoming/)")
+    var id: String
+
+    @Option(name: .long, help: "The mask to replace, as listed in submission.json (masks/<name>)")
+    var mask: String
+
+    @Option(name: .long, help: "Image of the mask's size to threshold at half range into the new mask")
+    var from: String?
+
+    @Flag(name: .long, help: "Put the submitted mask back")
+    var revert = false
+
+    @OptionGroup var corpus: IngestRootOption
+
+    func validate() throws {
+        guard (from != nil) != revert else {
+            throw ValidationError("pass exactly one of --from <image> and --revert")
+        }
+    }
+
+    func run() throws {
+        try IngestRevise.run(
+            id: id, root: corpus.path, mask: mask,
+            source: from.map { .image($0) } ?? .submitted)
     }
 }

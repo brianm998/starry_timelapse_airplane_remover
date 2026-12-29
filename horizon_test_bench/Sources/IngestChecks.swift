@@ -82,9 +82,11 @@ struct Submission: Sendable {
     static let interactionMethods: Set<String> = [bandMethod, "automatic"]
     static let precisions: Set<String> = ["exact", "approximate"]
     static let reducedFolder = "frames-reduced"
+    /// Where `revise-mask` keeps the masks as submitted.
+    static let submittedMasksFolder = "masks-submitted"
     /// Folders ingest itself writes: a submission may not keep its frames or masks there,
     /// except an extra frame sent only reduced, which lives in `frames-reduced/`.
-    static let generatedFolders: Set<String> = ["review", reducedFolder]
+    static let generatedFolders: Set<String> = ["review", reducedFolder, submittedMasksFolder]
 
     /// Whether `file` is under `frames-reduced/`.
     static func isReducedOnly(_ file: String) -> Bool {

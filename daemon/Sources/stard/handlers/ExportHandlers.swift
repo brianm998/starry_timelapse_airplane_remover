@@ -225,14 +225,17 @@ enum ExportHandlers {
                           config: Config) -> VideoInfo
     {
         let hasAudio = opened?.hasAudio ?? config.hasAudio
-        if let fromRequest = Mapping.videoInfo(from: request, hasAudio: hasAudio) {
+        // nor can they say what colours it had
+        let color = opened.flatMap { $0.color.isEmpty ? nil : $0.color } ?? config.videoColor
+        if let fromRequest = Mapping.videoInfo(from: request, hasAudio: hasAudio, color: color, lines: config.videoLines) {
             return fromRequest
         }
         // the resolution is a choice of this render, so it is kept when the rest is not the request's
         var base = opened ?? Mapping.videoInfoFromConfig(config)
         base = VideoInfo(frameRate: base.frameRate, codec: base.codec, encoder: base.encoder,
                          pixelFormat: base.pixelFormat, muxer: base.muxer, hasAudio: base.hasAudio,
-                         resolution: OutputResolution(height: Int(request.outputHeight)))
+                         resolution: OutputResolution(height: Int(request.outputHeight)),
+                         color: color, lines: config.videoLines)
         return base
     }
 
@@ -284,6 +287,25 @@ enum ExportHandlers {
             let videoPath = outputVideoPath(requested: req.outputVideoPath, config: config, muxer: vi.muxer)
 
             let outputPath = config.outputPath
+
+            // An edit waits in the save queue for some seconds before the frame's image is rewritten: write every one
+            // now, so the video does not hold the old version.  Cancelling the request ends the wait.
+            do {
+                try await session.saveEditsForExport { left, total in
+                    var io = Star_V1_IoProgress()
+                    io.current = Int32(total - left)
+                    io.total = Int32(total)
+                    io.savingEdits = Int32(left)
+                    var prog = Star_V1_ProgressEvent()
+                    prog.kind = .ioProgress(io)
+                    if let data = try? prog.serializedData() {
+                        await transport.sendStreamItem(id: id, payload: data, droppable: true)
+                    }
+                }
+            } catch is CancellationError {
+                await transport.sendError(id: id, message: "cancelled", code: 499)
+                return
+            }
 
             // The frames processing wrote, in frame order.
             let filenames = await session.imageSequence.filenames

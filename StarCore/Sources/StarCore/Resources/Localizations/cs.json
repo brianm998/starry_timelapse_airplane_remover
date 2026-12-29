@@ -1369,8 +1369,18 @@
   "error.ground_keypoints_failed": "snímek {0}: detekce klíčových bodů země selhala: {1}",
   "error.star_alignment_failed": "snímek {0}: zarovnání hvězd selhalo: {1}",
   "error.ground_alignment_failed": "snímek {0}: zarovnání země selhalo: {1}",
+  "ui.horizon_submission.title_many": "Odeslat tyto horizonty (počet: {0})?",
+  "ui.horizon_submission.set_explanation": "Všechny snímky s namalovaným horizontem (počet: {0}) se odesílají společně v jedné zásilce. Obrázek ukazuje jeden z nich.",
+  "ui.horizon_submission.precision_question_many": "Jsou tyto horizonty přesné, nebo přibližné (stromy, větve, složité překážky)?",
+  "ui.horizon_submission.send_many": "Odeslat horizonty ({0})",
+  "ui.horizon_submission.precision_needed.message_many": "Před odesláním uveďte, zda jsou tyto horizonty přesné, nebo jen přibližné (stromy, větve, složité překážky). star při testování detekce používá přesné a přibližné horizonty různě.",
+  "ui.horizon_submission.upload.preparing_many": "Připravuje se zásilka s horizonty (počet: {0})…",
+  "ui.horizon_submission.upload.uploading_many": "Nahrávají se horizonty (počet: {0}): {1}%",
+  "ui.horizon_submission.upload.done_many": "Horizonty byly odeslány (počet: {0}). ID: {1}",
   "cli.using_saved_config": "Používají se nastavení uložená v {0}. Příznaky příkazového řádku mají před nimi přednost.",
   "ui.finishing_last_sequence": "Dokončuje se poslední sekvence…",
+  "ui.saving_n_edited_frames": "Ukládání upravených snímků: {0}…",
+  "ui.render_video_edits_not_saved": "Upravené snímky, které se nepodařilo uložit: {0}. Video proto nebylo vytvořeno.",
   "ui.quitting": "Ukončování…",
   "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí."
 }

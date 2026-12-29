@@ -1369,8 +1369,18 @@
   "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
   "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
+  "ui.horizon_submission.title_many": "Inviare questi {0} orizzonti?",
+  "ui.horizon_submission.set_explanation": "Tutti i {0} fotogrammi dipinti vengono inviati insieme in un unico invio. L'immagine ne mostra uno.",
+  "ui.horizon_submission.precision_question_many": "Questi orizzonti sono esatti o approssimativi (alberi, rami, ostacoli complessi)?",
+  "ui.horizon_submission.send_many": "Invia {0} orizzonti",
+  "ui.horizon_submission.precision_needed.message_many": "Prima di inviare, indica se questi orizzonti sono esatti o solo approssimativi (alberi, rami, ostacoli complessi). star usa in modo diverso gli orizzonti esatti e approssimativi quando verifica il rilevamento.",
+  "ui.horizon_submission.upload.preparing_many": "Preparazione dell'invio di {0} orizzonti…",
+  "ui.horizon_submission.upload.uploading_many": "Caricamento dell'invio di {0} orizzonti: {1}%",
+  "ui.horizon_submission.upload.done_many": "Invio di {0} orizzonti completato. ID: {1}",
   "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza.",
   "ui.finishing_last_sequence": "Completamento dell'ultima sequenza in corso…",
+  "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
+  "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video.",
   "ui.quitting": "Uscita in corso…",
   "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
 }

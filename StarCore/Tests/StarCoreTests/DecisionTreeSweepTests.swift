@@ -54,8 +54,9 @@ final class DecisionTreeSweepTests: FrameHarnessTestCase {
     }
 
     func testOnlyFramesWhoseDecisionsChangedAreMarked() async throws {
-        // the end frames have one neighbour, so the classifier gives them -1, which they already hold
-        let h = try await make("sweepchanged", decided: [0: -1, 2: -1])
+        // the end frames are scored against their one neighbour, so the classifier gives them 1, which they
+        // already hold; a neighbour that was not loaded would give -1 and mark them
+        let h = try await make("sweepchanged", decided: [0: 1, 2: 1])
         let visits = Visits()
         await applyDecisionTreeSweep(over: h.frames, overwrite: true, minimumSize: nil,
                                      mayRelease: { _, loadedHere in loadedHere },

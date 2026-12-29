@@ -26,6 +26,8 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         var holdPackaging = false
         var startError: Error? = nil
         var estimateError: Error? = nil
+        /// The painted frames the estimate lists, as the packager finds them on disk.
+        var painted = [0]
 
         var estimates: [HorizonSubmissionOptions] { lock.withLock { _estimates } }
         var starts: [HorizonSubmissionOptions] { lock.withLock { _starts } }
@@ -33,7 +35,8 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         func estimate(_ options: HorizonSubmissionOptions) async throws -> HorizonSubmissionEstimate {
             lock.withLock { _estimates.append(options) }
             if let estimateError { throw estimateError }
-            return HorizonSubmissionEstimate(bytes: 1_000_000 * (1 + options.extraFrames), frames: 1 + options.extraFrames)
+            return HorizonSubmissionEstimate(bytes: 1_000_000 * (1 + options.extraFrames), frames: 1 + options.extraFrames,
+                                             paintedFrames: painted)
         }
 
         func start(_ options: HorizonSubmissionOptions) async throws -> String {
@@ -101,7 +104,7 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         let uploads = uploads ?? HorizonSubmissionUploads()
         flow.offer(savedFrameIndex: savedFrame, isStationary: stationary, startupIndices: startup, relayConfigured: relay,
                    question: question, backend: { backend }, preview: { _ in nil },
-                   send: { backend, options in uploads.submit(backend, options) }, reopen: reopened)
+                   send: { backend, options, count in uploads.submit(backend, options, horizonCount: count) }, reopen: reopened)
     }
 
     // MARK: - the trigger and the gate
@@ -284,10 +287,10 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         let model = try dialog(backend: backend)
         XCTAssertEqual(model.estimate, .estimating)
         model.appear()
-        try await wait { model.estimate == .ready(HorizonSubmissionEstimate(bytes: 2_000_000, frames: 2)) }
+        try await wait { model.estimate == .ready(HorizonSubmissionEstimate(bytes: 2_000_000, frames: 2, paintedFrames: [0])) }
         model.extraFrames = 8
         XCTAssertEqual(model.estimate, .estimating)
-        try await wait { model.estimate == .ready(HorizonSubmissionEstimate(bytes: 9_000_000, frames: 9)) }
+        try await wait { model.estimate == .ready(HorizonSubmissionEstimate(bytes: 9_000_000, frames: 9, paintedFrames: [0])) }
         model.fullResolution = true
         try await wait { backend.estimates.count == 3 && model.estimate != .estimating }
         XCTAssertEqual(backend.estimates.map(\.extraFrames), [1, 8, 8])
@@ -317,6 +320,86 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         stationary.precision = .approximate
         XCTAssertGreaterThan(height(stationary), exact)
         XCTAssertLessThan(height(try dialog(stationary: false, backend: StubBackend())), exact)
+    }
+
+    // MARK: - how many horizons are sent
+
+    func testAMovingSequenceSaysHowManyHorizonsItSendsThoseOfEarlierSessionsIncluded() async throws {
+        StarLocalization.shared.languageOverride = "en"
+        defer { StarLocalization.shared.languageOverride = nil }
+        let backend = StubBackend()
+        backend.painted = Array(0..<13)
+        let uploads = HorizonSubmissionUploads()
+        let flow = HorizonSubmissionFlow()
+        flow.record(save(0, corrected: true))
+        flow.record(save(1, corrected: true))
+        offer(flow, savedFrame: 1, stationary: false, question: question(Prefs(.ask)), backend: backend, uploads: uploads)
+        let model = try XCTUnwrap(flow.dialog)
+        XCTAssertEqual(model.horizonCount, 2, "the saves, until an estimate answers")
+        model.appear()
+        try await wait { model.horizonCount == 13 }
+
+        XCTAssertEqual(HorizonSubmissionPromptView.title(13), "Send these 13 horizons?")
+        XCTAssertEqual(HorizonSubmissionPromptView.setExplanation(13),
+                       "All 13 painted frames are sent together as one submission. The picture shows one of them.")
+        XCTAssertEqual(HorizonSubmissionPromptView.sendTitle(13), "Send 13 horizons")
+        XCTAssertTrue(HorizonSubmissionPromptView.precisionQuestion(13).hasPrefix("Are these horizons"))
+        XCTAssertTrue(HorizonSubmissionPromptView.precisionNeededMessage(13).contains("these horizons"))
+
+        backend.estimateError = CocoaError(.fileNoSuchFile)
+        model.estimateSize()
+        XCTAssertEqual(model.horizonCount, 13, "no flicker while asking again")
+        try await wait { if case .failed = model.estimate { true } else { false } }
+        XCTAssertEqual(model.horizonCount, 13, "nor when that fails")
+
+        model.precision = .exact
+        backend.holdPackaging = true
+        model.send()
+        let item = try XCTUnwrap(uploads.items.first)
+        XCTAssertEqual(HorizonUploadIndicatorView.text(item.state, horizonCount: item.horizonCount),
+                       "Preparing the submission of 13 horizons…")
+        try await wait { backend.starts.count == 1 }
+        backend.finishPackaging()
+        try await wait { backend.isFollowed("upload-1") }
+        XCTAssertEqual(HorizonUploadIndicatorView.text(.uploading(percent: 25), horizonCount: 13),
+                       "Uploading the submission of 13 horizons: 25%")
+        XCTAssertEqual(HorizonUploadIndicatorView.text(.done(id: "abc"), horizonCount: 13),
+                       "Submission of 13 horizons sent. ID: abc")
+    }
+
+    func testOneHorizonReadsAsBefore() async throws {
+        StarLocalization.shared.languageOverride = "en"
+        defer { StarLocalization.shared.languageOverride = nil }
+        // a stationary sequence has one mask however many frames were painted
+        let stationary = StubBackend()
+        stationary.painted = [0, 1, 2]
+        let moving = StubBackend()
+        for model in [try dialog(backend: stationary), try dialog(stationary: false, backend: moving)] {
+            model.appear()
+            try await wait { model.estimate != .estimating }
+            XCTAssertEqual(model.horizonCount, 1)
+        }
+        XCTAssertEqual(HorizonSubmissionPromptView.title(1), "Send this horizon?")
+        XCTAssertNil(HorizonSubmissionPromptView.setExplanation(1))
+        XCTAssertEqual(HorizonSubmissionPromptView.sendTitle(1), "Send")
+        XCTAssertEqual(HorizonSubmissionPromptView.precisionQuestion(1), localized("ui.horizon_submission.precision_question"))
+        XCTAssertEqual(HorizonSubmissionPromptView.precisionNeededMessage(1),
+                       localized("ui.horizon_submission.precision_needed.message"))
+        XCTAssertEqual(HorizonUploadIndicatorView.text(.preparing), "Preparing the horizon submission…")
+        XCTAssertEqual(HorizonUploadIndicatorView.text(.uploading(percent: 5)), "Uploading the horizon submission: 5%")
+        XCTAssertEqual(HorizonUploadIndicatorView.text(.done(id: "abc")), "Horizon submission sent. ID: abc")
+    }
+
+    func testAResumedUploadShowsItsCount() async throws {
+        let backend = StubBackend()
+        let uploads = HorizonSubmissionUploads()
+        await uploads.resume(StubQueue(backend: backend, unfinished: ["old"]))
+        try await wait { backend.isFollowed("old") }
+        backend.send(HorizonUploadStatus(state: .uploading, bytesSent: 1, bytesTotal: 4, horizonCount: 13), to: "old")
+        try await wait { uploads.items.first?.horizonCount == 13 }
+        backend.send(HorizonUploadStatus(state: .complete, submissionID: "s"), to: "old")
+        try await wait { uploads.items.first?.state == .done(id: "s") }
+        XCTAssertEqual(uploads.items.first?.horizonCount, 13, "a status that does not say keeps the count")
     }
 
     func testThePreviewDrawsTheSavedLineWhereThePictureIs() {
@@ -511,9 +594,11 @@ final class HorizonSubmissionPromptTests: XCTestCase {
     func testEveryStringIsInEveryLanguage() {
         defer { StarLocalization.shared.languageOverride = nil }
         let names = ["title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags",
-                     "extra_frames", "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now"]
+                     "extra_frames", "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
+                     "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many"]
             + HorizonSubmissionPrompt.tags.map { "tag.\($0)" }
-            + ["preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy"].map { "upload.\($0)" }
+            + ["preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",
+               "preparing_many", "uploading_many", "done_many"].map { "upload.\($0)" }
         let keys = names.map { "ui.horizon_submission.\($0)" }
         StarLocalization.shared.languageOverride = "en"
         let english = keys.map { localized($0) }

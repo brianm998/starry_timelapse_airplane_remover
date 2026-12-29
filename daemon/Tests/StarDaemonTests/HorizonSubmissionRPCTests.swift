@@ -144,6 +144,7 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         XCTAssertEqual(done.errorCode, "")
         XCTAssertGreaterThan(done.bytesTotal, 0)
         XCTAssertEqual(done.bytesSent, done.bytesTotal)
+        XCTAssertEqual(done.horizonCount, 1)
         XCTAssertEqual(relay.bytesReceived, Int(done.bytesTotal))
         XCTAssertEqual(relay.precisions, ["approximate"])
         // what `paint` sent with the horizon is in the packaged submission
@@ -185,6 +186,46 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         unknown.uploadID = cancel.uploadID
         let result = try await daemon.stream(method: "Horizon.SubmissionProgress", request: unknown)
         XCTAssertEqual(result.failure?.code, 404)
+    }
+
+    /// `frames` and `frame_details` of a moving sequence reach the packager.
+    func testChosenFramesAndTheirDetailsReachThePackager() async throws {
+        let daemon = try launch()
+        defer { daemon.terminate() }
+        let session = try await open(daemon, moving: true)
+        for frame in 0..<3 { try await paint(daemon, session, frame: Int32(frame)) }
+
+        var estimate = Star_V1_EstimateHorizonSubmissionRequest()
+        estimate.sessionID = session
+        estimate.options.licence = "CC0"
+        let all: Star_V1_EstimateHorizonSubmissionResponse =
+          try await daemon.call(method: "Horizon.EstimateSubmission", request: estimate)
+        XCTAssertEqual(all.maskedFrames, [0, 1, 2])
+        estimate.options.frames = [2, 0]
+        let some: Star_V1_EstimateHorizonSubmissionResponse =
+          try await daemon.call(method: "Horizon.EstimateSubmission", request: estimate)
+        XCTAssertEqual(some.maskedFrames, [0, 2])
+        XCTAssertLessThan(some.estimatedBytes, all.estimatedBytes)
+
+        var start = Star_V1_StartHorizonSubmissionRequest()
+        start.sessionID = session
+        start.options = estimate.options
+        start.options.precision = .exact
+        start.options.tags = ["snow"]
+        var first = Star_V1_HorizonSubmissionFrameDetails()
+        first.frameIndex = 2
+        first.precision = .exact
+        first.tags = ["water"]
+        var last = first
+        last.precision = .approximate
+        last.tags = ["moon"]
+        start.options.frameDetails = [first, last]
+        let started: Star_V1_StartHorizonSubmissionResponse =
+          try await daemon.call(method: "Horizon.StartSubmission", request: start)
+        let events = try await progress(daemon, started.uploadID)
+        XCTAssertEqual(events.last?.state, .complete, "\(events)")
+        XCTAssertEqual(relay.precisions, ["approximate"])
+        XCTAssertEqual(relay.masks, [["frame_0.tif exact snow", "frame_2.tif approximate moon"]])
     }
 
     /// A painted horizon that cannot be written is answered with an error, not a success.
@@ -269,7 +310,7 @@ final class HorizonSubmissionRPCTests: XCTestCase {
                                  environment: environment)
     }
 
-    private func open(_ daemon: DaemonProcess) async throws -> String {
+    private func open(_ daemon: DaemonProcess, moving: Bool = false) async throws -> String {
         let dir = "\(scratch!)/seq"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let width = 32, height = 24
@@ -287,22 +328,24 @@ final class HorizonSubmissionRPCTests: XCTestCase {
         let _: Star_V1_HelloResponse = try await daemon.call(method: "Daemon.Hello", request: hello)
         var request = Star_V1_OpenSequenceRequest()
         request.sequenceDir = dir
+        if moving { request.initialConfig.tripodHeadWasMoving = true }
         let info: Star_V1_SessionInfo =
           try await daemon.call(method: "Session.OpenSequence", request: request)
         XCTAssertEqual(info.frameCount, 3)
         return info.sessionID
     }
 
-    /// Paint frame 1's reference; returns the path of the mask written.
+    /// Paint one frame's reference; returns the path of the mask written.
     @discardableResult
-    private func paint(_ daemon: DaemonProcess, _ session: String) async throws -> String {
+    private func paint(_ daemon: DaemonProcess, _ session: String,
+                       frame: Int32 = 1) async throws -> String {
         var columns = Star_V1_HorizonColumns()
         columns.spaceWidth = 32
         columns.spaceHeight = 24
         columns.horizonY = [Int32](repeating: 12, count: 32)
         var request = Star_V1_SetReferenceHorizonRequest()
         request.sessionID = session
-        request.frameIndex = 1
+        request.frameIndex = frame
         request.columns = columns
         request.setStaticReference = true
         request.interaction.firstHorizonY = [Int32](repeating: 16, count: 32)
@@ -367,6 +410,7 @@ private final class StubRelay: @unchecked Sendable {
     private var _requests: [String] = []
     private var _precisions: [String] = []
     private var _interactions: [[String]] = []
+    private var _masks: [[String]] = []
     private var submissions: [String: Submission] = [:]
     private var created = 0
     private var gate: DispatchSemaphore?
@@ -382,6 +426,8 @@ private final class StubRelay: @unchecked Sendable {
     var precisions: [String] { locked { _precisions } }
     /// Per created submission, "frame method star_version" of each interaction record.
     var interactions: [[String]] { locked { _interactions } }
+    /// Per created submission, "frame precision tags" of each mask.
+    var masks: [[String]] { locked { _masks } }
     var bytesReceived: Int {
         locked { submissions.values.reduce(0) { $0 + $1.parts.values.reduce(0, +) } }
     }
@@ -547,6 +593,12 @@ private final class StubRelay: @unchecked Sendable {
             _interactions.append(records.map { record -> String in
                 let keys = ["frame", "method", "star_version"]
                 return keys.map { record[$0] as? String ?? "?" }.joined(separator: " ")
+            })
+            let masks = submission["masks"] as? [[String: Any]] ?? []
+            _masks.append(masks.map { mask -> String in
+                let tags = (mask["tags"] as? [String])?.joined(separator: ",")
+                return [mask["applies_to"] as? String, mask["precision"] as? String, tags]
+                  .map { $0 ?? "-" }.joined(separator: " ")
             })
             submissions[id] = Submission(sizes: files.compactMap { $0["size"] as? Int })
             return (201, ["id": id, "part_size": Self.partSize])

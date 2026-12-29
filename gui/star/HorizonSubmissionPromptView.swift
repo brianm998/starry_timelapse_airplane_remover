@@ -9,10 +9,37 @@ struct HorizonSubmissionPromptView: View {
 
     static func tagName(_ tag: String) -> String { localized("ui.horizon_submission.tag.\(tag)") }
 
+    static func title(_ count: Int) -> String {
+        count > 1 ? localized("ui.horizon_submission.title_many", count) : localized("ui.horizon_submission.title")
+    }
+
+    /// Nothing for one horizon.
+    static func setExplanation(_ count: Int) -> String? {
+        count > 1 ? localized("ui.horizon_submission.set_explanation", count) : nil
+    }
+
+    static func precisionQuestion(_ count: Int) -> String {
+        localized(count > 1 ? "ui.horizon_submission.precision_question_many" : "ui.horizon_submission.precision_question")
+    }
+
+    static func sendTitle(_ count: Int) -> String {
+        count > 1 ? localized("ui.horizon_submission.send_many", count) : localized("ui.horizon_submission.send")
+    }
+
+    static func precisionNeededMessage(_ count: Int) -> String {
+        localized(count > 1 ? "ui.horizon_submission.precision_needed.message_many"
+                            : "ui.horizon_submission.precision_needed.message")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(localized("ui.horizon_submission.title"))
+            Text(Self.title(model.horizonCount))
                 .font(.headline)
+            if let explanation = Self.setExplanation(model.horizonCount) {
+                Text(explanation)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("horizon_submission.set_explanation")
+            }
             HorizonSubmissionPreview(image: model.preview, line: model.request.preview.line,
                                      lineWidth: model.request.preview.width, lineHeight: model.request.preview.height)
                 .frame(height: 220)
@@ -55,7 +82,7 @@ struct HorizonSubmissionPromptView: View {
                 Button(localized("ui.horizon_submission.not_now")) { model.notNow() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("horizon_submission.not_now")
-                Button(localized("ui.horizon_submission.send")) { model.send() }
+                Button(Self.sendTitle(model.horizonCount)) { model.send() }
                     .accessibilityIdentifier("horizon_submission.send")
             }
         }
@@ -75,13 +102,13 @@ struct HorizonSubmissionPromptView: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("horizon_submission.precision_needed.cancel")
         } message: {
-            Text(localized("ui.horizon_submission.precision_needed.message"))
+            Text(Self.precisionNeededMessage(model.horizonCount))
         }
     }
 
     @ViewBuilder
     private var precision: some View {
-        Text(localized("ui.horizon_submission.precision_question"))
+        Text(Self.precisionQuestion(model.horizonCount))
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 20) {
             choice(verbatim: localized("ui.horizon_submission.exact"), selected: model.precision == .exact) {

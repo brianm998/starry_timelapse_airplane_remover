@@ -130,6 +130,9 @@ extension VideoFrameSource {
           digits: digits,
           existingFrames: existing,
           createdOutputFolder: createdOutputFolder,
+          decodeFilter: prepared.probe.flatMap {
+              $0.color.decodeFilter(sourcePixelFormat: $0.pixelFormat, lines: min($0.width, $0.height), format: usedFormat)
+          },
           loadsTimes: wantsJumps(settings) && times == nil && !tableWasRead)
         Log.i("extracting \(count) frames of \(videoPath) (\(accessKind), \(exact ? "exact" : "estimated") count, " +
               "\(existing.count) already there) into \(folder)")
@@ -150,6 +153,7 @@ extension VideoFrameSource {
         /// Whether the table was asked for already (so that a video without one is not read twice).
         var tableWasRead: Bool
         var digits: Int
+        var probe: VideoProbe?
     }
 
     private static func wantsJumps(_ settings: FrameExtractionSettings) -> Bool {
@@ -194,7 +198,7 @@ extension VideoFrameSource {
             kind = VideoAccess.accessKind(videoAt: videoPath, codecName: nil)
         }
         return Prepared(frameCount: count, countIsExact: exact, accessKind: kind, times: times, tableWasRead: readsTable,
-                        digits: FrameNaming.digits(forFrameCount: count))
+                        digits: FrameNaming.digits(forFrameCount: count), probe: probe)
     }
 
     private static func containsFrames(_ folder: String) -> Bool {

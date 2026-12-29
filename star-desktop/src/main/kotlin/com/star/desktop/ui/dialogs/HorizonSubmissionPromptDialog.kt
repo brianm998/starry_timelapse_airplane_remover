@@ -64,10 +64,20 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
             Modifier.width(572.dp).heightIn(max = 640.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(localized("ui.horizon_submission.title"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            val count = model.horizonCount
+            Text(
+                if (count > 1) localized("ui.horizon_submission.title_many", count) else localized("ui.horizon_submission.title"),
+                color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+            )
+            if (count > 1) {
+                Text(
+                    localized("ui.horizon_submission.set_explanation", count), color = StarColors.textPrimary, fontSize = 13.sp,
+                    modifier = Modifier.testTag("horizon_submission.set_explanation"),
+                )
+            }
             HorizonSubmissionPreview(model, Modifier.fillMaxWidth().height(200.dp).testTag("horizon_submission.preview"))
 
-            Words(localized("ui.horizon_submission.precision_question"))
+            Words(localized(if (count > 1) "ui.horizon_submission.precision_question_many" else "ui.horizon_submission.precision_question"))
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Choice(
                     localized("ui.horizon_submission.exact"),
@@ -134,7 +144,10 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
             Button(
                 onClick = model::send, modifier = Modifier.testTag("horizon_submission.send"),
                 colors = ButtonDefaults.buttonColors(containerColor = StarColors.accent),
-            ) { Text(localized("ui.horizon_submission.send")) }
+            ) {
+                val count = model.horizonCount
+                Text(if (count > 1) localized("ui.horizon_submission.send_many", count) else localized("ui.horizon_submission.send"))
+            }
         }
     }
     if (model.askingPrecision) PrecisionQuestion(model)
@@ -145,7 +158,13 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
 private fun PrecisionQuestion(model: HorizonSubmissionDialogModel) {
     PromptCard(onScrimClick = null, onDefaultAction = {}, onEscape = model::cancelPrecisionQuestion) {
         Text(localized("ui.horizon_submission.precision_needed.title"), color = StarColors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Text(localized("ui.horizon_submission.precision_needed.message"), color = StarColors.textSecondary, fontSize = 13.sp)
+        Text(
+            localized(
+                if (model.horizonCount > 1) "ui.horizon_submission.precision_needed.message_many"
+                else "ui.horizon_submission.precision_needed.message",
+            ),
+            color = StarColors.textSecondary, fontSize = 13.sp,
+        )
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             OutlinedButton(onClick = model::cancelPrecisionQuestion, modifier = Modifier.testTag("horizon_submission.precision_needed.cancel")) {
                 Text(localized("ui.cancel"))

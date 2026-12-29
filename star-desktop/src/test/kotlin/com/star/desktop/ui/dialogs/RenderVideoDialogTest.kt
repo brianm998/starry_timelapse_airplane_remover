@@ -137,4 +137,31 @@ class RenderVideoDialogTest {
 
         assertEquals("/out/v.mov", revealed)
     }
+
+    /** While edited frames are being saved the dialog says how many, can still be cancelled, and then counts frames encoded (#4533). */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theWaitForEditedFramesSaysHowManyAndCanBeCancelled() = androidx.compose.ui.test.runDesktopComposeUiTest {
+        var state by androidx.compose.runtime.mutableStateOf(com.star.desktop.domain.RenderState.Rendering("v.mov", 1, 3, savingEdits = 2))
+        var cancelled = false
+        setContent { androidx.compose.foundation.layout.Column { RenderingView(state) { cancelled = true } } }
+
+        onNodeWithText(localized("ui.saving_n_edited_frames", 2)).assertExists()
+        onNodeWithTag("render.cancel").performClick()
+        assertTrue(cancelled)
+
+        state = com.star.desktop.domain.RenderState.Rendering("v.mov", 5, 30)
+        waitForIdle()
+
+        onNodeWithTag("render.saving").assertDoesNotExist()
+        onNodeWithText(localized("ui.frame_n_of_m", 5, 30)).assertExists()
+    }
+
+    @Test
+    fun theEncodingEventCarriesHowManyFramesAreStillSaving() {
+        val sent = com.star.proto.IoProgress.newBuilder().setSavingEdits(2).build().toByteArray()
+
+        // field 4, as stard writes it
+        assertEquals(listOf<Byte>(0x20, 0x02), sent.toList())
+    }
 }

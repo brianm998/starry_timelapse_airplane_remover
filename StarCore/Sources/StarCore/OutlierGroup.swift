@@ -575,39 +575,54 @@ public actor OutlierGroup: CustomStringConvertible,
         }
     }
 
+    /// The first and last frames have no neighbour on one side, which counts as a neighbour
+    /// with no groups.  A neighbour that exists but has not loaded its groups is incomplete,
+    /// and the scores are all zeros.
     private func calculatedNeighborLineScores() async -> NeighborLineScores {
-        if let frame = self.frame,
-           let originalGroupLine = await self.originZeroLine,
-           let previousFrame = await frame.getPreviousFrame(),
-           let previousOutlierGroups = await previousFrame.getOutlierGroups(),
-           let nextFrame = await frame.getNextFrame(),
-           let nextOutlierGroups = await nextFrame.getOutlierGroups()
-        {
-            let previousOutlierImage = FrameHolder(await previousOutlierGroups.outlierImageDataFunc(),
-                                                   width: frame.width, height: frame.height)
-            let nextOutlierImage = FrameHolder(await nextOutlierGroups.outlierImageDataFunc(),
-                                               width: frame.width, height: frame.height)
+        guard let frame = self.frame,
+              let originalGroupLine = await self.originZeroLine
+        else { return NeighborLineScores() } // all zeros
 
-            return await StarCore.neighborLineScores(of: self,
-                                                     width: frame.width,
-                                                     height: frame.height,
-                                                     with: previousOutlierGroups,
-                                                     and: nextOutlierGroups,
-                                                     previousOutlierImage: previousOutlierImage,
-                                                     nextOutlierImage: nextOutlierImage,
-                                                     originalGroupLine: originalGroupLine)
+        var previousOutlierGroups: OutlierGroups?
+        if let previousFrame = await frame.getPreviousFrame() {
+            guard let groups = await previousFrame.getOutlierGroups() else { return NeighborLineScores() }
+            previousOutlierGroups = groups
         }
-        return NeighborLineScores() // all zeros
+        var nextOutlierGroups: OutlierGroups?
+        if let nextFrame = await frame.getNextFrame() {
+            guard let groups = await nextFrame.getOutlierGroups() else { return NeighborLineScores() }
+            nextOutlierGroups = groups
+        }
+
+        var previousOutlierImage: FrameHolder?
+        if let previousOutlierGroups {
+            previousOutlierImage = FrameHolder(await previousOutlierGroups.outlierImageDataFunc(),
+                                               width: frame.width, height: frame.height)
+        }
+        var nextOutlierImage: FrameHolder?
+        if let nextOutlierGroups {
+            nextOutlierImage = FrameHolder(await nextOutlierGroups.outlierImageDataFunc(),
+                                           width: frame.width, height: frame.height)
+        }
+
+        return await StarCore.neighborLineScores(of: self,
+                                                 width: frame.width,
+                                                 height: frame.height,
+                                                 with: previousOutlierGroups,
+                                                 and: nextOutlierGroups,
+                                                 previousOutlierImage: previousOutlierImage,
+                                                 nextOutlierImage: nextOutlierImage,
+                                                 originalGroupLine: originalGroupLine)
     }
 }
 
 public func neighborLineScores(of group: OutlierGroup,
                                width: Int,
                                height: Int,
-                               with previousOutlierGroups: OutlierGroups,
-                               and nextOutlierGroups: OutlierGroups,
-                               previousOutlierImage: FrameHolder,
-                               nextOutlierImage: FrameHolder,
+                               with previousOutlierGroups: OutlierGroups?,
+                               and nextOutlierGroups: OutlierGroups?,
+                               previousOutlierImage: FrameHolder?,
+                               nextOutlierImage: FrameHolder?,
                                originalGroupLine: Line,
                                // how far to iderate perpendicular to the line
                                iterationWidthPixels: Int = 8,
@@ -651,89 +666,28 @@ public func neighborLineScores(of group: OutlierGroup,
 
     let intersections = group.bounds.intersections(with: originalGroupLine.standardLine)
     if intersections.count > 1 {
-        originalGroupLine.iterate(.forwards,
-                                  from: intersections[0],
-                                  numberOfAdjecentPixels: iterationWidthPixels)
-        { x, y, orientation in
-            //Log.d("frame \(self.frameIndex) iterating for group \(group) at [\(x), \(y)]")
-            if x < 0 || y < 0 || x >= width || y >= height { return false }
+        // walk both directions from both ends of the group, measuring from the end the walk started at
+        for start in intersections.prefix(2) {
+            for direction in [IterationDirection.forwards, .backwards] {
+                originalGroupLine.iterate(direction,
+                                          from: start,
+                                          numberOfAdjecentPixels: iterationWidthPixels)
+                { x, y, orientation in
+                    if x < 0 || y < 0 || x >= width || y >= height { return false }
 
-            let distance = intersections[0].distance(to: x, and: y)
-            if distance > maxInnerDistance,
-               groupBounds.contains(x: x, y: y) { return false }
-            if distance > maxOuterDistance { return false } 
-            
-            let previousId = previousOutlierImage.value(at: x, and: y)
-            let nextId = nextOutlierImage.value(at: x, and: y)
+                    let distance = start.distance(to: x, and: y)
+                    if distance > maxInnerDistance,
+                       groupBounds.contains(x: x, y: y) { return false }
+                    if distance > maxOuterDistance { return false }
 
-            if previousId != 0 { previousNeighbors.insert(previousId) }
-            if nextId != 0 { nextNeighbors.insert(nextId) }
-            iterationCount += 1
-            return true
-        }
-
-        originalGroupLine.iterate(.backwards,
-                                  from: intersections[0],
-                                  numberOfAdjecentPixels: iterationWidthPixels)
-        { x, y, orientation in
-            //Log.d("frame \(self.frameIndex) iterating for group \(group) at [\(x), \(y)]")
-            if x < 0 || y < 0 || x >= width || y >= height { return false }
-            
-            let distance = intersections[0].distance(to: x, and: y)
-            if distance > maxInnerDistance,
-               groupBounds.contains(x: x, y: y)  { return false }
-            if distance > maxOuterDistance { return false } 
-            
-            let previousId = previousOutlierImage.value(at: x, and: y)
-            let nextId = nextOutlierImage.value(at: x, and: y)
-
-            if previousId != 0 { previousNeighbors.insert(previousId) }
-            if nextId != 0 { nextNeighbors.insert(nextId) }
-            iterationCount += 1
-            return true
-        }
-        //Log.d("frame \(frameIndex) processing blob \(blob) iterating forwards from intersection 1")
-        originalGroupLine.iterate(.forwards,
-                                  from: intersections[1],
-                                  numberOfAdjecentPixels: iterationWidthPixels)
-        { x, y, orientation in
-            //Log.d("frame \(self.frameIndex) iterating for group \(group) at [\(x), \(y)]")
-            if x < 0 || y < 0 || x >= width || y >= height { return false }
-            
-            let distance = intersections[0].distance(to: x, and: y)
-            if distance > maxInnerDistance,
-               groupBounds.contains(x: x, y: y)  { return false }
-            if distance > maxOuterDistance { return false } 
-            
-            let previousId = previousOutlierImage.value(at: x, and: y)
-            let nextId = nextOutlierImage.value(at: x, and: y)
-              
-            if previousId != 0 { previousNeighbors.insert(previousId) }
-            if nextId != 0 { nextNeighbors.insert(nextId) }
-            iterationCount += 1
-            return true
-        }
-        //Log.d("frame \(frameIndex) processing blob \(blob) iterating backwards from intersection 1")
-        originalGroupLine.iterate(.backwards,
-                                  from: intersections[1],
-                                  numberOfAdjecentPixels: iterationWidthPixels)
-        { x, y, orientation in
-            //Log.d("frame \(self.frameIndex) iterating for group \(group) at [\(x), \(y)]")
-
-            if x < 0 || y < 0 || x >= width || y >= height { return false }
-            
-            let distance = intersections[0].distance(to: x, and: y)
-            if distance > maxInnerDistance,
-               groupBounds.contains(x: x, y: y)  { return false }
-            if distance > maxOuterDistance { return false } 
-            
-            let previousId = previousOutlierImage.value(at: x, and: y)
-            let nextId = nextOutlierImage.value(at: x, and: y)
-              
-            if previousId != 0 { previousNeighbors.insert(previousId) }
-            if nextId != 0 { nextNeighbors.insert(nextId) }
-            iterationCount += 1
-            return true
+                    if let previousId = previousOutlierImage?.value(at: x, and: y),
+                       previousId != 0 { previousNeighbors.insert(previousId) }
+                    if let nextId = nextOutlierImage?.value(at: x, and: y),
+                       nextId != 0 { nextNeighbors.insert(nextId) }
+                    iterationCount += 1
+                    return true
+                }
+            }
         }
     }
 
@@ -758,7 +712,7 @@ public func neighborLineScores(of group: OutlierGroup,
     //Log.d("frame \(self.frameIndex) found \(previousNeighbors.count) previousNeighbors and  \(nextNeighbors.count) nextNeighbors for group \(self) iterationCount \(iterationCount)")
     
     for previousId in previousNeighbors {
-        if let previousOutlier = await previousOutlierGroups.get(with: previousId),
+        if let previousOutlier = await previousOutlierGroups?.get(with: previousId),
            let previousOutlierLine = await previousOutlier.originZeroLine
         {
             let otherGroupMedianIntensiy = await previousOutlier.medianIntensity()
@@ -773,7 +727,7 @@ public func neighborLineScores(of group: OutlierGroup,
     }
     
     for nextId in nextNeighbors {
-        if let nextOutlier = await nextOutlierGroups.get(with: nextId),
+        if let nextOutlier = await nextOutlierGroups?.get(with: nextId),
            let nextOutlierLine = await nextOutlier.originZeroLine
         {
             let otherGroupMedianIntensiy = await nextOutlier.medianIntensity()

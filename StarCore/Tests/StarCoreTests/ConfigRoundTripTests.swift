@@ -109,6 +109,21 @@ final class ConfigRoundTripTests: XCTestCase {
         XCTAssertNil(decoded.finalOutputDir)
     }
 
+    /// A config written before the source's colours were recorded renders with the defaults.
+    func testAConfigWithoutColourDescriptionRendersWithTheDefaults() throws {
+        let json = #"{"imageSequenceDirname":"seq","imageSequencePath":"/tmp","imageWidth":1920,"imageHeight":1080}"#
+        let decoded = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+        XCTAssertTrue(decoded.videoColor.isEmpty)
+
+        let info = VideoInfo(frameRate: decoded.frameRate, codec: decoded.codec, encoder: decoded.encoder,
+                             pixelFormat: decoded.pixelFormat, muxer: decoded.muxer, hasAudio: decoded.hasAudio,
+                             color: decoded.videoColor, lines: decoded.videoLines)
+        let args = VideoExport.arguments(listPath: "/l", audio: AudioPlan.none(""), videoInfo: info,
+                                         outputVideoPath: "/o/out.mov")
+        let matrix = try XCTUnwrap(args.firstIndex(of: "-colorspace"))
+        XCTAssertEqual(args[matrix + 1], "bt709")
+    }
+
     /// And the other direction: a config.json from *after* a property was removed still has
     /// to decode, ignoring the key it no longer knows.
     ///
@@ -256,6 +271,10 @@ final class ConfigRoundTripTests: XCTestCase {
         try put("outputJPEGQuality", 61)
         try put("renderVideoAfterProcessing", true)
         try put("sourceVideoPath", "/some/video.mov")
+        try put("videoColorSpace", "bt2020nc")
+        try put("videoColorPrimaries", "bt2020")
+        try put("videoColorTransfer", "arib-std-b67")
+        try put("videoColorRange", "tv")
 
         // an enum that encodes as an object
         try put("outputResolution", OutputResolution.p1080)       // default is .original
