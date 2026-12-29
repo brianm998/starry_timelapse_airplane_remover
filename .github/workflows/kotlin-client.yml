@@ -341,10 +341,10 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          # See cli.yml's `windows` job for why 6.1 (not 6.0) and why the MSVC/SDK
+          # See cli.yml's `windows` job for the Swift version and why the MSVC/SDK
           # pin below is needed — same toolchain, same StarCore/StarCpp sources.
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -393,8 +393,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
           $sdkInc = Join-Path $env:WindowsSdkDir "Include\$sdkVer"
@@ -427,7 +429,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/windows
             StarDecisionTrees/include/release/windows
-          key: dt-windows-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -437,7 +439,10 @@ jobs:
         working-directory: daemon
         # See release_windows.sh's CL note (cli.yml `windows` job): do not set
         # CL=/D... globally, it breaks OpenCV's CMake compiler probe.
-        run: swift build -c release
+        # The link: gradle stages stard from daemon/.build/release.
+        run: |
+          swift build -c release
+          ../scripts/swift-bin-link.sh .
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
