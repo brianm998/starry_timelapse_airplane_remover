@@ -1369,5 +1369,7 @@
   "error.ground_keypoints_failed": "フレーム {0}: 地上の特徴点の検出に失敗しました: {1}",
   "error.star_alignment_failed": "フレーム {0}: 星の位置合わせに失敗しました: {1}",
   "error.ground_alignment_failed": "フレーム {0}: 地上の位置合わせに失敗しました: {1}",
-  "cli.using_saved_config": "{0} に保存された設定を使用します。コマンドラインのフラグが優先されます。"
+  "cli.using_saved_config": "{0} に保存された設定を使用します。コマンドラインのフラグが優先されます。",
+  "ui.finishing_last_sequence": "前のシーケンスの処理を終了しています…",
+  "ui.quitting": "終了しています…"
 }

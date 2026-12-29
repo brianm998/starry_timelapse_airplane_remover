@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -183,7 +184,23 @@ fun StarApp(vm: AppViewModel) {
             }
 
             error?.let { ErrorOverlay(it, onDismiss = vm::dismissError) }
+
+            // Over everything: nothing more is to be done with an app that is on its way out.
+            val quitting by vm.quitting.collectAsState()
+            if (quitting) QuittingOverlay()
         }
+    }
+}
+
+/** The scrim over an app that is quitting: it says so, and takes every press (the window's keys and menus are off in `Main.kt`). */
+@Composable
+private fun QuittingOverlay() {
+    Box(
+        Modifier.fillMaxSize().background(StarColors.scrim).testTag("quitting")
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(localized("ui.quitting"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 

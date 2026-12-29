@@ -1369,5 +1369,7 @@
   "error.ground_keypoints_failed": "프레임 {0}: 지면 특징점 검출에 실패했습니다: {1}",
   "error.star_alignment_failed": "프레임 {0}: 별 정렬에 실패했습니다: {1}",
   "error.ground_alignment_failed": "프레임 {0}: 지면 정렬에 실패했습니다: {1}",
-  "cli.using_saved_config": "{0}에 저장된 설정을 사용합니다. 명령줄 플래그가 이 설정보다 우선합니다."
+  "cli.using_saved_config": "{0}에 저장된 설정을 사용합니다. 명령줄 플래그가 이 설정보다 우선합니다.",
+  "ui.finishing_last_sequence": "이전 시퀀스를 마무리하는 중…",
+  "ui.quitting": "종료하는 중…"
 }
