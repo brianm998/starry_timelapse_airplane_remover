@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave delle stelle non riuscito: {1}",
   "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
-  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}"
+  "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
+  "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza."
 }

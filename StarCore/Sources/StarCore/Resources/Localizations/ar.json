@@ -1368,5 +1368,6 @@
   "error.star_keypoints_failed": "الإطار {0}: فشل اكتشاف النقاط المميزة للنجوم: {1}",
   "error.ground_keypoints_failed": "الإطار {0}: فشل اكتشاف النقاط المميزة للأرض: {1}",
   "error.star_alignment_failed": "الإطار {0}: فشلت محاذاة النجوم: {1}",
-  "error.ground_alignment_failed": "الإطار {0}: فشلت محاذاة الأرض: {1}"
+  "error.ground_alignment_failed": "الإطار {0}: فشلت محاذاة الأرض: {1}",
+  "cli.using_saved_config": "تُستخدم الإعدادات المحفوظة في {0}. خيارات سطر الأوامر تتجاوزها."
 }

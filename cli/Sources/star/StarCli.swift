@@ -656,21 +656,21 @@ struct StarCli: AsyncParsableCommand {
                     _outputPath = inputImageSequencePath
                 }
 
-                // only what the sequence itself determines goes in here; every flag
-                // arrives through configOverrides below, so that the config file path
-                // above applies the identical set
-                var config = Config(
+                let (config, reopened) = configForSequence(
                   outputPath: _outputPath,
                   imageSequenceName: inputImageSequenceName,
                   imageSequencePath: inputImageSequencePath,
-                  writeOutlierGroupFiles: false,
-                  writeFramePreviewFiles: false,
-                  writeFrameProcessedPreviewFiles: false,
-                  writeFrameThumbnailFiles: false
-                )
-
-                configOverrides.apply(to: &config)
-                if let decodedVideoInfo { config.set(videoInfo: decodedVideoInfo) }
+                  overrides: configOverrides,
+                  videoInfo: decodedVideoInfo)
+                if let reopened {
+                    writeToStderr(localized("cli.using_saved_config", reopened) + "\n")
+                    // Refuse a render target that is the source video now, not after the processing.
+                    if renderVideo, let target = videoPath,
+                       let refusal = VideoExport.targetRefusal(target: target, sourceVideoPath: config.sourceVideoPath, inputs: [])
+                    {
+                        throw RunFailure(refusal)
+                    }
+                }
 
                 // ConfigManager holds a copy of this struct, so all mutations
                 // to config must happen before it is constructed here
@@ -978,6 +978,46 @@ struct StarCli: AsyncParsableCommand {
             throw ValidationError(localized("cli.errors.no_input"))
         }
     }
+}
+
+/// The config a run on a folder (or a decoded video) starts from: the one already saved for it, as the gui and the daemon
+/// do, else the defaults; the command line flags go on top either way.  `reopenedFrom` names the saved file when one was used.
+func configForSequence(
+  outputPath: String,
+  imageSequenceName: String,
+  imageSequencePath: String,
+  overrides: ConfigOverrides,
+  videoInfo: VideoInfo?
+) -> (config: Config, reopenedFrom: String?) {
+    // only what the sequence itself determines goes in here; every flag arrives through `overrides`, so that the
+    // config file path in run() applies the identical set
+    var config = Config(
+      outputPath: outputPath,
+      imageSequenceName: imageSequenceName,
+      imageSequencePath: imageSequencePath,
+      writeOutlierGroupFiles: false,
+      writeFramePreviewFiles: false,
+      writeFrameProcessedPreviewFiles: false,
+      writeFrameThumbnailFiles: false
+    )
+    let jsonPath = config.jsonPath(named: "config.json")
+    var reopenedFrom: String?
+    var savedVideo: String?
+    if let saved = Config.loadExisting(atJsonPath: jsonPath) {
+        config = Config.reopened(saved: saved, location: config)
+        reopenedFrom = jsonPath
+        savedVideo = saved.sourceVideoPath
+    }
+    overrides.apply(to: &config)
+    if let videoInfo {
+        if let savedVideo, let source = videoInfo.sourcePath, isSameFileSystemItem(savedVideo, source) {
+            // the same video again: the saved render settings may have been chosen, only its sound is a fact of the file
+            config.hasAudio = videoInfo.hasAudio
+        } else {
+            config.set(videoInfo: videoInfo)
+        }
+    }
+    return (config, reopenedFrom)
 }
 
 /// Whether standard output is a terminal, rather than a pipe or a file.
