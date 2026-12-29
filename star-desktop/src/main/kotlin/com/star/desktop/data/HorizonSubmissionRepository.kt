@@ -37,7 +37,9 @@ class EngineHorizonSubmissionRepository(private val clientProvider: () -> StarCl
 
     override suspend fun estimate(sessionId: String, options: HorizonSubmissionOptions): HorizonSubmissionEstimate {
         val answer = c().estimateHorizonSubmission(sessionId, options)
-        return HorizonSubmissionEstimate(answer.estimatedBytes, answer.maskedFramesCount + answer.extraFramesCount)
+        return HorizonSubmissionEstimate(
+            answer.estimatedBytes, answer.maskedFramesCount + answer.extraFramesCount, answer.maskedFramesList.toList(),
+        )
     }
 
     override suspend fun start(sessionId: String, options: HorizonSubmissionOptions): String =

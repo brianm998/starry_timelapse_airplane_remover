@@ -757,6 +757,7 @@ enum Mapping {
         event.errorCode = snapshot.errorCode ?? ""
         event.errorMessage = snapshot.errorMessage ?? ""
         event.retryable = snapshot.retryable
+        event.horizonCount = Int32(snapshot.horizonCount)
         return event
     }
 }

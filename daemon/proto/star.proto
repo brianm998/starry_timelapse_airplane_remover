@@ -1273,6 +1273,7 @@ message HorizonSubmissionProgressEvent {
   string error_code         = 7;  // the relay's code, "network" or "local_file"; empty when there is no error
   string error_message      = 8;
   bool   retryable          = 9;  // failed, and tried again the next time uploads are resumed
+  int32  horizon_count      = 10; // how many horizons the submission carries: one per painted mask
 }
 // Stop an upload and delete what it staged.  The state is CANCELLING while the relay cannot be told, and COMPLETE
 // for an upload that had already finished.  404 for an unknown id.

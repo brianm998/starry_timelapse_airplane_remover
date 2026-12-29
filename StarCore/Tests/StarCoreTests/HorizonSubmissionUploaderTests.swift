@@ -71,7 +71,8 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
     /// sent only reduced, and an automatic mask.
     private func package(_ uploader: HorizonSubmissionUploader,
                          precision: HorizonSubmissionPrecision? = .exact,
-                         interaction: Bool = false)
+                         interaction: Bool = false,
+                         movingFrames: [Int]? = nil)
       async throws -> HorizonSubmission
     {
         let width = 48, height = 32
@@ -88,12 +89,13 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
                             writeFrameProcessedPreviewFiles: false,
                             writeFrameThumbnailFiles: false)
         config.useGPUForMerge = false
-        config.tripodHeadWasMoving = false
+        config.tripodHeadWasMoving = movingFrames != nil
         let sequence = try ImageSequence(dirname: dir.path, supportedImageFileTypes: [".png"])
         let mask = try XCTUnwrap(PixelatedImage(mat: PixelatedImageBridge.binaryHorizonMask(
           width: Int32(width), height: Int32(height),
           horizonY: [Int?](repeating: height / 2, count: width))))
-        for (directory, names) in [("horizonReference", ["frame_1.tif", "reference.tiff"]),
+        let paintedNames = movingFrames?.map { "frame_\($0).tif" } ?? ["frame_1.tif", "reference.tiff"]
+        for (directory, names) in [("horizonReference", paintedNames),
                                    ("horizonAuto", ["reference.tiff"])]
         {
             let path = "\(config.tempOutputPath)/\(directory)"
@@ -237,6 +239,21 @@ final class HorizonSubmissionUploaderTests: XCTestCase {
         let later = await self.uploader().snapshot(submission.id)
         XCTAssertEqual(later?.state, .complete)
         XCTAssertEqual(later?.issueURL, done.issueURL)
+    }
+
+    /// One horizon per mask sent, read back from the record by a later run.
+    func testSnapshotsSayHowManyHorizonsAreSent() async throws {
+        for (painted, count) in [(nil, 1), ([1, 2, 3], 3)] as [([Int]?, Int)] {
+            let first = uploader()
+            let submission = try await package(first, movingFrames: painted)
+            let queued = try await first.enqueue(submission)
+            XCTAssertEqual(queued.horizonCount, count)
+            let done = try await last(first, submission.id)
+            XCTAssertEqual(done.state, .complete, "\(done)")
+            XCTAssertEqual(done.horizonCount, count)
+            let later = await uploader().snapshot(submission.id)
+            XCTAssertEqual(later?.horizonCount, count)
+        }
     }
 
     func testEveryInteractionFileIsSent() async throws {

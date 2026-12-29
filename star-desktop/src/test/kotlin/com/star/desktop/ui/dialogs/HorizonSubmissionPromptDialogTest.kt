@@ -143,6 +143,45 @@ class HorizonSubmissionPromptDialogTest {
         assertEquals(emptyList(), stub.starts)
     }
 
+    @Test fun thirteenPaintedFramesAreSaidEverywhereInTheDialog() = runComposeUiTest {
+        stub.painted = (0 until 13).toList()
+        show(model(stationary = false))
+        onNodeWithText("Send these 13 horizons?").assertExists()
+        node("set_explanation").assertExists()
+        onNodeWithText("All 13 painted frames are sent together as one submission. The picture shows one of them.").assertExists()
+        onNodeWithText("Are these horizons exact, or approximate (trees, branches, complex obstructions)?").assertExists()
+        onNodeWithText("Send 13 horizons").assertExists()
+        node("send").performClick()
+        onNodeWithText("Before sending, say whether these horizons are exact", substring = true).assertExists()
+    }
+
+    @Test fun oneHorizonReadsAsBefore() = runComposeUiTest {
+        stub.painted = listOf(0, 1, 2)
+        show(model())
+        onNodeWithText("Send this horizon?").assertExists()
+        node("set_explanation").assertDoesNotExist()
+        onNodeWithText("Is this horizon exact, or approximate (trees, branches, complex obstructions)?").assertExists()
+        onNodeWithText("Send").assertExists()
+    }
+
+    @Test fun theIndicatorSaysHowManyHorizons() = runComposeUiTest {
+        setContent {
+            StarTheme {
+                HorizonUploadIndicator(
+                    listOf(
+                        HorizonSubmissionUploads.Item(1, null, HorizonSubmissionUploads.State.Preparing, 13),
+                        HorizonSubmissionUploads.Item(2, "b", HorizonSubmissionUploads.State.Uploading(40), 13),
+                        HorizonSubmissionUploads.Item(3, "c", HorizonSubmissionUploads.State.Done("abc123"), 13),
+                    ),
+                    onDismiss = {},
+                )
+            }
+        }
+        onNodeWithText("Preparing the submission of 13 horizons…").assertExists()
+        onNodeWithText("Uploading the submission of 13 horizons: 40%").assertExists()
+        onNodeWithText("Submission of 13 horizons sent. ID: abc123").assertExists()
+    }
+
     @Test fun aMovingSequenceHasNoExtraControls() = runComposeUiTest {
         show(model(stationary = false))
         for (tag in listOf("full_resolution", "extra.1", "extra.48")) node(tag).assertDoesNotExist()
