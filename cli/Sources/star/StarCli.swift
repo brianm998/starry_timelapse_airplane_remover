@@ -660,7 +660,7 @@ struct StarCli: AsyncParsableCommand {
                   outputPath: _outputPath,
                   imageSequenceName: inputImageSequenceName,
                   imageSequencePath: inputImageSequencePath,
-                  overrides: configOverrides,
+                  configOverrides: configOverrides,
                   videoInfo: decodedVideoInfo)
                 if let reopened {
                     writeToStderr(localized("cli.using_saved_config", reopened) + "\n")
@@ -986,10 +986,10 @@ func configForSequence(
   outputPath: String,
   imageSequenceName: String,
   imageSequencePath: String,
-  overrides: ConfigOverrides,
+  configOverrides: ConfigOverrides,
   videoInfo: VideoInfo?
 ) -> (config: Config, reopenedFrom: String?) {
-    // only what the sequence itself determines goes in here; every flag arrives through `overrides`, so that the
+    // only what the sequence itself determines goes in here; every flag arrives through `configOverrides`, so that the
     // config file path in run() applies the identical set
     var config = Config(
       outputPath: outputPath,
@@ -1008,11 +1008,11 @@ func configForSequence(
         reopenedFrom = jsonPath
         savedVideo = saved.sourceVideoPath
     }
-    overrides.apply(to: &config)
+    configOverrides.apply(to: &config)
     if let videoInfo {
         if let savedVideo, let source = videoInfo.sourcePath, isSameFileSystemItem(savedVideo, source) {
             // the same video again: the saved render settings may have been chosen, only its sound is a fact of the file
-            config.hasAudio = videoInfo.hasAudio
+            config.set(audioFrom: videoInfo)
         } else {
             config.set(videoInfo: videoInfo)
         }

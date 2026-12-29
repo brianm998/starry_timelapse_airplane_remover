@@ -69,7 +69,7 @@ final class ConfigLoadTests: XCTestCase {
         return configForSequence(outputPath: output,
                                  imageSequenceName: "seq",
                                  imageSequencePath: output,
-                                 overrides: cli.configOverrides,
+                                 configOverrides: cli.configOverrides,
                                  videoInfo: videoInfo)
     }
 
