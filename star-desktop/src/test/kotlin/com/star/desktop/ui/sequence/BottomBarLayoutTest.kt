@@ -36,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.math.abs
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -49,7 +50,23 @@ class BottomBarLayoutTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val widths = listOf(500, 800, 1100, 1300, 2000)
 
-    @AfterTest fun tearDown() = scope.cancel()
+    private val home = java.nio.file.Files.createTempDirectory("star-bottom-bar").toFile()
+    private val realHome = System.getProperty("user.home")
+    private val realStard = System.getProperty("star.stard.path")
+
+    // An `AppViewModel` reads and writes the preferences under the home, and looks for a stard (never started here).
+    @BeforeTest fun setUp() {
+        System.setProperty("user.home", home.absolutePath)
+        val stard = java.io.File(home, "stard").apply { createNewFile(); setExecutable(true) }
+        System.setProperty("star.stard.path", stard.absolutePath)
+    }
+
+    @AfterTest fun tearDown() {
+        scope.cancel()
+        System.setProperty("user.home", realHome)
+        if (realStard == null) System.clearProperty("star.stard.path") else System.setProperty("star.stard.path", realStard)
+        home.deleteRecursively()
+    }
 
     private fun model(mode: InteractionMode): SequenceViewModel {
         val info = SessionInfo.newBuilder().setSessionId("s").setFrameCount(100).setImageWidth(100).setImageHeight(100).build()
@@ -102,7 +119,6 @@ class BottomBarLayoutTest {
         show(model(InteractionMode.SCRUB))
         val bar = bounds("bottom.bar")
         val transport = bounds("bottom.transport")
-        println("TRANSPORT-WIDTH ${transport.right - transport.left}")
         assertTrue(near((transport.left + transport.right) / 2, (bar.left + bar.right) / 2), "$transport in $bar")
     }
 
