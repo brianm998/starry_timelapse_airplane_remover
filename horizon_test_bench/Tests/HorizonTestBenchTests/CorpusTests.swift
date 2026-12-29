@@ -70,6 +70,15 @@ final class CorpusTests: XCTestCase {
         }
     }
 
+    func testCommittedManifestReencodesToTheSameBytes() throws {
+        let original = try XCTUnwrap(
+            FileManager.default.contents(atPath: CorpusLoader.defaultManifestPath))
+        let copy = tmp + "/rewritten.json"
+        try Ingest.writeManifest(
+            try Ingest.loadManifest(CorpusLoader.defaultManifestPath), to: copy)
+        XCTAssertEqual(FileManager.default.contents(atPath: copy), original)
+    }
+
     func testFixtureCounts() throws {
         let m = try manifest([
             sample("a", group: "g1", split: "dev", tags: ["trees", "moon"]),

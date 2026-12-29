@@ -446,6 +446,110 @@ final class IngestTests: XCTestCase {
             try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true))
     }
 
+    // MARK: - Precision and tags per mask
+
+    /// A moving submission of two frames whose mask entries take `entries`' keys.
+    @discardableResult
+    func maskSubmission(
+        _ id: String, _ entries: [[String: Any]], precision: String? = "approximate",
+        source: String = "maintainer"
+    ) throws -> String {
+        let dir = try submission(id, group: id, kind: "moving", precision: precision,
+                                 tags: ["trees"], source: source)
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        for (i, entry) in entries.enumerated() { masks[i].merge(entry) { _, new in new } }
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        return dir
+    }
+
+    func testAMixedSubmissionKeepsEachMasksPrecisionAndTags() throws {
+        try maskSubmission("a", [["precision": "exact", "tags": ["snow"]],
+                                 ["precision": "approximate", "tags": ["moon", "trees"]]],
+                           source: "user-upload")
+        var lines: [String] = []
+        let sample = try Ingest.accept(id: "a", root: root, manifestPath: manifestPath,
+                                       precision: "exact", tags: ["extra"], log: { lines.append($0) })
+        XCTAssertEqual(sample.precision, "approximate")
+        XCTAssertTrue(lines.contains { $0.contains("some masks are approximate") }, "\(lines)")
+        XCTAssertEqual(sample.masks.map(\.precision), ["exact", "approximate"])
+        XCTAssertEqual(sample.masks.map(\.tags), [["snow"], ["moon", "trees"]])
+        XCTAssertEqual(sample.tags, ["trees", "snow", "moon", "extra"])
+
+        let loaded = try XCTUnwrap(
+            CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true).first)
+        XCTAssertEqual(loaded.precision, "approximate")
+        XCTAssertEqual(loaded.masks.map(\.precision), ["exact", "approximate"])
+        XCTAssertEqual(loaded.masks.map(\.tags), [["snow"], ["moon", "trees"]])
+    }
+
+    func testAMaskWithoutItsOwnPrecisionKeepsTheRequestedOne() throws {
+        try maskSubmission("a", [["precision": "approximate"]], precision: nil)
+        let sample = try accept("a", precision: "exact")
+        XCTAssertEqual(sample.precision, "approximate")
+        XCTAssertEqual(sample.masks.map(\.precision), ["approximate", "exact"])
+        let stored = try readJSON(root + "/corpus/moving/a/submission.json")
+        let masks = try XCTUnwrap(stored["masks"] as? [[String: Any]])
+        XCTAssertEqual(masks.map { $0["precision"] as? String }, ["approximate", "exact"])
+    }
+
+    func testMasksThatAllCarryAPrecisionNeedNoOtherOne() throws {
+        try maskSubmission("a", [["precision": "exact"], ["precision": "exact"]], precision: nil)
+        XCTAssertEqual(try codes("a", precision: nil).filter(\.isHard), [])
+        XCTAssertEqual(try accept("a", precision: nil).precision, "exact")
+        try maskSubmission("b", [["precision": "exact"]], precision: nil)
+        XCTAssertTrue(try codes("b", precision: nil).contains(.precisionMissing))
+    }
+
+    func testAUniformSubmissionWritesNoPerMaskKeys() throws {
+        try maskSubmission("a", [])
+        XCTAssertEqual(try accept("a", precision: "exact").masks.map(\.precision), [nil, nil])
+        let text = try String(contentsOfFile: manifestPath, encoding: .utf8)
+        let manifest = try readJSON(manifestPath)
+        let samples = try XCTUnwrap(manifest["samples"] as? [[String: Any]])
+        for mask in try XCTUnwrap(samples[0]["masks"] as? [[String: Any]]) {
+            XCTAssertEqual(Set(mask.keys), ["file", "sha256", "applies_to"], text)
+        }
+    }
+
+    func testDarkSkyUsesTheMasksOwnPrecision() throws {
+        func dark(_ own: String, sample: String) throws -> Bool {
+            let id = "\(own)-\(sample)"
+            let dir = try maskSubmission(id, [["precision": own], ["precision": own]])
+            for i in 0..<2 {
+                try writeImage(dir + "/frames/f\(i).png", width: 200, height: 100) { _, y in
+                    y < 57 ? 100 : 10
+                }
+            }
+            return try codes(id, precision: sample).contains(.darkSky)
+        }
+        XCTAssertFalse(try dark("exact", sample: "approximate"))
+        XCTAssertTrue(try dark("approximate", sample: "exact"))
+    }
+
+    func testBadPerMaskValuesCannotBeForced() throws {
+        let cases: [(String, [String: Any])] = [
+            ("unknown", ["precision": "roughly"]),
+            ("number", ["precision": 1]),
+            ("many", ["tags": (0..<31).map { "t\($0)" }]),
+            ("empty", ["tags": [""]]),
+            ("long", ["tags": [String(repeating: "a", count: 65)]]),
+            ("nonstring", ["tags": [3]]),
+            ("notalist", ["tags": "trees"]),
+        ]
+        for (id, entry) in cases {
+            let dir = try maskSubmission(id, [entry])
+            XCTAssertThrowsError(try accept(id, force: true), id) {
+                XCTAssertTrue($0 is CorpusError, "\(id): \($0)")
+            }
+            XCTAssertTrue(exists(dir), id)
+        }
+        XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
+        try maskSubmission("edge", [["tags": (0..<30).map { _ in String(repeating: "a", count: 64) }]])
+        XCTAssertNoThrow(try accept("edge"))
+    }
+
     // MARK: - Neutral names for user uploads
 
     func testUserUploadNamesNeverReachTheManifest() throws {
