@@ -276,8 +276,8 @@ final class HoughLineFinderTests: XCTestCase {
     /// voted for.
     func testADiscWhoseBestLineIsAFallbackHasNoHoughCount() async throws {
         var disc: [(Int, Int)] = []
-        for y in 0...6 {
-            for x in 0...6 where (x - 3) * (x - 3) + (y - 3) * (y - 3) <= 9 { disc.append((x, y)) }
+        for y in 0...14 {
+            for x in 0...14 where (x - 7) * (x - 7) + (y - 7) * (y - 7) <= 49 { disc.append((x, y)) }
         }
         let box = bounds(disc)
         var values = [UInt16](repeating: 0, count: box.size)
