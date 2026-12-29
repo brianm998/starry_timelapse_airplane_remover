@@ -122,10 +122,7 @@ jobs:
       - name: Build CLI
         id: release
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        working-directory: cli
-        run: |
-          swift build -c release
-          strip .build/release/star
+        run: bash scripts/release/macos-cli.sh build
 
       - name: Smoke-test CLI
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
@@ -136,28 +133,15 @@ jobs:
           # Each op asks for ~2.2GB, so against the default 2GB floor the headroom is ~140MB short and
           # the first op waits a minute for a forced admission. Same override as the gherkin jobs.
           STAR_SYSTEM_FLOOR_MB: 512
-        run: |
-          cli/.build/release/star -l info test_data/test_a7sii_10 star-smoke-output
-          # Count the visible directory entries as in the existing smoke test.
-          # shellcheck disable=SC2012
-          ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
-          if [ "$ACTUAL" -ne 19 ]; then
-            echo "::error::Expected 19 output files, got $ACTUAL"
-            ls -la star-smoke-output/ || true
-            exit 1
-          fi
-          echo "Smoke test passed: $ACTUAL/19 output files"
+        run: bash scripts/release/macos-cli.sh smoke
 
       - name: Check the package's resources match what SwiftPM bundles
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
-        run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
+        run: bash scripts/release/macos-cli.sh resources
 
       - name: Build the installer package (unsigned)
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
-        run: |
-          VERSION=$(cd StarCore && perl version.pl)
-          cli/make_pkg.sh cli/.build/release/star StarCore/Sources/StarCore/Resources \
-            "$VERSION" "cli/.build/star_cli_${VERSION}_unsigned.pkg"
+        run: bash scripts/release/macos-cli.sh package
 
       - name: Upload unsigned .pkg
         if: ${{ !cancelled() && steps.release.outcome == 'success' }}
@@ -205,13 +189,7 @@ jobs:
           path: ffmpeg-bin
 
       - name: Check ffmpeg/ffprobe are universal
-        run: |
-          chmod +x ffmpeg-bin/*
-          for t in ffmpeg ffprobe; do
-            archs="$(lipo -archs "ffmpeg-bin/$t")"
-            echo "$t: $archs"
-            case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "$t lacks an arm64 or x86_64 slice" >&2; exit 1 ;; esac
-          done
+        run: bash scripts/release/macos-deps.sh ffmpeg-check ffmpeg-bin
 
       - name: Set up JDK 21 (Temurin — bundles jpackage; non-Homebrew vendor)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -251,8 +229,7 @@ jobs:
           key: dt-macos-${{ steps.toolchain.outputs.id }}-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build OpenCV (if not cached)
-        run: |
-          if [ ! -f opencv/lib/macos/libopencv2.a ]; then cd opencv && ./release.sh; else echo "OpenCV: restored from cache"; fi
+        run: bash scripts/release/macos-deps.sh opencv-if-missing
 
       - name: Build StarDecisionTrees (if not cached)
         id: deps
@@ -317,8 +294,7 @@ jobs:
       - name: Build stard (release)
         id: stard
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        working-directory: daemon
-        run: swift build -c release
+        run: bash scripts/release/macos-desktop.sh stard
 
       - name: Build the app image (ad hoc signed)
         id: app
@@ -366,6 +342,7 @@ jobs:
           sparse-checkout: |
             cli/packaging
             star-desktop/packaging
+            scripts/release
             test_data/test_a7sii_10
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -378,18 +355,15 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         # Workspace-relative paths: on Windows, $RUNNER_TEMP is a D:\ path, and GNU tar reads
         # a colon in a path as host:path.
-        run: mkdir -p e2e-app && tar -C e2e-app -xf star-desktop-app.tar
+        run: bash scripts/release/macos-desktop-e2e.sh unpack
 
       - name: Licence files are in the app
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "e2e-app/Star.app/Contents/app/resources/$f" || { echo "::error::$f is missing or empty in the app's resources"; exit 1; }
-          done
+        run: bash scripts/release/macos-desktop-e2e.sh licences
 
       - name: Star --self-test
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: bash star-desktop/packaging/self-test.sh e2e-app e2e-work
+        run: bash scripts/release/macos-desktop-e2e.sh self-test
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         id: pkg
@@ -407,14 +381,11 @@ jobs:
 
       - name: Licence files are installed
         if: ${{ !cancelled() && steps.installed.outcome == 'success' }}
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
-          done
+        run: bash scripts/release/macos-cli-e2e.sh licences /usr/local
 
       - name: star self-test
         if: ${{ !cancelled() && steps.installed.outcome == 'success' }}
-        run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work-cli
+        run: bash scripts/release/macos-cli-e2e.sh self-test /usr/local/bin/star e2e-work-cli
 
       - name: Collect crash reports
         if: failure()

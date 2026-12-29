@@ -17,6 +17,8 @@ on:
       - 'ffmpeg/versions.env'
       - 'ffmpeg/smoke_test.sh'
       - '.github/workflows/ffmpeg-lgpl.yml'
+      - 'scripts/release/lib.sh'
+      - 'scripts/release/macos-ffmpeg.sh'
   pull_request:
     branches: [main, develop]
     paths:
@@ -25,6 +27,8 @@ on:
       - 'ffmpeg/versions.env'
       - 'ffmpeg/smoke_test.sh'
       - '.github/workflows/ffmpeg-lgpl.yml'
+      - 'scripts/release/lib.sh'
+      - 'scripts/release/macos-ffmpeg.sh'
 
 concurrency:
   group: ffmpeg-${{ github.workflow }}-${{ github.ref }}
@@ -51,22 +55,15 @@ jobs:
 
       - name: Build (arm64 + x86_64, joined, LGPL)
         if: steps.cache.outputs.cache-hit != 'true'
-        run: ./ffmpeg/build.sh --lgpl macos-universal
+        run: bash scripts/release/macos-ffmpeg.sh lgpl build
 
       # The arm64 slice runs here; the smoke test also checks the licence and that x264/x265 are absent.
       - name: Smoke test
-        run: ./ffmpeg/smoke_test.sh --lgpl --target macos-universal ffmpeg/dist/macos-universal-lgpl
+        run: bash scripts/release/macos-ffmpeg.sh lgpl smoke
 
       - name: Smoke test the x86_64 slice under Rosetta
         continue-on-error: true
-        run: |
-          mkdir x64
-          for tool in ffmpeg ffprobe; do
-            lipo -thin x86_64 "ffmpeg/dist/macos-universal-lgpl/$tool" -output "x64/$tool"
-            codesign --force --sign - "x64/$tool"
-          done
-          arch -x86_64 x64/ffmpeg -hide_banner -version | head -n 1
-          arch -x86_64 ./ffmpeg/smoke_test.sh --lgpl --target macos-x64 x64
+        run: bash scripts/release/macos-ffmpeg.sh lgpl smoke-x86_64
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

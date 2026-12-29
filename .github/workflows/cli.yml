@@ -306,18 +306,10 @@ jobs:
           key: dt-macos15-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
-        run: |
-          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
-            cd StarDecisionTrees && ./release.sh
-          else
-            echo "StarDecisionTrees: restored from cache"
-          fi
+        run: bash scripts/release/macos-deps.sh decision-trees-if-missing
 
       - name: Build CLI
-        working-directory: cli
-        run: |
-          swift build -c release
-          strip .build/release/star
+        run: bash scripts/release/macos-cli.sh build
 
       - name: Smoke-test CLI
         env:
@@ -327,17 +319,7 @@ jobs:
           # Each op asks for ~2.2GB, so against the default 2GB floor the headroom is ~140MB short and
           # the first op waits a minute for a forced admission. Same override as the gherkin jobs.
           STAR_SYSTEM_FLOOR_MB: 512
-        run: |
-          cli/.build/release/star -l info test_data/test_a7sii_10 star-smoke-output
-          # Count the visible directory entries as in the existing smoke test.
-          # shellcheck disable=SC2012
-          ACTUAL=$(ls -1 star-smoke-output/ | wc -l | tr -d ' ')
-          if [ "$ACTUAL" -ne 19 ]; then
-            echo "::error::Expected 19 output files, got $ACTUAL"
-            ls -la star-smoke-output/ || true
-            exit 1
-          fi
-          echo "Smoke test passed: $ACTUAL/19 output files"
+        run: bash scripts/release/macos-cli.sh smoke
 
       - name: Upload binary
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -354,15 +336,12 @@ jobs:
       # SwiftPM's bundle is a copy of exactly that directory. If Package.swift ever lists another
       # resource this stops matching, and the package would be missing it.
       - name: Check the package's resources match what SwiftPM bundles
-        run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
+        run: bash scripts/release/macos-cli.sh resources
 
       # An unsigned package from the same script, so macos-e2e below can install it on a fresh
       # runner (the signed one only exists on release tags).
       - name: Build the installer package (unsigned)
-        run: |
-          VERSION=$(cd StarCore && perl version.pl)
-          cli/make_pkg.sh cli/.build/release/star StarCore/Sources/StarCore/Resources \
-            "$VERSION" "cli/.build/star_cli_${VERSION}_unsigned.pkg"
+        run: bash scripts/release/macos-cli.sh package
 
       - name: Upload unsigned .pkg
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -469,99 +448,33 @@ jobs:
         # are explicitly listed via -T so they can use the imported private
         # keys without a UI prompt.
         env:
-          P12_B64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          P12_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          KC_PASS: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          set -e
-          KC="$RUNNER_TEMP/build.keychain"
-          P12="$RUNNER_TEMP/certs.p12"
-          echo "$P12_B64" | base64 --decode > "$P12"
-
-          security create-keychain -p "$KC_PASS" "$KC"
-          # 6h lifetime — well over the expected build duration, auto-cleaned
-          # when the runner is recycled regardless.
-          security set-keychain-settings -lut 21600 "$KC"
-          security unlock-keychain -p "$KC_PASS" "$KC"
-
-          security import "$P12" -k "$KC" -P "$P12_PASS" \
-              -T /usr/bin/codesign \
-              -T /usr/bin/pkgbuild \
-              -T /usr/bin/productsign \
-              -T /usr/bin/security
-          # set-key-partition-list is required on macOS 10.12+ for non-UI
-          # access to the imported private keys.
-          security set-key-partition-list \
-              -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC"
-
-          # Prepend our temp keychain to the user search list so codesign and
-          # xcodebuild find the Developer ID identities.
-          # The existing keychains are separate arguments on the GitHub runner.
-          # shellcheck disable=SC2046
-          security list-keychains -d user -s "$KC" \
-              $(security list-keychains -d user | tr -d '"')
-
-          # Verify both expected identities are present — fail fast otherwise.
-          # NOTE: do NOT use `-p codesigning` here. The Developer ID *Installer*
-          # cert isn't classified under macOS's `codesigning` trust policy
-          # (it has its own "Developer ID Installer Signing" policy), so the
-          # codesigning filter hides it — making it look like the .p12 is
-          # missing the cert when it isn't. `pkgbuild` looks up identities
-          # without that filter too, which is why local releases work.
-          # Without -p we get all identities across all policies.
-          security find-identity -v "$KC"
-          TEAM_ID='${{ secrets.APPLE_TEAM_ID }}'
-          APP_FOUND=$(security find-identity -v "$KC" \
-              | grep -c "Developer ID Application:.*${TEAM_ID}" || true)
-          INST_FOUND=$(security find-identity -v "$KC" \
-              | grep -c "Developer ID Installer:.*${TEAM_ID}" || true)
-          if [ "$APP_FOUND" -lt 1 ] || [ "$INST_FOUND" -lt 1 ]; then
-              echo "::error::Missing Developer ID identities for team ${TEAM_ID}." \
-                   "Found: Application=${APP_FOUND}, Installer=${INST_FOUND} (need 1 of each)."
-              echo "Check that APPLE_CERTIFICATE_P12_BASE64 was exported from 'My Certificates'" \
-                   "in Keychain Access with BOTH 'Developer ID Application: Brian Martin (${TEAM_ID})'" \
-                   "and 'Developer ID Installer: Brian Martin (${TEAM_ID})' selected, including their" \
-                   "child private-key rows."
-              exit 1
-          fi
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/release/macos-signed-release.sh keychain
 
       - name: Stage App Store Connect API key
         if: needs.resolve-release.outputs.dry_run != 'true'
         env:
-          KEY_B64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          KEY_ID:  ${{ secrets.APPLE_API_KEY_ID }}
-        run: |
-          set -e
-          mkdir -p "$RUNNER_TEMP/private_keys"
-          # notarytool looks for ~/private_keys/AuthKey_<id>.p8 by convention,
-          # but we pass the path explicitly via --key so any location works.
-          echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${KEY_ID}.p8"
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        run: bash scripts/release/macos-signed-release.sh notary-key
 
       - name: Build OpenCV (if not cached)
-        run: |
-          if [ ! -f opencv/lib/macos/libopencv2.a ]; then
-            cd opencv && ./release.sh
-          else
-            echo "OpenCV: restored from cache"
-          fi
+        run: bash scripts/release/macos-deps.sh opencv-if-missing
 
       - name: Build StarDecisionTrees (if not cached)
-        run: |
-          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
-            cd StarDecisionTrees && ./release.sh
-          else
-            echo "StarDecisionTrees: restored from cache"
-          fi
+        run: bash scripts/release/macos-deps.sh decision-trees-if-missing
 
       - name: Build and package CLI
-        working-directory: cli
         env:
           SIGN_APP: "Developer ID Application: Brian Martin (${{ secrets.APPLE_TEAM_ID }})"
           SIGN_PKG: "Developer ID Installer: Brian Martin (${{ secrets.APPLE_TEAM_ID }})"
           APPLE_API_KEY_PATH: ${{ runner.temp }}/private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: bash release.sh
+        run: bash scripts/release/macos-signed-release.sh cli
 
       - name: Fetch large GUI assets from ci-assets release
         # The GUI's Xcode project bundles gui/videos/11_30_2024-fx3-aurora-topaz-star.mp4
@@ -577,13 +490,7 @@ jobs:
         #     --prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p gui/videos
-          gh release download ci-assets \
-              --repo "${{ github.repository }}" \
-              --pattern '*.mp4' \
-              --dir gui/videos
-          ls -lh gui/videos
+        run: bash scripts/release/macos-deps.sh videos
 
       - name: Fetch the universal ffmpeg/ffprobe the GUI bundles
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -592,16 +499,9 @@ jobs:
           path: external_binaries/bin
 
       - name: Check ffmpeg/ffprobe are universal
-        run: |
-          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
-          for t in ffmpeg ffprobe; do
-            archs="$(lipo -archs "external_binaries/bin/$t")"
-            echo "$t: $archs"
-            case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$t lacks an arm64 or x86_64 slice"; exit 1 ;; esac
-          done
+        run: bash scripts/release/macos-deps.sh ffmpeg-check external_binaries/bin
 
       - name: Build and package GUI
-        working-directory: gui
         env:
           # SIGN_APP is required in CI: the GUI's Xcode project ships with
           # CODE_SIGN_STYLE=Automatic, and release.sh switches to manual
@@ -614,7 +514,7 @@ jobs:
           APPLE_API_KEY_PATH: ${{ runner.temp }}/private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: bash release.sh
+        run: bash scripts/release/macos-signed-release.sh gui
 
       - name: Upload signed CLI .pkg
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -636,10 +536,7 @@ jobs:
         # Keychain is in $RUNNER_TEMP which the runner wipes anyway, but be
         # explicit so a self-hosted runner doesn't leak the cert.
         if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/build.keychain" || true
-          rm -f "$RUNNER_TEMP/certs.p12"
-          rm -rf "$RUNNER_TEMP/private_keys"
+        run: bash scripts/release/macos-signed-release.sh cleanup
 
   # The LGPL-only macOS ffmpeg/ffprobe (ffmpeg/build.sh --lgpl) that the Mac App Store build bundles instead of the GPL pair.
   ffmpeg-lgpl:
@@ -726,92 +623,29 @@ jobs:
         # A throwaway keychain, as in macos-signed-release. xcodebuild signs the app with Apple Distribution and the
         # export signs the installer pkg with Mac Installer Distribution (productbuild/productsign).
         env:
-          P12_B64: ${{ secrets.APPSTORE_CERTIFICATE_P12_BASE64 }}
-          P12_PASS: ${{ secrets.APPSTORE_CERTIFICATE_PASSWORD }}
-          KC_PASS: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          set -e
-          KC="$RUNNER_TEMP/appstore.keychain"
-          P12="$RUNNER_TEMP/appstore-certs.p12"
-          echo "$P12_B64" | base64 --decode > "$P12"
-
-          security create-keychain -p "$KC_PASS" "$KC"
-          security set-keychain-settings -lut 21600 "$KC"
-          security unlock-keychain -p "$KC_PASS" "$KC"
-
-          security import "$P12" -k "$KC" -P "$P12_PASS" \
-              -T /usr/bin/codesign \
-              -T /usr/bin/productbuild \
-              -T /usr/bin/productsign \
-              -T /usr/bin/pkgbuild \
-              -T /usr/bin/security
-          security set-key-partition-list \
-              -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC"
-          # The existing keychains are separate arguments on the GitHub runner.
-          # shellcheck disable=SC2046
-          security list-keychains -d user -s "$KC" \
-              $(security list-keychains -d user | tr -d '"')
-
-          # No `-p codesigning`: the installer identity is not under that policy (see macos-signed-release).
-          security find-identity -v "$KC"
-          APP_IDS=$(security find-identity -v "$KC" | grep "Apple Distribution:" || true)
-          INST_IDS=$(security find-identity -v "$KC" | grep -E "(Mac Installer Distribution|3rd Party Mac Developer Installer):" || true)
-          if [ -z "$APP_IDS" ] || [ -z "$INST_IDS" ]; then
-              echo "::error::Missing App Store identities in APPSTORE_CERTIFICATE_P12_BASE64." \
-                   "Found: Apple Distribution=$(echo -n "$APP_IDS" | grep -c . || true)," \
-                   "Mac Installer Distribution (or 3rd Party Mac Developer Installer)=$(echo -n "$INST_IDS" | grep -c . || true) (need 1 of each, with private keys)."
-              exit 1
-          fi
-          # "Apple Distribution: Name (TEAMID)" -> TEAMID; the profile, the API key and the app record must be this team's
-          TEAMS=$(echo "$APP_IDS" | sed -n 's/.*"Apple Distribution: .*(\([A-Z0-9]*\))".*/\1/p' | sort -u)
-          if [ "$(echo "$TEAMS" | wc -l)" -ne 1 ]; then
-              echo "::error::The .p12 has Apple Distribution identities for several teams: $(echo "$TEAMS" | tr "\n" " ")"
-              exit 1
-          fi
-          echo "APPSTORE_TEAM_ID=$TEAMS" >> "$GITHUB_ENV"
+          APPSTORE_CERTIFICATE_P12_BASE64: ${{ secrets.APPSTORE_CERTIFICATE_P12_BASE64 }}
+          APPSTORE_CERTIFICATE_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: bash scripts/release/macos-testflight.sh keychain
 
       - name: Stage the provisioning profile and the App Store Connect API key
         env:
-          PROFILE_B64: ${{ secrets.APPSTORE_PROVISIONING_PROFILE_BASE64 }}
-          KEY_B64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          KEY_ID:  ${{ secrets.APPLE_API_KEY_ID }}
-        run: |
-          set -e
-          if [ "$APPSTORE_CAN_EXPORT" = true ]; then
-            echo "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/appstore.provisionprofile"
-          fi
-          if [ "$DRY_RUN" != true ]; then
-            mkdir -p "$RUNNER_TEMP/private_keys"
-            echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${KEY_ID}.p8"
-          fi
+          APPSTORE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPSTORE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        run: bash scripts/release/macos-testflight.sh stage
 
       - name: Build OpenCV (if not cached)
-        run: |
-          if [ ! -f opencv/lib/macos/libopencv2.a ]; then
-            cd opencv && ./release.sh
-          else
-            echo "OpenCV: restored from cache"
-          fi
+        run: bash scripts/release/macos-deps.sh opencv-if-missing
 
       - name: Build StarDecisionTrees (if not cached)
-        run: |
-          if [ ! -f StarDecisionTrees/lib/release/macos/libStarDecisionTrees.a ]; then
-            cd StarDecisionTrees && ./release.sh
-          else
-            echo "StarDecisionTrees: restored from cache"
-          fi
+        run: bash scripts/release/macos-deps.sh decision-trees-if-missing
 
       - name: Fetch large GUI assets from ci-assets release
         # See macos-signed-release.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p gui/videos
-          gh release download ci-assets \
-              --repo "${{ github.repository }}" \
-              --pattern '*.mp4' \
-              --dir gui/videos
-          ls -lh gui/videos
+        run: bash scripts/release/macos-deps.sh videos
 
       - name: Fetch the universal LGPL ffmpeg/ffprobe the App Store GUI bundles
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -820,16 +654,9 @@ jobs:
           path: external_binaries/bin
 
       - name: Check the LGPL ffmpeg/ffprobe are universal
-        run: |
-          chmod +x external_binaries/bin/ffmpeg external_binaries/bin/ffprobe
-          for t in ffmpeg ffprobe; do
-            archs="$(lipo -archs "external_binaries/bin/$t")"
-            echo "$t: $archs"
-            case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::$t lacks an arm64 or x86_64 slice"; exit 1 ;; esac
-          done
+        run: bash scripts/release/macos-deps.sh ffmpeg-check external_binaries/bin
 
       - name: Build the App Store GUI and upload on a real release
-        working-directory: gui
         env:
           APPSTORE_FFMPEG_DIR: ${{ github.workspace }}/external_binaries/bin
           # APPSTORE_PROFILE_PATH makes the script sign manually (a runner has no Apple ID in Xcode).
@@ -838,22 +665,11 @@ jobs:
           APPLE_API_KEY_PATH: ${{ runner.temp }}/private_keys/AuthKey_${{ secrets.APPLE_API_KEY_ID }}.p8
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          if [ "$DRY_RUN" = true ]; then unset APPLE_API_KEY_PATH; fi
-          if [ "$APPSTORE_CAN_EXPORT" != true ]; then
-            bash appstore_release.sh --archive-only
-          elif [ "$DRY_RUN" = true ]; then
-            bash appstore_release.sh --export-only
-          else
-            bash appstore_release.sh
-          fi
+        run: bash scripts/release/macos-testflight.sh gui
 
       - name: Clean up keychain + secrets
         if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/appstore.keychain" || true
-          rm -f "$RUNNER_TEMP/appstore-certs.p12" "$RUNNER_TEMP/appstore.provisionprofile"
-          rm -rf "$RUNNER_TEMP/private_keys"
+        run: bash scripts/release/macos-testflight.sh cleanup
 
   # ─── Windows ─────────────────────────────────────────────────────────────────
   # Windows is the slowest leg of a batch (~18 min here, plus windows-e2e), so a pull request skips it (and opencv-windows, and
@@ -1181,6 +997,7 @@ jobs:
         with:
           sparse-checkout: |
             cli/packaging
+            scripts/release
             test_data/test_a7sii_10
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -1194,13 +1011,10 @@ jobs:
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
 
       - name: Licence files are installed
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
-          done
+        run: bash scripts/release/macos-cli-e2e.sh licences /usr/local
 
       - name: star self-test
-        run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
+        run: bash scripts/release/macos-cli-e2e.sh self-test /usr/local/bin/star e2e-work
 
       # star's crash handler re-raises the signal so macOS writes its own report, and that report
       # holds the faulting thread's backtrace -- the one thing star's own log cannot say. The
@@ -1234,6 +1048,7 @@ jobs:
         with:
           sparse-checkout: |
             cli/packaging
+            scripts/release
             test_data/test_a7sii_10
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -1243,11 +1058,11 @@ jobs:
 
       - name: Check the package signature
         if: needs.check-release-secrets.outputs.developer_id == 'true'
-        run: pkgutil --check-signature e2e-pkg/star_cli_*.pkg
+        run: bash scripts/release/macos-signed-e2e.sh check-signature e2e-pkg/star_cli_*.pkg
 
       - name: Check the notarization ticket
         if: needs.resolve-release.outputs.dry_run != 'true'
-        run: xcrun stapler validate e2e-pkg/star_cli_*.pkg
+        run: bash scripts/release/macos-signed-e2e.sh check-notarization e2e-pkg/star_cli_*.pkg
 
       - name: Install the .pkg
         run: |
@@ -1255,13 +1070,10 @@ jobs:
           find /usr/local/bin/star /usr/local/share/star -maxdepth 3
 
       - name: Licence files are installed
-        run: |
-          for f in COPYING THIRD-PARTY-NOTICES.txt; do
-            test -s "/usr/local/share/doc/star/$f" || { echo "::error::/usr/local/share/doc/star/$f is missing or empty"; exit 1; }
-          done
+        run: bash scripts/release/macos-cli-e2e.sh licences /usr/local
 
       - name: star self-test
-        run: bash cli/packaging/self-test.sh /usr/local/bin/star e2e-work
+        run: bash scripts/release/macos-cli-e2e.sh self-test /usr/local/bin/star e2e-work
 
   windows-e2e:
     name: Windows end-to-end (zip and setup.exe)

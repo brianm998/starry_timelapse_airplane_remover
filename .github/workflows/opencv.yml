@@ -220,8 +220,7 @@ jobs:
       - name: Build OpenCV
         id: build
         if: steps.cache.outputs.cache-hit != 'true' && steps.release.outputs.hit != 'true'
-        working-directory: opencv
-        run: ./release.sh
+        run: bash scripts/release/macos-opencv.sh build
 
       - name: Save the build as a release asset
         if: steps.build.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
