@@ -1369,6 +1369,8 @@
   "error.ground_keypoints_failed": "الإطار {0}: فشل اكتشاف النقاط المميزة للأرض: {1}",
   "error.star_alignment_failed": "الإطار {0}: فشلت محاذاة النجوم: {1}",
   "error.ground_alignment_failed": "الإطار {0}: فشلت محاذاة الأرض: {1}",
-  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً.",
-  "cli.using_saved_config": "تُستخدم الإعدادات المحفوظة في {0}. خيارات سطر الأوامر تتجاوزها."
+  "cli.using_saved_config": "تُستخدم الإعدادات المحفوظة في {0}. خيارات سطر الأوامر تتجاوزها.",
+  "ui.finishing_last_sequence": "جارٍ إنهاء العمل على التسلسل السابق…",
+  "ui.quitting": "جارٍ الخروج…",
+  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً."
 }
