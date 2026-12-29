@@ -1369,5 +1369,6 @@
   "error.ground_keypoints_failed": "frame {0}: ground keypoint detection failed: {1}",
   "error.star_alignment_failed": "frame {0}: star alignment failed: {1}",
   "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}",
+  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
   "cli.using_saved_config": "Using the settings saved in {0}. Command line flags override them."
 }

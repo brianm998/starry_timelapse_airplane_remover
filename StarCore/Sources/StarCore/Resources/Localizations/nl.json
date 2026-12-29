@@ -1369,5 +1369,6 @@
   "error.ground_keypoints_failed": "frame {0}: detectie van grondkernpunten is mislukt: {1}",
   "error.star_alignment_failed": "frame {0}: uitlijnen van de sterren is mislukt: {1}",
   "error.ground_alignment_failed": "frame {0}: uitlijnen van de grond is mislukt: {1}",
+  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is.",
   "cli.using_saved_config": "De in {0} opgeslagen instellingen worden gebruikt. Vlaggen op de opdrachtregel gaan voor."
 }
