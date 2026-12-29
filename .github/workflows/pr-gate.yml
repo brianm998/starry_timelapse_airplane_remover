@@ -168,6 +168,9 @@ jobs:
       - name: Kernel test check (its own tests)
         run: scripts/ci/test_prove_kernel_tests_ran.sh
 
+      - name: Plain release script, and no tag-triggered release builds (its own tests)
+        run: bash scripts/test_plain_release.sh
+
       - name: Localization catalogue
         run: python3 i18n/check.py
 
