@@ -426,7 +426,6 @@ final class ArtifactInputsTests: XCTestCase {
         base.tripodHeadWasMoving = true
         let mutations: [(String, (inout Config) -> Void)] = [
             ("numberAlignedNeighborFrames",  { $0.numberAlignedNeighborFrames = 12 }),
-            ("alignedNeighborFrameOverrides", { $0.alignedNeighborFrameOverrides = [3: 4] }),
             ("useReferenceHorizonSmoothing", { $0.useReferenceHorizonSmoothing = false }),
             ("referenceHorizonNeighborhoodSize", { $0.referenceHorizonNeighborhoodSize = 9 }),
         ]
@@ -569,7 +568,6 @@ final class ArtifactInputsTests: XCTestCase {
             ("pixelThreshold, moving",      moving, { $0.pixelThreshold = 2.5 }),
             ("pixelThreshold, fixed",       fixed,  { $0.pixelThreshold = 2.5 }),
             ("numberStaticNeighborFrames",   fixed, { $0.numberStaticNeighborFrames = 20 }),
-            ("staticNeighborFrameOverrides", fixed, { $0.staticNeighborFrameOverrides = [3: 4] }),
         ]
         for (name, base, mutate) in mutations {
             var after = base
@@ -796,8 +794,6 @@ final class ArtifactInputsTests: XCTestCase {
                { $0.outlierGroupPaintBorderPixels = 40 }),
             ("outlierGroupPaintBorderInnerWallPixels",
                { $0.outlierGroupPaintBorderInnerWallPixels = 9 }),
-            ("pixelReplacementOverrides",
-               { $0.pixelReplacementOverrides = [4: .selective] }),
         ]
         for (name, mutate) in mutations {
             var after = base
@@ -820,6 +816,60 @@ final class ArtifactInputsTests: XCTestCase {
 
         XCTAssertEqual(ArtifactInputs.current(from: one).stages,
                        ArtifactInputs.current(from: two).stages)
+    }
+
+    // MARK: - per-frame overrides
+
+    /// Each map is compared frame by frame, under the stages that record it, and no longer
+    /// makes a stage stale for the whole sequence.
+    func testAnOverrideIsReportedForItsFrameAndNotAsAStaleStage() {
+        var base = config()
+        base.tripodHeadWasMoving = false
+        base.pixelReplacementOverrides = [1: .dirty]
+        let cases: [(String, [ArtifactStage: Set<Int>], (inout Config) -> Void)] = [
+            ("clean method added", [.output: [4]],
+             { $0.pixelReplacementOverrides[4] = .automatic(true) }),
+            ("clean method removed", [.output: [1]], { $0.pixelReplacementOverrides = [:] }),
+            ("static count", [.alignedMerge: [3]], { $0.staticNeighborFrameOverrides = [3: 4] }),
+            ("aligned count", [.mergedHorizon: [3], .alignment: [3]],
+             { $0.alignedNeighborFrameOverrides = [3: 4] }),
+        ]
+        let stored = ArtifactInputs.current(from: base)
+        for (name, expected, mutate) in cases {
+            var after = base
+            mutate(&after)
+            let current = ArtifactInputs.current(from: after)
+            XCTAssertEqual(current.changedOverrideFrames(comparedTo: stored), expected, name)
+            XCTAssertEqual(current.staleStages(comparedTo: stored), [], name)
+        }
+    }
+
+    /// A record written by the release before this one, with the same maps.
+    func testARecordWithEqualOverrideMapsIsNotStale() throws {
+        var c = config()
+        c.tripodHeadWasMoving = false
+        c.pixelReplacementOverrides = [4: .selective, 2: .automatic(false)]
+        c.staticNeighborFrameOverrides = [3: 4]
+        c.alignedNeighborFrameOverrides = [5: 6]
+        let current = ArtifactInputs.current(from: c)
+        XCTAssertEqual(current.stages[ArtifactStage.output.rawValue]?["pixelReplacementOverrides"],
+                       "[2:automatic(false),4:selective]", "the recorded form has not changed")
+        defer { tearDownPath(c.tempOutputPath) }
+        try current.save(toTempOutputPath: c.tempOutputPath)
+        let loaded = try XCTUnwrap(ArtifactInputs.load(fromTempOutputPath: c.tempOutputPath))
+        XCTAssertEqual(current.differences(from: loaded), [:])
+        XCTAssertEqual(current.changedOverrideFrames(comparedTo: loaded), [:])
+    }
+
+    /// Two frames' settings that cannot be told apart from the record leave nothing to narrow
+    /// to, so the stage is rebuilt whole.
+    func testAnUnreadableOverrideMapStillMakesTheStageStale() {
+        let current = ArtifactInputs.current(from: config())
+        var stages = current.stages
+        stages[ArtifactStage.output.rawValue]?["pixelReplacementOverrides"] = "garbled"
+        let stored = ArtifactInputs(version: current.version, stages: stages)
+        XCTAssertEqual(current.staleStages(comparedTo: stored), [.output])
+        XCTAssertEqual(current.changedOverrideFrames(comparedTo: stored), [:])
     }
 
     // MARK: - outlier detection code and custom steps
