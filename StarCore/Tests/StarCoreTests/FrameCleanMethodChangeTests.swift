@@ -341,7 +341,8 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
             defer { h.cleanUp() }
             // the first image, made from the stored decisions as they are
             try await editAndFinish(h, [:])
-            await h.frame.set(cleanMethod: other)
+            // only choose `other`: rendering it here would be a first render, which classifies
+            await h.frame.set(cleanMethod: other, process: false)
             try await editAndFinish(h, [1: .userSelected(false)])
 
             await h.frame.set(cleanMethod: method)
@@ -349,6 +350,7 @@ final class FrameCleanMethodChangeTests: FrameHarnessTestCase {
             let now = try await decisions(h)
             XCTAssertEqual(now[2], .fromClassifier(1), "\(method)")
             XCTAssertEqual(now[1], .userSelected(false), "\(method)")
+            XCTAssertEqual(try finalAtGroups(h), [Self.original, Self.cleaned], "\(method)")
         }
     }
 
