@@ -1369,8 +1369,8 @@
   "error.ground_keypoints_failed": "image {0} : échec de la détection des points clés du sol : {1}",
   "error.star_alignment_failed": "image {0} : échec de l'alignement des étoiles : {1}",
   "error.ground_alignment_failed": "image {0} : échec de l'alignement du sol : {1}",
+  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine.",
   "cli.using_saved_config": "Utilisation des réglages enregistrés dans {0}. Les indicateurs de la ligne de commande sont prioritaires.",
   "ui.saving_n_edited_frames": "Enregistrement de {0} images modifiées…",
-  "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée.",
-  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine."
+  "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée."
 }

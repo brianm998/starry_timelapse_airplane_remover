@@ -1369,8 +1369,8 @@
   "error.ground_keypoints_failed": "fotogramma {0}: rilevamento dei punti chiave del terreno non riuscito: {1}",
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
   "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca.",
   "cli.using_saved_config": "Vengono usate le impostazioni salvate in {0}. I flag della riga di comando hanno la precedenza.",
   "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
-  "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video.",
-  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
+  "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video."
 }

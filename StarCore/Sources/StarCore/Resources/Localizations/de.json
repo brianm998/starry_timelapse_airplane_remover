@@ -1369,8 +1369,8 @@
   "error.ground_keypoints_failed": "Bild {0}: Erkennung der Boden-Keypoints fehlgeschlagen: {1}",
   "error.star_alignment_failed": "Bild {0}: Sternausrichtung fehlgeschlagen: {1}",
   "error.ground_alignment_failed": "Bild {0}: Bodenausrichtung fehlgeschlagen: {1}",
+  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
   "cli.using_saved_config": "Die in {0} gespeicherten Einstellungen werden verwendet. Befehlszeilen-Flags haben Vorrang.",
   "ui.saving_n_edited_frames": "{0} bearbeitete Bilder werden gespeichert…",
-  "ui.render_video_edits_not_saved": "{0} bearbeitete Bilder konnten nicht gespeichert werden, daher wurde kein Video erstellt.",
-  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist."
+  "ui.render_video_edits_not_saved": "{0} bearbeitete Bilder konnten nicht gespeichert werden, daher wurde kein Video erstellt."
 }

@@ -1369,8 +1369,8 @@
   "error.ground_keypoints_failed": "kare {0}: zemin anahtar noktaları algılanamadı: {1}",
   "error.star_alignment_failed": "kare {0}: yıldız hizalaması başarısız oldu: {1}",
   "error.ground_alignment_failed": "kare {0}: zemin hizalaması başarısız oldu: {1}",
+  "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin.",
   "cli.using_saved_config": "{0} içinde kayıtlı ayarlar kullanılıyor. Komut satırı bayrakları bunları geçersiz kılar.",
   "ui.saving_n_edited_frames": "Düzenlenen {0} kare kaydediliyor…",
-  "ui.render_video_edits_not_saved": "Düzenlenen {0} kare kaydedilemediği için video oluşturulmadı.",
-  "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin."
+  "ui.render_video_edits_not_saved": "Düzenlenen {0} kare kaydedilemediği için video oluşturulmadı."
 }
