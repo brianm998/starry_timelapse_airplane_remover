@@ -212,7 +212,7 @@ public final actor FrameGraphBuilder {
     /// arithmetic.
     private func applyKeypointLimit(from config: Config, context: String) {
         let kc = config.keypointConcurrency(
-          physicalMemory: UInt64(ProcessInfo.processInfo.physicalMemory)
+          physicalMemory: MachineMemory.budgetBytes
         )
         keypointLimiter.set(max: kc.limit)
 

@@ -34,6 +34,29 @@ final class SequenceProgressSettingsWiringTests: XCTestCase {
         XCTAssertTrue(try source("ImageSequenceView.swift")
                         .contains(".sheet(isPresented: $viewModel.shouldShowProcessingSettings)"))
     }
+
+    /// A sheet inside a mode's branch closes with the mode, and cannot be raised from another one.
+    func testTheSequenceSheetsAreAttachedInEveryMode() throws {
+        let bar = try source("BottomRightView.swift")
+        let view = try source("ImageSequenceView.swift")
+
+        // applied to the view as a whole, after the mode branches have closed, and inside the hotkey environment
+        let tabCatcher = try XCTUnwrap(view.range(of: "TabCatcher {"))
+        let hotkeys = try XCTUnwrap(view.range(of: ".environment(\\.hotkeysEnabled"))
+        XCTAssertLessThan(tabCatcher.upperBound, hotkeys.lowerBound)
+        let attached = String(view[tabCatcher.upperBound..<hotkeys.lowerBound])
+
+        for sheet in [".sheet(isPresented: $viewModel.multiChoiceSheetShowing)",
+                      ".sheet(isPresented: $viewModel.multiSelectSheetShowing)",
+                      ".sheet(isPresented: $viewModel.renderVideoSheetShowing)",
+                      ".sheet(isPresented: $viewModel.preProcessingRenderPromptShowing)",
+                      ".sheet(isPresented: $viewModel.postProcessingRenderPromptShowing)",
+                      ".sheet(isPresented: $viewModel.shouldShowProcessingSettings)",
+                      "get: { viewModel.presentsInitialInstructions }"] {
+            XCTAssertTrue(attached.contains(sheet), "\(sheet) is not attached in ImageSequenceView")
+        }
+        XCTAssertFalse(bar.contains(".sheet("), "BottomRightView is inside the edit-mode branch")
+    }
 }
 
 /// The processing dialog's gear, right of Preview, opens the settings and leaves the dialog up behind them.
