@@ -511,6 +511,20 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         }
     }
 
+    /// The cloud-aware merge never reaches the earth merge, so every other frame keeps its
+    /// own; frame 3's was made with the old neighbour count.
+    func testAStaticNeighbourOverrideWithACloudAwareChangeStillRedoesThatFramesEarthMerge()
+      async throws
+    {
+        let (_, left) = try await survivors(
+          frameCount: 6,
+          configure: { $0.tripodHeadWasMoving = false; $0.horizonDetectionEnabled = true },
+          change: { $0.staticNeighborFrameOverrides[3] = 4; $0.cloudAwareMerge = true })
+        XCTAssertEqual(left["earthAligned"], Set(0..<6).subtracting([3]))
+        XCTAssertNil(left["starAligned"])
+        XCTAssertNil(left["final"])
+    }
+
     /// Six frames, two aligned neighbours each, and frame 3 given four.
     ///
     /// Frame 3's merged horizon votes over its neighbours' masks, so it is rebuilt, and its

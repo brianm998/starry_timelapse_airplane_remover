@@ -545,7 +545,8 @@ public final actor FrameGraphBuilder {
     }
 
     /// `deleteArtifacts(of:)` for single frames: each stage in `affected` over its own frames
-    /// within the given ranges.  Stages in `except` were already deleted over the whole range.
+    /// within the given ranges.  Stages in `except` were already deleted over the whole range,
+    /// though a merge deleted there may have kept its earth image.
     private func deleteArtifacts(
       ofFrames affected: [ArtifactStage: Set<Int>],
       except: Set<ArtifactStage>,
@@ -558,7 +559,11 @@ public final actor FrameGraphBuilder {
     ) async -> (touched: Set<Int>, alignmentInvalidated: Int) {
         var touched: Set<Int> = []
         var aligned = 0
-        for stage in ArtifactStage.allCases where !except.contains(stage) {
+        // `.alignedMerge` even when excepted: a sequence-wide change the earth merge does not
+        // read (the cloud-aware merge) keeps it, while a frame's static neighbour count does not.
+        for stage in ArtifactStage.allCases
+          where stage == .alignedMerge || !except.contains(stage)
+        {
             guard let indices = affected[stage] else { continue }
             let h = horizonFrames.filter(indices.contains)
             let k = keypointFrames.filter(indices.contains)
