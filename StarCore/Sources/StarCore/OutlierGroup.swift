@@ -174,6 +174,19 @@ public actor OutlierGroup: CustomStringConvertible,
         return _maxBunchSize!
     }
     
+    private var _scaledBunchData: (count: Int, medianSize: Int, maxSize: Int)?
+
+    /// The bunch data with the gap between bunches scaled to the frame, kept apart from the raw.
+    func scaledBunchData() -> (count: Int, medianSize: Int, maxSize: Int) {
+        if let _scaledBunchData { return _scaledBunchData }
+        let factor = FrameScale(width: imageWidth, height: imageHeight).factor
+        let data = calculateBunchData(from: self,
+                                      maxPixelDistance: Int((Double(maxBunchDistance)*factor).rounded()))
+        let ret = (count: data.0, medianSize: data.1, maxSize: data.2)
+        _scaledBunchData = ret
+        return ret
+    }
+
     // how far away from the most dominant line in this outlier group are
     // the pixels in it, on average?
     public func averageLineVariance() async -> Double {
@@ -192,7 +205,10 @@ public actor OutlierGroup: CustomStringConvertible,
     fileprivate var _medianLineVariance: Double? = nil
 
     // assumes line has 0,0 origin
-    public func averageDistanceAndLineLength(from line: Line) -> (Double, Double) {
+    // pixels closer to the line than `inlierDistance` are the ones its length is measured over
+    public func averageDistanceAndLineLength(from line: Line,
+                                             inlierDistance: Double = 4) -> (Double, Double)
+    {
         var minX = Int.max
         var minY = Int.max
         var maxX = 0
@@ -204,7 +220,7 @@ public actor OutlierGroup: CustomStringConvertible,
 
             let distance = standardLine.distanceTo(x: pixel.x, y: pixel.y)
             
-            if distance < 4 { // XXX another constant :(
+            if distance < inlierDistance {
                 if pixel.y < minY { minY = pixel.y }
                 if pixel.x < minX { minX = pixel.x }
                 if pixel.y > maxY { maxY = pixel.y }
@@ -480,7 +496,9 @@ public actor OutlierGroup: CustomStringConvertible,
         switch type {
         case .nearbyDirectOverlapScore, .boundingBoxOverlapScore,
              .neighborLineThetaScore, .neighborLineRhoScore, .neighborLineSizeScore,
-             .neighborLineBrightnessScore, .neighborLineDistanceScore:
+             .neighborLineBrightnessScore, .neighborLineDistanceScore,
+             .neighborLineThetaScoreScaled, .neighborLineRhoScoreScaled, .neighborLineSizeScoreScaled,
+             .neighborLineBrightnessScoreScaled, .neighborLineDistanceScoreScaled:
             keep = await neighbourGroupsAreLoaded()
         default:
             break
@@ -551,6 +569,28 @@ public actor OutlierGroup: CustomStringConvertible,
         get async { await neighborLineScores.distanceScore }
     }
 
+    fileprivate var _scaledNeighborLineScores: NeighborLineScores?
+
+    public var scaledNeighboringThetaScore: Double {
+        get async { await scaledNeighborLineScores.thetaScore }
+    }
+
+    public var scaledNeighboringRhoScore: Double {
+        get async { await scaledNeighborLineScores.rhoScore }
+    }
+
+    public var scaledNeighboringSizeScore: Double {
+        get async { await scaledNeighborLineScores.sizeScore }
+    }
+
+    public var scaledNeighboringBrightnessScore: Double {
+        get async { await scaledNeighborLineScores.brightnessScore }
+    }
+
+    public var scaledNeighboringDistanceScore: Double {
+        get async { await scaledNeighborLineScores.distanceScore }
+    }
+
     /// Whether every frame next to this group's frame has its outlier groups in memory.  A value
     /// worked out while one does not is missing that side, so it is not kept.  The first and last
     /// frames have only one neighbour, and nothing is missing on the other side.
@@ -569,16 +609,28 @@ public actor OutlierGroup: CustomStringConvertible,
             if let _neighborLineScores { return _neighborLineScores }
             // asked before the scores are worked out, which reads the neighbours
             let complete = await neighbourGroupsAreLoaded()
-            let scores = await calculatedNeighborLineScores()
+            let scores = await calculatedNeighborLineScores(factor: 1)
             if complete { _neighborLineScores = scores }
+            return scores
+        }
+    }
+
+    // the same, with every pixel distance scaled to the frame
+    private var scaledNeighborLineScores: NeighborLineScores {
+        get async {
+            if let _scaledNeighborLineScores { return _scaledNeighborLineScores }
+            let complete = await neighbourGroupsAreLoaded()
+            let factor = FrameScale(width: imageWidth, height: imageHeight).factor
+            let scores = await calculatedNeighborLineScores(factor: factor)
+            if complete { _scaledNeighborLineScores = scores }
             return scores
         }
     }
 
     /// The first and last frames have no neighbour on one side, which counts as a neighbour
     /// with no groups.  A neighbour that exists but has not loaded its groups is incomplete,
-    /// and the scores are all zeros.
-    private func calculatedNeighborLineScores() async -> NeighborLineScores {
+    /// and the scores are all zeros.  `factor` multiplies the pixel distances, 1 for the raw ones.
+    private func calculatedNeighborLineScores(factor: Double) async -> NeighborLineScores {
         guard let frame = self.frame,
               let originalGroupLine = await self.originZeroLine
         else { return NeighborLineScores() } // all zeros
@@ -612,7 +664,12 @@ public actor OutlierGroup: CustomStringConvertible,
                                                  and: nextOutlierGroups,
                                                  previousOutlierImage: previousOutlierImage,
                                                  nextOutlierImage: nextOutlierImage,
-                                                 originalGroupLine: originalGroupLine)
+                                                 originalGroupLine: originalGroupLine,
+                                                 iterationWidthPixels: max(1, Int((8*factor).rounded())),
+                                                 maxInnerDistance: 12*factor,
+                                                 maxOuterDistance: 60*factor,
+                                                 maxRhoDistance: 100*factor,
+                                                 distanceUnit: factor)
     }
 }
 
@@ -629,7 +686,11 @@ public func neighborLineScores(of group: OutlierGroup,
                                // how far to iterate inside the bounding box
                                maxInnerDistance: Double = 12.0,
                                // how far to iterate outside the bounding box
-                               maxOuterDistance: Double = 60.0)
+                               maxOuterDistance: Double = 60.0,
+                               // rho difference at which the rho score reaches zero
+                               maxRhoDistance: Double = 100.0,
+                               // the edge distance that scores 1, in pixels
+                               distanceUnit: Double = 1.0)
   async -> NeighborLineScores
 {
     var scores = NeighborLineScores()
@@ -722,7 +783,9 @@ public func neighborLineScores(of group: OutlierGroup,
                                        groupSize: groupSize,
                                        groupMedianIntensity: groupMedianIntensity,
                                        otherOutlier: previousOutlier,
-                                       otherGroupMedianIntensiy: otherGroupMedianIntensiy)
+                                       otherGroupMedianIntensiy: otherGroupMedianIntensiy,
+                                       maxRhoDistance: maxRhoDistance,
+                                       distanceUnit: distanceUnit)
         }
     }
     
@@ -737,7 +800,9 @@ public func neighborLineScores(of group: OutlierGroup,
                                        groupSize: groupSize,
                                        groupMedianIntensity: groupMedianIntensity,
                                        otherOutlier: nextOutlier,
-                                       otherGroupMedianIntensiy: otherGroupMedianIntensiy)
+                                       otherGroupMedianIntensiy: otherGroupMedianIntensiy,
+                                       maxRhoDistance: maxRhoDistance,
+                                       distanceUnit: distanceUnit)
         }
     }
     return scores
@@ -749,7 +814,9 @@ fileprivate func scoresOf(originalGroupLine: Line,
                           groupSize: UInt,
                           groupMedianIntensity: UInt16,
                           otherOutlier: OutlierGroup,
-                          otherGroupMedianIntensiy: UInt16) -> NeighborLineScores
+                          otherGroupMedianIntensiy: UInt16,
+                          maxRhoDistance: Double,
+                          distanceUnit: Double) -> NeighborLineScores
 {
     // calculate size score
     // 1 if they are the same, trending towards zero as they diverge
@@ -770,7 +837,7 @@ fileprivate func scoresOf(originalGroupLine: Line,
     }
 
     // calculate distance score
-    var edgeDistance = groupBounds.edgeDistance(to: otherOutlier.bounds)
+    var edgeDistance = groupBounds.edgeDistance(to: otherOutlier.bounds)/distanceUnit
     if edgeDistance < 1 { edgeDistance = 1 }
 
     // 1 if they are close, trending towards zero as they diverge
@@ -779,7 +846,8 @@ fileprivate func scoresOf(originalGroupLine: Line,
     return NeighborLineScores(thetaScore: thetaScore(of: originalGroupLine,
                                                      and: previousOutlierLine),
                               rhoScore: rhoScore(of: originalGroupLine,
-                                                 and: previousOutlierLine),
+                                                 and: previousOutlierLine,
+                                                 maxDistance: maxRhoDistance),
                               sizeScore: sizeScore,
                               brightnessScore: brightnessScore,
                               distanceScore: distanceScore)
@@ -812,14 +880,12 @@ fileprivate func thetaScore(of line1: Line, and line2: Line) -> Double {
     return thetaScore
 }
 
-fileprivate func rhoScore(of line1: Line, and line2: Line) -> Double {
+fileprivate func rhoScore(of line1: Line, and line2: Line, maxDistance: Double) -> Double {
 
-    // rho score is 1 if they are identical, zero if 100 pixels away or more
-    let max = 100.0             // XXX constant
-    
+    // rho score is 1 if they are identical, zero if maxDistance pixels away or more
     var distance = abs(line1.rho - line2.rho)
-    if distance > max { distance = max }
-    let rhoScore = (max-distance)/max
+    if distance > maxDistance { distance = maxDistance }
+    let rhoScore = (maxDistance-distance)/maxDistance
     
     return rhoScore
 }

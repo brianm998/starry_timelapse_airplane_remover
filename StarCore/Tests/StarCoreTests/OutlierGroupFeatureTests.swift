@@ -99,7 +99,7 @@ final class OutlierGroupFeatureTests: XCTestCase {
     /// Stored outlier value files are written in feature order, so the count and the order are
     /// part of the on-disk format.  Adding a feature has to be a deliberate edit here too.
     func testTheFeatureSetIsWhatTheStoredFilesExpect() {
-        XCTAssertEqual(OutlierGroupFeature.allCases.count, 35,
+        XCTAssertEqual(OutlierGroupFeature.allCases.count, 50,
                        "the number of features changed — every stored outlier value file needs "
                        + "regenerating, and this count needs updating with that in mind")
     }
@@ -171,6 +171,12 @@ final class OutlierGroupFeatureTests: XCTestCase {
           .neighborLineSizeScore,
           .neighborLineBrightnessScore,
           .neighborLineDistanceScore,
+          .numberOfNearbyOutliersScaled,
+          .neighborLineThetaScoreScaled,
+          .neighborLineRhoScoreScaled,
+          .neighborLineSizeScoreScaled,
+          .neighborLineBrightnessScoreScaled,
+          .neighborLineDistanceScoreScaled,
         ]
         let actualExclusions = Set(OutlierGroupFeature.allCases.filter { !$0.isUsed(for: .isolated) })
 
@@ -181,7 +187,7 @@ final class OutlierGroupFeatureTests: XCTestCase {
 
     func testTheIsolatedTreeStillUsesMostFeatures() {
         let used = OutlierGroupFeature.allCases.filter { $0.isUsed(for: .isolated) }
-        XCTAssertEqual(used.count, OutlierGroupFeature.allCases.count - 9)
+        XCTAssertEqual(used.count, OutlierGroupFeature.allCases.count - 15)
         XCTAssertTrue(used.contains(.size))
         XCTAssertTrue(used.contains(.bunchCount), "bunching is a property of the group alone")
         XCTAssertTrue(used.contains(.averageLineVariance))
@@ -256,7 +262,8 @@ final class OutlierGroupFeatureTests: XCTestCase {
     /// group in a frame.
     func testTheGeometricFeaturesAreSynchronous() {
         for feature in [OutlierGroupFeature.size, .width, .height, .centerX, .centerY,
-                        .minX, .minY, .maxX, .maxY, .hypotenuse, .aspectRatio, .fillAmount] {
+                        .minX, .minY, .maxX, .maxY, .hypotenuse, .aspectRatio, .fillAmount,
+                        .hypotenuseByDiagonal] {
             XCTAssertFalse(feature.isAsync, "\(feature.rawValue) should not need async work")
         }
     }
@@ -463,6 +470,126 @@ final class OutlierGroupFeatureTests: XCTestCase {
         XCTAssertGreaterThan(together, 0)
         let togetherDirect = await group.neighboringDistanceScore
         XCTAssertGreaterThan(togetherDirect, 0)
+    }
+
+    // MARK: - the resolution independent features
+
+    private static let resolutionIndependent: [OutlierGroupFeature] = [
+      .hypotenuseByDiagonal, .lineLengthByDiagonal, .averageLineVarianceByDiagonal,
+      .medianLineVarianceByDiagonal, .lineIntensityScoreByDiagonal, .linePixelScoreByDiagonal,
+      .bunchCountScaled, .medianBunchSizeByArea, .maxBunchSizeByArea, .numberOfNearbyOutliersScaled,
+      .neighborLineThetaScoreScaled, .neighborLineRhoScoreScaled, .neighborLineSizeScoreScaled,
+      .neighborLineBrightnessScoreScaled, .neighborLineDistanceScoreScaled,
+    ]
+
+    /// A trail drawn at `scale` times a 3000x2000 frame, and the group of it in the middle of
+    /// three frames.  The group is a bar 20px thick at 1x with a separate piece past a gap, so
+    /// there are two bunches.  Its frame has one other group near it and one too far to count,
+    /// and each neighbouring frame has a bar carrying the trail on.
+    ///
+    /// The line scores are sums over the pixels either side of the line, which have only nearly
+    /// converged at this thickness: a 10px bar differs by about 6% between 1x and 2x.
+    private func trail(scale k: Int, named name: String) async throws -> (FrameHarness, OutlierGroup) {
+        let width = 3000 * k, height = 2000 * k
+        // each box is x, y, width, height at 1x
+        func group(id: UInt16, frameIndex: Int, _ boxes: [(Int, Int, Int, Int)]) -> OutlierGroup {
+            var pixelSet: Set<SortablePixel> = []
+            for (x, y, w, h) in boxes {
+                for py in y*k..<(y+h)*k {
+                    for px in x*k..<(x+w)*k {
+                        pixelSet.insert(SortablePixel(x: px, y: py, value: .sixteenBit(1000)))
+                    }
+                }
+            }
+            let bounds = BoundingBox(min: Coord(x: pixelSet.map(\.x).min()!, y: pixelSet.map(\.y).min()!),
+                                     max: Coord(x: pixelSet.map(\.x).max()!, y: pixelSet.map(\.y).max()!))
+            var pixels = [UInt16](repeating: 0, count: bounds.size)
+            for p in pixelSet {
+                pixels[(p.y - bounds.min.y) * bounds.width + p.x - bounds.min.x] = 1000
+            }
+            return OutlierGroup(id: id, size: UInt(pixelSet.count), brightness: 1000, bounds: bounds,
+                                frameIndex: frameIndex,
+                                imageWidth: Double(width), imageHeight: Double(height),
+                                pixels: pixels, pixelSet: pixelSet)
+        }
+        let frameGroups = [
+          [group(id: 1, frameIndex: 0, [(180, 500, 400, 20)])],
+          [group(id: 1, frameIndex: 1, [(600, 500, 400, 20), (1010, 500, 40, 20)]),
+           group(id: 2, frameIndex: 1, [(820, 535, 10, 10)]),
+           group(id: 3, frameIndex: 1, [(820, 580, 10, 10)])],
+          [group(id: 1, frameIndex: 2, [(1070, 506, 400, 20)])],
+        ]
+
+        let h = try await FrameHarness.make(frameCount: 3, width: width, height: height, named: name)
+        for (frame, groups) in zip(h.frames, frameGroups) {
+            let saved = OutlierGroups(frameIndex: frame.frameIndex, config: h.config)
+            for group in groups { await saved.add(group) }
+            try await saved.writeOutliersBinary(to: await frame.outlierProcessor.outliersDirname)
+            try await saved.write(to: h.config.outlierOutputDirname)
+        }
+
+        try await h.frames[1].loadOutliers(loadOnly: true)
+        let members = await h.frames[1].getOutlierGroups()?.getMembers()
+        let middle = try XCTUnwrap(members?[1])
+
+        // zeros from neighbours that are not loaded yet must not be kept
+        let alone = await middle.decisionTreeValueAsync(for: .neighborLineSizeScoreScaled)
+        XCTAssertEqual(alone, 0)
+        await h.frames[1].loadOutliersWithNeighbours()
+        let together = await middle.decisionTreeValueAsync(for: .neighborLineSizeScoreScaled)
+        XCTAssertGreaterThan(together, 0)
+
+        return (h, middle)
+    }
+
+    func testTheSameTrailAtTwiceTheResolutionHasTheSameScaledFeatures() async throws {
+        let (small, smallGroup) = try await trail(scale: 1, named: "trail1x")
+        defer { small.cleanUp() }
+        let (big, bigGroup) = try await trail(scale: 2, named: "trail2x")
+        defer { big.cleanUp() }
+
+        for feature in Self.resolutionIndependent {
+            let a = await smallGroup.decisionTreeValueAsync(for: feature)
+            let b = await bigGroup.decisionTreeValueAsync(for: feature)
+            XCTAssertGreaterThan(a, 0, "\(feature.rawValue) is not exercised by this group")
+            XCTAssertEqual(b, a, accuracy: 0.05 * abs(a), "\(feature.rawValue): \(a) at 1x, \(b) at 2x")
+        }
+        let bunches = await smallGroup.decisionTreeValueAsync(for: .bunchCountScaled)
+        XCTAssertEqual(bunches, 2)
+        let nearby = await smallGroup.decisionTreeValueAsync(for: .numberOfNearbyOutliersScaled)
+        XCTAssertEqual(nearby, 1)
+    }
+
+    /// 6000x4000 is the size the raw pixel constants are kept at.
+    func testAtTheReferenceSizeTheScaledFeaturesEqualTheRawOnes() async throws {
+        let (h, group) = try await trail(scale: 2, named: "trailreference")
+        defer { h.cleanUp() }
+        let area = 6000.0 * 4000.0, diagonal = (6000.0*6000 + 4000*4000).squareRoot()
+
+        let pairs: [(OutlierGroupFeature, OutlierGroupFeature, Double)] = [
+          (.hypotenuseByDiagonal, .hypotenuse, area / diagonal),
+          (.lineLengthByDiagonal, .lineLength, 1 / diagonal),
+          (.averageLineVarianceByDiagonal, .averageLineVariance, 1 / diagonal),
+          (.medianLineVarianceByDiagonal, .medianLineVariance, 1 / diagonal),
+          (.lineIntensityScoreByDiagonal, .lineIntensityScore, 1 / diagonal),
+          (.linePixelScoreByDiagonal, .linePixelScore, 1 / diagonal),
+          (.bunchCountScaled, .bunchCount, 1),
+          (.medianBunchSizeByArea, .medianBunchSize, 1 / area),
+          (.maxBunchSizeByArea, .maxBunchSize, 1 / area),
+          (.numberOfNearbyOutliersScaled, .numberOfNearbyOutliersInSameFrame, 1),
+          (.neighborLineThetaScoreScaled, .neighborLineThetaScore, 1),
+          (.neighborLineRhoScoreScaled, .neighborLineRhoScore, 1),
+          (.neighborLineSizeScoreScaled, .neighborLineSizeScore, 1),
+          (.neighborLineBrightnessScoreScaled, .neighborLineBrightnessScore, 1),
+          (.neighborLineDistanceScoreScaled, .neighborLineDistanceScore, 1),
+        ]
+        XCTAssertEqual(pairs.map(\.0), Self.resolutionIndependent)
+        for (scaled, raw, unit) in pairs {
+            let a = await group.decisionTreeValueAsync(for: raw) * unit
+            let b = await group.decisionTreeValueAsync(for: scaled)
+            // the two sum the same numbers in the same order only up to the neighbour sets
+            XCTAssertEqual(b, a, accuracy: 1e-9 * max(1, abs(a)), scaled.rawValue)
+        }
     }
 
     // MARK: - border count
