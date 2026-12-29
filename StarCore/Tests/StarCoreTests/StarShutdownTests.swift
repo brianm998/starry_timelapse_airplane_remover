@@ -57,6 +57,30 @@ final class StarShutdownTests: XCTestCase {
         XCTAssertFalse(StarShutdown.isShuttingDown)
     }
 
+    /// `install` must not return before the sources are registered: a signal sent in between was discarded, and stard kept
+    /// running.  The disposition shows it: SIG_IGN on Darwin is set on registration, and on Linux libdispatch puts its own
+    /// handler in place as it registers.  No signal is sent, which would end the test process.
+    func testEverySignalIsObservedWhenInstallReturns() throws {
+        #if os(Windows)
+        throw XCTSkip("no signals on Windows")
+        #else
+        StarShutdown.install(clientName: "test", quiet: true)
+        for signo in StarShutdown.handledSignals {
+            var action = sigaction()
+            XCTAssertEqual(sigaction(signo, nil, &action), 0)
+            // SIG_DFL is 0 (nil) and SIG_IGN is 1.
+            #if canImport(Darwin)
+            let handler = unsafeBitCast(action.__sigaction_u.__sa_handler, to: Int.self)
+            XCTAssertEqual(handler, 1, "signal \(signo) is not ignored")
+            #else
+            let handler = unsafeBitCast(action.__sigaction_handler.sa_handler, to: Int.self)
+            XCTAssertNotEqual(handler, 0, "signal \(signo) still has its default action")
+            XCTAssertNotEqual(handler, 1, "signal \(signo) is ignored")
+            #endif
+        }
+        #endif
+    }
+
     /// The watchdog is the difference between an interrupt that always works and one that
     /// works most of the time.  It has to be long enough that the ordinary path (cancel
     /// operations, drain the log queue) finishes first, and short enough that a user who has
