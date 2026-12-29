@@ -531,4 +531,165 @@ final class MedianMergeTests: XCTestCase {
                            "concurrency \(concurrency) did not merge all nine levels")
         }
     }
+
+    // MARK: - exposure matching
+
+    private let rampWidth = 64
+    private let rampHeight = 16
+    /// A dusk window as frame 0 sees it: itself first, then each later, darker frame.
+    private static let duskScales = [1.0, 0.93, 0.865, 0.80, 0.75]
+    private static let rampLevel = 30000.0
+
+    /// Sky level with a little texture, scaled.
+    private func rampMat(_ scale: Double,
+                         _ value: ((Int, Int) -> Double)? = nil) -> MatWrapper {
+        makeMat(width: rampWidth, height: rampHeight) { x, y in
+            let v = value?(x, y) ?? Self.rampLevel + Double((x * 7 + y * 13) % 11)
+            return UInt16((v * scale).rounded())
+        }
+    }
+
+    /// The merge of `sources[base]` with the others, their offsets being their places
+    /// relative to it, through the filename merge.
+    private func rampMerge(_ sources: [MatWrapper], base: Int = 0, named prefix: String,
+                           match: Bool = true, streaming: Bool = false,
+                           rows: Range<Int>? = nil, mask: MatWrapper? = nil,
+                           ground: Bool = false) throws -> [[UInt16]] {
+        let others = sources.indices.filter { $0 != base }
+        let filenames = try others.map { try write(sources[$0], named: "\(prefix)-\($0)") }
+        let merged = try XCTUnwrap(ImageAligner.medianMergeImage(
+          sources[base], withFilenames: filenames,
+          outlierThreshold: Self.defaultPixelThreshold, includeAll: false,
+          scratchDir: scratch.path, streamingThresholdBytes: streaming ? 1 : 0,
+          useGPU: false, rows: rows,
+          frameOffsets: match ? others.map { $0 - base } : nil,
+          levelMask: mask, levelFromGround: ground))
+        return try samples(of: merged)
+    }
+
+    /// The same through the aligned merge, every homography the identity.
+    private func alignedRampMerge(_ sources: [MatWrapper], base: Int = 0, named prefix: String,
+                                  match: Bool = true, streaming: Bool = false,
+                                  rows: Range<Int>? = nil) throws -> [[UInt16]] {
+        var infos: [AlignmentNeighborInfo] = []
+        var homography: [Int: MatWrapper] = [:]
+        for i in sources.indices where i != base {
+            let filename = try write(sources[i], named: "\(prefix)-\(i)")
+            infos.append(AlignmentNeighborInfo(filename: filename, maskFilename: nil,
+                                               keypoints: nil, frameIndex: Int32(i)))
+            homography[i - base] = translation(x: 0)
+        }
+        let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
+          baseImage: sources[base], baseFrameIndex: Int32(base),
+          neighbors: infos, homography: homography,
+          outlierThreshold: Self.defaultPixelThreshold, includeAll: false,
+          scratchDir: scratch.path, streamingThresholdBytes: streaming ? 1 : 0,
+          useGPU: false, rows: rows, matchExposure: match))
+        XCTAssertEqual(result.warpCount, sources.count - 1)
+        return try samples(of: result.merged)
+    }
+
+    private func assertNearBase(_ merged: [[UInt16]], _ base: MatWrapper, _ what: String,
+                                file: StaticString = #filePath, line: UInt = #line) throws {
+        for (got, want) in zip(merged.flatMap { $0 }, try samples(of: base).flatMap { $0 }) {
+            XCTAssertEqual(Double(got), Double(want), accuracy: Double(want) * 0.01,
+                           what, file: file, line: line)
+            if abs(Double(got) - Double(want)) > Double(want) * 0.01 { return }
+        }
+    }
+
+    func testARampMergesToTheBasesLevel() throws {
+        // frame 0 at dusk, and the last frame at dawn: neighbours on one side only
+        let dusk = Self.duskScales.map { rampMat($0) }
+        let dawn = Array(Self.duskScales.reversed()).map { rampMat($0) }
+        for (name, sources, base) in [("first", dusk, 0), ("last", dawn, dawn.count - 1),
+                                      ("last-dusk", dusk, dusk.count - 1),
+                                      ("first-dawn", dawn, 0)] {
+            let merged = try rampMerge(sources, base: base, named: "ramp-\(name)")
+            try assertNearBase(merged, sources[base], "filename merge, \(name)")
+            XCTAssertEqual(try rampMerge(sources, base: base, named: "ramp-s-\(name)",
+                                         streaming: true), merged, "streaming, \(name)")
+
+            let aligned = try alignedRampMerge(sources, base: base, named: "ramp-a-\(name)")
+            try assertNearBase(aligned, sources[base], "aligned merge, \(name)")
+            XCTAssertEqual(try alignedRampMerge(sources, base: base, named: "ramp-as-\(name)",
+                                                streaming: true), aligned,
+                           "aligned streaming, \(name)")
+        }
+    }
+
+    /// Without matching the same window darkens the base: what the matching is there for.
+    func testARampDarkensTheBaseWithoutMatching() throws {
+        let sources = Self.duskScales.map { rampMat($0) }
+        let merged = try rampMerge(sources, named: "unmatched", match: false)
+        XCTAssertLessThan(Double(merged[0][0]), Self.rampLevel * 0.95)
+    }
+
+    func testABandOfAMatchedMergeIsThatBandOfTheWholeMerge() throws {
+        let sources = Self.duskScales.map { rampMat($0) }
+        let whole = try rampMerge(sources, named: "band-whole")
+        let banded = try rampMerge(sources, named: "band", rows: 4..<12)
+        XCTAssertEqual(Array(banded[4..<12]), Array(whole[4..<12]))
+        let alignedWhole = try alignedRampMerge(sources, named: "band-a-whole")
+        let alignedBanded = try alignedRampMerge(sources, named: "band-a", rows: 4..<12)
+        XCTAssertEqual(Array(alignedBanded[4..<12]), Array(alignedWhole[4..<12]))
+    }
+
+    /// Flat levels, noisy or flickering about one value, leave the merge byte for byte what
+    /// it is without matching.
+    func testFlatLevelsAreLeftByteForByte() throws {
+        var generator = SystemRandomNumberGenerator()
+        let noisy = (0..<9).map { _ in
+            rampMat(1) { _, _ in
+                Self.rampLevel + Double(Int.random(in: -600...600, using: &generator))
+            }
+        }
+        let flickering = [1.0, 1.02, 1.0, 1.02, 1.0].map { rampMat($0) }
+        for (name, sources) in [("noisy", noisy), ("flicker", flickering)] {
+            XCTAssertEqual(try rampMerge(sources, named: "\(name)-on"),
+                           try rampMerge(sources, named: "\(name)-off", match: false), name)
+            XCTAssertEqual(try alignedRampMerge(sources, named: "\(name)-a-on"),
+                           try alignedRampMerge(sources, named: "\(name)-a-off", match: false),
+                           name)
+        }
+    }
+
+    func testABrightObjectInTheBaseIsStillRemovedOnARamp() throws {
+        var sources = Self.duskScales.map { rampMat($0) }
+        sources[0] = rampMat(1) { x, y in (20..<28).contains(x) && (4..<8).contains(y)
+            ? 60000 : Self.rampLevel + Double((x * 7 + y * 13) % 11) }
+        let clean = rampMat(1)
+        try assertNearBase(try rampMerge(sources, named: "object"), clean, "filename merge")
+        try assertNearBase(try alignedRampMerge(sources, named: "object-a"), clean,
+                           "aligned merge")
+    }
+
+    /// The sky (the top half, white in the mask) ramps and the ground does not: only the
+    /// chosen region decides the gain.
+    func testTheMaskChoosesWhereTheLevelIsMeasured() throws {
+        let half = rampHeight / 2
+        let mask = makeMat8(width: rampWidth, height: rampHeight) { _, y in y < half ? 255 : 0 }
+        let sources = Self.duskScales.map { scale in
+            rampMat(1) { _, y in y < half ? Self.rampLevel * scale : 8000 }
+        }
+        let unmatched = try rampMerge(sources, named: "mask-off", match: false)
+
+        XCTAssertEqual(try rampMerge(sources, named: "mask-ground", mask: mask, ground: true),
+                       unmatched, "the ground is flat")
+        let sky = try rampMerge(sources, named: "mask-sky", mask: mask)
+        XCTAssertEqual(Double(sky[0][0]), Self.rampLevel, accuracy: Self.rampLevel * 0.01)
+        // no mask: there is no ground to measure
+        XCTAssertEqual(try rampMerge(sources, named: "mask-none", ground: true), unmatched)
+    }
+
+    private func makeMat8(width: Int, height: Int, _ value: (Int, Int) -> UInt8) -> MatWrapper {
+        let data = UnsafeMutablePointer<UInt8>.allocate(capacity: width * height)
+        for y in 0..<height {
+            for x in 0..<width { data[y * width + x] = value(x, y) }
+        }
+        return MatWrapper(width: width, height: height,
+                          cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 1),
+                          bytesPerRow: width, data: UnsafeMutableRawPointer(data),
+                          takeOwnership: true)
+    }
 }

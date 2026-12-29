@@ -12,6 +12,7 @@
 #include "BoxBlur.hpp"
 #include "ExactWarp.hpp"
 #include "PairMatch.hpp"
+#include "ExposureMatch.hpp"
 
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
@@ -121,6 +122,41 @@ static MatWrapperRef medianImageFromMats(const std::vector<cv::Mat>& mats,
     else if (depth == CV_16U) medianMergeTyped<uint16_t>(output, mats, k, includeAll, rows, cols, ch, cover);
     else return wrap(cv::Mat());
 
+    return wrap(output);
+}
+
+// The merge of `mats`, each scaled by its gain first (see ExposureMatch.hpp), a band of rows
+// at a time: the sources are the image cache's and stay as they are, so scaling them whole
+// would hold a second copy of every one.  The kernel works per pixel, so the bands add up to
+// the merge of the whole scaled frames.
+static MatWrapperRef medianImageFromGainedMats(const std::vector<cv::Mat> &mats,
+                                               const std::vector<exposure::Gain> &gains,
+                                               double k, bool includeAll, bool useGPU) {
+    static const int kGainedBandRows = 512;
+    for (const cv::Mat &m : mats)
+        if (m.rows != mats[0].rows || m.cols != mats[0].cols || m.type() != mats[0].type())
+            return wrap(cv::Mat());
+
+    cv::Mat output(mats[0].rows, mats[0].cols, mats[0].type());
+    for (int y0 = 0; y0 < output.rows; y0 += kGainedBandRows) {
+        const int y1 = std::min(y0 + kGainedBandRows, output.rows);
+        std::vector<cv::Mat> band;
+        band.reserve(mats.size());
+        for (size_t i = 0; i < mats.size(); ++i) {
+            const cv::Mat rows = mats[i].rowRange(y0, y1);
+            cv::Mat scaled = exposure::apply(rows, gains[i]);
+            // the GPU is only ever handed a buffer of its own, not a view into a frame
+            if (useGPU && scaled.data == rows.data) scaled = rows.clone();
+            band.push_back(scaled);
+        }
+        MatWrapperRef merged = medianImageFromMats(band, k, includeAll, cv::Mat(), useGPU);
+        if (!merged || merged->mat.empty()) {
+            if (merged) mat_wrapper_release(merged);
+            return wrap(cv::Mat());
+        }
+        merged->mat.copyTo(output.rowRange(y0, y1));
+        mat_wrapper_release(merged);
+    }
     return wrap(output);
 }
 
@@ -385,9 +421,13 @@ public:
     // pixel that is 40MB against the gigabytes streaming exists to avoid, and it is
     // the reason coverage is carried as a count rather than a mask per source —
     // masks would have to be spilled and read back with every band.
+    //
+    // `gains` (empty, or one per source in that same order) scales each band as it is read,
+    // which is the same bytes as scaling the whole source first (ExposureMatch.hpp).
     MatWrapperRef merge(const std::vector<cv::Mat> &residentMats,
                         double k, bool includeAll,
-                        const cv::Mat &misses = cv::Mat()) {
+                        const cv::Mat &misses = cv::Mat(),
+                        const std::vector<exposure::Gain> &gains = {}) {
         if (rows_ <= 0 || cols_ <= 0) return wrap(cv::Mat());
         if (residentMats.empty() && files_.empty()) return wrap(cv::Mat());
         if (!misses.empty() &&
@@ -424,6 +464,8 @@ public:
                 }
                 bandMats.push_back(cv::Mat(n, cols_, type_, bandBufs[i].data(), rowBytes_));
             }
+            for (size_t i = 0; i < gains.size() && i < bandMats.size(); ++i)
+                bandMats[i] = exposure::apply(bandMats[i], gains[i]);
 
             cv::Mat outBand = output.rowRange(y0, y0 + n);
             const CoverageMisses bandCover = cover.fromRow(y0);
@@ -455,10 +497,24 @@ static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMa
                                           double k, bool includeAll,
                                           const char *scratchDir,
                                           const char **errorMsg,
-                                          const cv::Mat &misses = cv::Mat())
+                                          const int *frameOffsets = nullptr,
+                                          const cv::Mat &levelMask = cv::Mat(),
+                                          bool levelFromGround = false)
 {
     MergeSpiller spiller(scratchDir);
     if (!residentMats.empty()) spiller.expect(residentMats[0]);
+
+    // Exposure matching (frameOffsets given): each source is measured while it is in memory,
+    // and spilled as it is.  The resident base comes first, as the merge orders them.
+    const bool match = frameOffsets && !includeAll && !residentMats.empty();
+    cv::Mat mask;
+    std::vector<exposure::Levels> levels;
+    std::vector<int> offsets;
+    if (match) {
+        mask = exposure::prepareMask(levelMask, residentMats[0].rows, residentMats[0].cols);
+        levels.push_back(exposure::measure(residentMats[0], mask, levelFromGround));
+        offsets.push_back(0);
+    }
 
     int used = 0;
     bool unreadable = false;
@@ -477,6 +533,10 @@ static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMa
             continue;
         }
 
+        if (match) {
+            levels.push_back(exposure::measure(img->mat, mask, levelFromGround));
+            offsets.push_back(frameOffsets[i]);
+        }
         const bool spilled = spiller.add(img->mat);
         mat_wrapper_release(img);       // decoded frame released; only the file remains
         if (!spilled) {
@@ -490,7 +550,9 @@ static MatWrapperRef medianImageStreaming(const std::vector<cv::Mat> &residentMa
         if (unreadable && errorMsg) *errorMsg = kUnreadableSources;
         return nullptr;
     }
-    return mergeOrError(spiller.merge(residentMats, k, includeAll, misses), errorMsg,
+    std::vector<exposure::Gain> gains;
+    if (match) gains = exposure::gainsFor(levels, offsets, residentMats[0].depth());
+    return mergeOrError(spiller.merge(residentMats, k, includeAll, cv::Mat(), gains), errorMsg,
                         "median merge failed reading back its scratch files");
 }
 
@@ -815,6 +877,9 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                                                     int loadConcurrency,
                                                     bool useGPU,
                                                     int rowStart, int rowEnd,
+                                                    const int *frameOffsets,
+                                                    MatWrapperRef levelMask,
+                                                    bool levelFromGround,
                                                     const char **errorMsg) {
     if (!baseImage || baseImage->mat.empty()) {
         if (errorMsg) *errorMsg = "null base image";
@@ -839,13 +904,16 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                 std::vector<cv::Mat> resident{baseImage->mat};
                 return medianImageStreaming(resident, filenames, count,
                                             outlierThreshold, includeAll, scratchDir,
-                                            errorMsg);
+                                            errorMsg, frameOffsets,
+                                            levelMask ? levelMask->mat : cv::Mat(),
+                                            levelFromGround);
             }
         }
 
         std::vector<cv::Mat> mats;
         mats.reserve((size_t)std::max(count, 0) + 1);
         mats.push_back(baseImage->mat);
+        std::vector<int> offsets{0};     // of each of `mats` from the base frame
 
         std::vector<MergeSource> sources((size_t)std::max(count, 0));
         const std::string failure = forEachMergeSource(count, loadConcurrency, [&](int i) {
@@ -881,6 +949,7 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                 continue;
             }
             mats.push_back(src.mat);
+            if (frameOffsets) offsets.push_back(frameOffsets[i]);
         }
 
         // There were neighbours to merge and not one of them can be: that is nothing to
@@ -892,6 +961,25 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
                     break;
                 }
             return nullptr;
+        }
+
+        // Exposure matching (frameOffsets given): `gains` stays empty when every gain is 1,
+        // and the merge is then exactly the one without it.
+        std::vector<exposure::Gain> gains;
+        if (frameOffsets && !includeAll) {
+            const cv::Mat mask = exposure::prepareMask(levelMask ? levelMask->mat : cv::Mat(),
+                                                       baseImage->mat.rows, baseImage->mat.cols);
+            std::vector<exposure::Levels> levels(mats.size());
+            const std::string measureFailure =
+              forEachMergeSource((int)mats.size(), loadConcurrency, [&](int i) {
+                  levels[(size_t)i] = exposure::measure(mats[(size_t)i], mask, levelFromGround);
+              });
+            if (!measureFailure.empty()) {
+                if (errorMsg) *errorMsg = errorText(measureFailure);
+                return nullptr;
+            }
+            gains = exposure::gainsFor(levels, offsets, baseImage->mat.depth());
+            if (std::all_of(gains.begin(), gains.end(), exposure::isUnity)) gains.clear();
         }
 
         // Only a band of rows was asked for: merge those rows of every source — the kernel works
@@ -908,7 +996,10 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
             if (agrees) {
                 std::vector<cv::Mat> band;
                 band.reserve(mats.size());
-                for (const cv::Mat &m : mats) band.push_back(m.rowRange(rowStart, rowEnd));
+                for (size_t i = 0; i < mats.size(); ++i) {
+                    const cv::Mat rows = mats[i].rowRange(rowStart, rowEnd);
+                    band.push_back(gains.empty() ? rows : exposure::apply(rows, gains[i]));
+                }
                 MatWrapperRef merged = mergeOrError(
                     medianImageFromMats(band, outlierThreshold, includeAll, cv::Mat(), false),
                     errorMsg, "median merge produced no image");
@@ -921,7 +1012,9 @@ MatWrapperRef ia_median_merge_image_with_filenames(MatWrapperRef baseImage,
         }
 
         return mergeOrError(
-            medianImageFromMats(mats, outlierThreshold, includeAll, cv::Mat(), useGPU),
+            gains.empty()
+              ? medianImageFromMats(mats, outlierThreshold, includeAll, cv::Mat(), useGPU)
+              : medianImageFromGainedMats(mats, gains, outlierThreshold, includeAll, useGPU),
             errorMsg, "median merge produced no image");
     } catch (const std::exception &e) {
         if (errorMsg) *errorMsg = errorText(e.what());
@@ -2587,7 +2680,8 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
                                         const int *homographyKeys, MatWrapperRef *homographyValues,
                                         int homographyCount,
                                         double outlierThreshold, bool includeAll,
-                                        int loadConcurrency, int *outWarpCount) {
+                                        int loadConcurrency, int *outWarpCount,
+                                        const std::vector<exposure::Gain> &neighbourGains) {
     GPUAlignedMergeFunc gpuAlignedMerge = gpu_ops_get_aligned_merge();
     if (!gpuAlignedMerge) return nullptr;
     // The fused kernel (aligned_merge_u8/u16, see GPUOps.swift) binds at most 16
@@ -2631,6 +2725,11 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
             return;
         }
 
+        if (!exposure::isUnity(neighbourGains[(size_t)i])) {
+            MatWrapperRef scaled = wrap(exposure::apply(neighbor->mat, neighbourGains[(size_t)i]));
+            mat_wrapper_release(neighbor);
+            neighbor = scaled;
+        }
         out.neighbor = neighbor;
         out.homography = H;
         out.present = true;
@@ -3285,6 +3384,7 @@ struct Neighbour {
     int offset = 0;
     const char *filename = nullptr;
     cv::Mat H, Hinv;                     // CV_64F 3x3: neighbour -> base, and back
+    exposure::Gain gain = exposure::unity();   // exposure matching
 };
 
 // A tile grid centre in full resolution, along one axis.
@@ -3393,6 +3493,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
                              const int *homographyKeys, MatWrapperRef *homographyValues,
                              int homographyCount, double outlierThreshold,
                              const cv::Mat &skyIn, bool stream, const char *scratchDir,
+                             const std::vector<exposure::Gain> &neighbourGains,
                              int loadConcurrency, cv::Mat starMisses,
                              const char *debugDir) {
     using namespace cloudaware;
@@ -3436,6 +3537,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
             Neighbour n;
             n.offset = neighbors[i].frameIndex - baseFrameIndex;
             n.filename = neighbors[i].filename;
+            n.gain = neighbourGains[(size_t)i];
             hRef->mat.convertTo(n.H, CV_64F);
             if (n.H.rows != 3 || n.H.cols != 3 || !n.H.isContinuous()) continue;
             if (std::fabs(cv::determinant(n.H)) < 1e-12) continue;
@@ -3466,7 +3568,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
                 mat_wrapper_release(ref);
                 return;
             }
-            cv::Mat lowLuma = lumaDownsample(src);
+            cv::Mat lowLuma = lumaDownsample(exposure::apply(src, nbs[(size_t)i].gain));
             mat_wrapper_release(ref);
 
             // D H D^-1 with D = diag(1/4, 1/4, 1)
@@ -3760,7 +3862,8 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
             auto produce = [&](int i) {
                 MatWrapperRef ref = image_cache_load(nbs[(size_t)i].filename);
                 if (!ref) return;
-                cv::Mat layer = buildLayer((size_t)i, ref->mat);
+                cv::Mat layer = buildLayer((size_t)i,
+                                       exposure::apply(ref->mat, nbs[(size_t)i].gain));
                 mat_wrapper_release(ref);
                 if (stream) { if (spiller->add(layer)) built[(size_t)i] = 1; }
                 else        { layers[(size_t)i] = layer; built[(size_t)i] = 1; }
@@ -3993,7 +4096,8 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
                               const int *homographyKeys, MatWrapperRef *homographyValues,
                               int homographyCount, double outlierThreshold, int loadConcurrency,
                               int rowStart, int rowEnd, int *outWarpCount, MatWrapperRef *out,
-                              const char **errorMsg)
+                              const char **errorMsg, const exposure::Gain &baseGain,
+                              const std::vector<exposure::Gain> &neighbourGains)
 {
     std::vector<MatWrapperRef> homographies((size_t)std::max(neighborCount, 0), nullptr);
     bool any = false;
@@ -4030,7 +4134,8 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
         }
         cv::Mat warped = cv::Mat::zeros(bandRows, base.cols, base.type());
         cv::Mat covered = cv::Mat::zeros(bandRows, base.cols, CV_8UC1);
-        exactwarp::warpBand(nm, H->mat, warped, &covered, rowStart, rowEnd);
+        exactwarp::warpBand(exposure::apply(nm, neighbourGains[(size_t)i]), H->mat, warped,
+                            &covered, rowStart, rowEnd);
         mat_wrapper_release(neighbor);
         cv::bitwise_not(covered, covered);          // 255 where the warp reached nothing
         {
@@ -4048,7 +4153,7 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
 
     std::vector<cv::Mat> mats;
     mats.reserve(sources.size() + 1);
-    mats.push_back(base.rowRange(rowStart, rowEnd));
+    mats.push_back(exposure::apply(base.rowRange(rowStart, rowEnd), baseGain));
     int warpCount = 0;
     for (auto &source : sources) {
         if (!source.note.empty()) Log_w("%s", source.note.c_str());
@@ -4078,6 +4183,42 @@ static bool alignAndMergeBand(const cv::Mat &base, int baseFrameIndex,
 }
 #endif  // STAR_EXACT_WARP
 
+// The exposure gains of an aligned merge: the base's, and one per neighbour (1 for a neighbour
+// the merge will not use).  The levels are measured on the neighbours as they were decoded,
+// unwarped: a level is a middle half of a whole region, which a warp's few pixels do not move.
+// Loading them here and again for the warp costs one decode, the frame's decodes being cached.
+static void alignedExposureGains(const cv::Mat &base, int baseFrameIndex,
+                                 const AlignmentNeighborData *neighbors, int neighborCount,
+                                 const int *homographyKeys, MatWrapperRef *homographyValues,
+                                 int homographyCount, const cv::Mat &levelMask,
+                                 bool levelFromGround, int loadConcurrency,
+                                 exposure::Gain &baseGain,
+                                 std::vector<exposure::Gain> &neighbourGains)
+{
+    const cv::Mat mask = exposure::prepareMask(levelMask, base.rows, base.cols);
+    // the base last
+    std::vector<exposure::Levels> levels((size_t)neighborCount + 1);
+    std::vector<int> offsets((size_t)neighborCount + 1, 0);
+    levels.back() = exposure::measure(base, mask, levelFromGround);
+    if (levels.back().channels == 0) return;
+    // a neighbour that fails to measure fails again, and is reported, where it is warped
+    forEachMergeSource(neighborCount, loadConcurrency, [&](int i) {
+        offsets[(size_t)i] = neighbors[i].frameIndex - baseFrameIndex;
+        if (!homographyForOffset(offsets[(size_t)i], homographyKeys, homographyValues,
+                                 homographyCount)) return;
+        MatWrapperRef neighbor = image_cache_load(neighbors[i].filename);
+        if (!neighbor) return;
+        if (neighbor->mat.rows == base.rows && neighbor->mat.cols == base.cols &&
+            neighbor->mat.type() == base.type())
+            levels[(size_t)i] = exposure::measure(neighbor->mat, mask, levelFromGround);
+        mat_wrapper_release(neighbor);
+    });
+
+    const std::vector<exposure::Gain> gains = exposure::gainsFor(levels, offsets, base.depth());
+    baseGain = gains.back();
+    std::copy(gains.begin(), gains.end() - 1, neighbourGains.begin());
+}
+
 int ia_first_row_below(MatWrapperRef mask, int value) {
     if (!mask || mask->mat.empty()) return 0;
     try {
@@ -4106,6 +4247,9 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                                         bool cloudAware,
                                         MatWrapperRef skyMask,
                                         const char *cloudDebugDir,
+                                        bool matchExposure,
+                                        MatWrapperRef levelMask,
+                                        bool levelFromGround,
                                         int rowStart, int rowEnd,
                                         int *outWarpCount,
                                         const char **errorMsg) {
@@ -4127,6 +4271,18 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         const bool stream = streamingThresholdBytes > 0 &&
                             residentBytes > (uint64_t)streamingThresholdBytes;
 
+        // Exposure matching (see ExposureMatch.hpp).  Every gain stays 1 unless asked for and
+        // the window's levels move, and then nothing below differs from a merge without it.
+        exposure::Gain baseGain = exposure::unity();
+        std::vector<exposure::Gain> neighbourGains((size_t)std::max(neighborCount, 0),
+                                                   exposure::unity());
+        if (matchExposure && !includeAll && neighborCount > 0) {
+            alignedExposureGains(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
+                                 homographyValues, homographyCount,
+                                 levelMask ? levelMask->mat : cv::Mat(), levelFromGround,
+                                 stream ? 1 : loadConcurrency, baseGain, neighbourGains);
+        }
+
 #ifdef STAR_EXACT_WARP
         // Only a band of rows was asked for, and this is the path that can give exactly that.
         if (rowStart >= 0 && rowEnd > rowStart && rowEnd <= base.rows &&
@@ -4136,10 +4292,13 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             if (alignAndMergeBand(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
                                   homographyValues, homographyCount, outlierThreshold,
                                   loadConcurrency, rowStart, rowEnd, outWarpCount, &banded,
-                                  errorMsg))
+                                  errorMsg, baseGain, neighbourGains))
                 return banded;
         }
 #endif
+
+        // What the kernels and the cloud-aware stage see of the base frame.
+        const cv::Mat gainedBase = exposure::apply(base, baseGain);
 
         // The cloud-aware stage, which refines a finished merge in place, and which every
         // path below runs once it has one.  Nothing happens unless it was asked for, and
@@ -4148,11 +4307,11 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         // the path that made the merge has none (the batched GPU merge).
         auto refineClouds = [&](MatWrapperRef merged, const cv::Mat &starMisses) {
             if (cloudAware && !includeAll && merged) {
-                cloudAwareRefine(merged->mat, base, baseFrameIndex, neighbors, neighborCount,
+                cloudAwareRefine(merged->mat, gainedBase, baseFrameIndex, neighbors, neighborCount,
                                  homographyKeys, homographyValues, homographyCount,
                                  outlierThreshold,
                                  skyMask ? skyMask->mat : cv::Mat(), stream, scratchDir,
-                                 loadConcurrency, starMisses, cloudDebugDir);
+                                 neighbourGains, loadConcurrency, starMisses, cloudDebugDir);
             }
             return merged;
         };
@@ -4229,15 +4388,16 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             // maps.  Left empty otherwise and derived below, as it always was.
             cv::Mat covered;
             cv::Mat warped;
+            const cv::Mat source = exposure::apply(neighbor->mat, neighbourGains[(size_t)i]);
 #ifdef STAR_EXACT_WARP
             if (!useGPUForThisWarp && exactwarp::enabled() &&
-                exactwarp::applies(neighbor->mat, H->mat)) {
-                warped = cv::Mat::zeros(neighbor->mat.size(), neighbor->mat.type());
+                exactwarp::applies(source, H->mat)) {
+                warped = cv::Mat::zeros(source.size(), source.type());
                 if (!includeAll) covered = cv::Mat::zeros(warped.size(), CV_8UC1);
-                exactwarp::warp(neighbor->mat, H->mat, warped, includeAll ? nullptr : &covered);
+                exactwarp::warp(source, H->mat, warped, includeAll ? nullptr : &covered);
             } else
 #endif
-            warped = warpInto(neighbor->mat, H->mat, useGPUForThisWarp);
+            warped = warpInto(source, H->mat, useGPUForThisWarp);
             mat_wrapper_release(neighbor);
 
             if (warped.rows != base.rows || warped.cols != base.cols ||
@@ -4313,9 +4473,10 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             if (useGPU) {
                 int gpuWarpCount = 0;
                 if (MatWrapperRef gpuResult = tryGPUAlignedMerge(
-                      base, baseFrameIndex, neighbors, neighborCount,
+                      gainedBase, baseFrameIndex, neighbors, neighborCount,
                       homographyKeys, homographyValues, homographyCount,
-                      outlierThreshold, includeAll, loadConcurrency, &gpuWarpCount)) {
+                      outlierThreshold, includeAll, loadConcurrency, &gpuWarpCount,
+                      neighbourGains)) {
                     if (outWarpCount) *outWarpCount = gpuWarpCount;
                     return refineClouds(mergeOrError(gpuResult, errorMsg,
                                                      "median merge produced no image"),
@@ -4353,7 +4514,8 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
 
         if (stream) {
             return refineClouds(mergeOrError(
-                                    spiller.merge({base}, outlierThreshold, includeAll, misses),
+                                    spiller.merge({gainedBase}, outlierThreshold, includeAll,
+                                                  misses),
                                     errorMsg,
                                     "median merge failed reading back its scratch files"),
                                 misses);
@@ -4363,7 +4525,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         {
             std::vector<cv::Mat> mats;
             mats.reserve(warps.size() + 1);
-            mats.push_back(base);
+            mats.push_back(gainedBase);
             mats.insert(mats.end(), warps.begin(), warps.end());
             merged = mergeOrError(
                 medianImageFromMats(mats, outlierThreshold, includeAll, misses, useGPU),
