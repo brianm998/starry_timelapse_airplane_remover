@@ -5,6 +5,8 @@
   Nothing shrunk is put in `frames/`, which holds originals. Ingest allows that folder only for `role: extra`,
   requires the size to be the mask's fitted to 3200, skips the dark-sky check on it, and keeps and lists it.
   Anything scoring such a frame against the mask must scale the mask first.
+- **No reduced copies from clients.** A frame sent in `frames/` is not also sent reduced (the copies were
+  27% of a large upload). Ingest makes them when it accepts a submission.
 - **`auto_mask`** is null, or a list of `{file: "auto-masks/...", sha256, applies_to}` shaped like `masks`.
   `star_version` is set only when it is present.
 - **Capture.** The automatic mask is copied to `<temp>/horizonAuto/` when the painter is seeded and before a
@@ -20,8 +22,9 @@
 
 ## Wording for the NAS README (owner to apply; this change does not write there)
 
-- `frames-reduced/<name>`: reduced copies (long edge 3200 px, same bit depth, lossless). An extra frame sent
-  without full resolution exists only here, and its `frames[].file` points here.
+- `frames-reduced/<name>`: reduced copies (long edge 3200 px, same bit depth, lossless), made by ingest;
+  clients do not send them. An extra frame sent without full resolution exists only here, and its
+  `frames[].file` points here.
 - `auto-masks/<name>`: the automatic masks, when sent.
 - `auto_mask`: null, or a list of `{file, sha256, applies_to}`.
 - `overlay.jpg`: the first masked frame, long edge 800, with the mask's edge in red.
