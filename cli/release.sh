@@ -37,6 +37,7 @@ time xcodebuild \
      -scheme star \
      -configuration Release \
      -archivePath .build/star \
+     ${STAR_DERIVED_DATA:+-derivedDataPath "$STAR_DERIVED_DATA"} \
      "${archive_signing[@]}" \
      archive
 
