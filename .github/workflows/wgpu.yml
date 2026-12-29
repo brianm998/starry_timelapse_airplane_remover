@@ -127,6 +127,8 @@ jobs:
   macos:
     name: macOS · Metal
     needs: opencv-macos
+    # Not on a push to develop: macos-nightly.yml runs the same test there. PRs, main and manual runs do.
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
