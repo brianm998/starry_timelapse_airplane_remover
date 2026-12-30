@@ -81,6 +81,20 @@ public actor LinearBlobConnector {
         public typealias Types = ArgType
         public var id: Self { self }
 
+        /// These args, given at the reference size, for a frame of another size.
+        ///
+        /// `minLineScore` is a sum over the pixels near a line, which grows with the trail's
+        /// length, so it scales as a length.
+        func scaled(by scale: FrameScale) -> Args {
+            Args(scanSize: scale.length(scanSize),
+                 blobsSmallerThan: scale.area(blobsSmallerThan),
+                 blobsLargerThan: scale.area(blobsLargerThan),
+                 lineBorder: scale.length(lineBorder),
+                 minLineScore: scale.length(minLineScore),
+                 adjecentPixelsOnIteration: scale.length(adjecentPixelsOnIteration),
+                 maxBlobsProcessed: maxBlobsProcessed)
+        }
+
         public func description(for type: ArgType) -> String {
             switch type {
             case .scanSize:
@@ -528,7 +542,9 @@ fileprivate func iterate(on blobLine: Line,
         // remove all ids except for the one from the combined blob ids from the blob map
 
         // this is the maximum distance allowed along the line between pixels
-        let maxDistance: Double = 50    // XXX make a param
+        // XXX make a param
+        let maxDistance = FrameScale(width: Double(data.analyzer.width),
+                                     height: Double(data.analyzer.height)).length(50.0)
 
         await blobLine.asyncIterate(
           between: start,

@@ -119,6 +119,12 @@ enabled = true
 gate = "pr-gate"
 exclude = []
 
+# A develop agent may start pr-gate on its own committed head with MASON's `run_workflow`, at most this many times a task
+# (docs/decisions/4451-agents-may-start-pr-gate.md). MASON still refuses a branch that changes `.github/workflows/**` or
+# `.mason/**` until the owner approves those files. Such a run is a diagnostic, never a green for the test step or landing.
+[ci.agent_runs."pr-gate.yml"]
+max_per_task = 6
+
 # Build fail_regex anchors "error: " to a diagnostic (line start or after ": "): a bare "error:" matched
 # benign output (warning text, test names) and failed a build whose exit status was 0 (#598).
 # Machine classes (masond's own). `compile`: builds run side

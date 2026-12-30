@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "ใช้ --output-path กับไฟล์การตั้งค่าที่บันทึกไว้ไม่ได้ เพราะไฟล์นั้นระบุที่เก็บผลลัพธ์ไว้แล้ว",
   "ui.horizon_submission.scope.all": "ทุกเฟรม",
   "ui.horizon_submission.scope.frame": "เฉพาะเฟรมนี้",
-  "ui.horizon_submission.use_set": "ใช้รายละเอียดของทั้งชุด"
+  "ui.horizon_submission.use_set": "ใช้รายละเอียดของทั้งชุด",
+  "ui.blob_reference_size_note": "ขนาดและระยะทางกำหนดไว้สำหรับเฟรมที่ด้านยาว 6000 พิกเซล และจะปรับสเกลให้เข้ากับเฟรมของลำดับภาพนี้"
 }

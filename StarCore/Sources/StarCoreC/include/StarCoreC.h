@@ -1,7 +1,9 @@
 #pragma once
 #include <stdint.h>
 
-/// Returns free + reclaimable inactive pages in bytes, system-wide.
+/// Returns the memory the machine can still hand out, in bytes, system-wide: free, purgeable
+/// and file-backed pages on macOS, MemAvailable on Linux, and on Windows the smaller of the
+/// free physical memory and the available commit.
 /// Returns 0 on failure (caller should fall back to a default estimate).
 uint64_t star_available_system_memory(void);
 

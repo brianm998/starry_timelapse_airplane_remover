@@ -13,4 +13,6 @@ SwiftUI and `star-desktop/` in Kotlin and Compose) and every language table unde
 A plan you did not check against the code is worse than none. Remember the standing rules the
 developer will be given: Localization, Swift and Kotlin clients change together, no pull requests for
 internal work, and the CPU merge on this machine (`useGPUForMerge = false`, never the default).
+`horizon_review/` is exempt from the Localization and Kotlin-twin rules: it is English only, macOS
+only and has no Kotlin twin.
 {feedback}

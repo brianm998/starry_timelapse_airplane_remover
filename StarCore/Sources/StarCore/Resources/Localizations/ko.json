@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path는 저장된 설정 파일과 함께 사용할 수 없습니다. 출력 위치가 이미 설정 파일에 지정되어 있습니다.",
   "ui.horizon_submission.scope.all": "모든 프레임",
   "ui.horizon_submission.scope.frame": "이 프레임만",
-  "ui.horizon_submission.use_set": "전체 설정 사용"
+  "ui.horizon_submission.use_set": "전체 설정 사용",
+  "ui.blob_reference_size_note": "크기와 거리는 긴 변이 6000픽셀인 프레임을 기준으로 한 값이며, 이 시퀀스의 프레임에 맞게 비율을 조정해 적용됩니다."
 }

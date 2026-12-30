@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "Opcji --output-path nie można użyć z zapisanym plikiem konfiguracji, który już określa, gdzie trafiają wyniki.",
   "ui.horizon_submission.scope.all": "Wszystkie klatki",
   "ui.horizon_submission.scope.frame": "Tylko ta klatka",
-  "ui.horizon_submission.use_set": "Użyj ustawień zestawu"
+  "ui.horizon_submission.use_set": "Użyj ustawień zestawu",
+  "ui.blob_reference_size_note": "Rozmiary i odległości są podane dla klatek o dłuższym boku 6000 pikseli i są skalowane do klatek tej sekwencji."
 }

@@ -236,7 +236,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// kept until this is raised.
     ///
     /// - 1: everything before this key existed, and the first recorded value.
-    public static let outlierAlgorithmVersion = 1
+    /// - 2: the blob steps' pixel values and the small-group floor scale with the frame's size.
+    ///   A 6000 pixel sequence stores the same groups, but is rebuilt once all the same.
+    public static let outlierAlgorithmVersion = 2
 
     /// Which version of `CombinedHorizonDetector`, as `FrameHorizonProcessor` runs it on each
     /// frame of a moving sequence, produced the stored first-round horizon masks.

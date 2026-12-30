@@ -25,8 +25,9 @@ public enum GPUOps {
 
     /// Whether the pyramid builders and merges may keep Metal resources between calls.
     ///
-    /// `MemoryMonitor` turns this off while work is waiting for memory and back on when the
-    /// queue empties. A pooled resource is memory no reservation covers, and on unified memory
+    /// `MemoryMonitor` turns this off while work is waiting and dropping the pools can help (a
+    /// narrowed budget, the reality brake, memory pressure), and back on when that has passed or
+    /// the queue empties. A pooled resource is memory no reservation covers, and on unified memory
     /// all of it is the process's own: on a 7GB CI runner star held 1.1-2.2GB between keypoint
     /// ops, mostly pooled textures and readback buffers, which kept the admission budget below
     /// one op and ran the keypoint phase at one forced admission a minute. Turning it off trims
