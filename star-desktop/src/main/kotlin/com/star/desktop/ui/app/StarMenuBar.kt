@@ -3,6 +3,7 @@ package com.star.desktop.ui.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.window.FrameWindowScope
@@ -17,6 +18,7 @@ import com.star.desktop.i18n.Strings
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.proto.SequenceProgress
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The application menu bar (macOS `StarCommands`) — mounted on the window (the v1 client defined a
@@ -92,7 +94,7 @@ class EntriesBuilder {
 class MenuState(
     /** A sequence is open. */
     val hasSession: Boolean,
-    /** The processing screen (or the re-open progress panel) is over the window: nothing under it answers to a key. */
+    /** The processing screen (or the re-open progress panel) is over the window: nothing under it answers. */
     val modalUp: Boolean = false,
     /** The horizon painter is open. */
     val paintingHorizon: Boolean = false,
@@ -102,15 +104,20 @@ class MenuState(
     val renderingVideo: Boolean = false,
     /** The working files were deleted after a render (`Config.intermediateDataDeleted`), so what reads them is off. */
     val workingFilesGone: Boolean = false,
+    /** A dialog is on screen ([dialogUp]): no single-key hotkey acts. */
+    val dialogUp: Boolean = false,
 ) {
     /** The Window menu's outlier and alignment items: they read the working files. */
     val canOpenWorkingFileWindows: Boolean get() = hasSession && !workingFilesGone
 
-    /** The gui's `!isProcessingModalUp`: Process Current Frame, Processing Settings, the horizon painter. */
+    /** The gui's `!isProcessingModalUp`: Process Current Frame and Processing Settings. */
     val notUnderModal: Boolean get() = hasSession && !modalUp
 
-    /** The gui's `menuHotkeysEnabled`: the single-key commands (modes, tools, remove/keep/clear, render, decision tree, play). Off under a modal and while painting a horizon. */
-    val hotkeys: Boolean get() = notUnderModal && !paintingHorizon
+    /** The gui's `menuHotkeysEnabled`: the single-key commands (modes, tools, remove/keep/clear, render, decision tree, play). Off under a dialog and while painting a horizon. */
+    val hotkeys: Boolean get() = notUnderModal && !dialogUp && !paintingHorizon
+
+    /** H, the horizon painter's item: off under a dialog, on while painting, since it is what closes the painter. */
+    val horizonPainterItem: Boolean get() = notUnderModal && !dialogUp
 
     /** The gui's `isProcessingFrames`: there is a run to cancel. */
     val canCancel: Boolean get() = hasSession && processing
@@ -126,6 +133,57 @@ class MenuState(
 fun menuModalUp(showProcessingModal: Boolean, sequenceProgress: SequenceProgress?): Boolean =
     showProcessingModal || sequenceProgress != null
 
+/** A flow that can put a dialog on screen, and whether its value of the moment does. */
+internal class DialogSource<T>(val flow: StateFlow<T>, private val shows: (T) -> Boolean) {
+    val up: Boolean get() = shows(flow.value)
+}
+
+/**
+ * Every dialog of the main window, by the flow that raises it, under the conditions `StarApp`, `SequenceScreen` and `RightPanel` compose it on.
+ * A dialog added there has to be added here (`DialogHotkeysTest` holds the list). Not dialogs: the banners, the upload indicator, the
+ * secondary windows and what they open, and the horizon painter, which keeps its own rule.
+ */
+internal fun AppViewModel.dialogSources(): List<DialogSource<*>> {
+    val app = listOf(
+        DialogSource(showSettings) { it },
+        DialogSource(showCustomLimits) { it },
+        DialogSource(showPreferences) { it },
+        DialogSource(showRenderVideo) { it },
+        DialogSource(pendingVideo) { it != null },
+        DialogSource(downloadVideo) { it != null },
+        DialogSource(pendingSequence) { it != null },
+        DialogSource(showInfoDialog) { it },
+        DialogSource(helpDialog) { it != null },
+        DialogSource(horizonSubmissionQuestion.showing) { it },
+        DialogSource(horizonSubmission.dialog) { it != null },
+        // Held back under the horizon submission question or dialog, which count themselves.
+        DialogSource(startupStep) { it != null },
+        DialogSource(sequenceProgress) { it != null },
+        DialogSource(cleanupPrompt) { it != null },
+        DialogSource(showPreRenderPrompt) { it },
+        DialogSource(showPostRenderPrompt) { it },
+        DialogSource(closeConfirmation) { it != null },
+        DialogSource(sequenceInUse) { it != null },
+        DialogSource(warningState) { it.critical != null },
+        DialogSource(engineDown) { it != null },
+        DialogSource(error) { it != null },
+    )
+    val svm = (screen.value as? AppScreen.Sequence)?.vm ?: return app
+    return app + listOf(
+        DialogSource(svm.showProcessingModal) { it },
+        DialogSource(svm.pendingHorizonFrameChange) { it != null },
+        DialogSource(svm.multiChoice) { it != null },
+        DialogSource(svm.multiSelect) { it != null },
+        // Not over the painter: it is still owed afterwards.
+        DialogSource(svm.refinementPrompt) { it != null && !svm.horizonPaintMode.value },
+        DialogSource(svm.toolHelpShowing) { it },
+        DialogSource(svm.changeModeShowing) { it },
+    )
+}
+
+/** A dialog is on screen, so no single-key hotkey acts (the gui's `isDialogUp`). */
+internal fun AppViewModel.dialogUp(): Boolean = dialogSources().any { it.up }
+
 /**
  * The menus, as they are now: items enable/disable on session presence and route to the app /
  * sequence view models. Mode/tool/outlier accelerators mirror the macOS shortcuts. Read in composition, so a
@@ -135,6 +193,8 @@ fun menuModalUp(showProcessingModal: Boolean, sequenceProgress: SequenceProgress
 fun starMenus(app: AppViewModel): List<MenuSpec> {
     val screen by app.screen.collectAsState()
     val svm = (screen as? AppScreen.Sequence)?.vm
+    // Collected so that the menus recompose when a dialog opens or closes; `dialogUp` reads them.
+    for (source in app.dialogSources()) key(source.flow) { source.flow.collectAsState().value }
     val state = MenuState(
         hasSession = svm != null,
         modalUp = menuModalUp(svm?.showProcessingModal?.collectAsState()?.value == true, app.sequenceProgress.collectAsState().value),
@@ -142,6 +202,7 @@ fun starMenus(app: AppViewModel): List<MenuSpec> {
         processing = svm?.isProcessing?.collectAsState()?.value == true,
         renderingVideo = app.renderState.collectAsState().value.isRendering,
         workingFilesGone = svm?.workingFilesGone?.collectAsState()?.value == true,
+        dialogUp = app.dialogUp(),
     )
     return starMenus(app, svm, state)
 }
@@ -159,6 +220,7 @@ fun starMenusNow(app: AppViewModel): List<MenuSpec> {
         processing = svm?.isProcessing?.value == true,
         renderingVideo = app.isRendering,
         workingFilesGone = svm?.workingFilesGone?.value == true,
+        dialogUp = app.dialogUp(),
     )
     return starMenus(app, svm, state)
 }
@@ -235,7 +297,7 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
             Item(localized("ui.scrub_mode"), enabled = hotkeys, shortcut = KeyShortcut(Key.S)) { svm?.setMode(InteractionMode.SCRUB) }
             Item(localized("ui.grid_mode"), enabled = hotkeys, shortcut = KeyShortcut(Key.G)) { svm?.setMode(InteractionMode.GRID) }
             // The same item closes the painter while it is open, and says so (macOS).
-            Item(localized(if (state.paintingHorizon) "ui.close_horizon_painter" else "ui.paint_horizon_reference"), enabled = state.notUnderModal, shortcut = KeyShortcut(Key.H)) {
+            Item(localized(if (state.paintingHorizon) "ui.close_horizon_painter" else "ui.paint_horizon_reference"), enabled = state.horizonPainterItem, shortcut = KeyShortcut(Key.H)) {
                 svm?.let { if (it.mode.value != InteractionMode.EDIT) it.setMode(InteractionMode.EDIT); it.toggleHorizonPaint() }
             }
             Separator()

@@ -64,15 +64,19 @@ final public actor FrameAlignmentProcessor {
     private var neighborEarthHomography: HomographyResultsCodable? = nil
     private var neighborStarHomography: HomographyResultsCodable? = nil
 
+    /// The star fit over the sky pairs this frame measured in this run; not stored.
+    private(set) var starFit: StarFitGrid? = nil
+
     /// Why this run's keypoint detection failed, per aligned type, so the homography step
     /// reports it instead of detecting a second time.
     private var detectionFailures: [FrameViewMode: any Error] = [:]
     /// How many times detection has been started, for tests.
     private(set) var detectionAttempts = 0
 
-    /// Called where a run starts: an earlier run's failure is not this one's.
+    /// Called where a run starts: an earlier run's failure is not this one's, nor its star fit.
     func clearDetectionFailures() {
         detectionFailures = [:]
+        starFit = nil
     }
 
     private var alignmentFrames: [Int] = []
@@ -608,6 +612,11 @@ final public actor FrameAlignmentProcessor {
             case .starAligned:
                 // kept first: a result that cannot be stored is still a result
                 self.neighborStarHomography = ret
+                self.starFit = result.warpInfo.compactMap(\.starFit).reduce(nil) { sum, fit in
+                    var total = sum ?? StarFitGrid()
+                    total += fit
+                    return total
+                }
                 _ = await persist(ret, type: .star)
                 await notifyObserver(of: ret, type: .star)
             case .earthAligned:
