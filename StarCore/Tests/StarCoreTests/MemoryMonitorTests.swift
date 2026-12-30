@@ -446,6 +446,17 @@ final class MemoryMonitorTests: XCTestCase {
         }
     }
 
+    /// The live probe answers on this platform: a 0 would leave the budget at its ceiling
+    /// however little memory the machine had left.
+    func testTheLiveProbeReportsAvailableMemory() {
+        let available = MemoryMonitor.RealityProbe.live.systemAvailable()
+        XCTAssertGreaterThan(available, 0)
+        // Not on Linux: in a memory-limited container MemAvailable is the host's.
+        #if !os(Linux)
+        XCTAssertLessThanOrEqual(available, physical)
+        #endif
+    }
+
     /// The inversion this could easily have become. `reserve(bytes:)` admits an impossible
     /// request IMMEDIATELY and ungated, on the reasoning that queueing something that can
     /// never fit would just block until the timeout. That test has to stay against the
