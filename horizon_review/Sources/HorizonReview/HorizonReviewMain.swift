@@ -6,10 +6,8 @@ import SwiftUI
 @main
 struct HorizonReviewMain: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-  @State private var model = AppModel()
-  @State private var settings = AppSettings(loginItem: SystemLoginItem())
 
   var body: some Scene {
-    HorizonReviewScene(model: model, settings: settings)
+    HorizonReviewScene(controller: delegate.controller)
   }
 }

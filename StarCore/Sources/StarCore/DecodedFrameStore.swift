@@ -1,5 +1,6 @@
 import Foundation
 import StarCppBridge
+import logging
 
 /// Decodes each original once per merge op, however many merges inside the op ask for it.
 ///
@@ -113,7 +114,8 @@ public final class DecodedFrameStore: @unchecked Sendable {
 
     /// The loader behind `image_cache_load`. Synchronous, on the calling native thread.
     public func load(_ filename: String) -> MatWrapper? {
-        waitForFrameIfExtracting(filename)
+        // A frame that will not come is a failed load: the file is not there, or not to be trusted.
+        guard waitForFrameIfExtracting(filename) else { return nil }
         condition.lock()
         loadCount += 1
         guard let entry = entries[filename] else {
@@ -174,18 +176,25 @@ public final class DecodedFrameStore: @unchecked Sendable {
     /// The loader is called by the C++ merge on a native thread, by filename.  A frame of a video that is still being extracted is
     /// waited for there (blocking, which is safe because this thread is never one of the cooperative pool's: see
     /// `waitUntilAvailableBlocking`).  The merge ops depend on `FrameAvailableOp`s, so this is a backstop for one that was missed.
-    private func waitForFrameIfExtracting(_ filename: String) {
+    /// - Returns: false if the frame was waited for and will not arrive (extraction failed or was stopped).
+    private func waitForFrameIfExtracting(_ filename: String) -> Bool {
         sourcesLock.lock()
         let folder = filename.pathDeletingLastComponent
         let source = extractingSources[folder]
         sourcesLock.unlock()
-        guard let source else { return }
+        guard let source else { return true }
         // The name says which frame: look it up rather than parse it.
         let count = source.frameCount
-        guard let index = frameIndex(of: filename, in: source, count: count), !source.isAvailable(index) else { return }
+        guard let index = frameIndex(of: filename, in: source, count: count), !source.isAvailable(index) else { return true }
         OriginalWaitWarnings.warnOnce(frameIndex: index)
         source.prioritize([index], reason: .pipeline)
-        try? source.waitUntilAvailableBlocking(index)
+        do {
+            try source.waitUntilAvailableBlocking(index)
+        } catch {
+            Log.w("not reading \(filename): frame \(index) will not be extracted (\(error.localizedDescription))")
+            return false
+        }
+        return true
     }
 
     private func frameIndex(of filename: String, in source: FrameSource, count: Int) -> Int? {

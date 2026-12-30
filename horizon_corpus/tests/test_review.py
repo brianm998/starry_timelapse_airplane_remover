@@ -685,6 +685,129 @@ class Commands(CommandsBase):
             self.assert_refused("cannot be read", id=sid, decision="reject")
 
 
+class Catalogue(CommandsBase):
+    def sample(self, sid, kind="stationary", name="10_17_2026-a7riiia-1", edit=None):
+        """An accepted sample, made as a draft and moved as ingest does."""
+        def named(document):
+            document["sequence"]["name"] = name
+            document["precision"] = "exact"
+            document["scene_group"] = "own-group"
+            if edit:
+                edit(document)
+
+        folder = self.draft(sid, kind=kind, edit=named)
+        target = os.path.join(self.root, "corpus", kind, sid)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.rename(folder, target)
+        return target
+
+    def manifest_lists(self, *samples):
+        def git(*args):
+            self.git_calls.append(args)
+            return json.dumps({"schema": 1, "samples": list(samples)})
+
+        self.landing.git = git
+
+    def corpus(self):
+        code, answer = self.command(["corpus", "--json"])
+        self.assertEqual((code, answer["schema"]), (0, 1))
+        return {s["id"]: s for s in answer["samples"]}, answer["manifest_error"]
+
+    def set_catalog(self, **request):
+        return self.command(["catalog-set", "--json"], request)
+
+    def test_corpus_lists_samples_in_and_out_of_the_manifest_without_github_or_a_token(self):
+        folder = self.sample("p0-in")
+        os.makedirs(os.path.join(folder, "frames-reduced"))
+        for name in ("a.tif", "._a.tif"):
+            open(os.path.join(folder, "frames-reduced", name), "w").close()
+        self.sample("p0-out", kind="moving", name="seq")
+        self.manifest_lists({"id": "p0-in", "split": "holdout", "scene_group": "shared", "precision": "approximate",
+                             "tags": ["snow"]})
+        items, error = self.corpus()
+        self.assertIsNone(error)
+        inside, outside = items["p0-in"], items["p0-out"]
+        self.assertEqual((inside["in_manifest"], inside["split"], inside["scene_group"], inside["precision"],
+                          inside["tags"]), (True, "holdout", "shared", "approximate", ["snow"]))
+        self.assertEqual((outside["in_manifest"], outside["split"], outside["scene_group"], outside["precision"]),
+                         (False, None, "own-group", "exact"))
+        self.assertEqual((inside["folder"], inside["kind"], inside["source"], inside["width"], inside["height"],
+                          inside["bit_depth"], inside["format"], inside["frame_count"], inside["notes"]),
+                         (folder, "stationary", "owner-import-p0", 8, 4, 16, "tiff", 885, "draft"))
+        self.assertEqual([f["file"] for f in inside["frames"]], ["frames/a.tif", "frames/b.tif"])
+        self.assertEqual(inside["reduced_frames"], ["frames-reduced/a.tif"])
+        self.assertEqual([m["applies_to"] for m in outside["masks"]], ["a.tif", "b.tif"])
+        self.assertEqual((inside["interaction"], inside["camera"], inside["camera_source"], inside["owner_notes"]),
+                         ([], "Sony a7R IIIA", "name", ""))
+        self.assertEqual(self.git_calls, [("show", "origin/develop:horizon_test_bench/corpus/manifest.json")])
+        self.assertEqual(self.github.requests, [])
+        self.assertFalse(any(argv[0] == "/usr/bin/security" for argv, _ in self.commands))
+
+    def test_one_unreadable_sample_does_not_lose_the_others(self):
+        self.sample("p0-good")
+        with open(os.path.join(self.sample("p0-bad"), "submission.json"), "w") as f:
+            f.write("{")
+        self.sample("p0-unsafe", edit=lambda d: d["frames"][0].update(file="../../x"))
+        items, _ = self.corpus()
+        self.assertEqual(sorted(items), ["p0-bad", "p0-good", "p0-unsafe"])
+        self.assertIsNone(items["p0-good"]["error"])
+        for sid in ("p0-bad", "p0-unsafe"):
+            self.assertIn("submission.json", items[sid]["error"])
+            self.assertEqual(items[sid]["frames"], [])
+
+    def test_a_manifest_that_cannot_be_read_is_said_and_the_corpus_still_listed(self):
+        self.sample("p0-good")
+
+        def git(*args):
+            raise review.ReviewError("git show failed")
+
+        self.landing.git = git
+        items, error = self.corpus()
+        self.assertIn("git show failed", error)
+        self.assertFalse(items["p0-good"]["in_manifest"])
+
+    def test_the_owners_values_survive_every_listing(self):
+        self.draft()
+        self.sample("p0-in")
+        for sid in (DRAFT, "p0-in"):
+            code, answer = self.set_catalog(id=sid, camera="Sony a9", notes="one\ntwo")
+            self.assertEqual((code, answer["ok"]), (0, True), answer)
+        for _ in range(2):
+            listed, _error = self.listed()
+            samples, _error = self.corpus()
+            self.assertEqual((listed[DRAFT]["camera"], listed[DRAFT]["owner_notes"]), ("Sony a9", "one\ntwo"))
+            self.assertEqual((samples["p0-in"]["camera"], samples["p0-in"]["camera_source"],
+                              samples["p0-in"]["owner_notes"]), ("Sony a9", "owner", "one\ntwo"))
+
+    def test_catalog_set_refuses_unknown_ids_and_over_long_or_control_text(self):
+        self.draft()
+        self.listed()
+        before = self.snapshot()
+        good = {"id": DRAFT, "camera": "Sony a9", "notes": ""}
+        for expected, change in (
+                ("neither", {"id": "p0-gone"}), ("neither", {"id": "../incoming"}), ("neither", {"id": None}),
+                ("over 100", {"camera": "c" * 101}), ("over 4000", {"notes": "n" * 4001}),
+                ("control", {"camera": "a\nb"}), ("control", {"notes": "a\x00b"}), ("control", {"notes": "a\tb"}),
+                ("not text", {"camera": 7})):
+            code, answer = self.set_catalog(**{**good, **change})
+            self.assertEqual((code, answer["ok"]), (1, False), change)
+            self.assertIn(expected, answer["message"], change)
+        code, answer = self.set_catalog(id=DRAFT, camera="Sony a9")
+        self.assertEqual((code, answer["ok"]), (1, False))
+        self.assertEqual(self.snapshot(), before)
+        code, answer = self.set_catalog(id=DRAFT, camera="c" * 100, notes="n" * 4000)
+        self.assertEqual(code, 0, answer)
+
+    def test_rejecting_deletes_the_record(self):
+        self.draft()
+        self.listed()
+        record = os.path.join(self.root, "catalog", f"{DRAFT}.json")
+        self.assertTrue(os.path.exists(record))
+        code, answer = self.decide(id=DRAFT, decision="reject")
+        self.assertEqual(code, 0, answer)
+        self.assertFalse(os.path.exists(record))
+
+
 class Launcher(unittest.TestCase):
     def test_it_only_opens_the_browser_when_a_page_is_already_up(self):
         opened, spawned = [], []

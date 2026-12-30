@@ -1383,6 +1383,7 @@
   "ui.sequence_in_use_advice": "Membukanya juga di sini dapat menimpa pengaturan atau file kerjanya. Tetap buka hanya jika salinan yang lain sudah tidak memakainya.",
   "cli.working_files_kept_partial_run": "Berkas kerja tetap disimpan, karena --last-frame menghentikan proses sebelum akhir urutan.",
   "ui.open_anyway": "Tetap buka",
+  "ui.extraction_stopped": "Ekstraksi video dihentikan.",
   "cli.errors.output_path_with_config_file": "--output-path tidak dapat digunakan dengan berkas konfigurasi tersimpan, yang sudah menentukan tempat keluarannya.",
   "ui.horizon_submission.scope.all": "Semua bingkai",
   "ui.horizon_submission.scope.frame": "Hanya bingkai ini",
