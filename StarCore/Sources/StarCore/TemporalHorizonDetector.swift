@@ -55,7 +55,9 @@ public enum TemporalHorizonDetector {
     ///      `HorizonBoundaryRefiner`.
     /// - 2: the same, then a sequence whose "ground" still holds moving stars is given no
     ///      horizon at all (`groundStarActivity`).
-    public static let algorithmVersion = 2
+    /// - 3: the refiner moves its guess to the sharpest step in columns whose sky and ground
+    ///      levels are too close to tell apart (`HorizonBoundaryRefiner.anchoredGuess`).
+    public static let algorithmVersion = 3
 
     /// Width every frame is reduced to before the median.  The refiner's parameters are in
     /// rows of an image this wide; at 1600 a working pixel is 2.6-5 full-resolution pixels on
