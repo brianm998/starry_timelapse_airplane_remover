@@ -46,41 +46,55 @@ public extension FFmpegCodec {
         self.encoders.map { $0.pixelFormats.count }.reduce(0, +)
     }
 
+    /// The containers this codec belongs in, best first: what people expect of the format.
+    var defaultMuxers: [FFmpegMuxer] {
+        switch self {
+        case .h264, .hevc, .av1:    [.mp4, .mov, .matroska]
+        case .vp8, .vp9:            [.webm, .matroska]
+        default:                    [.mov, .mp4, .matroska, .avi]
+        }
+    }
+
     /// The container this codec belongs in, among the ones `encoder` can write: what people
     /// expect of the format, rather than whichever happens to come first in the list.
     func defaultMuxer(for encoder: FFmpegEncoder) -> FFmpegMuxer? {
         let muxers = encoder.supportedMuxers
-        let preferences: [FFmpegMuxer]
-        switch self {
-        case .h264, .hevc, .av1:    preferences = [.mp4, .mov, .matroska]
-        case .vp8, .vp9:            preferences = [.webm, .matroska]
-        default:                    preferences = [.mov, .mp4, .matroska, .avi]
-        }
-        return preferences.first { muxers.contains($0) } ?? muxers.first
+        return defaultMuxers.first { muxers.contains($0) } ?? muxers.first
     }
 
-    /// A set of video settings that go together, made from whatever was asked for: each part is
-    /// kept if it fits the parts before it and otherwise replaced by one that does.  What comes
-    /// back is always something the Render Video dialog can show, since it reads the first
-    /// entry of each list.  nil only if there is no codec to offer at all.
+    /// This codec as `RenderCascade` reads it.
+    var renderCascadeCodec: RenderCascade.Codec {
+        RenderCascade.Codec(name: rawValue,
+                            defaultMuxers: defaultMuxers.map { $0.rawValue },
+                            encoders: availableEncoders.map {
+                                RenderCascade.Encoder(name: $0.rawValue,
+                                                      pixelFormats: $0.renderPixelFormats.map { $0.rawValue },
+                                                      muxers: $0.renderMuxers.map { $0.rawValue })
+                            })
+    }
+
+    /// A set of video settings that go together, made from whatever was asked for by `RenderCascade`'s rule.  What comes
+    /// back is always something the Render Video dialog can show.  nil only if there is no codec to offer at all.
+    /// `codecChanged` is for a codec the user just picked, which can move the container.
     static func consistentSettings(codec: FFmpegCodec,
                                    encoder: FFmpegEncoder,
                                    pixelFormat: FFmpegPixelFormat,
-                                   muxer: FFmpegMuxer)
+                                   muxer: FFmpegMuxer,
+                                   codecChanged: Bool = false)
       -> (codec: FFmpegCodec, encoder: FFmpegEncoder, pixelFormat: FFmpegPixelFormat, muxer: FFmpegMuxer)?
     {
         let codecs = availableVideoCodecs
-        guard let firstCodec = codecs.first else { return nil }
-
-        let chosenCodec = codecs.contains(codec) ? codec : firstCodec
-        let encoders = chosenCodec.availableEncoders
-        let chosenEncoder = encoders.contains(encoder) ? encoder : encoders[0]
-        let pixelFormats = chosenEncoder.usablePixelFormats
-        let chosenPixelFormat = pixelFormats.contains(pixelFormat) ? pixelFormat : pixelFormats[0]
-        let muxers = chosenEncoder.supportedMuxers
-        let chosenMuxer = muxers.contains(muxer)
-          ? muxer
-          : chosenCodec.defaultMuxer(for: chosenEncoder) ?? muxers[0]
+        guard let chosenCodec = codecs.contains(codec) ? codec : codecs.first,
+              let chosen = RenderCascade.resolve(
+                RenderCascade.Choice(codec: codec.rawValue, encoder: encoder.rawValue,
+                                     pixelFormat: pixelFormat.rawValue, muxer: muxer.rawValue),
+                codecChanged: codecChanged,
+                // only the chosen codec's graph is read, so only that one is built
+                in: [chosenCodec.renderCascadeCodec]),
+              let chosenEncoder = FFmpegEncoder(rawValue: chosen.encoder),
+              let chosenPixelFormat = FFmpegPixelFormat(rawValue: chosen.pixelFormat),
+              let chosenMuxer = FFmpegMuxer(rawValue: chosen.muxer)
+        else { return nil }
 
         return (chosenCodec, chosenEncoder, chosenPixelFormat, chosenMuxer)
     }
@@ -93,6 +107,18 @@ public extension FFmpegEncoder {
             if muxer.supportedEncoders.contains(self) { ret.append(muxer) }
         }
         return ret
+    }
+
+    /// `usablePixelFormats` in the order the Render Video pickers list them.
+    var renderPixelFormats: [FFmpegPixelFormat] {
+        VideoExport.prioritized(usablePixelFormats.map { $0.rawValue }, preferred: VideoExport.preferredPixelFormats)
+          .compactMap { FFmpegPixelFormat(rawValue: $0) }
+    }
+
+    /// `supportedMuxers` in the order the Render Video pickers list them.
+    var renderMuxers: [FFmpegMuxer] {
+        VideoExport.prioritized(supportedMuxers.map { $0.rawValue }, preferred: VideoExport.preferredMuxers)
+          .compactMap { FFmpegMuxer(rawValue: $0) }
     }
 
     /// Whether any container takes what this encoder writes.  A few, like the Radiance HDR image

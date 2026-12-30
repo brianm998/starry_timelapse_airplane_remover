@@ -156,14 +156,13 @@ enum ExportHandlers {
             var cc = Star_V1_CodecCaps()
             cc.codec = codec.rawValue
             cc.description_p = codec.description
+            cc.defaultMuxers = codec.defaultMuxers.map { $0.rawValue }
             for enc in codec.availableEncoders {
                 var ec = Star_V1_EncoderCaps()
                 ec.encoder       = enc.rawValue
                 ec.description_p = enc.description
-                let formats = VideoExport.prioritized(
-                    enc.usablePixelFormats.map { $0.rawValue }, preferred: VideoExport.preferredPixelFormats)
-                let muxers = VideoExport.prioritized(
-                    enc.supportedMuxers.map { $0.rawValue }, preferred: VideoExport.preferredMuxers)
+                let formats = enc.renderPixelFormats.map { $0.rawValue }
+                let muxers = enc.renderMuxers.map { $0.rawValue }
                 ec.pixelFormats = formats
                 ec.muxers       = muxers
                 for name in formats {

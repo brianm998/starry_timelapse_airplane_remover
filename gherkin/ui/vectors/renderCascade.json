@@ -1,0 +1,227 @@
+{
+  "comment": "The Render Video pickers' rule (StarCore's `RenderCascade.resolve`, the desktop's `resolveVideoChoice`): a value that is still valid is kept, else the first pixel format of the list and the codec's default container; a codec change also moves a container that is not one of the new codec's defaults. StarCore, the gui and the desktop each run every case.",
+  "codecs": [
+    {
+      "codec": "h264",
+      "defaultMuxers": [
+        "mp4",
+        "mov",
+        "matroska"
+      ],
+      "encoders": [
+        {
+          "encoder": "libx264",
+          "pixelFormats": [
+            "yuv420p",
+            "yuv444p"
+          ],
+          "muxers": [
+            "mp4",
+            "mov",
+            "matroska",
+            "avi"
+          ]
+        },
+        {
+          "encoder": "h264_videotoolbox",
+          "pixelFormats": [
+            "yuv420p"
+          ],
+          "muxers": [
+            "mp4",
+            "mov"
+          ]
+        }
+      ]
+    },
+    {
+      "codec": "vp9",
+      "defaultMuxers": [
+        "webm",
+        "matroska"
+      ],
+      "encoders": [
+        {
+          "encoder": "libvpx-vp9",
+          "pixelFormats": [
+            "yuv420p",
+            "yuv420p10le"
+          ],
+          "muxers": [
+            "mp4",
+            "matroska",
+            "webm"
+          ]
+        }
+      ]
+    },
+    {
+      "codec": "prores",
+      "defaultMuxers": [
+        "mov",
+        "mp4",
+        "matroska",
+        "avi"
+      ],
+      "encoders": [
+        {
+          "encoder": "prores_ks",
+          "pixelFormats": [
+            "yuv422p10le",
+            "yuv444p10le"
+          ],
+          "muxers": [
+            "mov",
+            "matroska"
+          ]
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "a valid choice stays",
+      "wanted": {
+        "codec": "h264",
+        "encoder": "libx264",
+        "pixelFormat": "yuv444p",
+        "muxer": "mov"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "h264",
+        "encoder": "libx264",
+        "pixelFormat": "yuv444p",
+        "muxer": "mov"
+      }
+    },
+    {
+      "name": "H.264 in mp4 changed to VP9 gives WebM",
+      "wanted": {
+        "codec": "vp9",
+        "encoder": "libx264",
+        "pixelFormat": "yuv420p",
+        "muxer": "mp4"
+      },
+      "codecChanged": true,
+      "expected": {
+        "codec": "vp9",
+        "encoder": "libvpx-vp9",
+        "pixelFormat": "yuv420p",
+        "muxer": "webm"
+      }
+    },
+    {
+      "name": "a codec change keeps a container that is one of the new codec's defaults",
+      "wanted": {
+        "codec": "vp9",
+        "encoder": "libx264",
+        "pixelFormat": "yuv420p",
+        "muxer": "matroska"
+      },
+      "codecChanged": true,
+      "expected": {
+        "codec": "vp9",
+        "encoder": "libvpx-vp9",
+        "pixelFormat": "yuv420p",
+        "muxer": "matroska"
+      }
+    },
+    {
+      "name": "a codec change replaces what the new encoder cannot write",
+      "wanted": {
+        "codec": "prores",
+        "encoder": "libx264",
+        "pixelFormat": "yuv420p",
+        "muxer": "mp4"
+      },
+      "codecChanged": true,
+      "expected": {
+        "codec": "prores",
+        "encoder": "prores_ks",
+        "pixelFormat": "yuv422p10le",
+        "muxer": "mov"
+      }
+    },
+    {
+      "name": "an encoder change keeps a container it can write",
+      "wanted": {
+        "codec": "h264",
+        "encoder": "h264_videotoolbox",
+        "pixelFormat": "yuv444p",
+        "muxer": "mov"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "h264",
+        "encoder": "h264_videotoolbox",
+        "pixelFormat": "yuv420p",
+        "muxer": "mov"
+      }
+    },
+    {
+      "name": "an encoder change moves to the default container when it cannot",
+      "wanted": {
+        "codec": "h264",
+        "encoder": "h264_videotoolbox",
+        "pixelFormat": "yuv420p",
+        "muxer": "matroska"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "h264",
+        "encoder": "h264_videotoolbox",
+        "pixelFormat": "yuv420p",
+        "muxer": "mp4"
+      }
+    },
+    {
+      "name": "a stored container that is not a default is kept without a codec change",
+      "wanted": {
+        "codec": "vp9",
+        "encoder": "libvpx-vp9",
+        "pixelFormat": "yuv420p10le",
+        "muxer": "mp4"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "vp9",
+        "encoder": "libvpx-vp9",
+        "pixelFormat": "yuv420p10le",
+        "muxer": "mp4"
+      }
+    },
+    {
+      "name": "a codec that is not offered falls back down the chain",
+      "wanted": {
+        "codec": "av1",
+        "encoder": "libaom-av1",
+        "pixelFormat": "gray",
+        "muxer": "webm"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "h264",
+        "encoder": "libx264",
+        "pixelFormat": "yuv420p",
+        "muxer": "mp4"
+      }
+    },
+    {
+      "name": "falling back to another codec is a codec change",
+      "wanted": {
+        "codec": "av1",
+        "encoder": "libaom-av1",
+        "pixelFormat": "yuv444p",
+        "muxer": "avi"
+      },
+      "codecChanged": false,
+      "expected": {
+        "codec": "h264",
+        "encoder": "libx264",
+        "pixelFormat": "yuv444p",
+        "muxer": "mp4"
+      }
+    }
+  ]
+}
