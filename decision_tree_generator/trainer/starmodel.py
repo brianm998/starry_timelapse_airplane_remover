@@ -48,7 +48,25 @@ FEATURES: list[str] = [
     "neighborLineSizeScore",
     "neighborLineBrightnessScore",
     "neighborLineDistanceScore",
+    "hypotenuseByDiagonal",
+    "lineLengthByDiagonal",
+    "averageLineVarianceByDiagonal",
+    "medianLineVarianceByDiagonal",
+    "lineIntensityScoreByDiagonal",
+    "linePixelScoreByDiagonal",
+    "bunchCountScaled",
+    "medianBunchSizeByArea",
+    "maxBunchSizeByArea",
+    "numberOfNearbyOutliersScaled",
+    "neighborLineThetaScoreScaled",
+    "neighborLineRhoScoreScaled",
+    "neighborLineSizeScoreScaled",
+    "neighborLineBrightnessScoreScaled",
+    "neighborLineDistanceScoreScaled",
 ]
+
+# The columns of files and tables written before the resolution independent features.
+OLD_WIDTH = 35
 
 # Features for which isUsed(for: .isolated) is false.
 ISOLATED_EXCLUDED: list[str] = [
@@ -61,6 +79,12 @@ ISOLATED_EXCLUDED: list[str] = [
     "neighborLineSizeScore",
     "neighborLineBrightnessScore",
     "neighborLineDistanceScore",
+    "numberOfNearbyOutliersScaled",
+    "neighborLineThetaScoreScaled",
+    "neighborLineRhoScoreScaled",
+    "neighborLineSizeScoreScaled",
+    "neighborLineBrightnessScoreScaled",
+    "neighborLineDistanceScoreScaled",
 ]
 
 TREE_TYPES = ("all", "isolated")
@@ -74,6 +98,13 @@ def features_for(tree_type: str) -> list[str]:
     if tree_type == "isolated":
         return [f for f in FEATURES if f not in ISOLATED_EXCLUDED]
     raise ValueError(f"unknown tree type {tree_type!r}")
+
+
+def widen(x: np.ndarray) -> np.ndarray:
+    """Rows of OLD_WIDTH values get 0 in the newer columns; a constant column is never split on."""
+    if x.shape[1] != OLD_WIDTH:
+        return x
+    return np.hstack([x, np.zeros((x.shape[0], len(FEATURES) - OLD_WIDTH))])
 
 
 def sanitise(x: np.ndarray) -> np.ndarray:
@@ -148,11 +179,11 @@ def export(
 
 
 def evaluate(model: dict, rows: Any) -> dict[str, np.ndarray]:
-    """Evaluate a version 1 model on rows of 35 values in declaration order.
+    """Evaluate a version 1 model on rows of values in declaration order, all features or OLD_WIDTH.
 
     Returns raw, probability and score arrays.
     """
-    x = sanitise(np.atleast_2d(rows))
+    x = widen(sanitise(np.atleast_2d(rows)))
     if x.shape[1] != len(FEATURES):
         raise ValueError(f"rows need {len(FEATURES)} columns, got {x.shape[1]}")
     cols = [FEATURES.index(f) for f in model["features"]]

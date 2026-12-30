@@ -78,6 +78,26 @@ public enum OutlierGroupFeature: String,
     case neighborLineSizeScore
     case neighborLineBrightnessScore
     case neighborLineDistanceScore
+
+    // Resolution independent versions of the features above that are in raw pixels, for
+    // models fitted with them.  The shipped trees were trained on the raw ones, which stay.
+    // Lengths are fractions of the frame diagonal, sizes fractions of the frame area, and
+    // pixel distances used along the way scale with `FrameScale.factor`.
+    case hypotenuseByDiagonal
+    case lineLengthByDiagonal
+    case averageLineVarianceByDiagonal
+    case medianLineVarianceByDiagonal
+    case lineIntensityScoreByDiagonal
+    case linePixelScoreByDiagonal
+    case bunchCountScaled
+    case medianBunchSizeByArea
+    case maxBunchSizeByArea
+    case numberOfNearbyOutliersScaled
+    case neighborLineThetaScoreScaled
+    case neighborLineRhoScoreScaled
+    case neighborLineSizeScoreScaled
+    case neighborLineBrightnessScoreScaled
+    case neighborLineDistanceScoreScaled
     
     /*
 
@@ -142,6 +162,18 @@ public enum OutlierGroupFeature: String,
             case .neighborLineBrightnessScore:
                 return false
             case .neighborLineDistanceScore:
+                return false
+            case .numberOfNearbyOutliersScaled:
+                return false
+            case .neighborLineThetaScoreScaled:
+                return false
+            case .neighborLineRhoScoreScaled:
+                return false
+            case .neighborLineSizeScoreScaled:
+                return false
+            case .neighborLineBrightnessScoreScaled:
+                return false
+            case .neighborLineDistanceScoreScaled:
                 return false
                 
             default:
@@ -224,6 +256,36 @@ public enum OutlierGroupFeature: String,
             return 33
         case .neighborLineDistanceScore:
             return 34
+        case .hypotenuseByDiagonal:
+            return 35
+        case .lineLengthByDiagonal:
+            return 36
+        case .averageLineVarianceByDiagonal:
+            return 37
+        case .medianLineVarianceByDiagonal:
+            return 38
+        case .lineIntensityScoreByDiagonal:
+            return 39
+        case .linePixelScoreByDiagonal:
+            return 40
+        case .bunchCountScaled:
+            return 41
+        case .medianBunchSizeByArea:
+            return 42
+        case .maxBunchSizeByArea:
+            return 43
+        case .numberOfNearbyOutliersScaled:
+            return 44
+        case .neighborLineThetaScoreScaled:
+            return 45
+        case .neighborLineRhoScoreScaled:
+            return 46
+        case .neighborLineSizeScoreScaled:
+            return 47
+        case .neighborLineBrightnessScoreScaled:
+            return 48
+        case .neighborLineDistanceScoreScaled:
+            return 49
         }
     }
 
@@ -301,12 +363,45 @@ public enum OutlierGroupFeature: String,
             return true
         case .neighborLineDistanceScore:
             return true
+
+        // the resolution independent versions
+        case .hypotenuseByDiagonal:
+            return false
+        case .lineLengthByDiagonal:
+            return true
+        case .averageLineVarianceByDiagonal:
+            return true
+        case .medianLineVarianceByDiagonal:
+            return true
+        case .lineIntensityScoreByDiagonal:
+            return true
+        case .linePixelScoreByDiagonal:
+            return true
+        case .bunchCountScaled:
+            return true
+        case .medianBunchSizeByArea:
+            return true
+        case .maxBunchSizeByArea:
+            return true
+        case .numberOfNearbyOutliersScaled:
+            return true
+        case .neighborLineThetaScoreScaled:
+            return true
+        case .neighborLineRhoScoreScaled:
+            return true
+        case .neighborLineSizeScoreScaled:
+            return true
+        case .neighborLineBrightnessScoreScaled:
+            return true
+        case .neighborLineDistanceScoreScaled:
+            return true
         }
     }
     
     public func decisionTreeValue(of group: OutlierGroup) async -> Double {
         let height = group.imageHeight
         let width = group.imageWidth
+        let scale = FrameScale(width: width, height: height)
 
         switch self {
         case .maxHoughTransformCount: // depends upon group.line
@@ -382,6 +477,45 @@ public enum OutlierGroupFeature: String,
             return await group.neighboringBrightnessScore
         case .neighborLineDistanceScore:
             return await group.neighboringDistanceScore
+
+        case .lineLengthByDiagonal:
+            guard let line = await group.originZeroLine else { return 0 }
+            let (_, length) = await group.averageDistanceAndLineLength(from: line,
+                                                                       inlierDistance: max(1, 4*scale.factor))
+            // with no pixel near enough to the line the measured length is meaningless
+            return length <= group.bounds.hypotenuse ? length/scale.diagonal : 0
+        case .averageLineVarianceByDiagonal:
+            return variance(await group.averageLineVariance(), over: scale.diagonal)
+        case .medianLineVarianceByDiagonal:
+            return variance(await group.medianLineVariance(), over: scale.diagonal)
+        case .lineIntensityScoreByDiagonal:
+            return await group.scaledLineScores().intensity
+        case .linePixelScoreByDiagonal:
+            return await group.scaledLineScores().pixel
+
+        // the count needs no divisor once the gap between bunches scales
+        case .bunchCountScaled:
+            return await Double(group.scaledBunchData().count)
+        case .medianBunchSizeByArea:
+            return await Double(group.scaledBunchData().medianSize)/(width*height)
+        case .maxBunchSizeByArea:
+            return await Double(group.scaledBunchData().maxSize)/(width*height)
+
+        case .numberOfNearbyOutliersScaled:
+            return await calculateNumberOfNearbyOutliersInSameFrame(of: group,
+                                                                    in: await group.frame?.getOutlierGroups(),
+                                                                    within: nearbyOutlierDistance*scale.factor)
+
+        case .neighborLineThetaScoreScaled:
+            return await group.scaledNeighboringThetaScore
+        case .neighborLineRhoScoreScaled:
+            return await group.scaledNeighboringRhoScore
+        case .neighborLineSizeScoreScaled:
+            return await group.scaledNeighboringSizeScore
+        case .neighborLineBrightnessScoreScaled:
+            return await group.scaledNeighboringBrightnessScore
+        case .neighborLineDistanceScoreScaled:
+            return await group.scaledNeighboringDistanceScore
         default:
             return decisionTreeValueSync(of: group)
         }
@@ -474,6 +608,37 @@ public enum OutlierGroupFeature: String,
             fatalError("call decisionTreeValue for this type")
         case .neighborLineDistanceScore:
             fatalError("call decisionTreeValue for this type")
+
+        case .hypotenuseByDiagonal:
+            return group.bounds.hypotenuse/FrameScale(width: width, height: height).diagonal
+        case .lineLengthByDiagonal:
+            fatalError("call decisionTreeValue for this type")
+        case .averageLineVarianceByDiagonal:
+            fatalError("call decisionTreeValue for this type")
+        case .medianLineVarianceByDiagonal:
+            fatalError("call decisionTreeValue for this type")
+        case .lineIntensityScoreByDiagonal:
+            fatalError("call decisionTreeValue for this type")
+        case .linePixelScoreByDiagonal:
+            fatalError("call decisionTreeValue for this type")
+        case .bunchCountScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .medianBunchSizeByArea:
+            fatalError("call decisionTreeValue for this type")
+        case .maxBunchSizeByArea:
+            fatalError("call decisionTreeValue for this type")
+        case .numberOfNearbyOutliersScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .neighborLineThetaScoreScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .neighborLineRhoScoreScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .neighborLineSizeScoreScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .neighborLineBrightnessScoreScaled:
+            fatalError("call decisionTreeValue for this type")
+        case .neighborLineDistanceScoreScaled:
+            fatalError("call decisionTreeValue for this type")
         }
     }
     
@@ -509,6 +674,11 @@ fileprivate func calculateMaxBrightness(of group: OutlierGroup) -> Double {
     return Double(max)
 }
 
+// a line variance as a fraction of the diagonal; the value for having no line stays as it is
+fileprivate func variance(_ value: Double, over diagonal: Double) -> Double {
+    value == 0xFFFFFFFF ? value : value/diagonal
+}
+
 fileprivate func calculateMaxHoughTransformCount(of group: OutlierGroup) async -> Double {
     var ret = 0.0
     if let line = await group.line() {
@@ -519,11 +689,15 @@ fileprivate func calculateMaxHoughTransformCount(of group: OutlierGroup) async -
 }
 
 
+// how near another group in the same frame has to be to count, in pixels at the reference size
+internal let nearbyOutlierDistance = 80.0 // XXX hardcoded constant
+
 internal func calculateNumberOfNearbyOutliersInSameFrame(of group: OutlierGroup,
-                                                         in outlierGroups: OutlierGroups?) async -> Double
+                                                         in outlierGroups: OutlierGroups?,
+                                                         within distance: Double = nearbyOutlierDistance) async -> Double
 {
     guard let outlierGroups else { return  0 }
-    let nearbyGroups = await outlierGroups.groups(nearby: group, within: 80) // XXX hardcoded constant
+    let nearbyGroups = await outlierGroups.groups(nearby: group, within: distance)
     return Double(nearbyGroups.count)
 }
 
