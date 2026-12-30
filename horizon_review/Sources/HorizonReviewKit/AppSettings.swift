@@ -23,6 +23,7 @@ public enum CheckoutStatus: Sendable, Equatable {
 @MainActor @Observable
 public final class AppSettings {
   public nonisolated static let reviewScript = "horizon_corpus/review.py"
+  public nonisolated static let drainScript = "horizon_corpus/drain.py"
   public nonisolated static let defaultCorpusPath = "/mammoth/star_horizon_test_data"
   nonisolated static let corpusKey = "corpusFolder"
   nonisolated static let checkoutKey = "checkoutFolder"

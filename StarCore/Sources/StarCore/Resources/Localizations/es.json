@@ -1383,9 +1383,11 @@
   "ui.sequence_in_use_advice": "Abrirla también aquí puede sobrescribir sus ajustes o archivos de trabajo. Ábrela de todos modos solo si la otra copia ya no la está usando.",
   "cli.working_files_kept_partial_run": "Se han conservado los archivos de trabajo porque --last-frame detuvo la ejecución antes del final de la secuencia.",
   "ui.open_anyway": "Abrir de todos modos",
+  "ui.extraction_stopped": "Se detuvo la extracción del vídeo.",
   "cli.errors.output_path_with_config_file": "--output-path no se puede usar con un archivo de configuración guardado, que ya indica dónde va su salida.",
   "ui.horizon_submission.scope.all": "Todos los fotogramas",
   "ui.horizon_submission.scope.frame": "Solo este fotograma",
   "ui.horizon_submission.use_set": "Usar los datos del conjunto",
+  "error.invalid_frame_rate": "Frecuencia de fotogramas no válida: {0}",
   "ui.blob_reference_size_note": "Los tamaños y las distancias se indican para fotogramas de 6000 píxeles en el lado largo y se escalan a los fotogramas de esta secuencia."
 }

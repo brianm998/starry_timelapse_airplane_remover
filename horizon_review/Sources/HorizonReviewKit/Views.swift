@@ -38,14 +38,68 @@ struct MainView: View {
       SidebarView(model: model)
         .navigationSplitViewColumnWidth(min: 160, ideal: 200)
     } detail: {
-      EmptyStateView(section: model.selectedSection)
-        .navigationTitle(model.selectedSection.title)
+      VStack(spacing: 0) {
+        StatusBanner(model: model)
+        if model.selectedSection == .incoming {
+          IncomingStateView(model: model)
+        } else {
+          EmptyStateView(section: model.selectedSection)
+        }
+      }
+      .navigationTitle(model.selectedSection.title)
     }
+  }
+}
+
+/// The warnings and the drain's state, above the section; nothing when there is nothing to say.
+struct StatusBanner: View {
+  let model: AppModel
+
+  var body: some View {
+    let warnings = model.warnings
+    if !warnings.isEmpty || model.drain.note != nil || model.checkMessage != nil || model.isCheckingGitHub {
+      VStack(alignment: .leading, spacing: 4) {
+        ForEach(warnings, id: \.self) { warning in
+          Label(warning, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red)
+        }
+        if let note = model.drain.note { Text(note).foregroundStyle(.secondary) }
+        if let message = model.checkMessage { Text(message) }
+        if model.isCheckingGitHub { Text("Checking GitHub…").foregroundStyle(.secondary) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding()
+    }
+  }
+}
+
+/// The incoming section until it has its list: how many wait. It never says "none" without having looked.
+struct IncomingStateView: View {
+  let model: AppModel
+
+  var body: some View {
+    if model.waitingCount > 0 {
+      unavailable(model.waitingCount == 1 ? "1 submission waiting" : "\(model.waitingCount) submissions waiting",
+                  description: model.selectedSubmission.map { "Selected: \($0)" } ?? "")
+    } else if model.corpusUnreachable {
+      unavailable("Corpus unreachable", description: "Is the NAS mounted?")
+    } else if !model.hasScanned {
+      unavailable("Looking for submissions…", description: "")
+    } else {
+      EmptyStateView(section: .incoming)
+    }
+  }
+
+  private func unavailable(_ title: String, description: String) -> some View {
+    ContentUnavailableView(title, systemImage: AppSection.incoming.symbol, description: Text(description))
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 
 struct SettingsView: View {
   @Bindable var settings: AppSettings
+  var model: AppModel?
+  var refreshNotifications: () async -> Void = {}
 
   var body: some View {
     Form {
@@ -71,6 +125,10 @@ struct SettingsView: View {
         if let error = settings.loginItemError {
           Text(error).foregroundStyle(.red)
         }
+        if model?.notificationsRefused == true {
+          Text("Notifications are off. Allow them in System Settings > Notifications > Horizon Review.")
+            .foregroundStyle(.secondary)
+        }
       }
     }
     .formStyle(.grouped)
@@ -78,6 +136,7 @@ struct SettingsView: View {
     .fixedSize(horizontal: false, vertical: true)
     .task(id: settings.checkoutFolder) { await settings.checkCheckout() }
     .onAppear { settings.refreshLoginItem() }
+    .task { await refreshNotifications() }
   }
 }
 

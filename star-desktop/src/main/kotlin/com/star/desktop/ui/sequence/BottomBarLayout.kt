@@ -74,6 +74,11 @@ private const val WORST_NUMBER = 9999
 private val TRANSPORT_WIDTH = 274.dp
 private val SPACING = 8.dp
 
+/** An icon button when tight: the icon, and as much room beside it as the button's least width (58) leaves. */
+val BOTTOM_BAR_BUTTON_ICON = 18.dp
+val BOTTOM_BAR_ICON_BUTTON_PADDING = 12.dp
+private val ICON_BUTTON_WIDTH = 58.dp
+
 private fun sum(widths: List<Dp>): Dp = widths.fold(0.dp) { a, b -> a + b } + SPACING * (widths.size - 1).coerceAtLeast(0)
 
 /** The width the whole row needs at [level]. */
@@ -122,15 +127,19 @@ private fun rightWidth(content: BottomBarContent, level: BottomBarLevel): Dp {
     val n = WORST_NUMBER
     val full = level == BottomBarLevel.FULL
     val pieces = mutableListOf<Dp>()
-    val frameNumber = text(localized("ui.frame_n_lower", n)) + 12.dp
+    val frameNumber = text(if (full) localized("ui.frame_n_lower", n) else "$n") + 12.dp
     val filmstrip = 26.dp
     if (content.mode != InteractionMode.EDIT) {
         if (content.isRunning) pieces += statusWidth(if (full) localized("ui.processing_n_more_frames", n) else "$n")
         return sum(pieces + frameNumber + filmstrip)
     }
     val buttonPadding = 48.dp
-    if (content.buttons.showsProcess) pieces += text(localized("ui.process_frames"), localized("ui.show_progress"), size = 14.sp) + buttonPadding
-    if (content.buttons.showsRender) pieces += text(localized("ui.render_video"), size = 14.sp) + buttonPadding
+    if (content.buttons.showsProcess) {
+        pieces += if (full) text(localized("ui.process_frames"), localized("ui.show_progress"), size = 14.sp) + buttonPadding else ICON_BUTTON_WIDTH
+    }
+    if (content.buttons.showsRender) {
+        pieces += if (full) text(localized("ui.render_video"), size = 14.sp) + buttonPadding else ICON_BUTTON_WIDTH
+    }
     if (content.isRunning) pieces += statusWidth(if (full) localized("ui.n_frames_processing", n) else "$n")
     pieces += bottomBarSavingSlotWidth()
     pieces += if (full) bottomBarStateSlotWidth(content.isRunning) else BOTTOM_BAR_DOT_SIZE

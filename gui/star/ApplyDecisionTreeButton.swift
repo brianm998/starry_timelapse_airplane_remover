@@ -18,11 +18,8 @@ struct ApplyDecisionTreeButton: View {
                                                                                     overwrite: overwrite,
                                                                                     minimumSize: minimumSize)
                         }
-                        try await viewModel.render(frame: frame) {
-                            Task {
-                                await viewModel.refresh(frame: frame)
-                                await viewModel.frames[frame.frameIndex].setOutlierGroups()
-                            }
+                        try await viewModel.renderAtOnce(frame: frame) {
+                            await viewModel.frames[frame.frameIndex].setOutlierGroups()
                         }
                     }
                 } catch {

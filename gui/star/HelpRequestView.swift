@@ -93,7 +93,7 @@ struct HelpRequestView: View {
             } else if model.attachLogs {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(model.logCandidates, id: \.url) { log in
-                        Text("\(log.name) (\(ByteCountFormatter.string(fromByteCount: Int64(log.size), countStyle: .file)))")
+                        Text("\(log.name) (\(sizeText(Int64(log.size))))")
                             .font(.system(size: 11, design: .monospaced))
                     }
                     Text(localized("help.logs.privacy"))

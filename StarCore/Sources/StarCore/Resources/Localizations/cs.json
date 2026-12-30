@@ -1383,9 +1383,11 @@
   "ui.sequence_in_use_advice": "Když ji otevřete i tady, mohou se přepsat její nastavení nebo pracovní soubory. Otevřete ji přesto jen tehdy, pokud ji druhá kopie už nepoužívá.",
   "cli.working_files_kept_partial_run": "Pracovní soubory byly zachovány, protože --last-frame zastavil běh před koncem sekvence.",
   "ui.open_anyway": "Přesto otevřít",
+  "ui.extraction_stopped": "Extrakce videa byla zastavena.",
   "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup.",
   "ui.horizon_submission.scope.all": "Všechny snímky",
   "ui.horizon_submission.scope.frame": "Jen tento snímek",
   "ui.horizon_submission.use_set": "Použít údaje sady",
+  "error.invalid_frame_rate": "Neplatná snímková frekvence: {0}",
   "ui.blob_reference_size_note": "Velikosti a vzdálenosti jsou uvedeny pro snímky s delší stranou 6000 pixelů a přepočítávají se na snímky této sekvence."
 }

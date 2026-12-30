@@ -55,7 +55,8 @@ public enum TemporalHorizonDetector {
     ///      `HorizonBoundaryRefiner`.
     /// - 2: the same, then a sequence whose "ground" still holds moving stars is given no
     ///      horizon at all (`groundStarActivity`).
-    public static let algorithmVersion = 2
+    /// - 3: the guess no longer takes an Otsu crop's own edge as a horizon.
+    public static let algorithmVersion = 3
 
     /// Width every frame is reduced to before the median.  The refiner's parameters are in
     /// rows of an image this wide; at 1600 a working pixel is 2.6-5 full-resolution pixels on

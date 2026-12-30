@@ -1383,9 +1383,11 @@
   "ui.sequence_in_use_advice": "Otwarcie jej także tutaj może nadpisać jej ustawienia lub pliki robocze. Otwórz ją mimo to tylko wtedy, gdy druga kopia już z niej nie korzysta.",
   "cli.working_files_kept_partial_run": "Pliki robocze zostały zachowane, ponieważ --last-frame zatrzymał przebieg przed końcem sekwencji.",
   "ui.open_anyway": "Otwórz mimo to",
+  "ui.extraction_stopped": "Wyodrębnianie wideo zostało zatrzymane.",
   "cli.errors.output_path_with_config_file": "Opcji --output-path nie można użyć z zapisanym plikiem konfiguracji, który już określa, gdzie trafiają wyniki.",
   "ui.horizon_submission.scope.all": "Wszystkie klatki",
   "ui.horizon_submission.scope.frame": "Tylko ta klatka",
   "ui.horizon_submission.use_set": "Użyj ustawień zestawu",
+  "error.invalid_frame_rate": "Nieprawidłowa liczba klatek na sekundę: {0}",
   "ui.blob_reference_size_note": "Rozmiary i odległości są podane dla klatek o dłuższym boku 6000 pikseli i są skalowane do klatek tej sekwencji."
 }
