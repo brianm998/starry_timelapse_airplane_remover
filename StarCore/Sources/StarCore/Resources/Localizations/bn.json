@@ -1383,5 +1383,8 @@
   "ui.sequence_in_use_advice": "এখানেও এটি খুললে এর সেটিংস বা কাজের ফাইল ওভাররাইট হয়ে যেতে পারে। অন্য কপিটি যদি আর এটি ব্যবহার না করে, তবেই তবুও খুলুন।",
   "cli.working_files_kept_partial_run": "কাজের ফাইলগুলো রাখা হয়েছে, কারণ --last-frame সিকোয়েন্স শেষ হওয়ার আগেই রান থামিয়ে দিয়েছে।",
   "ui.open_anyway": "তবুও খুলুন",
-  "cli.errors.output_path_with_config_file": "সংরক্ষিত কনফিগ ফাইলের সঙ্গে --output-path ব্যবহার করা যায় না, কারণ ফাইলটিতে আউটপুট কোথায় যাবে তা আগেই বলা আছে।"
+  "cli.errors.output_path_with_config_file": "সংরক্ষিত কনফিগ ফাইলের সঙ্গে --output-path ব্যবহার করা যায় না, কারণ ফাইলটিতে আউটপুট কোথায় যাবে তা আগেই বলা আছে।",
+  "ui.horizon_submission.scope.all": "সব ফ্রেম",
+  "ui.horizon_submission.scope.frame": "শুধু এই ফ্রেম",
+  "ui.horizon_submission.use_set": "পুরো সেটের বিবরণ ব্যবহার করুন"
 }

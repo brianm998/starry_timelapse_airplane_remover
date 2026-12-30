@@ -1383,5 +1383,8 @@
   "ui.sequence_in_use_advice": "इसे यहाँ भी खोलने से इसकी सेटिंग या कार्य फ़ाइलें ओवरराइट हो सकती हैं। इसे फिर भी तभी खोलें जब दूसरी कॉपी अब इसका उपयोग न कर रही हो।",
   "cli.working_files_kept_partial_run": "कार्य फ़ाइलें रखी गई हैं, क्योंकि --last-frame ने अनुक्रम के अंत से पहले ही रन रोक दिया।",
   "ui.open_anyway": "फिर भी खोलें",
-  "cli.errors.output_path_with_config_file": "सहेजी गई कॉन्फ़िग फ़ाइल के साथ --output-path का उपयोग नहीं किया जा सकता, क्योंकि उसमें पहले से तय है कि आउटपुट कहाँ जाएगा।"
+  "cli.errors.output_path_with_config_file": "सहेजी गई कॉन्फ़िग फ़ाइल के साथ --output-path का उपयोग नहीं किया जा सकता, क्योंकि उसमें पहले से तय है कि आउटपुट कहाँ जाएगा।",
+  "ui.horizon_submission.scope.all": "सभी फ़्रेम",
+  "ui.horizon_submission.scope.frame": "केवल यह फ़्रेम",
+  "ui.horizon_submission.use_set": "पूरे सेट का विवरण इस्तेमाल करें"
 }

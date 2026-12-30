@@ -1383,5 +1383,8 @@
   "ui.sequence_in_use_advice": "Když ji otevřete i tady, mohou se přepsat její nastavení nebo pracovní soubory. Otevřete ji přesto jen tehdy, pokud ji druhá kopie už nepoužívá.",
   "cli.working_files_kept_partial_run": "Pracovní soubory byly zachovány, protože --last-frame zastavil běh před koncem sekvence.",
   "ui.open_anyway": "Přesto otevřít",
-  "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup."
+  "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup.",
+  "ui.horizon_submission.scope.all": "Všechny snímky",
+  "ui.horizon_submission.scope.frame": "Jen tento snímek",
+  "ui.horizon_submission.use_set": "Použít údaje sady"
 }
