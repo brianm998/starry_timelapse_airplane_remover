@@ -89,15 +89,16 @@ typedef bool (*GPUMedianMergeFunc)(MatWrapperRef *sources, int count,
 // result, equivalent to warping every neighbour (GPUWarpFunc), accumulating
 // their coverage misses, and handing base + every warp to GPUMedianMergeFunc.
 //
+// `groundMask` (CV_8UC1, base's rows/cols, 255 = sky; NULL for none) makes a warped
+// neighbour's ground "no data" where the base frame has sky, as ia_align_and_median_merge
+// does on the CPU: where the mask is 255 at the destination pixel and the neighbour's warp
+// covers it, the neighbour counts as a miss unless the mask sampled by that same warp is
+// also 255.  Ignored under includeAll.
+//
 // `1 + neighbourCount` must not exceed 17, the same fixed cap
 // GPUMedianMergeFunc already has: the Metal kernel binds each neighbour at its
 // own buffer index (16 of them) and shares GPUMedianMergeFunc's selection code,
 // `float v[17]` included.
-//
-// `groundMask` (CV_8UC1, the base's size, 255 = sky; NULL for none, ignored under
-// includeAll) makes a neighbour a miss wherever the mask is 255 at the destination
-// pixel but, warped linearly by that neighbour's homography with the same tap, comes
-// back under 255: the CPU merge's rule for ground warped into the sky.
 //
 // Returns false on any failure or unsupported case (channel count, pixel
 // depth, too many sources, oversized frame); the caller then redoes the WHOLE

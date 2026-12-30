@@ -1081,18 +1081,17 @@ bool wgpu_ops_warp(MatWrapperRef src, const double *homography, MatWrapperRef ds
     return false;
 }
 
-// A one-byte-a-pixel plane over the frame's own grid (the misses counts, the ground mask); false when
-// `ref` is not one.
-static bool bytePlane(const Format &fmt, MatWrapperRef ref, Plane &out) {
-    if ((int)mat_wrapper_rows(ref) != fmt.rows || (int)mat_wrapper_cols(ref) != fmt.cols ||
-        mat_wrapper_channels(ref) != 1 || mat_wrapper_bits_per_component(ref) != 8)
+// One byte a pixel over the frame's grid, bound at MISS; false when `mat` is not that.
+static bool bytePlane(MatWrapperRef mat, const Format &fmt, Plane &plane) {
+    if ((int)mat_wrapper_rows(mat) != fmt.rows || (int)mat_wrapper_cols(mat) != fmt.cols ||
+        mat_wrapper_channels(mat) != 1 || mat_wrapper_bits_per_component(mat) != 8)
         return false;
-    const void *p = mat_wrapper_data_ptr(ref);
-    const size_t step = mat_wrapper_step(ref);
-    if (!p || step < (size_t)fmt.cols) return false;
-    out.ptr = (const uint8_t *)p;
-    out.step = step;
-    out.length = (size_t)(fmt.rows - 1) * step + (size_t)fmt.cols;
+    const void *ptr = mat_wrapper_data_ptr(mat);
+    const size_t step = mat_wrapper_step(mat);
+    if (!ptr || step < (size_t)fmt.cols) return false;
+    plane.ptr = (const uint8_t *)ptr;
+    plane.step = step;
+    plane.length = (size_t)(fmt.rows - 1) * step + (size_t)fmt.cols;
     return true;
 }
 
@@ -1114,7 +1113,7 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
 
     Plane maskPlane;
     const bool useMask = groundMask && !includeAll;
-    if (useMask && !bytePlane(fmt, groundMask, maskPlane)) return false;
+    if (useMask && !bytePlane(groundMask, fmt, maskPlane)) return false;
 
     const double tStart = nowSeconds();
     Params params = {};
@@ -1134,7 +1133,7 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
         for (int k = 0; k < 9; ++k) params.hinv[i * 9 + k] = (float)inverse[k];
         appendTiles(inverse, fmt.rows, fmt.cols, tiles);
     }
-    // the ground mask shares the median merge's plane binding and its two parameters
+
     params.hasMisses = useMask ? 1u : 0u;
     params.missStep = useMask ? (uint32_t)maskPlane.step : 0u;
 
@@ -1151,11 +1150,17 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
     }
     WGPUBuffer tb = b->floatBuffer(lease, tiles);
     if (!tb) return false;
-    WGPUBuffer mb = useMask ? b->sourceBuffer(lease, maskPlane)
-                            : b->floatBuffer(lease, std::vector<float>(1, 0.0f));   // the binding must hold something
+    WGPUBuffer mb = nullptr;
+    if (useMask) {
+        mb = b->sourceBuffer(lease, maskPlane);
+    } else {
+        const std::vector<float> placeholder(1, 0.0f);   // the binding must hold something
+        mb = b->floatBuffer(lease, placeholder);
+    }
     if (!mb) return false;
     const double tUploaded = nowSeconds();
-    const bool ok = b->run(lease, b->aligned[fmt.bpc - 1], params, images, kMaxSources, {{19, tb}, {20, mb}}, fmt, dst);
+    const bool ok = b->run(lease, b->aligned[fmt.bpc - 1], params, images, kMaxSources, {{19, tb}, {20, mb}},
+                           fmt, dst);
     b->last.prep = tPrepared - tStart;
     b->last.upload = tUploaded - tPrepared;
     b->last.total = nowSeconds() - tStart;
@@ -1192,7 +1197,9 @@ static bool wgpu_ops_median_mergeImpl(MatWrapperRef *sources, int count, MatWrap
     // The misses plane is one byte a pixel over the same grid; it is ignored when includeAll.
     Plane missPlane;
     const bool useMisses = misses && !includeAll;
-    if (useMisses && !bytePlane(fmt, misses, missPlane)) return false;
+    if (useMisses) {
+        if (!bytePlane(misses, fmt, missPlane)) return false;
+    }
 
     const double tStart = nowSeconds();
     Params params = {};

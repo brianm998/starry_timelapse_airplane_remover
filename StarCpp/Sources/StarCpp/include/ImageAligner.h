@@ -201,8 +201,7 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 //
 // `groundMask` (CV_8UC1, the base frame's size, 255 = sky; NULL for none) makes each warped
 // neighbour's ground "no data" wherever the base frame has sky, through the same coverage plane
-// as the pixels the warp missed.  Honoured by the CPU paths and the batched GPU merge alike.
-// Ignored under includeAll.
+// as the pixels the warp missed.  The batched GPU merge applies it too.  Ignored under includeAll.
 //
 // Warped horizon masks are NOT produced here.  The older separate-align path computed
 // them and its one caller discarded them.

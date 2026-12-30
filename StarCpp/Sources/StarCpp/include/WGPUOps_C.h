@@ -34,7 +34,7 @@ bool wgpu_ops_available(void);
 // library; valid for the life of the process.
 const char *wgpu_ops_device_description(void);
 
-// Whether the device can run the fused aligned merge: it needs 18 storage buffers in one stage.
+// Whether the device can run the fused aligned merge: it needs 20 storage buffers in one stage.
 bool wgpu_ops_aligned_merge_supported(void);
 
 // Where the latest warp or aligned merge spent its time, in seconds, into `seconds[6]`:

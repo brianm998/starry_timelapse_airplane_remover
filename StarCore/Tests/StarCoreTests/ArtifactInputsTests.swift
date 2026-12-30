@@ -742,30 +742,28 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
-    /// The star merge leaves warped ground out, on the CPU and the GPU alike, so a stored
-    /// merge that did not (a GPU one made before it could) is redone, and the earth merge and
-    /// alignment are not.
+    /// The star merge leaves warped ground out on the CPU and the GPU alike, so a stored merge
+    /// recorded as made without that (a GPU merge, before its kernels read the mask) is rebuilt.
     func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
         let merge = ArtifactStage.alignedMerge.rawValue
-        var cpu = config()
-        cpu.useGPUForMerge = false
-        var gpu = cpu
-        gpu.useGPUForMerge = true
-        XCTAssertTrue(gpu.starMergeExcludesWarpedGround)
-        XCTAssertEqual(ArtifactInputs.current(from: gpu).stages[merge]?["mergeExcludesWarpedGround"], "true")
-        let now = ArtifactInputs.current(from: cpu)
-        XCTAssertTrue(cpu.starMergeExcludesWarpedGround)
-        XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
+        for useGPU in [false, true] {
+            var on = config()
+            on.useGPUForMerge = useGPU
+            let now = ArtifactInputs.current(from: on)
+            XCTAssertTrue(on.starMergeExcludesWarpedGround, "useGPUForMerge \(useGPU)")
+            XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
 
-        var stages = now.stages
-        stages[merge]?["mergeExcludesWarpedGround"] = "false"
-        let gpuMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
-        XCTAssertEqual(now.staleStages(comparedTo: gpuMade), [.alignedMerge, .outliers, .output])
-        XCTAssertFalse(now.earthMergeIsStale(comparedTo: gpuMade))
+            var stages = now.stages
+            stages[merge]?["mergeExcludesWarpedGround"] = "false"
+            let envelopeMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+            XCTAssertEqual(now.staleStages(comparedTo: envelopeMade), [.alignedMerge, .outliers, .output])
+            XCTAssertFalse(now.earthMergeIsStale(comparedTo: envelopeMade))
 
-        var noHorizon = cpu
-        noHorizon.horizonDetectionEnabled = false
-        XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
+            var noHorizon = on
+            noHorizon.horizonDetectionEnabled = false
+            XCTAssertFalse(noHorizon.starMergeExcludesWarpedGround)
+            XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
+        }
     }
 
     /// A fixed camera has no ground to align — the earth branch median merges the static

@@ -592,10 +592,20 @@ final class GPUOpsTests: XCTestCase {
         }
     }
 
-    private func fusedMerge(_ f: AlignedMergeFixture, includeAll: Bool) throws -> MatWrapper {
+    /// A ground mask whose horizon slopes across the frame, hard edged, 255 above it.
+    private func slopedMask(width: Int, height: Int) -> MatWrapper {
+        var bytes = [UInt8](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width where y < height / 2 + x / 8 { bytes[y * width + x] = 255 }
+        }
+        return plane8(width: width, height: height, &bytes)
+    }
+
+    private func fusedMerge(_ f: AlignedMergeFixture, includeAll: Bool,
+                            groundMask: MatWrapper? = nil) throws -> MatWrapper {
         let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
           baseImage: f.base, baseFrameIndex: 0, neighbors: f.infos, homography: f.homography,
-          outlierThreshold: 1.2, includeAll: includeAll, useGPU: true))
+          outlierThreshold: 1.2, includeAll: includeAll, useGPU: true, groundMask: groundMask))
         XCTAssertEqual(result.warpCount, f.neighbours.count)
         return result.merged
     }
@@ -636,6 +646,108 @@ final class GPUOpsTests: XCTestCase {
             try assertSamePixels(fused, reference,
                                  "fused and standalone GPU merges differ (includeAll: \(includeAll))")
         }
+    }
+
+    /// With a ground mask the fused kernel drops a neighbour's warped ground where the base frame
+    /// has sky.  Held, byte for byte, to the same thing built from the standalone kernels: each
+    /// neighbour warped on its own and zeroed, and counted as a miss, where the base is sky, the
+    /// warp covers and the mask warped the same way is not 255.
+    func testFusedAlignedMergeWithAGroundMaskMatchesTheStandaloneKernelsExactly() throws {
+        let f = alignedMergeFixture()
+        let pixels = f.width * f.height
+        var solid = [UInt8](repeating: 255, count: pixels)
+        let probeMat = plane8(width: f.width, height: f.height, &solid)
+        let mask = slopedMask(width: f.width, height: f.height)
+        let maskBytes = try XCTUnwrap(mask.dataPtr).assumingMemoryBound(to: UInt8.self)
+
+        var warped: [MatWrapper] = []
+        var misses = [UInt8](repeating: 0, count: pixels)
+        var dropped = 0
+        for (i, neighbour) in f.neighbours.enumerated() {
+            let h = try XCTUnwrap(f.homography[Int(f.infos[i].frameIndex)])
+            let image = try XCTUnwrap(ImageAligner.debugWarp(neighbour, homography: h, useGPU: true))
+            let covered = try XCTUnwrap(ImageAligner.debugWarp(probeMat, homography: h, useGPU: true))
+            let sky = try XCTUnwrap(ImageAligner.debugWarp(mask, homography: h, useGPU: true))
+            let coveredBytes = try XCTUnwrap(covered.dataPtr).assumingMemoryBound(to: UInt8.self)
+            let skyBytes = try XCTUnwrap(sky.dataPtr).assumingMemoryBound(to: UInt8.self)
+            let imageBase = try XCTUnwrap(image.dataPtr)
+            for y in 0..<f.height {
+                let row = UnsafeMutableRawPointer(mutating: imageBase.advanced(by: y * image.step))
+                  .assumingMemoryBound(to: UInt16.self)
+                for x in 0..<f.width {
+                    if coveredBytes[y * covered.step + x] == 0 {
+                        misses[y * f.width + x] += 1
+                    } else if maskBytes[y * mask.step + x] == 255 && skyBytes[y * sky.step + x] != 255 {
+                        for c in 0..<image.channels { row[x * image.channels + c] = 0 }
+                        misses[y * f.width + x] += 1
+                        dropped += 1
+                    }
+                }
+            }
+            warped.append(image)
+        }
+        XCTAssertGreaterThan(dropped, 0, "the fixture's warps should put ground in the sky")
+        let missesMat = plane8(width: f.width, height: f.height, &misses)
+
+        let fused = try fusedMerge(f, includeAll: false, groundMask: mask)
+        let reference = try XCTUnwrap(ImageAligner.debugMedianMerge(
+          [f.base] + warped, misses: missesMat,
+          outlierThreshold: 1.2, includeAll: false, useGPU: true))
+        try assertSamePixels(fused, reference, "fused and standalone GPU merges differ with a ground mask")
+
+        try assertSamePixels(try fusedMerge(f, includeAll: true, groundMask: mask),
+                             try fusedMerge(f, includeAll: true),
+                             "includeAll ignores the ground mask")
+
+        GPUOps.setDiscreteMergesForTesting(true)
+        defer { GPUOps.setDiscreteMergesForTesting(false) }
+        try assertSamePixels(try fusedMerge(f, includeAll: false, groundMask: mask), fused,
+                             "discrete and unified-memory masked merges differ")
+        GPUOps.setCopyMergeInputsForTesting(true)
+        defer { GPUOps.setCopyMergeInputsForTesting(false) }
+        try assertSamePixels(try fusedMerge(f, includeAll: false, groundMask: mask), fused,
+                             "copied-input and unified-memory masked merges differ")
+    }
+
+    /// `WarpedGroundMergeTests`' scene, on the GPU: a flat sky over a bright ridge, six neighbours
+    /// lifted so their ridge lands in the base frame's sky and two lowered.  Integer lifts, so the
+    /// GPU and CPU warps agree exactly and the merges have to match to the byte.
+    func testABrightRidgeWarpedIntoTheSkyMergesAsOnTheCPU() throws {
+        let width = 80, height = 120, horizon = 80
+        let sky: UInt16 = 2000, ground: UInt16 = 40000
+        let frame = makeMat(width: width, height: height) { _, y, _ in y < horizon ? sky : ground }
+        var bytes = [UInt8](repeating: 0, count: width * height)
+        for i in 0..<(horizon * width) { bytes[i] = 255 }
+        let mask = plane8(width: width, height: height, &bytes)
+
+        var frames: [String: MatWrapper] = [:]
+        var homography: [Int: MatWrapper] = [:]
+        var infos: [AlignmentNeighborInfo] = []
+        for (i, lift) in [12, 18, 25, 33, 12, 18, -12, -18].enumerated() {
+            frames["n\(i)"] = frame
+            homography[i + 1] = try XCTUnwrap(
+              MatWrapper(homographyValues: [1, 0, 0, 0, 1, Double(-lift), 0, 0, 1]))
+            infos.append(AlignmentNeighborInfo(filename: "n\(i)", maskFilename: nil, keypoints: nil,
+                                               frameIndex: Int32(i + 1)))
+        }
+        ImageCache.setLoader { frames[$0] }
+
+        func merged(useGPU: Bool, groundMask: MatWrapper?) throws -> MatWrapper {
+            try XCTUnwrap(ImageAligner.alignAndMedianMerge(
+              baseImage: frame, baseFrameIndex: 0, neighbors: infos, homography: homography,
+              outlierThreshold: 1.2, includeAll: false, useGPU: useGPU, groundMask: groundMask)).merged
+        }
+
+        let without = try samples(of: try merged(useGPU: true, groundMask: nil))
+        XCTAssertEqual(without[horizon - 5][40], ground, "the scene must be one where warped ground bleeds in")
+
+        let gpu = try merged(useGPU: true, groundMask: mask)
+        let rows = try samples(of: gpu)
+        for y in 0..<horizon {
+            XCTAssertEqual(rows[y], [UInt16](repeating: sky, count: width), "row \(y)")
+        }
+        try assertSamePixels(gpu, try merged(useGPU: false, groundMask: mask),
+                             "GPU and CPU masked merges differ")
     }
 
     /// A discrete GPU reads the inputs where they are (they are only read) but writes a
@@ -769,8 +881,12 @@ final class GPUMergeForcedOffTests: XCTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(GPUCapability.mergeForcedOff(),
                           "STAR_USE_GPU_FOR_MERGE is not forcing the CPU merge; GPUOpsTests covers the GPU")
-        // Registered, so a GPU merge would be counted if one ran.
-        _ = GPUOps.registerIfAvailable()
+        // Registered, so a GPU merge would be counted if one ran.  Registering also compiles the
+        // Metal shader source, which no build does; asserting it is how a local run, which
+        // never merges on the GPU, still catches a kernel that does not compile.
+        if GPUCapability.isAvailable() {
+            XCTAssertTrue(GPUOps.registerIfAvailable(), "the Metal kernels did not compile")
+        }
         scratch = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("GPUMergeForcedOffTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -779,13 +895,6 @@ final class GPUMergeForcedOffTests: XCTestCase {
 
     override func tearDownWithError() throws {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
-    }
-
-    /// Registering compiles the Metal source and builds every pipeline without dispatching a
-    /// merge, so a kernel that no longer compiles fails here too.
-    func testTheMetalKernelsCompileAndRegister() throws {
-        try XCTSkipUnless(GPUCapability.isAvailable(), "no supported GPU on this machine")
-        XCTAssertTrue(GPUOps.registerIfAvailable())
     }
 
     private func makeMat(width: Int, height: Int, _ value: (Int, Int) -> UInt16) -> MatWrapper {

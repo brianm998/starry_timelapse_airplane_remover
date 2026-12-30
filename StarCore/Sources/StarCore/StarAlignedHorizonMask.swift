@@ -33,8 +33,8 @@ You should have received a copy of the GNU General Public License along with sta
 /// composite takes earth pixels anyway.
 ///
 /// Where the merge itself leaves warped ground out (`Config.starMergeExcludesWarpedGround`)
-/// the envelope is not needed: the mask stays sky while enough sources are left, see
-/// `allowedGroundSources`.  Elsewhere, intersect the mask with itself warped by each homography the merge
+/// the envelope is not needed: the mask stays sky while enough sources are left,
+/// see `allowedGroundSources`.  Elsewhere, intersect the mask with itself warped by each homography the merge
 /// used.  A pixel stays sky only if every warped source keeps it above ground — the
 /// exact per-column envelope of where warped ground can reach, whichever way the
 /// camera points, with no knob to guess.

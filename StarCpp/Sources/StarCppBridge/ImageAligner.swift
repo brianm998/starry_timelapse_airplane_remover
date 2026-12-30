@@ -275,7 +275,7 @@ public enum ImageAligner {
     /// asked for are right either way and a caller must not read the rest.
     ///
     /// `groundMask` (white = sky) makes each warped neighbour's ground "no data" where the base
-    /// frame has sky, on the CPU and the GPU merge alike.
+    /// frame has sky.
     ///
     /// Returns nil when no neighbour could be warped, which is the caller's cue to
     /// fall back to the unaligned frame.  Throws `MergeFailure` when the merge broke.

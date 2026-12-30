@@ -2754,9 +2754,9 @@ static cv::Mat warpCoverage(const cv::Mat &probe, const cv::Mat &H, bool useGPU)
 //
 // Warping a neighbour to line its stars up moves its ground too, and can land it in the base
 // frame's sky.  The star merge treats those pixels as "no data", and the composite mask
-// (ia_star_sky_mask) counts them: the CPU merge and the composite mask both through this one
-// function, so they cannot disagree.  The fused GPU kernels apply the same rule to their own
-// linear warp tap (GPUOps.swift, WGPUShaders.h).
+// (ia_star_sky_mask) counts them.  The CPU merge and the composite mask both go through this
+// one function, so they cannot disagree; the fused GPU kernels apply the same rule with their
+// own warp (see GPUAlignedMergeFunc).
 
 // 255 where the neighbour, warped by `H`, is sky: where the sky mask warped the same way comes
 // back at exactly 255.  INTER_LINEAR, so a pixel the image warp blends with any ground is ground,
@@ -2802,6 +2802,9 @@ MatWrapperRef ia_star_sky_mask(MatWrapperRef mask, const double *homographies, i
 // and on unified memory it reads these decoded neighbours and writes `output` in
 // place, so all it costs in memory is what this function already holds.
 //
+// `groundMask` is the merge's ground mask (see ia_align_and_median_merge), empty for none;
+// the kernel applies it, so warped neighbour ground is "no data" here as on the CPU.
+//
 // Returns nullptr on any failure or unsupported case, including "no handler
 // registered" and "zero neighbours survived filtering" — the caller then runs the
 // existing per-neighbour CPU path for the whole frame (which independently performs
@@ -2809,7 +2812,6 @@ MatWrapperRef ia_star_sky_mask(MatWrapperRef mask, const double *homographies, i
 // zero-survivors case, so falling through there is correct, just not free — an
 // acceptable cost for what should be a rare edge case, not the common path).
 // `*outWarpCount` is only meaningful when this returns non-null.
-// `groundMask` (NULL for none) goes to the kernel, which applies warpedNeighbourSky's rule itself.
 static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
                                         const AlignmentNeighborData *neighbors, int neighborCount,
                                         const int *homographyKeys, MatWrapperRef *homographyValues,
@@ -2817,7 +2819,7 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
                                         double outlierThreshold, bool includeAll,
                                         int loadConcurrency, int *outWarpCount,
                                         const std::vector<exposure::Gain> &neighbourGains,
-                                        MatWrapperRef groundMask) {
+                                        const cv::Mat &groundMask) {
     GPUAlignedMergeFunc gpuAlignedMerge = gpu_ops_get_aligned_merge();
     if (!gpuAlignedMerge) return nullptr;
     // The fused kernel (aligned_merge_u8/u16, see GPUOps.swift) binds at most 16
@@ -2902,9 +2904,11 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
         cv::Mat output(base.rows, base.cols, base.type());
         MatWrapperRef baseRef = wrapReadOnly(base);
         MatWrapperRef dstRef = wrapReadOnly(output);
+        MatWrapperRef maskRef = groundMask.empty() ? nullptr : wrapReadOnly(groundMask);
         const bool ok = gpuAlignedMerge(baseRef, presentNeighbours.data(), (int)presentNeighbours.size(),
-                                        homographies.data(), outlierThreshold, includeAll,
-                                        groundMask, dstRef);
+                                        homographies.data(), outlierThreshold, includeAll, maskRef,
+                                        dstRef);
+        if (maskRef) mat_wrapper_release(maskRef);
         mat_wrapper_release(baseRef);
         mat_wrapper_release(dstRef);
         if (ok) {
@@ -4633,7 +4637,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                       gainedBase, baseFrameIndex, neighbors, neighborCount,
                       homographyKeys, homographyValues, homographyCount,
                       outlierThreshold, includeAll, loadConcurrency, &gpuWarpCount,
-                      neighbourGains, baseSky.empty() ? nullptr : groundMask)) {
+                      neighbourGains, baseSky.empty() ? cv::Mat() : groundMask->mat)) {
                     if (outWarpCount) *outWarpCount = gpuWarpCount;
                     return refineClouds(mergeOrError(gpuResult, errorMsg,
                                                      "median merge produced no image"),
