@@ -480,8 +480,17 @@ public final class ImageSequenceViewModel {
                                                          viewWidth: width,
                                                          viewHeight: height,
                                                          interaction: interaction)
+                if frames.indices.contains(frame.frameIndex) { noteHorizonReferenceSaved(frames[frame.frameIndex]) }
             }
         }
+    }
+
+    /// What every saved reference horizon records: the frame has a user horizon (which the next save counts as a reference, and
+    /// the "Show:" picker offers) and its overlays show it.
+    func noteHorizonReferenceSaved(_ frameView: FrameViewModel) {
+        frameView.existingImages.insert(.userHorizon)
+        frameView.refreshHorizonOverlay()
+        frameView.refreshFrameHorizonOverlay()
     }
 
     /// The one frame view holding full-size horizon lines: the current frame while the edit view is up.
@@ -2111,6 +2120,15 @@ public final class ImageSequenceViewModel {
 
     var shouldShowInitialInstructions: Bool = false
 
+    /// Set when the sequence was last processed by another star version, until the user dismisses the banner.
+    var versionWarning: String? = nil
+
+    /// Nil when the versions match or either is unknown (desktop `versionMismatchWarning`).
+    static func versionMismatchWarning(sessionVersion: String?, running: String = Config.latestVersion) -> String? {
+        guard let sessionVersion, !sessionVersion.isEmpty, !running.isEmpty, sessionVersion != running else { return nil }
+        return localized("ui.sequence_processed_with_other_version", sessionVersion, running)
+    }
+
     var shouldShowProcessingSettings: Bool = false
 
     // MARK: - Settings changed over work already done
@@ -2614,6 +2632,8 @@ public final class ImageSequenceViewModel {
         //
         
         self.config = configManager
+        // before anything records this run's version in the sequence
+        self.versionWarning = Self.versionMismatchWarning(sessionVersion: configManager.config().starVersion)
 
         let ignoreLowerPixels = config.ignoreLowerPixels 
         self.ignoreLowerPixels = CGFloat(ignoreLowerPixels) // XXX need to sync back the other dir

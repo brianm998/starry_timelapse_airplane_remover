@@ -232,40 +232,43 @@ struct OutlierGroupView: View {
               .tagged(probeId)
 
             // tap gesture toggles paintability of the tapped group
-              .onTapGesture {
-                  UITestTrace.note("tap g=\(groupViewModel.group.id) layer=\(layer) mode=\(viewModel.selectionMode) multi=\(viewModel.multiChoice)")
-                  if viewModel.selectionMode == .trash {
-                      // dump the tapped outlier into the trash
-                      viewModel.frames[groupViewModel.group.frameIndex].dumpInTrash(groupViewModel.group)
-                      topViewModel.refreshCursor()
-                  } else if viewModel.selectionMode == .information {
-                      // list this group's details, whatever its decision: an undecided group used to fall through
-                      // to the toggle below and was marked for removal by looking at it
-                      handleDetailsMode()
-                  } else {                   
-                      Task {
-                          let origShouldPaint = await Self.tapDecision(frame: viewModel.frames[groupViewModel.group.frameIndex].frame,
-                                                                       group: groupViewModel.group)
-                          
-                          await MainActor.run {
-                              Log.d("viewModel.selectionMode \(viewModel.selectionMode)")
-                              UITestTrace.note("read g=\(groupViewModel.group.id) remove=\(origShouldPaint.map { "\($0.willRemove)" } ?? "nil") click=\(Self.groupClick(tool: viewModel.selectionMode, multiChoice: viewModel.multiChoice, decided: origShouldPaint != nil))")
-                              switch Self.groupClick(tool: viewModel.selectionMode,
-                                                     multiChoice: viewModel.multiChoice,
-                                                     decided: origShouldPaint != nil) {
-                              case .openMultiChoice:
-                                  openMultiChoiceSheet()
-                              case .applyTool:
-                                  // change the paintability of this outlier group: the opposite of what it was, or the tool's decision
-                                  // for a group that had none (`decisionAfterClick`)
-                                  toggleRemoveReason(origShouldPaint) {
-                                      topViewModel.refreshCursor()
-                                  }
-                              }
-                          }
-                      }
-                  }
+              .onTapGesture { tapGroup() }
             }
+        }
+    }
+
+    /// What a click on the group does, with whichever tool is chosen: on the group itself or on one of its edge arrows.
+    func tapGroup() {
+        UITestTrace.note("tap g=\(groupViewModel.group.id) layer=\(layer) mode=\(viewModel.selectionMode) multi=\(viewModel.multiChoice)")
+        if viewModel.selectionMode == .trash {
+            // dump the tapped outlier into the trash
+            viewModel.frames[groupViewModel.group.frameIndex].dumpInTrash(groupViewModel.group)
+            topViewModel.refreshCursor()
+        } else if viewModel.selectionMode == .information {
+            // list this group's details, whatever its decision: an undecided group used to fall through
+            // to the toggle below and was marked for removal by looking at it
+            handleDetailsMode()
+        } else {
+            Task {
+                let origShouldPaint = await Self.tapDecision(frame: viewModel.frames[groupViewModel.group.frameIndex].frame,
+                                                             group: groupViewModel.group)
+
+                await MainActor.run {
+                    Log.d("viewModel.selectionMode \(viewModel.selectionMode)")
+                    UITestTrace.note("read g=\(groupViewModel.group.id) remove=\(origShouldPaint.map { "\($0.willRemove)" } ?? "nil") click=\(Self.groupClick(tool: viewModel.selectionMode, multiChoice: viewModel.multiChoice, decided: origShouldPaint != nil))")
+                    switch Self.groupClick(tool: viewModel.selectionMode,
+                                           multiChoice: viewModel.multiChoice,
+                                           decided: origShouldPaint != nil) {
+                    case .openMultiChoice:
+                        openMultiChoiceSheet()
+                    case .applyTool:
+                        // change the paintability of this outlier group: the opposite of what it was, or the tool's decision
+                        // for a group that had none (`decisionAfterClick`)
+                        toggleRemoveReason(origShouldPaint) {
+                            topViewModel.refreshCursor()
+                        }
+                    }
+                }
             }
         }
     }
@@ -471,16 +474,8 @@ struct OutlierGroupView: View {
           .contentShape(Rectangle())
           .onHover { self.groupViewModel.selectArrow($0) }
           .onTapGesture {
-              let group = self.groupViewModel.group
-              UITestTrace.note("arrow tap g=\(group.id) layer=\(layer) mode=\(viewModel.selectionMode)")
-              Task {
-                  let shouldRemove = await group.shouldRemove()
-                  await MainActor.run {
-                      toggleRemoveReason(shouldRemove) {
-                          topViewModel.refreshCursor()
-                      }
-                  }
-              }
+              UITestTrace.note("arrow tap g=\(groupViewModel.group.id) layer=\(layer) mode=\(viewModel.selectionMode)")
+              tapGroup()
           }
     }
 

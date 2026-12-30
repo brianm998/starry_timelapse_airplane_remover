@@ -22,6 +22,9 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     /// "some frames" has a number the user types and no sentence under the choices.
     var takesACount: Bool { self == .someAfter || self == .someBefore }
 
+    /// A number of frames below zero is no range: the sheet's apply button (and so Return) is off.
+    func refusesCount(_ count: Int) -> Bool { takesACount && count < 0 }
+
     /// The tail of the choice's id and of its catalogue key (the case name: the rawValues are sentences).
     var idName: String {
         switch self {
@@ -182,6 +185,7 @@ struct MultiSelectSheetView: View {
                 Button(localized("ui.cancel")) {
                     self.isVisible = false
                 }
+                  .keyboardShortcut(.cancelAction)
                   .accessibilityIdentifier("multiselect.cancel")
                 switch multiSelectionType {
                 case .all:
@@ -198,6 +202,8 @@ struct MultiSelectSheetView: View {
                         }
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
 
                 case .allAfter:
                     Button(localized("ui.modify")) {
@@ -218,6 +224,8 @@ struct MultiSelectSheetView: View {
                         }
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
                     
                 case .allBefore:
                     Button(localized("ui.modify")) {
@@ -243,6 +251,8 @@ struct MultiSelectSheetView: View {
 
                         self.isVisible = false
                     }
+                      .keyboardShortcut(.defaultAction)
+                      .disabled(multiSelectionType.refusesCount(number_of_frames))
                 case .someAfter:
                     HStack {
                         Button(localized("ui.modify")) {
@@ -270,6 +280,8 @@ struct MultiSelectSheetView: View {
                             
                             self.isVisible = false
                         }
+                          .keyboardShortcut(.defaultAction)
+                          .disabled(multiSelectionType.refusesCount(number_of_frames))
                         Text(localized("ui.the_next"))
                         TextField("", value: $number_of_frames, format: .number)
                           .frame(maxWidth: 40)
@@ -301,6 +313,8 @@ struct MultiSelectSheetView: View {
                             
                             self.isVisible = false
                         }
+                          .keyboardShortcut(.defaultAction)
+                          .disabled(multiSelectionType.refusesCount(number_of_frames))
                         Text(localized("ui.the_previous"))
                         TextField("", value: $number_of_frames, format: .number)
                           .frame(maxWidth: 40)
