@@ -61,6 +61,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         }
         do {
             Log.d("start")
+            await logStarFit()
             let config = await configManager.config()
             if config.tripodHeadWasMoving {
                 await validateMovingStarAlignment()
@@ -82,6 +83,18 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             errorClosure(str)
         }
         Log.d("end")
+    }
+
+    /// How well the stars fit across the frame, over every sky pair this run measured.
+    /// Nothing when every homography came from disk.
+    private func logStarFit() async {
+        var total = StarFitGrid()
+        for frame in frames {
+            if let fit = await frame.getStarFit() { total += fit }
+        }
+        guard let summary = total.summaryLine() else { return }
+        for line in total.tableLines() { Log.d(line) }
+        Log.i(summary)
     }
 
     // runs on a static sequence after homography is known for each frame and its neighbors
@@ -575,6 +588,9 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                   "\(config.imageWidth)x\(config.imageHeight)")
         }
 
+        let frameScale = HomographyResultsCodable.frameScale(imageWidth: config.imageWidth,
+                                                             imageHeight: config.imageHeight)
+
         // Classify frames — nil homography is automatically bad.  A frame that keeps its
         // measured set may still have had doubtful neighbors pruned out of it.
         var goodFlags = [Bool](repeating: false, count: entries.count)
@@ -610,7 +626,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                     message += "the reciprocity check: it disagrees with its neighbours' own "
                     message += "fits of the same pairs by "
                     message += "\(String(format: "%.2f", reciprocityScore))px, above "
-                    message += "\(ReciprocityLimits.frameRejection)px"
+                    message += String(format: "%.2fpx",
+                                      ReciprocityLimits.frameRejection * frameScale)
                     Log.i(message)
                     reciprocityRejections += 1
                 }
@@ -768,7 +785,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                         let substituteScore = HomographyReciprocity.score(
                           of: results, partnerSet: goodPartnerSet, at: probes)
                         if !substituteDisplacesMeasured(measuredScore: existingScore,
-                                                        substituteScore: substituteScore)
+                                                        substituteScore: substituteScore,
+                                                        frameScale: frameScale)
                         {
                             func px(_ v: Double?) -> String {
                                 v.map { String(format: "%.2fpx", $0) } ?? "unmeasurable"
@@ -1364,7 +1382,9 @@ struct GapFillEntry {
 /// Thresholds for the cross-frame consistency work in `validateMovingStarAlignment`.
 ///
 /// Measured on the 2103 frame `11_30_2024-a9-1-aurora-topaz` sequence (moving, with an
-/// accelerating pan).  See `HomographyReciprocity` for what the score is.
+/// accelerating pan).  See `HomographyReciprocity` for what the score is.  The pixel values
+/// are for frames of 24 MP and smaller; larger ones multiply them by
+/// `HomographyResultsCodable.frameScale`.
 enum ReciprocityLimits {
     /// A frame whose median disagreement with its partners exceeds this is treated as
     /// bad however good it looks to `alignmentLooksOk`.
@@ -1455,6 +1475,8 @@ func classifyStarHomography(
     else { return .needsRepair(reciprocityScore: nil) }
 
     let partition = homography.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
+    let scale = HomographyResultsCodable.frameScale(imageWidth: imageWidth,
+                                                    imageHeight: imageHeight)
     guard !partition.good.isEmpty else { return .needsRepair(reciprocityScore: nil) }
 
     // computed once, and used for both the corroboration decision and the frame's score
@@ -1467,7 +1489,7 @@ func classifyStarHomography(
     var corroborated = 0
     for suspect in partition.suspect {
         if let d = perNeighbor[suspect.frameIndex],
-           d <= ReciprocityLimits.warpCorroboration
+           d <= ReciprocityLimits.warpCorroboration * scale
         {
             trusted += 1
             corroborated += 1
@@ -1483,7 +1505,7 @@ func classifyStarHomography(
 
     // Judged over the whole set, because the whole set is what gets written.
     if let score = HomographyReciprocity.median(of: perNeighbor),
-       score > ReciprocityLimits.frameRejection
+       score > ReciprocityLimits.frameRejection * scale
     {
         return .needsRepair(reciprocityScore: score)
     }
@@ -1504,11 +1526,12 @@ func classifyStarHomography(
 /// scored at all.
 func substituteDisplacesMeasured(
   measuredScore: Double?,
-  substituteScore: Double?
+  substituteScore: Double?,
+  frameScale: Double = 1
 ) -> Bool {
     // Nothing vouches for the measured set, so the substitute is the better bet.
     guard let measuredScore,
-          measuredScore <= ReciprocityLimits.frameRejection
+          measuredScore <= ReciprocityLimits.frameRejection * frameScale
     else { return true }
     guard let substituteScore else { return false }
     return substituteScore < measuredScore * ReciprocityLimits.substituteImprovement

@@ -217,6 +217,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      calibrateGroundFocalLength).
     public static let earthAlignmentAlgorithmVersion = 2
 
+    /// Which version of the frame-size scaling of the alignment tolerances
+    /// (`HomographyResultsCodable.frameScale`) fitted and judged the stored homographies.
+    ///
+    /// Recorded only for frames the scaling changes (above 24 MP), so their sequences are
+    /// re-aligned once on resume and no other record moves.
+    ///
+    /// - 1: the first scaled limits.  A record without the key, from such a sequence, was made
+    ///      with the unscaled ones.
+    public static let frameScaledAlignmentVersion = 1
+
     /// Which version of the outlier detection *code* (blob finding, connecting, trimming and the
     /// features computed for each group) produced the stored outlier groups: the lever for a
     /// change there, which invalidates the groups and the output painted from them and keeps the
@@ -475,6 +485,11 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         // builds the earth homography ops under.
         if config.alignsEarth {
             inputs["earthAlignmentAlgorithmVersion"] = str(earthAlignmentAlgorithmVersion)
+        }
+        if HomographyResultsCodable.frameScale(imageWidth: config.imageWidth,
+                                               imageHeight: config.imageHeight) > 1
+        {
+            inputs["frameScaledAlignmentVersion"] = str(frameScaledAlignmentVersion)
         }
         return inputs
     }
