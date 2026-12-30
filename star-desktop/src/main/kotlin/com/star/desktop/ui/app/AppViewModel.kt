@@ -1206,7 +1206,6 @@ class AppViewModel(
     private fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true): Deferred<String?> =
         configEdits.edit { withRemovalChoices(it, cleanMethod, allowEarthAlignment) }
 
-    // Above `init`, which may already open something: an initializer further down would reset these after it had.
     /** The order opens, closes and the quit happen in. */
     private val lifecycle = SessionLifecycle(scope) { sessions.close() }
 
@@ -1218,46 +1217,6 @@ class AppViewModel(
 
     /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
     private var openRequest = 0L
-
-    init {
-        scope.launch { engine.start() }
-        // Once, when the engine has said what version this is.
-        scope.launch {
-            val connected = engine.status.first { it is EngineStatus.Connected } as EngineStatus.Connected
-            _newRelease.value = releaseCheck(connected.daemonVersion)
-        }
-        // A fresh engine starts at its own log level: the one chosen in the Debug window is said to it again.
-        scope.launch { engine.status.collect { if (it is EngineStatus.Connected) debugLog.reapplyToEngine() } }
-        // Asking for the uploads' progress is what carries on those left unfinished.
-        if (resumeHorizonUploads) {
-            scope.launch { engine.status.collectLatest { if (it is EngineStatus.Connected) horizonUploads.resume() } }
-        }
-        scope.launch {
-            // Latest wins: these describe the machine's current state, so an older one being
-            // replaced by a newer is right. The user can dismiss, and the next one re-raises.
-            engine.warnings.collect { report(it) }
-        }
-        scope.launch {
-            engine.status.collect { st ->
-                // Engine died: say why and offer Restart. With a session open, don't tear it down yet —
-                // restart re-opens it via OpenConfig. On the start screen this is the only place the
-                // reason appears at all: an engine that failed to come up used to show just a red
-                // "engine stopped" badge, and the user found out only by trying to open something and
-                // getting "RPC error -1: engine not connected". A deliberate stop or
-                // restart never publishes Failed.
-                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening) {
-                    _engineDown.value = st.message
-                }
-            }
-        }
-        if (autoOpenPath != null) {
-            when (com.star.desktop.ui.initial.inferOpenKind(autoOpenPath)) {
-                com.star.desktop.ui.initial.OpenKind.SEQUENCE -> openSequence(autoOpenPath)
-                com.star.desktop.ui.initial.OpenKind.VIDEO -> openVideo(autoOpenPath, com.star.desktop.domain.VideoImportOptions())
-                com.star.desktop.ui.initial.OpenKind.CONFIG -> openConfig(autoOpenPath)
-            }
-        }
-    }
 
     fun openSequence(dir: String, outputDir: String? = null) =
         launchOpen(dir, video = false, promptStartup = true) { sessions.openSequenceStream(dir, initialConfigBeside(dir, savedDetectionType(), outputDir), it) }
@@ -1845,6 +1804,49 @@ class AppViewModel(
         // Returns once the handshake has resolved, also when another caller's start is the one under way; otherwise an immediate open
         // (e.g. auto-open or a fast click) would race the connection and fail with "engine not connected".
         engine.start()
+    }
+
+    // Keep this the last member of the class. It may open a source at once (`autoOpenPath`), which runs most of the
+    // open synchronously, and it starts coroutines: a property declared below it would still be null then, and
+    // its initializer would afterwards reset whatever the open had put there.
+    init {
+        scope.launch { engine.start() }
+        // Once, when the engine has said what version this is.
+        scope.launch {
+            val connected = engine.status.first { it is EngineStatus.Connected } as EngineStatus.Connected
+            _newRelease.value = releaseCheck(connected.daemonVersion)
+        }
+        // A fresh engine starts at its own log level: the one chosen in the Debug window is said to it again.
+        scope.launch { engine.status.collect { if (it is EngineStatus.Connected) debugLog.reapplyToEngine() } }
+        // Asking for the uploads' progress is what carries on those left unfinished.
+        if (resumeHorizonUploads) {
+            scope.launch { engine.status.collectLatest { if (it is EngineStatus.Connected) horizonUploads.resume() } }
+        }
+        scope.launch {
+            // Latest wins: these describe the machine's current state, so an older one being
+            // replaced by a newer is right. The user can dismiss, and the next one re-raises.
+            engine.warnings.collect { report(it) }
+        }
+        scope.launch {
+            engine.status.collect { st ->
+                // Engine died: say why and offer Restart. With a session open, don't tear it down yet —
+                // restart re-opens it via OpenConfig. On the start screen this is the only place the
+                // reason appears at all: an engine that failed to come up used to show just a red
+                // "engine stopped" badge, and the user found out only by trying to open something and
+                // getting "RPC error -1: engine not connected". A deliberate stop or
+                // restart never publishes Failed.
+                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening) {
+                    _engineDown.value = st.message
+                }
+            }
+        }
+        if (autoOpenPath != null) {
+            when (com.star.desktop.ui.initial.inferOpenKind(autoOpenPath)) {
+                com.star.desktop.ui.initial.OpenKind.SEQUENCE -> openSequence(autoOpenPath)
+                com.star.desktop.ui.initial.OpenKind.VIDEO -> openVideo(autoOpenPath, com.star.desktop.domain.VideoImportOptions())
+                com.star.desktop.ui.initial.OpenKind.CONFIG -> openConfig(autoOpenPath)
+            }
+        }
     }
 }
 
