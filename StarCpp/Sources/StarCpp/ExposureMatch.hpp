@@ -12,8 +12,11 @@
 // any warp or kernel, so every merge path (CPU, Metal, WGSL, resident, streaming) sees the
 // same pixels.
 //
-// Where the levels are flat every gain is exactly 1 and the sources are used as they are, so
-// an ordinary night's output does not change by a byte.
+// Gains are used only where the unmatched median would miss the base's level: where the line,
+// read at the window's median offset, is more than kFlatTolerance off its value at the base.
+// A night's own colour and level drift by as much per frame as they ever need to, but a window
+// with sources on both sides has the base in its middle, so there every gain is exactly 1, the
+// sources are used as they are, and the output does not change by a byte.
 #pragma once
 
 #include <opencv2/core.hpp>
@@ -31,7 +34,7 @@ using Gain = cv::Scalar;
 // The furthest a source is ever scaled, either way.
 static constexpr double kMinGain = 2.0 / 3.0;
 static constexpr double kMaxGain = 1.5;
-// A fitted line that stays this close to the base's level over the whole window is flat.
+// A window whose unmatched median sits this close to the base's level needs no matching.
 static constexpr double kFlatTolerance = 0.01;
 // Below this share of full scale a level is black: a ratio of two of them means nothing.
 static constexpr double kBlackShare = 1.0 / 256.0;
@@ -121,8 +124,9 @@ inline double medianOf(std::vector<double> &v) {
 }
 
 // The gain for each source, `offsets` being its frame index less the base's (the base is one
-// of the sources, at 0).  All exactly 1 when fewer than three sources could be measured or no
-// channel's level moves over the window.  `depth` is the sources', for where black ends.
+// of the sources, at 0).  All exactly 1 when fewer than three sources could be measured or, in
+// every channel, the line at the median offset is within kFlatTolerance of the base's level.
+// `depth` is the sources', for where black ends.
 inline std::vector<Gain> gainsFor(const std::vector<Levels> &levels,
                                   const std::vector<int> &offsets, int depth) {
     std::vector<Gain> gains(levels.size(), unity());
@@ -153,8 +157,10 @@ inline std::vector<Gain> gainsFor(const std::vector<Levels> &levels,
         if (target[c] < black) continue;
 
         matched[c] = true;
-        for (double offset : x)
-            if (std::fabs(std::exp(slope * offset) - 1.0) > kFlatTolerance) moving = true;
+        // What the unmatched median would sit at, less the base: the line read at the median
+        // offset.  Zero for a window with as many sources after the base as before it.
+        std::vector<double> places = x;
+        if (std::fabs(std::exp(slope * medianOf(places)) - 1.0) > kFlatTolerance) moving = true;
     }
     if (!moving) return gains;
 

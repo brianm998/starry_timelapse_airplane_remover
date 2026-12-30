@@ -9,6 +9,17 @@ So far it watches for submissions: a menu bar icon with the number waiting, a no
 for a failing or stopped drain and an unreachable corpus, and "Check GitHub now". The main window has the Incoming and
 Corpus sections (no lists yet), and there are the settings.
 
+## The viewer
+
+`HorizonViewer` shows a list of `ViewerItem`s (a frame, its mask, optionally star's first mask and the painted band)
+and a selection; it knows nothing about submissions or samples. No screen uses it yet.
+
+- Pinch or Command-scroll zooms, drag or scroll pans, Fit and 100% (one image pixel per screen pixel) are buttons.
+  Zoom and position stay when stepping between frames of one size.
+- Keys, while the picture has the focus: Left/Right step, O cycles the overlay (off, outline, tint sky), 0 fits,
+  1 is 100%.
+- The full image replaces the preview only when the screen needs more pixels than the preview has.
+
 ## Watching
 
 - `incoming/` is listed every two minutes, on wake and when the window opens (polling: FSEvents does not see changes
@@ -51,6 +62,8 @@ sandbox and no notarisation: the app is built where it runs. There is no Xcode p
   is opened only when it resolves inside it.
 - `SMAppService` and activation are behind protocols (`LoginItem`, `ActivationControlling`): tests use fakes.
   Anything else that needs a real app bundle, such as `UNUserNotificationCenter`, goes behind one too.
+- Viewer: `ViewportTransform` (all view and image pixel geometry, also for a mask editor), `ViewerModel` (selection,
+  loading, levels), `ViewerCanvas` (drawing and input) and `HorizonViewer` (controls and thumbnails).
 - The NAS is an NFS mount that can hang: never touch a file on it on the main thread.
 
 ## Tests

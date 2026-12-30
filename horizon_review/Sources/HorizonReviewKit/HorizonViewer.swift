@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SwiftUI
+
+/// A frame with its mask, large, with a strip of the others to step through. It knows nothing about
+/// submissions or corpus samples: give it the items and the selected one's id.
+public struct HorizonViewer: View {
+  let items: [ViewerItem]
+  @Binding var selection: String?
+  let source: any ViewerImageSource
+  @State private var model: ViewerModel
+  @Environment(\.displayScale) private var displayScale
+
+  public init(items: [ViewerItem], selection: Binding<String?>, source: any ViewerImageSource) {
+    self.init(items: items, selection: selection, source: source, model: ViewerModel(source: source))
+  }
+
+  init(items: [ViewerItem], selection: Binding<String?>, source: any ViewerImageSource, model: ViewerModel) {
+    self.items = items
+    _selection = selection
+    self.source = source
+    _model = State(initialValue: model)
+  }
+
+  public var body: some View {
+    VStack(spacing: 0) {
+      ViewerControls(model: model)
+      ForEach(model.warnings, id: \.self) { warning in
+        Label(warning, systemImage: "exclamationmark.triangle")
+          .foregroundStyle(.orange)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal)
+      }
+      ZStack {
+        ViewerCanvas(model: model, scene: model.canvasScene)
+          .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            model.resize(viewSize: $0, displayScale: displayScale)
+          }
+          .onChange(of: displayScale) {
+            model.resize(viewSize: model.transform.viewSize, displayScale: displayScale)
+          }
+        ViewerStateView(model: model)
+      }
+      ThumbnailStrip(model: model, source: source)
+    }
+    .onChange(of: items, initial: true) { model.show(items, selection: selection) }
+    .onChange(of: selection) { if let selection { model.select(selection) } }
+    .onChange(of: model.selectedID) { if selection != model.selectedID { selection = model.selectedID } }
+  }
+}
+
+/// What is said over the canvas while there is no picture.
+struct ViewerStateView: View {
+  let model: ViewerModel
+
+  var body: some View {
+    if let failure = model.failure {
+      ContentUnavailableView("Frame not shown", systemImage: "photo.badge.exclamationmark",
+                             description: Text(failure))
+        .environment(\.colorScheme, .dark)
+    } else if model.isLoading {
+      ProgressView("Loading…")
+        .environment(\.colorScheme, .dark)
+    } else if model.selectedItem == nil {
+      ContentUnavailableView("No frames", systemImage: "photo")
+        .environment(\.colorScheme, .dark)
+    }
+  }
+}
+
+struct ViewerControls: View {
+  @Bindable var model: ViewerModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        Button("Fit") { model.fit() }
+        Button("100%") { model.showActualSize() }
+        Picker("Overlay", selection: $model.overlay) {
+          ForEach(OverlayMode.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        ColorPicker("Overlay colour", selection: color(\.color), supportsOpacity: false)
+          .labelsHidden()
+        Slider(value: $model.opacity, in: 0.1...1) { Text("Opacity") }
+          .frame(maxWidth: 160)
+        Spacer()
+      }
+      HStack {
+        Picker("Levels", selection: $model.autoLevels) {
+          Text("Off").tag(false)
+          Text("Auto").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .onChange(of: model.autoLevels) { if !model.autoLevels { model.exposure = 0 } }
+        Slider(value: $model.exposure, in: ViewerModel.exposureRange) { Text("Exposure") }
+          .frame(maxWidth: 220)
+        // the legend, for the overlays this item has
+        ForEach(model.extraOverlays) { extra in
+          Toggle(extra.title, isOn: extra == .firstMask ? $model.showsFirstMask : $model.showsBand)
+          ColorPicker(extra.title, selection: color(extra == .firstMask ? \.firstMaskColor : \.bandColor),
+                      supportsOpacity: false)
+            .labelsHidden()
+        }
+        Spacer()
+      }
+    }
+    .padding(8)
+  }
+
+  private func color(_ path: ReferenceWritableKeyPath<ViewerModel, ViewerColor>) -> Binding<CGColor> {
+    Binding(get: { model[keyPath: path].cgColor() },
+            set: { new in
+              guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                    let srgb = new.converted(to: space, intent: .defaultIntent, options: nil),
+                    let parts = srgb.components, parts.count >= 3
+              else { return }
+              model[keyPath: path] = ViewerColor(red: parts[0], green: parts[1], blue: parts[2])
+            })
+  }
+}
+
+struct ThumbnailStrip: View {
+  let model: ViewerModel
+  let source: any ViewerImageSource
+
+  var body: some View {
+    ScrollViewReader { scroll in
+      ScrollView(.horizontal) {
+        LazyHStack(spacing: 6) {
+          ForEach(model.items) { item in
+            ThumbnailView(item: item, source: source, isSelected: item.id == model.selectedID)
+              .onTapGesture { model.select(item.id) }
+              .id(item.id)
+          }
+        }
+        .padding(6)
+      }
+      .frame(height: 112)
+      .onChange(of: model.selectedID) { if let id = model.selectedID { scroll.scrollTo(id) } }
+    }
+  }
+}
+
+struct ThumbnailView: View {
+  let item: ViewerItem
+  let source: any ViewerImageSource
+  let isSelected: Bool
+  @State private var image: CGImage?
+  @State private var failed = false
+
+  var body: some View {
+    VStack(spacing: 2) {
+      ZStack {
+        Color.black
+        if let image {
+          Image(decorative: image, scale: 1).resizable().scaledToFit()
+        } else if failed {
+          Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.gray)
+        }
+      }
+      .frame(width: 120, height: 80)
+      .border(isSelected ? Color.accentColor : .clear, width: 2)
+      Text(item.name)
+        .font(.caption)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .frame(width: 120)
+    }
+    .contentShape(Rectangle())
+    .task(id: item.frame) {
+      image = nil
+      failed = false
+      do {
+        image = try await source.frameThumbnail(item.frame)
+      } catch is CancellationError {
+      } catch {
+        failed = true
+      }
+    }
+  }
+}

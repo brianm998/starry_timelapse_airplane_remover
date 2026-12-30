@@ -189,6 +189,7 @@ public enum ImageAligner {
                                           writeDebugImages: Bool,
                                           imageWidth: Int32,
                                           imageHeight: Int32,
+                                          groundFocalLength: Double? = nil,
                                           handler: @escaping (Int32, AlignmentType, ObjCAlignmentStep, Int32) -> Void) throws -> HomographyResult? {
         // the C side cannot tell an empty array of results from a missing one
         guard !neighbors.isEmpty else { return nil }
@@ -214,6 +215,7 @@ public enum ImageAligner {
 
         var outWarpInfos = [AlignmentWarpInfoData](repeating: AlignmentWarpInfoData(), count: neighbors.count)
         var errMsg: UnsafePointer<CChar>?
+        var calibratedFocalLength = 0.0
 
         let count = cNeighbors.withUnsafeBufferPointer { nBuf in
             outWarpInfos.withUnsafeMutableBufferPointer { wBuf in
@@ -226,7 +228,9 @@ public enum ImageAligner {
                                            let b = Unmanaged<HandlerBox>.fromOpaque(ctx!).takeUnretainedValue()
                                            b.handler(frameIdx, aType, step, neighborNum)
                                        }, boxPtr,
-                                       wBuf.baseAddress, &errMsg)
+                                       wBuf.baseAddress,
+                                       groundFocalLength ?? 0, &calibratedFocalLength,
+                                       &errMsg)
             }
         }
 
@@ -243,7 +247,11 @@ public enum ImageAligner {
                               starFit: StarFitGrid(data))
         }
 
-        return HomographyResult(frameIndex: Int(frameIndex), warpInfo: warpInfos)
+        return HomographyResult(
+          frameIndex: Int(frameIndex),
+          warpInfo: warpInfos,
+          calibratedGroundFocalLength: calibratedFocalLength > 0 ? calibratedFocalLength : nil
+        )
     }
 
     /// Warp `neighbors` with `homography` and median merge them with `baseImage`,
@@ -517,10 +525,16 @@ public struct AlignmentWarpInfo: Sendable {
 public struct HomographyResult: Sendable {
     public let frameIndex: Int
     public let warpInfo: [AlignmentWarpInfo]
+    /// The ground focal length, in pixels, calibrated from this frame's own correspondences.
+    /// Nil when it was not observable, was given to `computeHomography`, or this is the sky.
+    public let calibratedGroundFocalLength: Double?
 
-    public init(frameIndex: Int, warpInfo: [AlignmentWarpInfo]) {
+    public init(frameIndex: Int, warpInfo: [AlignmentWarpInfo],
+                calibratedGroundFocalLength: Double? = nil)
+    {
         self.frameIndex = frameIndex
         self.warpInfo = warpInfo
+        self.calibratedGroundFocalLength = calibratedGroundFocalLength
     }
 }
 

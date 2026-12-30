@@ -215,7 +215,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: a camera rotation, K R K^-1, about the frame's centre, with each frame's focal
     ///      length calibrated from its own correspondences (ImageAligner.cpp,
     ///      calibrateGroundFocalLength).
-    public static let earthAlignmentAlgorithmVersion = 2
+    /// - 3: a frame whose ground cannot show the focal length is refitted with the median of
+    ///      the sequence's calibrated frames, when enough of them agree
+    ///      (AlignmentValidationOp.validateMovingEarthAlignment, GroundFocalConsensus).
+    public static let earthAlignmentAlgorithmVersion = 3
 
     /// Which version of the frame-size scaling of the alignment tolerances
     /// (`HomographyResultsCodable.frameScale`) fitted and judged the stored homographies.
@@ -287,7 +290,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
     /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
     ///      so stars survive down to the horizon.
-    public static let mergeAlgorithmVersion = 3
+    /// - 4: sources are scaled only where the window's ramp puts its middle off the base frame
+    ///      (the ends of a sequence), not wherever the level moves across the window.
+    public static let mergeAlgorithmVersion = 4
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
