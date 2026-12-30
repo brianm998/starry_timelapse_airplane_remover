@@ -83,13 +83,13 @@ public enum ArtifactStage: String, Codable, CaseIterable, Sendable {
             return "<temp>/keypoints/*.yml, for both star and earth alignment"
         case .alignment:
             return "homography.db rows, the aligned-neighbour count file, and the " +
-                   "starAligned / earthAligned / subtraction images"
+                   "starAligned / earthAligned / subtraction images and saved aligned reference"
         case .horizonConsensus:
             return "<temp>/horizonConsensus/<frame>.json, the calibration.json beside them, " +
               "and <temp>/consensusHorizon*/ (the lines drawn as masks)"
         case .alignedMerge:
-            return "the starAligned and subtraction images (and earthAligned, where what changed " +
-                   "reaches it), rebuilt from the stored homographies"
+            return "the starAligned and subtraction images and saved aligned reference (and " +
+                   "earthAligned, where what changed reaches it), rebuilt from the stored homographies"
         case .outliers:
             return "<outliers>/<frame>/, the classified outlier group binary"
         case .output:

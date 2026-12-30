@@ -7,7 +7,7 @@ Task #4772.
 A column of the temporal median whose sky and ground levels differ by less than `scaleDivisor * minimumScale`
 (0.2 log units, the range where the refiner's logistic sits at its floor) has its guess moved to the sharpest
 step within the corridor, and its levels are measured again from there (`HorizonBoundaryRefiner.anchoredGuess`).
-Columns with more contrast are untouched. `TemporalHorizonDetector.algorithmVersion` is 3, so static masks are
+Columns with more contrast are untouched. `TemporalHorizonDetector.algorithmVersion` is 4, so static masks are
 rebuilt.
 
 ## Why

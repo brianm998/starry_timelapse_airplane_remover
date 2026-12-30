@@ -183,6 +183,24 @@ final class FullFrameBlobberIdentityTests: XCTestCase {
                           args: args(), startingBlobID: 0, "flat bright, id 0")
     }
 
+    /// Every value the dim-pixel contrast test can see, against the floating point expression it
+    /// was, with whole and fractional percentages and ones that land exactly on a value.
+    func testTheTrackedFloorMatchesThePerPixelContrastTest() {
+        for minIntensity: UInt16 in [0, 1, 10, 999, 6000, 65535] {
+            for minContrast in [-1.0, 0, 0.5, 5, 29.999999999999996, 30, 33.3, 50, 99.9, 100, 100.5] {
+                let floor = FullFrameBlobber.lowestTrackedIntensity(minIntensity: minIntensity,
+                                                                    minContrast: minContrast)
+                var differing: [Int] = []
+                for value in 0...Int(minIntensity) {
+                    let diff = Double(Int(minIntensity) - value)
+                    let tracked = diff / Double(minIntensity) * 100 < minContrast
+                    if tracked != (value >= floor) { differing.append(value) }
+                }
+                XCTAssertEqual(differing, [], "minIntensity \(minIntensity) minContrast \(minContrast)")
+            }
+        }
+    }
+
     // MARK: - real subtraction images
 
     /// Neighbouring frames of the shipped test sequence, differenced and cropped: noise, stars
