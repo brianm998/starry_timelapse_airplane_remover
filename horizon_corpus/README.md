@@ -117,6 +117,22 @@ metrics, then the mean held-out improvement (positive = tuned is better) and how
 is only worth proposing as a new default when it improves the held-out mean and makes no fold more than 10% worse.
 The command changes no default.
 
+## Precision and tags per mask
+
+One submission can hold exact and approximate frames. A mask entry of a moving `submission.json` may then carry
+`precision` (`exact` or `approximate`; on every mask when the frames differ, with `approximate` at the top level, on
+none when they agree) and `tags` (at most 30 strings of 1-64 characters). The relay checks neither, so `ingest`
+refuses any other value, also with `--force`. `ingest accept` copies them to the mask's manifest entry, left out when
+absent. `--precision` (the `precision:*` label) sets the sample's value and that of masks without their own; a mask's
+own value is kept, and one approximate mask makes the sample's value `approximate`. The sample's tags include the
+masks' tags.
+
+corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
+precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
+gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
+join the usual categories and overlay folders. Exact and approximate metrics have different keys, so they are never
+one row. corpus-tune counts such a sample once, at the frame-weighted mean of its two costs.
+
 ## The band-guided path
 
 Samples whose `submission.json` carries a `combined-band` interaction record also get a `band-guided` row

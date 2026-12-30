@@ -11,6 +11,10 @@
  Guided-by-reference detection is not evaluated: the corpus mask would be its own reference.
  Refine-stroke floors and ceilings are not recorded, so only the band-driven fit is scored.
 
+ A frame is scored by its mask's precision, else its sample's.  A sample whose masks differ has one row
+ per precision on the per-frame, band-guided and first-fit paths: the sample's own precision keeps the
+ path, another gets a suffix (`per-frame/exact`).  The category is built from the plain path.
+
  A sample's score on a path is the mean over its frames; a category's aggregate
  (`kind/path/precision`) is the mean over its samples, so a long sequence weighs no more than a
  short one.  Holdout results carry aggregates only.  Any frame that cannot be read or detected
@@ -257,7 +261,15 @@ struct CorpusEvaluator: Sendable {
         var overlay: Overlay?
     }
 
+    /// A masked frame: its mask and the precision it is scored by.
+    private struct Work: Sendable {
+        let frame: CorpusFrame
+        let mask: String
+        let precision: Precision
+    }
+
     private struct FrameResult: Sendable {
+        let precision: Precision
         let order: Int
         let name: String
         let metrics: Metrics
@@ -316,18 +328,22 @@ struct CorpusEvaluator: Sendable {
     }
 
     /// The frames the per-frame path scores, each with its mask.
-    private func maskedFrames(_ s: CorpusSample) throws -> [(frame: CorpusFrame, mask: String)] {
+    private func maskedFrames(_ s: CorpusSample) throws -> [Work] {
+        func work(_ frame: CorpusFrame, _ mask: CorpusMask) throws -> Work {
+            Work(frame: frame, mask: mask.path,
+                 precision: try Precision(manifestValue: mask.precision ?? s.precision, sample: s.id))
+        }
         let frames = s.frames.sorted { $0.index < $1.index }
         if s.kind == "stationary" {
             guard s.masks.count == 1, let mask = s.masks.first else {
                 throw CorpusError("Corpus sample \(s.id): a stationary sample has one mask, not \(s.masks.count)")
             }
-            return frames.map { ($0, mask.path) }
+            return try frames.map { try work($0, mask) }
         }
         func stem(_ p: String) -> String {
             ((p as NSString).lastPathComponent as NSString).deletingPathExtension
         }
-        var out: [(frame: CorpusFrame, mask: String)] = []
+        var out: [Work] = []
         var used = Set<String>()
         for f in frames {
             let name = (f.path as NSString).lastPathComponent
@@ -338,7 +354,7 @@ struct CorpusEvaluator: Sendable {
             guard matches.count <= 1 else {
                 throw CorpusError("Corpus sample \(s.id): \(matches.count) masks apply to \(name)")
             }
-            if let m = matches.first { out.append((f, m.path)); used.insert(m.path) }
+            if let m = matches.first { out.append(try work(f, m)); used.insert(m.path) }
         }
         if let orphan = s.masks.first(where: { !used.contains($0.path) }) {
             throw CorpusError("Corpus sample \(s.id): mask \(orphan.path) applies to no frame")
@@ -347,28 +363,54 @@ struct CorpusEvaluator: Sendable {
     }
 
     func evaluate(_ s: CorpusSample) async throws -> [Evaluated] {
-        let precision = try Precision(manifestValue: s.precision, sample: s.id)
-        guard !s.frames.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no frames") }
-        let work = try maskedFrames(s)
-        guard !work.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no masked frame") }
+        let (precision, work) = try prepare(s)
         let keepOverlay = s.split == "dev"
-        var out = [try await perFrame(s, work, precision, keepOverlay)]
+        var out = try await perFrame(s, work, precision, keepOverlay)
         if s.kind == "stationary", masksDir == nil {
-            out.append(try await temporal(s, maskPath: work[0].mask, precision, keepOverlay))
+            // one mask, so one precision
+            out.append(try await temporal(s, maskPath: work[0].mask, work[0].precision, keepOverlay))
         }
-        if let guided = try await bandGuided(s, work, precision, keepOverlay) { out.append(guided) }
-        if let first = try await firstFit(s, work, precision, keepOverlay) { out.append(first) }
+        out += try await bandGuided(s, work, precision, keepOverlay)
+        out += try await firstFit(s, work, precision, keepOverlay)
         return out
     }
 
-    /// Only the per-frame row of `s`: no temporal or band-guided path, no overlay.  `corpus-tune`
-    /// scores candidate parameters with it.
-    func evaluatePerFrame(_ s: CorpusSample) async throws -> EvalSampleRow {
+    /// Only the per-frame rows of `s` (one per precision of its masks): no temporal or band-guided
+    /// path, no overlay.  `corpus-tune` scores candidate parameters with it.
+    func evaluatePerFrame(_ s: CorpusSample) async throws -> [EvalSampleRow] {
+        let (precision, work) = try prepare(s)
+        return try await perFrame(s, work, precision, false).map(\.row)
+    }
+
+    /// The sample's own precision and its masked frames.
+    private func prepare(_ s: CorpusSample) throws -> (Precision, [Work]) {
         let precision = try Precision(manifestValue: s.precision, sample: s.id)
         guard !s.frames.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no frames") }
         let work = try maskedFrames(s)
         guard !work.isEmpty else { throw CorpusError("Corpus sample \(s.id) has no masked frame") }
-        return try await perFrame(s, work, precision, false).row
+        return (precision, work)
+    }
+
+    /// One row per precision among `results`.  When the sample's masked frames differ, a precision
+    /// other than the sample's has it appended to the path.
+    private func rows(_ s: CorpusSample, path: String, _ results: [FrameResult], _ work: [Work],
+                      _ precision: Precision) -> [Evaluated] {
+        let mixed = Set(work.map(\.precision)).count > 1
+        let groups = Dictionary(grouping: results, by: \.precision)
+        let order = groups.keys.sorted {
+            if ($0 == precision) != ($1 == precision) { return $0 == precision }
+            return $0.rawValue < $1.rawValue
+        }
+        return order.map { key in
+            let group = groups[key]!
+            let worst = group.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
+            var made = row(s, path: path, key, reduced: group.map(\.reduced),
+                           metrics: CorpusScoring.mean(group.map(\.metrics)),
+                           frames: group.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
+                           frameCount: group.count)
+            if mixed, key != precision { made.path = "\(path)/\(key.rawValue)" }
+            return Evaluated(row: made, overlay: worst?.overlay)
+        }
     }
 
     private func row(_ s: CorpusSample, path: String, _ precision: Precision, reduced: [Bool],
@@ -381,8 +423,8 @@ struct CorpusEvaluator: Sendable {
             starVersions: nil)
     }
 
-    private func perFrame(_ s: CorpusSample, _ work: [(frame: CorpusFrame, mask: String)],
-                          _ precision: Precision, _ keepOverlay: Bool) async throws -> Evaluated {
+    private func perFrame(_ s: CorpusSample, _ work: [Work],
+                          _ precision: Precision, _ keepOverlay: Bool) async throws -> [Evaluated] {
         // A stationary sample's one mask is read once.
         let shared: SkyMask? = s.kind == "stationary" ? try loadMask(work[0].mask) : nil
         let results = try await concurrently(work) { i, item -> FrameResult in
@@ -421,23 +463,21 @@ struct CorpusEvaluator: Sendable {
                               detected: detected.horizonRows(), sourceHeight: image.height)
                 : nil
             return FrameResult(
-                order: i, name: (item.frame.path as NSString).lastPathComponent,
-                metrics: CorpusScoring.score(detected: detected, painted: painted, precision: precision),
+                precision: item.precision, order: i,
+                name: (item.frame.path as NSString).lastPathComponent,
+                metrics: CorpusScoring.score(
+                    detected: detected, painted: painted, precision: item.precision),
                 reduced: input.reduced, overlay: overlay)
         }
-        let worst = results.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
-        return Evaluated(
-            row: row(s, path: "per-frame", precision, reduced: results.map(\.reduced),
-                     metrics: CorpusScoring.mean(results.map(\.metrics)),
-                     frames: results.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
-                     frameCount: results.count),
-            overlay: worst?.overlay)
+        return rows(s, path: "per-frame", results, work, precision)
     }
 
-    /// The painter's band fit on every frame with a `combined-band` record; nil when there is none.
-    private func bandGuided(_ s: CorpusSample, _ work: [(frame: CorpusFrame, mask: String)],
-                            _ precision: Precision, _ keepOverlay: Bool) async throws -> Evaluated? {
-        struct Item: Sendable { let frame: CorpusFrame; let mask: String; let band: String }
+    /// The painter's band fit on every frame with a `combined-band` record; empty when there is none.
+    private func bandGuided(_ s: CorpusSample, _ work: [Work],
+                            _ precision: Precision, _ keepOverlay: Bool) async throws -> [Evaluated] {
+        struct Item: Sendable {
+            let frame: CorpusFrame; let mask: String; let precision: Precision; let band: String
+        }
         var items: [Item] = []
         for record in s.interaction.sorted(by: { $0.frame < $1.frame })
         where record.method == Submission.bandMethod {
@@ -450,9 +490,9 @@ struct CorpusEvaluator: Sendable {
                 throw CorpusError("Corpus sample \(s.id): the interaction record names \(record.frame), "
                                     + "which is not a masked frame")
             }
-            items.append(Item(frame: hit.frame, mask: hit.mask, band: band))
+            items.append(Item(frame: hit.frame, mask: hit.mask, precision: hit.precision, band: band))
         }
-        guard !items.isEmpty else { return nil }
+        guard !items.isEmpty else { return [] }
         let results = try await concurrently(items) { i, item -> FrameResult in
             let input = inputPath(item.frame)
             let image = try loadImage(input.path)
@@ -480,24 +520,23 @@ struct CorpusEvaluator: Sendable {
                               detected: detected.horizonRows(), sourceHeight: image.height)
                 : nil
             return FrameResult(
-                order: i, name: (item.frame.path as NSString).lastPathComponent,
-                metrics: CorpusScoring.score(detected: detected, painted: painted, precision: precision),
+                precision: item.precision, order: i,
+                name: (item.frame.path as NSString).lastPathComponent,
+                metrics: CorpusScoring.score(
+                    detected: detected, painted: painted, precision: item.precision),
                 reduced: input.reduced, overlay: overlay)
         }
-        let worst = results.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
-        return Evaluated(
-            row: row(s, path: "band-guided", precision, reduced: results.map(\.reduced),
-                     metrics: CorpusScoring.mean(results.map(\.metrics)),
-                     frames: results.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
-                     frameCount: results.count),
-            overlay: worst?.overlay)
+        return rows(s, path: "band-guided", results, work, precision)
     }
 
     /// The automatic mask star showed on every recorded frame, scored as stored; no detector runs.
-    /// Nil when the sample has no interaction records.
-    private func firstFit(_ s: CorpusSample, _ work: [(frame: CorpusFrame, mask: String)],
-                          _ precision: Precision, _ keepOverlay: Bool) async throws -> Evaluated? {
-        struct Item: Sendable { let frame: CorpusFrame; let mask: String; let first: String }
+    /// Empty when the sample has no interaction records.
+    private func firstFit(_ s: CorpusSample, _ work: [Work],
+                          _ precision: Precision, _ keepOverlay: Bool) async throws -> [Evaluated] {
+        struct Item: Sendable {
+            let frame: CorpusFrame; let mask: String; let precision: Precision; let first: String
+            let starVersion: String
+        }
         var items: [Item] = []
         for record in s.interaction.sorted(by: { $0.frame < $1.frame }) {
             guard let hit = work.first(where: {
@@ -506,9 +545,10 @@ struct CorpusEvaluator: Sendable {
                 throw CorpusError("Corpus sample \(s.id): the interaction record names \(record.frame), "
                                     + "which is not a masked frame")
             }
-            items.append(Item(frame: hit.frame, mask: hit.mask, first: record.firstMaskPath))
+            items.append(Item(frame: hit.frame, mask: hit.mask, precision: hit.precision,
+                              first: record.firstMaskPath, starVersion: record.starVersion))
         }
-        guard !items.isEmpty else { return nil }
+        guard !items.isEmpty else { return [] }
         let results = try await concurrently(items) { i, item -> FrameResult in
             let input = inputPath(item.frame)
             let image = try loadImage(input.path)
@@ -521,17 +561,19 @@ struct CorpusEvaluator: Sendable {
                               detected: detected.horizonRows(), sourceHeight: image.height)
                 : nil
             return FrameResult(
-                order: i, name: (item.frame.path as NSString).lastPathComponent,
-                metrics: CorpusScoring.score(detected: detected, painted: painted, precision: precision),
+                precision: item.precision, order: i,
+                name: (item.frame.path as NSString).lastPathComponent,
+                metrics: CorpusScoring.score(
+                    detected: detected, painted: painted, precision: item.precision),
                 reduced: input.reduced, overlay: overlay)
         }
-        let worst = results.max { CorpusScoring.badness($0.metrics) < CorpusScoring.badness($1.metrics) }
-        var made = row(s, path: "first-fit", precision, reduced: results.map(\.reduced),
-                       metrics: CorpusScoring.mean(results.map(\.metrics)),
-                       frames: results.map { EvalFrameRow(name: $0.name, metrics: $0.metrics) },
-                       frameCount: results.count)
-        made.starVersions = Array(Set(s.interaction.map(\.starVersion))).sorted()
-        return Evaluated(row: made, overlay: worst?.overlay)
+        return rows(s, path: "first-fit", results, work, precision).map { evaluated in
+            var evaluated = evaluated
+            let versions = items.filter { $0.precision.rawValue == evaluated.row.precision }
+                .map(\.starVersion)
+            evaluated.row.starVersions = Array(Set(versions)).sorted()
+            return evaluated
+        }
     }
 
     private func temporal(_ s: CorpusSample, maskPath: String, _ precision: Precision,
