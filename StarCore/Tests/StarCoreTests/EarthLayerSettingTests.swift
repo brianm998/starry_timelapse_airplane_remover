@@ -132,7 +132,9 @@ final class EarthLayerSettingTests: FrameHarnessTestCase {
             if method == .dirty {
                 XCTAssertEqual(out.max(), 0, "the frame minus its own ground")
             } else {
-                XCTAssertEqual(out, ground, "\(method): the output's ground")
+                // the removal blend truncates, so a pixel painted with itself can lose one count
+                let worst = zip(out, ground).map { abs(Int($0) - Int($1)) }.max() ?? .max
+                XCTAssertLessThanOrEqual(worst, 1, "\(method): the output's ground")
             }
             h.cleanUp()
         }
