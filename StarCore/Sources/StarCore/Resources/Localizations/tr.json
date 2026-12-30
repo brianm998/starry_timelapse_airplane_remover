@@ -1389,5 +1389,6 @@
   "ui.horizon_submission.scope.frame": "Yalnızca bu kare",
   "ui.horizon_submission.use_set": "Setin ayrıntılarını kullan",
   "error.invalid_frame_rate": "Geçersiz kare hızı: {0}",
-  "ui.blob_reference_size_note": "Boyutlar ve mesafeler, uzun kenarı 6000 piksel olan kareler için verilmiştir ve bu dizinin karelerine göre ölçeklenir."
+  "ui.blob_reference_size_note": "Boyutlar ve mesafeler, uzun kenarı 6000 piksel olan kareler için verilmiştir ve bu dizinin karelerine göre ölçeklenir.",
+  "ui.blob_arg.min_pixel_intensity": "Fark görüntüsünde yoğunluk değişimi bundan az olan pikseller leke başlatamaz.\nDüşük değerler daha çok leke verir.\nGürültülü bir karede bu düzey gürültüyle birlikte yükselir."
 }

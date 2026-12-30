@@ -1389,5 +1389,6 @@
   "ui.horizon_submission.scope.frame": "Solo questo fotogramma",
   "ui.horizon_submission.use_set": "Usa i dati dell'insieme",
   "error.invalid_frame_rate": "Frequenza fotogrammi non valida: {0}",
-  "ui.blob_reference_size_note": "Dimensioni e distanze sono indicate per fotogrammi di 6000 pixel sul lato lungo e vengono adattate in scala ai fotogrammi di questa sequenza."
+  "ui.blob_reference_size_note": "Dimensioni e distanze sono indicate per fotogrammi di 6000 pixel sul lato lungo e vengono adattate in scala ai fotogrammi di questa sequenza.",
+  "ui.blob_arg.min_pixel_intensity": "I pixel dell'immagine differenza con una variazione di intensità inferiore a questa non possono avviare macchie.\nValori più bassi producono più macchie.\nIn un fotogramma rumoroso la soglia sale con il rumore."
 }
