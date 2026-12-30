@@ -35,8 +35,11 @@ struct CorpusManifestMask: Codable, Sendable, Equatable {
     var sha256: String
     /// `all` for a stationary mask, else a frame name.
     var appliesTo: String?
+    /// This mask's own precision; nil takes the sample's.
+    var precision: String? = nil
+    var tags: [String]? = nil
 
-    enum CodingKeys: String, CodingKey { case file, sha256, appliesTo = "applies_to" }
+    enum CodingKeys: String, CodingKey { case file, sha256, precision, tags, appliesTo = "applies_to" }
 }
 
 /// What the user did in the painter on one masked frame.
@@ -97,6 +100,9 @@ struct CorpusMask: Sendable, Equatable {
     let path: String
     /// `all`, a frame name, or nil when the manifest does not say.
     let appliesTo: String?
+    /// The mask's own precision; nil takes the sample's.
+    var precision: String? = nil
+    var tags: [String]? = nil
 }
 
 struct CorpusInteraction: Sendable, Equatable {
@@ -221,7 +227,9 @@ enum CorpusLoader {
             }
             var masks: [CorpusMask] = []
             for m in s.masks {
-                masks.append(CorpusMask(path: try resolve(m.file, m.sha256), appliesTo: m.appliesTo))
+                masks.append(CorpusMask(
+                    path: try resolve(m.file, m.sha256), appliesTo: m.appliesTo,
+                    precision: m.precision, tags: m.tags))
             }
 
             var interaction: [CorpusInteraction] = []

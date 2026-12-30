@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
@@ -148,11 +149,76 @@ class HorizonSubmissionPromptDialogTest {
         show(model(stationary = false))
         onNodeWithText("Send these 13 horizons?").assertExists()
         node("set_explanation").assertExists()
-        onNodeWithText("All 13 painted frames are sent together as one submission. The picture shows one of them.").assertExists()
+        onNodeWithText("The 13 selected frames are sent together as one submission.").assertExists()
         onNodeWithText("Are these horizons exact, or approximate (trees, branches, complex obstructions)?").assertExists()
         onNodeWithText("Send 13 horizons").assertExists()
         node("send").performClick()
         onNodeWithText("Before sending, say whether these horizons are exact", substring = true).assertExists()
+    }
+
+    @Test fun theStripChoosesWhichFramesAreSent() = runComposeUiTest {
+        stub.painted = (0 until 13).toList()
+        show(model(stationary = false))
+        onNodeWithText("Frame 0, 1 of 13").assertExists()
+        node("frame.0").assertIsSelected()
+        node("include_all").assertDoesNotExist()
+
+        node("include.1").performScrollTo().performClick()
+        onNodeWithText("Send 12 horizons").assertExists()
+        node("include_all").assertExists()
+        node("include_all").performScrollTo().performClick()
+        onNodeWithText("Send 13 horizons").assertExists()
+
+        node("frame.2").performScrollTo().performClick()
+        onNodeWithText("Frame 2, 3 of 13").assertExists()
+        onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        onNodeWithText("Frame 3, 4 of 13").assertExists()
+        onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        onNodeWithText("Frame 2, 3 of 13").assertExists()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        assertEquals(emptyList(), sent)
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        assertEquals(1, notNow)
+    }
+
+    @Test fun aFrameGetsItsOwnDetailsAndGivesThemUp() = runComposeUiTest {
+        stub.painted = (0 until 13).toList()
+        show(model(stationary = false))
+        node("precision.exact").performScrollTo().performClick()
+        node("scope.all").assertIsSelected()
+        node("use_set").assertDoesNotExist()
+        onNodeWithText("● Approximate", useUnmergedTree = true).assertDoesNotExist()
+
+        node("scope.frame").performScrollTo().performClick()
+        onNodeWithText("Is this horizon exact, or approximate (trees, branches, complex obstructions)?").assertExists()
+        node("precision.approximate").performScrollTo().performClick()
+        node("instruction").assertExists()
+        node("back").assertExists()
+        onNodeWithText("● Approximate", useUnmergedTree = true).assertExists()
+        node("use_set").performScrollTo().performClick()
+        node("use_set").assertDoesNotExist()
+        node("instruction").assertDoesNotExist()
+        node("precision.exact").assertIsSelected()
+
+        node("precision.approximate").performScrollTo().performClick()
+        node("send").performClick()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT, sent.single().precision)
+        assertEquals(listOf(0), sent.single().frameDetailsList.map { it.frameIndex })
+    }
+
+    @Test fun withoutAStripThereIsNoScopeChoice() = runComposeUiTest {
+        show(model())
+        node("scope.all").assertDoesNotExist()
+        node("scope.frame").assertDoesNotExist()
+    }
+
+    @Test fun withNothingIncludedSendIsDisabled() = runComposeUiTest {
+        stub.painted = listOf(0, 1)
+        show(model(stationary = false))
+        node("include.0").performScrollTo().performClick()
+        node("send").assertIsEnabled()
+        node("include.1").performScrollTo().performClick()
+        node("send").assertIsNotEnabled()
     }
 
     @Test fun oneHorizonReadsAsBefore() = runComposeUiTest {

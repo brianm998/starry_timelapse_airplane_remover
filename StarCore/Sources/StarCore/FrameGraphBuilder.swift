@@ -375,6 +375,15 @@ public final actor FrameGraphBuilder {
         let current = ArtifactInputs.current(from: config, inputFrames: inputFrames)
         let stored = ArtifactInputs.load(fromTempOutputPath: config.tempOutputPath)
         let stale = current.staleStages(comparedTo: stored)
+        // The pictures of an input frame that was re-exported under the same name are of the old one.  They are only
+        // display copies, made again when next missing, so this does not wait on `reprocessOnSettingsChange`.
+        if let stored {
+            for frameIndex in current.changedInputFrames(comparedTo: stored) {
+                framesByIndex[frameIndex]?.imageAccessor.deleteImages(frameIndex: frameIndex,
+                                                                     ofTypes: [.original],
+                                                                     atSizes: [.preview, .thumbnail])
+            }
+        }
         // Single frames whose override moved, apart from the sequence-wide stages.
         let overridden = await framesAffectedByOverrides(current, comparedTo: stored,
                                                          frames: frames)
@@ -984,8 +993,7 @@ public final actor FrameGraphBuilder {
         // per-frame detection and nothing to accumulate.
         let temporalStaticHorizon = hasHorizon && !hasStaticReferenceHorizon
           && !config.tripodHeadWasMoving && config.useTemporalStaticHorizon
-        let processEarth = config.allowEarthAlignment &&
-          config.tripodHeadWasMoving // keypoints not used when stationary
+        let processEarth = config.alignsEarth // keypoints not used when stationary
 
         var mergedHorizonOps: [Int: Operation] = [:]
         // The static case runs exactly one horizon merge for the whole sequence, so it
@@ -1580,7 +1588,7 @@ public final actor FrameGraphBuilder {
               afterAbort?()
           },
           // the ground is validated in a second pass over the frames, moving sequences only
-          progressPasses: config.allowEarthAlignment && config.tripodHeadWasMoving ? 2 : 1
+          progressPasses: config.alignsEarth ? 2 : 1
         )
         validationOp.qualityOfService = .userInteractive
         Log.d("\(homographyOps.count) homographyOps")

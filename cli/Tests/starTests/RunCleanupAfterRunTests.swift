@@ -40,9 +40,10 @@ final class RunCleanupAfterRunTests: XCTestCase {
     }
 
     private func cleanUp(keepTempFiles: Bool = false, frameErrors: [String] = [],
-                         rendered: RunCleanup.Rendered?) async -> Bool {
+                         rendered: RunCleanup.Rendered?, lastFrameIndex: Int? = nil) async -> Bool {
         await cleanUpAfterRun(config: config, configPath: configPath, keepTempFiles: keepTempFiles,
-                              frameErrors: frameErrors, rendered: rendered)
+                              frameErrors: frameErrors, rendered: rendered,
+                              coveredLastFrame: runCoversLastFrame(lastFrameIndex: lastFrameIndex, frameCount: 10))
     }
 
     private var framesAndOutputExist: Bool {
@@ -117,6 +118,34 @@ final class RunCleanupAfterRunTests: XCTestCase {
         XCTAssertTrue(framesAndOutputExist)
         XCTAssertTrue(tempWorkingFilesExist)
         XCTAssertFalse(marked)
+    }
+
+    /// `--last-frame` short of the end: the full run that follows needs the working files, with or without a video.
+    func testAPartialRunKeepsTheWorkingFilesAndDoesNotMarkTheConfig() async {
+        for video in [nil, rendered] {
+            let removed = await cleanUp(rendered: video, lastFrameIndex: 8)
+
+            XCTAssertFalse(removed)
+            XCTAssertTrue(framesAndOutputExist)
+            XCTAssertTrue(tempWorkingFilesExist)
+            XCTAssertFalse(marked)
+        }
+    }
+
+    func testALastFrameAtTheEndOfTheSequenceCleansUp() async {
+        let removed = await cleanUp(rendered: rendered, lastFrameIndex: 9)
+
+        XCTAssertTrue(removed)
+        XCTAssertFalse(tempWorkingFilesExist)
+        XCTAssertTrue(marked)
+    }
+
+    func testALastFramePastTheEndOfTheSequenceCleansUp() async {
+        let removed = await cleanUp(rendered: nil, lastFrameIndex: 999)
+
+        XCTAssertFalse(removed)
+        XCTAssertFalse(tempWorkingFilesExist)
+        XCTAssertTrue(marked)
     }
 
     func testFrameErrorsKeepEverything() async {

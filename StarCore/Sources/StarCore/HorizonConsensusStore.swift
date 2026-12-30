@@ -19,8 +19,7 @@ extension HorizonConsensus {
     /// camera, with horizon detection and earth alignment on, and the setting itself on.
     /// Painted references anchor it rather than switch it off.
     public static func applies(to config: Config) -> Bool {
-        config.useHorizonConsensus && config.tripodHeadWasMoving
-          && config.horizonDetectionEnabled && config.allowEarthAlignment
+        config.useHorizonConsensus && config.alignsEarth
     }
 }
 

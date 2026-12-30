@@ -167,7 +167,8 @@ OCVFeatureSetRef ia_debug_akaze_opencv(MatWrapperRef img, MatWrapperRef mask,
 //
 // imageWidth/imageHeight are the full-resolution frame's, which the keypoints are in.  The
 // ground is fitted as a camera rotation about the frame's centre, so earth alignment
-// needs them and fails without; the sky does not read them.
+// needs them and fails without.  The sky uses them to widen its star search on frames above
+// 24 MP and to lay out the starMatched/starAvailable grid, and does neither without them.
 //
 // The ground's focal length is calibrated from the frame's own correspondences.  A positive
 // forcedGroundFocalLength skips that and fits at it, for a frame whose ground cannot show the

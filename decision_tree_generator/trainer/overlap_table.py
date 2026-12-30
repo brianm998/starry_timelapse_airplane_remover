@@ -39,8 +39,12 @@ FEATURES = ("size,width,height,centerX,centerY,minX,minY,maxX,maxY,hypotenuse,as
             "pixelBorderAmount,averageLineVariance,medianLineVariance,lineLength,nearbyDirectOverlapScore,"
             "boundingBoxOverlapScore,lineIntensityScore,linePixelScore,borderBrightness,bunchCount,medianBunchSize,"
             "maxBunchSize,neighborLineThetaScore,neighborLineRhoScore,neighborLineSizeScore,neighborLineBrightnessScore,"
-            "neighborLineDistanceScore").split(",")
-WIDTH = len(FEATURES) + 1
+            "neighborLineDistanceScore,"
+            "hypotenuseByDiagonal,lineLengthByDiagonal,averageLineVarianceByDiagonal,medianLineVarianceByDiagonal,"
+            "lineIntensityScoreByDiagonal,linePixelScoreByDiagonal,bunchCountScaled,medianBunchSizeByArea,"
+            "maxBunchSizeByArea,numberOfNearbyOutliersScaled,neighborLineThetaScoreScaled,neighborLineRhoScoreScaled,"
+            "neighborLineSizeScoreScaled,neighborLineBrightnessScoreScaled,neighborLineDistanceScoreScaled").split(",")
+OLD_WIDTH = 35  # values in a file written before the resolution independent features
 NUMBER = re.compile(r"^\d+$")
 REMOVE, KEEP, NONE = "overlap-remove", "overlap-keep", "none"
 
@@ -77,7 +81,7 @@ def label_run_blobs(lab_blobs, lab_dec, run_blobs):
 
 
 def feature_rows(path):
-    """id -> list of 35 value texts; rows of the wrong width or with an unusable id are dropped (as build_table.py)."""
+    """id -> list of one value text per feature (OLD_WIDTH rows are filled with 0); rows of the wrong width or with an unusable id are dropped (as build_table.py)."""
     rows, dropped = {}, 0
     if not Path(path).exists():
         return rows, 0
@@ -85,7 +89,7 @@ def feature_rows(path):
         if not row.strip():
             continue
         cells = row.split(",")
-        if len(cells) != WIDTH:
+        if len(cells) not in (OLD_WIDTH + 1, len(FEATURES) + 1):
             dropped += 1
             continue
         try:
@@ -96,7 +100,8 @@ def feature_rows(path):
         if not (0 <= gid_value <= 65535):
             dropped += 1
             continue
-        rows[int(gid_value)] = [c.strip() for c in cells[1:]]
+        values = [c.strip() for c in cells[1:]]
+        rows[int(gid_value)] = values + ["0"] * (len(FEATURES) - len(values))
     return rows, dropped
 
 

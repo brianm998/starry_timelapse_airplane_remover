@@ -220,6 +220,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      (AlignmentValidationOp.validateMovingEarthAlignment, GroundFocalConsensus).
     public static let earthAlignmentAlgorithmVersion = 3
 
+    /// Which version of the frame-size scaling of the alignment tolerances
+    /// (`HomographyResultsCodable.frameScale`) fitted and judged the stored homographies.
+    ///
+    /// Recorded only for frames the scaling changes (above 24 MP), so their sequences are
+    /// re-aligned once on resume and no other record moves.
+    ///
+    /// - 1: the first scaled limits.  A record without the key, from such a sequence, was made
+    ///      with the unscaled ones.
+    public static let frameScaledAlignmentVersion = 1
+
     /// Which version of the outlier detection *code* (blob finding, connecting, trimming and the
     /// features computed for each group) produced the stored outlier groups: the lever for a
     /// change there, which invalidates the groups and the output painted from them and keeps the
@@ -468,18 +478,21 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             "alignmentAlgorithmVersion":     str(alignmentAlgorithmVersion),
             "intermediateFormatVersion":     str(intermediateFormatVersion),
         ]
-        // A fixed camera has no ground to align: the earth branch median merges the
-        // static neighbours instead, and reads none of the earth settings.
-        if !config.tripodHeadWasMoving {
+        // Only a moving camera with a horizon has a ground to align or not.  A fixed one median
+        // merges the static neighbours instead, and reads none of the earth settings.
+        if !(config.tripodHeadWasMoving && config.horizonDetectionEnabled) {
             inputs.removeValue(forKey: "allowEarthAlignment")
         }
         // The ground fit's version, where there is a ground fit: see
-        // `earthAlignmentAlgorithmVersion`, and the condition FrameGraphBuilder builds
-        // the earth homography ops under.
-        if config.tripodHeadWasMoving && config.allowEarthAlignment &&
-             config.horizonDetectionEnabled
-        {
+        // `earthAlignmentAlgorithmVersion`, and `Config.alignsEarth`, which FrameGraphBuilder
+        // builds the earth homography ops under.
+        if config.alignsEarth {
             inputs["earthAlignmentAlgorithmVersion"] = str(earthAlignmentAlgorithmVersion)
+        }
+        if HomographyResultsCodable.frameScale(imageWidth: config.imageWidth,
+                                               imageHeight: config.imageHeight) > 1
+        {
+            inputs["frameScaledAlignmentVersion"] = str(frameScaledAlignmentVersion)
         }
         return inputs
     }
@@ -527,9 +540,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var inputs: [String: String] = [
             "tripodHeadWasMoving": str(config.tripodHeadWasMoving),
         ]
-        guard config.tripodHeadWasMoving, config.horizonDetectionEnabled,
-              config.allowEarthAlignment
-        else { return inputs }
+        guard config.alignsEarth else { return inputs }
         inputs["useHorizonConsensus"] = str(config.useHorizonConsensus)
         if config.useHorizonConsensus {
             inputs["horizonConsensusAlgorithmVersion"] = str(HorizonConsensus.algorithmVersion)
@@ -594,9 +605,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             // Decides whether the sky is composited back over the ground at all.
             "horizonDetectionEnabled":              str(config.horizonDetectionEnabled),
         ]
-        // Which layer the sky is composited over — but only where there are two layers.
+        // Which layer the sky is composited over — but only where the setting chooses it.
         // A fixed camera never aligns the ground, whatever this says.
-        if config.tripodHeadWasMoving {
+        if config.tripodHeadWasMoving && config.horizonDetectionEnabled {
             inputs["allowEarthAlignment"] = str(config.allowEarthAlignment)
         }
         // The quality the output JPEGs are written at, when the user overrode the input's.
@@ -727,8 +738,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
                          "staticNeighborFrameOverrides"],
         .keypoints: ["alignmentGroundHorizonExtension"],
+        // `allowEarthAlignment` is only recorded where it is read (a moving camera with a
+        // horizon); leaving that state changes a recorded key of its own.
         .alignment: ["homographySmoothingEpsilon", "pixelThreshold",
-                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
+                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
+                     "allowEarthAlignment"],
+        .output: ["allowEarthAlignment"],
         // a fixed camera's counts, carried over from the alignment of a record whose current
         // one builds no static earth merge
         .alignedMerge: ["numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
@@ -738,6 +753,21 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     static let keysMovedToTheMergeStage = [
         "pixelThreshold", "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
     ]
+
+    /// The indices of the input frames that are still under the same name as in `other` but whose size or modification
+    /// time differ, in frame order.  Stops at the first name that differs: past it the indices no longer line up.
+    public func changedInputFrames(comparedTo other: ArtifactInputs) -> [Int] {
+        guard let new = inputFrames, let old = other.inputFrames else { return [] }
+        var ret: [Int] = []
+        for i in 0..<min(old.count, new.count) {
+            guard old[i].name == new[i].name else { break }
+            guard let s0 = old[i].size, let m0 = old[i].mtime,
+                  let s1 = new[i].size, let m1 = new[i].mtime,
+                  s0 != s1 || m0 != m1 else { continue }
+            ret.append(i)
+        }
+        return ret
+    }
 
     /// Which recorded settings differ from `other`, per stage, as
     /// `"name 2000 -> 3000"` strings ready for a log line.
@@ -802,18 +832,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                   "input frames: frame \(common) was \(old[common].name), now " +
                   "\(new[common].name) (\(old.count) -> \(new.count) frames)")
             }
-            var changed = 0
-            var first: String? = nil
-            for i in 0..<common {
-                guard let s0 = old[i].size, let m0 = old[i].mtime,
-                      let s1 = new[i].size, let m1 = new[i].mtime,
-                      s0 != s1 || m0 != m1 else { continue }
-                changed += 1
-                if first == nil { first = new[i].name }
-            }
-            if changed > 0, let first {
+            let changed = changedInputFrames(comparedTo: other)
+            if let first = changed.first {
                 ret[.horizon, default: []].append(
-                  "input frame contents changed for \(changed) frame(s), first \(first)")
+                  "input frame contents changed for \(changed.count) frame(s), first \(new[first].name)")
             }
         }
         return ret

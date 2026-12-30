@@ -7,7 +7,8 @@ import StarCore
 // keyboardShortcut(KeyEquivalent("\t")) never fires. Drop this
 // NSView into the hierarchy to intercept tab keyDown directly.
 struct TabCatcher: NSViewRepresentable {
-    let onTab: () -> Void
+    /// False passes the key on, to whatever else wants it.
+    let onTab: () -> Bool
 
     func makeNSView(context: Context) -> NSView {
         let view = KeyCatchingView()
@@ -23,12 +24,10 @@ struct TabCatcher: NSViewRepresentable {
     }
 
     private class KeyCatchingView: NSView {
-        var onTab: (() -> Void)?
+        var onTab: (() -> Bool)?
         override var acceptsFirstResponder: Bool { true }
         override func keyDown(with event: NSEvent) {
-            if event.keyCode == 48 {
-                onTab?()
-            } else {
+            if event.keyCode != 48 || onTab?() != true {
                 super.keyDown(with: event)
             }
         }
@@ -178,7 +177,7 @@ struct StarCommands: Commands {
                 }
                 .environment(viewModel)
                 .keyboardShortcut("h", modifiers: [])
-                .disabled(viewModel.isProcessingModalUp)
+                .disabled(viewModel.isDialogUp)
 
                 // Toggle side panels. The tab keyboard shortcut for this
                 // is handled by TabCatcher inside ImageSequenceView, since
