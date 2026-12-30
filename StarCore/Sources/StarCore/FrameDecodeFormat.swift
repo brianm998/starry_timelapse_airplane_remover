@@ -208,6 +208,11 @@ public struct VideoProbe: Sendable, Equatable {
                           pixelFormat: probe.pixelFormat, color: probe.color)
     }
 
+    /// A header is only what the file claims, and these values size arrays and buffers: far beyond any real video, what is past
+    /// them is taken to be wrong.
+    static let maxFrameCount = 100_000_000
+    static let maxDimension = 65_536
+
     /// The `key=value` lines ffprobe prints.
     static func keyValues(_ output: String) -> [String: String] {
         var values: [String: String] = [:]
@@ -223,18 +228,19 @@ public struct VideoProbe: Sendable, Equatable {
         let values = keyValues(output)
         guard let width = values["width"].flatMap({ Int($0) }),
               let height = values["height"].flatMap({ Int($0) }),
-              width > 0, height > 0 else { return nil }
+              (1...maxDimension).contains(width), (1...maxDimension).contains(height) else { return nil }
 
-        var frames = values["nb_frames"].flatMap { Int($0) }
+        var frames = values["nb_frames"].flatMap { Int($0) }.flatMap { (1...maxFrameCount).contains($0) ? $0 : nil }
         var exact = true
-        if frames == nil || frames == 0 {
-            frames = nil
+        if frames == nil {
             exact = false
             if let duration = values["duration"].flatMap({ Double($0) }),
                let rate = ["r_frame_rate", "avg_frame_rate"].lazy
                  .compactMap({ values[$0].flatMap(FrameRate.framesPerSecond(parsing:)) }).first,
-               duration > 0 {
-                frames = Int((duration * rate).rounded())
+               duration.isFinite, duration > 0 {
+                // Checked as a Double: converting one that is infinite or past `Int.max` traps.
+                let estimate = (duration * rate).rounded()
+                if estimate >= 1, estimate <= Double(maxFrameCount) { frames = Int(estimate) }
             }
         }
         return VideoProbe(width: width, height: height, frameCount: frames, frameCountIsExact: exact && frames != nil,

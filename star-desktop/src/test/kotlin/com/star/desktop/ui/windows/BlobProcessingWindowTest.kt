@@ -2,6 +2,9 @@ package com.star.desktop.ui.windows
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.star.desktop.data.BlobSource
 import com.star.desktop.i18n.Strings
@@ -110,6 +113,13 @@ class BlobProcessingWindowTest {
         } finally {
             scene.close()
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun theWindowSaysWhichFrameSizeTheValuesAreFor() = runComposeUiTest {
+        val m = model(FakeSource { t, _ -> response(t, editable = false) })
+        setContent { StarTheme { BlobProcessingWindowView(true, DetectionType.DETECTION_MILD, onSelectType = {}, model = m) } }
+        onNodeWithText("Sizes and distances are given for frames 6000 pixels on the long side", substring = true).assertExists()
     }
 
     private fun colours(b: org.jetbrains.skia.Bitmap): Int {

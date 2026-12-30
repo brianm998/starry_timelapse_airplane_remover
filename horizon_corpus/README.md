@@ -256,6 +256,45 @@ gate wants the baseline made from exactly that manifest, so they land together).
 and state, so the nightly run does not file a second one. If MASON is down, the entry stays where it is and the
 nightly run files the task later.
 
+### Reviewing from another program
+
+The same list and decisions as JSON, for GitHub uploads and for the owner's drafts (the Horizon Review app). Only the
+answer goes to standard output; everything else goes to standard error.
+
+```
+python3 horizon_corpus/review.py list --json
+python3 horizon_corpus/review.py decide --json < request.json
+```
+
+A **local** draft is a folder in `incoming/` with a plain name that is not 16 hex digits and whose `submission.json`
+says `"source": "owner-import-p0"`. Every other submission here is an upload (`"origin": "github"`).
+
+`list` prints `{"schema": 1, "github_error": null, "submissions": [...]}`, oldest first, and exits 1 only when the
+corpus cannot be read. When GitHub (or the Keychain token) fails, `github_error` says why, the list still comes and
+uploads cannot be decided. Each submission:
+
+| key | value |
+|---|---|
+| `id`, `origin`, `folder`, `created` | `origin` is `github` or `local`; `folder` is absolute |
+| `kind`, `sequence`, `width`, `height`, `bit_depth`, `format`, `frame_count` | from `sequence`; null when absent. `frame_count` is the whole sequence's |
+| `precision`, `tags`, `notes`, `import_problems` | the submitted values; `precision` is null when unreviewed |
+| `findings` | `{lines, duplicate_of, first_fit}`; each `first_fit` record also has `text` and `bad` (over the nightly's thresholds) |
+| `frames[]` | `{name, file, index, role}` |
+| `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""` |
+| `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
+| `issue`, `issue_url`, `state` | null for a local draft |
+| `can_decide`, `why_not` | false with the reason when `review/findings.json` is missing, an upload has no open issue or GitHub failed, the folder is already in the corpus, or `submission.json` is unreadable or unsafe |
+
+File paths are relative to `folder`. A submission with a path the drain would refuse, or a link leading out of the
+folder, is listed with `why_not` and empty `frames`, `masks` and `interaction`.
+
+`decide` reads `{"id", "decision": "accept"|"reject", "precision", "tags", "frames"}` (`frames` as in "Deciding per
+frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A submission that `list` gives
+`can_decide: false` is refused and nothing changes. An upload is decided as the page decides it. A local draft never
+touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
+runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
+pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
+
 ### The desktop notification
 
 When a pass downloads submissions, the drain runs `terminal-notifier` ("N new submissions downloaded. Click to

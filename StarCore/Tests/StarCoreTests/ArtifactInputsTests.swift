@@ -639,6 +639,8 @@ final class ArtifactInputsTests: XCTestCase {
                                             String(ArtifactInputs.mergeAlgorithmVersion),
                                           "numberStaticNeighborFrames": "16",
                                           "staticNeighborFrameOverrides": "[]",
+                                          "mergeExcludesWarpedGround":
+                                            String(onConfig.starMergeExcludesWarpedGround),
                                           "cloudAwareMergeAlgorithmVersion":
                                             String(ArtifactInputs.cloudAwareMergeAlgorithmVersion)])
         XCTAssertNil(on.stages[ArtifactStage.alignment.rawValue]?["cloudAwareMerge"],
@@ -737,6 +739,30 @@ final class ArtifactInputsTests: XCTestCase {
             XCTAssertEqual(now.staleStages(comparedTo: before),
                            [.alignedMerge, .outliers, .output])
             XCTAssertTrue(now.earthMergeIsStale(comparedTo: before))
+        }
+    }
+
+    /// The star merge leaves warped ground out on the CPU and the GPU alike, so a stored merge
+    /// recorded as made without that (a GPU merge, before its kernels read the mask) is rebuilt.
+    func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        for useGPU in [false, true] {
+            var on = config()
+            on.useGPUForMerge = useGPU
+            let now = ArtifactInputs.current(from: on)
+            XCTAssertTrue(on.starMergeExcludesWarpedGround, "useGPUForMerge \(useGPU)")
+            XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
+
+            var stages = now.stages
+            stages[merge]?["mergeExcludesWarpedGround"] = "false"
+            let envelopeMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+            XCTAssertEqual(now.staleStages(comparedTo: envelopeMade), [.alignedMerge, .outliers, .output])
+            XCTAssertFalse(now.earthMergeIsStale(comparedTo: envelopeMade))
+
+            var noHorizon = on
+            noHorizon.horizonDetectionEnabled = false
+            XCTAssertFalse(noHorizon.starMergeExcludesWarpedGround)
+            XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
         }
     }
 
@@ -1006,17 +1032,28 @@ final class ArtifactInputsTests: XCTestCase {
                          .staleStages(comparedTo: before), [])
     }
 
-    func testARecordWithoutTheNewOutlierKeysStillMatches() {
+    /// Such a record was made by version 1, before the blob steps scaled with the frame's size.
+    func testARecordFromOutlierVersionOneRebuildsTheOutliersAndOutputOnly() {
         for type in DetectionType.allCases {
             var c = customConfig()
             c.detectionType = type
             let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
             XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
                            "\(ArtifactInputs.outlierAlgorithmVersion)")
+            let one = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: "1")
+            XCTAssertEqual(current.staleStages(comparedTo: one), [.outliers, .output], "\(type)")
             var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
             old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
-            XCTAssertEqual(current.staleStages(comparedTo: old), [], "\(type)")
+            XCTAssertEqual(current.staleStages(comparedTo: old), [.outliers, .output], "\(type)")
         }
+    }
+
+    /// A record without the custom steps' digest is still not stale for lacking it.
+    func testARecordWithoutTheCustomStepsDigestStillMatches() {
+        let c = customConfig()
+        let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+        let old = record(current, withOutlierInput: "customStepsDigest", setTo: nil)
+        XCTAssertEqual(current.staleStages(comparedTo: old), [])
     }
 
     /// The constant cannot be raised from a test, so the current record is edited to the raised value.

@@ -159,8 +159,24 @@ final class ExportWaitsForSavesTests: XCTestCase {
         XCTAssertEqual(writes, 1, "the edited frame was not saved before the export ran")
         let envelopes = await drain(transport)
         XCTAssertEqual(try savingEvents(envelopes).first?.savingEdits, 1, "the client is told what it waits for")
-        // With no image when the frames were listed, the export fails as "nothing to export".  (ffmpeg may not be built.)
-        XCTAssertFalse(failure(envelopes)?.error.contains("nothing to export") ?? false, "\(failure(envelopes)?.error ?? "")")
+        // With no image when the frames were listed, the export fails for want of frames.  (ffmpeg may not be built.)
+        XCTAssertNotEqual(failure(envelopes)?.error, localized("ui.render_video_no_frames"))
+        await fixture.session.close()
+    }
+
+    /// #4561: with no frames written the client is told so in its own language, not in the daemon's English.
+    func testAnExportWithNoFramesIsRefusedInTheChosenLanguage() async throws {
+        let before = StarLocalization.shared.languageOverride
+        StarLocalization.shared.languageOverride = "de"
+        defer { StarLocalization.shared.languageOverride = before }
+        let fixture = try await makeFixture()
+        let transport = StdioTransport()
+
+        try await Self.export(fixture, over: transport)
+
+        let envelopes = await drain(transport)
+        XCTAssertEqual(failure(envelopes)?.error, localized("ui.render_video_no_frames"))
+        XCTAssertFalse(failure(envelopes)?.error.contains("export") ?? true, "\(failure(envelopes)?.error ?? "")")
         await fixture.session.close()
     }
 

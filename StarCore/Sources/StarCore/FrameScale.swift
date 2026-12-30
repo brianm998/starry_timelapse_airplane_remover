@@ -28,4 +28,35 @@ public struct FrameScale: Sendable {
         factor = max(width, height) / Self.referenceLongSide
         diagonal = (width*width + height*height).squareRoot()
     }
+
+    // MARK: - reference pixel values
+    //
+    // Blob detection's settings are pixel values at the reference size.  These turn one into
+    // the value for this frame.  At the reference size each returns its input.  Below it no
+    // positive value shrinks past 1 (or past itself, when smaller than 1), so that a small frame
+    // never turns a limit off.
+
+    /// A length in pixels.
+    public func length(_ value: Int, atLeast minimum: Int = 1) -> Int {
+        scaled(value, by: factor, atLeast: minimum)
+    }
+
+    /// A length in pixels.
+    public func length(_ value: Double) -> Double {
+        guard factor != 1, value > 0 else { return value }
+        return max(value*factor, min(value, 1))
+    }
+
+    /// A number of pixels, which goes with the square of the lengths.
+    public func area(_ value: Int) -> Int {
+        scaled(value, by: factor*factor, atLeast: 1)
+    }
+
+    private func scaled(_ value: Int, by multiplier: Double, atLeast minimum: Int) -> Int {
+        guard multiplier != 1, value > 0 else { return value }
+        let scaled = (Double(value)*multiplier).rounded()
+        // a huge value typed in as "no limit" stays one
+        guard scaled < Double(Int.max) else { return Int.max }
+        return max(Int(scaled), min(value, minimum))
+    }
 }

@@ -1,4 +1,5 @@
 import XCTest
+import StarCpp
 import StarCppBridge
 @testable import StarCore
 
@@ -444,6 +445,17 @@ final class MemoryMonitorTests: XCTestCase {
                           "footprint \(footprint) / available \(available) should fall back " +
                           "to the structural budget")
         }
+    }
+
+    /// The live probe answers on this platform: a 0 would leave the budget at its ceiling
+    /// however little memory the machine had left.
+    func testTheLiveProbeReportsAvailableMemory() {
+        let available = MemoryMonitor.RealityProbe.live.systemAvailable()
+        XCTAssertGreaterThan(available, 0)
+        // Not on Linux: in a memory-limited container MemAvailable is the host's.
+        #if !os(Linux)
+        XCTAssertLessThanOrEqual(available, physical)
+        #endif
     }
 
     /// The inversion this could easily have become. `reserve(bytes:)` admits an impossible
@@ -982,28 +994,150 @@ final class MemoryMonitorTests: XCTestCase {
         XCTAssertEqual(end, 0)
     }
 
-    /// Work waiting for memory turns the GPU pools off, and the queue emptying turns them back
-    /// on: an idle pool is footprint no reservation covers, and on a 7GB machine it helped hold
-    /// the budget below one keypoint op.
-    func testAWaitingReservationTurnsGPUPoolingOffUntilTheQueueEmpties() async {
-        let m = await monitor()
-        await m.configure(budgetFraction: 0.1, maxWaitTime: 600)
-        let budget = await m.snapshot().admissionBudgetBytes
-        let big = budget * 6 / 10
-        // The flag is process-wide, and earlier tests here leave monitors with waiters queued.
+    // MARK: - GPU pooling
+    //
+    // The flag is process-wide, so each test sets it first and leaves no waiter behind.
+
+    /// Gives the GPU texture pool something to empty, where there is a GPU pyramid to fill it.
+    private func fillTexturePool() throws {
+        _ = GPUOps.registerIfAvailable()
+        guard gpu_ops_sift_pyramid_available() else { return }
+        let side = 256
+        let data = UnsafeMutablePointer<UInt8>.allocate(capacity: side * side)
+        for i in 0..<(side * side) { data[i] = UInt8(truncatingIfNeeded: i &* 31) }
+        let image = MatWrapper(width: side, height: side, cvType: 0 /* CV_8UC1 */,
+                               bytesPerRow: side, data: UnsafeMutableRawPointer(data),
+                               takeOwnership: true)
+        _ = ImageAligner.debugSiftGPU(image, mask: nil, nfeatures: 100)
+        XCTAssertGreaterThan(GPUOps.texturePoolStats.heldBytes, 0, "nothing was pooled")
+    }
+
+    /// A monitor whose footprint and available memory the test can change, with one reservation
+    /// in flight and a second queued behind it on the ledger alone.
+    private func ledgerHeldWaiter(footprint: Counter, available: Counter) async
+      -> (MemoryMonitor, big: UInt64, waiter: Task<Bool, Never>)
+    {
+        footprint.set(1 * mb)
+        available.set(64 * 1024 * mb)
+        let m = MemoryMonitor()
+        await m.setRealityProbe(.init(processFootprint: { footprint.value },
+                                      systemAvailable: { available.value }))
+        await m.setSystemFloor(bytes: 1024 * mb)   // whatever STAR_SYSTEM_FLOOR_MB says
+        await m.configure(budgetFraction: 0.1, maxWaitTime: 600, poolingRestoreDelay: 1.5)
+        let big = await m.snapshot().admissionBudgetBytes * 6 / 10
         GPUOps.setPoolingAllowed(true)
 
         _ = await m.reserve(bytes: big)
-        XCTAssertTrue(GPUOps.poolingAllowed, "an admitted reservation turned pooling off")
-
-        let b = Task { await m.reserve(bytes: big) }
+        let waiter = Task { await m.reserve(bytes: big) }
         while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
-        XCTAssertFalse(GPUOps.poolingAllowed, "pooling stayed on while a reservation waited")
+        return (m, big, waiter)
+    }
+
+    private func pause(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    /// Pooled bytes are not on the ledger, so emptying the pools cannot admit this waiter.
+    func testAWaiterHeldOnlyByTheLedgerLeavesPoolingAllowed() async {
+        let footprint = Counter(), available = Counter()
+        let (m, big, waiter) = await ledgerHeldWaiter(footprint: footprint, available: available)
+
+        XCTAssertTrue(GPUOps.poolingAllowed, "a ledger-only wait turned pooling off")
+        await pause(1.2)                        // two drains
+        XCTAssertTrue(GPUOps.poolingAllowed, "a later drain turned pooling off")
 
         await m.release(bytes: big)
-        let granted = await b.value
+        let granted = await waiter.value
         XCTAssertTrue(granted)
+        await m.release(bytes: big)
+    }
+
+    /// Waits for the polling drain to turn pooling off, then checks the pools are empty.
+    private func assertPoolsOffAndEmpty(_ why: String, line: UInt = #line) async {
+        for _ in 0..<200 where GPUOps.poolingAllowed { await pause(0.02) }
+        XCTAssertFalse(GPUOps.poolingAllowed, "pooling stayed on with \(why)", line: line)
+        XCTAssertEqual(GPUOps.texturePoolStats.heldBytes, 0, "the pools kept textures", line: line)
+    }
+
+    func testANarrowedBudgetTurnsPoolingOffAndEmptiesThePools() async throws {
+        let footprint = Counter(), available = Counter()
+        let (m, _, waiter) = await ledgerHeldWaiter(footprint: footprint, available: available)
+        try fillTexturePool()
+
+        available.set(1025 * mb)                // above the floor, but next to nothing spare
+        await assertPoolsOffAndEmpty("a narrowed budget")
+
+        waiter.cancel()
+        _ = await waiter.value
+        _ = m
+    }
+
+    func testARealityBlockTurnsPoolingOffAndEmptiesThePools() async throws {
+        let footprint = Counter(), available = Counter()
+        let (m, _, waiter) = await ledgerHeldWaiter(footprint: footprint, available: available)
+        try fillTexturePool()
+
+        footprint.set(UInt64.max / 2)           // past the budget: the brake holds
+        await assertPoolsOffAndEmpty("the reality brake holding")
+
+        waiter.cancel()
+        _ = await waiter.value
+        _ = m
+    }
+
+    func testMemoryPressureTurnsPoolingOffAndEmptiesThePools() async throws {
+        let footprint = Counter(), available = Counter()
+        let (m, _, waiter) = await ledgerHeldWaiter(footprint: footprint, available: available)
+        try fillTexturePool()
+
+        await m.pressureChanged(level: .warning)
+        await assertPoolsOffAndEmpty("memory pressure")
+
+        waiter.cancel()
+        _ = await waiter.value
+        await m.pressureChanged(level: .normal)
+    }
+
+    /// A waiter that arrives while memory is short turns pooling off as it parks.
+    func testAReservationParkingWhileMemoryIsShortTurnsPoolingOffAtOnce() async {
+        let m = await monitor(footprint: 1 * mb, available: 1)
+        await m.configure(budgetFraction: 0.1, maxWaitTime: 600)
+        GPUOps.setPoolingAllowed(true)
+
+        let waiter = Task { await m.reserve(bytes: 1 * mb) }
+        while await m.snapshot().waiting < 1 { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertFalse(GPUOps.poolingAllowed)
+
+        waiter.cancel()
+        _ = await waiter.value
         XCTAssertTrue(GPUOps.poolingAllowed, "pooling stayed off after the queue emptied")
+    }
+
+    func testPoolingReturnsWithWaitersQueuedOnceTheConditionHasStayedClear() async {
+        let footprint = Counter(), available = Counter()
+        let (m, big, waiter) = await ledgerHeldWaiter(footprint: footprint, available: available)
+
+        available.set(1025 * mb)
+        await assertPoolsOffAndEmpty("a narrowed budget")
+
+        // Clear, but not for long enough; then short again, which starts the wait over.
+        available.set(64 * 1024 * mb)
+        await pause(0.8)
+        XCTAssertFalse(GPUOps.poolingAllowed, "pooling came back the moment the condition cleared")
+        available.set(1025 * mb)
+        await pause(0.8)
+        available.set(64 * 1024 * mb)
+        await pause(1.2)
+        XCTAssertFalse(GPUOps.poolingAllowed, "an interrupted clear spell was counted as one")
+
+        for _ in 0..<200 where !GPUOps.poolingAllowed { await pause(0.02) }
+        XCTAssertTrue(GPUOps.poolingAllowed, "pooling stayed off after the condition cleared")
+        let waiting = await m.snapshot().waiting
+        XCTAssertEqual(waiting, 1, "the waiter should still be queued on the ledger")
+
+        await m.release(bytes: big)
+        let granted = await waiter.value
+        XCTAssertTrue(granted)
         await m.release(bytes: big)
     }
 

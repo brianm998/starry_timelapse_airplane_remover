@@ -1,0 +1,41 @@
+{
+  "comment": "A video's length as the Render Video dialogs say it, in English (the `duration.` keys): hours and minutes only when there are any. The gui's `formatTimeInterval` and the desktop's `RenderVideo.formatLength`.",
+  "cases": [
+    {
+      "seconds": 0,
+      "expected": "0s"
+    },
+    {
+      "seconds": 5.4,
+      "expected": "5s"
+    },
+    {
+      "seconds": 59,
+      "expected": "59s"
+    },
+    {
+      "seconds": 60,
+      "expected": "1m 0s"
+    },
+    {
+      "seconds": 65,
+      "expected": "1m 5s"
+    },
+    {
+      "seconds": 3599,
+      "expected": "59m 59s"
+    },
+    {
+      "seconds": 3600,
+      "expected": "1h 0m 0s"
+    },
+    {
+      "seconds": 7384,
+      "expected": "2h 3m 4s"
+    },
+    {
+      "seconds": -3,
+      "expected": "0s"
+    }
+  ]
+}

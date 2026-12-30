@@ -639,6 +639,10 @@ public final class ImageSequenceViewModel {
         return true
     }
 
+    /// The commands that write one frame's image at once (Render This Frame, the one-frame decision tree) are off during a
+    /// run, which writes the frames itself.
+    var canWriteOneFrame: Bool { menuHotkeysEnabled && !isProcessingFrames }
+
     /// The user answered the "change frame?" alert: yes.
     func confirmHorizonFrameChange() {
         guard let target = pendingHorizonFrameChange else { return }
@@ -2451,7 +2455,7 @@ public final class ImageSequenceViewModel {
             // Opening the folder again keeps its saved settings.
             config = Config.reopened(saved: saved, location: config)
             if let videoInfo {
-                config.set(videoInfo: videoInfo)
+                config.set(reopenedVideoInfo: videoInfo)
             }
         } else {
             if let videoInfo {
@@ -4215,6 +4219,16 @@ public final class ImageSequenceViewModel {
             await self.frameSaveQueue.readyToSave(frame: frame) {
                 await closure?()
             }
+        }
+    }
+
+    /// Write `frame`'s finished image now, not after the save queue's wait, and show it again.
+    func renderAtOnce(frame: FrameAirplaneRemover,
+                      then: (@Sendable () async -> Void)? = nil) async throws
+    {
+        try await render(frame: frame, now: true) {
+            await self.refresh(frame: frame)
+            await then?()
         }
     }
 

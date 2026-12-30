@@ -122,13 +122,16 @@ final public actor FrameAlignmentProcessor {
     /// when something reads it back. In `.automatic(false)` nothing does: the merge
     /// consumes the in-memory result, and a resume or a re-render recomputes it (~0.1s of
     /// GPU plus the neighbour decodes, which costs less than writing and re-reading it
-    /// on a slow drive). Outlier modes reload it in `createAutoProcessedImage` /
-    /// `finishSelective`, so those keep it. Previews are written whenever previews are on.
+    /// on a slow drive). Outlier modes finish from the saved aligned reference instead
+    /// (`AlignedReferenceStore`), except where none is kept (`Config.keepsAlignedReference`):
+    /// there they reload these in `createAutoProcessedImage` / `finishSelective`. Previews are
+    /// written whenever previews are on.
     private func alignedImageSizes(forceFullSize: Bool) async -> [ImageDisplaySize] {
         var sizes = await outputSizes
         if !forceFullSize, let frame {
             let method = await frame.cleanMethod
-            if !method.usesOutliers {
+            let config = await configManager.config()
+            if !method.usesOutliers || config.keepsAlignedReference {
                 sizes.removeAll { $0 == .original }
             }
         }
@@ -358,6 +361,11 @@ final public actor FrameAlignmentProcessor {
 
     /// `baseMask` shrunk to the sky this frame's star-aligned image really has.
     ///
+    /// With `Config.starMergeExcludesWarpedGround` the merge took no samples from warped
+    /// ground, so a pixel is sky while at least 3 samples are left (the base frame's and two
+    /// neighbours'); with fewer it falls to the ground layer.  Without it, any one warp's
+    /// ground is ground.
+    ///
     /// The merge behind `loadOrCreateStarAlignedImage` warps each neighbour into this
     /// frame by its star homography, and those warps can land neighbour ground above
     /// this frame's own horizon — see `StarAlignedHorizonMask` for the geometry.  The
@@ -380,9 +388,11 @@ final public actor FrameAlignmentProcessor {
           .filter { AlignmentWarpInfoCodable.usable($0) }
         guard !homographies.isEmpty else { return baseMask }
 
+        let excluded = await configManager.config().starMergeExcludesWarpedGround
         if let adjusted = await starAlignedHorizonMaskCache.mask(
              from: baseMask,
-             homographies: homographies
+             homographies: homographies,
+             allowedGroundSources: excluded ? max(0, homographies.count - 2) : nil
            )
         {
             return adjusted
@@ -1227,6 +1237,11 @@ final public actor FrameAlignmentProcessor {
                 // aligned merge's cloud stage out of it.
                 let mergeRows = type == .earthAligned ? rows : nil
                 let mergeSkyMask = mergeCloudAware ? horizonMask?.image.mat : nil
+                // Neighbour ground warped into this frame's sky is no sample for the star
+                // merge; `starAlignedHorizonMask` reads the same switch.
+                let mergeGroundMask =
+                  type == .starAligned && mergeConfig.starMergeExcludesWarpedGround
+                  ? horizonMask?.image.mat : nil
                 // Exposure is matched on the sky for the star merge and on the ground for
                 // the earth merge.
                 let mergeLevelMask = horizonMask?.image.mat
@@ -1255,7 +1270,8 @@ final public actor FrameAlignmentProcessor {
                       rows: mergeRows,
                       matchExposure: true,
                       levelMask: mergeLevelMask,
-                      levelFromGround: mergeLevelFromGround
+                      levelFromGround: mergeLevelFromGround,
+                      groundMask: mergeGroundMask
                     )
                 }
 

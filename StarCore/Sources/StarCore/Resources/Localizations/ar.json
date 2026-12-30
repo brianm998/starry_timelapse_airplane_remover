@@ -1386,5 +1386,7 @@
   "cli.errors.output_path_with_config_file": "لا يمكن استخدام --output-path مع ملف إعدادات محفوظ، فهو يحدد بالفعل مكان مخرجاته.",
   "ui.horizon_submission.scope.all": "كل الإطارات",
   "ui.horizon_submission.scope.frame": "هذا الإطار فقط",
-  "ui.horizon_submission.use_set": "استخدام تفاصيل المجموعة"
+  "ui.horizon_submission.use_set": "استخدام تفاصيل المجموعة",
+  "error.invalid_frame_rate": "معدل إطارات غير صالح: {0}",
+  "ui.blob_reference_size_note": "الأحجام والمسافات مذكورة لإطارات طول ضلعها الأطول 6000 بكسل، وتُحجَّم لتناسب إطارات هذا التسلسل."
 }

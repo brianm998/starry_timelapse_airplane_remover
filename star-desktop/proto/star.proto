@@ -1044,6 +1044,8 @@ message CodecCaps   {
   string codec    = 1;
   repeated EncoderCaps encoders = 2;
   string description = 3;
+  // The containers this codec belongs in, best first: what a codec change moves to (StarCore's `RenderCascade`).
+  repeated string default_muxers = 4;
 }
 message EncoderCaps {
   string encoder  = 1;

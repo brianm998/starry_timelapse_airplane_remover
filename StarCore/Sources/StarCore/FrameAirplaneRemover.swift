@@ -749,7 +749,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if includingEarth { types.append(.earthAligned) }
         guard types.contains(where: {
             imageAccessor.imageExists(frameIndex: frameIndex, ofType: $0, atSize: .original)
-        }) else { return false }
+        }) || AlignedReferenceStore.exists(frameIndex: frameIndex, config: imageAccessor.config)
+        else { return false }
         imageAccessor.deleteImages(frameIndex: frameIndex,
                                    ofTypes: types,
                                    atSizes: [.original, .preview])
@@ -1049,8 +1050,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
 
         var horizonMask: HorizonMask? = nil
         var earthAlignedImage: PixelatedImage? = nil
+
+        // the replacement layer itself, saved when the frame was subtracted
+        let reference = try await savedOrRebuiltAlignedReference()
         
-        if config.horizonDetectionEnabled {
+        if reference == nil, config.horizonDetectionEnabled {
             // only load these if we really need them
             var horizonMaskImage: PixelatedImage? = nil
             if config.usesEarthLayer {
@@ -1075,13 +1079,12 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             }
         }
 
-        let alignmentResult = try await alignmentProcessor.loadOrCreateStarAlignedImage()
-        
-        let starAlignedImage = alignmentResult.warpedFrame
-
-        var skyAlignedImage: PixelatedImage? = nil
-        if let starAlignedImage {
-            skyAlignedImage = starAlignedImage.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+        var skyAlignedImage: PixelatedImage? = reference
+        if reference == nil {
+            let alignmentResult = try await alignmentProcessor.loadOrCreateStarAlignedImage()
+            if let starAlignedImage = alignmentResult.warpedFrame {
+                skyAlignedImage = starAlignedImage.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+            }
         }
 
         guard let skyAlignedImage else {
@@ -1596,10 +1599,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         let config = await configManager.config()
 
         // the alpha mask that we will convolve across all removable pixels
-        let removeMask = RemoveMask(
-          innerWallSize: config.outlierGroupPaintBorderInnerWallPixels,
-          radius: config.outlierGroupPaintBorderPixels
-        )
+        let border = config.appliedPaintBorder(width: self.width, height: self.height)
+        let removeMask = RemoveMask(innerWallSize: border.innerWall, radius: border.radius)
         
         // only remove when we have found at least one positive outlier group.  The actor only
         // snapshots which pixels those are; the mask is laid over them in `NativeWork`.
@@ -2137,6 +2138,11 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             )
         }
 
+        // the automatic image of an outlier method is the reference the frame was subtracted against
+        if autoProcessedImage == nil, useOutliers {
+            autoProcessedImage = try await savedOrRebuiltAlignedReference()
+        }
+
         if autoProcessedImage == nil {
             autoProcessedImage = try await createAutoProcessedImage()
         }
@@ -2512,7 +2518,53 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         }
 
         guard let imageToSubtract else { throw "unable to create image to subtract" }
+        try await saveAlignedReference(imageToSubtract, config: config)
         return (imageToSubtract, skyMask)
+    }
+
+    // MARK: - The saved aligned reference
+
+    /// Where this frame's saved reference goes: nil when its clean method or the settings do
+    /// without one (`Config.keepsAlignedReference`), or there is no horizon mask to blend across.
+    private func alignedReferencePath(config: Config) async throws -> String? {
+        guard config.keepsAlignedReference, await cleanMethod.usesOutliers else { return nil }
+        var horizonMask: HorizonMask? = nil
+        if config.horizonDetectionEnabled {
+            horizonMask = try await horizonProcessor.loadOrCreateFinalHorizonMask()
+            if horizonMask == nil { return nil }
+        }
+        return AlignedReferenceStore.path(frameIndex: frameIndex, horizonMask: horizonMask,
+                                          config: config)
+    }
+
+    /// Keeps a just built reference for the finish. A failure is not the frame's: the finish
+    /// builds it again.
+    private func saveAlignedReference(_ reference: PixelatedImage, config: Config) async throws {
+        guard writeOutputFiles, reference.bitsPerComponent == 16,
+              let path = try await alignedReferencePath(config: config)
+        else { return }
+        do {
+            try await AlignedReferenceStore.save(reference, to: path)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.w("frame \(frameIndex) could not save its aligned reference: \(error)")
+        }
+    }
+
+    /// The reference as the finish of an outlier method reads it: the saved one, or built (and
+    /// saved) again when it is not there. Nil where no reference is kept, and the finish works
+    /// from the aligned images.
+    private func savedOrRebuiltAlignedReference() async throws -> PixelatedImage? {
+        let config = await configManager.config()
+        guard let path = try await alignedReferencePath(config: config) else { return nil }
+        if let saved = try await AlignedReferenceStore.load(from: path),
+           saved.bitsPerComponent == 16, saved.width == width, saved.height == height
+        {
+            return saved
+        }
+        let rebuilt = try await loadOrCreateAlignedReference().reference
+        return rebuilt.ensure16Bits
     }
 
 }

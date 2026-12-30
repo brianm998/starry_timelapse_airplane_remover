@@ -1048,6 +1048,7 @@ class SequenceViewModel(
 
     /** Run the decision tree over the current frame's outliers, then render it (macOS "Decision Tree All", `d`; "DT Auto Only"). */
     fun applyDecisionTreeToCurrentFrame(autoOnly: Boolean = false) {
+        if (isProcessing.value) return // the menu items, and with them the `d` key, are off during a run
         if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return
         if (!currentFrameUsesOutliers()) return
         currentFrameVM().applyDecisionTree(

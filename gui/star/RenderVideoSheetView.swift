@@ -400,11 +400,7 @@ struct RenderOptionsView: View {
                   .onChange(of: codec) {
                       viewModel.userPreferences.codec = codec
                       viewModel.codec = codec
-                      encoder = codec.availableEncoders[0]
-                      viewModel.userPreferences.encoder = encoder
-                      viewModel.encoder = encoder
-                      pixelFormat = encoder.usablePixelFormats[0]
-                      muxer = codec.defaultMuxer(for: encoder) ?? encoder.supportedMuxers[0]
+                      draft.choice = draft.choice.cascaded(codecChanged: true)
                   }
 
                 Picker(localized("ui.encoder"), selection: $draft.choice.encoder) {
@@ -415,14 +411,11 @@ struct RenderOptionsView: View {
                   .onChange(of: encoder) {
                       viewModel.userPreferences.encoder = encoder
                       viewModel.encoder = encoder
-                      pixelFormat = encoder.usablePixelFormats[0]
-                      if !encoder.supportedMuxers.contains(muxer) {
-                          muxer = codec.defaultMuxer(for: encoder) ?? encoder.supportedMuxers[0]
-                      }
+                      draft.choice = draft.choice.cascaded(codecChanged: false)
                   }
                 
                 Picker(localized("ui.pixel_format"), selection: $draft.choice.pixelFormat) {
-                    ForEach(encoder.usablePixelFormats, id: \.self) { pixelFormat in
+                    ForEach(encoder.renderPixelFormats, id: \.self) { pixelFormat in
                         Text(pixelFormat.rawValue)
                     }
                 }
@@ -438,7 +431,7 @@ struct RenderOptionsView: View {
                 Divider()
 
                 Picker(localized("ui.container"), selection: $draft.choice.muxer) {
-                    ForEach(encoder.supportedMuxers, id: \.self) { muxer in
+                    ForEach(encoder.renderMuxers, id: \.self) { muxer in
                         Text(muxer.rawValue)
                     }
                 }
@@ -477,22 +470,27 @@ struct RenderOptionsView: View {
     }
 }
 
+/// A length of time as "1h 2m 3s" in the language's own words: hours and minutes only when there are any (the desktop's
+/// `RenderVideo.formatLength`; `gherkin/ui/vectors/durationFormat.json` holds both to the same texts).
 func formatTimeInterval(_ interval: TimeInterval) -> String {
-    let totalSeconds = Int(interval)
-    let hours = totalSeconds / 3600
-    let minutes = (totalSeconds % 3600) / 60
-    let seconds = totalSeconds % 60
+    let total = interval.isFinite && interval > 0 ? Int(interval) : 0
+    let hours = total / 3600
+    let minutes = total % 3600 / 60
 
-    var components: [String] = []
+    var parts: [String] = []
     if hours > 0 {
-        components.append("\(hours)h")
+        parts.append(localized("duration.hours_minutes", hours, minutes))
+    } else if minutes > 0 {
+        parts.append(localized("duration.minutes", minutes))
     }
-    if minutes > 0 || hours > 0 { // include minutes if hours exists
-        components.append("\(minutes)m")
-    }
-    components.append("\(seconds)s")
+    parts.append(localized("duration.seconds", total % 60))
 
-    return components.joined(separator: " ")
+    return parts.joined(separator: " ")
+}
+
+/// A size as every screen says it: StarCore's binary units, whatever the Mac's locale.
+func sizeText(_ bytes: Int64) -> String {
+    UInt64(max(0, bytes)).humanReadableBytes
 }
 
 

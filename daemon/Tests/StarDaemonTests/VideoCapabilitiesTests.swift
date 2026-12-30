@@ -32,6 +32,13 @@ final class VideoCapabilitiesTests: XCTestCase {
         }
     }
 
+    /// The containers a codec change moves to are StarCore's, so the desktop picks as the gui does.
+    func testEveryCodecSaysItsDefaultContainers() {
+        for codec in caps.codecs {
+            XCTAssertEqual(codec.defaultMuxers, FFmpegCodec(rawValue: codec.codec)?.defaultMuxers.map(\.rawValue), codec.codec)
+        }
+    }
+
     /// The names and the descriptions go together, entry for entry: a client may look one up by position as well as by name.
     func testThePixelFormatAndMuxerDetailsAreInTheOrderOfTheirNames() {
         for codec in caps.codecs {
