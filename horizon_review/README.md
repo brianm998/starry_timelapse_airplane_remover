@@ -40,7 +40,20 @@ and a selection; it knows nothing about submissions or samples.
 - The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
   submission leaves the list.
 - A duplicate's "Show" link opens that sample in the Corpus section.
-- Deciding and editing masks are not here yet.
+- Editing masks is not here yet.
+
+## Deciding
+
+- Below the submission: precision (the submitter's choice preselected, else none), tags, Approve (Command-Return) and
+  Deny, which asks first: denying deletes the files on the NAS for good.
+- `DecisionQueue` runs `review.py decide --json` for one decision at a time, in the order they were made. A waiting one
+  can be taken back. After a button the next undecided submission is selected.
+- A failed one stays with its message and output until it is retried or dropped; nothing is retried by itself. A
+  success refreshes the list and shows the command's message, which names the landing task.
+- A decision holds the sha256 of the `submission.json` that was on screen; if the file differs when its turn comes,
+  it fails with "changed since you decided". Retry takes the file as it is then.
+- The queue is kept in `UserDefaults`. After a restart, what was unfinished comes back as "not finished: check and
+  retry". Quitting with decisions waiting or running asks first.
 
 ## Watching
 

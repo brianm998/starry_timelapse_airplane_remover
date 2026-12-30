@@ -44,7 +44,7 @@ final class ShellRenderTests: XCTestCase {
     let settings = AppSettings(defaults: UserDefaults(suiteName: "horizon-review-render")!,
                                environment: [:], homeDirectory: "/Users/someone", loginItem: FakeLoginItem())
     return MainView(model: model, store: SubmissionStore(model: model, settings: settings, runner: FakeRunner()),
-                    source: FrameImageLoader())
+                    queue: makeQueue(FakeRunner()), source: FrameImageLoader())
   }
 
   func testEmptyStatesRender() throws {
