@@ -1383,6 +1383,7 @@
   "ui.sequence_in_use_advice": "اسے یہاں بھی کھولنے سے اس کی ترتیبات یا کام کی فائلیں اوور رائٹ ہو سکتی ہیں۔ پھر بھی صرف اسی صورت میں کھولیں جب دوسری کاپی اسے مزید استعمال نہ کر رہی ہو۔",
   "cli.working_files_kept_partial_run": "ورکنگ فائلیں محفوظ رکھی گئی ہیں، کیونکہ --last-frame نے سلسلے کے اختتام سے پہلے ہی رن روک دیا۔",
   "ui.open_anyway": "پھر بھی کھولیں",
+  "ui.extraction_stopped": "ویڈیو نکالنا روک دیا گیا۔",
   "cli.errors.output_path_with_config_file": "محفوظ شدہ کنفگ فائل کے ساتھ --output-path استعمال نہیں کیا جا سکتا، کیونکہ اس میں پہلے ہی طے ہے کہ نتیجہ کہاں جائے گا۔",
   "ui.horizon_submission.scope.all": "تمام فریم",
   "ui.horizon_submission.scope.frame": "صرف یہ فریم",
