@@ -9,7 +9,7 @@ struct RenderCurrentFrameButton: View {
             Task {
                 do {
                     if let frame = viewModel.currentFrame {
-                        try await viewModel.render(frame: frame, closure: nil)
+                        try await viewModel.renderAtOnce(frame: frame)
                     }
                 } catch {
                     viewModel.report(error: localized("ui.render_failed", error))

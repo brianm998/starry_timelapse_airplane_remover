@@ -291,9 +291,10 @@ private fun ProcessingSection(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
     // Writes the frame's decisions into its finished image; there is nothing to write until its outliers are loaded.
     // (macOS dropped the "re-process the next N frames" controls that used to sit above this, so they are gone here too.)
     val rendering by vm.rendering.collectAsState()
+    val processing by vm.isProcessing.collectAsState()
     BulkButton(
         localized("ui.render_updates"), StarColors.blue,
-        help = localized("ui.render_updates_help"), enabled = info?.outliersLoaded == true && !rendering,
+        help = localized("ui.render_updates_help"), enabled = info?.outliersLoaded == true && !rendering && !processing,
     ) { vm.renderCurrentFrame() }
 }
 

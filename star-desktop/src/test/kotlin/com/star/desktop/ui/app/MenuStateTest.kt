@@ -64,4 +64,16 @@ class MenuStateTest {
     @Test fun aVideoRenderingMakesRenderVideoUnavailableAndNothingElseDifferent() {
         assertEquals(listOf(true, true, false, false), rules(MenuState(hasSession = true, renderingVideo = true)))
     }
+
+    /** #4561: Render This Frame and the one-frame decision tree write at once, and a run writes the frames itself. */
+    @Test fun aRunGoingTurnsRenderThisFrameOff() {
+        assertEquals(true, MenuState(hasSession = true).canWriteOneFrame)
+        assertEquals(false, MenuState(hasSession = true, processing = true).canWriteOneFrame)
+        assertEquals(false, MenuState(hasSession = true, paintingHorizon = true).canWriteOneFrame)
+        assertEquals(false, MenuState(hasSession = false).canWriteOneFrame)
+        val path = "star-desktop/src/main/kotlin/com/star/desktop/ui/app/StarMenuBar.kt"
+        val menu = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        val item = menu.lines().single { it.contains("Item(localized(\"ui.render_this_frame\")") }
+        assertEquals(true, "enabled = state.canWriteOneFrame" in item)
+    }
 }

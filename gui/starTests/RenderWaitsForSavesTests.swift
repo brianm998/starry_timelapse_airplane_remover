@@ -153,4 +153,36 @@ final class RenderWaitsForSavesTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: f.video))
         await gate.release()
     }
+
+    /// #4561: Render This Frame (and the one-frame decision tree) writes at once, not after the save queue's ten seconds.
+    func testRenderThisFrameWritesWithoutTheSaveWait() async throws {
+        let f = try await fixture()
+        defer { try? fm.removeItem(at: f.dir) }
+        let gate = Gate()
+        f.model.frameSaveQueue.writeFrame = { frame in
+            await gate.wrote()
+            await frame.set(state: .complete)
+        }
+        await f.frame.markAsChanged()
+
+        try await f.model.renderAtOnce(frame: f.frame)
+
+        let writes = await gate.writes
+        XCTAssertEqual(writes, 1, "the write had happened when the command returned")
+    }
+
+    /// #4561: a run writes the frames itself, so the one-frame commands are off during one.
+    func testRenderThisFrameIsOffDuringARun() async throws {
+        let f = try await fixture()
+        defer { try? fm.removeItem(at: f.dir) }
+        XCTAssertTrue(f.model.canWriteOneFrame)
+        f.model.isProcessingFrames = true
+        XCTAssertFalse(f.model.canWriteOneFrame)
+        f.model.isProcessingFrames = false
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let menu = try String(contentsOf: root.appendingPathComponent("star/StarCommands.swift"), encoding: .utf8)
+        let item = try XCTUnwrap(menu.range(of: "RenderCurrentFrameButton()"))
+        XCTAssertTrue(menu[item.upperBound...].prefix(200).contains(".disabled(!viewModel.canWriteOneFrame)"))
+    }
 }

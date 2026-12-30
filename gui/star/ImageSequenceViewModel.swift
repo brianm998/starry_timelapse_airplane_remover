@@ -604,6 +604,10 @@ public final class ImageSequenceViewModel {
     /// edit aside and `space` or `r` would change what is happening under the brush.
     var menuHotkeysEnabled: Bool { !isProcessingModalUp && !isShowingHorizonPainter }
 
+    /// The commands that write one frame's image at once (Render This Frame, the one-frame decision tree) are off during a
+    /// run, which writes the frames itself.
+    var canWriteOneFrame: Bool { menuHotkeysEnabled && !isProcessingFrames }
+
     /// The user answered the "change frame?" alert: yes.
     func confirmHorizonFrameChange() {
         guard let target = pendingHorizonFrameChange else { return }
@@ -4169,6 +4173,16 @@ public final class ImageSequenceViewModel {
             await self.frameSaveQueue.readyToSave(frame: frame) {
                 await closure?()
             }
+        }
+    }
+
+    /// Write `frame`'s finished image now, not after the save queue's wait, and show it again.
+    func renderAtOnce(frame: FrameAirplaneRemover,
+                      then: (@Sendable () async -> Void)? = nil) async throws
+    {
+        try await render(frame: frame, now: true) {
+            await self.refresh(frame: frame)
+            await then?()
         }
     }
 
