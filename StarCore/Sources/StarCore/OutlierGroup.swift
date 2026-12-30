@@ -187,6 +187,33 @@ public actor OutlierGroup: CustomStringConvertible,
         return ret
     }
 
+    private var _scaledLineScores: (intensity: Double, pixel: Double)?
+
+    /// How well the pixels fit the line, weighted by intensity and unweighted, the same at any
+    /// frame size.  The raw scores are not: their weight `1/d^2`, capped inside 1px, is so sharp
+    /// that where the line falls between pixel rows moves them by several percent.  This weight
+    /// is smooth over `4*factor` pixels, and the sum is divided by the frame diagonal (it grows
+    /// with the line's length) and by the factor (and with the pixels across it).
+    func scaledLineScores() async -> (intensity: Double, pixel: Double) {
+        if let _scaledLineScores { return _scaledLineScores }
+        var ret = (intensity: 0.0, pixel: 0.0)
+        if let line = await self.originZeroLine {
+            let scale = FrameScale(width: imageWidth, height: imageHeight)
+            let standardLine = line.standardLine
+            let width = 4*scale.factor
+            for pixel in pixelSet {
+                let distance = standardLine.distanceTo(x: pixel.x, y: pixel.y)/width
+                let weight = 1/(1 + distance*distance)
+                ret.intensity += weight*Double(pixel.intensity)/0xFFFF
+                ret.pixel += weight
+            }
+            let unit = scale.factor*scale.diagonal
+            ret = (ret.intensity/unit, ret.pixel/unit)
+        }
+        _scaledLineScores = ret
+        return ret
+    }
+
     // how far away from the most dominant line in this outlier group are
     // the pixels in it, on average?
     public func averageLineVariance() async -> Double {

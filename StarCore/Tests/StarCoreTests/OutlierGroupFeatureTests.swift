@@ -486,9 +486,6 @@ final class OutlierGroupFeatureTests: XCTestCase {
     /// three frames.  The group is a bar 20px thick at 1x with a separate piece past a gap, so
     /// there are two bunches.  Its frame has one other group near it and one too far to count,
     /// and each neighbouring frame has a bar carrying the trail on.
-    ///
-    /// The line scores are sums over the pixels either side of the line, which have only nearly
-    /// converged at this thickness: a 10px bar differs by about 6% between 1x and 2x.
     private func trail(scale k: Int, named name: String) async throws -> (FrameHarness, OutlierGroup) {
         let width = 3000 * k, height = 2000 * k
         // each box is x, y, width, height at 1x
@@ -571,8 +568,6 @@ final class OutlierGroupFeatureTests: XCTestCase {
           (.lineLengthByDiagonal, .lineLength, 1 / diagonal),
           (.averageLineVarianceByDiagonal, .averageLineVariance, 1 / diagonal),
           (.medianLineVarianceByDiagonal, .medianLineVariance, 1 / diagonal),
-          (.lineIntensityScoreByDiagonal, .lineIntensityScore, 1 / diagonal),
-          (.linePixelScoreByDiagonal, .linePixelScore, 1 / diagonal),
           (.bunchCountScaled, .bunchCount, 1),
           (.medianBunchSizeByArea, .medianBunchSize, 1 / area),
           (.maxBunchSizeByArea, .maxBunchSize, 1 / area),
@@ -583,7 +578,10 @@ final class OutlierGroupFeatureTests: XCTestCase {
           (.neighborLineBrightnessScoreScaled, .neighborLineBrightnessScore, 1),
           (.neighborLineDistanceScoreScaled, .neighborLineDistanceScore, 1),
         ]
-        XCTAssertEqual(pairs.map(\.0), Self.resolutionIndependent)
+        // the line scores have a smoother weight than the raw ones, so they have no raw equal
+        XCTAssertEqual(pairs.map(\.0), Self.resolutionIndependent.filter {
+            $0 != .lineIntensityScoreByDiagonal && $0 != .linePixelScoreByDiagonal
+        })
         for (scaled, raw, unit) in pairs {
             let a = await group.decisionTreeValueAsync(for: raw) * unit
             let b = await group.decisionTreeValueAsync(for: scaled)

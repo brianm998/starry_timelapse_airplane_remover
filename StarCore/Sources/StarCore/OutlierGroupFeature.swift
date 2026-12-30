@@ -488,11 +488,10 @@ public enum OutlierGroupFeature: String,
             return variance(await group.averageLineVariance(), over: scale.diagonal)
         case .medianLineVarianceByDiagonal:
             return variance(await group.medianLineVariance(), over: scale.diagonal)
-        // pixel sums, which grow with the length of the line
         case .lineIntensityScoreByDiagonal:
-            return (await group.getLineIntensityScore() ?? 0)/scale.diagonal
+            return await group.scaledLineScores().intensity
         case .linePixelScoreByDiagonal:
-            return (await group.getLinePixelScore() ?? 0)/scale.diagonal
+            return await group.scaledLineScores().pixel
 
         // the count needs no divisor once the gap between bunches scales
         case .bunchCountScaled:
