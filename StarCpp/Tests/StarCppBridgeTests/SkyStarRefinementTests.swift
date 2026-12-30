@@ -235,7 +235,8 @@ final class SkyStarRefinementTests: XCTestCase {
     /// Only the size passed in differs; the rendered frames are the same small ones.
     func testALargeFrameSearchesFurtherForTheStars() throws {
         let stars = self.stars()
-        let panned = stars.map { (x: $0.x + 120, y: $0.y) }
+        // stars panned off the frame are not rendered
+        let panned = stars.map { (x: $0.x + 120, y: $0.y) }.filter { $0.x < Double(width - 8) }
         let warp = try skyWarp(neighbor: panned, stars: stars,
                                imageWidth: 9504, imageHeight: 6336)
         let h = try XCTUnwrap(warp.homography?.homographyValues, "no fit of a 120px pan")

@@ -825,7 +825,7 @@ final class HomographyReciprocityTests: XCTestCase {
               let outlier = offset == 2 ? 3.5 : 0
               return AlignmentWarpInfoCodable(
                 homography: [1, 0, (3 * d + wobble) * scale,
-                             0, 1, (-20 * d + outlier) * scale,
+                             0, 1, (-6 * d + outlier) * scale,
                              0, 0, 1],
                 alignmentState: .homographySuccess,
                 frameIndex: frameIndex + offset)
@@ -841,8 +841,10 @@ final class HomographyReciprocityTests: XCTestCase {
     }
 
     func testALargerFrameIsJudgedByTheSameAngle() {
-        let scale = HomographyResultsCodable.frameScale(imageWidth: 9504, imageHeight: 6336)
-        XCTAssertEqual(scale, 1.584, accuracy: 0.001)
+        // worked out here, so that the fixture does not follow the code under test
+        let scale = hypot(9504.0, 6336.0) / hypot(6000.0, 4000.0)
+        XCTAssertEqual(HomographyResultsCodable.frameScale(imageWidth: 9504, imageHeight: 6336),
+                       scale, accuracy: 1e-9)
 
         guard case .keepAsMeasured = verdict(width: 6000, height: 4000, scale: 1)
         else { return XCTFail("precondition: the set is accepted at 6000x4000") }
