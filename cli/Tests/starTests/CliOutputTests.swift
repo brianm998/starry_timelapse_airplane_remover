@@ -120,6 +120,8 @@ extension CliOutputTests {
         let last = try XCTUnwrap(output.split(separator: "\n").last.map(String.init))
         XCTAssertTrue(last.contains("output sequence is in"), output)
         XCTAssertTrue(last.contains(root.lastPathComponent), output)
+        // --last-frame 1 of 3 frames stopped short, which is said above the last line
+        XCTAssertTrue(output.contains("Working files were kept"), output)
     }
 }
 #endif
