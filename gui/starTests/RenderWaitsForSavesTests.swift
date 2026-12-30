@@ -165,10 +165,13 @@ final class RenderWaitsForSavesTests: XCTestCase {
         }
         await f.frame.markAsChanged()
 
-        try await f.model.renderAtOnce(frame: f.frame)
+        let written = expectation(description: "the frame was written")
+        try await f.model.renderAtOnce(frame: f.frame) { written.fulfill() }
+        // well inside the save queue's ten seconds
+        await fulfillment(of: [written], timeout: 5)
 
         let writes = await gate.writes
-        XCTAssertEqual(writes, 1, "the write had happened when the command returned")
+        XCTAssertEqual(writes, 1, "the frame was written at once")
     }
 
     /// #4561: a run writes the frames itself, so the one-frame commands are off during one.

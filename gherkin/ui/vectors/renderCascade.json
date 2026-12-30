@@ -195,7 +195,7 @@
       "name": "a codec that is not offered falls back down the chain",
       "wanted": {
         "codec": "av1",
-        "encoder": "libaom-av1",
+        "encoder": "libsvtav1",
         "pixelFormat": "gray",
         "muxer": "webm"
       },
@@ -211,7 +211,7 @@
       "name": "falling back to another codec is a codec change",
       "wanted": {
         "codec": "av1",
-        "encoder": "libaom-av1",
+        "encoder": "libsvtav1",
         "pixelFormat": "yuv444p",
         "muxer": "avi"
       },
