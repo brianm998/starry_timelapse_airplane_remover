@@ -434,7 +434,9 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         XCTAssertEqual(model.horizonCount, 10)
         XCTAssertEqual(HorizonSubmissionPromptView.sendTitle(model.horizonCount),
                        localized("ui.horizon_submission.send_many", 10))
-        try await wait { backend.estimates.last?.frames == others && model.estimate != .estimating }
+        // the calls are recorded in whatever order they run
+        try await wait { backend.estimates.count == 4 && model.estimate != .estimating }
+        XCTAssertTrue(backend.estimates.contains { $0.frames == others })
         backend.painted = others
         model.setIncluded(12, true)
         try await wait { backend.estimates.count == 5 && model.estimate != .estimating }
