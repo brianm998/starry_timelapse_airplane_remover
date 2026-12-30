@@ -28,7 +28,7 @@ public enum ToolType: String, Equatable, CaseIterable {
     case none
     
     var localizedName: String {
-        localized("tool.\(rawValue)")
+        displayName
     }
 
     public static var allCases: [ToolType] {
@@ -102,7 +102,11 @@ public enum InteractionMode: String, Equatable, CaseIterable {
     case grid
 
     var localizedName: String {
-        localized("interaction_mode.\(rawValue)")
+        switch self {
+        case .edit: localized("interaction_mode.edit")
+        case .scrub: localized("interaction_mode.scrub")
+        case .grid: localized("interaction_mode.grid")
+        }
     }
 }
 

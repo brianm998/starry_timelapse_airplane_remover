@@ -55,6 +55,42 @@ class ClientParity(unittest.TestCase):
         root = self.tree(gui=swift, desktop='t("tool.help.a") t("tool.help.b")')
         self.assertEqual(run(root).returncode, 0)
 
+    def test_one_sided_key_is_reported_next_to_a_bare_ui_literal(self):
+        root = self.tree(gui='localized("ui.some_new_key") localized("ui.\\(x)")', desktop='t("ui.$x")')
+        result = run(root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("only gui references ui.some_new_key", result.stdout)
+
+    def test_bare_namespace_prefix_fails_and_names_the_file(self):
+        for side, rel, literal in (("gui", "gui/star/B.swift", 'localized("tool.\\(x)")'),
+                                   ("desktop", "star-desktop/src/main/B.kt", 't("tool.${x}")')):
+            with self.subTest(side):
+                root = self.tree()
+                put(root, rel, literal)
+                result = run(root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(rel, result.stdout)
+                self.assertIn("tool.", result.stdout)
+
+    def test_key_in_a_comment_is_not_a_use(self):
+        for comment in ('// localized("ui.some_new_key")',
+                        '/* localized("ui.some_new_key") */',
+                        '/* a /* nested */\n localized("ui.some_new_key") */',
+                        'let n = 1 // "ui.some_new_key"'):
+            with self.subTest(comment):
+                self.assertEqual(run(self.tree(gui=comment + "\n")).returncode, 0)
+
+    def test_slashes_inside_strings_do_not_hide_a_use(self):
+        for gui in ('let u = "https://x"; localized("ui.some_new_key")',
+                    'let u = "/*"; localized("ui.some_new_key")',
+                    'let u = #"a "quoted" //"#; localized("ui.some_new_key")',
+                    'let u = "\\(f("//")) //"; localized("ui.some_new_key")',
+                    'let u = """\n  // " \n  """; localized("ui.some_new_key")'):
+            with self.subTest(gui):
+                self.assertIn("ui.some_new_key", run(self.tree(gui=gui)).stdout)
+        desktop = 'val q = \'"\'; val u = "${f("//")} //"; t("ui.some_new_key")'
+        self.assertIn("ui.some_new_key", run(self.tree(desktop=desktop)).stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

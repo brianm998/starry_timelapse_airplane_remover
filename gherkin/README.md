@@ -163,7 +163,8 @@ branch (a newer push used to cancel the older run, and on a busy day none finish
   full run only when a file matching `.github/workflows/gherkin-smoke.yml`'s `on.pull_request.paths` list (the PR workflow;
   `gherkin.yml` has no PR trigger) changed since the last green full run, or when there has never been a green full run. It skips,
   and records why in the job summary, when nothing relevant changed, when a full run is already queued or running, or when the last
-  full run (green or red) already tested the current tip. A red run is filed as a task by MASON's CI watch (`[watch.ci]`).
+  full run (green or red) already tested the current tip. A run in which GitHub never gave some job a runner did not test it:
+  `rerun-unacquired.yml` reruns such a run when nothing else failed, and the next nightly dispatches that commit again. A red run is filed as a task by MASON's CI watch (`[watch.ci]`).
 * On a **push to `main`** (releases) and on **`workflow_dispatch`**. A pull request runs the smoke subset instead (below).
 
 Run by hand, on the base branch:
@@ -191,7 +192,7 @@ Fetch the data first: `test_data/fetch.sh $(cat gherkin/generated/datasets-<clie
   ```
   (`-enable-testing` because the cli's other test target is `@testable import star`; `--disable-swift-testing` because the second Swift Testing pass starts `star`'s own `@main`, which rejects `-c release` and exits 1.) It runs the `star` beside the
   test bundle; a debug `swift test` works too but takes ~20 minutes on the 19-frame sequence. `STAR_CLI_PATH`
-  overrides the binary. Never use `cli/star.xcodeproj`: it cannot link.
+  overrides the binary.
 * **desktop** (needs a `stard`: `cd daemon && swift build -c release`):
   ```bash
   cd star-desktop && ./gradlew gherkinTest -Pstar.stard.path=$PWD/../daemon/.build/release/stard --tests '*autoHorizonJpegFeature'
@@ -256,7 +257,7 @@ The full matrix takes about 3 hours, so it is not what a PR runs. What runs when
 
 | Workflow (name) | File | Runs on | The pipeline |
 |---|---|---|---|
-| **Gherkin smoke** | `gherkin-smoke.yml`, which calls `gherkin.yml` with `smoke: true` | every PR touching program code (without the Windows legs, and with only the mac gui leg of `smoke-macos` for macOS, when the PR touches a macOS-specific path), pushes to `develop` (with them), by hand (with them) | waits for it and blocks on it |
+| **Gherkin smoke** | `gherkin-smoke.yml`, which calls `gherkin.yml` with `smoke: true` | every PR touching program code (without the Windows legs, and with only the mac gui leg of `smoke-macos` for macOS, when the PR touches a macOS-specific path), pushes to `develop` (with the Windows legs, no macOS leg), by hand (with both) | waits for it and blocks on it |
 | **Gherkin** (the full matrix) | `gherkin.yml` | pushes to `main`, the nightly dispatch, by hand (`workflow_dispatch`, optionally `features`) | does not wait for it on a PR (it is post-merge only); the nightly reruns its failed jobs once and files the tickets (`Gherkin nightly red: …`, `Gherkin flaky: …`); the post-merge watch only updates its baseline |
 
 `gherkin/smoke.json` is the subset, a client name to a list of feature names:
@@ -266,7 +267,7 @@ The full matrix takes about 3 hours, so it is not what a PR runs. What runs when
 ```
 
 Each listed feature runs on every OS its client has: cli and desktop on ubuntu, windows and macOS, the mac gui on macOS: seven jobs of
-one feature each, **except on a PR, which skips the two Windows jobs** (`cli-windows`, `desktop-windows`): they were the slowest legs of
+one feature each in a manual run (a push to `develop` runs no macOS leg), **except on a PR, which skips the two Windows jobs** (`cli-windows`, `desktop-windows`): they were the slowest legs of
 every batch (MSVC install, the stard and validator builds), so Windows runs post-merge instead. `gherkin-smoke.yml` passes
 `windows: skip` to `gherkin.yml` on a `pull_request` and `windows: run` otherwise. On the push to `develop` the Windows jobs run
 (`windows: run`). A Windows-only break is therefore found on `develop` by the
@@ -277,11 +278,11 @@ post-merge watch (a ticket after two red runs), not on the PR; `workflow_dispatc
 macOS. `cli-macos` and `desktop-macos` run the same feature as `cli-linux` and `desktop-linux` on code that has no macOS guards, so
 they are skipped on a PR, as are pr-gate's `macos` and cli.yml's `macos` (the same `swift build` and StarCore tests as their `linux`
 jobs). The mac gui leg (the XCUITest of Star.app) runs on a PR only when it touches a macOS-specific path: `gui/`,
-`StarCpp/`, `wgpu/`, `cli/*.xcodeproj`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
+`StarCpp/`, `wgpu/`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
 of `gherkin-smoke.yml`, `pr-gate.yml` and `cli.yml` call it). A PR that touches such a path also runs pr-gate's `macos` and cli.yml's
 `macos`. `gherkin-smoke.yml` passes `gherkin.yml` the `macos` input: `gui` (only the mac gui leg of `smoke-macos`) or `skip` on a PR, `run`
-otherwise. On the push to `develop` every macOS leg runs (`macos: run`). A macOS-only break in shared code
-is therefore found on `develop`, as a regression there, not on the PR; the nightly full run covers every leg. `autoHorizonJpeg` is the cheapest real flow (one 46 MB JPEG dataset, no video, no 16-bit, no trail verifier build). The
+otherwise. A push to `develop` passes `skip` too: no macOS leg runs there. A macOS-only break in shared code
+is therefore found by the nightly full run, which covers every leg. `autoHorizonJpeg` is the cheapest real flow (one 46 MB JPEG dataset, no video, no 16-bit, no trail verifier build). The
 target is about 30 minutes on a PR; the slow part is the queue for the macOS runners, which is why a PR runs at most one macOS job (below).
 
 **One macOS job in smoke mode.** All macOS work of a smoke run is the single job `smoke-macos` (`smoke (macos-15) · build, cli, mac gui, desktop`):

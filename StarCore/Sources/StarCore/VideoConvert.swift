@@ -90,6 +90,7 @@ func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
          ).trimmingCharacters(in: .whitespacesAndNewlines)) == "audio"
     }
     let frameRateTask = probe("stream=r_frame_rate")
+    let averageRateTask = probe("stream=avg_frame_rate")
     let codecTask = probe("stream=codec_name")
     // the pixel format and the colour description, `key=value`, in one probe
     let pixelsTask = Task {
@@ -106,11 +107,11 @@ func probeVideoInfo(named inputPath: String) async throws -> VideoInfo {
 
     let hasAudio = await hasAudioTask.value
 
-    var framesPerSecond = FrameRate.framesPerSecond(parsing: try await frameRateTask.value)
-    if framesPerSecond == nil {
-        framesPerSecond = FrameRate.framesPerSecond(parsing: try await probe("stream=avg_frame_rate").value)
+    let (frameRate, evenedOut) = FrameRate.imported(rFrameRate: try await frameRateTask.value,
+                                                    avgFrameRate: try await averageRateTask.value)
+    if evenedOut {
+        await StarWarnings.shared.post(.videoTimingEvened(video: inputPath.pathLastComponent, frameRate: frameRate))
     }
-    let frameRate = framesPerSecond.map { FrameRate(measured: $0) } ?? .fps_24
 
     var codec: FFmpegCodec = .prores
     if let value = FFmpegCodec(rawValue: try await codecTask.value) {

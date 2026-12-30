@@ -70,6 +70,48 @@ final class GPUOpsTests: XCTestCase {
         }
     }
 
+    // MARK: - exposure matching
+
+    /// The gains are applied to the source pixels before any kernel, so a matched ramp has to
+    /// come out the same from the GPU as from the CPU, aligned or not, and at frame 0's level.
+    func testAMatchedRampAgreesBetweenCPUAndGPU() throws {
+        let width = 64, height = 48
+        func level(_ scale: Double) -> (Int, Int, Int) -> UInt16 {
+            { x, y, _ in UInt16((30000.0 + Double((x * 7 + y * 13) % 11)) * scale) }
+        }
+        let base = makeMat(width: width, height: height, level(1))
+        let paths = try [0.93, 0.865, 0.80, 0.75].enumerated().map { i, scale in
+            try write(makeMat(width: width, height: height, level(scale)), named: "ramp-\(i)")
+        }
+        let identity = MatWrapper(homographyValues: [1, 0, 0, 0, 1, 0, 0, 0, 1])!
+        let infos = paths.enumerated().map { i, path in
+            AlignmentNeighborInfo(filename: path, maskFilename: nil, keypoints: nil,
+                                  frameIndex: Int32(i + 1))
+        }
+        let homography = Dictionary(uniqueKeysWithValues: (1...4).map { ($0, identity) })
+
+        func aligned(useGPU: Bool) throws -> [[UInt16]] {
+            try samples(of: XCTUnwrap(ImageAligner.alignAndMedianMerge(
+              baseImage: base, baseFrameIndex: 0, neighbors: infos, homography: homography,
+              outlierThreshold: 1.2, includeAll: false, useGPU: useGPU,
+              matchExposure: true)).merged)
+        }
+        func unaligned(useGPU: Bool) throws -> [[UInt16]] {
+            try samples(of: XCTUnwrap(ImageAligner.medianMergeImage(
+              base, withFilenames: paths, outlierThreshold: 1.2, includeAll: false,
+              useGPU: useGPU, frameOffsets: [1, 2, 3, 4])))
+        }
+
+        for (name, merge) in [("aligned", aligned), ("unaligned", unaligned)] {
+            let gpu = try merge(true).flatMap { $0 }, cpu = try merge(false).flatMap { $0 }
+            for (i, (g, c)) in zip(gpu, cpu).enumerated() {
+                XCTAssertEqual(Double(g), Double(c), accuracy: 30, "\(name), sample \(i)")
+                XCTAssertEqual(Double(g), 30005, accuracy: 300, "\(name), sample \(i)")
+                if abs(Int(g) - Int(c)) > 30 || abs(Int(g) - 30005) > 300 { break }
+            }
+        }
+    }
+
     // MARK: - warp: the zero-fill boundary is exact, GPU or CPU
 
     /// A destination pixel the warp cannot reach at all has to come back exactly

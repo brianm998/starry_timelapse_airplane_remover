@@ -25,7 +25,15 @@ public enum DetectionType: String, Codable, CaseIterable, Sendable {
     case custom     // user configured
 
     /// The name a person reads for this type, in their language (the raw value is the identifier in `config.json`).
-    public var localizedName: String { localized("detection_type.\(rawValue)") }
+    public var localizedName: String {
+        switch self {
+        case .mild: localized("detection_type.mild")
+        case .strong: localized("detection_type.strong")
+        case .stronger: localized("detection_type.stronger")
+        case .excessive: localized("detection_type.excessive")
+        case .custom: localized("detection_type.custom")
+        }
+    }
 
     public var blobProcessor: AbstractBlobProcessor {
         switch self {

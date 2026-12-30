@@ -186,6 +186,38 @@ final class OutlierWindowTests: XCTestCase {
         XCTAssertNotNil(loaded)
     }
 
+    /// The area sheet queues a frame for rendering only when its decision changed something in it (#4558).
+    func testTheAreaSheetQueuesOnlyTheFramesItChanged() async throws {
+        let f = try await fixture(count: 4)
+        defer { try? FileManager.default.removeItem(at: f.dir) }
+        // group 3 is stored undecided; frames 2 and 3 already hold the decision about to be applied
+        for frame in f.frames[2...] {
+            try await frame.loadOutliers(loadOnly: true)
+            let stored = await frame.getOutlierGroups()?.members[3]
+            let decided = try XCTUnwrap(stored)
+            _ = await decided.shouldRemove(.userSelected(true))
+        }
+
+        for frame in f.frames {
+            await MultiSelectSheetView.apply(shouldRemove: true,
+                                             between: CGPoint(x: 16, y: 16), and: CGPoint(x: 23, y: 23),
+                                             includingTrash: false, to: frame, in: f.model)
+        }
+
+        // queueing runs in its own task: wait for the two changed frames, then for any that should not be there
+        var queued: Set<Int> = []
+        for _ in 0..<200 where queued.count < 2 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+            for frame in f.frames where await frame.savingState() != .notSaving { queued.insert(frame.frameIndex) }
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        for frame in f.frames where await frame.savingState() != .notSaving { queued.insert(frame.frameIndex) }
+        XCTAssertEqual(queued, [0, 1])
+
+        // cancel the save timers, whose frames are about to lose their folder
+        for frame in f.frames { await frame.markAsChanged() }
+    }
+
     // A1 and A2
     func testOpenLoadsGroupsOnlyInTheWindowButCountsForEveryFrame() async throws {
         let f = try await fixture(count: 12)

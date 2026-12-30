@@ -16,6 +16,7 @@ import com.star.desktop.ui.initial.chooseFile
 import com.star.desktop.i18n.Strings
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.sequence.SequenceViewModel
+import com.star.proto.SequenceProgress
 
 /**
  * The application menu bar (macOS `StarCommands`) — mounted on the window (the v1 client defined a
@@ -121,6 +122,10 @@ class MenuState(
     val canRenderVideo: Boolean get() = notUnderModal && !renderingVideo
 }
 
+/** [MenuState.modalUp]: the processing screen, or the panel that reports on a reopened sequence (`handleGlobalKey` holds the plain keys back under both). */
+fun menuModalUp(showProcessingModal: Boolean, sequenceProgress: SequenceProgress?): Boolean =
+    showProcessingModal || sequenceProgress != null
+
 /**
  * The menus, as they are now: items enable/disable on session presence and route to the app /
  * sequence view models. Mode/tool/outlier accelerators mirror the macOS shortcuts. Read in composition, so a
@@ -132,7 +137,7 @@ fun starMenus(app: AppViewModel): List<MenuSpec> {
     val svm = (screen as? AppScreen.Sequence)?.vm
     val state = MenuState(
         hasSession = svm != null,
-        modalUp = svm?.showProcessingModal?.collectAsState()?.value == true,
+        modalUp = menuModalUp(svm?.showProcessingModal?.collectAsState()?.value == true, app.sequenceProgress.collectAsState().value),
         paintingHorizon = svm?.horizonPaintMode?.collectAsState()?.value == true,
         processing = svm?.isProcessing?.collectAsState()?.value == true,
         renderingVideo = app.renderState.collectAsState().value.isRendering,
@@ -149,7 +154,7 @@ fun starMenusNow(app: AppViewModel): List<MenuSpec> {
     val svm = (app.screen.value as? AppScreen.Sequence)?.vm
     val state = MenuState(
         hasSession = svm != null,
-        modalUp = svm?.showProcessingModal?.value == true,
+        modalUp = menuModalUp(svm?.showProcessingModal?.value == true, app.sequenceProgress.value),
         paintingHorizon = svm?.horizonPaintMode?.value == true,
         processing = svm?.isProcessing?.value == true,
         renderingVideo = app.isRendering,

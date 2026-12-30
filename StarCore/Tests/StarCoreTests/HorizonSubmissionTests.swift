@@ -523,6 +523,141 @@ final class HorizonSubmissionTests: XCTestCase {
         }
     }
 
+    // MARK: - Chosen frames and per-frame details
+
+    /// Three painted frames of a moving sequence, each with an automatic mask and an
+    /// interaction record of its own.
+    private func paintedMovingSequence() throws -> Sequence {
+        let s = try makeSequence(frames: 4, moving: true)
+        try paint(s, frames: [0, 1, 2])
+        for i in 0..<3 {
+            let name = ImageAccessor.losslessIntermediateName(removePath(fromString: s.paths[i]))
+            try write(try maskImage(width: s.width, height: s.height, row: 10),
+                      s.automaticDir, name)
+            HorizonInteractionStore.write(
+              HorizonPaintInteraction(firstHorizonY: [Int?](repeating: 20, count: s.width)),
+              to: HorizonInteractionStore.directory(
+                referenceDir: URL(fileURLWithPath: s.referenceDir), frameFileName: name),
+              viewWidth: s.width, viewHeight: s.height, width: s.width, height: s.height)
+        }
+        return s
+    }
+
+    private func submitted(_ s: Sequence,
+                           _ options: HorizonSubmissionOptions) async throws -> [String: Any]
+    {
+        let submission = try await s.builder.write(options, to: staging())
+        try assertValid(submission)
+        return try readJSON(submission)
+    }
+
+    func testChosenFramesLimitEverythingSent() async throws {
+        let s = try paintedMovingSequence()
+        let options = HorizonSubmissionOptions(licence: "CC0", precision: .exact, frames: [2, 0, 2])
+
+        let plan = try await s.builder.plan(options)
+        XCTAssertEqual(plan.maskedFrames, [0, 2])
+        let all = try await s.builder.plan(HorizonSubmissionOptions(licence: "CC0"))
+        XCTAssertEqual(all.maskedFrames, [0, 1, 2])
+        XCTAssertLessThan(plan.estimatedBytes, all.estimatedBytes)
+
+        let submission = try await s.builder.write(options, to: staging())
+        try assertValid(submission)
+        let json = try readJSON(submission)
+        XCTAssertEqual(try list(json, "frames").map { $0["index"] as? Int }, [0, 2])
+        for key in ["masks", "auto_mask"] {
+            XCTAssertEqual(try list(json, key).map { $0["applies_to"] as? String },
+                           ["frame_000.png", "frame_002.png"], key)
+        }
+        XCTAssertEqual(try list(json, "interaction").map { $0["frame"] as? String },
+                       ["frame_000.png", "frame_002.png"])
+        XCTAssertEqual(try files(submission).keys.filter { $0.contains("frame_001") }, [])
+        let actual = try files(submission).values.reduce(0) { $0 + $1.count }
+        XCTAssertEqual(Double(plan.estimatedBytes), Double(actual), accuracy: 0.1 * Double(actual))
+    }
+
+    func testAChosenFrameMustBePainted() async throws {
+        let s = try paintedMovingSequence()
+        for index in [3, 99, -1] {
+            await assertThrows(.notPainted(index)) {
+                _ = try await s.builder.plan(
+                  HorizonSubmissionOptions(licence: "CC0", frames: [0, index]))
+            }
+        }
+        let none = HorizonSubmissionOptions(licence: "CC0", frames: [])
+        await assertThrows(.nothingPainted) { _ = try await s.builder.plan(none) }
+        await assertThrows(.nothingPainted) {
+            _ = try await s.builder.write(none, to: self.staging())
+        }
+    }
+
+    func testMixedPrecisionsAreWrittenOnEveryMask() async throws {
+        let s = try paintedMovingSequence()
+        let json = try await submitted(s, HorizonSubmissionOptions(
+          licence: "CC0", precision: .exact,
+          frameDetails: [1: HorizonFrameDetails(precision: .approximate)]))
+        XCTAssertEqual(json["precision"] as? String, "approximate")
+        XCTAssertEqual(try list(json, "masks").map { $0["precision"] as? String },
+                       ["exact", "approximate", "exact"])
+        // nothing was said of tags, so a frame with details has none, like the set
+        XCTAssertTrue(try list(json, "masks").allSatisfy { $0["tags"] == nil })
+    }
+
+    func testAUniformSetHasNoPerMaskKeys() async throws {
+        let s = try paintedMovingSequence()
+        // the frames agree with each other, though not with the set; frame 3 is not sent
+        let same = HorizonFrameDetails(precision: .exact, tags: ["snow", "moon"])
+        let json = try await submitted(s, HorizonSubmissionOptions(
+          licence: "CC0", precision: .approximate, tags: ["trees_near"],
+          frameDetails: [0: same, 1: same, 2: same,
+                         3: HorizonFrameDetails(precision: .approximate, tags: ["water"])]))
+        XCTAssertEqual(json["precision"] as? String, "exact")
+        XCTAssertEqual(json["tags"] as? [String], ["snow", "moon"])
+        for mask in try list(json, "masks") {
+            XCTAssertEqual(Set(mask.keys), ["file", "sha256", "applies_to"])
+        }
+    }
+
+    func testMixedTagsAreAUnionAtTheTopAndAListOnEveryMask() async throws {
+        let s = try paintedMovingSequence()
+        let json = try await submitted(s, HorizonSubmissionOptions(
+          licence: "CC0", precision: .exact, tags: ["water", "trees_near"],
+          frameDetails: [1: HorizonFrameDetails(tags: ["city_lights", "snow"]),
+                         2: HorizonFrameDetails(precision: .exact)]))
+        XCTAssertEqual(json["tags"] as? [String],
+                       ["trees_near", "snow", "water", "city_lights"])
+        XCTAssertEqual(try list(json, "masks").map { $0["tags"] as? [String] },
+                       [["trees_near", "water"], ["snow", "city_lights"], []])
+        XCTAssertEqual(json["precision"] as? String, "exact")
+        XCTAssertTrue(try list(json, "masks").allSatisfy { $0["precision"] == nil })
+    }
+
+    func testAStationarySequenceIgnoresChosenFramesAndDetails() async throws {
+        let s = try makeSequence(frames: 4)
+        try paint(s, frames: [0, 2])
+        for frames in [[], [3], [0]] {
+            let json = try await submitted(s, HorizonSubmissionOptions(
+              licence: "CC0", precision: .exact, tags: ["snow"], frames: frames,
+              frameDetails: [0: HorizonFrameDetails(precision: .approximate, tags: ["moon"])]))
+            XCTAssertEqual(try list(json, "frames").map { $0["index"] as? Int }, [0, 2])
+            XCTAssertEqual(json["precision"] as? String, "exact")
+            XCTAssertEqual(json["tags"] as? [String], ["snow"])
+            XCTAssertEqual(Set(try list(json, "masks")[0].keys),
+                           ["file", "sha256", "applies_to", "painted_on"])
+        }
+    }
+
+    /// The order StarCore sends tags in is the one the apps show them in.
+    func testTheTagOrderIsTheApps() throws {
+        let url = URL(fileURLWithPath: #filePath)
+          .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+          .deletingLastPathComponent()
+          .appendingPathComponent("gherkin/ui/vectors/horizonSubmission.json")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url))
+                                   as? [String: Any])
+        XCTAssertEqual(json["tags"] as? [String], HorizonSubmissionOptions.tagOrder)
+    }
+
     // MARK: - Location
 
     #if canImport(ImageIO)

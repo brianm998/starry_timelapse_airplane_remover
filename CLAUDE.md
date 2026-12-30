@@ -122,9 +122,8 @@ tests or GPU-vs-CPU comparisons here; leave those to CI or another machine.
   the target skips the scheme's package graph and fails with `Unable to find module dependency:
   'logging'`, and it leaves `build/` dirs behind. Leave out `-destination`. The app module is `Star`
   (`@testable import Star`).
-- **cli**: build with SwiftPM (`cd cli && swift build`), which is what `cli/build-optimized` runs.
-  `cli/star.xcodeproj` can hit an `ld` assertion (`dylibToOrdinal`) even at a clean HEAD, so don't
-  bisect your own edits when you see it.
+- **cli**: build with SwiftPM (`cd cli && swift build`). `cli/release.sh` builds the released macOS
+  cli the same way, once per architecture.
 - **async XCTest**: `XCTAssertEqual(await x, y)` doesn't compile (the arguments are non-async
   autoclosures). Put each `await` in a local first.
 - Before `submit_change` on a horizon-detection change (CombinedHorizonDetector, TemporalHorizonDetector, HorizonSpikeGuard), run `run_check` on `test-StarCore` with tests `["Horizon"]`, then `test-horizon-corpus`, and fix every red: four tasks (#1595, #1596, #1617, #1629) came back from the test step on exactly these.

@@ -138,7 +138,26 @@ public enum FrameViewMode: String,
     /// The mode's name in the user's language, from the catalogue (`view_mode.<case name>`, which the desktop client reads too).
     /// It was a switch of English literals, so every picker and "not found" line of the gui said "final processed frame" in any language.
     public var longName: String {
-        localized("view_mode.\(rawValue)")
+        switch self {
+        case .original: localized("view_mode.original")
+        case .horizon: localized("view_mode.horizon")
+        case .mergedHorizon: localized("view_mode.mergedHorizon")
+        case .userHorizon: localized("view_mode.userHorizon")
+        case .consensusHorizon: localized("view_mode.consensusHorizon")
+        case .starAligned: localized("view_mode.starAligned")
+        case .failedStarAligned: localized("view_mode.failedStarAligned")
+        case .earthAligned: localized("view_mode.earthAligned")
+        case .failedEarthAligned: localized("view_mode.failedEarthAligned")
+        case .subtraction: localized("view_mode.subtraction")
+        case .blobs: localized("view_mode.blobs")
+        case .validation: localized("view_mode.validation")
+        case .removeMask: localized("view_mode.removeMask")
+        case .autoProcessed: localized("view_mode.autoProcessed")
+        case .autoSelectiveProcessed: localized("view_mode.autoSelectiveProcessed")
+        case .selectiveProcessed: localized("view_mode.selectiveProcessed")
+        case .dirtyProcessed: localized("view_mode.dirtyProcessed")
+        case .final: localized("view_mode.final")
+        }
     }
 }
 

@@ -3,7 +3,8 @@
 
 Rules, in order:
 * a full run already queued or running: skip;
-* the newest finished full run (success or failure, not cancelled) tested exactly the tip: skip;
+* the newest finished full run (success or failure, not cancelled) tested exactly the tip: skip. A failed run in which
+  GitHub never gave some job a runner did not test it (rerun_unacquired.py tells which), so it does not count;
 * --force: dispatch;
 * no green full run ever: dispatch;
 * otherwise dispatch only if a file changed since the last green full run's sha matches the
@@ -21,6 +22,8 @@ import subprocess
 import sys
 from collections.abc import Callable
 from typing import Any
+
+from rerun_unacquired import default_run, has_unacquired
 
 WORKFLOW_FILE = "gherkin.yml"
 PATHS_PATH = ".github/workflows/gherkin-smoke.yml"
@@ -90,14 +93,15 @@ def last_green_full(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def decide(runs: list[dict[str, Any]], tip: str, globs: list[str], changed: Callable[[str], list[str] | None],
-           force: bool = False) -> tuple[str, str]:
-    """(action, reason). `changed(sha)`: files that differ from `sha` to the tip, None when the sha is not in the repo."""
+           force: bool = False, unacquired: Callable[[dict[str, Any]], bool] = lambda run: False) -> tuple[str, str]:
+    """(action, reason). `changed(sha)`: files that differ from `sha` to the tip, None when the sha is not in the repo.
+    `unacquired(run)`: GitHub never gave some job of the run a runner."""
     full = [r for r in _newest(runs) if is_full(r)]
     flying = next((r for r in full if r.get("status") in IN_FLIGHT), None)
     if flying is not None:
         return "skip", f"a full run is already in flight (run {flying['id']})"
     last = next((r for r in full if r.get("status") == "completed" and r.get("conclusion") in FINISHED), None)
-    if last is not None and last["head_sha"] == tip:
+    if last is not None and last["head_sha"] == tip and not (last["conclusion"] == "failure" and unacquired(last)):
         return "skip", f"the tip {tip[:10]} was already tested (run {last['id']}: {last['conclusion']})"
     if force:
         return "dispatch", "forced"
@@ -136,7 +140,8 @@ def main() -> int:
     tip = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     with open(PATHS_PATH, encoding="utf-8") as fh:
         globs = relevant_globs(fh.read())
-    action, reason = decide(fetch_runs(args.repo), tip, globs, git_changed, args.force)
+    action, reason = decide(fetch_runs(args.repo), tip, globs, git_changed, args.force,
+                            lambda r: has_unacquired(default_run, args.repo, r["id"], r["run_attempt"]))
     print(action)
     print(reason)
     return 0
