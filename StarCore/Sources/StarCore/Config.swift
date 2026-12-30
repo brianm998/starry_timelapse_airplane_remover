@@ -1121,6 +1121,19 @@ public struct Config: Codable, Sendable {
     // at per neighbour instead of per sequence.
     public var allowEarthAlignment: Bool = true
 
+    /// Whether the ground below the horizon is built from an earth layer rather than taken from
+    /// the frame itself.  A fixed camera median merges its static neighbours whatever
+    /// `allowEarthAlignment` says; a moving one only with it on.  Every clean method asks this.
+    public var usesEarthLayer: Bool {
+        horizonDetectionEnabled && (!tripodHeadWasMoving || allowEarthAlignment)
+    }
+
+    /// Whether the earth layer is aligned: earth keypoints and homographies are made and
+    /// validated.  Only on a moving camera, with `allowEarthAlignment` on.
+    public var alignsEarth: Bool {
+        usesEarthLayer && tripodHeadWasMoving
+    }
+
     public var alignmentMaxKeypoints: Int = 2000
     public var alignmentWriteDebugImages: Bool = false
     /// Pulls the sky detection region AWAY from the horizon.  `ia_find_features` erodes

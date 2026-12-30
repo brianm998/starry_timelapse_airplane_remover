@@ -16,7 +16,7 @@ import androidx.compose.ui.input.key.type
  *
  * Modes/process/outlier/render/tool shortcuts live on the menu bar (E/S/G, A/K/U, R, 1–8, ⌘O/⌘W/⌘,), so each key press
  * acts once and the menu shows the key. Here we add the navigation shortcuts that aren't menu-driven: arrows for
- * frame nav, the transport letters, Tab and D.
+ * frame nav, the transport letters and Tab.
  */
 fun handleGlobalKey(event: KeyEvent, app: AppViewModel): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
@@ -25,9 +25,9 @@ fun handleGlobalKey(event: KeyEvent, app: AppViewModel): Boolean {
     // count; r would otherwise render the frame under it. The keys that move to another frame stay live, as in the gui:
     // once paint has started `setCurrentIndex` holds the move back and asks "Change frame?".
     if (svm.horizonPaintMode.value && event.key !in PAINT_MODE_FRAME_KEYS) return false
-    // Under the processing screen nothing behind it should answer to a key, nor under the panel that reports on a reopened sequence
-    // (the gui's `isProcessingModalUp` covers both; this one used to let the arrows and r through it).
-    if (svm.showProcessingModal.value || app.sequenceProgress.value != null) return false
+    // Under a dialog, the processing screen and the re-open panel among them, nothing behind it answers to a key. The key is not
+    // consumed: dialogs and text fields need it.
+    if (app.dialogUp()) return false
     // While the sequence plays the buttons that move through it are gone in the gui, and their keys with them: only the ones that
     // stop it (w, and space on the menu) still answer.
     if (svm.isPlaying.value && event.key in TRANSPORT_KEYS) return false
