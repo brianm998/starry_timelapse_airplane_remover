@@ -36,6 +36,12 @@ public actor SmallBlobRemover {
         public typealias Types = ArgType
         public var id: Self { self }
 
+        /// These args, given at the reference size, for a frame of another size.
+        func scaled(by scale: FrameScale) -> Args {
+            Args(minBlobSize: scale.area(minBlobSize),
+                 intensityFloor: intensityFloor)
+        }
+
         public func description(for type: ArgType) -> String {
             switch type {
             case .minBlobSize:

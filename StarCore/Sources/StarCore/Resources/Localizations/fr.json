@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path ne peut pas être utilisé avec un fichier de configuration enregistré, qui indique déjà où va sa sortie.",
   "ui.horizon_submission.scope.all": "Toutes les images",
   "ui.horizon_submission.scope.frame": "Cette image seulement",
-  "ui.horizon_submission.use_set": "Reprendre les indications de l’ensemble"
+  "ui.horizon_submission.use_set": "Reprendre les indications de l’ensemble",
+  "ui.blob_reference_size_note": "Les tailles et les distances sont données pour des images de 6000 pixels sur le grand côté, et sont mises à l'échelle des images de cette séquence."
 }
