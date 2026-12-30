@@ -49,8 +49,13 @@ fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
     val report by vm.stepProgress.collectAsState()
     val paused by vm.isPaused.collectAsState()
     val editing = mode == InteractionMode.EDIT
-    val number = if (editing) operationsRunning(report) else (vm.frameCount - states.values.count(FrameState::isComplete)).coerceAtLeast(0)
-    val words = localized(if (editing) "ui.n_frames_processing" else "ui.processing_n_more_frames", number)
+    val remaining = (vm.frameCount - states.values.count(FrameState::isComplete)).coerceAtLeast(0)
+    val number = if (editing) operationsRunning(report) else remaining
+    val words = if (editing) {
+        localized("ui.n_frames_processing", operationsRunning(report))
+    } else {
+        localized("ui.processing_n_more_frames", remaining)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StarSpinner(Modifier.size(16.dp), color = StarColors.white, strokeWidth = 2.dp)
         // Past `FULL` only the number, with the words as its tooltip; Stop is never dropped.
