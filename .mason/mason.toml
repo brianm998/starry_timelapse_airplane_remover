@@ -473,7 +473,7 @@ uses = { test-suite = 1 }
 [suite.test-horizon_review]
 command = "env STAR_USE_GPU_FOR_MERGE=0 swift test --disable-build-manifest-caching --package-path horizon_review 2>&1"
 parser = "xctest"
-min_tests = 1
+min_tests = 2 # not measured: the package is not written yet; 1 is refused by test_check_test_floors.py
 level = "t1"
 uses = { test-suite = 1 }
 
