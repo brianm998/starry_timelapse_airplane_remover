@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup.",
   "ui.horizon_submission.scope.all": "Všechny snímky",
   "ui.horizon_submission.scope.frame": "Jen tento snímek",
-  "ui.horizon_submission.use_set": "Použít údaje sady"
+  "ui.horizon_submission.use_set": "Použít údaje sady",
+  "error.invalid_frame_rate": "Neplatná snímková frekvence: {0}"
 }

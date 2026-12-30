@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path는 저장된 설정 파일과 함께 사용할 수 없습니다. 출력 위치가 이미 설정 파일에 지정되어 있습니다.",
   "ui.horizon_submission.scope.all": "모든 프레임",
   "ui.horizon_submission.scope.frame": "이 프레임만",
-  "ui.horizon_submission.use_set": "전체 설정 사용"
+  "ui.horizon_submission.use_set": "전체 설정 사용",
+  "error.invalid_frame_rate": "잘못된 프레임 속도: {0}"
 }

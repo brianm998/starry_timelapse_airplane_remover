@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path não pode ser usado com um arquivo de configuração salvo, que já informa para onde vai a saída.",
   "ui.horizon_submission.scope.all": "Todos os quadros",
   "ui.horizon_submission.scope.frame": "Somente este quadro",
-  "ui.horizon_submission.use_set": "Usar os dados do conjunto"
+  "ui.horizon_submission.use_set": "Usar os dados do conjunto",
+  "error.invalid_frame_rate": "Taxa de quadros inválida: {0}"
 }

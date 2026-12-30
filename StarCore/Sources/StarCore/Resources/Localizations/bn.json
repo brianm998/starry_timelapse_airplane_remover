@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "সংরক্ষিত কনফিগ ফাইলের সঙ্গে --output-path ব্যবহার করা যায় না, কারণ ফাইলটিতে আউটপুট কোথায় যাবে তা আগেই বলা আছে।",
   "ui.horizon_submission.scope.all": "সব ফ্রেম",
   "ui.horizon_submission.scope.frame": "শুধু এই ফ্রেম",
-  "ui.horizon_submission.use_set": "পুরো সেটের বিবরণ ব্যবহার করুন"
+  "ui.horizon_submission.use_set": "পুরো সেটের বিবরণ ব্যবহার করুন",
+  "error.invalid_frame_rate": "অবৈধ ফ্রেম রেট: {0}"
 }

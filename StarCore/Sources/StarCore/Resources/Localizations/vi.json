@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "Không thể dùng --output-path cùng tệp cấu hình đã lưu, vì tệp đó đã chỉ định nơi ghi kết quả.",
   "ui.horizon_submission.scope.all": "Tất cả khung",
   "ui.horizon_submission.scope.frame": "Chỉ khung này",
-  "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ"
+  "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ",
+  "error.invalid_frame_rate": "Tốc độ khung hình không hợp lệ: {0}"
 }

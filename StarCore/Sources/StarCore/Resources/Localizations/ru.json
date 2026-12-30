@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path нельзя использовать с сохранённым файлом конфигурации: в нём уже указано, куда записывать результаты.",
   "ui.horizon_submission.scope.all": "Все кадры",
   "ui.horizon_submission.scope.frame": "Только этот кадр",
-  "ui.horizon_submission.use_set": "Как у всего набора"
+  "ui.horizon_submission.use_set": "Как у всего набора",
+  "error.invalid_frame_rate": "Недопустимая частота кадров: {0}"
 }
