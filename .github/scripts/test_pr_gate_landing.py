@@ -74,6 +74,7 @@ class LandingBranch(unittest.TestCase):
             self.assertEqual(decide("workflow_dispatch", ref), ({"program": "true", "macos": "true"}, ""), ref)
 
     def test_push_to_develop_runs_macos(self):
+        """The output stays true, for the OpenCV and ffmpeg calls; the `macos` job has its own push condition."""
         self.assertEqual(decide("push", "refs/heads/develop"), ({"program": "true", "macos": "true"}, ""))
 
     def test_pull_request_is_still_decided_by_its_paths(self):
@@ -87,6 +88,10 @@ class LandingBranch(unittest.TestCase):
             condition = re.search(r"^    if: (?:>-\n)?((?:.*\n)+?)    (?:runs-on|permissions|uses):", jobs()[job_id], re.M)
             self.assertIn("needs.changes.outputs.macos == 'true'", condition.group(1), job_id)
             self.assertNotIn("||", condition.group(1), job_id)
+
+    def test_a_push_to_develop_starts_no_macos_tests(self):
+        """macos-nightly.yml runs them; a pull_request and a dispatch still do."""
+        self.assertIn("&& !(github.event_name == 'push' && github.ref == 'refs/heads/develop')\n", jobs()["macos"])
 
     def test_no_other_job_waits_on_a_macos_job(self):
         """So skipping them skips nothing else, and the run concludes on the other jobs alone."""

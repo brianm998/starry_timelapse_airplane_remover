@@ -13,8 +13,8 @@ name: Gherkin smoke
 #
 # A pull request also skips the macOS legs that Linux covers, `cli-macos` and `desktop-macos`, and the macOS runners they queue for.
 # It runs only what needs macOS, `build-macos` and `mac-gui` (the XCUITest of Star.app), and only when the PR touches a macOS-specific
-# path (.github/scripts/macos-paths.sh): the `changes` job below says `gui` then and `skip` otherwise. Every macOS leg runs on the
-# push to develop, and on the nightly full run.
+# path (.github/scripts/macos-paths.sh): the `changes` job below says `gui` then and `skip` otherwise. A push to develop runs no
+# macOS leg either: the nightly full run (gherkin-nightly.yml) has every one of them. A manual run of this workflow runs them.
 
 on:
   push:
@@ -56,8 +56,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Which macOS legs a PR runs: `gui` (build-macos and mac-gui) when it touches a macOS-specific path, `skip` otherwise. Every other
-  # event runs them all. gherkin.yml's `macos` input documents the three values.
+  # Which macOS legs run: on a PR `gui` (build-macos and mac-gui) when it touches a macOS-specific path, `skip` otherwise; `skip` on
+  # a push; all of them on a manual run. gherkin.yml's `macos` input documents the three values.
   changes:
     name: macOS-specific change?
     runs-on: ubuntu-24.04
@@ -77,6 +77,8 @@ jobs:
             echo "Changed files:"; echo "$files"
             macos=skip
             if [ -z "$files" ] || [ "$(.github/scripts/macos-paths.sh <<< "$files")" = true ]; then macos=gui; fi
+          elif [ "${{ github.event_name }}" = push ]; then
+            macos=skip
           fi
           echo "macos=$macos"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
@@ -92,5 +94,5 @@ jobs:
       smoke: true
       # the Windows legs are the slowest of the batch, so a PR skips them; they run on the push to develop and the nightly
       windows: ${{ github.event_name == 'pull_request' && 'skip' || 'run' }}
-      # likewise the macOS legs Linux covers; mac-gui and its build only when the PR touches something macOS-specific
+      # no macOS leg on a push; on a PR mac-gui and its build only when it touches something macOS-specific
       macos: ${{ needs.changes.outputs.macos }}

@@ -4,7 +4,8 @@
 
 MASON lands by running pr-gate (workflow_dispatch) on `mason/ci/<batch>` and then fast-forwarding develop to that
 very commit, so the push run would do the same work on the same SHA again. A landing run skips `macos` (its tests ran
-on a MASON node), so the push run is where macOS runs on GitHub.
+on a MASON node). pr-gate's `macos` job no longer runs on a push (macos-nightly.yml runs it), so `macos_proven` has no
+effect there.
 
 Run by pr-gate.yml's `changes` job. Input (env): GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY,
 GITHUB_RUN_ID, GH_TOKEN, DT_HASH (hashFiles of the StarDecisionTrees sources, as in the jobs' cache keys).

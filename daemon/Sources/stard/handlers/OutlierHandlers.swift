@@ -172,28 +172,30 @@ enum OutlierHandlers {
                             failure = failure ?? error
                             continue
                         }
+                        let didChange: Bool
                         if req.overlapping {
                             // For each group touching the area, propagate the decision to groups overlapping it.
-                            _ = await frame.foreachOutlierGroupMulti(between: a, and: b, includingTrash: req.includingTrash) { group, _ in
-                                _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: group)
-                                return true
+                            didChange = await frame.foreachOutlierGroupMulti(between: a, and: b, includingTrash: req.includingTrash) { group, _ in
+                                await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: group)
                             }
                         } else {
                             // a frame that cannot be written does not stop the others being edited
                             do {
-                                try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
+                                didChange = try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
                             } catch {
                                 failure = failure ?? error
+                                didChange = true // only a write of what changed throws
                             }
                         }
-                        await frame.markAsChanged()
-                        await session.frameEdited(frame)
-                        changed.append(frame)
+                        if didChange {
+                            await session.frameEdited(frame)
+                            changed.append(frame)
+                        }
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
                 if let failure { throw failure }
-                // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+                // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
                         if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }
@@ -241,15 +243,15 @@ enum OutlierHandlers {
                             failure = failure ?? error
                             continue
                         }
-                        _ = await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup)
-                        await frame.markAsChanged()
-                        await session.frameEdited(frame)
-                        changed.append(frame)
+                        if await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup) {
+                            await session.frameEdited(frame)
+                            changed.append(frame)
+                        }
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
                 if let failure { throw failure }
-                // Every frame is changed before the first is rendered: rendering gives up this request's turn.
+                // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
                         if let ref = await renderPreview(session: session, frame: frame) { resp.previews.append(ref) }

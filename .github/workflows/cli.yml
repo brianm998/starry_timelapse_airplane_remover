@@ -113,8 +113,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
 
   # A pull request runs the macOS jobs (`macos`, `macos-e2e` through `needs`, and the OpenCV build they use) only when it touches a
-  # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR, and macOS runs post-merge
-  # on the push to develop. Every other event (push, workflow_dispatch) runs them. pr-gate.yml's `changes` job decides the same.
+  # macOS-specific path (.github/scripts/macos-paths.sh): Linux builds and tests the same code on the PR. A push to develop skips
+  # `macos` and `macos-e2e` (macos-nightly.yml runs their commands once a night) but still calls OpenCV. A release tag, a push to
+  # main and workflow_dispatch run them all. pr-gate.yml's `changes` job decides the same.
   changes:
     name: macOS-specific change?
     runs-on: ubuntu-24.04
@@ -265,6 +266,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && needs.changes.outputs.macos == 'true'
+      && !(github.event_name == 'push' && github.ref == 'refs/heads/develop')
       && needs.opencv-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.linux.result) }}
     runs-on: macos-15
@@ -355,7 +357,7 @@ jobs:
         run: diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle
 
       # An unsigned package from the same script, so macos-e2e below can install it on a fresh
-      # runner on every push (the signed one only exists on release tags).
+      # runner (the signed one only exists on release tags).
       - name: Build the installer package (unsigned)
         run: |
           VERSION=$(cd StarCore && perl version.pl)
@@ -1169,7 +1171,7 @@ jobs:
             exit 1
           fi
 
-  # Runs on every PR after `macos` (no `if:`), so it leaves the retiring macos-14 image too.
+  # Runs after `macos` (no `if:`), so it is skipped wherever that job is; it leaves the retiring macos-14 image too.
   macos-e2e:
     name: macOS end-to-end (installed .pkg)
     runs-on: macos-15

@@ -544,8 +544,10 @@ jobs:
     runs-on: xcode-27
     needs: [resolve-release, check-release-secrets, release-guard, ffmpeg-macos]
     environment: release-signing
+    # Releases and manual runs only: nothing but macos-e2e and release-upload reads what it builds.
+    # macos-nightly.yml builds the unsigned app image from develop.
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request'
+      ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')
       && needs.release-guard.result == 'success'
       && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.check-release-secrets.result) }}
