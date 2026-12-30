@@ -91,6 +91,16 @@ struct ContentView: View {
         } message: {
             Text(viewModel.warningAlertText)
         }
+        // Another star has the sequence that was being opened.  Open Anyway, since no lock may shut a user out of their work.
+        .alert(localized("ui.sequence_in_use_title"),
+               isPresented: Binding(get: { viewModel.sequenceInUse != nil },
+                                    set: { if !$0 { viewModel.sequenceInUse = nil } }),
+               presenting: viewModel.sequenceInUse) { notice in
+            Button(localized("ui.cancel"), role: .cancel) {}
+            Button(localized("ui.open_anyway")) { viewModel.openSequenceAnyway(notice) }
+        } message: { notice in
+            Text("\(notice.refusal.description)\n\n\(localized("ui.sequence_in_use_advice"))")
+        }
         // The one critical warning with something to do about it, the report of a stopped run
         // that can be picked back up, is a sheet of our own: Restart Now has to sit above OK,
         // and a system alert puts two short buttons side by side with no say in the matter.

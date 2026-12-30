@@ -18,7 +18,7 @@ uv run pytest -v && uv run ruff check
 ```
 
 `labelled.csv` is written by `outlier_feature_data_classifier --output`: header
-`sequence,frame,group,label,source` plus the 35 `OutlierGroupFeature` columns; `label` 1 = remove.
+`sequence,frame,group,label,source` plus one column per `OutlierGroupFeature`; `label` 1 = remove.
 Fewer than two sequences exits non-zero (a report needs a held-out sequence).
 
 * Report (`report.md`, `report.json`): for each sequence, train on the others and predict it; rows,
@@ -31,7 +31,8 @@ Fewer than two sequences exits non-zero (a report needs a held-out sequence).
   `all` model gets right on held-out sequences. The report states the keep rows thrown away, the right
   removals lost and the wrong removals dropped at that threshold (`jointTrash` in `report.json`).
 * Final fit: every table row, or `--legacy-dir` rows instead (a directory with headerless
-  `positive_data.csv` and `negative_data.csv`, 35 values in declaration order; the names file is never read).
+  `positive_data.csv` and `negative_data.csv`, one value per feature in declaration order; the names file is never read).
+  Tables and files with only the first 35 features are still read, the rest as 0.
   `--negative-every N` keeps every Nth keep row with weight N (also in the report's training folds).
 * Learner flags: `--trees 400 --leaves 63 --learning-rate 0.05 --min-child-samples 40
   --row-subsample 0.8 --column-subsample 0.8 --seed 1996`, `use_missing` off.
@@ -65,7 +66,7 @@ The held-out report and A/B score only against hand labels. Before copying `outl
   `-1 + 0.5 p / t`; `t < p <= d` gives `-0.5 + 0.5 (p - t) / (d - t)`; `p > d` gives `(p - d) / (1 - d)`.
   star removes a blob when score > 0 and treats score <= -0.5 as trash.
 
-Parity file: `{ "rows": [[35 values in declaration order]], "raw": [..], "probability": [..], "score": [..] }`.
+Parity file: `{ "rows": [[values in declaration order, all features or the first 35]], "raw": [..], "probability": [..], "score": [..] }`.
 
 ## Refitting on star 1.0 blobs
 

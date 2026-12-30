@@ -157,9 +157,9 @@ struct HorizonSave: Sendable {
 
 /// What a dialog was raised for.
 struct HorizonSubmissionRequest: Sendable {
-    /// The frame and line the dialog shows.
+    /// The frame and line the dialog shows first.
     let preview: HorizonSave
-    /// The frame the last save was made on, which *Back to painting* returns to.
+    /// The frame the last save was made on.
     let savedFrameIndex: Int
     /// The startup flow's frames when the offer ended it; nil from the ordinary painter.
     let startupIndices: [Int]?
@@ -174,13 +174,18 @@ final class HorizonSubmissionDialogModel: Identifiable {
         case estimating
         case ready(HorizonSubmissionEstimate)
         case failed(String)
+        /// Every frame is left out: there is nothing to ask the packager about.
+        case noSelection
     }
 
     let request: HorizonSubmissionRequest
     /// Only a stationary sequence has frames to add.
     let isStationary: Bool
     private let backend: any HorizonSubmissionBackend
-    private let loadPreview: @Sendable () async -> CGImage?
+    /// A frame's picture by index: a small one for the strip when the flag is set.
+    private let loadPicture: @Sendable (Int, Bool) async -> CGImage?
+    /// The line saved on disk for a frame painted in an earlier session.
+    private let loadLine: @Sendable (Int) async -> HorizonSave?
 
     /// Not chosen for the user: Send asks for it.
     var precision: HorizonSubmissionPrecision? = nil
@@ -194,14 +199,38 @@ final class HorizonSubmissionDialogModel: Identifiable {
         didSet { if fullResolution != oldValue { estimateSize() } }
     }
     private(set) var estimate: Estimate = .estimating
-    private(set) var preview: CGImage? = nil
-    /// The painted frames of the last estimate that answered; kept while another is asked or fails.
-    private var paintedCount: Int? = nil
+    /// Every painted frame on disk, from the first estimate that answered, which is asked with no selection.  Later
+    /// ones carry a selection and must not shrink it.
+    private var listed: [Int]? = nil
+    /// The frame shown large.
+    private(set) var shownFrame: Int
+    /// The painted frames left out of a moving sequence's submission.
+    private(set) var excluded: Set<Int> = []
+    /// The large pictures and the strip's small ones, by frame, as they arrive.
+    private(set) var pictures: [Int: CGImage] = [:]
+    private(set) var thumbnails: [Int: CGImage] = [:]
+    /// The line of each frame: this session's save, else the one read from disk.
+    private(set) var lines: [Int: HorizonSave]
+    @ObservationIgnored private var askedPictures: Set<Int> = []
+    @ObservationIgnored private var askedThumbnails: Set<Int> = []
+    @ObservationIgnored private var askedLines: Set<Int> = []
+
+    /// The painted frames: this session's saves until the list is known.
+    var frames: [Int] { listed ?? request.saves.map(\.frameIndex).sorted() }
+    /// Which frames are sent can be chosen once they are all known.
+    var canChoose: Bool { listed != nil }
+    /// A stationary sequence has one mask, and one painted frame leaves nothing to choose.
+    var showsStrip: Bool { !isStationary && frames.count > 1 }
+    var included: [Int] { frames.filter { !excluded.contains($0) } }
+    var preview: CGImage? { pictures[shownFrame] }
+    var shownLine: HorizonSave? { lines[shownFrame] }
+    /// The shown frame's place among the painted ones, from 1.
+    var shownPosition: Int { (frames.firstIndex(of: shownFrame) ?? 0) + 1 }
 
     /// How many horizons Send sends.  A stationary sequence has one mask however many frames were painted; a moving
-    /// one sends every painted frame on disk, which only the estimate knows.
+    /// one sends the painted frames left included.
     var horizonCount: Int {
-        isStationary ? 1 : paintedCount ?? request.saves.count
+        isStationary ? 1 : included.count
     }
 
     @ObservationIgnored private var estimating: Task<Void, Never>? = nil
@@ -210,19 +239,80 @@ final class HorizonSubmissionDialogModel: Identifiable {
     @ObservationIgnored var onBackToPainting: () -> Void = {}
 
     init(request: HorizonSubmissionRequest, isStationary: Bool, backend: any HorizonSubmissionBackend,
-         loadPreview: @escaping @Sendable () async -> CGImage? = { nil }) {
+         loadPicture: @escaping @Sendable (Int, Bool) async -> CGImage? = { _, _ in nil },
+         loadLine: @escaping @Sendable (Int) async -> HorizonSave? = { _ in nil }) {
         self.request = request
         self.isStationary = isStationary
         self.backend = backend
-        self.loadPreview = loadPreview
+        self.loadPicture = loadPicture
+        self.loadLine = loadLine
+        shownFrame = request.preview.frameIndex
+        var lines: [Int: HorizonSave] = [:]
+        for save in request.saves + [request.preview] { lines[save.frameIndex] = save }
+        self.lines = lines
     }
 
     /// Start what the dialog shows: the picture and the first estimate.
     func appear() {
         estimateSize()
-        if preview == nil {
-            Task { preview = await loadPreview() }
+        loadShown()
+    }
+
+    /// Show `frame` large, with its own line.
+    func show(_ frame: Int) {
+        guard frames.contains(frame) else { return }
+        shownFrame = frame
+        loadShown()
+    }
+
+    /// The strip's Left and Right.
+    func moveShown(by step: Int) {
+        let frames = frames
+        guard let at = frames.firstIndex(of: shownFrame), frames.indices.contains(at + step) else { return }
+        show(frames[at + step])
+    }
+
+    /// What one cell of the strip needs, asked when it comes into view.
+    func loadCell(_ frame: Int) {
+        fetchLine(frame)
+        guard thumbnails[frame] == nil, askedThumbnails.insert(frame).inserted else { return }
+        Task { [weak self, loadPicture] in
+            let image = await loadPicture(frame, true)
+            self?.thumbnails[frame] = image
+            if image == nil { self?.askedThumbnails.remove(frame) }
         }
+    }
+
+    private func loadShown() {
+        let frame = shownFrame
+        fetchLine(frame)
+        guard pictures[frame] == nil, askedPictures.insert(frame).inserted else { return }
+        Task { [weak self, loadPicture] in
+            let image = await loadPicture(frame, false)
+            self?.pictures[frame] = image
+            if image == nil { self?.askedPictures.remove(frame) }
+        }
+    }
+
+    private func fetchLine(_ frame: Int) {
+        guard lines[frame] == nil, askedLines.insert(frame).inserted else { return }
+        Task { [weak self, loadLine] in
+            let line = await loadLine(frame)
+            self?.lines[frame] = line
+            if line == nil { self?.askedLines.remove(frame) }
+        }
+    }
+
+    func setIncluded(_ frame: Int, _ include: Bool) {
+        guard canChoose, !isStationary, include == excluded.contains(frame) else { return }
+        if include { excluded.remove(frame) } else { excluded.insert(frame) }
+        estimateSize()
+    }
+
+    func includeAll() {
+        guard !excluded.isEmpty else { return }
+        excluded = []
+        estimateSize()
     }
 
     func toggle(tag: String) {
@@ -234,12 +324,17 @@ final class HorizonSubmissionDialogModel: Identifiable {
                                  extraFrames: isStationary ? extraFrames : 0,
                                  fullResolutionExtras: isStationary && fullResolution,
                                  precision: precision,
-                                 tags: HorizonSubmissionPrompt.tags.filter { tags.contains($0) })
+                                 tags: HorizonSubmissionPrompt.tags.filter { tags.contains($0) },
+                                 frames: isStationary || excluded.isEmpty ? nil : included)
     }
 
     /// Ask again how big it would be, dropping the question still in flight.
     func estimateSize() {
         estimating?.cancel()
+        guard horizonCount > 0 || !canChoose else {
+            estimate = .noSelection
+            return
+        }
         estimate = .estimating
         let options = options
         let backend = backend
@@ -252,13 +347,16 @@ final class HorizonSubmissionDialogModel: Identifiable {
             }
             guard !Task.isCancelled else { return }
             self?.estimate = answer
-            if case .ready(let size) = answer { self?.paintedCount = size.paintedFrames.count }
+            if case .ready(let size) = answer, self?.listed == nil, !size.paintedFrames.isEmpty {
+                self?.listed = size.paintedFrames.sorted()
+            }
         }
     }
 
     private func close() { estimating?.cancel() }
 
     func send() {
+        guard horizonCount > 0 else { return }
         guard precision != nil else { askingPrecision = true; return }
         close()
         onSend(options)
@@ -313,9 +411,10 @@ final class HorizonSubmissionFlow {
                relayConfigured: Bool,
                question: HorizonSubmissionQuestion,
                backend: @escaping @MainActor () -> (any HorizonSubmissionBackend)?,
-               preview: @escaping @Sendable (Int) async -> CGImage?,
+               preview: @escaping @Sendable (Int, Bool) async -> CGImage?,
+               line: @escaping @Sendable (Int, Int, Int) async -> [Int?]? = { _, _, _ in nil },
                send: @escaping @MainActor (any HorizonSubmissionBackend, HorizonSubmissionOptions, Int) -> Void,
-               reopen: @escaping @MainActor (HorizonSubmissionRequest) -> Void)
+               reopen: @escaping @MainActor (HorizonSubmissionRequest, Int) -> Void)
     {
         let recorded = saves
         saves = []
@@ -332,19 +431,25 @@ final class HorizonSubmissionFlow {
                                                startupIndices: startupIndices, saves: recorded)
         question.offer { [weak self] in
             guard let self, let backend = backend() else { return }
-            let index = request.preview.frameIndex
-            let model = HorizonSubmissionDialogModel(request: request, isStationary: isStationary, backend: backend,
-                                                     loadPreview: { await preview(index) })
+            let width = request.preview.width, height = request.preview.height
+            let model = HorizonSubmissionDialogModel(
+              request: request, isStationary: isStationary, backend: backend,
+              loadPicture: preview,
+              loadLine: { index in
+                  guard let columns = await line(index, width, height) else { return nil }
+                  return HorizonSave(frameIndex: index, corrected: false, line: columns, width: width, height: height)
+              })
             model.onSend = { [weak self, weak model] options in
                 let count = model?.horizonCount ?? 1
                 self?.dialog = nil
                 send(backend, options, count)
             }
             model.onNotNow = { [weak self] in self?.dialog = nil }
-            model.onBackToPainting = { [weak self] in
+            model.onBackToPainting = { [weak self, weak model] in
+                let shown = model?.shownFrame ?? request.savedFrameIndex
                 self?.dialog = nil
                 self?.saves = request.saves
-                reopen(request)
+                reopen(request, shown)
             }
             dialog = model
         }

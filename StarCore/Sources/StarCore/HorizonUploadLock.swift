@@ -17,20 +17,42 @@ You should have received a copy of the GNU General Public License along with sta
 
 */
 
+/// What came of trying to lock a file.
+enum FileLockAttempt {
+    case locked(HorizonUploadLock)
+    /// Somebody else has it.
+    case held
+    /// No such file (and none was to be made), no permission, or a volume without file locks.
+    case unsupported
+}
+
+/// Removes a directory only if nothing is in it; `FileManager.removeItem` would take what another process has just put there.
+func removeDirectoryIfEmpty(_ path: String) {
+    #if os(Windows)
+    _ = path.withCString(encodedAs: UTF16.self) { RemoveDirectoryW($0) }
+    #else
+    _ = rmdir(path)
+    #endif
+}
+
 /// An exclusive lock on a file, between processes and between uploaders in one process.  The
 /// system drops it if the process dies.
 final class HorizonUploadLock {
     #if os(Windows)
     private var handle: HANDLE?
 
-    init?(path: String) {
+    private init(handle: HANDLE) { self.handle = handle }
+
+    static func attempt(path: String, create: Bool = true) -> FileLockAttempt {
         // shared with nobody: a second open fails until this handle closes
         let opened = path.withCString(encodedAs: UTF16.self) {
             CreateFileW($0, DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), 0, nil,
-                        DWORD(OPEN_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+                        DWORD(create ? OPEN_ALWAYS : OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         }
-        guard let opened, opened != INVALID_HANDLE_VALUE else { return nil }
-        handle = opened
+        guard let opened, opened != INVALID_HANDLE_VALUE else {
+            return GetLastError() == DWORD(ERROR_SHARING_VIOLATION) ? .held : .unsupported
+        }
+        return .locked(HorizonUploadLock(handle: opened))
     }
 
     func release() {
@@ -40,15 +62,18 @@ final class HorizonUploadLock {
     #else
     private var descriptor: Int32
 
-    init?(path: String) {
+    private init(descriptor: Int32) { self.descriptor = descriptor }
+
+    static func attempt(path: String, create: Bool = true) -> FileLockAttempt {
         // not inherited by ffmpeg and the like, which would keep holding it
-        let opened = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
-        guard opened >= 0 else { return nil }
+        let opened = open(path, (create ? O_CREAT : 0) | O_RDWR | O_CLOEXEC, 0o644)
+        guard opened >= 0 else { return .unsupported }
         guard flock(opened, LOCK_EX | LOCK_NB) == 0 else {
+            let busy = errno == EWOULDBLOCK
             close(opened)
-            return nil
+            return busy ? .held : .unsupported
         }
-        descriptor = opened
+        return .locked(HorizonUploadLock(descriptor: opened))
     }
 
     func release() {
@@ -56,6 +81,18 @@ final class HorizonUploadLock {
         descriptor = -1
     }
     #endif
+
+    /// nil unless the lock was taken; the file is made if it is not there.
+    convenience init?(path: String) {
+        guard case .locked(let taken) = HorizonUploadLock.attempt(path: path) else { return nil }
+        #if os(Windows)
+        self.init(handle: taken.handle!)
+        taken.handle = nil
+        #else
+        self.init(descriptor: taken.descriptor)
+        taken.descriptor = -1
+        #endif
+    }
 
     deinit { release() }
 }

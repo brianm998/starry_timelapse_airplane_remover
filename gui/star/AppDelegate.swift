@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // take the blocking write: it is one encode on the way out.
         do { try viewModel?.imageSequence?.config.flushSynchronously() }
         catch { Log.e("could not save the config at quit: \(error)") }
+        SequenceOwnership.releaseAll()
     }
 
     // Closing the main window goes through here so it mirrors Cmd-Q:
