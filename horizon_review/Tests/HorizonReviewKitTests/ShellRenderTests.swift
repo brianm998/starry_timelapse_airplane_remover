@@ -40,6 +40,13 @@ final class ShellRenderTests: XCTestCase {
     return png
   }
 
+  private func main(_ model: AppModel) -> MainView {
+    let settings = AppSettings(defaults: UserDefaults(suiteName: "horizon-review-render")!,
+                               environment: [:], homeDirectory: "/Users/someone", loginItem: FakeLoginItem())
+    return MainView(model: model, store: SubmissionStore(model: model, settings: settings, runner: FakeRunner()),
+                    source: FrameImageLoader())
+  }
+
   func testEmptyStatesRender() throws {
     let incoming = try render(EmptyStateView(section: .incoming), width: 500, height: 300, name: "incoming")
     let corpus = try render(EmptyStateView(section: .corpus), width: 500, height: 300, name: "corpus")
@@ -56,7 +63,7 @@ final class ShellRenderTests: XCTestCase {
   }
 
   func testMainWindowAndSettingsRender() throws {
-    _ = try render(MainView(model: AppModel()), width: 800, height: 500, name: "main")
+    _ = try render(main(AppModel()), width: 800, height: 500, name: "main")
     let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: "horizon-review-render")),
                                environment: [:], homeDirectory: "/Users/someone",
                                loginItem: FakeLoginItem())
@@ -65,11 +72,11 @@ final class ShellRenderTests: XCTestCase {
 
   func testWarningsRender() throws {
     let model = AppModel()
-    let quiet = try render(MainView(model: model), width: 800, height: 500, name: "main-looking")
+    let quiet = try render(main(model), width: 800, height: 500, name: "main-looking")
     model.apply(.scanned(CorpusScan(waiting: [IncomingSubmission(id: "a", kind: .moving, frameCount: 2)],
                                     drainStatus: .unreadable)), now: Date())
     model.apply(.unreachable, now: Date())
-    let warned = try render(MainView(model: model), width: 800, height: 500, name: "main-warnings")
+    let warned = try render(main(model), width: 800, height: 500, name: "main-warnings")
     XCTAssertNotEqual(quiet, warned)
   }
 

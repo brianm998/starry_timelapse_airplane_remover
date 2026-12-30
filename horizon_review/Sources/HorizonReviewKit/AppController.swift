@@ -11,6 +11,9 @@ public final class AppController {
 
   public let model: AppModel
   public let settings: AppSettings
+  public let submissions: SubmissionStore
+  /// The frames and masks every screen shows.
+  public let images = FrameImageLoader()
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying
@@ -27,6 +30,7 @@ public final class AppController {
     self.notifier = notifier
     self.runner = runner
     self.now = now
+    submissions = SubmissionStore(model: model, settings: settings, runner: runner)
   }
 
   public static func system() -> AppController {

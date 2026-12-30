@@ -12,6 +12,7 @@ let package = Package(
   targets: [
     .target(name: "HorizonReviewKit"),
     .executableTarget(name: "HorizonReview", dependencies: ["HorizonReviewKit"]),
-    .testTarget(name: "HorizonReviewKitTests", dependencies: ["HorizonReviewKit"]),
+    .testTarget(name: "HorizonReviewKitTests", dependencies: ["HorizonReviewKit"],
+                resources: [.copy("Fixtures")]),
   ]
 )

@@ -11,8 +11,11 @@ public struct DrainHealth: Sendable, Equatable {
   public var warnings: [String]
   /// Something to say that is not a failure.
   public var note: String?
+  /// When the last pass finished, when the status says.
+  public var lastRun: Date?
 
-  public init(warnings: [String] = [], note: String? = nil) {
+  public init(warnings: [String] = [], note: String? = nil, lastRun: Date? = nil) {
+    self.lastRun = lastRun
     self.warnings = warnings
     self.note = note
   }
@@ -52,7 +55,7 @@ public struct DrainHealth: Sendable, Equatable {
         let when = finished.formatted(date: .abbreviated, time: .shortened)
         warnings.append("The drain has not finished a pass in over 3 hours (last: \(when)).")
       }
-      self.init(warnings: warnings)
+      self.init(warnings: warnings, lastRun: finished)
     }
   }
 }
