@@ -112,6 +112,23 @@ struct RenderChoice: Equatable {
         config.outputResolution = resolution
     }
 
+    /// This choice made to fit after one of its pickers changed (`RenderCascade`'s rule, which the desktop follows too): what
+    /// is still valid stays.  `codecs` is the capability graph, by default the chosen codec's own.
+    func cascaded(codecChanged: Bool, in codecs: [RenderCascade.Codec]? = nil) -> RenderChoice {
+        guard let fitted = RenderCascade.resolve(
+                RenderCascade.Choice(codec: codec.rawValue, encoder: encoder.rawValue,
+                                     pixelFormat: pixelFormat.rawValue, muxer: muxer.rawValue),
+                codecChanged: codecChanged,
+                in: codecs ?? [codec.renderCascadeCodec]),
+              let codec = FFmpegCodec(rawValue: fitted.codec),
+              let encoder = FFmpegEncoder(rawValue: fitted.encoder),
+              let pixelFormat = FFmpegPixelFormat(rawValue: fitted.pixelFormat),
+              let muxer = FFmpegMuxer(rawValue: fitted.muxer)
+        else { return self }
+        return RenderChoice(frameRate: frameRate, codec: codec, encoder: encoder,
+                            pixelFormat: pixelFormat, muxer: muxer, resolution: resolution)
+    }
+
     /// A choice from settings that may not go together, or that the bundled ffmpeg does not have (they are saved
     /// with whatever was bundled then, and a GPU encoder only exists on a machine with the GPU): each part is kept
     /// if it fits the ones before it and otherwise replaced by one that does.

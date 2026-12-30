@@ -452,6 +452,13 @@ public struct Config: Codable, Sendable {
     /// unsupported" both end up running on the CPU.
     public var useGPUForMerge: Bool = GPUCapability.mergeOnByDefault() && !GPUCapability.mergeForcedOff()
 
+    /// Whether the star aligned merge takes no samples from a neighbour's ground warped into
+    /// the base frame's sky, on the CPU and GPU merges alike.  The merge and the composite mask
+    /// (`StarAlignedHorizonMask`) both ask here.  Computed, so never stored.
+    public var starMergeExcludesWarpedGround: Bool {
+        horizonDetectionEnabled
+    }
+
     /// Whether to use a from-scratch, GPU-accelerated reimplementation of SIFT's
     /// Gaussian scale-space pyramid for sky (star) keypoint detection, in place of
     /// OpenCV's own `cv::SIFT`.
@@ -912,6 +919,18 @@ public struct Config: Codable, Sendable {
     // pixels closer than this are fully painted over
     public var outlierGroupPaintBorderInnerWallPixels: Double = defaultOutlierGroupPaintBorderInnerWallPixels
 
+    /// The paint border and its inner wall in pixels of a `width` x `height` frame.  The two
+    /// stored settings above are pixels at a 6000 px long side and scale with it
+    /// (`FrameScale`).  Without a frame size (`set(imageInfo:)` not run) they are returned as
+    /// stored.  Not rounded: `RemoveMask` takes fractions.
+    public func appliedPaintBorder(width: Int, height: Int) -> (innerWall: Double, radius: Double) {
+        let factor = width > 0 && height > 0
+          ? FrameScale(width: Double(width), height: Double(height)).factor
+          : 1
+        return (outlierGroupPaintBorderInnerWallPixels * factor,
+                outlierGroupPaintBorderPixels * factor)
+    }
+
     // the frame rate of the incoming and outgoing video
     public var frameRate: FrameRate = .fps_30
 
@@ -1120,6 +1139,19 @@ public struct Config: Codable, Sendable {
     // the frame — the same result this switch being off used to give, arrived
     // at per neighbour instead of per sequence.
     public var allowEarthAlignment: Bool = true
+
+    /// Whether the ground below the horizon is built from an earth layer rather than taken from
+    /// the frame itself.  A fixed camera median merges its static neighbours whatever
+    /// `allowEarthAlignment` says; a moving one only with it on.  Every clean method asks this.
+    public var usesEarthLayer: Bool {
+        horizonDetectionEnabled && (!tripodHeadWasMoving || allowEarthAlignment)
+    }
+
+    /// Whether the earth layer is aligned: earth keypoints and homographies are made and
+    /// validated.  Only on a moving camera, with `allowEarthAlignment` on.
+    public var alignsEarth: Bool {
+        usesEarthLayer && tripodHeadWasMoving
+    }
 
     public var alignmentMaxKeypoints: Int = 2000
     public var alignmentWriteDebugImages: Bool = false
@@ -1461,6 +1493,16 @@ public struct Config: Codable, Sendable {
     mutating public func set(audioFrom videoInfo: VideoInfo) {
         self.hasAudio = videoInfo.hasAudio
         set(videoColor: videoInfo.color)
+    }
+
+    /// Opening a video for a sequence that may have a saved config.  The same video again keeps the saved render settings,
+    /// which may have been chosen, and only its sound and colours are read again; any other video brings its own settings.
+    mutating public func set(reopenedVideoInfo videoInfo: VideoInfo) {
+        if let sourceVideoPath, let source = videoInfo.sourcePath, isSameFileSystemItem(sourceVideoPath, source) {
+            set(audioFrom: videoInfo)
+        } else {
+            set(videoInfo: videoInfo)
+        }
     }
 
     mutating public func set(imageInfo: ImageInfo) {

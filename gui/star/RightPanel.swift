@@ -289,7 +289,7 @@ struct RightPanel: View {
                     Task {
                         do {
                             if let frame = viewModel.currentFrame {
-                                try await viewModel.render(frame: frame, now: true)
+                                try await viewModel.renderAtOnce(frame: frame)
                             }
                         } catch {
                             viewModel.report(error: localized("ui.render_failed", error))
@@ -299,7 +299,8 @@ struct RightPanel: View {
                     Text(localized("ui.render_updates"))
                 }
                   .disabled(frameView.outlierViews == nil ||
-                              viewModel.renderingCurrentFrame)
+                              viewModel.renderingCurrentFrame ||
+                              viewModel.isProcessingFrames)
                   .help(localized("ui.render_updates_help"))
 
                 // used for debugging stuck operation queue
@@ -370,6 +371,8 @@ struct RightPanel: View {
           .sheet(isPresented: $showingChangeMode) {
               ChangeProcessingModeView()
           }
+          .onChange(of: showingChangeMode) { viewModel.changeModeShowing = showingChangeMode }
+          .onDisappear { if showingChangeMode { viewModel.changeModeShowing = false } }
     }
 }
 
@@ -695,6 +698,10 @@ struct ResourceProfileView: View {
             ResourceCustomLimitsView()
               .environment(viewModel)
         }
+        // This control is drawn twice (right panel, processing screen), so only the one with
+        // its popover open clears the flag as it goes.
+        .onChange(of: showCustom) { viewModel.customLimitsShowing = showCustom }
+        .onDisappear { if showCustom { viewModel.customLimitsShowing = false } }
         .task {
             // The governor samples every few seconds; ask at the same pace.
             while !Task.isCancelled {

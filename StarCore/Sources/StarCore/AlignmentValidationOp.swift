@@ -61,6 +61,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         }
         do {
             Log.d("start")
+            await logStarFit()
             let config = await configManager.config()
             if config.tripodHeadWasMoving {
                 await validateMovingStarAlignment()
@@ -73,7 +74,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             // Only the moving case has an earth homography to validate: a stationary
             // tripod's ground needs no warp, so FrameGraphBuilder computes none — see
             // `processEarth` there.
-            if config.allowEarthAlignment, config.tripodHeadWasMoving {
+            if config.alignsEarth {
                 await validateMovingEarthAlignment()
             }
         } catch {
@@ -82,6 +83,18 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             errorClosure(str)
         }
         Log.d("end")
+    }
+
+    /// How well the stars fit across the frame, over every sky pair this run measured.
+    /// Nothing when every homography came from disk.
+    private func logStarFit() async {
+        var total = StarFitGrid()
+        for frame in frames {
+            if let fit = await frame.getStarFit() { total += fit }
+        }
+        guard let summary = total.summaryLine() else { return }
+        for line in total.tableLines() { Log.d(line) }
+        Log.i(summary)
     }
 
     // runs on a static sequence after homography is known for each frame and its neighbors
@@ -155,9 +168,10 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         // One median per offset assumes every consecutive gap is one nominal step of
         // time.  Measure the gaps that were not — a ramped interval settling at dusk,
         // a stalled buffer — so the pairs spanning them get a warp scaled to the time
-        // that actually passed instead of a full step's worth.  Empty on the sequences
-        // the assumption holds for, which keeps the stamped entries bit-identical there.
-        let anomalousGaps = await measureCaptureGapAnomalies(median: median, config: config)
+        // that actually passed instead of a full step's worth.  A long gap nothing could
+        // measure gets no warp across it at all.  Empty on the sequences the assumption
+        // holds for, which keeps the stamped entries bit-identical there.
+        let gaps = await measureCaptureGaps(median: median, config: config)
         // a Stop skips image loads, so some gaps may be unmeasured: stamp nothing from them
         try Task.checkCancellation()
 
@@ -177,17 +191,19 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                 // homography up by offset (ia_align_and_median_merge), so the three
                 // missing offsets silently dropped three of that frame's eight sources.
                 let neighborFrameIndices = await frame.getAlignmentFrameIndices()
+                let warps = cadenceAwareNeighborHomography(
+                  from: median,
+                  toFrameIndex: frame.frameIndex,
+                  targetNeighborFrameIndices: neighborFrameIndices,
+                  anomalousGaps: gaps.anomalies,
+                  excludedGaps: gaps.excluded
+                )
+                if warps.isEmpty, !neighborFrameIndices.isEmpty {
+                    Log.w("static cadence check: frame \(frame.frameIndex) has no neighbour " +
+                          "whose shift is known, so it is not merged with any")
+                }
                 stamped.append(
-                  (frame,
-                   HomographyResultsCodable(
-                     for: frame.frameIndex,
-                     with: cadenceAwareNeighborHomography(
-                       from: median,
-                       toFrameIndex: frame.frameIndex,
-                       targetNeighborFrameIndices: neighborFrameIndices,
-                       anomalousGaps: anomalousGaps
-                     )
-                   ))
+                  (frame, HomographyResultsCodable(for: frame.frameIndex, with: warps))
                 )
             }
         }
@@ -231,20 +247,31 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         return candidates
     }
 
-    /// The consecutive capture gaps whose measured duration is not one nominal step:
-    /// lower frame index of the gap → its duration in steps.  Empty when every gap
-    /// is nominal, which is the common case and leaves the stamping path untouched.
-    ///
+    /// What is known about the capture gaps between consecutive frames, each keyed by
+    /// its lower frame index.
+    private struct CaptureGaps {
+        /// Gaps measured as something other than one nominal step, with their duration
+        /// in steps.  Empty in the common case, which leaves the stamping path untouched.
+        var anomalies: [Int: Double] = [:]
+        /// Long gaps nothing could measure: no warp across them is known.
+        var excluded: Set<Int> = []
+    }
+
     /// Keypoint-position matching decides most gaps for free; the ones it cannot —
     /// twilight frames where the strongest keypoints sit on clouds and fixed-pattern
     /// sensor content, and any gap genuinely shorter than a third of a step — are
-    /// measured from the original images by phase correlation.
-    private func measureCaptureGapAnomalies(
+    /// measured from the original images by phase correlation.  What neither can
+    /// measure is checked against the frames' capture times.
+    private func measureCaptureGaps(
       median: HomographyResultsCodable,
       config: Config
-    ) async -> [Int: Double] {
+    ) async -> CaptureGaps {
         let sorted = frames.sorted { $0.frameIndex < $1.frameIndex }
-        guard sorted.count >= 2 else { return [:] }
+        guard sorted.count >= 2 else { return CaptureGaps() }
+        // the lower frame of every pair of consecutive frames
+        let gaps = zip(sorted, sorted.dropFirst()).compactMap { frame, next in
+            next.frameIndex == frame.frameIndex + 1 ? frame.frameIndex : nil
+        }
 
         // the model of one nominal step: the median's +1 entry, or the inverse of
         // its -1 entry when the median frame had no later neighbour
@@ -255,12 +282,66 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             if offset == 1 { oneStep = h; break }
             if offset == -1, oneStep == nil { oneStep = CaptureCadence.invert3x3(h) }
         }
-        guard let oneStep else {
-            Log.w("static cadence check skipped: the median homography set has " +
-                  "no one-step entry to model a nominal gap with")
-            return [:]
+
+        var spans: [Int: Double] = [:]
+        if let oneStep {
+            spans = await measuredSpans(sorted: sorted, config: config, oneStep: oneStep)
+        } else {
+            Log.w("static cadence check: the median homography set has no one-step entry " +
+                  "to model a nominal gap with, so no gap can be measured from the sky")
         }
 
+        var result = CaptureGaps()
+        result.anomalies = spans.filter {
+            abs($0.value - 1.0) > CaptureCadence.anomalyTolerance
+        }
+        for (gap, span) in result.anomalies.sorted(by: { $0.key < $1.key }) {
+            Log.i("""
+                  static cadence check: the capture gap between frames \
+                  \(gap) and \(gap + 1) measures \(String(format: "%.2f", span)) \
+                  of the nominal interval — pairs spanning it get a warp \
+                  scaled to match
+                  """)
+        }
+
+        let unmeasured = gaps.filter { spans[$0] == nil }
+        var timesTrusted = false
+        if !unmeasured.isEmpty {
+            let times = await captureTimes(of: sorted)
+            (result.excluded, timesTrusted) =
+              CaptureCadence.longUnmeasuredGaps(times: times, unmeasured: unmeasured)
+        }
+        for gap in result.excluded.sorted() {
+            Log.w("static cadence check: the capture gap between frames \(gap) and " +
+                  "\(gap + 1) is long and could not be measured, so frames are not " +
+                  "merged with neighbours across it")
+        }
+        Log.i(staticCadenceSummary(gapCount: gaps.count,
+                                   anomalousCount: result.anomalies.count,
+                                   unmeasured: unmeasured,
+                                   excludedCount: result.excluded.count,
+                                   timesTrusted: timesTrusted))
+        return result
+    }
+
+    /// The capture time of each frame's original, read only when a gap needs it.
+    private func captureTimes(of sorted: [FrameAirplaneRemover]) async -> [Int: TimeInterval] {
+        var paths: [Int: String] = [:]
+        for frame in sorted {
+            paths[frame.frameIndex] = frame.imageAccessor.nameForImage(
+              frameIndex: frame.frameIndex, ofType: .original, atSize: .original)
+        }
+        let files = paths
+        // header reads are blocking native work: not for a cooperative-pool thread
+        return await NativeWork.run { CaptureTimes.read(files) }
+    }
+
+    /// The duration in nominal steps of every gap the sky could measure.
+    private func measuredSpans(
+      sorted: [FrameAirplaneRemover],
+      config: Config,
+      oneStep: [Double]
+    ) async -> [Int: Double] {
         // Tier 1: keypoint positions, loaded concurrently.  Deliberately not through
         // keypointCache, which pins entries for the run — the positions are a few
         // hundred KB where the cached feature sets are megabytes of descriptors.
@@ -303,10 +384,9 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             let gap = frame.frameIndex
             if let earlier = positions[gap],
                let later = positions[gap + 1],
-               let span = CaptureCadence.trustedSpan(
-                 CaptureCadence.matchedStarSpan(from: earlier,
-                                                to: later,
-                                                oneStep: oneStep))
+               let span = CaptureCadence.measuredStarSpan(from: earlier,
+                                                          to: later,
+                                                          oneStep: oneStep)
             {
                 spans[gap] = span
             } else {
@@ -321,7 +401,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
         if undecided.count > tier2Limit {
             Log.w("static cadence check: \(undecided.count) gaps have no keypoint " +
                   "answer, measuring the first \(tier2Limit) from the images and " +
-                  "treating the rest as nominal")
+                  "leaving the rest unmeasured")
         }
         if !undecided.isEmpty {
             let framesByIndex = Dictionary(uniqueKeysWithValues:
@@ -389,7 +469,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                             from: earlier, to: later, oneStep: oneStep, crops: crops)
                     else { continue }
                     let estimate = total - known
-                    guard estimate > -0.05, estimate < 4.0 else { continue }
+                    guard estimate > -0.05 else { continue }
                     estimates.append(max(0.0, estimate))
                     if estimates.count >= 2 { break }
                 }
@@ -399,23 +479,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             }
         }
 
-        let anomalies = spans.filter {
-            abs($0.value - 1.0) > CaptureCadence.anomalyTolerance
-        }
-        if anomalies.isEmpty {
-            Log.i("static cadence check: \(spans.count) of \(sorted.count - 1) " +
-                  "gaps measured, all nominal")
-        } else {
-            for (gap, span) in anomalies.sorted(by: { $0.key < $1.key }) {
-                Log.i("""
-                      static cadence check: the capture gap between frames \
-                      \(gap) and \(gap + 1) measures \(String(format: "%.2f", span)) \
-                      of the nominal interval — pairs spanning it get a warp \
-                      scaled to match
-                      """)
-            }
-        }
-        return anomalies
+        return spans
     }
 
     /// Squares of sky to phase-correlate, spread across the frame's width and kept
@@ -524,6 +588,9 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                   "\(config.imageWidth)x\(config.imageHeight)")
         }
 
+        let frameScale = HomographyResultsCodable.frameScale(imageWidth: config.imageWidth,
+                                                             imageHeight: config.imageHeight)
+
         // Classify frames — nil homography is automatically bad.  A frame that keeps its
         // measured set may still have had doubtful neighbors pruned out of it.
         var goodFlags = [Bool](repeating: false, count: entries.count)
@@ -559,7 +626,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                     message += "the reciprocity check: it disagrees with its neighbours' own "
                     message += "fits of the same pairs by "
                     message += "\(String(format: "%.2f", reciprocityScore))px, above "
-                    message += "\(ReciprocityLimits.frameRejection)px"
+                    message += String(format: "%.2fpx",
+                                      ReciprocityLimits.frameRejection * frameScale)
                     Log.i(message)
                     reciprocityRejections += 1
                 }
@@ -717,7 +785,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                         let substituteScore = HomographyReciprocity.score(
                           of: results, partnerSet: goodPartnerSet, at: probes)
                         if !substituteDisplacesMeasured(measuredScore: existingScore,
-                                                        substituteScore: substituteScore)
+                                                        substituteScore: substituteScore,
+                                                        frameScale: frameScale)
                         {
                             func px(_ v: Double?) -> String {
                                 v.map { String(format: "%.2fpx", $0) } ?? "unmeasurable"
@@ -1313,7 +1382,9 @@ struct GapFillEntry {
 /// Thresholds for the cross-frame consistency work in `validateMovingStarAlignment`.
 ///
 /// Measured on the 2103 frame `11_30_2024-a9-1-aurora-topaz` sequence (moving, with an
-/// accelerating pan).  See `HomographyReciprocity` for what the score is.
+/// accelerating pan).  See `HomographyReciprocity` for what the score is.  The pixel values
+/// are for frames of 24 MP and smaller; larger ones multiply them by
+/// `HomographyResultsCodable.frameScale`.
 enum ReciprocityLimits {
     /// A frame whose median disagreement with its partners exceeds this is treated as
     /// bad however good it looks to `alignmentLooksOk`.
@@ -1404,6 +1475,8 @@ func classifyStarHomography(
     else { return .needsRepair(reciprocityScore: nil) }
 
     let partition = homography.partitionWarps(imageWidth: imageWidth, imageHeight: imageHeight)
+    let scale = HomographyResultsCodable.frameScale(imageWidth: imageWidth,
+                                                    imageHeight: imageHeight)
     guard !partition.good.isEmpty else { return .needsRepair(reciprocityScore: nil) }
 
     // computed once, and used for both the corroboration decision and the frame's score
@@ -1416,7 +1489,7 @@ func classifyStarHomography(
     var corroborated = 0
     for suspect in partition.suspect {
         if let d = perNeighbor[suspect.frameIndex],
-           d <= ReciprocityLimits.warpCorroboration
+           d <= ReciprocityLimits.warpCorroboration * scale
         {
             trusted += 1
             corroborated += 1
@@ -1432,7 +1505,7 @@ func classifyStarHomography(
 
     // Judged over the whole set, because the whole set is what gets written.
     if let score = HomographyReciprocity.median(of: perNeighbor),
-       score > ReciprocityLimits.frameRejection
+       score > ReciprocityLimits.frameRejection * scale
     {
         return .needsRepair(reciprocityScore: score)
     }
@@ -1453,11 +1526,12 @@ func classifyStarHomography(
 /// scored at all.
 func substituteDisplacesMeasured(
   measuredScore: Double?,
-  substituteScore: Double?
+  substituteScore: Double?,
+  frameScale: Double = 1
 ) -> Bool {
     // Nothing vouches for the measured set, so the substitute is the better bet.
     guard let measuredScore,
-          measuredScore <= ReciprocityLimits.frameRejection
+          measuredScore <= ReciprocityLimits.frameRejection * frameScale
     else { return true }
     guard let substituteScore else { return false }
     return substituteScore < measuredScore * ReciprocityLimits.substituteImprovement
@@ -1690,6 +1764,31 @@ func extrapolateNeighborHomography(
     return ret
 }
 
+/// The cadence check's closing log line.  "All nominal" is said only when every gap
+/// was measured and none differs from the nominal step.
+func staticCadenceSummary(
+  gapCount: Int,
+  anomalousCount: Int,
+  unmeasured: [Int],
+  excludedCount: Int,
+  timesTrusted: Bool
+) -> String {
+    let prefix = "static cadence check: \(gapCount - unmeasured.count) of \(gapCount) gaps measured"
+    if unmeasured.isEmpty {
+        return anomalousCount == 0
+          ? "\(prefix), all nominal"
+          : "\(prefix), \(anomalousCount) not nominal"
+    }
+    let shown = 10
+    var names = unmeasured.sorted().prefix(shown).map { "\($0)-\($0 + 1)" }.joined(separator: ", ")
+    if unmeasured.count > shown { names += " and \(unmeasured.count - shown) more" }
+    let outcome = timesTrusted
+      ? "\(excludedCount) of the unmeasured are long by their capture times and left out, " +
+        "the rest are taken as nominal"
+      : "their capture times are too irregular or missing to check, so they are taken as nominal"
+    return "\(prefix), \(anomalousCount) not nominal; not measured between frames \(names): \(outcome)"
+}
+
 /// `extrapolateNeighborHomography`, made aware of capture gaps that are not one
 /// nominal step long.
 ///
@@ -1701,18 +1800,24 @@ func extrapolateNeighborHomography(
 /// the median's own integer-offset entries (`CaptureCadence.fractionalHomography`).
 /// Those entries carry `.usedExistingHomography`, the same "derived, not measured"
 /// state the extrapolation path uses for offsets it fills from the model.
+///
+/// A neighbor is left out, so the merge does without it, when its pair spans a gap in
+/// `excludedGaps` (long and unmeasured), or an anomaly that takes the pair's span past
+/// three times the largest offset the median set measured: the warp would be a linear
+/// guess far outside what was measured.
 public func cadenceAwareNeighborHomography(
     from src: HomographyResultsCodable,
     toFrameIndex targetFrameIndex: Int,
     targetNeighborFrameIndices: [Int],
-    anomalousGaps: [Int: Double]
+    anomalousGaps: [Int: Double],
+    excludedGaps: Set<Int> = []
 ) -> [AlignmentWarpInfoCodable] {
     let nominal = extrapolateNeighborHomography(
       from: src,
       toFrameIndex: targetFrameIndex,
       targetNeighborFrameIndices: targetNeighborFrameIndices
     )
-    guard !anomalousGaps.isEmpty else { return nominal }
+    guard !anomalousGaps.isEmpty || !excludedGaps.isEmpty else { return nominal }
 
     var anchors: [Int: [Double]] = [:]
     for entry in src.neighborHomography {
@@ -1720,7 +1825,9 @@ public func cadenceAwareNeighborHomography(
         anchors[entry.frameIndex - src.frameIndex] = h
     }
 
-    return nominal.map { entry in
+    let spanLimit = 3.0 * Double(anchors.keys.map(abs).max() ?? 0)
+
+    return nominal.compactMap { entry -> AlignmentWarpInfoCodable? in
         let neighborIndex = entry.frameIndex
         let low = min(targetFrameIndex, neighborIndex)
         let high = max(targetFrameIndex, neighborIndex)
@@ -1728,6 +1835,7 @@ public func cadenceAwareNeighborHomography(
         var span = 0.0
         var crossesAnomaly = false
         for gap in low..<high {
+            if excludedGaps.contains(gap) { return nil }
             if let measured = anomalousGaps[gap] {
                 span += measured
                 crossesAnomaly = true
@@ -1736,6 +1844,7 @@ public func cadenceAwareNeighborHomography(
             }
         }
         guard crossesAnomaly else { return entry }
+        if span > spanLimit { return nil }
         let signedSpan = neighborIndex > targetFrameIndex ? span : -span
         guard let synthesized = CaptureCadence.fractionalHomography(
                 atSpan: signedSpan,

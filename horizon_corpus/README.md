@@ -127,6 +127,18 @@ absent. `--precision` (the `precision:*` label) sets the sample's value and that
 own value is kept, and one approximate mask makes the sample's value `approximate`. The sample's tags include the
 masks' tags.
 
+**Deciding per frame.** For a moving submission the reviewer may set each frame's precision and tags (labels cannot
+carry them). `Reviewer.decide` (and `POST /api/decide`) takes `frames: [{applies_to, precision, tags}]` for that; a
+mask it does not name keeps its own values, else the sample's. An unknown frame, a bad precision or a bad tag refuses
+the whole decision. Before any label the server writes every mask's values to `<corpus>/reports/decisions/<id>.json`
+(`{"frames": [...]}`), then labels `precision:approximate` if any frame is, else `precision:exact`, and the union of
+the tags. The drain passes that file as `ingest accept --mask-details <file>` and deletes it once the sample is
+accepted or rejected. The file is the final word: it replaces the submitted per-mask values, `--precision` and
+`--tags`, and the sample's tags become the union of the frames'. It must name every mask's frame, under the submitted
+names (they are matched before a user upload's are replaced), or nothing is moved. Accepting by labels on GitHub
+writes no file and works as above; a newer decision without `frames` removes an older one's file. The page itself
+chooses only for the whole sample.
+
 corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
 precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
 gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
@@ -243,6 +255,45 @@ task, "Land horizon corpus additions: <ids>", adds it to the manifest, runs `upd
 gate wants the baseline made from exactly that manifest, so they land together). It is filed with `nightly.py`'s code
 and state, so the nightly run does not file a second one. If MASON is down, the entry stays where it is and the
 nightly run files the task later.
+
+### Reviewing from another program
+
+The same list and decisions as JSON, for GitHub uploads and for the owner's drafts (the Horizon Review app). Only the
+answer goes to standard output; everything else goes to standard error.
+
+```
+python3 horizon_corpus/review.py list --json
+python3 horizon_corpus/review.py decide --json < request.json
+```
+
+A **local** draft is a folder in `incoming/` with a plain name that is not 16 hex digits and whose `submission.json`
+says `"source": "owner-import-p0"`. Every other submission here is an upload (`"origin": "github"`).
+
+`list` prints `{"schema": 1, "github_error": null, "submissions": [...]}`, oldest first, and exits 1 only when the
+corpus cannot be read. When GitHub (or the Keychain token) fails, `github_error` says why, the list still comes and
+uploads cannot be decided. Each submission:
+
+| key | value |
+|---|---|
+| `id`, `origin`, `folder`, `created` | `origin` is `github` or `local`; `folder` is absolute |
+| `kind`, `sequence`, `width`, `height`, `bit_depth`, `format`, `frame_count` | from `sequence`; null when absent. `frame_count` is the whole sequence's |
+| `precision`, `tags`, `notes`, `import_problems` | the submitted values; `precision` is null when unreviewed |
+| `findings` | `{lines, duplicate_of, first_fit}`; each `first_fit` record also has `text` and `bad` (over the nightly's thresholds) |
+| `frames[]` | `{name, file, index, role}` |
+| `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""` |
+| `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
+| `issue`, `issue_url`, `state` | null for a local draft |
+| `can_decide`, `why_not` | false with the reason when `review/findings.json` is missing, an upload has no open issue or GitHub failed, the folder is already in the corpus, or `submission.json` is unreadable or unsafe |
+
+File paths are relative to `folder`. A submission with a path the drain would refuse, or a link leading out of the
+folder, is listed with `why_not` and empty `frames`, `masks` and `interaction`.
+
+`decide` reads `{"id", "decision": "accept"|"reject", "precision", "tags", "frames"}` (`frames` as in "Deciding per
+frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A submission that `list` gives
+`can_decide: false` is refused and nothing changes. An upload is decided as the page decides it. A local draft never
+touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
+runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
+pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
 
 ### The desktop notification
 

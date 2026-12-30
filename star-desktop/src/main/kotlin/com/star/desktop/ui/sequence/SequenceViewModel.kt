@@ -1039,6 +1039,7 @@ class SequenceViewModel(
 
     /** Run the decision tree over the current frame's outliers, then render it (macOS "Decision Tree All", `d`; "DT Auto Only"). */
     fun applyDecisionTreeToCurrentFrame(autoOnly: Boolean = false) {
+        if (isProcessing.value) return // the `d` key reaches this too; the menu items are off
         if (!available(com.star.desktop.domain.WorkingFilesFeature.DECISION_TREE)) return
         if (!currentFrameUsesOutliers()) return
         currentFrameVM().applyDecisionTree(
@@ -1111,6 +1112,14 @@ class SequenceViewModel(
     // ---- multi-frame outlier sheets (macOS MultiChoice / MultiSelect) ----
     data class MultiChoiceTarget(val frameIndex: Int, val groupId: Int, val currentlyRemoves: Boolean)
     data class RectSelection(val startX: Float, val startY: Float, val endX: Float, val endY: Float)
+
+    // Mirrors of dialogs that are `remember` state of the right panel, so `AppViewModel.dialogUp` can count them.
+    private val _toolHelpShowing = MutableStateFlow(false)
+    val toolHelpShowing: StateFlow<Boolean> = _toolHelpShowing.asStateFlow()
+    fun setToolHelpShowing(showing: Boolean) { _toolHelpShowing.value = showing }
+    private val _changeModeShowing = MutableStateFlow(false)
+    val changeModeShowing: StateFlow<Boolean> = _changeModeShowing.asStateFlow()
+    fun setChangeModeShowing(showing: Boolean) { _changeModeShowing.value = showing }
 
     private val _multiChoice = MutableStateFlow<MultiChoiceTarget?>(null)
     val multiChoice: StateFlow<MultiChoiceTarget?> = _multiChoice.asStateFlow()

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """review.py: the local review page and what Accept and Reject do. No network, Keychain or swift."""
 
+import fcntl
 import http.client
 import http.server
+import io
 import json
 import os
 import re
 import sys
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -172,6 +175,123 @@ class Decisions(ReviewBase):
         self.assertEqual([n for n in names if n.startswith("tag:")], ["tag:snow"])
 
 
+class PerFrame(ReviewBase):
+    def moving(self, count=13):
+        """A moving submission; frame 1's mask has its own precision and tags, the others inherit."""
+        folder = self.downloaded(precision="approximate", tags=("snow",))
+        names = [f"IMG_{i}.tif" for i in range(count)]
+        with open(os.path.join(folder, "submission.json")) as f:
+            document = json.load(f)
+        document["sequence"]["kind"] = "moving"
+        document["frames"] = [{"name": n, "file": f"frames/{n}"} for n in names]
+        document["masks"] = [{"file": f"masks/{i}.png", "applies_to": n} for i, n in enumerate(names)]
+        document["masks"][1].update(precision="exact", tags=["moon"])
+        with open(os.path.join(folder, "submission.json"), "w") as f:
+            json.dump(document, f)
+        for i in range(count):
+            with open(os.path.join(folder, "review", f"IMG_{i}.png"), "wb") as f:
+                f.write(PNG)
+        return self.github.issue(SID)
+
+    def labels(self, number):
+        return [label["name"] for label in self.github.issues[number - 1]["labels"]][1:]
+
+    def decision_file(self):
+        return drain.decision_path(self.root, SID)
+
+    def capture(self):
+        """What the decision file held when `ingest accept` was run with it."""
+        seen = []
+        runner = self.runner
+
+        def reading(argv, cwd=None, env=None):
+            if "--mask-details" in argv:
+                with open(argv[argv.index("--mask-details") + 1]) as f:
+                    seen.append(json.load(f)["frames"])
+            return runner(argv, cwd=cwd, env=env)
+
+        self.runner = reading
+        return seen
+
+    def test_every_mask_of_a_moving_submission_is_listed_with_its_picture_and_values(self):
+        self.moving()
+        [item] = self.reviewer.pending()
+        self.assertEqual(len(item["masks"]), 13)
+        self.assertEqual(item["masks"][0], {"applies_to": "IMG_0.tif", "picture": "IMG_0.png",
+                                            "precision": "approximate", "tags": ["snow"]})
+        self.assertEqual(item["masks"][1], {"applies_to": "IMG_1.tif", "picture": "IMG_1.png",
+                                            "precision": "exact", "tags": ["moon"]})
+        self.assertEqual([m["picture"] for m in item["masks"]], [f"IMG_{i}.png" for i in range(13)])
+
+    def test_a_stationary_submission_has_no_mask_entries(self):
+        self.downloaded()
+        self.github.issue(SID)
+        self.assertEqual(self.reviewer.pending()[0]["masks"], [])
+        with self.assertRaises(review.ReviewError):
+            self.reviewer.decide(SID, "accept", "exact", frames=[{"applies_to": "all", "precision": "exact",
+                                                                  "tags": []}])
+
+    def test_correcting_one_frame_writes_the_file_and_leaves_the_others(self):
+        number = self.moving()
+        seen = self.capture()
+        result = self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_2.tif", "precision": "exact",
+                                                              "tags": ["water"]}])
+        self.assertTrue(result["ok"], result)
+        [frames] = seen
+        self.assertEqual(len(frames), 13)
+        self.assertEqual(frames[2], {"applies_to": "IMG_2.tif", "precision": "exact", "tags": ["water"]})
+        self.assertEqual(frames[0], {"applies_to": "IMG_0.tif", "precision": "approximate", "tags": ["snow"]})
+        self.assertEqual(frames[1], {"applies_to": "IMG_1.tif", "precision": "exact", "tags": ["moon"]})
+        self.assertEqual(self.labels(number), ["precision:approximate", "tag:moon", "tag:snow", "tag:water",
+                                               "accepted"])
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_all_frames_exact_labels_exact_and_the_file_is_there_before_any_label(self):
+        number = self.moving(2)
+        there = []
+        add = self.reviewer.github.add_labels
+
+        def labelling(n, labels):
+            there.append(os.path.isfile(self.decision_file()))
+            add(n, labels)
+
+        self.reviewer.github.add_labels = labelling
+        self.reviewer.run_pass = lambda extra=None: (1, "not now")
+        self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_0.tif", "precision": "exact", "tags": []}])
+        self.assertEqual(there, [True, True])
+        self.assertEqual(self.labels(number), ["precision:exact", "tag:moon", "accepted"])
+        self.assertTrue(os.path.exists(self.decision_file()), "kept for the next pass")
+        # a later decision without frames is the one that counts
+        self.reviewer.decide(SID, "accept", "exact")
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_a_decision_without_frames_writes_no_file(self):
+        number = self.moving(2)
+        self.reviewer.run_pass = lambda extra=None: (1, "not now")
+        self.reviewer.decide(SID, "accept", "exact", ["snow"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "reports", "decisions")))
+        self.assertEqual(self.labels(number), ["precision:exact", "tag:snow", "accepted"])
+
+    def test_bad_frames_add_no_label_and_leave_no_file(self):
+        number = self.moving(2)
+        good = {"applies_to": "IMG_0.tif", "precision": "exact", "tags": []}
+        for frames in ([{**good, "applies_to": "IMG_9.tif"}], [{**good, "applies_to": ["IMG_0.tif"]}],
+                       [{**good, "precision": "perfect"}], [{**good, "tags": ["bad tag!"]}],
+                       [{**good, "tags": [7]}], [{**good, "tags": "snow"}], [good, good], ["IMG_0.tif"], [], "x"):
+            with self.assertRaises(review.ReviewError, msg=str(frames)):
+                self.reviewer.decide(SID, "accept", "exact", frames=frames)
+        self.assertEqual((self.labels(number), self.passes, self.git_calls), ([], 0, []))
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_a_failure_to_label_removes_the_file(self):
+        self.moving(2)
+        self.github.fail[("POST", r"/labels$")] = 502
+        with self.assertRaises(drain.DrainError):
+            self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_0.tif", "precision": "exact",
+                                                         "tags": []}])
+        self.assertEqual(os.listdir(os.path.dirname(self.decision_file())), [])
+
+
 class Served(ReviewBase):
     def setUp(self):
         super().setUp()
@@ -252,6 +372,14 @@ class Served(ReviewBase):
         self.assertEqual(self.call("POST", "/api/decide", {"id": SID}, {"X-Review-Token": TOKEN},
                                    host="evil.example:80")[0], 403)
 
+    def test_frames_are_passed_through_by_the_post_handler(self):
+        status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept", "precision": "exact",
+                                                         "frames": [{"applies_to": "nope"}]},
+                                 {"X-Review-Token": TOKEN})
+        self.assertEqual(status, 400)
+        self.assertIn("per-frame", json.loads(body)["error"])
+        self.assertEqual(self.passes, 0)
+
     def test_a_decision_needs_the_token(self):
         self.assertEqual(self.call("POST", "/api/decide", {"id": SID, "decision": "reject"})[0], 403)
         status, _ = self.call("POST", "/api/decide", {"id": SID, "decision": "reject"}, {"X-Review-Token": "x"})
@@ -266,6 +394,295 @@ class Served(ReviewBase):
         status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept"}, {"X-Review-Token": TOKEN})
         self.assertEqual(status, 400)
         self.assertIn("error", json.loads(body))
+
+
+DRAFT = "p0-03_21_2026-m1x-1"
+
+
+class CommandsBase(ReviewBase):
+    def draft(self, sid=DRAFT, kind="stationary", checks=True, edit=None):
+        """An owner's import in incoming/, as the p0 drafts are: no GitHub issue, no precision."""
+        folder = os.path.join(self.root, "incoming", sid)
+        for name in ("review", "frames", "masks"):
+            os.makedirs(os.path.join(folder, name))
+        document = {
+            "schema": 1, "id": sid, "source": "owner-import-p0", "created": "2026-12-27T21:26:22-08:00",
+            "precision": None, "tags": [], "notes": "draft", "import_problems": [],
+            "sequence": {"kind": kind, "name": "seq", "width": 8, "height": 4, "bit_depth": 16, "format": "tiff",
+                         "frame_count": 885},
+            "frames": [{"name": n, "file": f"frames/{n}", "index": i, "role": "masked"}
+                       for i, n in enumerate(("a.tif", "b.tif"))],
+            "masks": [{"applies_to": "all", "file": "masks/horizon.tiff"}] if kind == "stationary" else
+                     [{"applies_to": n, "file": f"masks/{n}"} for n in ("a.tif", "b.tif")],
+        }
+        if edit:
+            edit(document)
+        with open(os.path.join(folder, "submission.json"), "w") as f:
+            json.dump(document, f)
+        with open(os.path.join(folder, "review", "a.png"), "wb") as f:
+            f.write(PNG)
+        if checks:
+            with open(os.path.join(folder, "review", "findings.json"), "w") as f:
+                json.dump({"findings": ["soft darkSky: x"], "duplicate_of": {}, "first_fit": [
+                    {"star_version": "1.0.0", "method": "automatic", "mean_error_pct": float("nan"),
+                     "sky_miss_pct": 3.0}]}, f)
+        return folder
+
+    def complete_download(self):
+        """`downloaded()` naming its files, as every drained submission does."""
+        folder = self.downloaded()
+        with open(os.path.join(folder, "submission.json")) as f:
+            document = json.load(f)
+        document.update(frames=[{"name": "a.tif", "file": "frames/a.tif"}],
+                        masks=[{"file": "masks/horizon.png", "applies_to": "all"}])
+        with open(os.path.join(folder, "submission.json"), "w") as f:
+            json.dump(document, f)
+        return folder
+
+    def upload(self, **issue):
+        folder = self.complete_download()
+        with open(os.path.join(folder, "review", "findings.json"), "w") as f:
+            json.dump({"findings": []}, f)
+        return self.github.issue(SID, **issue)
+
+    def command(self, argv, request=None, **options):
+        """(exit code, the one JSON object on standard output)."""
+        out = io.StringIO()
+        options.setdefault("landing", self.landing)
+        options.setdefault("run_pass", self.reviewer.run_pass)
+        code = review.command_line(argv, env=self.env, runner=self.runner, stdin=io.StringIO(json.dumps(request)),
+                                   stdout=out, opener=self.github, cache_dir=self.cache, log=self.logged.append,
+                                   **options)
+        text = out.getvalue()
+        return code, json.loads(text) if text else None
+
+    def listed(self):
+        code, answer = self.command(["list", "--json"])
+        self.assertEqual((code, answer["schema"]), (0, 1))
+        return {s["id"]: s for s in answer["submissions"]}, answer["github_error"]
+
+    def decide(self, **request):
+        return self.command(["decide", "--json"], request)
+
+    def snapshot(self):
+        return sorted((os.path.relpath(os.path.join(d, n), self.root), os.path.getsize(os.path.join(d, n)))
+                      for d, _, names in os.walk(self.root) for n in names)
+
+
+class Commands(CommandsBase):
+    def test_list_gives_uploads_and_local_drafts(self):
+        number = self.upload()
+        folder = self.draft()
+        self.draft("p0-not-an-import", edit=lambda d: d.update(source="user-upload"))
+        os.makedirs(os.path.join(self.root, "incoming", ".partial"))
+        items, error = self.listed()
+        self.assertIsNone(error)
+        self.assertEqual(sorted(items), [SID, DRAFT])
+        upload, draft = items[SID], items[DRAFT]
+        self.assertEqual((upload["origin"], upload["issue"], upload["state"], upload["precision"], upload["tags"]),
+                         ("github", number, "open", "exact", ["snow"]))
+        self.assertEqual(upload["issue_url"],
+                         f"https://github.com/brianm998/star-horizon-test-data/issues/{number}")
+        self.assertEqual((draft["origin"], draft["folder"], draft["kind"], draft["sequence"], draft["precision"]),
+                         ("local", folder, "stationary", "seq", None))
+        self.assertEqual((draft["width"], draft["height"], draft["bit_depth"], draft["format"],
+                          draft["frame_count"], draft["notes"], draft["import_problems"]),
+                         (8, 4, 16, "tiff", 885, "draft", []))
+        self.assertEqual((draft["issue"], draft["issue_url"], draft["state"], draft["can_decide"], draft["why_not"]),
+                         (None, None, None, True, None))
+        self.assertEqual(draft["frames"][0], {"name": "a.tif", "file": "frames/a.tif", "index": 0, "role": "masked"})
+        self.assertEqual(draft["masks"], [{"file": "masks/horizon.tiff", "applies_to": "all", "picture": "a.png",
+                                           "precision": "", "tags": []}])
+        self.assertEqual(draft["interaction"], [])
+        [fit] = draft["findings"]["first_fit"]
+        self.assertEqual((fit["bad"], fit["mean_error_pct"]), (True, None))
+        self.assertIn("sky miss 3.0%", fit["text"])
+
+    def test_interaction_files_are_listed(self):
+        record = {"frame": "a.tif", "method": "combined-band", "star_version": "1.0",
+                  "band": {"file": "interaction/a-band.tif"}, "first_mask": {"file": "interaction/a-first.tif"}}
+        self.draft(edit=lambda d: d.update(interaction=[record, {**record, "method": "automatic", "band": None}]))
+        items, _ = self.listed()
+        self.assertEqual([(r["band"], r["first_mask"]) for r in items[DRAFT]["interaction"]],
+                         [("interaction/a-band.tif", "interaction/a-first.tif"), (None, "interaction/a-first.tif")])
+
+    def test_only_json_reaches_standard_output(self):
+        self.draft()
+        out, stray = io.StringIO(), io.StringIO()
+        noisy = self.runner
+
+        def printing(argv, cwd=None, env=None):
+            print("chatter")
+            return noisy(argv, cwd=cwd, env=env)
+
+        with mock.patch("sys.stderr", stray):
+            review.command_line(["list", "--json"], env=self.env, runner=printing, stdout=out, opener=self.github)
+        self.assertEqual(len(json.loads(out.getvalue())["submissions"]), 1)
+        self.assertIn("chatter", stray.getvalue())
+
+    def test_with_github_failing_the_list_still_comes_and_says_so(self):
+        self.upload()
+        self.draft()
+        self.github.fail[("POST", r"^/graphql$")] = 502
+        items, error = self.listed()
+        self.assertIn("502", error)
+        self.assertEqual((items[SID]["can_decide"], items[DRAFT]["can_decide"]), (False, True))
+        self.assertIn("GitHub", items[SID]["why_not"])
+        self.token = ""
+        _, error = self.listed()
+        self.assertIn("Keychain", error)
+
+    def test_accepting_a_draft_ingests_on_a_scratch_manifest_and_files_one_task_without_github(self):
+        self.draft()
+        before = open(self.manifest).read()
+        code, answer = self.decide(id=DRAFT, decision="accept", precision="approximate", tags=["snow", "moon", "x y"])
+        self.assertEqual((code, answer["ok"]), (0, True), answer)
+        self.assertEqual(sorted(answer), ["message", "ok", "output"])
+        self.assertIn("MASON task #77", answer["message"])
+        self.assertIn(f"accepted {DRAFT}", answer["output"])
+        self.assertEqual(self.filed, [[DRAFT]])
+        [accept] = self.ingests()
+        self.assertEqual(accept[2:8], ["accept", DRAFT, "--precision", "approximate", "--tags", "moon,snow"])
+        self.assertNotIn("--mask-details", accept)
+        scratch = accept[accept.index("--manifest") + 1]
+        self.assertNotEqual(scratch, self.manifest)
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(open(self.manifest).read(), before)
+        self.assertTrue(os.path.exists(os.path.join(self.root, "reports", "landing", f"{DRAFT}.entry.json")))
+        self.assertEqual(self.github.requests, [])
+        self.assertFalse(any(argv[0] == "/usr/bin/security" for argv, _ in self.commands))
+
+    def test_a_draft_takes_per_frame_values_and_leaves_no_decision_file(self):
+        self.draft(kind="moving")
+        seen = []
+        runner = self.runner
+
+        def reading(argv, cwd=None, env=None):
+            if "--mask-details" in argv:
+                with open(argv[argv.index("--mask-details") + 1]) as f:
+                    seen.append(json.load(f)["frames"])
+            return runner(argv, cwd=cwd, env=env)
+
+        self.runner = reading
+        code, answer = self.decide(id=DRAFT, decision="accept", precision="exact",
+                                   frames=[{"applies_to": "b.tif", "precision": "approximate", "tags": ["water"]}])
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(seen, [[{"applies_to": "a.tif", "precision": "exact", "tags": []},
+                                 {"applies_to": "b.tif", "precision": "approximate", "tags": ["water"]}]])
+        self.assertFalse(os.path.exists(drain.decision_path(self.root, DRAFT)))
+
+    def test_rejecting_a_draft_runs_ingest_reject(self):
+        folder = self.draft()
+        code, answer = self.decide(id=DRAFT, decision="reject")
+        self.assertEqual((code, answer["ok"]), (0, True), answer)
+        [argv] = self.ingests()
+        self.assertEqual(argv[2:6], ["reject", DRAFT, "--reason", "rejected in review"])
+        self.assertFalse(os.path.exists(folder))
+        self.assertEqual((self.github.requests, self.filed, self.git_calls), ([], [], []))
+
+    def test_an_ingest_that_fails_is_answered_and_leaves_nothing_staged(self):
+        folder = self.draft()
+        self.broken["accept"] = (1, "hard check failure")
+        code, answer = self.decide(id=DRAFT, decision="accept", precision="exact")
+        self.assertEqual((code, answer["ok"]), (1, False))
+        self.assertIn("ingest accept failed", answer["message"])
+        self.assertIn("hard check failure", answer["output"])
+        self.assertTrue(os.path.isdir(folder))
+        self.assertEqual(os.listdir(os.path.join(self.root, "reports", "landing")), [])
+        self.assertEqual(self.filed, [])
+
+    def test_an_upload_is_decided_by_its_labels_and_a_pass(self):
+        number = self.upload()
+        code, answer = self.decide(id=SID, decision="accept", precision="exact", tags=["snow"])
+        self.assertEqual((code, answer["ok"], self.passes), (0, True, 1), answer)
+        self.assertEqual(self.github.issues[number - 1]["state"], "closed")
+
+    def test_the_pass_after_a_decision_waits_for_the_lock(self):
+        done = mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch("subprocess.run", return_value=done) as run:
+            review.run_drain_pass({})
+        self.assertEqual(run.call_args[0][0][-2:], ["--wait", "1800"])
+
+    def test_a_draft_decision_waits_for_the_pass_that_holds_the_lock(self):
+        self.draft()
+        os.makedirs(self.cache)
+        lock = open(os.path.join(self.cache, "lock"), "w")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        self.command(["list", "--json"])
+        code, answer = self.command(["decide", "--json"], {"id": DRAFT, "decision": "reject"}, lock_wait=0.1)
+        self.assertEqual((code, self.ingests()), (1, []))
+        self.assertIn("still running", answer["message"])
+        release = threading.Timer(0.3, lambda: fcntl.flock(lock, fcntl.LOCK_UN))
+        release.start()
+        self.addCleanup(release.cancel)
+        code, answer = self.decide(id=DRAFT, decision="reject")
+        self.assertEqual((code, answer["ok"]), (0, True), answer)
+
+    def assert_refused(self, expected, **request):
+        before = self.snapshot()
+        labels = [[label["name"] for label in i["labels"]] for i in self.github.issues]
+        code, answer = self.decide(**request)
+        self.assertEqual((code, answer["ok"]), (1, False), answer)
+        self.assertIn(expected, answer["message"])
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual([[label["name"] for label in i["labels"]] for i in self.github.issues], labels)
+        self.assertEqual((self.passes, self.ingests(), self.filed, self.git_calls), (0, [], [], []))
+
+    def test_unknown_ids_and_bad_requests_are_refused(self):
+        self.upload()
+        self.draft()
+        for sid in ("p0-gone", "f" * 16, "../x", None, 7):
+            self.assert_refused("not waiting", id=sid, decision="reject")
+        self.assert_refused("accept or reject", id=DRAFT, decision="delete")
+        self.assert_refused("exact or approximate", id=DRAFT, decision="accept")
+        self.assert_refused("per-frame", id=DRAFT, decision="accept",
+                            frames=[{"applies_to": "all", "precision": "exact", "tags": []}])
+        code, answer = self.command(["decide", "--json"], ["not", "an", "object"])
+        self.assertEqual((code, answer["ok"]), (1, False))
+
+    def test_submissions_without_checks_are_refused(self):
+        self.draft(checks=False)
+        self.complete_download()
+        self.github.issue(SID)
+        for sid in (DRAFT, SID):
+            self.assert_refused("checks have not run", id=sid, decision="accept", precision="exact")
+            self.assert_refused("checks have not run", id=sid, decision="reject")
+
+    def test_an_upload_without_an_open_issue_is_refused(self):
+        self.upload(state="closed")
+        self.assert_refused("no open issue", id=SID, decision="reject")
+
+    def test_unsafe_paths_are_listed_without_files_and_refused(self):
+        cases = {
+            "p0-up": lambda d: d["frames"][0].update(file="../../x"),
+            "p0-abs": lambda d: d["masks"][0].update(file="/etc/passwd"),
+            "p0-band": lambda d: d.update(interaction=[{"band": {"file": "review/a.png"}, "first_mask": None}]),
+            "p0-shape": lambda d: d.update(frames="x"),
+        }
+        for sid, edit in cases.items():
+            self.draft(sid, edit=edit)
+        folder = self.draft("p0-link")
+        os.symlink(self.manifest, os.path.join(folder, "frames", "a.tif"))
+        items, _ = self.listed()
+        for sid in list(cases) + ["p0-link"]:
+            item = items[sid]
+            self.assertEqual((item["frames"], item["masks"], item["interaction"], item["can_decide"]),
+                             ([], [], [], False), sid)
+            self.assertIn("submission.json", item["why_not"])
+            self.assert_refused("cannot be decided", id=sid, decision="reject")
+
+    def test_an_unreadable_submission_is_listed_not_skipped(self):
+        for sid in (DRAFT, SID):
+            folder = os.path.join(self.root, "incoming", sid)
+            os.makedirs(folder)
+            with open(os.path.join(folder, "submission.json"), "w") as f:
+                f.write("{")
+        items, _ = self.listed()
+        self.assertEqual(sorted(items), [SID, DRAFT])
+        for sid, item in items.items():
+            self.assertIn("cannot be read", item["why_not"])
+            self.assert_refused("cannot be read", id=sid, decision="reject")
 
 
 class Launcher(unittest.TestCase):

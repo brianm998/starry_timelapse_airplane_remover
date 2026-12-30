@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -616,6 +617,44 @@ class Accept(Base):
         self.assertNotIn("--tags", self.ingests()[0])
         self.assertNotIn("--force", self.ingests()[0])
 
+    def decision(self):
+        path = drain.decision_path(self.root, SID)
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as f:
+            json.dump({"frames": [{"applies_to": "a.tif", "precision": "exact", "tags": []}]}, f)
+        return path
+
+    def test_a_decision_file_is_passed_to_ingest_and_removed_once_accepted(self):
+        self.drained()
+        self.github.issue(SID, ("accepted", "precision:exact"))
+        path = self.decision()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        [argv] = self.ingests()
+        self.assertEqual(argv[argv.index("--mask-details") + 1], path)
+        self.assertFalse(os.path.exists(path))
+
+    def test_without_a_decision_file_labels_alone_accept(self):
+        self.drained()
+        self.github.issue(SID, ("accepted", "precision:exact"))
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertNotIn("--mask-details", self.ingests()[0])
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "corpus", "stationary", SID)))
+
+    def test_a_failed_accept_keeps_the_decision_file(self):
+        self.drained()
+        self.github.issue(SID, ("accepted", "precision:exact"))
+        path = self.decision()
+        self.broken["accept"] = (1, "hard check failure")
+        self.assertEqual(self.run_drain(), 1)
+        self.assertTrue(os.path.exists(path))
+
+    def test_rejecting_removes_the_decision_file(self):
+        self.drained()
+        self.github.issue(SID, ("rejected",))
+        path = self.decision()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertFalse(os.path.exists(path))
+
     def test_drain_and_accept_in_one_pass(self):
         self.submission()
         self.github.issue(SID, ("accepted", "precision:exact"))
@@ -856,6 +895,31 @@ class Setup(Base):
             self.assertEqual(self.run_drain(), 0)
         self.assertEqual(self.github.requests, [])
         self.assertFalse(os.path.exists(os.path.join(self.root, "reports")))
+
+    def test_wait_lets_a_decision_through_once_the_other_pass_is_done(self):
+        os.makedirs(self.cache)
+        self.drained()
+        self.github.issue(SID, ("rejected",))
+        with open(os.path.join(self.cache, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            release = threading.Timer(0.3, lambda: fcntl.flock(lock, fcntl.LOCK_UN))
+            release.start()
+            self.addCleanup(release.cancel)
+            code = drain.main(env=self.env, opener=self.github, runner=self.runner, cache_dir=self.cache,
+                              log=self.logged.append, argv=["--wait", "20"])
+        self.assertEqual(code, 0, self.logged)
+        self.assertFalse(os.path.exists(self.folder()))
+        self.assertEqual(self.github.issues[0]["state"], "closed")
+
+    def test_wait_gives_up_when_the_lock_stays_held(self):
+        os.makedirs(self.cache)
+        with open(os.path.join(self.cache, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            code = drain.main(env=self.env, opener=self.github, runner=self.runner, cache_dir=self.cache,
+                              log=self.logged.append, argv=["--wait", "0.2"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.github.requests, [])
+        self.assertIn("another drain is running", self.logged[-1])
 
     def test_nothing_to_do_builds_nothing(self):
         del self.env["STAR_HORIZON_BENCH"]
