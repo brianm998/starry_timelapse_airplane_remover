@@ -44,7 +44,7 @@ Builds:
 |---|---|---|
 | core + tests | `swift build --package-path StarCore`; `swift test --package-path StarCore --filter <Class>` | |
 | C++ bridge tests | `swift test --package-path StarCpp --filter <Class>` | |
-| cli (release, for all A/B runs) | `cd cli && swift build -c release` | ~7.5 min cold. `cli/star.xcodeproj` does not link — don't use it |
+| cli (release, for all A/B runs) | `cd cli && swift build -c release` | ~7.5 min cold. |
 | daemon | `swift build --package-path daemon`; `swift test --package-path daemon --filter <Class>` | if a new StarCore symbol "is not in scope", run a plain `swift build` first |
 | gui | `xcodebuild -project gui/star.xcodeproj -scheme star -configuration Debug build` | `-scheme star`, never `-target Star` |
 

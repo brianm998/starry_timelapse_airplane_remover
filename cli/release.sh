@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 
 STAR_VERSION=`cd ../StarCore ; perl version.pl`
 PKG_NAME=".build/star_cli_${STAR_VERSION}.pkg"
@@ -18,51 +18,55 @@ SIGN_APP="${SIGN_APP:-Developer ID Application: Brian Martin (G3L75S65V9)}"
 SIGN_PKG="${SIGN_PKG:-Developer ID Installer: Brian Martin (G3L75S65V9)}"
 
 rm -rf .build
-rm -rf DerivedData
 mkdir .build
 
-# make sure the flag to build for all archs is set (should be, but just make sure)
-perl -pi -e 's/ONLY_ACTIVE_ARCH = YES/ONLY_ACTIVE_ARCH = NO/'  star.xcodeproj/project.pbxproj
+# The same package build CI tests (`swift build -c release`), once per architecture, each in its own
+# scratch directory so one can't overwrite the other, then joined with lipo.
+ARCHS="arm64 x86_64"
+slices=()
+for arch in $ARCHS; do
+    echo "building $arch"
+    build=(swift build -c release --arch "$arch" --scratch-path ".build/arch-$arch")
+    time "${build[@]}"
+    slices+=("$("${build[@]}" --show-bin-path)/star")
+done
 
-archive_signing=()
-if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
-    archive_signing=("CODE_SIGN_STYLE=Manual" "CODE_SIGN_IDENTITY=-" "DEVELOPMENT_TEAM=")
+# xcrun: another lipo (MacPorts) may be first on PATH.
+xcrun lipo -create "${slices[@]}" -output .build/star
+xcrun strip .build/star
+
+# Both slices must be there, and nothing may be linked from outside the OS: an @rpath Swift
+# back-deployment library, say, is in no user's package.
+for arch in $ARCHS; do
+    xcrun lipo .build/star -verify_arch "$arch" || { echo "ERROR: .build/star has no $arch slice" >&2; exit 1; }
+done
+libraries=$(xcrun otool -arch all -L .build/star)
+foreign=$(awk '/^\t/ && $1 !~ /^\/(usr\/lib|System)\// { print $1 }' <<<"$libraries")
+if [ -n "$foreign" ]; then
+    echo "ERROR: .build/star depends on libraries macOS does not have:" >&2
+    echo "$foreign" >&2
+    exit 1
 fi
 
-echo "building archive"
-
-# build an archive of the cli app
-time xcodebuild \
-     -project star.xcodeproj \
-     -scheme star \
-     -configuration Release \
-     -archivePath .build/star \
-     "${archive_signing[@]}" \
-     archive
-
+# Hardened runtime is required for notarization, as is --timestamp (Apple's notary service rejects
+# ad-hoc-timestamped signatures).
 if [ "${STAR_ADHOC_SIGNING:-}" = true ]; then
+    echo "ad-hoc signing with hardened runtime"
+    codesign --force --options runtime --sign - .build/star
     SIGN_PKG=""
 else
     echo "signing binary with hardened runtime"
-
-    # Hardened runtime is required for notarization. xcodebuild's archive of a CLI
-    # tool does not enable it by default, and pkgbuild won't add it — so re-sign
-    # the binary inside the archive before wrapping it in a .pkg. --timestamp is
-    # also required (Apple's notary service rejects ad-hoc-timestamped signatures).
-    codesign --force --options runtime --timestamp \
-        --sign "$SIGN_APP" \
-        .build/star.xcarchive/Products/usr/local/bin/star
+    codesign --force --options runtime --timestamp --sign "$SIGN_APP" .build/star
 fi
 
 echo "packaging it up"
 
-# Package it up for distribution. The archive's Products/usr/local/bin holds only `star`: Xcode
-# builds StarCore's resource bundle (the localization tables) but does not install it, and a star
-# without them prints message keys instead of text on every machine but the one that built it
-# (SwiftPM's Bundle.module falls back to the build directory). make_pkg.sh installs them in
-# /usr/local/share/star, where StarResources.swift looks. They are taken from the source tree: the
-# Xcode and SwiftPM bundles are copies of exactly this directory (Package.swift `.copy`s it).
-./make_pkg.sh .build/star.xcarchive/Products/usr/local/bin/star \
+# Package it up for distribution. A star without StarCore's localization tables prints message keys
+# instead of text on every machine but the one that built it (SwiftPM's Bundle.module falls back to
+# the build directory), so make_pkg.sh installs them in /usr/local/share/star, where
+# StarResources.swift looks. They are taken from the source tree: SwiftPM's bundle is a copy of
+# exactly this directory (Package.swift `.copy`s it).
+./make_pkg.sh .build/star \
 	      ../StarCore/Sources/StarCore/Resources \
 	      "${STAR_VERSION}" \
 	      "$PKG_NAME" \
