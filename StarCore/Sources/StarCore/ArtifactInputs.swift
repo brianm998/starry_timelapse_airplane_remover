@@ -83,13 +83,13 @@ public enum ArtifactStage: String, Codable, CaseIterable, Sendable {
             return "<temp>/keypoints/*.yml, for both star and earth alignment"
         case .alignment:
             return "homography.db rows, the aligned-neighbour count file, and the " +
-                   "starAligned / earthAligned / subtraction images"
+                   "starAligned / earthAligned / subtraction images and saved aligned reference"
         case .horizonConsensus:
             return "<temp>/horizonConsensus/<frame>.json, the calibration.json beside them, " +
               "and <temp>/consensusHorizon*/ (the lines drawn as masks)"
         case .alignedMerge:
-            return "the starAligned and subtraction images (and earthAligned, where what changed " +
-                   "reaches it), rebuilt from the stored homographies"
+            return "the starAligned and subtraction images and saved aligned reference (and " +
+                   "earthAligned, where what changed reaches it), rebuilt from the stored homographies"
         case .outliers:
             return "<outliers>/<frame>/, the classified outlier group binary"
         case .output:
@@ -239,7 +239,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// kept until this is raised.
     ///
     /// - 1: everything before this key existed, and the first recorded value.
-    public static let outlierAlgorithmVersion = 1
+    /// - 2: the blob steps' pixel values and the small-group floor scale with the frame's size.
+    ///   A 6000 pixel sequence stores the same groups, but is rebuilt once all the same.
+    public static let outlierAlgorithmVersion = 2
 
     /// Which version of `CombinedHorizonDetector`, as `FrameHorizonProcessor` runs it on each
     /// frame of a moving sequence, produced the stored first-round horizon masks.

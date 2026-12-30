@@ -4408,6 +4408,9 @@ public struct Star_V1_CodecCaps: Sendable {
 
   public var description_p: String = String()
 
+  /// The containers this codec belongs in, best first: what a codec change moves to (StarCore's `RenderCascade`).
+  public var defaultMuxers: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -11294,7 +11297,7 @@ extension Star_V1_VideoCapabilities: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CodecCaps"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}codec\0\u{1}encoders\0\u{1}description\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}codec\0\u{1}encoders\0\u{1}description\0\u{3}default_muxers\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11305,6 +11308,7 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
       case 1: try { try decoder.decodeSingularStringField(value: &self.codec) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.encoders) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.defaultMuxers) }()
       default: break
       }
     }
@@ -11320,6 +11324,9 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if !self.description_p.isEmpty {
       try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 3)
     }
+    if !self.defaultMuxers.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.defaultMuxers, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11327,6 +11334,7 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if lhs.codec != rhs.codec {return false}
     if lhs.encoders != rhs.encoders {return false}
     if lhs.description_p != rhs.description_p {return false}
+    if lhs.defaultMuxers != rhs.defaultMuxers {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

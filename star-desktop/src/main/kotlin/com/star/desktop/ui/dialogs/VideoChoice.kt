@@ -18,10 +18,11 @@ data class VideoChoice(
     /** Height in pixels the video is scaled to, 0 for as the frames are. */
     val outputHeight: Int = 0,
 ) {
-    /** The codec [codec], with the rest re-validated under it: each kept if the new codec still offers it, else the first it does. */
+    /** The codec [codec], with the rest re-validated under it: each kept if it still fits, the container only if it is one of the new codec's defaults. */
     fun withCodec(caps: VideoCapabilities, codec: String): VideoChoice =
         resolveVideoChoice(caps, VideoEncodeSettings.newBuilder()
-            .setCodec(codec).setEncoder(encoder).setPixelFormat(pixelFormat).setMuxer(muxer).setFrameRate(frameRate).setOutputHeight(outputHeight).build())
+            .setCodec(codec).setEncoder(encoder).setPixelFormat(pixelFormat).setMuxer(muxer).setFrameRate(frameRate).setOutputHeight(outputHeight).build(),
+            codecChanged = true)
 
     /** The encoder [encoder] of this codec, with its pixel format and container kept if it offers them. */
     fun withEncoder(caps: VideoCapabilities, encoder: String): VideoChoice =
@@ -33,23 +34,28 @@ data class VideoChoice(
 }
 
 /**
- * The choice to start from: [wanted] where the capabilities allow it, walking down the chain codec → encoder →
- * pixel format and container, and the first valid entry wherever it does not (or where [wanted] has nothing).
+ * The choice to start from, StarCore's `RenderCascade.resolve`: [wanted] where the capabilities allow it, walking down the chain codec →
+ * encoder → pixel format and container, and where it does not (or where [wanted] has nothing) the first encoder, the first pixel format and
+ * the codec's default container. [codecChanged] says the user just picked the codec (a codec that is not offered counts too), which also
+ * moves a container that is not among the codec's defaults. `gherkin/ui/vectors/renderCascade.json` holds both to the same answers.
  * A frame rate is kept whatever it is, as long as it is positive: 29.97 from an imported video is not in the list
  * of the standard rates, and is still the right one for it.
  */
-fun resolveVideoChoice(caps: VideoCapabilities, wanted: VideoEncodeSettings?): VideoChoice {
+fun resolveVideoChoice(caps: VideoCapabilities, wanted: VideoEncodeSettings?, codecChanged: Boolean = false): VideoChoice {
     val codecs = caps.codecsList
     val codecCaps = codecs.firstOrNull { it.codec == wanted?.codec } ?: codecs.firstOrNull()
     val encoders = codecCaps?.encodersList.orEmpty()
     val encoderCaps = encoders.firstOrNull { it.encoder == wanted?.encoder } ?: encoders.firstOrNull()
     val pixelFormats = encoderCaps?.pixelFormatsList.orEmpty()
     val muxers = encoderCaps?.muxersList.orEmpty()
+    val defaults = codecCaps?.defaultMuxersList.orEmpty()
+    val changed = codecChanged || codecCaps?.codec != wanted?.codec
+    val keptMuxer = muxers.firstOrNull { it == wanted?.muxer && (!changed || it in defaults) }
     return VideoChoice(
         codec = codecCaps?.codec.orEmpty(),
         encoder = encoderCaps?.encoder.orEmpty(),
         pixelFormat = pixelFormats.firstOrNull { it == wanted?.pixelFormat } ?: pixelFormats.firstOrNull().orEmpty(),
-        muxer = muxers.firstOrNull { it == wanted?.muxer } ?: muxers.firstOrNull().orEmpty(),
+        muxer = keptMuxer ?: defaults.firstOrNull { it in muxers } ?: muxers.firstOrNull().orEmpty(),
         frameRate = wanted?.frameRate?.takeIf { it > 0 } ?: caps.frameRatesList.firstOrNull() ?: DEFAULT_FRAME_RATE,
         outputHeight = wanted?.outputHeight ?: 0,
     )

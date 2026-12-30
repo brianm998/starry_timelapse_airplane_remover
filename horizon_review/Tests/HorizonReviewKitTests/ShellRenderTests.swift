@@ -62,4 +62,15 @@ final class ShellRenderTests: XCTestCase {
                                loginItem: FakeLoginItem())
     _ = try render(SettingsView(settings: settings), width: 560, height: 300, name: "settings")
   }
+
+  func testWarningsRender() throws {
+    let model = AppModel()
+    let quiet = try render(MainView(model: model), width: 800, height: 500, name: "main-looking")
+    model.apply(.scanned(CorpusScan(waiting: [IncomingSubmission(id: "a", kind: .moving, frameCount: 2)],
+                                    drainStatus: .unreadable)), now: Date())
+    model.apply(.unreachable, now: Date())
+    let warned = try render(MainView(model: model), width: 800, height: 500, name: "main-warnings")
+    XCTAssertNotEqual(quiet, warned)
+  }
+
 }

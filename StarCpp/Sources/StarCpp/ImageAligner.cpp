@@ -39,6 +39,14 @@
 #include <cmath>
 #include <limits>
 
+#ifdef _WIN32
+  #include <process.h>
+  static inline long mergeProcessId() { return _getpid(); }
+#else
+  #include <unistd.h>
+  static inline long mergeProcessId() { return static_cast<long>(getpid()); }
+#endif
+
 // Shares the buffer of a freshly produced cv::Mat the caller is about to drop.
 // Never pass a live wrapper's mat here — use the deep constructor for that.
 static MatWrapperRef wrap(const cv::Mat& mat) {
@@ -373,8 +381,8 @@ public:
             : std::filesystem::temp_directory_path(ec).string();
         std::filesystem::create_directories(dir_, ec);
 
-        // Unique per merge within this process; star does not run two instances
-        // against one temp dir.
+        // Several processes may share a scratch dir (parallel tests, two star runs),
+        // so file names carry the process id; batch_ separates the merges within one.
         static std::atomic<uint64_t> scratchSeq{0};
         batch_ = scratchSeq.fetch_add(1, std::memory_order_relaxed);
     }
@@ -400,10 +408,10 @@ public:
         expect(m);                       // the first source defines the geometry
         if (!matches(m)) return false;
 
-        char name[64];
-        std::snprintf(name, sizeof name, "star_merge_%llu_%zu.raw",
-                      (unsigned long long)batch_, files_.size());
-        const std::string path = dir_ + "/" + name;
+        const std::string path = dir_ + "/star_merge_"
+            + std::to_string(mergeProcessId()) + "_"
+            + std::to_string(batch_) + "_"
+            + std::to_string(files_.size()) + ".raw";
         auto sc = std::make_unique<MergeScratch>();
         if (!sc->create(path) || !sc->write(m, rowBytes_)) {
             Log_e("median merge: cannot write scratch file %s", path.c_str());

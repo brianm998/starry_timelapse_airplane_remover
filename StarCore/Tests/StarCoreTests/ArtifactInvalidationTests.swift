@@ -284,6 +284,45 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertEqual(present(in: harness)[.outliers], 3)
     }
 
+    /// The saved aligned reference is blended from the aligned merges, so it goes with the
+    /// homographies and the merge settings, and stays through a setting read after them.
+    func testTheSavedAlignedReferenceGoesStaleWithTheAlignment() async throws {
+        let harness = try await makeHarness()
+        await harness.updateConfig {
+            $0.cleanMethod = .selective
+            $0.tripodHeadWasMoving = true
+        }
+        var before = harness.config
+        before.cleanMethod = .selective
+        before.tripodHeadWasMoving = true
+
+        var alignment = before
+        alignment.numberAlignedNeighborFrames += 2
+        var mergeOnly = before
+        mergeOnly.pixelThreshold += 0.5
+        var outliersOnly = before
+        outliersOnly.ignoreLowerPixels = 250
+
+        for (changed, survives) in [(alignment, false), (mergeOnly, false), (outliersOnly, true)] {
+            try await plantEveryArtifact(in: harness)
+            let mask = HorizonMask(FrameHarness.flatMask(width: 128, height: 96, at: 48))
+            for frame in harness.frames {
+                try await AlignedReferenceStore.save(
+                  FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
+                  to: AlignedReferenceStore.path(frameIndex: frame.frameIndex, horizonMask: mask,
+                                                 config: harness.config))
+            }
+
+            try await invalidate(harness, builtWith: before, nowUsing: changed)
+
+            for frame in harness.frames {
+                XCTAssertEqual(AlignedReferenceStore.exists(frameIndex: frame.frameIndex,
+                                                            config: harness.config),
+                               survives, "frame \(frame.frameIndex)")
+            }
+        }
+    }
+
     /// Read while outliers are classified, after the frames are aligned.
     func testAnOutlierSettingRedoesTheOutliersAndTheOutputOnly() async throws {
         let harness = try await makeHarness()

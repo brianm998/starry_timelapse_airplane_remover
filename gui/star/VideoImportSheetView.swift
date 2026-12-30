@@ -150,7 +150,7 @@ struct VideoImportSheetView: View {
     @ViewBuilder private var diskUsage: some View {
         if let probe, let bytes = probe.estimatedBytes(for: format), let frames = probe.frameCount {
             Text(localized("ui.video_import_disk_usage",
-                           ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file),
+                           sizeText(Int64(bytes)),
                            frames, probe.width, probe.height))
               .font(.callout)
               .fixedSize(horizontal: false, vertical: true)
@@ -203,7 +203,7 @@ struct WorkingLocationSectionView: View {
     }
 
     private func format(_ bytes: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        sizeText(Int64(bytes))
     }
 
     private var processingBytes: UInt64? {

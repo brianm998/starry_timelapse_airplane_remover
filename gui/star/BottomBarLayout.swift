@@ -62,6 +62,16 @@ struct BottomBarContent: Equatable {
     private static let optionPadding: CGFloat = 8
     private static let buttonPadding: CGFloat = 24
 
+    /// The widest of the icons the buttons show when tight.
+    @MainActor static var buttonIconWidth: CGFloat {
+        let configuration = NSImage.SymbolConfiguration(textStyle: .body)
+        let symbols = [ProcessingButtonsView.processSymbol, ProcessingButtonsView.statusSymbol,
+                       ProcessingButtonsView.renderSymbol]
+        return symbols.compactMap {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)?.size.width
+        }.max()?.rounded(.up) ?? 0
+    }
+
     /// The font of the bar's stacked counts.
     static let countFontSize: CGFloat = 8
     static let countsColumnSpacing: CGFloat = 4
@@ -117,7 +127,7 @@ struct BottomBarContent: Equatable {
         var pieces: [CGFloat] = []
         let stop = text([localized("ui.stop"), localized("ui.resume")]) + 16
         let spinner: CGFloat = 32
-        let frameNumber = text([localized("ui.frame_n_lower", "\(n)")])
+        let frameNumber = text([level == .full ? localized("ui.frame_n_lower", "\(n)") : "\(n)"])
         func run(_ key: String) -> [CGFloat] {
             [spinner, text([level == .full ? localized(key, n) : "\(n)"]), stop]
         }
@@ -130,10 +140,11 @@ struct BottomBarContent: Equatable {
         pieces.append(level == .full ? stateSlotWidth : Self.dotSize)
         pieces.append(countsSlotWidth(level))
         pieces.append(5) // the space before the buttons
-        if buttons.showsProcess {
-            pieces.append(text([localized("ui.process_frames"), localized("ui.show_progress")]) + Self.buttonPadding)
+        func button(_ keys: [String]) -> CGFloat {
+            (level == .full ? text(keys.map { localized($0) }) : Self.buttonIconWidth) + Self.buttonPadding
         }
-        if buttons.showsRender { pieces.append(text([localized("ui.render_video")]) + Self.buttonPadding) }
+        if buttons.showsProcess { pieces.append(button(["ui.process_frames", "ui.show_progress"])) }
+        if buttons.showsRender { pieces.append(button(["ui.render_video"])) }
         pieces.append(frameNumber)
         pieces.append(text(["⚙"], NSFont.systemFont(ofSize: BottomRightView.gearSize)))
         pieces.append(14) // the filmstrip chevron
@@ -145,6 +156,7 @@ struct BottomBarContent: Equatable {
 enum BottomBarPart: Hashable {
     case bar, left, transport, right, frameNumber
     case saving, stop, state, remove, keep, undecided, trash
+    case process, render
 }
 
 struct BottomBarFrames: PreferenceKey {

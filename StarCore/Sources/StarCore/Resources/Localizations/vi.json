@@ -1383,8 +1383,11 @@
   "ui.sequence_in_use_advice": "Mở chuỗi ở cả đây có thể ghi đè cài đặt hoặc tệp làm việc của nó. Chỉ vẫn mở khi bản kia không còn dùng chuỗi này.",
   "cli.working_files_kept_partial_run": "Các tệp làm việc đã được giữ lại, vì --last-frame đã dừng lần chạy trước khi hết chuỗi khung hình.",
   "ui.open_anyway": "Vẫn mở",
+  "ui.extraction_stopped": "Đã dừng trích xuất video.",
   "cli.errors.output_path_with_config_file": "Không thể dùng --output-path cùng tệp cấu hình đã lưu, vì tệp đó đã chỉ định nơi ghi kết quả.",
   "ui.horizon_submission.scope.all": "Tất cả khung",
   "ui.horizon_submission.scope.frame": "Chỉ khung này",
-  "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ"
+  "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ",
+  "error.invalid_frame_rate": "Tốc độ khung hình không hợp lệ: {0}",
+  "ui.blob_reference_size_note": "Kích thước và khoảng cách được nêu cho khung hình có cạnh dài 6000 pixel, và được co giãn theo khung hình của chuỗi này."
 }

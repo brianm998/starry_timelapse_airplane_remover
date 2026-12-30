@@ -70,6 +70,10 @@ struct BlobProcessingView: View {
                 // what the chosen detection type is
                 Text(localized("ui.detection_type_desc.\(imageSequence.detectionType.rawValue)"))
 
+                // the steps' pixel values are reference ones, scaled to this sequence when run
+                Text(localized("ui.blob_reference_size_note"))
+                  .foregroundStyle(.secondary)
+
                 if steps.count == 0,
                    !stepsLoaded
                 {

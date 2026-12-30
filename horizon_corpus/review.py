@@ -18,14 +18,27 @@ Accepting leaves the main checkout alone. `ingest accept` writes into a scratch 
 new entries are kept in <corpus>/reports/landing/<id>.entry.json, and one MASON task per review lands them with the
 baseline (`mason task add`, as horizon_corpus/nightly.py does). A manual run never opens a browser by itself. Only this
 Mac can reach the page, and a POST needs the token in it. Standard library only, Python 3.9 or newer.
+
+    python3 horizon_corpus/review.py list --json
+    python3 horizon_corpus/review.py decide --json < request.json
+
+are the same two things for another program (the Horizon Review app): one JSON object on standard output, everything
+else on standard error. They also cover the owner's own drafts in incoming/, which have no GitHub issue.
+
+    python3 horizon_corpus/review.py corpus --json
+    python3 horizon_corpus/review.py catalog-set --json < request.json
+
+list the accepted corpus and set a submission's or sample's camera and notes (catalog.py).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import html
 import http.server
 import json
+import math
 import os
 import re
 import secrets
@@ -38,6 +51,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import catalog
 import drain
 import nightly
 
@@ -55,6 +69,12 @@ MAX_FRAME_TAGS = 30  # Submission.maxMaskTags
 MAX_REQUEST_BYTES = 4_000_000
 HEALTH = "horizon-review"
 IDLE_EXIT_WHEN_OPENED = 1800
+#: `source` of the owner's drafts, which have no GitHub issue.
+LOCAL_SOURCE = "owner-import-p0"
+#: How long a decision waits for a drain pass that holds the lock.
+LOCK_WAIT = 1800
+COMMANDS = ("list", "decide", "corpus", "catalog-set")
+KINDS = ("stationary", "moving")
 
 
 class ReviewError(Exception):
@@ -66,8 +86,8 @@ MANIFEST = "horizon_test_bench/corpus/manifest.json"
 
 def run_drain_pass(env, extra=None):
     """One drain pass in a child process; returns (exit code, its output). `extra` is added to its environment."""
-    done = subprocess.run([sys.executable, os.path.join(HERE, "drain.py")], env={**env, **(extra or {})},
-                          capture_output=True, text=True, timeout=3 * 3600)
+    done = subprocess.run([sys.executable, os.path.join(HERE, "drain.py"), "--wait", str(LOCK_WAIT)],
+                          env={**env, **(extra or {})}, capture_output=True, text=True, timeout=3 * 3600)
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
@@ -144,7 +164,7 @@ class Reviewer:
 
     def in_corpus(self, sid):
         return any(os.path.isdir(os.path.join(self.root, "corpus", kind, name))
-                   for kind in ("stationary", "moving") for name in (sid, f"upload-{sid}"))
+                   for kind in KINDS for name in (sid, f"upload-{sid}"))
 
     def pending(self):
         """The downloaded submissions waiting for a decision, oldest first."""
@@ -251,21 +271,24 @@ class Reviewer:
         code, output = self.run_pass({"STAR_HORIZON_MANIFEST": staged[0]} if staged else {})
         done = self.in_corpus(sid) if decision == "accept" else not os.path.lexists(self.incoming(sid))
         ok = code == 0 and done
-        note = ""
-        if staged:
-            ids = self.landing.collect(*staged)
-            if ids:
-                try:
-                    task = self.landing.file_task(ids)
-                    note = (f" MASON task #{task} lands its manifest entry and baseline." if task
-                            else " Its landing task is already open.")
-                except Exception as e:  # mason down, a bad state file: the entries are kept for the nightly run
-                    note = (f" Its manifest entry is kept in {self.landing.entries_dir}, but the landing task could "
-                            f"not be filed ({e}).")
+        note = land(self.landing, staged) if staged else ""
         return {"ok": ok, "issue": number, "output": output,
                 "message": (("Accepted" if decision == "accept" else "Rejected") + f" {sid}." + note) if ok else
                            "The labels are on the issue, but the drain pass did not finish the job; "
                            "see its output. The next hourly pass will try again." + note}
+
+
+def land(landing, staged):
+    """Saves what `ingest accept` added to the staged manifest and files the task that lands it; returns what to
+    add to the reviewer's message."""
+    ids = landing.collect(*staged)
+    if not ids:
+        return ""
+    try:
+        task = landing.file_task(ids)
+    except Exception as e:  # mason down, a bad state file: the entries are kept for the nightly run
+        return f" Its manifest entry is kept in {landing.entries_dir}, but the landing task could not be filed ({e})."
+    return f" MASON task #{task} lands its manifest entry and baseline." if task else " Its landing task is already open."
 
 
 def clean_tags(value):
@@ -275,8 +298,15 @@ def clean_tags(value):
 def mask_entries(sub, kind, pictures, sample_tags):
     """One entry per mask of a moving submission, in the submission's order: the frame it applies to, the picture
     `ingest review` drew of it ("" when there is none) and the precision and tags it would be accepted with."""
+    if kind != "moving":
+        return []
+    return [entry for _, entry in mask_values(sub, pictures, sample_tags)]
+
+
+def mask_values(sub, pictures, sample_tags, default_applies_to=None):
+    """(mask, entry) of every mask of a submission of either kind that names what it applies to."""
     masks = sub.get("masks")
-    if kind != "moving" or not isinstance(masks, list):
+    if not isinstance(masks, list):
         return []
     files = {}
     for frame in sub.get("frames") if isinstance(sub.get("frames"), list) else []:
@@ -286,9 +316,11 @@ def mask_entries(sub, kind, pictures, sample_tags):
     fallback = sub.get("precision") if sub.get("precision") in drain.PRECISIONS else ""
     out, used = [], set()
     for index, mask in enumerate(masks):
-        if not isinstance(mask, dict) or not isinstance(mask.get("applies_to"), str):
+        if not isinstance(mask, dict):
             continue
-        applies_to = mask["applies_to"]
+        applies_to = mask.get("applies_to", default_applies_to)
+        if not isinstance(applies_to, str):
+            continue
         file = files.get(applies_to) or (next(iter(files.values()), None) if applies_to == "all" else None)
         picture = ""
         if file:
@@ -298,12 +330,12 @@ def mask_entries(sub, kind, pictures, sample_tags):
                 stem += f"-mask{index}"
             used.add(stem)
             picture = stem + ".png" if stem + ".png" in pictures else ""
-        out.append({
+        out.append((mask, {
             "applies_to": applies_to,
             "picture": picture,
             "precision": mask["precision"] if mask.get("precision") in drain.PRECISIONS else fallback,
             "tags": clean_tags(mask["tags"]) if isinstance(mask.get("tags"), list) else list(sample_tags),
-        })
+        }))
     return out
 
 
@@ -630,7 +662,415 @@ def nightly_filer(main, root, env):
     return file_task
 
 
+# ------------------------------------------------------------------------------------- list and decide, as JSON
+
+
+def safe_file(folder, path):
+    """A submission's own path to a file of it: what the drain allows, and no link leading out of the folder."""
+    return (drain.safe_path(path)
+            and os.path.realpath(os.path.join(folder, path)).startswith(os.path.realpath(folder) + os.sep))
+
+
+def submission_files(folder, sub, pictures, tags):
+    """(frames, masks, interaction) as `list` gives them. Raises ReviewError for a shape or path that cannot be
+    trusted."""
+    def checked(path):
+        if not safe_file(folder, path):
+            raise ReviewError(f"unsafe file path in submission.json: {json.dumps(path)[:200]}")
+        return path
+
+    def records(key, optional=False):
+        value = sub.get(key)
+        if value is None and optional:
+            return []
+        if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+            raise ReviewError(f"{key} in submission.json is not a list of objects")
+        return value
+
+    frames = [{"name": f["name"] if isinstance(f.get("name"), str) else os.path.basename(checked(f.get("file"))),
+               "file": checked(f.get("file")), "index": _integer(f.get("index")), "role": _text(f.get("role"))}
+              for f in records("frames")]
+    for mask in records("masks"):
+        checked(mask.get("file"))
+    kind = (sub.get("sequence") or {}).get("kind") if isinstance(sub.get("sequence"), dict) else None
+    masks = [{"file": mask["file"], **entry}
+             for mask, entry in mask_values(sub, pictures, tags, "all" if kind == "stationary" else None)]
+    interaction = []
+    for record in records("interaction", optional=True):
+        files = {}
+        for key in ("band", "first_mask"):
+            entry = record.get(key)
+            files[key] = None if entry is None else checked(entry.get("file") if isinstance(entry, dict) else entry)
+        interaction.append({"frame": _text(record.get("frame")), "method": _text(record.get("method")),
+                            "star_version": _text(record.get("star_version")), **files})
+    return frames, masks, interaction
+
+
+def _integer(value):
+    return value if type(value) is int else None
+
+
+def _text(value):
+    return value if isinstance(value, str) else None
+
+
+def json_safe(value):
+    """`value` with what a strict JSON reader refuses (NaN, infinities, lone surrogates) taken out."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {json_safe(k): json_safe(v) for k, v in value.items()}
+    return [json_safe(v) for v in value] if isinstance(value, list) else value
+
+
+class Commands:
+    """What the commands do. GitHub is only asked by `list` and `decide`, and by `decide` only for uploads."""
+
+    def __init__(self, env, runner=drain.run_command, opener=None, cache_dir=None, landing=None, run_pass=None,
+                 log=None, lock_wait=LOCK_WAIT):
+        self.env = env
+        self.runner = runner
+        self.opener = opener
+        self.cache_dir = cache_dir or drain.CACHE_DIR
+        self.landing = landing
+        self.run_pass = run_pass or (lambda extra=None: run_drain_pass(env, extra))
+        self.log = log or (lambda text: print(text, file=sys.stderr, flush=True))
+        self.lock_wait = lock_wait
+        self.repo = env.get("STAR_HORIZON_REPO") or drain.DEFAULT_REPO
+        self.root = os.path.abspath(env.get("STAR_HORIZON_CORPUS") or drain.DEFAULT_ROOT)
+
+    def check_root(self):
+        if not os.path.isdir(os.path.join(self.root, "incoming")):
+            raise drain.DrainError(f"horizon corpus not found: {self.root}/incoming does not exist")
+
+    def github(self):
+        return drain.GitHub(drain.keychain_token(self.runner), self.repo, self.opener)
+
+    def make_landing(self):
+        if self.landing is None:
+            main = main_checkout(self.runner)
+            self.landing = Landing(self.root, main, nightly_filer(main, self.root, self.env))
+        return self.landing
+
+    def reviewer(self, github=None, landing=None):
+        return Reviewer(github, self.root, self.run_pass, landing)
+
+    # ----------------------------------------------------------------------------------------- list
+
+    def list(self):
+        self.check_root()
+        issues, error = {}, None
+        try:
+            for issue in self.github().issues():
+                match = drain.TITLE.match(issue.get("title") or "")
+                if match:
+                    issues.setdefault(match.group(1), issue)
+        except (drain.DrainError, OSError) as e:
+            error = str(e)
+            self.log(f"GitHub could not be asked: {error}")
+        entries = []
+        for name in sorted(os.listdir(os.path.join(self.root, "incoming"))):
+            item = self.entry(name, issues, error)
+            if item:
+                record = self.record(name, item["folder"])
+                entries.append({**item, "camera": record["camera"], "owner_notes": record["notes"]})
+        entries.sort(key=lambda e: (e["created"] or "", e["id"]))
+        return {"schema": 1, "github_error": error, "submissions": entries}
+
+    def entry(self, name, issues, github_error):
+        """What `list` says of incoming/<name>, or None when it is not a submission."""
+        folder = os.path.join(self.root, "incoming", name)
+        upload = bool(SID.match(name))
+        if not (upload or FILE_SAFE.match(name)) or not drain.real_dir(folder):
+            return None
+        document = os.path.join(folder, "submission.json")
+        try:
+            with open(document, encoding="utf-8") as f:
+                sub = json.load(f)
+            if not isinstance(sub, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError, RecursionError) as e:
+            if not upload and not os.path.lexists(document):
+                return None
+            sub, broken = {}, f"submission.json cannot be read: {e}"
+        else:
+            broken = None
+            if not upload and sub.get("source") != LOCAL_SOURCE:
+                return None
+
+        sequence = sub.get("sequence") if isinstance(sub.get("sequence"), dict) else {}
+        review = os.path.join(folder, "review")
+        pictures = sorted(p for p in os.listdir(review) if PICTURE.match(p)) if os.path.isdir(review) else []
+        tags = clean_tags(sub.get("tags"))
+        frames, masks, interaction = [], [], []
+        if not broken:
+            try:
+                frames, masks, interaction = submission_files(folder, sub, pictures, tags)
+            except ReviewError as e:
+                broken = str(e)
+        findings = read_findings(review)
+        for record in findings["first_fit"]:
+            line = first_fit_line(record)
+            record["text"], record["bad"] = line if line else (None, False)
+        problems = sub.get("import_problems")
+        issue = issues.get(name) if upload else None
+
+        why_not = broken
+        if why_not is None and not os.path.isfile(os.path.join(review, "findings.json")):
+            why_not = "the checks have not run (review/findings.json is missing)"
+        if why_not is None and upload:
+            if github_error is not None:
+                why_not = "GitHub could not be reached, so an upload cannot be decided"
+            elif issue is None or issue.get("state") != "open":
+                why_not = "it has no open issue to carry the decision"
+        if why_not is None and self.reviewer().in_corpus(name):
+            why_not = "it is already in the corpus"
+
+        return {
+            "id": name,
+            "origin": "github" if upload else "local",
+            "folder": folder,
+            "created": _text(sub.get("created")),
+            "kind": _text(sequence.get("kind")),
+            "sequence": _text(sequence.get("name")),
+            "width": _integer(sequence.get("width")),
+            "height": _integer(sequence.get("height")),
+            "bit_depth": _integer(sequence.get("bit_depth")),
+            "format": _text(sequence.get("format")),
+            "frame_count": _integer(sequence.get("frame_count")),
+            "precision": sub.get("precision") if sub.get("precision") in drain.PRECISIONS else None,
+            "tags": tags,
+            "notes": _text(sub.get("notes")) or "",
+            "import_problems": [p if isinstance(p, str) else json.dumps(p) for p in problems]
+                               if isinstance(problems, list) else [],
+            "findings": findings,
+            "frames": frames,
+            "masks": masks,
+            "interaction": interaction,
+            "issue": issue["number"] if issue else None,
+            "issue_url": f"https://github.com/{self.repo}/issues/{issue['number']}" if issue else None,
+            "state": issue.get("state") if issue else None,
+            "can_decide": why_not is None,
+            "why_not": why_not,
+        }
+
+    # --------------------------------------------------------------------------- corpus and catalogue
+
+    def record(self, sid, folder):
+        """The catalogue record of `sid`, made from `folder` when it is missing."""
+        catalog.ensure(self.root, sid, folder, self.log)
+        return catalog.read(self.root, sid)
+
+    def manifest_samples(self):
+        """({id: sample} of origin/develop's manifest, as last fetched; why it could not be read or None)."""
+        try:
+            text = self.make_landing().git("show", f"origin/develop:{MANIFEST}")
+            return {s["id"]: s for s in json.loads(text)["samples"]}, None
+        except (ReviewError, drain.DrainError, OSError, subprocess.SubprocessError,
+                ValueError, KeyError, TypeError) as e:
+            self.log(f"origin/develop's manifest could not be read: {e}")
+            return {}, str(e) or type(e).__name__
+
+    def corpus(self):
+        self.check_root()
+        manifest, error = self.manifest_samples()
+        samples = []
+        for kind in KINDS:
+            base = os.path.join(self.root, "corpus", kind)
+            for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+                folder = os.path.join(base, name)
+                if not name.startswith(".") and drain.real_dir(folder):
+                    samples.append(self.sample(name, kind, folder, manifest.get(name)))
+        samples.sort(key=lambda s: (s["created"] or "", s["id"]))
+        return {"schema": 1, "manifest_error": error, "samples": samples}
+
+    def sample(self, name, kind, folder, listed):
+        """What `corpus` says of corpus/<kind>/<name>; `listed` is its manifest entry, or None. One that cannot be
+        read still comes, with `error` saying why."""
+        sub, frames, masks, interaction, reduced, error = {}, [], [], [], [], None
+        try:
+            with open(os.path.join(folder, "submission.json"), encoding="utf-8") as f:
+                document = json.load(f)
+            if not isinstance(document, dict):
+                raise ValueError("not a JSON object")
+            sub = document
+            frames, masks, interaction = submission_files(folder, sub, [], clean_tags(sub.get("tags")))
+        except (OSError, ValueError, RecursionError, ReviewError) as e:
+            error = f"submission.json cannot be read: {e}"
+        try:
+            copies = os.path.join(folder, "frames-reduced")
+            names = sorted(os.listdir(copies)) if os.path.isdir(copies) else []
+            reduced = [f"frames-reduced/{n}" for n in names if safe_file(folder, f"frames-reduced/{n}")]
+        except OSError as e:
+            error = error or f"frames-reduced cannot be read: {e}"
+        sequence = sub.get("sequence") if isinstance(sub.get("sequence"), dict) else {}
+        # the manifest is what the gate scores; it may group a sample other than its submission.json does
+        values = listed if listed is not None else sub
+        record = self.record(name, folder)
+        return {
+            "id": name,
+            "folder": folder,
+            "kind": kind,
+            "created": _text(sub.get("created")),
+            "source": _text(sub.get("source")),
+            "width": _integer(sequence.get("width")),
+            "height": _integer(sequence.get("height")),
+            "bit_depth": _integer(sequence.get("bit_depth")),
+            "format": _text(sequence.get("format")),
+            "frame_count": _integer(sequence.get("frame_count")),
+            "precision": values.get("precision") if values.get("precision") in drain.PRECISIONS else None,
+            "tags": clean_tags(values.get("tags")),
+            "notes": _text(sub.get("notes")) or "",
+            "scene_group": _text(values.get("scene_group")),
+            "split": _text(listed.get("split")) if listed is not None else None,
+            "in_manifest": listed is not None,
+            "frames": frames,
+            "reduced_frames": reduced,
+            "masks": masks,
+            "interaction": interaction,
+            "camera": record["camera"],
+            "camera_source": record["camera_source"],
+            "owner_notes": record["notes"],
+            "error": error,
+        }
+
+    def catalog_set(self, request):
+        """{ok, message, output} for {id, camera, notes}; raises for a request that is refused."""
+        if not isinstance(request, dict) or not {"id", "camera", "notes"} <= set(request):
+            raise ReviewError("the request is not a JSON object with id, camera and notes")
+        sid = request["id"]
+        camera, notes = catalog.check(request["camera"], request["notes"])
+        self.check_root()
+        places = [("incoming",)] + [("corpus", kind) for kind in KINDS]
+        folder = next((path for path in (os.path.join(self.root, *place, sid) for place in places)
+                       if drain.real_dir(path)), None) if isinstance(sid, str) and FILE_SAFE.match(sid) else None
+        if folder is None:
+            raise ReviewError(f"{str(sid)[:200]!r} is neither in incoming/ nor in corpus/")
+        catalog.ensure(self.root, sid, folder, self.log)  # so an unchanged camera keeps its source
+        catalog.set_values(self.root, sid, camera, notes)
+        return {"ok": True, "message": f"Saved {sid}.", "output": ""}
+
+    # --------------------------------------------------------------------------------------- decide
+
+    def decide(self, request):
+        """{ok, message, output} for one request; raises for one that cannot be carried out."""
+        if not isinstance(request, dict):
+            raise ReviewError("the request is not a JSON object")
+        sid, decision = request.get("id"), request.get("decision")
+        precision, frames = request.get("precision"), request.get("frames")
+        tags = request.get("tags") if isinstance(request.get("tags"), list) else []
+        if decision not in DECISIONS:
+            raise ReviewError("decide accept or reject")
+        self.check_root()
+        unknown = ReviewError(f"{str(sid)[:200]!r} is not waiting for a decision here")
+        if not isinstance(sid, str) or not FILE_SAFE.match(sid):
+            raise unknown
+        upload = bool(SID.match(sid))
+        github, issues, error = None, {}, None
+        if upload:
+            github = self.github()
+            for issue in github.issues():
+                match = drain.TITLE.match(issue.get("title") or "")
+                if match:
+                    issues.setdefault(match.group(1), issue)
+        item = self.entry(sid, issues, error)
+        if item is None:
+            raise unknown
+        if not item["can_decide"]:
+            raise ReviewError(f"{sid} cannot be decided: {item['why_not']}")
+        if upload:
+            landing = self.make_landing() if decision == "accept" else None
+            result = self.reviewer(github, landing).decide(sid, decision, precision, tags, frames)
+            return {key: result[key] for key in ("ok", "message", "output")}
+        return self.decide_local(item, decision, precision, tags, frames)
+
+    def decide_local(self, item, decision, precision, tags, frames):
+        """A draft of the owner's: `ingest` directly, under the drain's lock so no pass builds or moves meanwhile."""
+        sid = item["id"]
+        details = None
+        if decision == "accept":
+            if frames is not None:
+                moving = {"masks": item["masks"] if item["kind"] == "moving" else []}
+                details = frame_details(moving, frames, precision)
+                precision = "approximate" if any(f["precision"] == "approximate" for f in details) else "exact"
+                tags = [t for f in details for t in f["tags"]]
+            if precision not in drain.PRECISIONS:
+                raise ReviewError("choose exact or approximate before accepting")
+        landing = self.make_landing() if decision == "accept" else None
+        with drain.drain_lock(self.cache_dir, self.lock_wait) as locked:
+            if not locked:
+                raise ReviewError("a drain pass is still running; try again when it has finished")
+            folder = os.path.join(self.root, "incoming", sid)
+            if not drain.real_dir(folder):
+                raise ReviewError(f"{sid} is not waiting for a decision here")
+            binary = drain.Bench(self.env, self.runner, self.cache_dir, self.log).path()
+            staged = landing.stage() if landing else None
+            path = drain.decision_path(self.root, sid)
+            note = ""
+            try:
+                if decision == "reject":
+                    arguments = ["reject", sid, "--reason", "rejected in review"]
+                else:
+                    arguments = ["accept", sid, "--precision", precision]
+                    chosen = sorted(set(clean_tags(tags)))
+                    if chosen:
+                        arguments += ["--tags", ",".join(chosen)]
+                    if details is not None:
+                        write_atomically(path, (json.dumps({"frames": details}, indent=2) + "\n").encode())
+                        arguments += ["--mask-details", path]
+                    arguments += ["--manifest", staged[0]]
+                output = drain.run_tool(self.runner, self.env, [binary, "ingest", *arguments, "--root", self.root],
+                                        f"ingest {decision}")
+                if decision == "reject":
+                    catalog.remove(self.root, sid, self.log)
+            finally:
+                # no later pass retries a local decision, so nothing of it is left behind
+                drain.remove_decision(self.root, sid)
+                if staged:
+                    note = land(landing, staged)
+        ok = self.reviewer().in_corpus(sid) if decision == "accept" else not os.path.lexists(folder)
+        verb = "Accepted" if decision == "accept" else "Rejected"
+        return {"ok": ok, "output": output.strip(),
+                "message": f"{verb} {sid}." + note if ok else f"ingest {decision} did not finish the job." + note}
+
+
+def command_line(argv, env=None, runner=drain.run_command, stdin=None, stdout=None, **options):
+    """The `--json` commands. Only the answer goes to `stdout`."""
+    parser = argparse.ArgumentParser(prog="review.py")
+    parser.add_argument("command", choices=COMMANDS)
+    parser.add_argument("--json", action="store_true", required=True, help="the only output format")
+    args = parser.parse_args(argv)
+    env = dict(os.environ if env is None else env)
+    stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
+    failures = (ReviewError, catalog.CatalogError, drain.DrainError, OSError, subprocess.SubprocessError, ValueError)
+    code = 0
+    with contextlib.redirect_stdout(sys.stderr):
+        commands = Commands(env, runner, **options)
+        if args.command in ("list", "corpus"):
+            try:
+                answer = commands.list() if args.command == "list" else commands.corpus()
+            except failures as e:
+                print(f"review failed: {e}", file=sys.stderr)
+                return 1
+        else:
+            act = commands.decide if args.command == "decide" else commands.catalog_set
+            try:
+                answer = act(json.loads(stdin.read(MAX_REQUEST_BYTES)))
+            except failures as e:
+                first, _, rest = str(e).partition("\n")
+                answer = {"ok": False, "message": first, "output": rest}
+            code = 0 if answer["ok"] else 1
+    stdout.write(json.dumps(json_safe(answer), allow_nan=False) + "\n")
+    stdout.flush()
+    return code
+
+
 def main(argv=None, env=None, runner=drain.run_command):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] and argv[0] in COMMANDS:
+        return command_line(argv, env, runner)
     parser = argparse.ArgumentParser(description="Review the downloaded horizon submissions in a browser.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--open", action="store_true", help="start the page if needed and open the browser on it")

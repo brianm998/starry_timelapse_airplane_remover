@@ -125,6 +125,9 @@ class MenuState(
     /** The gui's `.disabled(isProcessingFrames)`: Re-process This Frame and Find Outliers, which a run refuses. */
     val canReprocessFrame: Boolean get() = hasSession && !processing
 
+    /** The gui's `canWriteOneFrame`: Render This Frame and the one-frame decision tree, which write at once and which a run refuses. */
+    val canWriteOneFrame: Boolean get() = hotkeys && !processing
+
     /** The gui's `!isProcessingModalUp && !isRenderingVideo`. */
     val canRenderVideo: Boolean get() = notUnderModal && !renderingVideo
 }
@@ -274,11 +277,11 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
             Item(localized("ui.render_video_2"), enabled = state.canRenderVideo) { app.openRenderVideo() }
             Item(localized("ui.re_process_this_frame_from_the_start"), enabled = state.canReprocessFrame) { svm?.reprocessCurrent() }
             Item(localized("ui.find_outliers_for_this_frame"), enabled = state.canReprocessFrame) { svm?.findOutliersCurrent() }
-            Item(localized("ui.decision_tree_all"), enabled = hotkeys) { svm?.applyDecisionTreeToCurrentFrame() }
+            Item(localized("ui.decision_tree_all"), enabled = state.canWriteOneFrame) { svm?.applyDecisionTreeToCurrentFrame() }
             // Every frame at once: this was a button in the right panel, which the gui's panel never had (owner decision D8), so it is a command.
             Item(localized("ui.decision_tree_all_frames"), enabled = hotkeys) { svm?.applyDecisionTreeAll() }
-            Item(localized("ui.dt_auto_only"), enabled = hasSession) { svm?.applyDecisionTreeToCurrentFrame(autoOnly = true) }
-            Item(localized("ui.render_this_frame"), enabled = hotkeys, shortcut = KeyShortcut(Key.R)) { svm?.renderCurrentFrame() }
+            Item(localized("ui.dt_auto_only"), enabled = hasSession && !state.processing) { svm?.applyDecisionTreeToCurrentFrame(autoOnly = true) }
+            Item(localized("ui.render_this_frame"), enabled = state.canWriteOneFrame, shortcut = KeyShortcut(Key.R)) { svm?.renderCurrentFrame() }
             // As the gui's: a run over the sequence with the question about rendering the video (frames already written are skipped), not
             // a separate pass that finished every frame from what was on disk (L4, D7).
             Item(localized("ui.render_all_frames"), enabled = hasSession) { app.requestProcessAll() }

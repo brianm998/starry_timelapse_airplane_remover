@@ -268,9 +268,13 @@ public actor Blob: CustomStringConvertible,
         }
     }
 
-    public func lineLength() async -> Double? {
+    /// How close to its line a pixel must be to count toward a blob's line length, in pixels
+    /// at the reference size.
+    public static let lineBand = 4.0
+
+    public func lineLength(within band: Double = Blob.lineBand) async -> Double? {
         if let line = await self.originZeroLine {
-            let (_, lineLength) = averageDistanceAndLineLength(from: line)
+            let (_, lineLength) = averageDistanceAndLineLength(from: line, within: band)
             return lineLength
         } else {
             return nil
@@ -390,7 +394,8 @@ public actor Blob: CustomStringConvertible,
     }
     
     // assumes line has 0,0 origin
-    public func averageDistanceAndLineLength(from line: Line) -> (Double, Double) {
+    public func averageDistanceAndLineLength(from line: Line,
+                                             within band: Double = Blob.lineBand) -> (Double, Double) {
         var minX = Int.max
         var minY = Int.max
         var maxX = 0
@@ -402,7 +407,7 @@ public actor Blob: CustomStringConvertible,
 
             let distance = standardLine.distanceTo(x: pixel.x, y: pixel.y)
             
-            if distance < 4 { // XXX another constant :(
+            if distance < band {
                 if pixel.y < minY { minY = pixel.y }
                 if pixel.x < minX { minX = pixel.x }
                 if pixel.y > maxY { maxY = pixel.y }

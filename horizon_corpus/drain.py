@@ -13,6 +13,8 @@ Standard library only; runs with macOS's /usr/bin/python3 (3.9).
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -25,9 +27,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
+
+import catalog
 
 API = "https://api.github.com"
 DEFAULT_ROOT = "/mammoth/star_horizon_test_data"
@@ -635,6 +640,8 @@ class Drain:
             self.log(f"{sid}: reported as bad on issue #{number}; skipped")
             return
         self.fetch(self.github.assets(release["id"]), sid)
+        # now: accepting replaces a user upload's names, and the camera is only in them
+        catalog.ensure(self.root, sid, self.incoming(sid), self.log)
         report = self.ingest("review", "--only", sid)
         self.say(number, "report",
                  f"Downloaded to `{self.incoming(sid)}` and verified. Checks:\n\n{fenced(report.strip())}\n\n"
@@ -656,6 +663,7 @@ class Drain:
         if had:
             self.ingest("reject", sid, "--reason", f"rejected label on issue #{number}")
         remove_decision(self.root, sid)
+        catalog.remove(self.root, sid, self.log)
         for release in drafts:
             self.github.delete_release(release["id"])
         self.say(number, "rejected", f"Rejected `{sid}`: " + (
@@ -682,6 +690,7 @@ class Drain:
         tags = sorted(label[4:].strip() for label in labels if label.startswith("tag:") and label[4:].strip())
         if tags:
             arguments += ["--tags", ",".join(tags)]
+        catalog.ensure(self.root, sid, self.incoming(sid), self.log)  # before the names are replaced
         # per-frame values, which labels cannot carry; none when accepted by labels on GitHub
         details = decision_path(self.root, sid)
         if os.path.isfile(details):
@@ -808,7 +817,31 @@ def manifest_path(env, runner):
     return path
 
 
-def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None):
+@contextlib.contextmanager
+def drain_lock(cache_dir, wait=0.0):
+    """The lock that keeps two passes (or a pass and a local decision) apart. Waits up to `wait` seconds for
+    it; yields False when another holder still has it then."""
+    os.makedirs(cache_dir, exist_ok=True)
+    with open(os.path.join(cache_dir, "lock"), "w") as lock:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    yield False
+                    return
+                time.sleep(min(left, 0.5))
+        yield True
+
+
+def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None, argv=()):
+    parser = argparse.ArgumentParser(description="Drain horizon submissions from GitHub to the corpus.")
+    parser.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
+                        help="wait this long for another pass to finish (default: do nothing if one runs)")
+    args = parser.parse_args(list(argv))
     env = dict(os.environ if env is None else env)
     log = log or (lambda text: print(text, flush=True))
     token = root = one_pass = None
@@ -820,11 +853,8 @@ def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=Non
         root = corpus
         manifest = manifest_path(env, runner)
         token = keychain_token(runner)
-        os.makedirs(cache_dir, exist_ok=True)
-        with open(os.path.join(cache_dir, "lock"), "w") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with drain_lock(cache_dir, args.wait) as locked:
+            if not locked:
                 log("another drain is running")
                 return 0
             github = GitHub(token, env.get("STAR_HORIZON_REPO") or DEFAULT_REPO, opener)
@@ -843,4 +873,4 @@ def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=Non
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))

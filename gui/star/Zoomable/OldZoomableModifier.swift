@@ -48,8 +48,8 @@ public struct OldZoomableModifier: ViewModifier {
     
     @GestureState private var zoomState = ZoomState.inactive
     @Binding private var currentScale: CGFloat
-    @State private var tapXLocation: CGFloat
-    @State private var tapYLocation: CGFloat
+    /// The AppKit side of the content, which knows where the click was and can scroll to it.
+    @State private var anchor = ZoomAnchor()
     
     /**
      Initializes an `OldZoomableModifier`
@@ -69,8 +69,6 @@ public struct OldZoomableModifier: ViewModifier {
         self.min = min
         self.max = max
         self.showsIndicators = showsIndicators
-        self.tapXLocation = contentSize.width/2
-        self.tapYLocation = contentSize.height/2
     }
     
     var scale: CGFloat {
@@ -90,40 +88,117 @@ public struct OldZoomableModifier: ViewModifier {
             }
     }
     
-    public func doubleTapGesture(_ scroller: ScrollViewProxy) -> some Gesture {
-        if #available(macOS 13, *) {
-            return SpatialTapGesture(count: 2).onEnded { event in
-                tapXLocation = event.location.x / currentScale
-                tapYLocation = event.location.y / currentScale
-                if scale <= min { currentScale = max } else
-                if scale >= max { currentScale = min } else {
-                    currentScale = ((max - min) * 0.5 + min) < scale ? max : min
-                }
-                // XXX this doesn't work :(
-//                scroller.scrollTo(42, anchor: .center)
-            }
-        } else {
-            return TapGesture(count: 2).onEnded { 
-                if scale <= min { currentScale = max } else
-                if scale >= max { currentScale = min } else {
-                    currentScale = ((max - min) * 0.5 + min) < scale ? max : min
-                }
-            }
+    /// Zooms to `new`, keeping what is under the pointer (`windowPoint`) where it is.  Without animation: the scroll has to
+    /// follow the new size in the same step.
+    private func zoom(to new: CGFloat, keeping windowPoint: CGPoint?) {
+        guard new != currentScale else { return }
+        anchor.hold(windowPoint)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { currentScale = new }
+    }
+
+    public var doubleClickGesture: some Gesture {
+        TapGesture(count: 2).onEnded {
+            zoom(to: FrameZoom.doubleClicked(currentScale, fit: min, max: max),
+                 keeping: NSApp.currentEvent?.locationInWindow)
         }
     }
 
-    
     public func body(content: Content) -> some View {
         ScrollView([.horizontal, .vertical], showsIndicators: showsIndicators) {
-            ScrollViewReader { scroller in
-                content
-                  .frame(width: contentSize.width * scale, height: contentSize.height * scale, alignment: .center)
-                  .scaleEffect(scale, anchor: .center)
-                  //.gesture(doubleTapGesture) // disable zoom because it conflicts with other select gesture
-                  .simultaneousGesture(doubleTapGesture(scroller)) // disable zoom because it conflicts with other select gesture
-            }
+            content
+              .frame(width: contentSize.width * scale, height: contentSize.height * scale, alignment: .center)
+              .scaleEffect(scale, anchor: .center)
+              .background(ZoomAnchorView(anchor: anchor) { notches, windowPoint in
+                  zoom(to: FrameZoom.wheeled(currentScale, notches: notches, fit: min, max: max), keeping: windowPoint)
+              })
+              .simultaneousGesture(doubleClickGesture)
         }
         .simultaneousGesture(zoomGesture)
         .animation(.easeInOut, value: scale)
+    }
+}
+
+/// Holds a point of the zoomed content still through a change of zoom.
+@MainActor
+final class ZoomAnchor {
+    weak var view: ZoomAnchorNSView?
+
+    func hold(_ windowPoint: CGPoint?) { view?.hold(windowPoint) }
+}
+
+private struct ZoomAnchorView: NSViewRepresentable {
+    let anchor: ZoomAnchor
+    /// Command and the scroll wheel: the notches turned, and where the pointer was.
+    let onWheel: (CGFloat, CGPoint) -> Void
+
+    func makeNSView(context: Context) -> ZoomAnchorNSView {
+        let view = ZoomAnchorNSView()
+        anchor.view = view
+        view.onWheel = onWheel
+        return view
+    }
+
+    func updateNSView(_ view: ZoomAnchorNSView, context: Context) {
+        anchor.view = view
+        view.onWheel = onWheel
+    }
+}
+
+/// Lies behind the content at exactly its drawn size, so a point in it is a point of the picture whatever the zoom.
+final class ZoomAnchorNSView: NSView {
+    var onWheel: ((CGFloat, CGPoint) -> Void)?
+    private var monitor: Any?
+    /// The point to put back under the pointer once the content has its new size: a fraction of this view, and where in the window.
+    private var held: (fraction: CGPoint, window: CGPoint)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, self.takes(event) else { return event }
+            let notches = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10 : event.scrollingDeltaY
+            if notches != 0 { self.onWheel?(notches, event.locationInWindow) }
+            return nil
+        }
+    }
+
+    /// A Command scroll over this view's scroll view, with no sheet over the window.
+    private func takes(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command), let window, event.window === window,
+              window.attachedSheet == nil, let scroll = enclosingScrollView else { return false }
+        return scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
+    }
+
+    func hold(_ windowPoint: CGPoint?) {
+        guard let windowPoint, bounds.width > 0, bounds.height > 0 else { return }
+        let local = convert(windowPoint, from: nil)
+        held = (CGPoint(x: local.x / bounds.width, y: local.y / bounds.height), windowPoint)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        // after the scroll view has laid its document out at the new size
+        if held != nil { DispatchQueue.main.async { [weak self] in self?.restore() } }
+    }
+
+    func restore() {
+        guard let held, let scroll = enclosingScrollView else { return }
+        self.held = nil
+        scroll.layoutSubtreeIfNeeded()
+        let clip = scroll.contentView
+        let now = clip.convert(convert(CGPoint(x: held.fraction.x * bounds.width, y: held.fraction.y * bounds.height), to: nil),
+                               from: nil)
+        let wanted = clip.convert(held.window, from: nil)
+        var moved = clip.bounds
+        moved.origin.x += now.x - wanted.x
+        moved.origin.y += now.y - wanted.y
+        clip.scroll(to: clip.constrainBoundsRect(moved).origin)
+        scroll.reflectScrolledClipView(clip)
     }
 }

@@ -1,4 +1,5 @@
 import XCTest
+import StarCppBridge
 @testable import StarCore
 
 final class HorizonSpikeGuardTests: XCTestCase {
@@ -223,6 +224,31 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
         XCTAssertNil(out[100])
         XCTAssertNil(out[800])
+    }
+
+    func testOtsuCropEdgeColumnsAreNoAnswer() {
+        let line: [Int?] = [500, 501, 502, 640, nil, 900]
+        XCTAssertEqual(CombinedHorizonDetector.withoutCropEdge(line, cropRow: 500),
+                       [nil, nil, 502, 640, nil, 900])
+    }
+
+    /// Sky, then ground that is dark but for bright lights low on the left.  A crop from mid-frame
+    /// is dark from its first row and, being centred, wins the sweep: it used to be reported as a
+    /// flat line there.
+    func testOtsuDoesNotReportItsCropEdge() async throws {
+        let w = 160, h = 120
+        var plane = [UInt8](repeating: 10, count: w * h * 3)
+        for i in 0..<(w * 40 * 3) { plane[i] = 120 }                  // sky above row 40
+        for y in 100..<h { for i in (y * w * 3)..<((y * w + w / 2) * 3) { plane[i] = 220 } }   // lights
+        let image = try XCTUnwrap(plane.withUnsafeMutableBytes { bytes -> PixelatedImage? in
+            let mat = MatWrapper(width: w, height: h,
+                                 cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 3),
+                                 bytesPerRow: w * 3, data: bytes.baseAddress!, takeOwnership: false)
+            return mat.clone().flatMap { PixelatedImage(mat: $0) }
+        })
+        let found = await CombinedHorizonDetector.runOtsu(scaled: image, image: image)
+        // The winning crop's whole line is its own edge, so no column is answered.
+        XCTAssertEqual(found, Array(repeating: nil, count: w))
     }
 
     // Edge ledges, 1600x1066, modelled on p0-11_30_2024-a9-1: ground at row 880, a quiet

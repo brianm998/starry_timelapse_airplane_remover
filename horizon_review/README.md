@@ -5,8 +5,21 @@ A macOS app, for the owner only, to validate incoming horizon submissions and br
 `drain.py` from the star main checkout for anything that changes state, does not link StarCore and never handles
 the GitHub token. It is not part of star: English only, no Kotlin twin.
 
-So far it is the shell: a menu bar icon with the number of submissions waiting, a main window with the Incoming and
-Corpus sections (both empty), and the settings.
+So far it watches for submissions: a menu bar icon with the number waiting, a notification for each new one, warnings
+for a failing or stopped drain and an unreachable corpus, and "Check GitHub now". The main window has the Incoming and
+Corpus sections (no lists yet), and there are the settings.
+
+## Watching
+
+- `incoming/` is listed every two minutes, on wake and when the window opens (polling: FSEvents does not see changes
+  made elsewhere on an NFS share). A submission counts when it is a real folder with a safe name and a
+  `submission.json`, and is not in the corpus. The owner's `p0-*` drafts count.
+- A scan with no answer in 10 seconds, or no `incoming/`, shows "Corpus unreachable" and keeps the last list. No
+  other scan starts while one is stuck.
+- Each id is announced once (remembered in `UserDefaults` until it leaves `incoming/`); more than three at once give
+  one summary; the first run announces nothing. A notification says only the kind and frame count.
+- The drain is warned about when `reports/drain-status.json` says `ok: false` or is over three hours old.
+- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py` with its own notification off.
 
 ## Install
 
@@ -33,6 +46,9 @@ sandbox and no notarisation: the app is built where it runs. There is no Xcode p
 - `Sources/HorizonReviewKit/` holds everything else: `AppModel` (the waiting count and the selected section),
   `AppSettings`, the scenes and views, and `WindowPolicy`. The app is a menu bar accessory (`LSUIElement`); it
   becomes a regular app, with a Dock icon and menus, while a window is open.
+- Pictures: `FrameImageLoader` (decoding and the caches), `Levels` (brightening a frame) and `MaskImage` (sky or
+  ground, its edge and tint). A file is named as a `FolderFile`, relative to its submission or sample folder, and
+  is opened only when it resolves inside it.
 - `SMAppService` and activation are behind protocols (`LoginItem`, `ActivationControlling`): tests use fakes.
   Anything else that needs a real app bundle, such as `UNUserNotificationCenter`, goes behind one too.
 - The NAS is an NFS mount that can hang: never touch a file on it on the main thread.

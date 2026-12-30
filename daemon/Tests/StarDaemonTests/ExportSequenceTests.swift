@@ -252,7 +252,7 @@ final class ExportSequenceTests: ExportEndToEndTestCase {
                                       expectingFailure: true)
 
         let message = try XCTUnwrap(result.failure?.message, "an export of nothing is not a success")
-        XCTAssertTrue(message.contains("nothing to export"), message)
+        XCTAssertEqual(message, localized("ui.render_video_no_frames"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: output))
         XCTAssertNil(try reportedVideoPath(of: result), "there is no video to say where it went")
     }
