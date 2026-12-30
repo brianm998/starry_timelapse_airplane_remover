@@ -1,4 +1,5 @@
 import XCTest
+import StarCppBridge
 @testable import StarCore
 
 final class HorizonSpikeGuardTests: XCTestCase {
@@ -223,5 +224,27 @@ final class HorizonSpikeGuardTests: XCTestCase {
         let out = CombinedHorizonDetector.repairDetachedFlatRuns(line, imageWidth: 1600, imageHeight: 2000)
         XCTAssertNil(out[100])
         XCTAssertNil(out[800])
+    }
+
+    func testOtsuCropEdgeColumnsAreNoAnswer() {
+        let line: [Int?] = [500, 501, 502, 640, nil, 900]
+        XCTAssertEqual(CombinedHorizonDetector.withoutCropEdge(line, cropRow: 500),
+                       [nil, nil, 502, 640, nil, 900])
+    }
+
+    /// A frame with nothing darker than its sky in the lower half: every Otsu crop there is
+    /// ground from its first row.  Such a line is the crop's edge, not a skyline.
+    func testOtsuDoesNotReportItsCropEdge() async throws {
+        let w = 160, h = 120
+        var plane = [UInt8](repeating: 200, count: w * h * 3)
+        for i in (w * 40 * 3)..<plane.count { plane[i] = 10 }    // dark from row 40 down
+        let image = try XCTUnwrap(plane.withUnsafeMutableBytes { bytes -> PixelatedImage? in
+            let mat = MatWrapper(width: w, height: h,
+                                 cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 3),
+                                 bytesPerRow: w * 3, data: bytes.baseAddress!, takeOwnership: false)
+            return mat.clone().flatMap { PixelatedImage(mat: $0) }
+        })
+        let found = await CombinedHorizonDetector.runOtsu(scaled: image, image: image)
+        for y in (found ?? []).compactMap({ $0 }) { XCTAssertEqual(y, 40, accuracy: 2) }
     }
 }

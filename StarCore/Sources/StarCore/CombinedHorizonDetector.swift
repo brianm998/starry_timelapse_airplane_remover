@@ -786,6 +786,7 @@ public enum CombinedHorizonDetector {
         let cropSteps = stride(from: 10.0, through: 90.0, by: 5.0)
         var bestMask: PixelatedImage? = nil
         var bestScore = -1.0
+        var bestEdge: [Bool] = []    // columns of the best crop that sit on the crop's own edge
         // The prior is in full-resolution rows; this sweep scores at the working size.
         let scaleY = Double(scaled.height) / Double(max(1, image.height))
 
@@ -818,6 +819,8 @@ public enum CombinedHorizonDetector {
             if score > bestScore {
                 bestScore = score
                 bestMask = mask.image
+                let kept = withoutCropEdge(horizonY, cropRow: Int(Double(scaled.height) * crop / 100))
+                bestEdge = zip(horizonY, kept).map { $0 != nil && $1 == nil }
             }
         }
 
@@ -831,9 +834,22 @@ public enum CombinedHorizonDetector {
         // dark row, so reading it straight off the upscaled mask gives the identical answer
         // without building a full-resolution image to read. Off the cooperative pool: it is
         // full-resolution native work.
-        return await NativeWork.run {
+        let full = await NativeWork.run {
             fullResolutionHorizonY(of: mask, toWidth: origW, height: origH)
         }
+        // The winning crop is still chosen on everything it returned; only then are the columns
+        // that found no edge left unanswered, for the other methods to fill.
+        return full.enumerated().map { x, y in
+            bestEdge[x * bestEdge.count / full.count] ? nil : y
+        }
+    }
+
+    /// `line` without the columns that sit on the first row of an Otsu crop: dark from the very
+    /// top of the cropped part means the threshold found no edge there, only the crop's own.
+    /// Left in, a crop at half height gives a perfectly flat mid-frame line that scores full
+    /// confidence and, being centred, wins the crop sweep (a7riii aurora, a7sii per-frame).
+    static func withoutCropEdge(_ line: [Int?], cropRow: Int) -> [Int?] {
+        line.map { y in y.flatMap { $0 <= cropRow + 1 ? nil : $0 } }
     }
 
     /// Run DP with grid search and return per-column horizon Y at full resolution.
