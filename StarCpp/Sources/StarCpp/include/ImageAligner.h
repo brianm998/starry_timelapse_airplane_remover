@@ -169,6 +169,12 @@ OCVFeatureSetRef ia_debug_akaze_opencv(MatWrapperRef img, MatWrapperRef mask,
 // ground is fitted as a camera rotation about the frame's centre, so earth alignment
 // needs them and fails without.  The sky uses them to widen its star search on frames above
 // 24 MP and to lay out the starMatched/starAvailable grid, and does neither without them.
+//
+// The ground's focal length is calibrated from the frame's own correspondences.  A positive
+// forcedGroundFocalLength skips that and fits at it, for a frame whose ground cannot show the
+// lens's focal length while the rest of the sequence can.  outGroundFocalLength (may be null)
+// gets the calibrated length in pixels, or 0 when it was not observable, was forced, or the
+// alignment is of the sky.
 int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
                           int frameIndex,
                           const AlignmentNeighborData *neighbors, int neighborCount,
@@ -178,6 +184,8 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
                           int imageWidth, int imageHeight,
                           AlignmentUpdateFunc updateHandler, void *updateContext,
                           AlignmentWarpInfoData *outWarpInfos,
+                          double forcedGroundFocalLength,
+                          double *outGroundFocalLength,
                           const char **errorMsg);
 
 // --- Alignment with existing homography ---

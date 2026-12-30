@@ -62,6 +62,8 @@ uint32_t star_physical_core_count(void);
 /// signal back to the OS so its own crash report — the one with the backtrace — is still
 /// written.
 ///
+/// On Windows everything but SIGABRT is caught as an unhandled exception, on any thread.
+///
 /// Both paths are copied into static buffers, so the caller's strings need not outlive the
 /// call. Either may be NULL or empty, in which case that write is skipped. Idempotent;
 /// returns 0.
