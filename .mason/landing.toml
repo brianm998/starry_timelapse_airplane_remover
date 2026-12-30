@@ -43,4 +43,6 @@ suites = ["test-desktop", "test-gui", "test-StarCpp", "test-cli", "test-horizon_
 
 [on_red]
 # A red CI run is rerun once (the whole run: MASON does not tell an infrastructure red from a real one).
-ladder = ["rerun-failed", "blame-by-impact", "bisect", "ask"]
+# blame-by-author (2026-12-30): a red whose failing tests only one member added sends that member back
+# at once, before the batch is split.
+ladder = ["rerun-failed", "blame-by-author", "blame-by-impact", "bisect", "ask"]

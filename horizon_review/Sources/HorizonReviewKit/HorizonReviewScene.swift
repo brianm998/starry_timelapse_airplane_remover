@@ -59,7 +59,8 @@ public struct HorizonReviewScene: Scene {
     }
 
     Window("Horizon Review", id: Self.mainWindowID) {
-      MainView(model: controller.model, store: controller.submissions, source: controller.images)
+      MainView(model: controller.model, store: controller.submissions, source: controller.images,
+               corpus: controller.corpus)
         .frame(minWidth: 900, minHeight: 600)
         .background(WindowTracker())
         .task { await controller.scan() }

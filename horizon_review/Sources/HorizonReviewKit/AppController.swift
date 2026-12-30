@@ -14,6 +14,10 @@ public final class AppController {
   public let submissions: SubmissionStore
   /// The frames and masks every screen shows.
   public let images = FrameImageLoader()
+  /// The Corpus section; nothing is read until it is first shown.
+  public private(set) lazy var corpus = CorpusBrowser(
+    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) }),
+    images: images)
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying

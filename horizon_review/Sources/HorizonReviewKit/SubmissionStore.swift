@@ -98,15 +98,9 @@ public final class SubmissionStore {
 
     let list: SubmissionList
     do {
-      let result = try await runner.run(AppController.python,
-                                        arguments: [settings.checkoutFolder + "/" + AppSettings.reviewScript,
-                                                    "list", "--json"],
-                                        environment: ["STAR_HORIZON_CORPUS": settings.corpusFolder])
-      guard result.status == 0 else {
-        error = Self.failure(of: result)
-        return
-      }
-      list = try SubmissionList(json: Data(result.output.utf8))
+      let output = try await ReviewListing.run("list", runner: runner, checkout: settings.checkoutFolder,
+                                               corpus: settings.corpusFolder)
+      list = try SubmissionList(json: Data(output.utf8))
     } catch SubmissionList.Failure.unknownSchema {
       error = "The list command's answer is of a version this app does not know."
       return
@@ -114,7 +108,7 @@ public final class SubmissionStore {
       error = "The list command's answer could not be read."
       return
     } catch {
-      self.error = "Could not run the list command: \(error.localizedDescription)"
+      self.error = (error as? ReviewListing.Failure)?.reason ?? error.localizedDescription
       return
     }
     apply(list, selectedAtStart: selectedAtStart)
@@ -136,11 +130,5 @@ public final class SubmissionStore {
     } else {
       again = true
     }
-  }
-
-  private static func failure(of result: ScriptResult) -> String {
-    let text = result.errorOutput.isEmpty ? result.output : result.errorOutput
-    let last = text.split(whereSeparator: \.isNewline).last.map { String($0.prefix(300)) }
-    return "The list command exited \(result.status)" + (last.map { ": " + $0 } ?? ".")
   }
 }
