@@ -816,7 +816,7 @@ public actor RunMarkerStore {
             if marker.pid == ourPid, marker.id == self.marker?.id { continue }
 
             let stale = now.timeIntervalSince(marker.heartbeatAt) > RunMarkerStore.staleHeartbeatAge
-            if !stale, RunMarkerStore.processIsAlive(pid: marker.pid) { continue }
+            if !stale, RunMarkerStore.processIsAlive(pid: marker.pid, startedBefore: marker.startedAt) { continue }
 
             // How it ended, from the note the signal handler left. A marker on its own only
             // proves the run never finished; this is what turns that into a named cause.
@@ -830,11 +830,12 @@ public actor RunMarkerStore {
         // sequence, loading a config, probing a video — leaves one of these, and the fact that
         // star crashed is worth reporting even without knowing what it was working on.
         for pid in notePids where !(pid == ourPid) {
-            guard !RunMarkerStore.processIsAlive(pid: pid) else { continue }
             guard let signal = StarCrashHandler.caughtSignal(pid: pid, in: directory) else { continue }
             let url = StarCrashHandler.noteURL(pid: pid, in: directory)
             let when = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate]
                 as? Date ?? Date()
+            // whoever wrote the note was running then
+            guard !RunMarkerStore.processIsAlive(pid: pid, startedBefore: when) else { continue }
 
             var marker = RunMarker(id: "signal-\(pid)", client: "star", pid: pid, startedAt: when)
             marker.fatalSignal = signal
@@ -859,22 +860,8 @@ public actor RunMarkerStore {
         reported = []
     }
 
-    /// Whether a process with this pid exists.
-    ///
-    /// `kill(pid, 0)` sends no signal; it only performs the existence and permission
-    /// checks.  `EPERM` means the process exists but belongs to somebody else, which for
-    /// this purpose is still alive.
-    ///
-    /// Windows has no equivalent in the C runtime Swift exposes there, so it answers "alive"
-    /// unconditionally and liveness falls back entirely to `staleHeartbeatAge`.  That makes
-    /// a Windows crash report late rather than absent.
-    static func processIsAlive(pid: Int32) -> Bool {
-        #if os(Windows)
-        return true
-        #else
-        guard pid > 0 else { return false }
-        if kill(pid, 0) == 0 { return true }
-        return errno == EPERM
-        #endif
+    /// Whether the process that wrote a marker or note is still running.  See `ProcessLiveness`.
+    static func processIsAlive(pid: Int32, startedBefore: Date? = nil) -> Bool {
+        ProcessLiveness.isAlive(pid: pid, startedBefore: startedBefore)
     }
 }

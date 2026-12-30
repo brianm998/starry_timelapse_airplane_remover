@@ -44,6 +44,18 @@ let testsNotBuiltHere: [String] = [
 let testsNotBuiltHere: [String] = []
 #endif
 
+// A program WindowsCrashReportTests runs to crash or interrupt a real process; nothing ships it.  Windows only, and no
+// dependency of the tests on it: there that fails to link (duplicate `main`).  `swift test` builds it all the same.
+#if os(Windows)
+let windowsProbeTargets: [Target] = [
+    .executableTarget(name: "StarWindowsProbe",
+                      dependencies: [.product(name: "StarCore", package: "StarCore")],
+                      path: "Tests/StarWindowsProbe"),
+]
+#else
+let windowsProbeTargets: [Target] = []
+#endif
+
 let package = Package(
     name: "StarDaemon",
     platforms: [.macOS("15.0")],
@@ -103,5 +115,5 @@ let package = Package(
             // links only this module and so lacks the symbols they use (StardLib's). See docs/decisions/4065.
             swiftSettings: [.unsafeFlags(["-disable-cmo"], .when(platforms: [.windows]))]
         ),
-    ]
+    ] + windowsProbeTargets
 )
