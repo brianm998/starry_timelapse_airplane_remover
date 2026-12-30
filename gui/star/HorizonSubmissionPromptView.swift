@@ -6,6 +6,7 @@ import StarCore
 /// so a stray key never sends anything.
 struct HorizonSubmissionPromptView: View {
     @Bindable var model: HorizonSubmissionDialogModel
+    @FocusState private var stripFocused: Bool
 
     static func tagName(_ tag: String) -> String { localized("ui.horizon_submission.tag.\(tag)") }
 
@@ -40,11 +41,15 @@ struct HorizonSubmissionPromptView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("horizon_submission.set_explanation")
             }
-            HorizonSubmissionPreview(image: model.preview, line: model.request.preview.line,
-                                     lineWidth: model.request.preview.width, lineHeight: model.request.preview.height)
+            HorizonSubmissionPreview(image: model.preview, line: model.shownLine?.line ?? [],
+                                     lineWidth: (model.shownLine ?? model.request.preview).width,
+                                     lineHeight: (model.shownLine ?? model.request.preview).height)
                 .frame(height: 220)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("horizon_submission.preview")
+            if model.showsStrip {
+                strip
+            }
             precision
             Text(localized("ui.horizon_submission.tags"))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
@@ -70,10 +75,12 @@ struct HorizonSubmissionPromptView: View {
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("horizon_submission.full_resolution")
             }
-            Text(estimateText)
-                .foregroundColor(.gray)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("horizon_submission.estimate")
+            if let estimateText {
+                Text(estimateText)
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("horizon_submission.estimate")
+            }
             Text(localized("ui.horizon_submission.licence"))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("horizon_submission.licence")
@@ -83,6 +90,7 @@ struct HorizonSubmissionPromptView: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("horizon_submission.not_now")
                 Button(Self.sendTitle(model.horizonCount)) { model.send() }
+                    .disabled(model.horizonCount == 0)
                     .accessibilityIdentifier("horizon_submission.send")
             }
         }
@@ -104,6 +112,67 @@ struct HorizonSubmissionPromptView: View {
         } message: {
             Text(Self.precisionNeededMessage(model.horizonCount))
         }
+    }
+
+    /// Every painted frame of a moving sequence: a click shows one large, its checkbox says whether it is sent.
+    @ViewBuilder
+    private var strip: some View {
+        HStack {
+            Text(localized("ui.horizon_submission.frame_position",
+                           model.shownFrame, model.shownPosition, model.frames.count))
+            Spacer()
+            if !model.excluded.isEmpty {
+                Button(localized("ui.horizon_submission.include_all")) { model.includeAll() }
+                    .accessibilityIdentifier("horizon_submission.include_all")
+            }
+        }
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(model.frames, id: \.self) { frame in
+                        cell(frame).id(frame)
+                    }
+                }
+                .padding(3)
+            }
+            .frame(height: 100)
+            .focusable()
+            .focused($stripFocused)
+            .onKeyPress(.leftArrow) { model.moveShown(by: -1); return .handled }
+            .onKeyPress(.rightArrow) { model.moveShown(by: 1); return .handled }
+            .onChange(of: model.shownFrame) { _, frame in scroll.scrollTo(frame) }
+        }
+    }
+
+    private func cell(_ frame: Int) -> some View {
+        let included = !model.excluded.contains(frame)
+        let line = model.lines[frame]
+        return VStack(spacing: 4) {
+            Button {
+                stripFocused = true
+                model.show(frame)
+            } label: {
+                HorizonSubmissionPreview(image: model.thumbnails[frame], line: line?.line ?? [],
+                                         lineWidth: (line ?? model.request.preview).width,
+                                         lineHeight: (line ?? model.request.preview).height)
+                    .frame(width: 96, height: 64)
+                    .opacity(included ? 1 : 0.35)
+                    .overlay(Rectangle().stroke(Color.accentColor, lineWidth: model.shownFrame == frame ? 3 : 0))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+            // the family "horizon_submission.frame.*" of gherkin/ui/ids.json, one per painted frame
+            .accessibilityIdentifier("horizon_submission.frame.\(frame)")
+            .accessibilityAddTraits(model.shownFrame == frame ? .isSelected : [])
+            Toggle(isOn: Binding(get: { included }, set: { model.setIncluded(frame, $0) })) {
+                Text(verbatim: "\(frame)")
+            }
+            .toggleStyle(.checkbox)
+            .disabled(!model.canChoose)
+            // the family "horizon_submission.include.*" of gherkin/ui/ids.json, one per painted frame
+            .accessibilityIdentifier("horizon_submission.include.\(frame)")
+        }
+        .onAppear { model.loadCell(frame) }
     }
 
     @ViewBuilder
@@ -130,12 +199,13 @@ struct HorizonSubmissionPromptView: View {
         }
     }
 
-    private var estimateText: String {
+    private var estimateText: String? {
         switch model.estimate {
         case .estimating:         localized("ui.horizon_submission.estimating")
         case .ready(let size):    localized("ui.horizon_submission.estimate", size.frames,
                                             HorizonSubmissionPrompt.sizeText(size.bytes))
         case .failed(let reason): localized("ui.horizon_submission.estimate_failed", reason)
+        case .noSelection:        nil
         }
     }
 
@@ -184,13 +254,13 @@ struct HorizonSubmissionPreview: View {
         return path
     }
 
-    /// The frame at `path`, shrunk for the dialog.
-    static func load(_ path: String) async -> CGImage? {
+    /// The frame at `path`, shrunk so that neither side is over `maxPixelSize`.
+    static func load(_ path: String, maxPixelSize: Int) async -> CGImage? {
         await Task.detached(priority: .userInitiated) { () -> CGImage? in
             let url = URL(fileURLWithPath: path) as CFURL
             guard let source = CGImageSourceCreateWithURL(url, nil) else { return nil }
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                            kCGImageSourceThumbnailMaxPixelSize: 1200]
+                                            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize]
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         }.value
     }

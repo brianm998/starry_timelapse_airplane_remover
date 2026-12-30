@@ -1357,7 +1357,7 @@
   "error.star_alignment_failed": "кадр {0}: не вдалося вирівняти зірки: {1}",
   "error.ground_alignment_failed": "кадр {0}: не вдалося вирівняти землю: {1}",
   "ui.horizon_submission.title_many": "Надіслати ці горизонти (кількість: {0})?",
-  "ui.horizon_submission.set_explanation": "Усі кадри з намальованим горизонтом (кількість: {0}) надсилаються разом одним пакетом. На зображенні показано один із них.",
+  "ui.horizon_submission.set_explanation": "Вибрані кадри (кількість: {0}) надсилаються разом одним пакетом.",
   "ui.horizon_submission.precision_question_many": "Ці горизонти точні чи приблизні (дерева, гілки, складні перешкоди)?",
   "ui.horizon_submission.send_many": "Надіслати горизонти ({0})",
   "ui.horizon_submission.precision_needed.message_many": "Перед надсиланням вкажіть, точні ці горизонти чи лише приблизні (дерева, гілки, складні перешкоди). Під час перевірки виявлення star використовує точні та приблизні горизонти по-різному.",
@@ -1369,5 +1369,7 @@
   "ui.saving_n_edited_frames": "Збереження змінених кадрів: {0}…",
   "ui.render_video_edits_not_saved": "Не вдалося зберегти змінені кадри: {0}, тому відео не створено.",
   "ui.quitting": "Вихід…",
-  "ui.processing_run_going_stop_or_wait": "Триває обробка. Спочатку зупиніть її або дочекайтеся завершення."
+  "ui.processing_run_going_stop_or_wait": "Триває обробка. Спочатку зупиніть її або дочекайтеся завершення.",
+  "ui.horizon_submission.frame_position": "Кадр {0}, {1} з {2}",
+  "ui.horizon_submission.include_all": "Включити всі"
 }

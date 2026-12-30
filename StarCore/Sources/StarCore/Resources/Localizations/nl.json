@@ -1357,7 +1357,7 @@
   "error.star_alignment_failed": "frame {0}: uitlijnen van de sterren is mislukt: {1}",
   "error.ground_alignment_failed": "frame {0}: uitlijnen van de grond is mislukt: {1}",
   "ui.horizon_submission.title_many": "Deze {0} horizons versturen?",
-  "ui.horizon_submission.set_explanation": "Alle {0} geschilderde frames worden samen als één inzending verstuurd. De afbeelding toont er een van.",
+  "ui.horizon_submission.set_explanation": "De {0} geselecteerde frames worden samen als één inzending verstuurd.",
   "ui.horizon_submission.precision_question_many": "Zijn deze horizons precies, of bij benadering (bomen, takken, ingewikkelde obstakels)?",
   "ui.horizon_submission.send_many": "{0} horizons versturen",
   "ui.horizon_submission.precision_needed.message_many": "Geef vóór het verzenden aan of deze horizons precies zijn, of slechts bij benadering (bomen, takken, ingewikkelde obstakels). star gebruikt precieze en benaderde horizons verschillend bij het testen van detectie.",
@@ -1369,5 +1369,7 @@
   "ui.saving_n_edited_frames": "{0} bewerkte frames opslaan…",
   "ui.render_video_edits_not_saved": "{0} bewerkte frames konden niet worden opgeslagen, dus er is geen video gemaakt.",
   "ui.quitting": "Bezig met stoppen…",
-  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is."
+  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is.",
+  "ui.horizon_submission.frame_position": "Beeld {0}, {1} van {2}",
+  "ui.horizon_submission.include_all": "Alles opnemen"
 }

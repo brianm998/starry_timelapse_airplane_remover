@@ -1357,7 +1357,7 @@
   "error.star_alignment_failed": "quadro {0}: falha no alinhamento das estrelas: {1}",
   "error.ground_alignment_failed": "quadro {0}: falha no alinhamento do solo: {1}",
   "ui.horizon_submission.title_many": "Enviar estes {0} horizontes?",
-  "ui.horizon_submission.set_explanation": "Todos os {0} quadros pintados são enviados juntos em um único envio. A imagem mostra um deles.",
+  "ui.horizon_submission.set_explanation": "Os {0} quadros selecionados são enviados juntos em um único envio.",
   "ui.horizon_submission.precision_question_many": "Estes horizontes são exatos ou aproximados (árvores, galhos, obstruções complexas)?",
   "ui.horizon_submission.send_many": "Enviar {0} horizontes",
   "ui.horizon_submission.precision_needed.message_many": "Antes de enviar, diga se estes horizontes são exatos ou apenas aproximados (árvores, galhos, obstruções complexas). O star usa horizontes exatos e aproximados de maneiras diferentes ao testar a detecção.",
@@ -1369,5 +1369,7 @@
   "ui.saving_n_edited_frames": "Salvando {0} quadros editados…",
   "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado.",
   "ui.quitting": "Saindo…",
-  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término."
+  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
+  "ui.horizon_submission.frame_position": "Quadro {0}, {1} de {2}",
+  "ui.horizon_submission.include_all": "Incluir todos"
 }

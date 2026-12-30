@@ -1357,7 +1357,7 @@
   "error.star_alignment_failed": "เฟรม {0}: จัดแนวดาวไม่สำเร็จ: {1}",
   "error.ground_alignment_failed": "เฟรม {0}: จัดแนวพื้นดินไม่สำเร็จ: {1}",
   "ui.horizon_submission.title_many": "ส่งเส้นขอบฟ้า {0} เส้นนี้หรือไม่",
-  "ui.horizon_submission.set_explanation": "เฟรมที่ระบายไว้ทั้ง {0} เฟรมจะถูกส่งรวมกันเป็นการส่งครั้งเดียว ภาพแสดงหนึ่งในนั้น",
+  "ui.horizon_submission.set_explanation": "เฟรมที่เลือกไว้ {0} เฟรมจะถูกส่งรวมกันเป็นการส่งครั้งเดียว",
   "ui.horizon_submission.precision_question_many": "เส้นขอบฟ้าเหล่านี้แม่นยำ หรือเป็นค่าโดยประมาณ (ต้นไม้ กิ่งไม้ สิ่งบดบังที่ซับซ้อน)",
   "ui.horizon_submission.send_many": "ส่งเส้นขอบฟ้า {0} เส้น",
   "ui.horizon_submission.precision_needed.message_many": "ก่อนส่ง โปรดระบุว่าเส้นขอบฟ้าเหล่านี้แม่นยำ หรือเป็นเพียงค่าโดยประมาณ (ต้นไม้ กิ่งไม้ สิ่งบดบังที่ซับซ้อน) star ใช้เส้นขอบฟ้าที่แม่นยำและแบบโดยประมาณต่างกันเมื่อทดสอบการตรวจจับ",
@@ -1369,5 +1369,7 @@
   "ui.saving_n_edited_frames": "กำลังบันทึกเฟรมที่แก้ไข {0} เฟรม…",
   "ui.render_video_edits_not_saved": "บันทึกเฟรมที่แก้ไข {0} เฟรมไม่ได้ จึงไม่ได้สร้างวิดีโอ",
   "ui.quitting": "กำลังออก…",
-  "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน"
+  "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน",
+  "ui.horizon_submission.frame_position": "เฟรม {0}, {1} จาก {2}",
+  "ui.horizon_submission.include_all": "รวมทั้งหมด"
 }

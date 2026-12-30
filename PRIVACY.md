@@ -36,7 +36,7 @@ You can send a painted horizon to the developer to help improve automatic horizo
 
 ### What is sent
 
-- **Frames**: frames you painted a horizon on and, for a stationary sequence, as many other frames of it as you choose in the dialog (at most 48 frames in all). Extra frames are sent only reduced unless you choose full resolution.
+- **Frames**: for a moving sequence, the painted frames you leave selected; for a stationary sequence, the frames you painted a horizon on and as many other frames of it as you choose in the dialog (at most 48 frames in all). Extra frames are sent only reduced unless you choose full resolution.
 - **Masks**: your painted horizon masks, the automatic masks from before your edit when there are any, and a small picture of one frame with the mask's edge drawn on it.
 - **What you did in the horizon painter**, for each painted frame where it was recorded: the area (band) you painted around the horizon, if you painted one; the first mask Star computed or showed you before any correction; the detection method; and the Star version.
 - **Descriptions**: the name of the sequence's folder (also used as the scene name), the frames' file names and positions in the sequence, file checksums, the number of frames, image size, bit depth and format, the precision and tags you choose, the permission you agree to, the date and the Star version, and a random id.

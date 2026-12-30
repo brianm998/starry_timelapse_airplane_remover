@@ -1357,7 +1357,7 @@
   "error.star_alignment_failed": "فریم {0}: ستاروں کی سیدھ بندی ناکام ہوئی: {1}",
   "error.ground_alignment_failed": "فریم {0}: زمین کی سیدھ بندی ناکام ہوئی: {1}",
   "ui.horizon_submission.title_many": "کیا یہ {0} افق بھیجیں؟",
-  "ui.horizon_submission.set_explanation": "پینٹ کیے گئے تمام {0} فریم ایک ہی ترسیل میں اکٹھے بھیجے جاتے ہیں۔ تصویر میں ان میں سے ایک دکھایا گیا ہے۔",
+  "ui.horizon_submission.set_explanation": "منتخب کردہ {0} فریم ایک ہی ترسیل میں اکٹھے بھیجے جاتے ہیں۔",
   "ui.horizon_submission.precision_question_many": "کیا یہ افق بالکل درست ہیں یا اندازاً (درخت، شاخیں، پیچیدہ رکاوٹیں)؟",
   "ui.horizon_submission.send_many": "{0} افق بھیجیں",
   "ui.horizon_submission.precision_needed.message_many": "بھیجنے سے پہلے بتائیں کہ یہ افق بالکل درست ہیں یا صرف اندازاً (درخت، شاخیں، پیچیدہ رکاوٹیں)۔ شناخت کی جانچ کے وقت star بالکل درست اور اندازاً افق کو مختلف طریقے سے استعمال کرتا ہے۔",
@@ -1369,5 +1369,7 @@
   "ui.saving_n_edited_frames": "{0} ترمیم شدہ فریم محفوظ کیے جا رہے ہیں…",
   "ui.render_video_edits_not_saved": "{0} ترمیم شدہ فریم محفوظ نہیں ہو سکے، اس لیے کوئی ویڈیو نہیں بنی۔",
   "ui.quitting": "باہر نکل رہا ہے…",
-  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔"
+  "ui.processing_run_going_stop_or_wait": "پروسیسنگ جاری ہے۔ پہلے اسے روکیں یا اس کے مکمل ہونے کا انتظار کریں۔",
+  "ui.horizon_submission.frame_position": "فریم {0}، {2} میں سے {1}",
+  "ui.horizon_submission.include_all": "سب شامل کریں"
 }
