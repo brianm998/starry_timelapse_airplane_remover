@@ -311,6 +311,7 @@ class FrameViewModel(
             runCatching {
                 outliers.setDecisionsInArea(sessionId, frameIndex, frameIndex, shouldRemove, startX, startY, endX, endY, includingTrash = includingTrash)
             }
+                .onSuccess { answer -> answer.errorsList.firstOrNull()?.let { onError(localized("ui.error_processing_frame", it.frameIndex, it.message)) } }
                 .onFailure { reportFailure(it) }
             load(force = true) // which brings the new counts along with the new decisions
         }
