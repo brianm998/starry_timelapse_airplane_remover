@@ -428,46 +428,46 @@ class HorizonSubmissionPromptTest {
 
     // ---- a frame's own details ----
 
-    private val exact = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
-    private val approximate = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
-    private val unspecified = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED
+    private val exactly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+    private val roughly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
+    private val unsaid = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED
 
     private fun details(model: HorizonSubmissionDialogModel) =
         model.options.frameDetailsList.map { Triple(it.frameIndex, it.precision, it.tagsList.toList()) }
 
     @Test fun exactForAllAndApproximateOnTwoFramesSendsTwoDetails() {
         val (_, model) = strip()
-        model.choose(exact)
+        model.choose(exactly)
         model.toggle("snow")
-        model.scope = Scope.ThisFrame
-        model.choose(approximate)
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
         model.show(7)
-        assertEquals(Scope.ThisFrame, model.scope, "moving keeps the choice")
-        assertEquals(exact, model.editedPrecision, "the set's, until the frame has its own")
-        model.choose(approximate)
-        assertEquals(exact, model.options.precision)
+        assertEquals(Scope.ThisFrame, model.detailScope, "moving keeps the choice")
+        assertEquals(exactly, model.editedPrecision, "the set's, until the frame has its own")
+        model.choose(roughly)
+        assertEquals(exactly, model.options.precision)
         assertEquals(listOf("snow"), model.options.tagsList.toList())
-        assertEquals(listOf(Triple(4, approximate, listOf("snow")), Triple(7, approximate, listOf("snow"))), details(model))
+        assertEquals(listOf(Triple(4, roughly, listOf("snow")), Triple(7, roughly, listOf("snow"))), details(model))
     }
 
     @Test fun changingTheSetLeavesOverriddenFramesAloneUntilReset() {
         val (_, model) = strip()
-        model.choose(exact)
-        model.scope = Scope.ThisFrame
-        model.choose(exact) // equal to the set's, and still its own
+        model.choose(exactly)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly) // equal to the set's, and still its own
         model.toggle("moon")
         val asked = stub.estimates.size
-        model.scope = Scope.AllFrames
+        model.detailScope = Scope.AllFrames
         assertEquals(emptySet(), model.editedTags, "the set's")
-        model.choose(approximate)
+        model.choose(roughly)
         model.toggle("water")
-        assertEquals(exact, model.precisionOf(4))
+        assertEquals(exactly, model.precisionOf(4))
         assertEquals(setOf("moon"), model.tagsOf(4))
-        assertEquals(approximate, model.precisionOf(5))
-        assertEquals(listOf(Triple(4, exact, listOf("moon"))), details(model))
+        assertEquals(roughly, model.precisionOf(5))
+        assertEquals(listOf(Triple(4, exactly, listOf("moon"))), details(model))
         model.useSetDetails()
         assertNull(model.overrides[4])
-        assertEquals(approximate, model.precisionOf(4))
+        assertEquals(roughly, model.precisionOf(4))
         assertEquals(setOf("water"), model.tagsOf(4))
         assertEquals(emptyList(), details(model))
         assertEquals(asked, stub.estimates.size, "the size does not depend on these")
@@ -477,20 +477,20 @@ class HorizonSubmissionPromptTest {
         val (_, model) = strip()
         model.toggle("city_lights")
         model.toggle("trees_far")
-        model.scope = Scope.ThisFrame
-        model.choose(approximate)
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
         model.show(2)
         model.toggle("city_lights")
         assertEquals(
-            listOf(Triple(2, unspecified, listOf("trees_far")), Triple(4, approximate, listOf("trees_far", "city_lights"))),
+            listOf(Triple(2, unsaid, listOf("trees_far")), Triple(4, roughly, listOf("trees_far", "city_lights"))),
             details(model),
         )
     }
 
     @Test fun anOverrideOnAnUntickedFrameIsNotSent() {
         val (_, model) = strip()
-        model.scope = Scope.ThisFrame
-        model.choose(approximate)
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
         model.setIncluded(4, false)
         assertEquals(emptyList(), details(model))
         model.send()
@@ -500,11 +500,11 @@ class HorizonSubmissionPromptTest {
     /** One painted frame has no strip, so the controls are the set's whatever the choice says. */
     @Test fun withoutTheStripTheControlsAreTheSets() {
         val (_, model) = dialog(stationary = false)
-        model.scope = Scope.ThisFrame
-        model.choose(exact)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly)
         model.toggle("snow")
         assertTrue(model.overrides.isEmpty())
-        assertEquals(exact, model.options.precision)
+        assertEquals(exactly, model.options.precision)
         assertEquals(listOf("snow"), model.options.tagsList.toList())
         assertEquals(emptyList(), details(model))
     }

@@ -119,7 +119,7 @@ class HorizonSubmissionDialogModel(
     /** What the precision and tag controls read and write. */
     enum class Scope { AllFrames, ThisFrame }
 
-    var scope by mutableStateOf(Scope.AllFrames)
+    var detailScope by mutableStateOf(Scope.AllFrames)
 
     /** The frames with details of their own, by index. An override stays one until reset, even when it equals the set's. */
     var overrides by mutableStateOf(emptyMap<Int, HorizonFrameOverride>())
@@ -267,7 +267,7 @@ class HorizonSubmissionDialogModel(
     // the set's details and a frame's own
 
     /** The controls work on the shown frame alone. Only where the strip is. */
-    val editsShownFrame: Boolean get() = showsStrip && scope == Scope.ThisFrame
+    val editsShownFrame: Boolean get() = showsStrip && detailScope == Scope.ThisFrame
 
     /** A frame's effective values: its own, else the set's. */
     fun precisionOf(frame: Int): HorizonSubmissionPrecision? = overrides[frame]?.precision ?: precision

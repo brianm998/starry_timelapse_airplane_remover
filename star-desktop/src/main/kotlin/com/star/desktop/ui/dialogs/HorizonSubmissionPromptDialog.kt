@@ -183,11 +183,11 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
 @Composable
 private fun ScopeChoice(model: HorizonSubmissionDialogModel) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Choice(localized("ui.horizon_submission.scope.all"), model.scope == Scope.AllFrames, "horizon_submission.scope.all") {
-            model.scope = Scope.AllFrames
+        Choice(localized("ui.horizon_submission.scope.all"), model.detailScope == Scope.AllFrames, "horizon_submission.scope.all") {
+            model.detailScope = Scope.AllFrames
         }
-        Choice(localized("ui.horizon_submission.scope.frame"), model.scope == Scope.ThisFrame, "horizon_submission.scope.frame") {
-            model.scope = Scope.ThisFrame
+        Choice(localized("ui.horizon_submission.scope.frame"), model.detailScope == Scope.ThisFrame, "horizon_submission.scope.frame") {
+            model.detailScope = Scope.ThisFrame
         }
         if (model.shownFrame in model.overrides) {
             Spacer(Modifier.weight(1f))
