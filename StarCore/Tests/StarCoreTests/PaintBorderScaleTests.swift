@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import StarCppBridge
 @testable import StarCore
 
 /// The paint border settings are pixels at a 6000 px long side and scale with the frame.
