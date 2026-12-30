@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "De werkbestanden zijn bewaard, omdat --last-frame de verwerking vóór het einde van de reeks heeft gestopt.",
   "ui.open_anyway": "Toch openen",
   "ui.extraction_stopped": "Het uitpakken van de video is gestopt.",
-  "cli.errors.output_path_with_config_file": "--output-path kan niet samen met een opgeslagen configuratiebestand worden gebruikt, want daarin staat al waar de uitvoer komt."
+  "cli.errors.output_path_with_config_file": "--output-path kan niet samen met een opgeslagen configuratiebestand worden gebruikt, want daarin staat al waar de uitvoer komt.",
+  "ui.horizon_submission.scope.all": "Alle beelden",
+  "ui.horizon_submission.scope.frame": "Alleen dit beeld",
+  "ui.horizon_submission.use_set": "Gegevens van de reeks gebruiken"
 }

@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "--last-frame によりシーケンスの最後より前で実行が終了したため、作業ファイルを保持しました。",
   "ui.open_anyway": "それでも開く",
   "ui.extraction_stopped": "ビデオの抽出は停止されました。",
-  "cli.errors.output_path_with_config_file": "--output-path は保存済みの設定ファイルと併用できません。出力先は設定ファイルですでに指定されています。"
+  "cli.errors.output_path_with_config_file": "--output-path は保存済みの設定ファイルと併用できません。出力先は設定ファイルですでに指定されています。",
+  "ui.horizon_submission.scope.all": "すべてのフレーム",
+  "ui.horizon_submission.scope.frame": "このフレームのみ",
+  "ui.horizon_submission.use_set": "全体の設定を使う"
 }

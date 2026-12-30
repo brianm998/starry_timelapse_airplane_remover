@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "--last-frame çalışmayı dizinin sonundan önce durdurduğu için çalışma dosyaları korundu.",
   "ui.open_anyway": "Yine de aç",
   "ui.extraction_stopped": "Videonun çıkarılması durduruldu.",
-  "cli.errors.output_path_with_config_file": "--output-path, kaydedilmiş bir yapılandırma dosyasıyla kullanılamaz; çıktının nereye gideceği dosyada zaten belirtilmiştir."
+  "cli.errors.output_path_with_config_file": "--output-path, kaydedilmiş bir yapılandırma dosyasıyla kullanılamaz; çıktının nereye gideceği dosyada zaten belirtilmiştir.",
+  "ui.horizon_submission.scope.all": "Tüm kareler",
+  "ui.horizon_submission.scope.frame": "Yalnızca bu kare",
+  "ui.horizon_submission.use_set": "Setin ayrıntılarını kullan"
 }

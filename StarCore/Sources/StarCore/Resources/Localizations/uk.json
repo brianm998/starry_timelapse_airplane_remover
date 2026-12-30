@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "Робочі файли збережено, оскільки --last-frame зупинив запуск до кінця послідовності.",
   "ui.open_anyway": "Усе одно відкрити",
   "ui.extraction_stopped": "Видобування відео зупинено.",
-  "cli.errors.output_path_with_config_file": "--output-path не можна використовувати зі збереженим файлом конфігурації: у ньому вже вказано, куди записувати результати."
+  "cli.errors.output_path_with_config_file": "--output-path не можна використовувати зі збереженим файлом конфігурації: у ньому вже вказано, куди записувати результати.",
+  "ui.horizon_submission.scope.all": "Усі кадри",
+  "ui.horizon_submission.scope.frame": "Лише цей кадр",
+  "ui.horizon_submission.use_set": "Як у всього набору"
 }

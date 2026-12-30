@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "Les fichiers de travail ont été conservés, car --last-frame a arrêté l'exécution avant la fin de la séquence.",
   "ui.open_anyway": "Ouvrir quand même",
   "ui.extraction_stopped": "L'extraction de la vidéo a été arrêtée.",
-  "cli.errors.output_path_with_config_file": "--output-path ne peut pas être utilisé avec un fichier de configuration enregistré, qui indique déjà où va sa sortie."
+  "cli.errors.output_path_with_config_file": "--output-path ne peut pas être utilisé avec un fichier de configuration enregistré, qui indique déjà où va sa sortie.",
+  "ui.horizon_submission.scope.all": "Toutes les images",
+  "ui.horizon_submission.scope.frame": "Cette image seulement",
+  "ui.horizon_submission.use_set": "Reprendre les indications de l’ensemble"
 }

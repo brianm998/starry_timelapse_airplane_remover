@@ -1384,5 +1384,8 @@
   "cli.working_files_kept_partial_run": "I file di lavoro sono stati mantenuti perché --last-frame ha fermato l'esecuzione prima della fine della sequenza.",
   "ui.open_anyway": "Apri comunque",
   "ui.extraction_stopped": "L'estrazione del video è stata interrotta.",
-  "cli.errors.output_path_with_config_file": "--output-path non può essere usato con un file di configurazione salvato, che indica già dove va il suo output."
+  "cli.errors.output_path_with_config_file": "--output-path non può essere usato con un file di configurazione salvato, che indica già dove va il suo output.",
+  "ui.horizon_submission.scope.all": "Tutti i fotogrammi",
+  "ui.horizon_submission.scope.frame": "Solo questo fotogramma",
+  "ui.horizon_submission.use_set": "Usa i dati dell'insieme"
 }

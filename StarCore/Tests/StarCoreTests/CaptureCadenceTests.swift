@@ -361,4 +361,107 @@ final class CaptureCadenceTests: XCTestCase {
         )
         XCTAssertEqual(half.span, 0.5, accuracy: 0.05)
     }
+
+    // MARK: - long gaps
+
+    func testANineStepGapIsMeasuredFromKeypointsNotAssumedNominal() throws {
+        let earlier = starField(count: 500, seed: 31)
+        let later = moved(earlier, bySpan: 9.0)
+        XCTAssertNil(CaptureCadence.trustedSpan(
+                       CaptureCadence.matchedStarSpan(from: earlier, to: later, oneStep: oneStep)),
+                     "precondition: past the first pass's search")
+        let span = try XCTUnwrap(
+          CaptureCadence.measuredStarSpan(from: earlier, to: later, oneStep: oneStep))
+        XCTAssertEqual(span, 9.0, accuracy: 0.1)
+    }
+
+    func testAGapPastEverySearchIsUnmeasured() {
+        let earlier = starField(count: 500, seed: 37)
+        let later = moved(earlier, bySpan: 20.0)
+        XCTAssertNil(CaptureCadence.measuredStarSpan(from: earlier, to: later, oneStep: oneStep))
+    }
+
+    func testMeasuredSpanReadsANineStepGapFromTheImages() throws {
+        var state: UInt64 = 5151
+        func random(_ bound: Int) -> Int {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            return Int(state % UInt64(bound))
+        }
+        let dots = (0..<1500).map { _ in (x: 20 + random(472), y: 20 + random(472)) }
+        let earlier = dotImage(width: 512, height: 512, dots: dots)
+        let later = dotImage(width: 512, height: 512, dots: dots, shiftX: 27, shiftY: 45)
+        let step: [Double] = [1, 0, -3, 0, 1, -5, 0, 0, 1]
+        let nine = try XCTUnwrap(
+          CaptureCadence.measuredSpan(from: earlier, to: later, oneStep: step,
+                                      cropX: 0, cropY: 0, cropSize: 512))
+        XCTAssertEqual(nine.span, 9.0, accuracy: 0.1)
+    }
+
+    // MARK: - longUnmeasuredGaps
+
+    /// Frames 30s apart, with `extra` seconds added to the gap after each given frame.
+    private func times(count: Int = 10,
+                       interval: TimeInterval = 30,
+                       extra: [Int: TimeInterval] = [:]) -> [Int: TimeInterval] {
+        var ret: [Int: TimeInterval] = [:]
+        var now: TimeInterval = 1_000_000
+        for index in 0..<count {
+            ret[index] = now
+            now += interval + (extra[index] ?? 0)
+        }
+        return ret
+    }
+
+    func testALongUnmeasuredGapIsFoundAndACloudyOneIsNot() {
+        let found = CaptureCadence.longUnmeasuredGaps(times: times(extra: [5: 240]),
+                                                      unmeasured: [2, 5])
+        XCTAssertTrue(found.timesTrusted)
+        XCTAssertEqual(found.long, [5])
+    }
+
+    func testAMeasuredLongGapIsNotAskedAbout() {
+        let found = CaptureCadence.longUnmeasuredGaps(times: times(extra: [5: 240]),
+                                                      unmeasured: [2])
+        XCTAssertEqual(found.long, [])
+    }
+
+    func testUntrustworthyTimesExcludeNothing() {
+        // irregular, rewritten by a copy, backwards, and too few to judge
+        var irregular: [Int: TimeInterval] = [:]
+        for (index, time) in [0, 30, 200, 210, 500, 510, 900, 905, 2000, 2001].enumerated() {
+            irregular[index] = TimeInterval(time)
+        }
+        var backwards = times(extra: [5: 240])
+        backwards[3] = 0
+        for bad in [irregular,
+                    times(interval: 0.01, extra: [5: 2]),
+                    backwards,
+                    times(count: 4, extra: [1: 240])] {
+            let found = CaptureCadence.longUnmeasuredGaps(times: bad, unmeasured: [1, 5])
+            XCTAssertFalse(found.timesTrusted, "\(bad)")
+            XCTAssertEqual(found.long, [], "\(bad)")
+        }
+    }
+
+    // MARK: - leaving neighbours out
+
+    func testNeighboursAcrossAnExcludedGapAreLeftOut() {
+        let rebuilt = cadenceAwareNeighborHomography(
+          from: medianSet(for: 100), toFrameIndex: 10,
+          targetNeighborFrameIndices: [6, 7, 8, 9, 11, 12, 13, 14],
+          anomalousGaps: [:], excludedGaps: [9])
+        XCTAssertEqual(rebuilt.map(\.frameIndex), [11, 12, 13, 14])
+    }
+
+    func testAWarpFarPastTheMeasuredOffsetsIsLeftOut() {
+        // the median measured offsets to 4, so 12 steps is the most it is stretched to
+        let rebuilt = cadenceAwareNeighborHomography(
+          from: medianSet(for: 100), toFrameIndex: 10,
+          targetNeighborFrameIndices: [6, 7, 8, 9, 11, 12, 13, 14],
+          anomalousGaps: [9: 11.0])
+        XCTAssertEqual(rebuilt.map(\.frameIndex), [8, 9, 11, 12, 13, 14],
+                       "8 and 9 span 12 and 11 steps; 7 and 6 span 13 and 14")
+    }
 }

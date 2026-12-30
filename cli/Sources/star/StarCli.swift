@@ -1028,20 +1028,13 @@ func configForSequence(
     )
     let jsonPath = config.jsonPath(named: "config.json")
     var reopenedFrom: String?
-    var savedVideo: String?
     if let saved = Config.loadExisting(atJsonPath: jsonPath) {
         config = Config.reopened(saved: saved, location: config)
         reopenedFrom = jsonPath
-        savedVideo = saved.sourceVideoPath
     }
     configOverrides.apply(to: &config)
     if let videoInfo {
-        if let savedVideo, let source = videoInfo.sourcePath, isSameFileSystemItem(savedVideo, source) {
-            // the same video again: the saved render settings may have been chosen, only its sound is a fact of the file
-            config.set(audioFrom: videoInfo)
-        } else {
-            config.set(videoInfo: videoInfo)
-        }
+        config.set(reopenedVideoInfo: videoInfo)
     }
     return (config, reopenedFrom)
 }

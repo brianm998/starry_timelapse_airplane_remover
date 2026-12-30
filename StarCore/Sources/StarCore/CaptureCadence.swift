@@ -46,6 +46,11 @@ You should have received a copy of the GNU General Public License along with sta
 ///
 /// A gap that measures nominal keeps today's stamped entries bit-for-bit; only pairs
 /// spanning an anomalous gap get a synthesized fraction of the median warp.
+///
+/// A gap neither tier can measure is not thereby nominal: a long pause or a run of
+/// deleted frames moves the stars further than either tier searches, and a cloudy sky
+/// has no stars to measure.  `longUnmeasuredGaps` separates the two by the frames'
+/// capture times, and pairs spanning a long, unmeasured gap are left out of the merge.
 public enum CaptureCadence {
 
     /// One consecutive gap as measured by keypoint-position matching.
@@ -84,6 +89,27 @@ public enum CaptureCadence {
     public static let anomalyTolerance = 0.2
 
     // MARK: - Tier 1: keypoint-position matching
+
+    /// How many nominal steps the second keypoint pass searches.  Wider than this and
+    /// chance pairs outnumber the stars' own; a longer gap comes back unmeasured.
+    public static let wideSearchSpan = 12.0
+
+    /// One gap's duration from keypoint positions, nil when they cannot decide it.
+    ///
+    /// The default search (3.5 steps) answers first, so gaps it decides are unchanged.
+    /// Only what it cannot decide is searched again out to `wideSearchSpan` steps,
+    /// under the same gates: a long pause is then measured rather than assumed nominal.
+    public static func measuredStarSpan(
+      from earlier: [(x: Double, y: Double)],
+      to later: [(x: Double, y: Double)],
+      oneStep: [Double]
+    ) -> Double? {
+        if let span = trustedSpan(matchedStarSpan(from: earlier, to: later, oneStep: oneStep)) {
+            return span
+        }
+        return trustedSpan(matchedStarSpan(from: earlier, to: later, oneStep: oneStep,
+                                           maxSpan: wideSearchSpan))
+    }
 
     /// Measure one gap's duration from the two frames' keypoint positions.
     ///
@@ -240,6 +266,10 @@ public enum CaptureCadence {
     /// the shift's projection onto the model's drift at the crop centre, in units of
     /// that drift, is the span.  Nil when the correlation found nothing to trust or
     /// the content moves against the model's direction.
+    ///
+    /// The longest shift believed is a quarter of the crop: phase correlation wraps at
+    /// half the crop and, Hann-windowed, loses the overlap it needs well before that.
+    /// A 1600 px crop therefore measures up to 400 px of drift, `400 / drift` steps.
     public static func measuredSpan(
       from earlier: PixelatedImage,
       to later: PixelatedImage,
@@ -274,9 +304,48 @@ public enum CaptureCadence {
         let perpendicular = (perpX * perpX + perpY * perpY).squareRoot()
         guard perpendicular <= max(1.5, 0.35 * abs(span) * magnitude) else { return nil }
 
-        // moving against the sky, or implausibly far: not a measurement
-        guard span > -0.05, span < 4.5 else { return nil }
+        // moving against the sky, or beyond what the crop can be trusted to measure:
+        // not a measurement
+        guard span > -0.05, span * magnitude <= Double(cropSize) / 4 else { return nil }
         return (span: max(0.0, span), response: shift.response)
+    }
+
+    // MARK: - Telling a long gap from a cloudy one
+
+    /// Which of the gaps the sky could not measure the frames' own times show to be long.
+    ///
+    /// The times only ever pick gaps to leave out: they never supply a span, and a gap
+    /// the stars measured is not asked about.  They are believed only when the rest of
+    /// the sequence shows they mean something, because a copy or an export rewrites file
+    /// times: there must be at least four intervals between consecutive frames, none
+    /// backwards, a median of at least a second (a copy or video extraction writes frames
+    /// far faster), and four in five within a quarter of the median (at least a second)
+    /// of it.  A gap is long when its interval is over one and a half times the median
+    /// and more than a second past it.
+    ///
+    /// - Parameters:
+    ///   - times: seconds (any common origin) by frame index.
+    ///   - unmeasured: lower frame index of each gap no tier could measure.
+    public static func longUnmeasuredGaps(
+      times: [Int: TimeInterval],
+      unmeasured: [Int]
+    ) -> (long: Set<Int>, timesTrusted: Bool) {
+        var intervals: [Int: TimeInterval] = [:]
+        for (index, time) in times {
+            if let next = times[index + 1] { intervals[index] = next - time }
+        }
+        let sorted = intervals.values.sorted()
+        guard sorted.count >= 4, sorted[0] >= 0 else { return ([], false) }
+        let median = sorted[sorted.count / 2]
+        guard median >= 1 else { return ([], false) }
+        let slack = max(0.25 * median, 1)
+        let regular = sorted.filter { abs($0 - median) <= slack }.count
+        guard regular * 5 >= sorted.count * 4 else { return ([], false) }
+        let long = unmeasured.filter {
+            guard let interval = intervals[$0] else { return false }
+            return interval > 1.5 * median && interval > median + 1
+        }
+        return (Set(long), true)
     }
 
     // MARK: - Synthesis
