@@ -7,11 +7,13 @@ import SwiftUI
 struct IncomingView: View {
   let model: AppModel
   @Bindable var store: SubmissionStore
+  let queue: DecisionQueue
   let source: any ViewerImageSource
 
   var body: some View {
     VStack(spacing: 0) {
       IncomingBars(store: store)
+      DecisionNotices(queue: queue)
       HStack {
         Picker("Sort", selection: $store.sort) {
           ForEach(SubmissionSort.allCases) { Text($0.title).tag($0) }
@@ -24,16 +26,20 @@ struct IncomingView: View {
       }
       .padding(8)
       Divider()
-      if store.submissions.isEmpty {
+      if store.submissions.isEmpty && queue.entries.isEmpty {
         IncomingEmptyView(model: model, store: store)
       } else {
         HSplitView {
-          SubmissionListView(model: model, store: store, source: source)
+          SubmissionListView(model: model, store: store, queue: queue, source: source)
             .frame(minWidth: 260, idealWidth: 320, maxWidth: 480, maxHeight: .infinity)
           Group {
             if let submission = store.selected {
-              SubmissionDetailView(submission: submission, source: source)
+              SubmissionDetailView(submission: submission, source: source, decisions: .init(model: model,
+                                                                                            store: store,
+                                                                                            queue: queue))
                 .id(submission.id)
+            } else if let entry = model.selectedSubmission.flatMap(queue.entry) {
+              UnlistedDecisionView(entry: entry, queue: queue)
             } else {
               ContentUnavailableView("Select a submission", systemImage: AppSection.incoming.symbol)
             }
@@ -112,13 +118,26 @@ struct IncomingEmptyView: View {
 struct SubmissionListView: View {
   @Bindable var model: AppModel
   let store: SubmissionStore
+  let queue: DecisionQueue
   let source: any ViewerImageSource
 
   var body: some View {
     let now = Date()
-    List(store.sorted, selection: $model.selectedSubmission) { submission in
-      SubmissionRow(submission: submission, source: source, now: now)
-        .tag(submission.id)
+    let listed = store.sorted
+    let ids = Set(listed.map(\.id))
+    List(selection: $model.selectedSubmission) {
+      // A decision whose submission the list no longer has still needs a row.
+      ForEach(queue.entries.filter { !ids.contains($0.id) }) { entry in
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: entry.title).font(.headline).lineLimit(1)
+          DecisionStateLabel(entry: entry)
+        }
+        .tag(entry.id)
+      }
+      ForEach(listed) { submission in
+        SubmissionRow(submission: submission, source: source, now: now, entry: queue.entry(submission.id))
+          .tag(submission.id)
+      }
     }
   }
 }
@@ -127,6 +146,7 @@ struct SubmissionRow: View {
   let submission: Submission
   let source: any ViewerImageSource
   let now: Date
+  var entry: DecisionEntry?
 
   var body: some View {
     HStack(spacing: 8) {
@@ -136,6 +156,7 @@ struct SubmissionRow: View {
         Text(verbatim: Self.title(submission)).font(.headline).lineLimit(1)
         Text(verbatim: Self.facts(submission)).font(.caption).lineLimit(1)
         Text(verbatim: Self.origin(submission, now: now)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        if let entry { DecisionStateLabel(entry: entry) }
       }
       Spacer(minLength: 0)
       if submission.hasWarning {
@@ -147,7 +168,7 @@ struct SubmissionRow: View {
     .padding(.vertical, 2)
   }
 
-  static func title(_ submission: Submission) -> String {
+  nonisolated static func title(_ submission: Submission) -> String {
     submission.sequence.flatMap { $0.isEmpty ? nil : $0 } ?? submission.id
   }
 

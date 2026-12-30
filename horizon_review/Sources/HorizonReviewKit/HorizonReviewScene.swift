@@ -35,6 +35,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     done()
   }
 
+  /// Decisions not yet carried out are only picked up again by hand, so quitting with some asks first.
+  public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let question = controller.decisions.quitQuestion else { return .terminateNow }
+    let alert = NSAlert()
+    alert.messageText = "Quit Horizon Review?"
+    alert.informativeText = question
+    alert.addButton(withTitle: "Quit")
+    alert.addButton(withTitle: "Cancel")
+    NSApp.activate()
+    return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+  }
+
   /// The app lives on in the menu bar.
   public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     false
@@ -59,7 +71,8 @@ public struct HorizonReviewScene: Scene {
     }
 
     Window("Horizon Review", id: Self.mainWindowID) {
-      MainView(model: controller.model, store: controller.submissions, source: controller.images)
+      MainView(model: controller.model, store: controller.submissions, queue: controller.decisions,
+               source: controller.images)
         .frame(minWidth: 900, minHeight: 600)
         .background(WindowTracker())
         .task { await controller.scan() }

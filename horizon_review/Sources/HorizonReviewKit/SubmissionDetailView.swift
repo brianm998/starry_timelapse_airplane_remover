@@ -7,6 +7,8 @@ import SwiftUI
 struct SubmissionDetailView: View {
   let submission: Submission
   let source: any ViewerImageSource
+  /// What the decision bar works on.
+  let decisions: DecisionContext
   /// Shows a corpus sample. nil until there is a corpus browser: the links are then not shown.
   var showSample: ((String) -> Void)?
   @State private var frame: String?
@@ -19,7 +21,9 @@ struct SubmissionDetailView: View {
       ScrollView {
         SubmissionInfoView(submission: submission, showSample: showSample)
       }
-      .frame(minHeight: 160, idealHeight: 260, maxHeight: 300)
+      .frame(minHeight: 80, idealHeight: 180, maxHeight: 260)
+      Divider()
+      DecisionBar(submission: submission, context: decisions)
     }
   }
 }
@@ -32,7 +36,6 @@ struct SubmissionInfoView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      decision
       HStack {
         if let link = submission.issueLink {
           Button("Open issue on GitHub") { openURL(link) }
@@ -53,17 +56,6 @@ struct SubmissionInfoView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding()
-  }
-
-  /// Where the decision buttons will be.
-  @ViewBuilder private var decision: some View {
-    if !submission.canDecide {
-      Label {
-        Text(verbatim: "Cannot be decided: \(submission.whyNot ?? "no reason was given")")
-      } icon: {
-        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-      }
-    }
   }
 
   private var facts: [(label: String, value: String)] {

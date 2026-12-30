@@ -39,6 +39,8 @@ public final class SubmissionStore {
   @ObservationIgnored private let slowAfter: Duration
   @ObservationIgnored private var current: Task<Void, Never>?
   @ObservationIgnored private var again = false
+  /// Whether a submission stays selected when the list no longer has it: it has a decision to show.
+  @ObservationIgnored var keeps: (String) -> Bool = { _ in false }
 
   public init(model: AppModel, settings: AppSettings, runner: any ScriptRunning,
               slowAfter: Duration = SubmissionStore.slowAfter)
@@ -60,6 +62,12 @@ public final class SubmissionStore {
 
   public var selected: Submission? {
     submissions.first { $0.id == model.selectedSubmission }
+  }
+
+  /// Takes a decided submission out before the next run says so.
+  public func remove(_ id: String) {
+    submissions.removeAll { $0.id == id }
+    if model.selectedSubmission == id { model.selectedSubmission = nil }
   }
 
   /// Returns when the list is as new as this call. A call while a run is going queues one more.
@@ -84,7 +92,7 @@ public final class SubmissionStore {
 
   /// Loads the list if the selected submission is not in it: a notification can be ahead of the list.
   public func showSelection() async {
-    guard model.selectedSubmission != nil, selected == nil else { return }
+    guard let id = model.selectedSubmission, selected == nil, !keeps(id) else { return }
     await refresh()
   }
 
@@ -128,7 +136,7 @@ public final class SubmissionStore {
     error = nil
     hasLoaded = true
 
-    guard let id = model.selectedSubmission, selected == nil else { return }
+    guard let id = model.selectedSubmission, selected == nil, !keeps(id) else { return }
     // Gone from the list, or asked for before this run began and not in it. One selected while the run was going
     // may be newer than the run, so it gets another.
     if before.contains(id) || selectedAtStart == id {

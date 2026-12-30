@@ -35,7 +35,7 @@ final class ScriptRunnerTests: XCTestCase {
     return AppController(model: AppModel(), settings: settings,
                          monitor: IncomingMonitor(reader: reader, notifier: notifier,
                                                   store: DefaultsAnnouncedStore(defaults: defaults)),
-                         notifier: notifier, runner: ScriptRunner())
+                         notifier: notifier, runner: ScriptRunner(), decisionDefaults: defaults)
   }
 
   func testCheckGitHubNowPassesTheArgumentsAndEnvironmentAndRescans() async throws {
@@ -72,6 +72,17 @@ final class ScriptRunnerTests: XCTestCase {
     await controller.checkGitHubNow()
     XCTAssertEqual(controller.model.checkMessage, "The drain exited 1: drain failed: no token")
     XCTAssertEqual(reader.reads, 2)
+  }
+
+  func testInputReachesTheProgramAndOneThatIgnoresItDoesNoHarm() async throws {
+    try script("import sys\nsys.stdout.write(sys.stdin.read())")
+    let script = path + "/horizon_corpus/drain.py"
+    let echoed = try await ScriptRunner().run("/usr/bin/python3", arguments: [script], environment: [:],
+                                              input: Data("the request".utf8))
+    XCTAssertEqual(echoed.output, "the request")
+    let ignored = try await ScriptRunner().run("/usr/bin/true", arguments: [], environment: [:],
+                                               input: Data(repeating: 0, count: 1_000_000))
+    XCTAssertEqual(ignored.status, 0)
   }
 
   func testAMegabyteOnEachPipeDoesNotHang() async throws {

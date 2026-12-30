@@ -33,6 +33,7 @@ struct EmptyStateView: View {
 struct MainView: View {
   let model: AppModel
   let store: SubmissionStore
+  let queue: DecisionQueue
   let source: any ViewerImageSource
 
   var body: some View {
@@ -43,7 +44,7 @@ struct MainView: View {
       VStack(spacing: 0) {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
-          IncomingView(model: model, store: store, source: source)
+          IncomingView(model: model, store: store, queue: queue, source: source)
         } else {
           EmptyStateView(section: model.selectedSection)
         }
