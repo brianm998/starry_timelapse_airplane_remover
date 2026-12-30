@@ -509,8 +509,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
             inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
         }
-        // The CPU and GPU star merges differ above the horizon, and the composite mask is
-        // made to match the one that ran.
+        // Whether the star merge left warped ground out, which the composite mask is made to
+        // match.  A stored merge recorded "false" (made by a GPU merge before the kernels
+        // read the mask) is rebuilt.
         if config.horizonDetectionEnabled {
             inputs["mergeExcludesWarpedGround"] = str(config.starMergeExcludesWarpedGround)
         }
