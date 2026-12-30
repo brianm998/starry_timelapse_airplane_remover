@@ -1382,5 +1382,8 @@
   "ui.sequence_in_use_title": "Sekuens sudah terbuka",
   "ui.sequence_in_use_advice": "Membukanya juga di sini dapat menimpa pengaturan atau file kerjanya. Tetap buka hanya jika salinan yang lain sudah tidak memakainya.",
   "cli.working_files_kept_partial_run": "Berkas kerja tetap disimpan, karena --last-frame menghentikan proses sebelum akhir urutan.",
-  "ui.open_anyway": "Tetap buka"
+  "ui.open_anyway": "Tetap buka",
+  "ui.horizon_submission.scope.all": "Semua bingkai",
+  "ui.horizon_submission.scope.frame": "Hanya bingkai ini",
+  "ui.horizon_submission.use_set": "Gunakan rincian set"
 }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.star.desktop.data.HorizonSubmissionRepository
 import com.star.desktop.util.Log
+import com.star.proto.HorizonSubmissionFrameDetails
 import com.star.proto.HorizonSubmissionOptions
 import com.star.proto.HorizonSubmissionPrecision
 import com.star.proto.HorizonSubmissionProgressEvent
@@ -90,6 +91,9 @@ data class HorizonSubmissionRequest(
     val saves: List<HorizonSave>,
 )
 
+/** Where a frame of a moving sequence differs from the set; null follows the set. */
+data class HorizonFrameOverride(val precision: HorizonSubmissionPrecision? = null, val tags: Set<String>? = null)
+
 /** The dialog's state. */
 class HorizonSubmissionDialogModel(
     private val scope: CoroutineScope,
@@ -112,7 +116,16 @@ class HorizonSubmissionDialogModel(
         data object NoSelection : Estimate
     }
 
-    /** Not chosen for the user: Send asks for it. */
+    /** What the precision and tag controls read and write. */
+    enum class Scope { AllFrames, ThisFrame }
+
+    var scope by mutableStateOf(Scope.AllFrames)
+
+    /** The frames with details of their own, by index. An override stays one until reset, even when it equals the set's. */
+    var overrides by mutableStateOf(emptyMap<Int, HorizonFrameOverride>())
+        private set
+
+    /** The set's precision. Not chosen for the user: Send asks for it. */
     var precision by mutableStateOf<HorizonSubmissionPrecision?>(null)
 
     /** Send was pressed with no precision: the follow-up question is showing. */
@@ -251,9 +264,49 @@ class HorizonSubmissionDialogModel(
         estimateSize()
     }
 
-    fun toggle(tag: String) {
-        tags = if (tag in tags) tags - tag else tags + tag
+    // the set's details and a frame's own
+
+    /** The controls work on the shown frame alone. Only where the strip is. */
+    val editsShownFrame: Boolean get() = showsStrip && scope == Scope.ThisFrame
+
+    /** A frame's effective values: its own, else the set's. */
+    fun precisionOf(frame: Int): HorizonSubmissionPrecision? = overrides[frame]?.precision ?: precision
+
+    fun tagsOf(frame: Int): Set<String> = overrides[frame]?.tags ?: tags
+
+    /** What the controls show as chosen. */
+    val editedPrecision: HorizonSubmissionPrecision? get() = if (editsShownFrame) precisionOf(shownFrame) else precision
+    val editedTags: Set<String> get() = if (editsShownFrame) tagsOf(shownFrame) else tags
+
+    fun choose(chosen: HorizonSubmissionPrecision) {
+        if (editsShownFrame) override { it.copy(precision = chosen) } else precision = chosen
     }
+
+    fun toggle(tag: String) {
+        val chosen = if (tag in editedTags) editedTags - tag else editedTags + tag
+        if (editsShownFrame) override { it.copy(tags = chosen) } else tags = chosen
+    }
+
+    private fun override(change: (HorizonFrameOverride) -> HorizonFrameOverride) {
+        overrides = overrides + (shownFrame to change(overrides[shownFrame] ?: HorizonFrameOverride()))
+    }
+
+    /** The shown frame follows the set again. */
+    fun useSetDetails() { overrides = overrides - shownFrame }
+
+    private fun ordered(chosen: Set<String>) = HorizonSubmissionPrompt.tags.filter { it in chosen }
+
+    /** The included frames with details of their own. The engine's list replaces the set's, so it is the whole one. */
+    private val frameDetails: List<HorizonSubmissionFrameDetails>
+        get() = if (isStationary) emptyList() else included.mapNotNull { frame ->
+            overrides[frame]?.let { own ->
+                HorizonSubmissionFrameDetails.newBuilder()
+                    .setFrameIndex(frame)
+                    .setPrecision(own.precision ?: HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED)
+                    .addAllTags(ordered(tagsOf(frame)))
+                    .build()
+            }
+        }
 
     val options: HorizonSubmissionOptions
         get() = HorizonSubmissionOptions.newBuilder()
@@ -261,8 +314,9 @@ class HorizonSubmissionDialogModel(
             .setExtraFrames(if (isStationary) extraFrames else 0)
             .setFullResolutionExtras(isStationary && fullResolution)
             .setPrecision(precision ?: HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED)
-            .addAllTags(HorizonSubmissionPrompt.tags.filter { it in tags })
+            .addAllTags(ordered(tags))
             .addAllFrames(if (isStationary || excluded.isEmpty()) emptyList() else included)
+            .addAllFrameDetails(frameDetails)
             .build()
 
     /** Ask again how big it would be, dropping the question still in flight. */

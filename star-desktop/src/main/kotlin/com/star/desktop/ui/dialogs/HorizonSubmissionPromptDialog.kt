@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.HorizonSave
 import com.star.desktop.domain.HorizonSubmissionDialogModel
+import com.star.desktop.domain.HorizonSubmissionDialogModel.Scope
 import com.star.desktop.domain.HorizonSubmissionPrompt
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.theme.StarColors
@@ -98,20 +99,23 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
             )
             if (model.showsStrip) FrameStrip(model)
 
-            Words(localized(if (count > 1) "ui.horizon_submission.precision_question_many" else "ui.horizon_submission.precision_question"))
+            if (model.showsStrip) ScopeChoice(model)
+
+            val asked = if (model.editsShownFrame) 1 else count
+            Words(localized(if (asked > 1) "ui.horizon_submission.precision_question_many" else "ui.horizon_submission.precision_question"))
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Choice(
                     localized("ui.horizon_submission.exact"),
-                    model.precision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT,
+                    model.editedPrecision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT,
                     "horizon_submission.precision.exact",
-                ) { model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT }
+                ) { model.choose(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT) }
                 Choice(
                     localized("ui.horizon_submission.approximate"),
-                    model.precision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE,
+                    model.editedPrecision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE,
                     "horizon_submission.precision.approximate",
-                ) { model.precision = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE }
+                ) { model.choose(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE) }
             }
-            if (model.precision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE) {
+            if (model.precisionOf(model.shownFrame) == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE) {
                 Text(
                     localized("ui.horizon_submission.ground_instruction"), color = StarColors.yellow, fontSize = 13.sp,
                     modifier = Modifier.testTag("horizon_submission.instruction"),
@@ -124,7 +128,7 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
             Words(localized("ui.horizon_submission.tags"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (tag in HorizonSubmissionPrompt.tags) {
-                    Check(localized("ui.horizon_submission.tag.$tag"), tag in model.tags, "horizon_submission.tag.${tag}") { model.toggle(tag) }
+                    Check(localized("ui.horizon_submission.tag.$tag"), tag in model.editedTags, "horizon_submission.tag.${tag}") { model.toggle(tag) }
                 }
             }
 
@@ -173,6 +177,33 @@ fun HorizonSubmissionPromptDialog(model: HorizonSubmissionDialogModel) {
         }
     }
     if (model.askingPrecision) PrecisionQuestion(model)
+}
+
+/** Whether the precision and tag controls are the set's or the shown frame's. */
+@Composable
+private fun ScopeChoice(model: HorizonSubmissionDialogModel) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Choice(localized("ui.horizon_submission.scope.all"), model.scope == Scope.AllFrames, "horizon_submission.scope.all") {
+            model.scope = Scope.AllFrames
+        }
+        Choice(localized("ui.horizon_submission.scope.frame"), model.scope == Scope.ThisFrame, "horizon_submission.scope.frame") {
+            model.scope = Scope.ThisFrame
+        }
+        if (model.shownFrame in model.overrides) {
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = model::useSetDetails, modifier = Modifier.testTag("horizon_submission.use_set")) {
+                Text(localized("ui.horizon_submission.use_set"))
+            }
+        }
+    }
+}
+
+/** The mark of a frame with details of its own, and its effective precision; empty for one that follows the set. */
+internal fun overrideLabel(overridden: Boolean, precision: HorizonSubmissionPrecision?): String = when {
+    !overridden -> ""
+    precision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT -> "● " + localized("ui.horizon_submission.exact")
+    precision == HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE -> "● " + localized("ui.horizon_submission.approximate")
+    else -> "●"
 }
 
 /** Send with no precision chosen: asks it directly. Return does nothing, Esc cancels only this question. */
@@ -320,6 +351,11 @@ private fun FrameCell(model: HorizonSubmissionDialogModel, frame: Int, show: () 
             Checkbox(checked = included, onCheckedChange = null, enabled = model.canChoose)
             Words("$frame")
         }
+        // always there, so marking a frame moves nothing
+        Text(
+            overrideLabel(frame in model.overrides, model.precisionOf(frame)),
+            color = StarColors.textSecondary, fontSize = 11.sp, maxLines = 1,
+        )
     }
 }
 
