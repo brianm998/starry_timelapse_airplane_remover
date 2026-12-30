@@ -499,6 +499,9 @@ reference (within ~60 pixels of the horizon line) so trails that
 straddle the skyline don't pull foreground colors into the sky or
 vice versa.
 
+The soft border is 8 px, the inner 2 px of it opaque, on a frame with a
+6000 px long side, and both sizes scale with the long side.
+
 ### 3.8. Output
 
 Cleaned frames are written by `FrameSaveQueue` and then optionally

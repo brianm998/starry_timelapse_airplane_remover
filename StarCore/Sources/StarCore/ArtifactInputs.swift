@@ -593,12 +593,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// composited from, and the per-frame clean method overrides the user sets from the
     /// right panel.
     private static func outputInputs(_ config: Config) -> [String: String] {
+        // The sizes as applied to this frame size, not as stored: a record made before they
+        // scaled holds the stored numbers, so it differs only where the applied size does.
+        // A code version key would also rebuild frames whose mask did not change.
+        let border = config.appliedPaintBorder(width: config.imageWidth,
+                                               height: config.imageHeight)
         var inputs: [String: String] = [
             "cleanMethod":                          str(config.cleanMethod),
             "pixelReplacementOverrides":            str(config.pixelReplacementOverrides),
-            "outlierGroupPaintBorderPixels":        str(config.outlierGroupPaintBorderPixels),
-            "outlierGroupPaintBorderInnerWallPixels":
-              str(config.outlierGroupPaintBorderInnerWallPixels),
+            "outlierGroupPaintBorderPixels":        str(border.radius),
+            "outlierGroupPaintBorderInnerWallPixels": str(border.innerWall),
             // Decides whether the sky is composited back over the ground at all.
             "horizonDetectionEnabled":              str(config.horizonDetectionEnabled),
         ]
