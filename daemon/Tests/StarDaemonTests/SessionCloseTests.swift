@@ -359,7 +359,7 @@ final class SessionCloseTests: XCTestCase {
         XCTAssertEqual(before.staticNeighborCount, Int32(global))
         XCTAssertFalse(before.staticNeighborOverridden)
 
-        let started = await session.setNeighborOverride(of: frame, kind: .static, count: 5)
+        let started = try await session.setNeighborOverride(of: frame, kind: .static, count: 5)
         XCTAssertFalse(started, "a static count does not start a run")
         let set = await session.frameInfo(frame, outlierGroups: nil)
         XCTAssertEqual(set.staticNeighborCount, 5)
@@ -367,7 +367,7 @@ final class SessionCloseTests: XCTestCase {
         let stored = await session.config()
         XCTAssertEqual(stored.staticNeighborFrameOverrides[0], 5)
 
-        _ = await session.setNeighborOverride(of: frame, kind: .static, count: nil)
+        _ = try await session.setNeighborOverride(of: frame, kind: .static, count: nil)
         let cleared = await session.frameInfo(frame, outlierGroups: nil)
         XCTAssertEqual(cleared.staticNeighborCount, Int32(global))
         XCTAssertFalse(cleared.staticNeighborOverridden)
@@ -382,7 +382,7 @@ final class SessionCloseTests: XCTestCase {
         let first = await session.frame(at: 0)
         let frame = try XCTUnwrap(first)
 
-        let started = await session.setNeighborOverride(of: frame, kind: .aligned, count: 3)
+        let started = try await session.setNeighborOverride(of: frame, kind: .aligned, count: 3)
         XCTAssertTrue(started)
         let info = await session.frameInfo(frame, outlierGroups: nil)
         XCTAssertEqual(info.alignedNeighborCount, 3)
@@ -396,8 +396,8 @@ final class SessionCloseTests: XCTestCase {
         let first = await session.frame(at: 0)
         let frame = try XCTUnwrap(first)
         await session.setCleanMethod(.automatic(true), of: frame)
-        _ = await session.setNeighborOverride(of: frame, kind: .static, count: 7)
-        _ = await session.setNeighborOverride(of: frame, kind: .aligned, count: 2)
+        _ = try await session.setNeighborOverride(of: frame, kind: .static, count: 7)
+        _ = try await session.setNeighborOverride(of: frame, kind: .aligned, count: 2)
 
         let proto = Mapping.protoConfig(await session.config())
         XCTAssertEqual(proto.pixelReplacementOverrides[0], .cleanAutomaticTrue)
@@ -414,7 +414,7 @@ final class SessionCloseTests: XCTestCase {
         let frame = try XCTUnwrap(first)
         let stale = Mapping.protoConfig(await session.config())   // read before the override
 
-        _ = await session.setNeighborOverride(of: frame, kind: .static, count: 9)
+        _ = try await session.setNeighborOverride(of: frame, kind: .static, count: 9)
         _ = await session.updateConfig(from: stale)
 
         let config = await session.config()
