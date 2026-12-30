@@ -118,13 +118,16 @@ final public actor FrameAlignmentProcessor {
     /// when something reads it back. In `.automatic(false)` nothing does: the merge
     /// consumes the in-memory result, and a resume or a re-render recomputes it (~0.1s of
     /// GPU plus the neighbour decodes, which costs less than writing and re-reading it
-    /// on a slow drive). Outlier modes reload it in `createAutoProcessedImage` /
-    /// `finishSelective`, so those keep it. Previews are written whenever previews are on.
+    /// on a slow drive). Outlier modes finish from the saved aligned reference instead
+    /// (`AlignedReferenceStore`), except where none is kept (`Config.keepsAlignedReference`):
+    /// there they reload these in `createAutoProcessedImage` / `finishSelective`. Previews are
+    /// written whenever previews are on.
     private func alignedImageSizes(forceFullSize: Bool) async -> [ImageDisplaySize] {
         var sizes = await outputSizes
         if !forceFullSize, let frame {
             let method = await frame.cleanMethod
-            if !method.usesOutliers {
+            let config = await configManager.config()
+            if !method.usesOutliers || config.keepsAlignedReference {
                 sizes.removeAll { $0 == .original }
             }
         }
