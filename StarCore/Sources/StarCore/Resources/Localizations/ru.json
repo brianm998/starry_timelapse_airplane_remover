@@ -1388,5 +1388,6 @@
   "ui.horizon_submission.scope.all": "Все кадры",
   "ui.horizon_submission.scope.frame": "Только этот кадр",
   "ui.horizon_submission.use_set": "Как у всего набора",
+  "error.invalid_frame_rate": "Недопустимая частота кадров: {0}",
   "ui.blob_reference_size_note": "Размеры и расстояния указаны для кадров с длинной стороной 6000 пикселей и масштабируются под кадры этой последовательности."
 }

@@ -1388,5 +1388,6 @@
   "ui.horizon_submission.scope.all": "Toutes les images",
   "ui.horizon_submission.scope.frame": "Cette image seulement",
   "ui.horizon_submission.use_set": "Reprendre les indications de l’ensemble",
+  "error.invalid_frame_rate": "Fréquence d’images non valide : {0}",
   "ui.blob_reference_size_note": "Les tailles et les distances sont données pour des images de 6000 pixels sur le grand côté, et sont mises à l'échelle des images de cette séquence."
 }

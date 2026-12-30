@@ -1388,5 +1388,6 @@
   "ui.horizon_submission.scope.all": "Všechny snímky",
   "ui.horizon_submission.scope.frame": "Jen tento snímek",
   "ui.horizon_submission.use_set": "Použít údaje sady",
+  "error.invalid_frame_rate": "Neplatná snímková frekvence: {0}",
   "ui.blob_reference_size_note": "Velikosti a vzdálenosti jsou uvedeny pro snímky s delší stranou 6000 pixelů a přepočítávají se na snímky této sekvence."
 }

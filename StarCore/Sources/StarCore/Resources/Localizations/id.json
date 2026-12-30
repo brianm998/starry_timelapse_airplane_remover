@@ -1388,5 +1388,6 @@
   "ui.horizon_submission.scope.all": "Semua bingkai",
   "ui.horizon_submission.scope.frame": "Hanya bingkai ini",
   "ui.horizon_submission.use_set": "Gunakan rincian set",
+  "error.invalid_frame_rate": "Laju bingkai tidak valid: {0}",
   "ui.blob_reference_size_note": "Ukuran dan jarak diberikan untuk bingkai dengan sisi panjang 6000 piksel, lalu diskalakan agar sesuai dengan bingkai urutan ini."
 }

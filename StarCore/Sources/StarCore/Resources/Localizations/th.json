@@ -1388,5 +1388,6 @@
   "ui.horizon_submission.scope.all": "ทุกเฟรม",
   "ui.horizon_submission.scope.frame": "เฉพาะเฟรมนี้",
   "ui.horizon_submission.use_set": "ใช้รายละเอียดของทั้งชุด",
+  "error.invalid_frame_rate": "อัตราเฟรมไม่ถูกต้อง: {0}",
   "ui.blob_reference_size_note": "ขนาดและระยะทางกำหนดไว้สำหรับเฟรมที่ด้านยาว 6000 พิกเซล และจะปรับสเกลให้เข้ากับเฟรมของลำดับภาพนี้"
 }
