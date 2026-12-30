@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path は保存済みの設定ファイルと併用できません。出力先は設定ファイルですでに指定されています。",
   "ui.horizon_submission.scope.all": "すべてのフレーム",
   "ui.horizon_submission.scope.frame": "このフレームのみ",
-  "ui.horizon_submission.use_set": "全体の設定を使う"
+  "ui.horizon_submission.use_set": "全体の設定を使う",
+  "ui.blob_reference_size_note": "サイズと距離は長辺が 6000 ピクセルのフレームを基準にした値で、このシーケンスのフレームに合わせて拡大縮小されます。"
 }

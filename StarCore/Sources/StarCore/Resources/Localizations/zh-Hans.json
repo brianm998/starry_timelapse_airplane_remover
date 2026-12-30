@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path 不能与已保存的配置文件一起使用，配置文件中已指定了输出位置。",
   "ui.horizon_submission.scope.all": "所有帧",
   "ui.horizon_submission.scope.frame": "仅此帧",
-  "ui.horizon_submission.use_set": "使用整组的设置"
+  "ui.horizon_submission.use_set": "使用整组的设置",
+  "ui.blob_reference_size_note": "尺寸和距离以长边 6000 像素的帧为基准，并按此序列的帧大小进行缩放。"
 }

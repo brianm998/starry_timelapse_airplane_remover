@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "सहेजी गई कॉन्फ़िग फ़ाइल के साथ --output-path का उपयोग नहीं किया जा सकता, क्योंकि उसमें पहले से तय है कि आउटपुट कहाँ जाएगा।",
   "ui.horizon_submission.scope.all": "सभी फ़्रेम",
   "ui.horizon_submission.scope.frame": "केवल यह फ़्रेम",
-  "ui.horizon_submission.use_set": "पूरे सेट का विवरण इस्तेमाल करें"
+  "ui.horizon_submission.use_set": "पूरे सेट का विवरण इस्तेमाल करें",
+  "ui.blob_reference_size_note": "आकार और दूरियाँ लंबी भुजा पर 6000 पिक्सेल वाले फ़्रेम के लिए दी गई हैं, और इस सीक्वेंस के फ़्रेम के अनुसार स्केल की जाती हैं।"
 }

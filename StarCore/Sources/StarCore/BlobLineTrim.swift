@@ -36,6 +36,13 @@ public actor BlobLineTrim {
 
         public typealias Types = ArgType
         public var id: Self { self }
+
+        /// These args, given at the reference size, for a frame of another size.
+        func scaled(by scale: FrameScale) -> Args {
+            Args(minBlobSize: scale.area(minBlobSize),
+                 minLineLength: scale.length(minLineLength),
+                 trimAmount: scale.length(trimAmount))
+        }
         
         public func description(for type: ArgType) -> String {
             switch type {
@@ -117,7 +124,9 @@ public actor BlobLineTrim {
         }
     }
 
-    public func process(_ args: Args) async -> [Int32:Blob] {
+    /// `lineBand` is how close to a blob's line a pixel must be to count toward its length.
+    public func process(_ args: Args,
+                        lineBand: Double = Blob.lineBand) async -> [Int32:Blob] {
         let blobMap = blobMap
         self.blobMap = await Task.detached(priority: .userInitiated) {
             var blobMap = blobMap
@@ -132,6 +141,7 @@ public actor BlobLineTrim {
                         let provisional = IntegralActor(value: 0)
                         let made = await StarCore.process(blob,
                                                           with: args,
+                                                          lineBand: lineBand,
                                                           maxBlobID: provisional,
                                                           frameIndex: self.frameIndex,
                                                           maxIterations: 10)
@@ -165,6 +175,7 @@ public actor BlobLineTrim {
 // maybe break up the given blob into a set of other blobs, each of which is more linear
 fileprivate func process(_ blob: Blob,
                          with args: BlobLineTrim.Args,
+                         lineBand: Double,
                          maxBlobID: IntegralActor,
                          frameIndex: Int,
                          maxIterations: Int) async -> [Blob]
@@ -172,7 +183,7 @@ fileprivate func process(_ blob: Blob,
     // ignore small blobs
     if await blob.size() > args.minBlobSize {
         // must know the line length
-        if let lineLength = await blob.lineLength() {
+        if let lineLength = await blob.lineLength(within: lineBand) {
             // line length must be big enough
             if lineLength > args.minLineLength {
                 // trim that shit
@@ -193,6 +204,7 @@ fileprivate func process(_ blob: Blob,
                         if maxIterations > 1 {
                             await ret += process(newBlob,
                                                  with: args,
+                                                 lineBand: lineBand,
                                                  maxBlobID: maxBlobID,
                                                  frameIndex: frameIndex,
                                                  maxIterations: maxIterations-1)

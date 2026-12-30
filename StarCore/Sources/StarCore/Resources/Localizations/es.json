@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path no se puede usar con un archivo de configuración guardado, que ya indica dónde va su salida.",
   "ui.horizon_submission.scope.all": "Todos los fotogramas",
   "ui.horizon_submission.scope.frame": "Solo este fotograma",
-  "ui.horizon_submission.use_set": "Usar los datos del conjunto"
+  "ui.horizon_submission.use_set": "Usar los datos del conjunto",
+  "ui.blob_reference_size_note": "Los tamaños y las distancias se indican para fotogramas de 6000 píxeles en el lado largo y se escalan a los fotogramas de esta secuencia."
 }

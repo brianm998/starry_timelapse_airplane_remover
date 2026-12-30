@@ -1386,5 +1386,6 @@
   "cli.errors.output_path_with_config_file": "--output-path, kaydedilmiş bir yapılandırma dosyasıyla kullanılamaz; çıktının nereye gideceği dosyada zaten belirtilmiştir.",
   "ui.horizon_submission.scope.all": "Tüm kareler",
   "ui.horizon_submission.scope.frame": "Yalnızca bu kare",
-  "ui.horizon_submission.use_set": "Setin ayrıntılarını kullan"
+  "ui.horizon_submission.use_set": "Setin ayrıntılarını kullan",
+  "ui.blob_reference_size_note": "Boyutlar ve mesafeler, uzun kenarı 6000 piksel olan kareler için verilmiştir ve bu dizinin karelerine göre ölçeklenir."
 }
