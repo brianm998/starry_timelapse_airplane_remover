@@ -542,4 +542,35 @@ final class RunCleanupTests: XCTestCase {
         assertInputFramesKept(tree)
     }
     #endif
+
+    // MARK: - another star on the sequence
+
+    func testNothingIsDeletedOrMarkedWhileAnotherOwnerLives() throws {
+        let tree = try makeTree()
+        try tree.config.writeJson(named: tree.configPath, overwrite: true)
+        let other = try XCTUnwrap(SequenceOwnership.holdAsAnotherProcess(folder: tree.tempDir, client: .gui))
+        defer { other.release() }
+
+        XCTAssertThrowsError(try RunCleanup.runAndMark(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)) {
+            XCTAssertEqual(($0 as? SequenceInUse)?.client, .gui)
+        }
+        XCTAssertThrowsError(try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered))
+
+        for path in ["\(tree.tempDir)/keypoints/0", "\(tree.framesDir)/image_0001.tiff", "\(tree.outputDir)/image_0001.tiff"] {
+            XCTAssertTrue(exists(path), path)
+        }
+        XCTAssertFalse(try Config.read(fromJsonFilename: tree.configPath).intermediateDataDeleted)
+    }
+
+    func testOurOwnClaimLetsTheCleanupRunAndOutlastsIt() throws {
+        let tree = try makeTree()
+        let claim = try SequenceOwnership.claim(folder: tree.tempDir, client: .cli)
+        defer { claim.release() }
+
+        try RunCleanup.run(config: tree.config, configPath: tree.configPath, rendered: tree.rendered)
+
+        XCTAssertFalse(exists("\(tree.tempDir)/keypoints"))
+        let owners = SequenceOwnership.ownersFolder(in: tree.tempDir)
+        XCTAssertFalse(try fm.contentsOfDirectory(atPath: owners).isEmpty, "the lock is kept")
+    }
 }

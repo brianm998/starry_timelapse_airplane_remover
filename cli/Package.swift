@@ -112,6 +112,9 @@ let package = Package(
         // `@testable import star` nor StarDecisionTrees. Keep it that way.
         .testTarget(
             name: "GherkinTests",
-            dependencies: [.product(name: "StarGherkinKernel", package: "StarGherkin")]),
+            dependencies: [.product(name: "StarGherkinKernel", package: "StarGherkin")],
+            // Release cross-module optimization copies short test bodies into swiftbuild's Windows test runner, which
+            // links only this module and so lacks the symbols they use (StarGherkinKernel's). See docs/decisions/4065.
+            swiftSettings: [.unsafeFlags(["-disable-cmo"], .when(platforms: [.windows]))]),
     ] + starTestTargets
 )
