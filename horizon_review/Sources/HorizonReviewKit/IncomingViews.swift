@@ -8,6 +8,8 @@ struct IncomingView: View {
   let model: AppModel
   @Bindable var store: SubmissionStore
   let source: any ViewerImageSource
+  /// Shows a corpus sample, by its id.
+  var showSample: ((String) -> Void)?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -32,7 +34,7 @@ struct IncomingView: View {
             .frame(minWidth: 260, idealWidth: 320, maxWidth: 480, maxHeight: .infinity)
           Group {
             if let submission = store.selected {
-              SubmissionDetailView(submission: submission, source: source)
+              SubmissionDetailView(submission: submission, source: source, showSample: showSample)
                 .id(submission.id)
             } else {
               ContentUnavailableView("Select a submission", systemImage: AppSection.incoming.symbol)
