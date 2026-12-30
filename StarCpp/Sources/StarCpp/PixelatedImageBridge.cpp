@@ -438,10 +438,12 @@ static int pib_median(const cv::Mat &image) {
 }
 
 // Where a pixel of img1 - img2 is clearly coloured, replaces the grey difference with the
-// largest channel's difference.  A fourth (alpha) channel is ignored.
-static void pib_boost_coloured(MatWrapperRef img2, MatWrapperRef img1, cv::Mat &grey) {
+// largest channel's difference.  A fourth (alpha) channel is ignored.  False if it could not,
+// and `grey` is then not to be used: it would miss the coloured lights.
+static bool pib_boost_coloured(MatWrapperRef img2, MatWrapperRef img1, cv::Mat &grey) {
     MatWrapperRef colour = pib_subtract_image_color(img2, img1, nullptr, true);
-    if (!colour) return;
+    if (!colour) return false;
+    bool boosted = false;
     try {
         cv::Mat largest, channel;
         cv::extractChannel(colour->mat, largest, 0);
@@ -468,8 +470,10 @@ static void pib_boost_coloured(MatWrapperRef img2, MatWrapperRef img1, cv::Mat &
         cv::compare(largest, floor, strong, cv::CMP_GT);
         cv::bitwise_and(coloured, strong, coloured);
         largest.copyTo(grey, coloured);
+        boosted = true;
     } KHT_CATCH_LOG("pib_boost_coloured")
     mat_wrapper_release(colour);
+    return boosted;
 }
 
 // The subtraction outlier detection reads: one channel, holding the difference of the two
@@ -509,7 +513,7 @@ MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
         const int depth = img1->mat.depth();
         if (img1->mat.channels() >= 3 && img2->mat.channels() >= 3 &&
             img2->mat.depth() == depth && (depth == CV_8U || depth == CV_16U)) {
-            pib_boost_coloured(img2, img1, diffClipped);
+            if (!pib_boost_coloured(img2, img1, diffClipped)) return nullptr;
         }
         return wrap(diffClipped);
     } KHT_CATCH_LOG("pib_subtract_image")

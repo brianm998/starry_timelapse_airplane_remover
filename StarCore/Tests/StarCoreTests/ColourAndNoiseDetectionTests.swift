@@ -191,3 +191,78 @@ final class ColourAndNoiseDetectionTests: XCTestCase {
         XCTAssertEqual(SubtractionNoise.threshold(floor: 6000, noise: 40000), 65535)
     }
 }
+
+/// The level `BlobFinder.process` works at, over a stored subtraction image: raised by the
+/// noise of the sky, and by nothing below the horizon or the ignored rows.
+final class NoiseLevelInDetectionTests: FrameHarnessTestCase {
+
+    private static let width = 128
+    private static let height = 96
+    private static let streak = BoundingBox(min: Coord(x: 10, y: 20), max: Coord(x: 100, y: 22))
+
+    /// A sky of `noise`, with lone spikes 4.5 times as strong (above the floor at both noise
+    /// levels used here), one strong streak, and from row 48 down a much brighter ground.
+    private static func subtraction(noise: UInt16) -> PixelatedImage {
+        let data = UnsafeMutablePointer<UInt16>.allocate(capacity: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                var value = x % 4 == 2 && y % 4 == 2 ? noise / 2 * 9 : noise
+                if (streak.min.x...streak.max.x).contains(x),
+                   (streak.min.y...streak.max.y).contains(y) { value = 30_000 }
+                if y >= height / 2 { value = 40_000 }
+                data[y * width + x] = value
+            }
+        }
+        let mat = MatWrapper(width: width, height: height,
+                             cvType: MatWrapper.cvType(forBitsPerComponent: 16, componentsPerPixel: 1),
+                             bytesPerRow: width * 2,
+                             data: UnsafeMutableRawPointer(data),
+                             takeOwnership: true)
+        return PixelatedImage(mat: mat)!
+    }
+
+    /// The boxes of the blobs the strong processor's blob step finds above row 48.
+    private func skyBlobs(noise: UInt16,
+                          configure: @escaping (inout Config, String) -> Void,
+                          mask: PixelatedImage? = nil) async throws -> [BoundingBox]
+    {
+        harness?.cleanUp()
+        let h = try await FrameHarness.make(frameCount: 1, named: "noiseLevel", configure: configure)
+        harness = h
+        try h.plantImage(Self.subtraction(noise: noise), ofType: .subtraction)
+        if let mask { try h.plantReferenceMask(mask, perFrame: false) }
+
+        let processor = StrongBlobProcessor()
+        processor.steps = processor.steps.filter {
+            if case .findBlobs = $0 { true } else { false }
+        }
+        let blobs = try await processor.process(frame: h.frame)
+
+        var boxes: [BoundingBox] = []
+        for blob in blobs.values {
+            let box = await blob.boundingBox()
+            if box.min.y < Self.height / 2 { boxes.append(box) }
+        }
+        return boxes
+    }
+
+    func testTheSkysNoiseRaisesTheLevelAndTheGroundsDoesNot() async throws {
+        for noise: UInt16 in [2000, 4000] {
+            let found = try await skyBlobs(
+              noise: noise,
+              configure: { config, _ in config.useGPUForMerge = false },
+              mask: FrameHarness.flatMask(width: Self.width, height: Self.height,
+                                          at: Self.height / 2))
+            XCTAssertEqual(found, [Self.streak], "noise \(noise)")
+        }
+    }
+
+    func testTheIgnoredRowsDoNotRaiseTheLevel() async throws {
+        let found = try await skyBlobs(noise: 2000, configure: { config, _ in
+            config.useGPUForMerge = false
+            config.horizonDetectionEnabled = false
+            config.ignoreLowerPixels = Self.height / 2
+        })
+        XCTAssertEqual(found, [Self.streak])
+    }
+}

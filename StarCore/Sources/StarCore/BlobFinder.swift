@@ -242,11 +242,15 @@ public class BlobFinder {
     /// The frame's horizon mask, one byte per pixel, or nil if it has none that can be used.
     private func skyMask(of frame: FrameAirplaneRemover) async throws -> [UInt8]? {
         do {
-            guard let mask = try await frame.loadOrCreateFinalHorizonMask(),
-                  mask.image.width == frame.width,
+            guard let mask = try await frame.loadOrCreateFinalHorizonMask() else { return nil }
+            guard mask.image.width == frame.width,
                   mask.image.height == frame.height,
                   case .eightBit(let buffer) = mask.image.imageData
-            else { return nil }
+            else {
+                Log.w("frame \(frame.frameIndex) horizon mask of \(mask.image.width)x\(mask.image.height) " +
+                      "cannot be used for the noise estimate: not an 8 bit mask of the frame's size")
+                return nil
+            }
             return Array(buffer)
         } catch is CancellationError {
             throw CancellationError()
