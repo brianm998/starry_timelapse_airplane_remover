@@ -152,7 +152,8 @@ final class SmallSessionFixesTests: XCTestCase {
                               pixelFormat: .yuv444p10le, muxer: .mov, hasAudio: false)
         try await assertIgnoreLowerPixels {
             try await Session.openDecodedVideo(sessionID: "s", scratchSessionDir: sessionDir, sequenceDir: dir,
-                                               videoInfo: video, frameSource: nil, protoConfig: $0, report: { _ in })
+                                               videoInfo: video, frameSource: nil, protoConfig: $0, openAnyway: false,
+                                               report: { _ in })
         }
     }
 }
