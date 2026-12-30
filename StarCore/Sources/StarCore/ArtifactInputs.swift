@@ -290,7 +290,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
     /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
     ///      so stars survive down to the horizon.
-    public static let mergeAlgorithmVersion = 3
+    /// - 4: sources are scaled only where the window's ramp puts its middle off the base frame
+    ///      (the ends of a sequence), not wherever the level moves across the window.
+    public static let mergeAlgorithmVersion = 4
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
