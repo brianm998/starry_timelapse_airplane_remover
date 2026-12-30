@@ -9,7 +9,7 @@ struct SubmissionDetailView: View {
   let source: any ViewerImageSource
   /// What the decision bar works on.
   let decisions: DecisionContext
-  /// Shows a corpus sample. nil until there is a corpus browser: the links are then not shown.
+  /// Shows a corpus sample. Without it the links are not shown.
   var showSample: ((String) -> Void)?
   @State private var frame: String?
 

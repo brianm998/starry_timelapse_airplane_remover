@@ -9,6 +9,8 @@ struct IncomingView: View {
   @Bindable var store: SubmissionStore
   let queue: DecisionQueue
   let source: any ViewerImageSource
+  /// Shows a corpus sample, by its id.
+  var showSample: ((String) -> Void)?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -34,9 +36,9 @@ struct IncomingView: View {
             .frame(minWidth: 260, idealWidth: 320, maxWidth: 480, maxHeight: .infinity)
           Group {
             if let submission = store.selected {
-              SubmissionDetailView(submission: submission, source: source, decisions: .init(model: model,
-                                                                                            store: store,
-                                                                                            queue: queue))
+              SubmissionDetailView(submission: submission, source: source,
+                                   decisions: .init(model: model, store: store, queue: queue),
+                                   showSample: showSample)
                 .id(submission.id)
             } else if let entry = model.selectedSubmission.flatMap(queue.entry) {
               UnlistedDecisionView(entry: entry, queue: queue)

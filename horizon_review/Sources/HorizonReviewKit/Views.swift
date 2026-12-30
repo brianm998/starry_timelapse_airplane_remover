@@ -35,6 +35,15 @@ struct MainView: View {
   let store: SubmissionStore
   let queue: DecisionQueue
   let source: any ViewerImageSource
+  var corpus: CorpusBrowser?
+
+  private var showSample: ((String) -> Void)? {
+    guard let corpus else { return nil }
+    return { sample in
+      corpus.selection = sample
+      model.selectedSection = .corpus
+    }
+  }
 
   var body: some View {
     NavigationSplitView {
@@ -44,7 +53,9 @@ struct MainView: View {
       VStack(spacing: 0) {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
-          IncomingView(model: model, store: store, queue: queue, source: source)
+          IncomingView(model: model, store: store, queue: queue, source: source, showSample: showSample)
+        } else if let corpus {
+          CorpusView(browser: corpus)
         } else {
           EmptyStateView(section: model.selectedSection)
         }

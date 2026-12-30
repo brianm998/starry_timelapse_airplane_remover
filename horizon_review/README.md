@@ -7,7 +7,18 @@ the GitHub token. It is not part of star: English only, no Kotlin twin.
 
 So far it watches for submissions: a menu bar icon with the number waiting, a notification for each new one, warnings
 for a failing or stopped drain and an unreachable corpus, and "Check GitHub now". The main window has the Incoming
-section (the list and the selected submission) and the Corpus section (no list yet), and there are the settings.
+section (the list and the selected submission) and the Corpus section, and there are the settings.
+
+## The corpus
+
+The Corpus section lists every accepted sample (`review.py corpus --json`), when first shown and on Refresh.
+
+- Command-F searches id, scene group, camera, tags and notes; every word must match, case and accents ignored.
+- Facets on the left narrow by property and date. Values of one facet are alternatives, except tags, which are all
+  needed. Each value shows how many samples it would give.
+- A grid of thumbnails with the mask's outline, or a sortable table. The filter and layout are remembered. A sample
+  opens in the viewer, read only.
+- The last listing is kept in the app's caches folder and shown at once, with its age while it is not fresh.
 
 ## The viewer
 
@@ -28,8 +39,8 @@ and a selection; it knows nothing about submissions or samples.
   it the facts and checks. Text a submitter typed is shown as plain text.
 - The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
   submission leaves the list.
-- Editing masks is not here yet. The link from a duplicate to its corpus sample is hidden until there is a corpus
-  browser.
+- A duplicate's "Show" link opens that sample in the Corpus section.
+- Editing masks is not here yet.
 
 ## Deciding
 
@@ -88,6 +99,9 @@ sandbox and no notarisation: the app is built where it runs. There is no Xcode p
   Anything else that needs a real app bundle, such as `UNUserNotificationCenter`, goes behind one too.
 - Viewer: `ViewportTransform` (all view and image pixel geometry, also for a mask editor), `ViewerModel` (selection,
   loading, levels), `ViewerCanvas` (drawing and input) and `HorizonViewer` (controls and thumbnails).
+- Corpus: `CorpusStore` (the listing and its cache), `CorpusFilter` (a plain value: search and facets),
+  `CorpusBrowser` (the section's state) and the `Corpus*View` files. `ReviewListing` is how a `review.py` listing
+  is run and read, for any store of one.
 - The NAS is an NFS mount that can hang: never touch a file on it on the main thread.
 
 ## Tests
