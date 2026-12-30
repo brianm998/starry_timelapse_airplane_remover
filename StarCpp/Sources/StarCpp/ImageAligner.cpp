@@ -14,6 +14,7 @@
 #include "PairMatch.hpp"
 #include "ExposureMatch.hpp"
 
+#include <array>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -37,6 +38,14 @@
 #include <ctime>
 #include <cmath>
 #include <limits>
+
+#ifdef _WIN32
+  #include <process.h>
+  static inline long mergeProcessId() { return _getpid(); }
+#else
+  #include <unistd.h>
+  static inline long mergeProcessId() { return static_cast<long>(getpid()); }
+#endif
 
 // Shares the buffer of a freshly produced cv::Mat the caller is about to drop.
 // Never pass a live wrapper's mat here — use the deep constructor for that.
@@ -372,8 +381,8 @@ public:
             : std::filesystem::temp_directory_path(ec).string();
         std::filesystem::create_directories(dir_, ec);
 
-        // Unique per merge within this process; star does not run two instances
-        // against one temp dir.
+        // Several processes may share a scratch dir (parallel tests, two star runs),
+        // so file names carry the process id; batch_ separates the merges within one.
         static std::atomic<uint64_t> scratchSeq{0};
         batch_ = scratchSeq.fetch_add(1, std::memory_order_relaxed);
     }
@@ -399,10 +408,10 @@ public:
         expect(m);                       // the first source defines the geometry
         if (!matches(m)) return false;
 
-        char name[64];
-        std::snprintf(name, sizeof name, "star_merge_%llu_%zu.raw",
-                      (unsigned long long)batch_, files_.size());
-        const std::string path = dir_ + "/" + name;
+        const std::string path = dir_ + "/star_merge_"
+            + std::to_string(mergeProcessId()) + "_"
+            + std::to_string(batch_) + "_"
+            + std::to_string(files_.size()) + ".raw";
         auto sc = std::make_unique<MergeScratch>();
         if (!sc->create(path) || !sc->write(m, rowBytes_)) {
             Log_e("median merge: cannot write scratch file %s", path.c_str());
@@ -1772,6 +1781,10 @@ static cv::Mat estimateAlignment(AlignmentType alignmentType, const GroundCamera
 // pan gets going — and below kGroundFocalMinGain a frame takes the longest.  That one
 // has no curvature to speak of, so its rotations pan like translations: what a ground that
 // shows no curvature looks like, and harmless where nothing moved.
+//
+// The focal length belongs to the lens, though, so a frame that could not see it need not
+// go without: this returns 0 for "not observable", and the sequence's own calibrated
+// frames can hand the caller one to force (see GroundFocalConsensus).
 static constexpr double kGroundFocalMinWidths     = 0.25;
 static constexpr double kGroundFocalMaxWidths     = 20.0;
 static constexpr double kGroundFocalNominalWidths = 0.6;
@@ -1815,7 +1828,7 @@ static double calibrateGroundFocalLength(const std::vector<GroundPair> &pairs,
         started[k] = fitGroundRotation(from[k], to[k], nominal, starts[k], nullptr, nullptr);
         if (started[k]) correspondences += from[k].size();
     }
-    if (correspondences == 0) return longest;
+    if (correspondences == 0) return 0;
 
     auto cost = [&](double f) {
         const GroundCamera camera = groundCamera(width, height, f);
@@ -1860,7 +1873,7 @@ static double calibrateGroundFocalLength(const std::vector<GroundPair> &pairs,
     if (gain < kGroundFocalMinGain) {
         Log_d("frame %d: ground focal length not observable (%.1f%% better than none at "
               "%.0fpx), fitting at %.0fpx", frameIndex, gain * 100, f, longest);
-        return longest;
+        return 0;
     }
     Log_d("frame %d: ground focal length %.0fpx (%.3f widths) over %zu neighbours, %.1f%% "
           "better than none", frameIndex, f, f / width, pairs.size(), gain * 100);
@@ -1948,7 +1961,7 @@ static bool groundConsensusIsUsable(AlignmentType alignmentType,
 // pair and the shipped fits were off by up to 32px — converges to the same matrix from
 // a donor's homography or from no motion at all (0.00-0.02px apart) with ~4000 pairs
 // at 0.36px RMS.
-static constexpr float  kStarVoteRadius    = 25.f;   // how wrong the seed may be
+static constexpr float  kStarVoteRadius    = 25.f;   // how wrong the seed may be, at 24 MP
 static constexpr float  kStarVoteBin       = 0.5f;
 static constexpr int    kStarRegionsX      = 6, kStarRegionsY = 4;
 static constexpr float  kStarMatchRadius   = 1.5f;
@@ -1962,6 +1975,21 @@ static constexpr double kStarMaxRmsPx      = 1.0;
 // it reached 245-488 pairs at ~1px RMS while 58-108px wrong across the frame — and
 // covered 5-8 of 24 regions, where every correct fit measured covered 12-24.
 static constexpr double kStarMinCoverage   = 0.5;
+
+// What the search radii, tuned on 6000x4000 frames, are multiplied by: motion in pixels
+// grows with the frame's diagonal.  Never below 1; 1 when the size is unknown.  The match
+// radius and RMS limit are centroid noise, which does not, and stay (docs/decisions/4403).
+// HomographyResultsCodable.frameScale in StarCore is its twin.
+static double alignmentFrameScale(int imageWidth, int imageHeight) {
+    if (imageWidth <= 0 || imageHeight <= 0) return 1.0;
+    return std::max(1.0, std::hypot((double)imageWidth, (double)imageHeight) /
+                         std::hypot(6000.0, 4000.0));
+}
+
+// Where in the frame a fit's pairs are, against the stars there could have been.
+struct StarFit {
+    std::array<int32_t, STAR_FIT_COLUMNS * STAR_FIT_ROWS> matched{}, available{};
+};
 
 // Points bucketed on a uniform grid, for "every point within r of q".
 class StarGrid {
@@ -2035,6 +2063,7 @@ static void histogramPeak(const std::vector<int> &hist, int bins,
 static void starPairsByRegionalVote(const std::vector<cv::Point2f> &nb,
                                     const std::vector<cv::Point2f> &base,
                                     const StarGrid &baseGrid, const cv::Mat &seed,
+                                    float voteRadius,
                                     std::vector<cv::Point2f> &src,
                                     std::vector<cv::Point2f> &dst) {
     std::vector<cv::Point2f> predicted;
@@ -2055,19 +2084,19 @@ static void starPairsByRegionalVote(const std::vector<cv::Point2f> &nb,
         const int rx = std::clamp((int)((q.x - minX) / regionW), 0, kStarRegionsX - 1);
         const int ry = std::clamp((int)((q.y - minY) / regionH), 0, kStarRegionsY - 1);
         auto &candidates = regions[(size_t)ry * kStarRegionsX + rx];
-        baseGrid.within(q, kStarVoteRadius, [&](int k, cv::Point2f d) {
+        baseGrid.within(q, voteRadius, [&](int k, cv::Point2f d) {
             candidates.push_back({i, k, d});
         });
     }
 
-    const int bins = (int)(2 * kStarVoteRadius / kStarVoteBin);
+    const int bins = (int)(2 * voteRadius / kStarVoteBin);
     std::vector<int> hist((size_t)bins * bins);
     for (const auto &candidates : regions) {
         if (candidates.size() < 8) continue;
         std::fill(hist.begin(), hist.end(), 0);
         for (const auto &c : candidates) {
-            const int bx = std::clamp((int)((c.offset.x + kStarVoteRadius) / kStarVoteBin), 0, bins - 1);
-            const int by = std::clamp((int)((c.offset.y + kStarVoteRadius) / kStarVoteBin), 0, bins - 1);
+            const int bx = std::clamp((int)((c.offset.x + voteRadius) / kStarVoteBin), 0, bins - 1);
+            const int by = std::clamp((int)((c.offset.y + voteRadius) / kStarVoteBin), 0, bins - 1);
             hist[(size_t)by * bins + bx]++;
         }
         int px, py, peak; double contrast;
@@ -2075,8 +2104,8 @@ static void starPairsByRegionalVote(const std::vector<cv::Point2f> &nb,
         if (contrast < 4) continue;
 
         // the peak's bin centre, then the mean of the offsets around it
-        cv::Point2f mode(-kStarVoteRadius + (px + 0.5f) * kStarVoteBin,
-                         -kStarVoteRadius + (py + 0.5f) * kStarVoteBin);
+        cv::Point2f mode(-voteRadius + (px + 0.5f) * kStarVoteBin,
+                         -voteRadius + (py + 0.5f) * kStarVoteBin);
         cv::Point2f sum(0, 0); int n = 0;
         for (const auto &c : candidates) {
             if (cv::norm(c.offset - mode) < 1.5) { sum += c.offset; ++n; }
@@ -2128,9 +2157,10 @@ static double starCoverage(const std::vector<cv::Point2f> &base,
 static cv::Mat refineSkyFromSeed(const std::vector<cv::Point2f> &nb,
                                  const std::vector<cv::Point2f> &base,
                                  const StarGrid &baseGrid, const cv::Mat &seed,
-                                 int &pairs, double &rms) {
+                                 float voteRadius, int &pairs, double &rms,
+                                 std::vector<int> &matchedBase) {
     std::vector<cv::Point2f> src, dst;
-    starPairsByRegionalVote(nb, base, baseGrid, seed, src, dst);
+    starPairsByRegionalVote(nb, base, baseGrid, seed, voteRadius, src, dst);
     if ((int)src.size() < kStarMinPairs) return cv::Mat();
     cv::Mat H = cv::findHomography(src, dst, 0);
     if (H.empty()) return cv::Mat();
@@ -2146,14 +2176,16 @@ static cv::Mat refineSkyFromSeed(const std::vector<cv::Point2f> &nb,
     std::vector<cv::Point2f> predicted;
     for (int iteration = 0; iteration < 4; ++iteration) {
         cv::perspectiveTransform(nb, predicted, H);
-        src.clear(); dst.clear();
+        src.clear(); dst.clear(); matchedBase.clear();
         for (size_t i = 0; i < nb.size(); ++i) {
             if (fixedPattern[i] && cv::norm(predicted[i] - nb[i]) > 1.0) continue;
             int match = -1, found = 0;
             baseGrid.within(predicted[i], kStarMatchRadius, [&](int k, cv::Point2f) {
                 match = k; ++found;
             });
-            if (found == 1) { src.push_back(nb[i]); dst.push_back(base[match]); }
+            if (found == 1) {
+                src.push_back(nb[i]); dst.push_back(base[match]); matchedBase.push_back(match);
+            }
         }
         if ((int)src.size() < kStarMinPairs) return cv::Mat();
         cv::Mat refit = cv::findHomography(src, dst, 0);
@@ -2175,27 +2207,78 @@ static cv::Mat refineSkyFromSeed(const std::vector<cv::Point2f> &nb,
     return H;
 }
 
+// The winning fit's `matched` base stars on the grid over the frame (over the base stars'
+// bounding box when the size is unknown), against every base star `H` says the neighbour
+// could have shown.  A star counts once however many neighbour stars paired with it.
+static StarFit starFitOnGrid(const std::vector<cv::Point2f> &nb,
+                             const std::vector<cv::Point2f> &base, const cv::Mat &H,
+                             const std::vector<int> &matched,
+                             int imageWidth, int imageHeight) {
+    auto boundsOf = [&](const std::vector<cv::Point2f> &points) {
+        if (imageWidth > 0 && imageHeight > 0)
+            return cv::Rect2f(0, 0, (float)imageWidth, (float)imageHeight);
+        float minX = points[0].x, maxX = minX, minY = points[0].y, maxY = minY;
+        for (const auto &p : points) {
+            minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+            minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+        }
+        return cv::Rect2f(minX, minY, std::max(1.f, maxX - minX + 1),
+                          std::max(1.f, maxY - minY + 1));
+    };
+    const cv::Rect2f frame = boundsOf(base), neighborFrame = boundsOf(nb);
+    std::vector<char> isMatched(base.size(), 0);
+    for (int i : matched) isMatched[i] = 1;
+    std::vector<cv::Point2f> inNeighbor;
+    cv::perspectiveTransform(base, inNeighbor, H.inv());
+    StarFit fit;
+    for (size_t i = 0; i < base.size(); ++i) {
+        if (!isMatched[i] && !neighborFrame.contains(inNeighbor[i])) continue;
+        const int x = std::clamp((int)((base[i].x - frame.x) * STAR_FIT_COLUMNS / frame.width),
+                                 0, STAR_FIT_COLUMNS - 1);
+        const int y = std::clamp((int)((base[i].y - frame.y) * STAR_FIT_ROWS / frame.height),
+                                 0, STAR_FIT_ROWS - 1);
+        fit.available[(size_t)y * STAR_FIT_COLUMNS + x]++;
+        if (isMatched[i]) fit.matched[(size_t)y * STAR_FIT_COLUMNS + x]++;
+    }
+    return fit;
+}
+
+static void logStarFit(const StarFit &fit, int frameIndex, int neighborFrameIndex) {
+    std::string rows;
+    for (int y = 0; y < STAR_FIT_ROWS; ++y) {
+        rows += y ? " |" : "";
+        for (int x = 0; x < STAR_FIT_COLUMNS; ++x) {
+            const size_t cell = (size_t)y * STAR_FIT_COLUMNS + x;
+            rows += " " + std::to_string(fit.matched[cell]) + "/" +
+                    std::to_string(fit.available[cell]);
+        }
+    }
+    Log_d("frame %d sky star fit at offset %+d, matched/available by row:%s",
+          frameIndex, neighborFrameIndex - frameIndex, rows.c_str());
+}
+
 // A translation-only seed for a pair with no keypoint fit to start from: the most
 // common offset between the brightest stars of the two frames, out to
-// kStarSeedSearchRadius.  Rotation across the frame is left for the regional vote,
-// whose kStarVoteRadius covers it at the neighbour distances star aligns over.
+// `searchRadius` (kStarSeedSearchRadius at 24 MP).  Rotation across the frame is left for
+// the regional vote, whose radius covers it at the neighbour distances star aligns over.
 static constexpr int kStarSeedStars        = 1500;
 static constexpr int kStarSeedSearchRadius = 100;
 
 static cv::Mat translationSeedFromStars(const std::vector<cv::Point2f> &nb,
-                                        const std::vector<cv::Point2f> &base) {
+                                        const std::vector<cv::Point2f> &base,
+                                        int searchRadius) {
     const std::vector<cv::Point2f> nbBright(nb.begin(),
         nb.begin() + std::min<size_t>(nb.size(), kStarSeedStars));
     const std::vector<cv::Point2f> baseBright(base.begin(),
         base.begin() + std::min<size_t>(base.size(), kStarSeedStars));
-    const float r = (float)kStarSeedSearchRadius;
+    const float r = (float)searchRadius;
     const StarGrid grid(baseBright, r);
-    const int bins = 2 * kStarSeedSearchRadius + 1;
+    const int bins = 2 * searchRadius + 1;
     std::vector<int> hist((size_t)bins * bins, 0);
     for (const auto &p : nbBright) {
         grid.within(p, r, [&](int, cv::Point2f d) {
-            const int bx = std::clamp((int)std::lround(d.x) + kStarSeedSearchRadius, 0, bins - 1);
-            const int by = std::clamp((int)std::lround(d.y) + kStarSeedSearchRadius, 0, bins - 1);
+            const int bx = std::clamp((int)std::lround(d.x) + searchRadius, 0, bins - 1);
+            const int by = std::clamp((int)std::lround(d.y) + searchRadius, 0, bins - 1);
             hist[(size_t)by * bins + bx]++;
         });
     }
@@ -2203,8 +2286,8 @@ static cv::Mat translationSeedFromStars(const std::vector<cv::Point2f> &nb,
     histogramPeak(hist, bins, px, py, peak, contrast);
     if (peak < 20 || contrast < 6) return cv::Mat();
     cv::Mat seed = cv::Mat::eye(3, 3, CV_64F);
-    seed.at<double>(0, 2) = px - kStarSeedSearchRadius;
-    seed.at<double>(1, 2) = py - kStarSeedSearchRadius;
+    seed.at<double>(0, 2) = px - searchRadius;
+    seed.at<double>(1, 2) = py - searchRadius;
     return seed;
 }
 
@@ -2214,9 +2297,13 @@ static cv::Mat translationSeedFromStars(const std::vector<cv::Point2f> &nb,
 static cv::Mat refineSkyHomographyWithStars(const cv::Mat &keypointFit,
                                             const std::vector<cv::Point2f> &nb,
                                             const std::vector<cv::Point2f> &base,
-                                            int frameIndex, int neighborFrameIndex) {
+                                            int frameIndex, int neighborFrameIndex,
+                                            int imageWidth, int imageHeight, StarFit &fit) {
     if ((int)nb.size() < kStarMinPairs || (int)base.size() < kStarMinPairs) return cv::Mat();
-    const StarGrid baseGrid(base, kStarVoteRadius);
+    const double scale = alignmentFrameScale(imageWidth, imageHeight);
+    const float voteRadius = (float)(kStarVoteRadius * scale);
+    const int seedRadius = (int)std::lround(kStarSeedSearchRadius * scale);
+    const StarGrid baseGrid(base, voteRadius);
     // Both starting points, whichever explains more of the stars.  Not the keypoint fit
     // first and the vote only if it fails: in twilight the keypoint fit is often wrong in
     // a way the refinement can half-follow, and the half it finds can pass every other
@@ -2224,13 +2311,18 @@ static cv::Mat refineSkyHomographyWithStars(const cv::Mat &keypointFit,
     int pairs = 0; double rms = 0;
     cv::Mat refined;
     const char *from = "keypoint fit";
-    if (!keypointFit.empty()) refined = refineSkyFromSeed(nb, base, baseGrid, keypointFit, pairs, rms);
-    const cv::Mat seed = translationSeedFromStars(nb, base);
+    std::vector<int> matched, voteMatched;
+    if (!keypointFit.empty())
+        refined = refineSkyFromSeed(nb, base, baseGrid, keypointFit, voteRadius, pairs, rms,
+                                    matched);
+    const cv::Mat seed = translationSeedFromStars(nb, base, seedRadius);
     if (!seed.empty()) {
         int votePairs = 0; double voteRms = 0;
-        cv::Mat fromVote = refineSkyFromSeed(nb, base, baseGrid, seed, votePairs, voteRms);
+        cv::Mat fromVote = refineSkyFromSeed(nb, base, baseGrid, seed, voteRadius, votePairs,
+                                             voteRms, voteMatched);
         if (!fromVote.empty() && (refined.empty() || votePairs > pairs)) {
             refined = fromVote; pairs = votePairs; rms = voteRms;
+            matched.swap(voteMatched);
             from = "star translation vote";
         }
     }
@@ -2240,6 +2332,8 @@ static cv::Mat refineSkyHomographyWithStars(const cv::Mat &keypointFit,
     } else {
         Log_d("frame %d sky homography to %d refined from the %s: %d star pairs, %.2fpx rms",
               frameIndex, neighborFrameIndex, from, pairs, rms);
+        fit = starFitOnGrid(nb, base, refined, matched, imageWidth, imageHeight);
+        logStarFit(fit, frameIndex, neighborFrameIndex);
     }
     return refined;
 }
@@ -2295,7 +2389,10 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
                           int imageWidth, int imageHeight,
                           AlignmentUpdateFunc updateHandler, void *updateContext,
                           AlignmentWarpInfoData *outWarpInfos,
+                          double forcedGroundFocalLength,
+                          double *outGroundFocalLength,
                           const char **errorMsg) {
+    if (outGroundFocalLength) *outGroundFocalLength = 0;
     if (!baseKeypoints || !outWarpInfos) {
         if (errorMsg) *errorMsg = "not given keypoints on base frame";
         return 0;
@@ -2322,15 +2419,21 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
             outWarpInfos[ii].deviation = cv::norm(H - I, cv::NORM_L2);
             outWarpInfos[ii].alignmentState = AlignmentStateObjCHomographySuccess;
         };
+        auto recordStarFit = [&](int ii, const StarFit &fit) {
+            std::copy(fit.matched.begin(), fit.matched.end(), outWarpInfos[ii].starMatched);
+            std::copy(fit.available.begin(), fit.available.end(), outWarpInfos[ii].starAvailable);
+        };
         // The sky's stars, for when the keypoints alone cannot fit it at all —
         // twilight frames that SIFT finds next to nothing in.
         auto skyFromStarsAlone = [&](int ii) {
             if (alignmentType != AlignmentTypeSky) return false;
+            StarFit fit;
             cv::Mat H = refineSkyHomographyWithStars(
               cv::Mat(), neighbors[ii].keypoints->stars, baseKeypoints->stars,
-              frameIndex, neighbors[ii].frameIndex);
+              frameIndex, neighbors[ii].frameIndex, imageWidth, imageHeight, fit);
             if (H.empty()) return false;
             recordSuccess(ii, H);
+            recordStarFit(ii, fit);
             return true;
         };
 
@@ -2349,6 +2452,7 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
             outWarpInfos[ii].deviation = 0;
             outWarpInfos[ii].frameIndex = neighbors[ii].frameIndex;
             outWarpInfos[ii].alignmentState = AlignmentStateObjCUnableToDetectKeypoints;
+            recordStarFit(ii, StarFit());
 
             try {
                 if (!neighbors[ii].keypoints) continue;
@@ -2461,19 +2565,28 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 
         GroundCamera camera;
         if (alignmentType == AlignmentTypeEarth) {
-            std::vector<GroundPair> pairs;
-            for (int ii = 0; ii < neighborCount; ++ii) {
-                // a pair the consensus check would refuse anyway has nothing to add
-                if (!matched[ii] || (int)matchedNeighbor[ii].size() < kMinGroundInliers) continue;
-                pairs.push_back({&matchedNeighbor[ii], &matchedBase[ii],
-                                 pairSeed(frameIndex, neighbors[ii].frameIndex)});
-            }
             double f = kGroundFocalMaxWidths * imageWidth;
-            try {
-                f = calibrateGroundFocalLength(pairs, imageWidth, imageHeight, frameIndex);
-            } catch (const std::exception &e) {
-                Log_e("frame %d ground focal length calibration failed, fitting at %.0fpx: %s",
-                      frameIndex, f, e.what());
+            if (forcedGroundFocalLength > 0) {
+                f = forcedGroundFocalLength;
+            } else {
+                std::vector<GroundPair> pairs;
+                for (int ii = 0; ii < neighborCount; ++ii) {
+                    // a pair the consensus check would refuse anyway has nothing to add
+                    if (!matched[ii] || (int)matchedNeighbor[ii].size() < kMinGroundInliers) continue;
+                    pairs.push_back({&matchedNeighbor[ii], &matchedBase[ii],
+                                     pairSeed(frameIndex, neighbors[ii].frameIndex)});
+                }
+                try {
+                    const double calibrated =
+                      calibrateGroundFocalLength(pairs, imageWidth, imageHeight, frameIndex);
+                    if (calibrated > 0) {
+                        f = calibrated;
+                        if (outGroundFocalLength) *outGroundFocalLength = calibrated;
+                    }
+                } catch (const std::exception &e) {
+                    Log_e("frame %d ground focal length calibration failed, fitting at %.0fpx: %s",
+                          frameIndex, f, e.what());
+                }
             }
             camera = groundCamera(imageWidth, imageHeight, f);
         }
@@ -2494,10 +2607,16 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 
                     // The sky's keypoint fit is a starting point; its stars finish it.
                     if (alignmentType == AlignmentTypeSky) {
+                        StarFit fit;
                         cv::Mat refined = refineSkyHomographyWithStars(
                           fitted ? H : cv::Mat(), neighbors[ii].keypoints->stars,
-                          baseKeypoints->stars, frameIndex, neighbors[ii].frameIndex);
-                        if (!refined.empty()) { recordSuccess(ii, refined); continue; }
+                          baseKeypoints->stars, frameIndex, neighbors[ii].frameIndex,
+                          imageWidth, imageHeight, fit);
+                        if (!refined.empty()) {
+                            recordSuccess(ii, refined);
+                            recordStarFit(ii, fit);
+                            continue;
+                        }
                         if (fitted && starsOverruleThinSkyFit(
                               inlierMask, neighbors[ii].keypoints->stars.size(),
                               baseKeypoints->stars.size(), frameIndex,
@@ -2655,6 +2774,45 @@ static cv::Mat warpCoverage(const cv::Mat &probe, const cv::Mat &H, bool useGPU)
     return warpInto(probe, H, useGPU);
 }
 
+// --- Warped ground -------------------------------------------------------------
+//
+// Warping a neighbour to line its stars up moves its ground too, and can land it in the base
+// frame's sky.  The star merge treats those pixels as "no data", and the composite mask
+// (ia_star_sky_mask) counts them.  The CPU merge and the composite mask both go through this
+// one function, so they cannot disagree; the fused GPU kernels apply the same rule with their
+// own warp (see GPUAlignedMergeFunc).
+
+// 255 where the neighbour, warped by `H`, is sky: where the sky mask warped the same way comes
+// back at exactly 255.  INTER_LINEAR, so a pixel the image warp blends with any ground is ground,
+// and under an identity nothing shrinks.  A destination the warp does not reach stays 255, being
+// the coverage plane's business.
+static cv::Mat warpedNeighbourSky(const cv::Mat &sky, const cv::Mat &H) {
+    cv::Mat warped(sky.size(), CV_8UC1, cv::Scalar(255));
+    cv::warpPerspective(sky, warped, H, sky.size(), cv::INTER_LINEAR, cv::BORDER_TRANSPARENT);
+    cv::compare(warped, 255, warped, cv::CMP_EQ);
+    return warped;
+}
+
+MatWrapperRef ia_star_sky_mask(MatWrapperRef mask, const double *homographies, int count,
+                               int maxGround) {
+    if (!mask || mask->mat.empty() || mask->mat.type() != CV_8UC1 || count < 0 ||
+        (count > 0 && !homographies)) return nullptr;
+    try {
+        const cv::Mat &sky = mask->mat;
+        cv::Mat grounds = cv::Mat::zeros(sky.size(), CV_8UC1);
+        for (int i = 0; i < count; ++i) {
+            const cv::Mat H(3, 3, CV_64F, const_cast<double *>(homographies + 9 * i));
+            cv::Mat ground;
+            cv::bitwise_not(warpedNeighbourSky(sky, H), ground);
+            cv::add(grounds, cv::Scalar(1), grounds, ground);
+        }
+        cv::Mat result = sky.clone();
+        result.setTo(0, grounds > std::max(maxGround, 0));
+        return wrap(result);
+    } KHT_CATCH_LOG("ia_star_sky_mask")
+    return nullptr;
+}
+
 // Attempts the batched GPU aligned merge for one frame's RESIDENT (all-in-memory)
 // path only — see GPU_MERGE_BATCHING_FIX.md and GPUOps.swift's MetalGPUBackend.
 // alignedMerge for why this exists and how it is implemented. Decodes every
@@ -2667,6 +2825,9 @@ static cv::Mat warpCoverage(const cv::Mat &probe, const cv::Mat &H, bool useGPU)
 // final merge together, instead of `neighborCount * 2 + 1` separate round-trips,
 // and on unified memory it reads these decoded neighbours and writes `output` in
 // place, so all it costs in memory is what this function already holds.
+//
+// `groundMask` is the merge's ground mask (see ia_align_and_median_merge), empty for none;
+// the kernel applies it, so warped neighbour ground is "no data" here as on the CPU.
 //
 // Returns nullptr on any failure or unsupported case, including "no handler
 // registered" and "zero neighbours survived filtering" — the caller then runs the
@@ -2681,7 +2842,8 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
                                         int homographyCount,
                                         double outlierThreshold, bool includeAll,
                                         int loadConcurrency, int *outWarpCount,
-                                        const std::vector<exposure::Gain> &neighbourGains) {
+                                        const std::vector<exposure::Gain> &neighbourGains,
+                                        const cv::Mat &groundMask) {
     GPUAlignedMergeFunc gpuAlignedMerge = gpu_ops_get_aligned_merge();
     if (!gpuAlignedMerge) return nullptr;
     // The fused kernel (aligned_merge_u8/u16, see GPUOps.swift) binds at most 16
@@ -2766,8 +2928,11 @@ static MatWrapperRef tryGPUAlignedMerge(const cv::Mat &base, int baseFrameIndex,
         cv::Mat output(base.rows, base.cols, base.type());
         MatWrapperRef baseRef = wrapReadOnly(base);
         MatWrapperRef dstRef = wrapReadOnly(output);
+        MatWrapperRef maskRef = groundMask.empty() ? nullptr : wrapReadOnly(groundMask);
         const bool ok = gpuAlignedMerge(baseRef, presentNeighbours.data(), (int)presentNeighbours.size(),
-                                        homographies.data(), outlierThreshold, includeAll, dstRef);
+                                        homographies.data(), outlierThreshold, includeAll, maskRef,
+                                        dstRef);
+        if (maskRef) mat_wrapper_release(maskRef);
         mat_wrapper_release(baseRef);
         mat_wrapper_release(dstRef);
         if (ok) {
@@ -4251,6 +4416,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                                         MatWrapperRef levelMask,
                                         bool levelFromGround,
                                         int rowStart, int rowEnd,
+                                        MatWrapperRef groundMask,
                                         int *outWarpCount,
                                         const char **errorMsg) {
     if (outWarpCount) *outWarpCount = 0;
@@ -4271,6 +4437,14 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         const bool stream = streamingThresholdBytes > 0 &&
                             residentBytes > (uint64_t)streamingThresholdBytes;
 
+        // The base frame's sky (255), when the neighbours' warped ground is to be "no data"
+        // in it; empty otherwise, and under includeAll, which has no coverage to say it with.
+        cv::Mat baseSky;
+        if (groundMask && !includeAll && groundMask->mat.type() == CV_8UC1 &&
+            groundMask->mat.size() == base.size()) {
+            cv::compare(groundMask->mat, 255, baseSky, cv::CMP_EQ);
+        }
+
         // Exposure matching (see ExposureMatch.hpp).  Every gain stays 1 unless asked for and
         // the window's levels move, and then nothing below differs from a merge without it.
         exposure::Gain baseGain = exposure::unity();
@@ -4287,7 +4461,8 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
         // Only a band of rows was asked for, and this is the path that can give exactly that.
         if (rowStart >= 0 && rowEnd > rowStart && rowEnd <= base.rows &&
             (rowStart > 0 || rowEnd < base.rows) &&
-            !useGPU && !stream && !includeAll && !cloudAware && exactwarp::enabled()) {
+            !useGPU && !stream && !includeAll && !cloudAware && baseSky.empty() &&
+            exactwarp::enabled()) {
             MatWrapperRef banded = nullptr;
             if (alignAndMergeBand(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
                                   homographyValues, homographyCount, outlierThreshold,
@@ -4416,6 +4591,16 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
             // pixel and never asks.
             if (!includeAll) {
                 if (covered.empty()) covered = warpCoverage(coverageProbe, H->mat, useGPUForThisWarp);
+                // Ground this warp put in the base frame's sky is no sample either.  Below the
+                // base horizon nothing changes.
+                if (!baseSky.empty()) {
+                    cv::Mat ground;
+                    cv::bitwise_not(warpedNeighbourSky(groundMask->mat, H->mat), ground);
+                    cv::bitwise_and(ground, baseSky, ground);
+                    cv::bitwise_and(ground, covered, ground);
+                    warped.setTo(cv::Scalar::all(0), ground);
+                    covered.setTo(0, ground);
+                }
                 cv::bitwise_not(covered, covered);  // 255 where the warp reached nothing
                 std::lock_guard<std::mutex> lock(missesMutex);
                 cv::add(misses, cv::Scalar(1), misses, covered);
@@ -4476,7 +4661,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                       gainedBase, baseFrameIndex, neighbors, neighborCount,
                       homographyKeys, homographyValues, homographyCount,
                       outlierThreshold, includeAll, loadConcurrency, &gpuWarpCount,
-                      neighbourGains)) {
+                      neighbourGains, baseSky.empty() ? cv::Mat() : groundMask->mat)) {
                     if (outWarpCount) *outWarpCount = gpuWarpCount;
                     return refineClouds(mergeOrError(gpuResult, errorMsg,
                                                      "median merge produced no image"),

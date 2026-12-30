@@ -1108,6 +1108,17 @@ final public actor FrameOutlierProcessor {
         }
     }
 
+
+    /// The size at or below which a group whose center is `centerY` of the way down the frame
+    /// is trash without being classified.  `smallTrashMax` is in pixels at the reference size.
+    static func smallTrashFloor(_ smallTrashMax: Int,
+                                centerY: Double,
+                                width: Double,
+                                height: Double) -> Int
+    {
+        let factor = FrameScale(width: width, height: height).factor
+        return Int(Double(smallTrashMax)*factor*factor*(1.0 - centerY))
+    }
 }
 
 fileprivate func writeOutlierValuesCSVPrivate(to csvFilename: String,
@@ -1268,7 +1279,10 @@ fileprivate class OutlierClassifier {
                                  min at the bottom of the screen - 0
                                  
                                  */
-                                let minSize = Int(Double(smallTrashMax)*(1.0 - centerY))
+                                let minSize = FrameOutlierProcessor.smallTrashFloor(smallTrashMax,
+                                                                   centerY: centerY,
+                                                                   width: imageWidth,
+                                                                   height: imageHeight)
 
                                 // don't process smaller blobs any further
                                 if outlierGroup.size <= minSize {

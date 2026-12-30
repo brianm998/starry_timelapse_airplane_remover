@@ -64,8 +64,17 @@ struct ContentView: View {
         // that stack — no banner can ever be the reason this window changes size.  Measured
         // both ways while fixing exactly that bug; see the note on `.alert` below.
         .overlay(alignment: .top) {
-            if let warning = viewModel.bannerWarning {
-                WarningBannerView(warning: warning) { viewModel.dismissBanner() }
+            // one above the other, so that neither covers the other
+            VStack(spacing: 0) {
+                if let warning = viewModel.bannerWarning {
+                    WarningBannerView(warning: warning) { viewModel.dismissBanner() }
+                }
+                if !viewModel.isLoadingImageSequence,
+                   let sequence = viewModel.imageSequence,
+                   let message = sequence.versionWarning
+                {
+                    VersionWarningBannerView(message: message) { sequence.versionWarning = nil }
+                }
             }
         }
         // Critical `StarWarning`s — the machine is about to stop this run, or a previous run
@@ -90,6 +99,16 @@ struct ContentView: View {
             Button(localized("ui.ok")) { viewModel.acknowledgeWarning() }
         } message: {
             Text(viewModel.warningAlertText)
+        }
+        // Another star has the sequence that was being opened.  Open Anyway, since no lock may shut a user out of their work.
+        .alert(localized("ui.sequence_in_use_title"),
+               isPresented: Binding(get: { viewModel.sequenceInUse != nil },
+                                    set: { if !$0 { viewModel.sequenceInUse = nil } }),
+               presenting: viewModel.sequenceInUse) { notice in
+            Button(localized("ui.cancel"), role: .cancel) {}
+            Button(localized("ui.open_anyway")) { viewModel.openSequenceAnyway(notice) }
+        } message: { notice in
+            Text("\(notice.refusal.description)\n\n\(localized("ui.sequence_in_use_advice"))")
         }
         // The one critical warning with something to do about it, the report of a stopped run
         // that can be picked back up, is a sheet of our own: Restart Now has to sit above OK,
@@ -316,7 +335,7 @@ struct UserPreferencesEditingView: View {
                                 .foregroundColor(.white)
                             Spacer()
                             Toggle(isOn: Binding(
-                                get: { viewModel.userPreferences.showHorizonPainterInstructions ?? false },
+                                get: { viewModel.userPreferences.showHorizonPainterInstructions ?? true },
                                 set: { newValue in
                                     viewModel.userPreferences.showHorizonPainterInstructions = newValue
                                 }
@@ -519,6 +538,34 @@ struct WarningBannerView: View {
                         ? Color.red.opacity(0.94)
                         : Color.yellow.opacity(0.94))
           .cornerRadius(10)
+          .showsSystemCursorOverHorizonPainter()
+          .padding(.top, 10)
+    }
+}
+
+/// The open sequence was last processed by another star version (desktop `VersionWarningBanner`).  Fixed width, as `WarningBannerView`.
+struct VersionWarningBannerView: View {
+    let message: String
+    let dismiss: () -> Void
+
+    private static let width: CGFloat = 620
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(localized("ui.warning_banner", message))
+              .font(.caption)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(localized("ui.dismiss")) { dismiss() }
+              .buttonStyle(.plain)
+              .font(.caption)
+        }
+          .foregroundColor(.black)
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .frame(width: VersionWarningBannerView.width, alignment: .leading)
+          .background(Color.yellow.opacity(0.92))
+          .cornerRadius(8)
           .showsSystemCursorOverHorizonPainter()
           .padding(.top, 10)
     }

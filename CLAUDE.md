@@ -25,6 +25,9 @@ will notice but the user who reads that language.
 - Check with `i18n/check.py` before finishing. Its "same as English" count per language sits at
   roughly 40 (the exceptions above); if it rises, look at what you added.
 
+`horizon_review/` is the owner's own review tool, not part of star: it is English only, so its strings
+don't go in the catalogue (owner decision 2026-12-28).
+
 ## Swift and Kotlin clients change together
 
 The macOS gui (`gui/`, SwiftUI) and the desktop client (`star-desktop/`, Kotlin/Compose) are two
@@ -32,6 +35,8 @@ front ends to the same program. A user-facing change to one — a screen's wordi
 colours, buttons, estimates, dialogs — is made to the other in the same change, with the same
 behaviour and the same catalogue keys, and each side's tests updated. Don't ship one and leave
 the other "for later"; if a platform genuinely cannot do something, say so in the change.
+
+`horizon_review/` is macOS only and has no Kotlin twin: it is the owner's review tool, not part of star (owner decision 2026-12-28).
 
 ## No pull requests for internal work
 

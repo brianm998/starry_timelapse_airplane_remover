@@ -15,6 +15,7 @@ import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.proto.BoundingBox
 import com.star.proto.CleanMethod
 import com.star.proto.Envelope
+import com.star.proto.FrameError
 import com.star.proto.FrameInfo
 import com.star.proto.FrameRef
 import com.star.proto.ImageRef
@@ -61,8 +62,14 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
 
     val areaRequests = CopyOnWriteArrayList<SetOutlierDecisionsInAreaRequest>()
 
+    /** While set, a range decision is answered as if these frames failed: the others are decided. */
+    @Volatile var failingAreaFrames: Set<Int> = emptySet()
+
     /** (frame index, group id) → what has been decided for it. */
     private val decided = ConcurrentHashMap<Pair<Int, Int>, RemoveReason>()
+
+    /** The trashed groups of every frame, which `Outlier.ListTrash` answers with. */
+    @Volatile var trash: List<OutlierGroup> = emptyList()
 
     /** How many group lists have been asked for. */
     val listRequests = AtomicInteger()
@@ -132,11 +139,12 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
         }
     }
 
-    fun sequence(frameCount: Int): SequenceViewModel {
+    fun sequence(frameCount: Int, onError: (String) -> Unit = {}): SequenceViewModel {
         val info = SessionInfo.newBuilder().setSessionId("s").setFrameCount(frameCount).setImageWidth(100).setImageHeight(100).build()
         return SequenceViewModel(
             scope, info, FrameRepository { StarClient(conn) }, ProcessingRepository(scope) { null },
             OutlierRepository { StarClient(conn) }, ImageCache(), ExportRepository { null }, HorizonRepository { null },
+            onError = onError,
         )
     }
 
@@ -159,6 +167,7 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
                 listRequests.incrementAndGet()
                 replyWhen(gate, request, list.build())
             }
+            "Outlier.ListTrash" -> reply(request, OutlierGroupList.newBuilder().addAllGroups(trash).build())
             "Outlier.SetDecisions" -> {
                 val set = SetOutlierDecisionsRequest.parseFrom(request.payload)
                 set.decisionsList.forEach { decide(set.frameIndex, it.groupId, it.decision) }
@@ -175,8 +184,16 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
             "Outlier.SetDecisionsInArea" -> {
                 val area = SetOutlierDecisionsInAreaRequest.parseFrom(request.payload)
                 areaRequests += area
-                decide(area.startIndex, 1, if (area.shouldRemove) RemoveReason.RR_USER_REMOVE else RemoveReason.RR_USER_KEEP)
-                reply(request, MultiFrameDecisionsResponse.newBuilder().addFrames(info(area.startIndex)).build())
+                val answer = MultiFrameDecisionsResponse.newBuilder()
+                for (index in area.startIndex..area.endIndex) {
+                    if (index in failingAreaFrames) {
+                        answer.addErrors(FrameError.newBuilder().setFrameIndex(index).setMessage("unreadable $index"))
+                    } else {
+                        decide(index, 1, if (area.shouldRemove) RemoveReason.RR_USER_REMOVE else RemoveReason.RR_USER_KEEP)
+                        answer.addFrames(info(index))
+                    }
+                }
+                reply(request, answer.build())
             }
             "Frame.GetOutlierLabelImage" -> thread(isDaemon = true) {
                 releaseLabels.await()

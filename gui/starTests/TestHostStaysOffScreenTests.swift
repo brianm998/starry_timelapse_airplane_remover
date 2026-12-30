@@ -16,4 +16,11 @@ final class TestHostStaysOffScreenTests: XCTestCase {
         XCTAssertEqual(NSApp.activationPolicy(), .prohibited)
         XCTAssertEqual(NSApp.windows.filter(\.isVisible).map(\.title), [])
     }
+
+    /// AppKit animates a window in and out on a thread of its own, which never finishes for a window on no display.
+    @MainActor func testATestWindowDoesNotAnimate() {
+        let window = OffDisplayWindow(contentRect: OffDisplayWindow.farAway, styleMask: [.titled, .closable],
+                                      backing: .buffered, defer: false)
+        XCTAssertEqual(window.animationBehavior, .none)
+    }
 }

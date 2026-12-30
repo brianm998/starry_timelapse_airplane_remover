@@ -25,8 +25,6 @@ class HelpRequestModel(
     /** `jvm.version`, `jvm.vendor`, `desktop.version`: what only this client knows. */
     private val extra: Map<String, String>,
     private val onClose: () -> Unit = {},
-    /** The folder the engine's logs are in, for "Open folder"; null when unknown. */
-    private val logsFolder: () -> File? = { null },
     private val reveal: (File) -> Boolean = FileReveal::reveal,
 ) {
     sealed interface State {
@@ -49,6 +47,9 @@ class HelpRequestModel(
     var attachLogs by mutableStateOf(false)
     /** The files the engine would attach, newest first; empty until it has answered. */
     var logFiles: List<HelpLogFile> by mutableStateOf(emptyList())
+        private set
+    /** The folder of [logFiles], for "Open folder"; null until the engine has said. */
+    var logFolder: File? = null
         private set
     /** The system details that will be sent; empty until the engine has answered. */
     var preview: List<HelpSystemEntry> by mutableStateOf(emptyList())
@@ -77,13 +78,17 @@ class HelpRequestModel(
 
     /** Shows the first log in the file manager (its folder when there is none), so the user can read the logs first. */
     fun showLogs() {
-        val folder = logsFolder() ?: return
+        val folder = logFolder ?: return
         val target = logFiles.firstOrNull()?.let { File(folder, it.name) }?.takeIf { it.exists() } ?: folder
         scope.launch { val _ = withContext(Dispatchers.IO) { reveal(target) } }
     }
 
     fun appear() {
-        scope.launch { logFiles = runCatching { repository.listLogs() }.getOrDefault(emptyList()) }
+        scope.launch {
+            val listed = runCatching { repository.listLogs() }.getOrNull() ?: return@launch
+            logFolder = listed.folder.takeIf { it.isNotEmpty() }?.let(::File)
+            logFiles = listed.files
+        }
         scope.launch { preview = runCatching { repository.systemReport(extra) }.getOrDefault(emptyList()) }
     }
 

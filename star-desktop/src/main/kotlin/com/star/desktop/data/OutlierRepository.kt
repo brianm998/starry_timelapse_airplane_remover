@@ -33,6 +33,10 @@ class OutlierRepository(private val clientProvider: () -> StarClient?) {
             emptyList()
         }
 
+    /** The frame's trashed groups, which [list] leaves out. */
+    suspend fun listTrash(sessionId: String, frameIndex: Int): List<OutlierGroup> =
+        c().listTrashOutliers(sessionId, frameIndex).groupsList
+
     /** Each of [groupIds]' decision-tree features and classifier score in a frame (all its groups when empty); a group's size in pixels is on the group. */
     suspend fun features(sessionId: String, frameIndex: Int, groupIds: List<Int> = emptyList()): List<com.star.proto.OutlierFeatureRow> =
         c().getOutlierFeatures(sessionId, frameIndex, groupIds).rowsList

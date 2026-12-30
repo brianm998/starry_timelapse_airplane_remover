@@ -480,8 +480,17 @@ public final class ImageSequenceViewModel {
                                                          viewWidth: width,
                                                          viewHeight: height,
                                                          interaction: interaction)
+                if frames.indices.contains(frame.frameIndex) { noteHorizonReferenceSaved(frames[frame.frameIndex]) }
             }
         }
+    }
+
+    /// What every saved reference horizon records: the frame has a user horizon (which the next save counts as a reference, and
+    /// the "Show:" picker offers) and its overlays show it.
+    func noteHorizonReferenceSaved(_ frameView: FrameViewModel) {
+        frameView.existingImages.insert(.userHorizon)
+        frameView.refreshHorizonOverlay()
+        frameView.refreshFrameHorizonOverlay()
     }
 
     /// The one frame view holding full-size horizon lines: the current frame while the edit view is up.
@@ -599,10 +608,40 @@ public final class ImageSequenceViewModel {
             || (sequenceProgressModalShowing && !isProcessingFrames)
     }
 
+    /// Mirrors of dialogs whose presentation is `@State` of the view that raises them, so
+    /// `isDialogUp` can count them.
+    var toolHelpShowing = false
+    var changeModeShowing = false
+    var customLimitsShowing = false
+
+    /// A dialog is on screen, so no single-key hotkey acts.  Every sheet, alert and popover of the
+    /// main window is counted here or in `ViewModel.isAppDialogUp` (`DialogHotkeyTests` holds the
+    /// list).  Banners, the secondary windows and the horizon painter are not dialogs.
+    var isDialogUp: Bool {
+        presentsInitialInstructions || shouldShowProcessingSettings || renderVideoSheetShowing
+          || preProcessingRenderPromptShowing || postProcessingRenderPromptShowing
+          || multiSelectSheetShowing || multiChoiceSheetShowing
+          || isHorizonSubmissionPromptUp || presentsRefinementPrompt || pendingHorizonFrameChange != nil
+          || toolHelpShowing || changeModeShowing || customLimitsShowing
+          || showErrorAlert || isProcessingModalUp
+          || (topViewModel?.isAppDialogUp ?? false)
+    }
+
     /// Whether the single-key menu shortcuts (modes, tools, remove/keep/render ...) act.
-    /// Off under a modal, and off while painting a horizon, where `s` would leave the
+    /// Off under a dialog, and off while painting a horizon, where `s` would leave the
     /// edit aside and `space` or `r` would change what is happening under the brush.
-    var menuHotkeysEnabled: Bool { !isProcessingModalUp && !isShowingHorizonPainter }
+    var menuHotkeysEnabled: Bool { !isDialogUp && !isShowingHorizonPainter }
+
+    /// Tab, caught outside the menu (`TabCatcher`).  False, and nothing done, under a dialog.
+    func handleTab() -> Bool {
+        guard !isDialogUp else { return false }
+        toggleSidePanels()
+        return true
+    }
+
+    /// The commands that write one frame's image at once (Render This Frame, the one-frame decision tree) are off during a
+    /// run, which writes the frames itself.
+    var canWriteOneFrame: Bool { menuHotkeysEnabled && !isProcessingFrames }
 
     /// The user answered the "change frame?" alert: yes.
     func confirmHorizonFrameChange() {
@@ -709,18 +748,31 @@ public final class ImageSequenceViewModel {
               if let override { return override() }
               return sequence.map { LiveHorizonSubmissionBackend(config: current, imageSequence: $0) }
           },
-          preview: { index in
+          preview: { index, thumbnail in
               guard let sequence else { return nil }
               let paths = await sequence.filenames
               guard paths.indices.contains(index) else { return nil }
-              return await HorizonSubmissionPreview.load(paths[index])
+              return await HorizonSubmissionPreview.load(paths[index], maxPixelSize: thumbnail ? 200 : 1200)
+          },
+          line: { [weak self] index, width, height in
+              guard let frame = await self?.horizonSubmissionFrame(index) else { return nil }
+              do {
+                  return try await frame.loadExistingHorizonReferenceAsViewY(viewWidth: width, viewHeight: height)
+              } catch {
+                  Log.w("horizon submission: could not read the horizon of frame \(index): \(error)")
+                  return nil
+              }
           },
           send: { backend, options, count in uploads.submit(backend, options, horizonCount: count) },
-          reopen: { [weak self] request in self?.backToHorizonPainting(request) })
+          reopen: { [weak self] request, shown in self?.backToHorizonPainting(request, frameIndex: shown) })
     }
 
-    /// The dialog's *Back to painting*: the painter again, on the frame last saved, which loads what was saved there.
-    func backToHorizonPainting(_ request: HorizonSubmissionRequest) {
+    private func horizonSubmissionFrame(_ index: Int) -> FrameAirplaneRemover? {
+        frames.indices.contains(index) ? frames[index].frame : nil
+    }
+
+    /// The dialog's *Back to painting*: the painter again, on the frame the dialog shows, which loads what was saved there.
+    func backToHorizonPainting(_ request: HorizonSubmissionRequest, frameIndex: Int) {
         if let indices = request.startupIndices {
             horizonPainterStartupFrameIndices = indices
             horizonPainterStartupFramePosition = max(0, indices.count - 1)
@@ -731,7 +783,7 @@ public final class ImageSequenceViewModel {
         }
         shouldShowInitialInstructions = false
         horizonFrameChangeApproved = true
-        currentIndex = request.savedFrameIndex
+        currentIndex = frameIndex
         horizonFrameChangeApproved = false
         interactionMode = .edit
         isShowingHorizonPainter = true
@@ -2098,6 +2150,15 @@ public final class ImageSequenceViewModel {
 
     var shouldShowInitialInstructions: Bool = false
 
+    /// Set when the sequence was last processed by another star version, until the user dismisses the banner.
+    var versionWarning: String? = nil
+
+    /// Nil when the versions match or either is unknown (desktop `versionMismatchWarning`).
+    static func versionMismatchWarning(sessionVersion: String?, running: String = Config.latestVersion) -> String? {
+        guard let sessionVersion, !sessionVersion.isEmpty, !running.isEmpty, sessionVersion != running else { return nil }
+        return localized("ui.sequence_processed_with_other_version", sessionVersion, running)
+    }
+
     var shouldShowProcessingSettings: Bool = false
 
     // MARK: - Settings changed over work already done
@@ -2394,7 +2455,7 @@ public final class ImageSequenceViewModel {
             // Opening the folder again keeps its saved settings.
             config = Config.reopened(saved: saved, location: config)
             if let videoInfo {
-                config.set(videoInfo: videoInfo)
+                config.set(reopenedVideoInfo: videoInfo)
             }
         } else {
             if let videoInfo {
@@ -2457,6 +2518,9 @@ public final class ImageSequenceViewModel {
         Log.i("DEINIT")
     }
     
+    /// Keeps other star processes off this sequence while it is open; given up once it is closed and written out.
+    @ObservationIgnored private(set) var sequenceClaim: SequenceClaim?
+
     private var matInstancesTask: Task<Void,Never>? = nil
 
     /// Set by `disable()`: the sequence is closed, and nothing more is started for it.
@@ -2498,6 +2562,9 @@ public final class ImageSequenceViewModel {
 
         var config = configManager.config()
 
+        // before anything of the sequence's is written
+        let claim = try viewModel.claimSequence(folder: config.tempOutputPath)
+
         // turn on previews if they're off as the gui needs them
         if !config.writeFramePreviewFiles {
             config.writeFramePreviewFiles = true
@@ -2506,6 +2573,7 @@ public final class ImageSequenceViewModel {
 
         self.init(viewModel: viewModel, configManager: configManager,
                   trashLevel: trashLevel, smallTrashMax: smallTrashMax)
+        self.sequenceClaim = claim
 
         // A sequence being re-opened has its config.json already, so it is listed before anything of it is loaded.  A new one has
         // none yet, and is listed when `openSequence` first writes it.
@@ -2513,8 +2581,13 @@ public final class ImageSequenceViewModel {
 
         Log.d("loaded config \(config.imageSequenceDirname)")
 
-        try await openSequence(configManager: configManager, config: config,
-                               frameSource: frameSource, closure: closure)
+        do {
+            try await openSequence(configManager: configManager, config: config,
+                                   frameSource: frameSource, closure: closure)
+        } catch {
+            claim.release()
+            throw error
+        }
     }
 
     /// The settings half of opening a sequence: every stored property from the config, and
@@ -2589,6 +2662,8 @@ public final class ImageSequenceViewModel {
         //
         
         self.config = configManager
+        // before anything records this run's version in the sequence
+        self.versionWarning = Self.versionMismatchWarning(sessionVersion: configManager.config().starVersion)
 
         let ignoreLowerPixels = config.ignoreLowerPixels 
         self.ignoreLowerPixels = CGFloat(ignoreLowerPixels) // XXX need to sync back the other dir
@@ -4144,6 +4219,16 @@ public final class ImageSequenceViewModel {
             await self.frameSaveQueue.readyToSave(frame: frame) {
                 await closure?()
             }
+        }
+    }
+
+    /// Write `frame`'s finished image now, not after the save queue's wait, and show it again.
+    func renderAtOnce(frame: FrameAirplaneRemover,
+                      then: (@Sendable () async -> Void)? = nil) async throws
+    {
+        try await render(frame: frame, now: true) {
+            await self.refresh(frame: frame)
+            await then?()
         }
     }
 

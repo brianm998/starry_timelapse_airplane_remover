@@ -4,7 +4,8 @@
 
  Coordinate descent from the defaults over the chosen parameters, minimizing the mean over
  samples of `mean_error_pct + 0.25 * p95_error_pct` of the per-frame path (a sample with only
- approximate masks has no such error: its `sky_miss_pct + ground_leak_pct` stands in).  For each
+ approximate masks has no such error: its `sky_miss_pct + ground_leak_pct` stands in; a sample
+ with both takes the frame-weighted mean of the two costs).  For each
  dev scene group G the search sees only the other groups; G is then scored with the tuned and
  with the default parameters.  Holdout is never loaded for scoring.  Nothing here changes a
  shipped default.
@@ -234,6 +235,28 @@ struct CorpusTuner: Sendable {
         return (m["sky_miss_pct"] ?? 0) + (m["ground_leak_pct"] ?? 0)
     }
 
+    /// One sample's per-frame result: `cost` and each metric are frame-weighted means over its
+    /// rows (one per precision), a metric over the rows that have it.
+    struct Score: Sendable {
+        let cost: Double
+        let metrics: Metrics
+
+        init(_ rows: [EvalSampleRow]) {
+            func weighted(_ values: [(Double, Int)]) -> Double {
+                values.reduce(0) { $0 + $1.0 * Double($1.1) } / Double(values.reduce(0) { $0 + $1.1 })
+            }
+            if rows.count == 1 {
+                cost = CorpusTuner.cost(rows[0].metrics)
+                metrics = rows[0].metrics
+                return
+            }
+            cost = weighted(rows.map { (CorpusTuner.cost($0.metrics), $0.frameCount) })
+            metrics = Dictionary(uniqueKeysWithValues: Set(rows.flatMap(\.metrics.keys)).map { key in
+                (key, weighted(rows.compactMap { row in row.metrics[key].map { ($0, row.frameCount) } }))
+            })
+        }
+    }
+
     /// Tunes and writes `tune.json` and `tune.md` into `outDir`.
     @discardableResult
     func run(root: String, manifestPath: String, specs: [String], outDir: String, starSHA: String,
@@ -249,24 +272,24 @@ struct CorpusTuner: Sendable {
             throw CorpusError("Leave-one-group-out needs at least 2 dev scene groups, found \(groups.count)")
         }
 
-        // Per candidate (canonical choice), each dev sample's metrics.
-        var cache: [String: [String: Metrics]] = [:]
+        // Per candidate (canonical choice), each dev sample's score.
+        var cache: [String: [String: Score]] = [:]
         func key(_ choice: [String: String]) -> String {
             choice.keys.sorted().map { "\($0)=\(choice[$0]!)" }.joined(separator: "|")
         }
-        func scores(_ choice: [String: String]) async throws -> [String: Metrics] {
+        func scores(_ choice: [String: String]) async throws -> [String: Score] {
             let k = key(choice)
             if let hit = cache[k] { return hit }
             progress("evaluating \(k.isEmpty ? "defaults" : k)")
             var evaluator = CorpusEvaluator(detectors: detectors(TuneSpace.params(choice)), full: full, jobs: jobs)
             evaluator.cacheDir = nil
-            var out: [String: Metrics] = [:]
-            for s in samples { out[s.id] = try await evaluator.evaluatePerFrame(s).metrics }
+            var out: [String: Score] = [:]
+            for s in samples { out[s.id] = Score(try await evaluator.evaluatePerFrame(s)) }
             cache[k] = out
             return out
         }
-        func mean(_ table: [String: Metrics], _ ids: [String]) -> Double {
-            ids.map { CorpusTuner.cost(table[$0]!) }.reduce(0, +) / Double(ids.count)
+        func mean(_ table: [String: Score], _ ids: [String]) -> Double {
+            ids.map { table[$0]!.cost }.reduce(0, +) / Double(ids.count)
         }
 
         let defaults = Dictionary(uniqueKeysWithValues: space.map {
@@ -294,8 +317,8 @@ struct CorpusTuner: Sendable {
             let base = try await scores(defaults)
             folds.append(TuneFold(
                 heldOut: g, trainGroups: groups.filter { $0 != g }, chosen: current,
-                defaultMetrics: CorpusScoring.mean(test.map { base[$0]! }),
-                tunedMetrics: CorpusScoring.mean(test.map { tuned[$0]! }),
+                defaultMetrics: CorpusScoring.mean(test.map { base[$0]!.metrics }),
+                tunedMetrics: CorpusScoring.mean(test.map { tuned[$0]!.metrics }),
                 defaultCost: mean(base, test), tunedCost: mean(tuned, test),
                 trainDefaultCost: mean(base, train), trainTunedCost: best))
         }

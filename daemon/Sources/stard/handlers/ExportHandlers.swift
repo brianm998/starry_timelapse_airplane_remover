@@ -156,14 +156,13 @@ enum ExportHandlers {
             var cc = Star_V1_CodecCaps()
             cc.codec = codec.rawValue
             cc.description_p = codec.description
+            cc.defaultMuxers = codec.defaultMuxers.map { $0.rawValue }
             for enc in codec.availableEncoders {
                 var ec = Star_V1_EncoderCaps()
                 ec.encoder       = enc.rawValue
                 ec.description_p = enc.description
-                let formats = VideoExport.prioritized(
-                    enc.usablePixelFormats.map { $0.rawValue }, preferred: VideoExport.preferredPixelFormats)
-                let muxers = VideoExport.prioritized(
-                    enc.supportedMuxers.map { $0.rawValue }, preferred: VideoExport.preferredMuxers)
+                let formats = enc.renderPixelFormats.map { $0.rawValue }
+                let muxers = enc.renderMuxers.map { $0.rawValue }
                 ec.pixelFormats = formats
                 ec.muxers       = muxers
                 for name in formats {
@@ -279,7 +278,7 @@ enum ExportHandlers {
             let opened = await session.videoInfo
             let vi = videoInfo(for: req.settings, opened: opened, config: config)
             guard vi.frameRate.rawValue > 0 else {
-                await transport.sendError(id: id, message: "invalid frame rate \(vi.frameRate.rawValue)")
+                await transport.sendError(id: id, message: localized("error.invalid_frame_rate", vi.frameRate.rawString))
                 return
             }
 
@@ -312,9 +311,8 @@ enum ExportHandlers {
             let frameDir  = config.outputSequenceDirname
             let found     = VideoExport.finalFrames(outputDir: frameDir, sourceFilenames: filenames)
             guard !found.files.isEmpty else {
-                await transport.sendError(
-                    id: id,
-                    message: "nothing to export: no processed frames found in \(frameDir); process the sequence first")
+                Log.w("Export.Video: no processed frames found in \(frameDir)")
+                await transport.sendError(id: id, message: localized("ui.render_video_no_frames"))
                 return
             }
             if let refusal = VideoExport.targetRefusal(

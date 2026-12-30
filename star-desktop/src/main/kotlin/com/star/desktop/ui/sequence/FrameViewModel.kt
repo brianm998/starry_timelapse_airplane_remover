@@ -311,6 +311,7 @@ class FrameViewModel(
             runCatching {
                 outliers.setDecisionsInArea(sessionId, frameIndex, frameIndex, shouldRemove, startX, startY, endX, endY, includingTrash = includingTrash)
             }
+                .onSuccess { answer -> answer.errorsList.firstOrNull()?.let { onError(localized("ui.error_processing_frame", it.frameIndex, it.message)) } }
                 .onFailure { reportFailure(it) }
             load(force = true) // which brings the new counts along with the new decisions
         }
@@ -319,6 +320,17 @@ class FrameViewModel(
     /** The groups an Information drag over a box lists: those wholly inside it, largest first. */
     fun groupsInBox(startX: Float, startY: Float, endX: Float, endY: Float): List<OutlierGroup> =
         com.star.desktop.domain.groupsInsideBox(_groups.value, startX, startY, endX, endY)
+
+    /** The trashed groups wholly inside the box. A failure is shown, and lists none. */
+    suspend fun trashInBox(startX: Float, startY: Float, endX: Float, endY: Float): List<OutlierGroup> =
+        try {
+            com.star.desktop.domain.groupsInsideBox(outliers.listTrash(sessionId, frameIndex), startX, startY, endX, endY)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            reportFailure(e)
+            emptyList()
+        }
 
     /**
      * Run the decision-tree classifier over this frame's outliers (macOS "Decision Tree All" / "DT Auto Only"),

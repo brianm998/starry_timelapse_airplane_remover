@@ -16,11 +16,8 @@ struct ApplyAllDecisionTreeButton: View {
                         await frame.loadOutliersWithNeighbours()
                         _ = await frame.applyDecisionTreeToAllOutliers(overwrite: !viewModel.classifyOnlyUnclassified,
                                                                        minimumSize: viewModel.minimumClassificationSize)
-                        try await viewModel.render(frame: frame) {
-                            Task {
-                                await viewModel.refresh(frame: frame)
-                                await frameView.setOutlierGroups()
-                            }
+                        try await viewModel.renderAtOnce(frame: frame) {
+                            await frameView.setOutlierGroups()
                         }
                     } else {
                         Log.w("no current frame to apply the decision tree to")
@@ -30,11 +27,9 @@ struct ApplyAllDecisionTreeButton: View {
                 }
             }
         }
-        let shortcutKey: KeyEquivalent = "d"
         return Button(action: action) {
             Text(localized("ui.decision_tree_all"))
         }
-          .keyboardShortcut(shortcutKey, modifiers: [])
           .help(localized("ui.apply_the_outlier_group_decision_tree_to_all"))
     }
 }

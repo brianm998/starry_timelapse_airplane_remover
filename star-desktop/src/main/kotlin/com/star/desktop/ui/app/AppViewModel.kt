@@ -209,6 +209,10 @@ internal fun initialConfigBeside(source: String, detection: com.star.proto.Detec
 /** The preference the macOS app stores under the same name: where "Load Video from URL…" last saved. */
 private const val LAST_DOWNLOAD_FOLDER_KEY = "lastDownloadFolder"
 
+/** The engine's error codes for an open another star's claim refuses, and for a cleanup refused before anything is deleted. */
+private const val SEQUENCE_IN_USE = 423
+private const val CLEANUP_REFUSED = 409
+
 /**
  * Root app state (macOS `ViewModel`): owns the engine, repositories, prefs, and the current screen.
  * Engine status is collected in its own coroutine; opening a source routes Initial → Loading →
@@ -279,18 +283,34 @@ class AppViewModel(
             makeDialog = { request ->
                 com.star.desktop.domain.HorizonSubmissionDialogModel(
                     scope, request, stationary, svm.sessionId, horizonSubmissionRepo,
-                    loadPreview = { svm.loadThumb(request.preview.frameIndex) },
+                    loadPicture = { index, thumbnail -> svm.loadThumb(index, thumbnail = thumbnail) },
+                    loadLine = { index -> savedHorizonLine(svm, index) },
                 )
             },
             send = { options, count -> horizonUploads.submit(svm.sessionId, options, count) },
-            reopen = { backToHorizonPainting(svm, it) },
+            reopen = { request, shown -> backToHorizonPainting(svm, request, shown) },
         )
     }
 
-    /** The dialog's "Back to painting": the painter again, on the frame last saved, which loads what was saved there. */
-    private fun backToHorizonPainting(svm: SequenceViewModel, request: com.star.desktop.domain.HorizonSubmissionRequest) {
+    /** The reference saved on disk for [frameIndex], in image space; null when there is none or the engine cannot say. */
+    private suspend fun savedHorizonLine(svm: SequenceViewModel, frameIndex: Int): com.star.desktop.domain.HorizonSave? {
+        val reference = try {
+            svm.horizon.getReference(svm.sessionId, frameIndex)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w("Horizon") { "could not read the horizon of frame $frameIndex: ${e.message}" }
+            return null
+        }
+        if (!reference.exists) return null
+        val columns = reference.columns
+        return com.star.desktop.domain.HorizonSave(frameIndex, false, columns.horizonYList, columns.spaceWidth, columns.spaceHeight)
+    }
+
+    /** The dialog's "Back to painting": the painter again, on the frame the dialog shows, which loads what was saved there. */
+    private fun backToHorizonPainting(svm: SequenceViewModel, request: com.star.desktop.domain.HorizonSubmissionRequest, frameIndex: Int) {
         if (currentSequence !== svm) return
-        svm.backToHorizonPainting(request.savedFrameIndex, request.startupIndices)
+        svm.backToHorizonPainting(frameIndex, request.startupIndices)
         request.startupIndices?.let { indices ->
             _startupStep.value = null
             scope.launch { recordStartupHorizonProgress(indices, svm.startupHorizonPosition.value) }
@@ -626,6 +646,12 @@ class AppViewModel(
         _cleanupInProgress.value = true
         scope.launch {
             val outcome = try { runCatching { sessions.cleanupRun(prompt.videoPath) } } finally { _cleanupInProgress.value = false }
+            // refused (another star has the sequence, or a video is still being written): nothing was deleted and the session stays
+            val refusal = outcome.exceptionOrNull() as? com.star.desktop.engine.StarRpcException
+            if (refusal?.code == CLEANUP_REFUSED) {
+                _error.value = refusal.detail
+                return@launch
+            }
             _cleanedUpAfterRender.value = true
             outcome
                 .onSuccess { if (it.error.isNotEmpty()) _error.value = localized("ui.intermediate_files_delete_failed", it.error) }
@@ -823,7 +849,6 @@ class AppViewModel(
         if (_helpDialog.value != null) return
         _helpDialog.value = com.star.desktop.domain.HelpRequestModel(
             scope, helpRepo, com.star.desktop.domain.HelpRequestModel.extraFor(runningVersion), onClose = { _helpDialog.value = null },
-            logsFolder = { java.io.File(engine.engineLogPath).parentFile },
         )
     }
 
@@ -1180,7 +1205,6 @@ class AppViewModel(
     private fun applyRemovalChoices(cleanMethod: CleanMethod? = null, allowEarthAlignment: Boolean = true): Deferred<String?> =
         configEdits.edit { withRemovalChoices(it, cleanMethod, allowEarthAlignment) }
 
-    // Above `init`, which may already open something: an initializer further down would reset these after it had.
     /** The order opens, closes and the quit happen in. */
     private val lifecycle = SessionLifecycle(scope) { sessions.close() }
 
@@ -1193,48 +1217,8 @@ class AppViewModel(
     /** Counts the sources asked to be opened, so that one still being looked at when another is chosen is dropped. */
     private var openRequest = 0L
 
-    init {
-        scope.launch { engine.start() }
-        // Once, when the engine has said what version this is.
-        scope.launch {
-            val connected = engine.status.first { it is EngineStatus.Connected } as EngineStatus.Connected
-            _newRelease.value = releaseCheck(connected.daemonVersion)
-        }
-        // A fresh engine starts at its own log level: the one chosen in the Debug window is said to it again.
-        scope.launch { engine.status.collect { if (it is EngineStatus.Connected) debugLog.reapplyToEngine() } }
-        // Asking for the uploads' progress is what carries on those left unfinished.
-        if (resumeHorizonUploads) {
-            scope.launch { engine.status.collectLatest { if (it is EngineStatus.Connected) horizonUploads.resume() } }
-        }
-        scope.launch {
-            // Latest wins: these describe the machine's current state, so an older one being
-            // replaced by a newer is right. The user can dismiss, and the next one re-raises.
-            engine.warnings.collect { report(it) }
-        }
-        scope.launch {
-            engine.status.collect { st ->
-                // Engine died: say why and offer Restart. With a session open, don't tear it down yet —
-                // restart re-opens it via OpenConfig. On the start screen this is the only place the
-                // reason appears at all: an engine that failed to come up used to show just a red
-                // "engine stopped" badge, and the user found out only by trying to open something and
-                // getting "RPC error -1: engine not connected". A deliberate stop or
-                // restart never publishes Failed.
-                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening) {
-                    _engineDown.value = st.message
-                }
-            }
-        }
-        if (autoOpenPath != null) {
-            when (com.star.desktop.ui.initial.inferOpenKind(autoOpenPath)) {
-                com.star.desktop.ui.initial.OpenKind.SEQUENCE -> openSequence(autoOpenPath)
-                com.star.desktop.ui.initial.OpenKind.VIDEO -> openVideo(autoOpenPath, com.star.desktop.domain.VideoImportOptions())
-                com.star.desktop.ui.initial.OpenKind.CONFIG -> openConfig(autoOpenPath)
-            }
-        }
-    }
-
     fun openSequence(dir: String, outputDir: String? = null) =
-        launchOpen(dir, video = false, promptStartup = true) { sessions.openSequenceStream(dir, initialConfigBeside(dir, savedDetectionType(), outputDir)) }
+        launchOpen(dir, video = false, promptStartup = true) { sessions.openSequenceStream(dir, initialConfigBeside(dir, savedDetectionType(), outputDir), it) }
 
     /** A sequence the user chose, waiting on the dialog that asks where its output and working files go and says what room they need. */
     private val _pendingSequence = MutableStateFlow<String?>(null)
@@ -1265,7 +1249,7 @@ class AppViewModel(
                 _error.value = null
                 return@launch
             }
-            launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path) }
+            launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path, it) }
         }
     }
 
@@ -1350,7 +1334,7 @@ class AppViewModel(
         path: String,
         options: com.star.desktop.domain.VideoImportOptions = com.star.desktop.domain.VideoImportOptions(),
     ) = launchOpen(path, video = true, promptStartup = true) {
-        sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options)
+        sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options, it)
     }
 
     /**
@@ -1384,8 +1368,13 @@ class AppViewModel(
     }
 
     /** Open a source from [source], which streams how it is going and ends with the session: shows that on the loading screen, then the sequence. */
-    private fun launchOpen(path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, source: () -> Flow<OpenProgress>) {
+    private fun launchOpen(
+        path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, openAnyway: Boolean = false,
+        /** The open's stream; its argument is whether to open although another star has the sequence. */
+        source: (Boolean) -> Flow<OpenProgress>,
+    ) {
         openRequest++
+        _sequenceInUse.value = null
         val name = java.io.File(path).name
         val starting = com.star.desktop.domain.LoadingProgress.starting(name, video)
         // One open at a time, and none until a close in progress has been answered: the loading screen says which it is waiting on.
@@ -1406,7 +1395,7 @@ class AppViewModel(
                 closeOpenSession(onWaiting = { _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress.copy(finishingPrevious = true)) else it } })
                 _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress) else it }
                 var info: SessionInfo? = null
-                source().collect { event ->
+                source(openAnyway).collect { event ->
                     // Listed as soon as its config.json is there, so a load that is cancelled or quit during is still on the list.
                     if (RecentFromOpen.apply(event, prefs)) _recentFiles.value = prefs.recentFiles
                     if (event.kindCase == OpenProgress.KindCase.DONE) {
@@ -1432,9 +1421,34 @@ class AppViewModel(
                 throw e
             } catch (e: Throwable) {
                 ensureActive() // a superseded or cancelled open has nothing to report
+                if (refusedInUse(e) { launchOpen(path, video, promptStartup, afterOpen, openAnyway = true, source = source) }) return@open
                 fail(e.message ?: localized(if (video) "ui.failed_to_import_video" else "ui.failed_to_open"))
             }
         }
+    }
+
+    // ---- another star has the sequence ----
+
+    /** An open refused because another star ([client]: cli, gui, desktop or unknown) has the sequence; [retry] opens it all the same. */
+    data class SequenceInUseNotice(val client: String, val retry: () -> Unit)
+
+    private val _sequenceInUse = MutableStateFlow<SequenceInUseNotice?>(null)
+    val sequenceInUse: StateFlow<SequenceInUseNotice?> = _sequenceInUse.asStateFlow()
+
+    fun openSequenceAnyway() {
+        val notice = _sequenceInUse.value ?: return
+        _sequenceInUse.value = null
+        notice.retry()
+    }
+
+    fun dismissSequenceInUse() { _sequenceInUse.value = null }
+
+    /** Whether [error] is that refusal; if so puts its question up over the start screen. */
+    private fun refusedInUse(error: Throwable, retry: () -> Unit): Boolean {
+        if (error !is com.star.desktop.engine.StarRpcException || error.code != SEQUENCE_IN_USE) return false
+        _sequenceInUse.value = SequenceInUseNotice(error.detail, retry)
+        _screen.value = AppScreen.Initial
+        return true
     }
 
     // ---- closing and quitting with work going (macOS `hasPendingWork`, AppDelegate, File ▸ Close) ----
@@ -1655,7 +1669,13 @@ class AppViewModel(
                     onOpened(resume, sessions.openConfig(resume), addToRecent = false, showProgress = com.star.desktop.domain.ResumedRun.showsProgressPanel(resuming = wasProcessing))
                     if (wasProcessing) resumeProcessing()
                 } catch (e: Throwable) {
-                    fail(e.message ?: localized("ui.failed_to_resume_the_session_after_the_restart"))
+                    // another star took the sequence while the engine was down
+                    val refused = refusedInUse(e) {
+                        launchOpen(resume, video = false, afterOpen = if (wasProcessing) ::resumeProcessing else null, openAnyway = true) {
+                            sessions.openConfigStream(resume, it)
+                        }
+                    }
+                    if (!refused) fail(e.message ?: localized("ui.failed_to_resume_the_session_after_the_restart"))
                 }
             } else {
                 _screen.value = AppScreen.Initial
@@ -1783,6 +1803,49 @@ class AppViewModel(
         // Returns once the handshake has resolved, also when another caller's start is the one under way; otherwise an immediate open
         // (e.g. auto-open or a fast click) would race the connection and fail with "engine not connected".
         engine.start()
+    }
+
+    // Keep this the last member of the class. It may open a source at once (`autoOpenPath`), which runs most of the
+    // open synchronously, and it starts coroutines: a property declared below it would still be null then, and
+    // its initializer would afterwards reset whatever the open had put there.
+    init {
+        scope.launch { engine.start() }
+        // Once, when the engine has said what version this is.
+        scope.launch {
+            val connected = engine.status.first { it is EngineStatus.Connected } as EngineStatus.Connected
+            _newRelease.value = releaseCheck(connected.daemonVersion)
+        }
+        // A fresh engine starts at its own log level: the one chosen in the Debug window is said to it again.
+        scope.launch { engine.status.collect { if (it is EngineStatus.Connected) debugLog.reapplyToEngine() } }
+        // Asking for the uploads' progress is what carries on those left unfinished.
+        if (resumeHorizonUploads) {
+            scope.launch { engine.status.collectLatest { if (it is EngineStatus.Connected) horizonUploads.resume() } }
+        }
+        scope.launch {
+            // Latest wins: these describe the machine's current state, so an older one being
+            // replaced by a newer is right. The user can dismiss, and the next one re-raises.
+            engine.warnings.collect { report(it) }
+        }
+        scope.launch {
+            engine.status.collect { st ->
+                // Engine died: say why and offer Restart. With a session open, don't tear it down yet —
+                // restart re-opens it via OpenConfig. On the start screen this is the only place the
+                // reason appears at all: an engine that failed to come up used to show just a red
+                // "engine stopped" badge, and the user found out only by trying to open something and
+                // getting "RPC error -1: engine not connected". A deliberate stop or
+                // restart never publishes Failed.
+                if (st is EngineStatus.Failed && _screen.value !is AppScreen.Loading && _screen.value !is AppScreen.Opening) {
+                    _engineDown.value = st.message
+                }
+            }
+        }
+        if (autoOpenPath != null) {
+            when (com.star.desktop.ui.initial.inferOpenKind(autoOpenPath)) {
+                com.star.desktop.ui.initial.OpenKind.SEQUENCE -> openSequence(autoOpenPath)
+                com.star.desktop.ui.initial.OpenKind.VIDEO -> openVideo(autoOpenPath, com.star.desktop.domain.VideoImportOptions())
+                com.star.desktop.ui.initial.OpenKind.CONFIG -> openConfig(autoOpenPath)
+            }
+        }
     }
 }
 

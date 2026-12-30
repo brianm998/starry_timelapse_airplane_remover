@@ -11,7 +11,9 @@ hold:
     gherkin.yml's full run (`Gherkin: full`, dispatched by gherkin-nightly.yml or by hand);
   * every job of its latest attempt that did not end success/skipped/neutral is cancelled, has no steps and carries
     that annotation, and there is at least one. A job cancelled by hand has no annotation;
-  * its attempt is at most MAX_RERUNS (so at most that many automatic reruns).
+  * its attempt is at most MAX_RERUNS for a push run, MAX_NIGHTLY_RERUNS for a nightly one (so at most that many
+    automatic reruns). A release needs a green full Gherkin run, whose many macOS jobs get runners a few at a time;
+    each rerun starts only the jobs still missing one, and MAX_AGE bounds a nightly run too.
 Each workflow's per-ref concurrency group keeps only one pending run, so a rerun must never displace a newer one:
   * a push run: its head sha is still develop's tip;
   * a nightly run (develop has moved on by the time it ends): no run of the same workflow is queued or running on
@@ -33,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 
 BRANCH = "develop"
 MAX_RERUNS = 3
+MAX_NIGHTLY_RERUNS = 12
 OK_JOB = {"success", "skipped", "neutral"}
 RED_RUN = {"failure", "cancelled"}
 NOT_ACQUIRED = "The job was not acquired by Runner"
@@ -177,8 +180,9 @@ def decide(run, repo, run_id, now):
     attempt, sha = info.get("run_attempt"), info.get("head_sha")
     if not isinstance(attempt, int) or not sha:
         raise Unreadable("the run has no attempt number or head sha")
-    if attempt > MAX_RERUNS:
-        return False, f"attempt {attempt} is past the limit of {MAX_RERUNS} automatic reruns"
+    limit = MAX_NIGHTLY_RERUNS if nightly else MAX_RERUNS
+    if attempt > limit:
+        return False, f"attempt {attempt} is past the limit of {limit} automatic reruns"
     if nightly and now - timestamp(info, "created_at") > MAX_AGE:
         return False, f"the run is more than {MAX_AGE} old, too old for its artifacts"
     ok, why = classify(run, repo, run_id, attempt)

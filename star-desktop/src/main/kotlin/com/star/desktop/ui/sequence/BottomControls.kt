@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
@@ -26,6 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -56,8 +62,6 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
     val playing by vm.isPlaying.collectAsState()
     val showFilmstrip by vm.showFilmstrip.collectAsState()
     val mode by vm.mode.collectAsState()
-    val skip by vm.fastSkipAmount.collectAsState()
-    val selected by vm.selected.collectAsState()
     val content = bottomBarContent(vm)
     val widths = BottomBarLevel.entries.associateWith { bottomBarWidth(content, it) }
     val scroll = rememberScrollState()
@@ -72,25 +76,7 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
                     Box(Modifier.testTag("bottom.left")) { if (!playing) ModeAndViewPickers(vm, mode) }
                 },
                 transport = {
-                    // transport — 8 buttons when stopped; collapses to just play/pause while playing (macOS)
-                    Row(Modifier.testTag("bottom.transport"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (playing) {
-                            GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
-                        } else {
-                            // With several frames selected the arrows go round them, so there is no start or end to be at.
-                            val atStart = idx <= 0 && selected.size <= 1
-                            val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
-                            val multi = vm.frameCount > 1
-                            GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
-                            GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
-                            GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
-                            GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
-                            GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
-                            GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
-                            GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
-                            GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
-                        }
-                    }
+                    TransportButtons(vm)
                 },
                 right = {
                     Row(Modifier.testTag("bottom.right"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,6 +103,39 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
                     }
                 },
             )
+        }
+    }
+}
+
+/**
+ * The playback buttons: up to 8 when stopped; collapses to just play/pause while playing (macOS). A tight bar leaves out first / last, then
+ * the fast-skip pair; their keys are KeyHandling's, so they still answer.
+ */
+@Composable
+internal fun TransportButtons(vm: SequenceViewModel) {
+    val idx by vm.currentIndex.collectAsState()
+    val playing by vm.isPlaying.collectAsState()
+    val skip by vm.fastSkipAmount.collectAsState()
+    val selected by vm.selected.collectAsState()
+    val level = LocalBottomBarLevel.current
+    Row(Modifier.testTag("bottom.transport"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (playing) {
+            GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
+        } else {
+            // With several frames selected the arrows go round them, so there is no start or end to be at.
+            val atStart = idx <= 0 && selected.size <= 1
+            val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
+            val multi = vm.frameCount > 1
+            val ends = level < BottomBarLevel.NO_ENDS
+            val skips = level < BottomBarLevel.NO_SKIPS
+            if (ends) GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
+            if (skips) GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
+            GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
+            GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
+            GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
+            GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
+            if (skips) GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
+            if (ends) GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
         }
     }
 }
@@ -195,7 +214,7 @@ private fun ModeAndViewPickers(vm: SequenceViewModel, mode: com.star.desktop.dom
  * once processing is complete, since there is nothing to render a video from before that, and the first button gives its place up to it.
  */
 @Composable
-private fun ProcessingButtons(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewModel) {
+internal fun ProcessingButtons(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewModel) {
     val processing by vm.isProcessing.collectAsState()
     val rendering by vm.rendering.collectAsState()
     val states by vm.frameStates.collectAsState()
@@ -206,30 +225,53 @@ private fun ProcessingButtons(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
     val layout = com.star.desktop.domain.ProcessingButtonsLayout.current(processing, rendering, counts.complete, total, refinementPending)
     val colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = StarColors.accent)
 
+    // Past `FULL` each button is an icon which says its words, with a tooltip.
+    val full = LocalBottomBarLevel.current == BottomBarLevel.FULL
+    val padding = if (full) {
+        androidx.compose.material3.ButtonDefaults.ContentPadding
+    } else {
+        PaddingValues(horizontal = BOTTOM_BAR_ICON_BUTTON_PADDING)
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (layout.showsProcess) {
             when (role) {
                 com.star.desktop.domain.ProcessingButtonRole.Status -> HoverTip(localized("ui.show_the_processing_status_again")) {
-                    androidx.compose.material3.Button(onClick = { vm.reopenProcessingModal() }, colors = colors) { Text(localized("ui.show_progress")) }
+                    androidx.compose.material3.Button(onClick = { vm.reopenProcessingModal() }, colors = colors, contentPadding = padding) {
+                        ButtonLabel(full, localized("ui.show_progress"), BottomBarIcon.STATUS)
+                    }
                 }
                 is com.star.desktop.domain.ProcessingButtonRole.Process -> HoverTip(localized("ui.choose_settings_and_process_these_frames")) {
                     androidx.compose.material3.Button(
                         onClick = { app.openSettings() },
                         enabled = role.enabled,
                         colors = colors,
+                        contentPadding = padding,
                         modifier = Modifier.testTag("process.frames"),
-                    ) { Text(localized("ui.process_frames")) }
+                    ) { ButtonLabel(full, localized("ui.process_frames"), BottomBarIcon.PROCESS) }
                 }
             }
         }
         if (layout.showsRender) {
-            androidx.compose.material3.Button(
-                onClick = { app.openRenderVideo() },
-                enabled = layout.renderEnabled,
-                colors = colors,
-            ) { Text(localized("ui.render_video")) }
+            val words = localized("ui.render_video")
+            val button = @Composable {
+                androidx.compose.material3.Button(
+                    onClick = { app.openRenderVideo() },
+                    enabled = layout.renderEnabled,
+                    colors = colors,
+                    contentPadding = padding,
+                ) { ButtonLabel(full, words, BottomBarIcon.RENDER) }
+            }
+            // The words are on the button at `FULL`; an icon needs them as its tooltip.
+            if (full) button() else HoverTip(words, button)
         }
     }
+}
+
+/** A button's label: its [words] at `FULL`, otherwise an [icon] which still says them. */
+@Composable
+private fun ButtonLabel(full: Boolean, words: String, icon: BottomBarIcon) {
+    if (full) Text(words) else BottomBarIconImage(icon, words)
 }
 
 /**
@@ -239,7 +281,9 @@ private fun ProcessingButtons(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
+internal fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
+    // The level only changes what is drawn, never which composable holds the typing, so it survives a resize.
+    val full = LocalBottomBarLevel.current == BottomBarLevel.FULL
     var editing by remember { mutableStateOf(false) }
     var text by remember(index, editing) { mutableStateOf(index.toString()) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -249,7 +293,7 @@ private fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
         var hadFocus by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { focus.requestFocus() }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(localized("ui.frame_2"), color = StarColors.white, fontSize = 13.sp)
+            if (full) Text(localized("ui.frame_2"), color = StarColors.white, fontSize = 13.sp)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it.filter(Char::isDigit) },
@@ -277,12 +321,20 @@ private fun EditableFrameNumber(index: Int, count: Int, onSet: (Int) -> Unit) {
             )
         }
     } else {
-        HoverTip(localized("ui.n_frames_lower", count)) {
+        val words = localized("ui.frame_n_lower", index)
+        val frames = localized("ui.n_frames_lower", count)
+        HoverTip(if (full) frames else "$words\n$frames") {
             Text(
-                localized("ui.frame_n_lower", index),
+                if (full) words else "$index",
                 color = StarColors.white,
                 fontSize = 13.sp,
-                modifier = Modifier.clickable { editing = true }.padding(horizontal = 6.dp, vertical = 2.dp).testTag("frame.number"),
+                modifier = Modifier.clickable { editing = true }.padding(horizontal = 6.dp, vertical = 2.dp)
+                    // whatever is drawn, accessibility and the tests read "frame N"
+                    .clearAndSetSemantics {
+                        this.text = AnnotatedString(words)
+                        this.testTag = "frame.number"
+                        onClick { editing = true; true }
+                    },
             )
         }
     }

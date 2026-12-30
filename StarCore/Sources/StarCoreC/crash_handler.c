@@ -4,19 +4,14 @@
 #include <string.h>
 
 #if defined(_WIN32)
-#include <io.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <process.h>
-// _S_IREAD / _S_IWRITE — the pmode _open wants — live here, not in <io.h> or <fcntl.h>.
-// Their absence is what broke the first Windows build of this file.
-#include <sys/stat.h>
-#define STAR_OPEN(path, flags)  _open((path), (flags), _S_IREAD | _S_IWRITE)
-#define STAR_WRITE(fd, b, n)    _write((fd), (b), (unsigned int)(n))
-#define STAR_CLOSE(fd)          _close(fd)
-#define STAR_APPEND_FLAGS       (_O_WRONLY | _O_APPEND | _O_CREAT)
-#define STAR_TRUNC_FLAGS        (_O_WRONLY | _O_CREAT | _O_TRUNC)
-#define STAR_STDERR_FD          2
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+// Plain Win32 file calls: they neither allocate nor take CRT locks, so both the exception filter and
+// the SIGABRT handler may use them.
+#define STAR_APPEND_FLAGS       1
+#define STAR_TRUNC_FLAGS        0
 #define STAR_EXIT(code)         _exit(code)
 #else
 #include <unistd.h>
@@ -69,8 +64,16 @@
 // anything the caller might have freed by the time it runs.
 #define STAR_PATH_MAX 1024
 
-static char star_note_path[STAR_PATH_MAX];
-static char star_log_path[STAR_PATH_MAX];
+#if defined(_WIN32)
+// UTF-16, converted at set time: the callers pass UTF-8, which the narrow Win32 calls would read
+// in the ANSI code page, losing a user name outside it.
+typedef wchar_t star_path_char;
+#else
+typedef char star_path_char;
+#endif
+
+static star_path_char star_note_path[STAR_PATH_MAX];
+static star_path_char star_log_path[STAR_PATH_MAX];
 static volatile sig_atomic_t star_handlers_installed = 0;
 
 // Guards against a fault inside the handler turning into an infinite loop.
@@ -140,6 +143,7 @@ static star_signal_entry star_entries[] = {
 
 // MARK: - Handler
 
+#if !defined(_WIN32)
 /// `write` until the whole buffer is out or it stops making progress.
 ///
 /// A short write is legal, and on a signal-interrupted `write` so is `EINTR`, so the naive
@@ -152,9 +156,7 @@ static void star_write_all(int fd, const char *buf, size_t len) {
             written += (size_t)n;
             continue;
         }
-#if !defined(_WIN32)
         if (n < 0 && errno == EINTR) continue;
-#endif
         return; // no progress, and nothing useful left to try
     }
 }
@@ -188,27 +190,59 @@ static void star_write_file(const char *path, int flags, const char *buf, size_t
     STAR_CLOSE(fd);
 }
 
+static void star_write_stderr(const char *buf, size_t len) {
+    star_write_all(STAR_STDERR_FD, buf, len);
+}
+#else
+static void star_write_handle(HANDLE handle, const char *buf, size_t len) {
+    size_t written = 0;
+    while (written < len) {
+        DWORD n = 0;
+        if (!WriteFile(handle, buf + written, (DWORD)(len - written), &n, NULL) || n == 0) return;
+        written += n;
+    }
+}
+
+static void star_write_file(const wchar_t *path, int append, const char *buf, size_t len) {
+    if (path[0] == L'\0') return;
+    HANDLE file = CreateFileW(path, append ? FILE_APPEND_DATA : GENERIC_WRITE,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                              append ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+    star_write_handle(file, buf, len);
+    CloseHandle(file);
+}
+
+static void star_write_stderr(const char *buf, size_t len) {
+    HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+    if (handle != NULL && handle != INVALID_HANDLE_VALUE) star_write_handle(handle, buf, len);
+}
+#endif
+
+static const star_signal_entry *star_entry_for(int signo) {
+    for (size_t i = 0; i < STAR_ENTRY_COUNT; i++) {
+        if (star_entries[i].signo == signo) return &star_entries[i];
+    }
+    return 0;
+}
+
+// Ordered by how likely each is to survive: stderr needs no filesystem, the log append needs a path
+// that already existed, and the note needs a directory that may have been removed under us.
+static void star_report(const star_signal_entry *entry) {
+    star_write_stderr(entry->message, entry->message_len);
+    star_write_file(star_log_path, STAR_APPEND_FLAGS, entry->log_line, entry->log_line_len);
+    star_write_file(star_note_path, STAR_TRUNC_FLAGS, entry->note, entry->note_len);
+}
+
 static void star_fatal_handler(int signo) {
     // Faulting while reporting a fault. Nothing more can be trusted, so leave immediately
     // with the shell's conventional status for death by signal.
     if (star_handling) STAR_EXIT(128 + signo);
     star_handling = 1;
 
-    const star_signal_entry *entry = 0;
-    for (size_t i = 0; i < STAR_ENTRY_COUNT; i++) {
-        if (star_entries[i].signo == signo) {
-            entry = &star_entries[i];
-            break;
-        }
-    }
-
+    const star_signal_entry *entry = star_entry_for(signo);
     if (entry) {
-        // Ordered by how likely each is to survive: stderr needs no filesystem, the log
-        // append needs a path that already existed, and the note needs a directory that
-        // may have been removed under us. The backtrace goes after all three.
-        star_write_all(STAR_STDERR_FD, entry->message, entry->message_len);
-        star_write_file(star_log_path, STAR_APPEND_FLAGS, entry->log_line, entry->log_line_len);
-        star_write_file(star_note_path, STAR_TRUNC_FLAGS, entry->note, entry->note_len);
+        star_report(entry);
 #if defined(STAR_HAVE_BACKTRACE)
         // Last, and the least safe step: the unwind walks a stack that may be corrupt, so if
         // it faults the guard above exits immediately. Everything the user needs (message,
@@ -247,6 +281,64 @@ static void star_fatal_handler(int signo) {
     raise(signo);
 }
 
+#if defined(_WIN32)
+// MARK: - Unhandled exceptions (Windows)
+
+// A SIGSEGV, SIGILL or SIGFPE handler set with the CRT's signal() belongs to one thread, and star's
+// work runs on many. The unhandled exception filter covers every thread of the process. abort() does
+// not reach it, so SIGABRT still goes through signal().
+
+static LPTOP_LEVEL_EXCEPTION_FILTER star_previous_filter;
+static volatile LONG star_filter_thread = 0;
+
+static int star_signal_for_exception(DWORD code) {
+    switch (code) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_IN_PAGE_ERROR:
+    case EXCEPTION_STACK_OVERFLOW:
+    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+    case EXCEPTION_DATATYPE_MISALIGNMENT:
+        return SIGSEGV;
+    // where a Swift runtime trap lands on x86-64 (`ud2`)
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+        return SIGILL;
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+    case EXCEPTION_INT_OVERFLOW:
+    case EXCEPTION_FLT_DENORMAL_OPERAND:
+    case EXCEPTION_FLT_DIVIDE_BY_ZERO:
+    case EXCEPTION_FLT_INEXACT_RESULT:
+    case EXCEPTION_FLT_INVALID_OPERATION:
+    case EXCEPTION_FLT_OVERFLOW:
+    case EXCEPTION_FLT_STACK_CHECK:
+    case EXCEPTION_FLT_UNDERFLOW:
+        return SIGFPE;
+    default:  // an unhandled C++ exception among them
+        return SIGABRT;
+    }
+}
+
+static LONG WINAPI star_exception_filter(EXCEPTION_POINTERS *info) {
+    LONG self = (LONG)GetCurrentThreadId();
+    LONG owner = InterlockedCompareExchange(&star_filter_thread, self, 0);
+    // Faulting while reporting a fault: leave.
+    if (owner == self) return EXCEPTION_EXECUTE_HANDLER;
+    // A second thread crashing: wait here while the first one reports and takes the process down.
+    if (owner != 0) Sleep(INFINITE);
+
+    // So a SIGABRT that follows (the CRT ends an unhandled C++ exception with abort) does not
+    // overwrite the note with its own.
+    star_handling = 1;
+
+    const star_signal_entry *entry =
+        star_entry_for(star_signal_for_exception(info->ExceptionRecord->ExceptionCode));
+    if (entry) star_report(entry);
+
+    // Pass it on, so Windows Error Reporting and whoever was here before still see the crash.
+    return star_previous_filter ? star_previous_filter(info) : EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 // MARK: - Install
 
 #if !defined(_WIN32)
@@ -278,11 +370,9 @@ int star_install_crash_handlers(const char *note_path, const char *log_path) {
     }
 
 #if defined(_WIN32)
-    // No sigaction on Windows; signal() is what the CRT offers. Untested there — the
-    // Windows build has not yet reached the point of running.
-    for (size_t i = 0; i < STAR_ENTRY_COUNT; i++) {
-        (void)signal(star_entries[i].signo, star_fatal_handler);
-    }
+    // Faults come to the exception filter, which covers every thread; abort() only raises SIGABRT.
+    star_previous_filter = SetUnhandledExceptionFilter(star_exception_filter);
+    (void)signal(SIGABRT, star_fatal_handler);
 #else
 #if defined(STAR_HAVE_BACKTRACE)
     // The first backtrace() call may dlopen libgcc, which allocates; do it here, not in the
@@ -315,14 +405,18 @@ int star_install_crash_handlers(const char *note_path, const char *log_path) {
     return 0;
 }
 
-static void star_copy_path(char *dest, const char *src) {
+static void star_copy_path(star_path_char *dest, const char *src) {
     if (!src) {
         dest[0] = '\0';
         return;
     }
+#if defined(_WIN32)
+    if (MultiByteToWideChar(CP_UTF8, 0, src, -1, dest, STAR_PATH_MAX) == 0) dest[0] = L'\0';
+#else
     size_t i = 0;
     for (; i < STAR_PATH_MAX - 1 && src[i] != '\0'; i++) dest[i] = src[i];
     dest[i] = '\0';
+#endif
 }
 
 void star_set_crash_note_path(const char *note_path) {

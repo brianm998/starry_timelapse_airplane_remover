@@ -142,6 +142,127 @@ final class StarAlignedHorizonMaskTests: XCTestCase {
         }
     }
 
+    // MARK: - Where the merge left warped ground out
+
+    func testGroundIsKeptOnlyWhereTooFewSourcesAreLeft() throws {
+        let mask = flatMask()
+        let homographies = [-5.0, -10, -20, -30].map { translation(ty: $0) }
+        // 4 warps, 2 may be ground: the base and two neighbours are still 3 samples
+        let result = try XCTUnwrap(
+          StarAlignedHorizonMask.compute(from: mask, homographies: homographies,
+                                         allowedGroundSources: 2)
+        )
+        let boundary = boundary(of: result)
+        for x in 0..<width {
+            XCTAssertEqual(boundary[x], horizonY - 10, "column \(x): three warps are ground above this")
+        }
+    }
+
+    func testAllowingNoGroundIsTheEnvelope() throws {
+        let mask = flatMask()
+        let homographies = [translation(ty: -20)]
+        let allowed = try XCTUnwrap(
+          StarAlignedHorizonMask.compute(from: mask, homographies: homographies,
+                                         allowedGroundSources: 0)
+        )
+        let envelope = try XCTUnwrap(
+          StarAlignedHorizonMask.compute(from: mask, homographies: homographies)
+        )
+        XCTAssertEqual(boundary(of: allowed), boundary(of: envelope))
+    }
+
+    func testTheSlotKeysOnTheAllowance() async throws {
+        let cache = StarAlignedHorizonMaskCache()
+        let mask = flatMask()
+        let homographies = [translation(ty: -20)]
+        let envelope = await cache.mask(from: mask, homographies: homographies)
+        let relaxed = await cache.mask(from: mask, homographies: homographies,
+                                       allowedGroundSources: 1)
+        XCTAssertEqual(boundary(of: try XCTUnwrap(envelope))[0], horizonY - 20)
+        XCTAssertEqual(boundary(of: try XCTUnwrap(relaxed))[0], horizonY)
+    }
+
+    /// The whole chain, CPU merge: merge, composite mask, feather, blend with the ground
+    /// layer.  A star 15px above the ridge survives it, though four neighbours' warps lift
+    /// their ridge as far as 33px above the horizon.
+    func testAStarJustAboveTheRidgeSurvivesTheComposite() throws {
+        let starX = 100, starY = horizonY - 15
+        let sky: UInt16 = 2000, ground: UInt16 = 40000, star: UInt16 = 30000
+        // frames +1...+4 lift their ridge into the sky, -1...-4 lower it
+        let lifts = [1: 12, 2: 18, 3: 25, 4: 33, -1: -12, -2: -18, -3: -25, -4: -33]
+
+        // the frame `lift` px away: its stars sit that much lower, and set behind the ridge
+        func frame(lift: Int) -> MatWrapper {
+            var pixels = [UInt16](repeating: sky, count: width * height * 3)
+            for y in horizonY..<height {
+                for x in 0..<(width * 3) { pixels[y * width * 3 + x] = ground }
+            }
+            if starY + lift < horizonY {
+                for c in 0..<3 { pixels[((starY + lift) * width + starX) * 3 + c] = star }
+            }
+            return pixels.withUnsafeMutableBytes { ptr in
+                MatWrapper(width: width, height: height,
+                           cvType: 18, // CV_16UC3
+                           bytesPerRow: width * 6,
+                           data: ptr.baseAddress!,
+                           takeOwnership: false).clone()!
+            }
+        }
+
+        var frames: [String: MatWrapper] = [:]
+        var homography: [Int: MatWrapper] = [:]
+        var neighbors: [AlignmentNeighborInfo] = []
+        for (offset, lift) in lifts {
+            frames["n\(offset)"] = frame(lift: lift)
+            homography[offset] = try XCTUnwrap(
+              MatWrapper(homographyValues: translation(ty: -Double(lift))))
+            neighbors.append(AlignmentNeighborInfo(filename: "n\(offset)", maskFilename: nil,
+                                                   keypoints: nil, frameIndex: Int32(10 + offset)))
+        }
+        ImageCache.setLoader { frames[$0] }
+        defer { ImageCache.setLoader { MatWrapper.load(fromFilename: $0) } }
+
+        let mask = flatMask()
+        let merged = try XCTUnwrap(
+          ImageAligner.alignAndMedianMerge(
+            baseImage: frame(lift: 0), baseFrameIndex: 10,
+            neighbors: neighbors, homography: homography,
+            outlierThreshold: 1.2, includeAll: false,
+            useGPU: false, groundMask: mask.mat)
+        ).merged
+        let starAligned = try XCTUnwrap(PixelatedImage(mat: merged))
+
+        // the ground layer: a median of the unaligned frames, where a star is an outlier
+        var flat = [UInt16](repeating: sky, count: width * height * 3)
+        for i in (horizonY * width * 3)..<flat.count { flat[i] = ground }
+        let earth = try XCTUnwrap(PixelatedImage(mat: flat.withUnsafeMutableBytes { ptr in
+            MatWrapper(width: width, height: height, cvType: 18, bytesPerRow: width * 6,
+                       data: ptr.baseAddress!, takeOwnership: false).clone()!
+        }))
+
+        func composite(allowedGroundSources: Int?) throws -> UInt16 {
+            let skyMask = try XCTUnwrap(
+              StarAlignedHorizonMask.compute(from: mask,
+                                             homographies: lifts.values.map {
+                                                 translation(ty: -Double($0))
+                                             },
+                                             allowedGroundSources: allowedGroundSources))
+            let feathered = try XCTUnwrap(
+              skyMask.raiseMaskBy(FrameAirplaneRemover.horizonFeatherPixels))
+            let blended = try starAligned.blend(mask: feathered, with: earth)
+            guard case .sixteenBit(let buffer) = blended.imageData else {
+                XCTFail("expected 16 bit data")
+                return 0
+            }
+            return buffer[(starY * width + starX) * 3]
+        }
+
+        XCTAssertGreaterThan(try composite(allowedGroundSources: lifts.count - 2), 3 * sky,
+                             "the star must survive")
+        XCTAssertLessThan(try composite(allowedGroundSources: nil), sky + 100,
+                          "the envelope paints the ground layer over it")
+    }
+
     // MARK: - The cache
 
     func testNoHomographiesMeansTheSameMaskBack() async throws {

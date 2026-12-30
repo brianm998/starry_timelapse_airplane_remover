@@ -52,6 +52,7 @@ enum HelpHandlers {
         do {
             _ = try Star_V1_ListHelpLogsRequest(serializedBytes: payload)
             var resp = Star_V1_ListHelpLogsResponse()
+            resp.folder = DiagnosticLog.directory().path
             resp.logs = HelpLogAttachment.candidates().map {
                 var info = Star_V1_HelpLogInfo()
                 info.name = $0.name

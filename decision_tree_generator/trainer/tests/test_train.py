@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
 
 import starmodel
@@ -118,7 +119,7 @@ def test_feature_names_match_swift(tmp_path):
     for m in re.finditer(r"case \.(\w+):\s*\n\s*return false", block):
         excluded.append(m.group(1))
     assert excluded == starmodel.ISOLATED_EXCLUDED[: len(excluded)]
-    assert len(starmodel.ISOLATED_EXCLUDED) == 9 and sorted(excluded[:9]) == sorted(starmodel.ISOLATED_EXCLUDED)
+    assert len(starmodel.ISOLATED_EXCLUDED) == 15 and sorted(excluded) == sorted(starmodel.ISOLATED_EXCLUDED)
     _, path = small_table(tmp_path)
     out = tmp_path / "out"
     assert train.main(["--table", str(path), "--out-dir", str(out), *SMALL]) == 0
@@ -147,13 +148,29 @@ def test_legacy_directory_reader(tmp_path):
     (d / "negative_data.csv").write_text("".join(",".join(map(str, r)) + "\n" for r in neg))
     (d / "types.csv").write_bytes(b"\xff\xfe not a names file, wrong columns\n")
     x, y, w = train.read_legacy(d, negative_every=1, batch_lines=2)
-    assert x.shape == (10, 35) and y.tolist() == [1] * 3 + [0] * 7
-    assert x[0].tolist() == list(range(35))  # column j is feature j in declaration order
+    assert x.shape == (10, len(FEATURES)) and y.tolist() == [1] * 3 + [0] * 7
+    # column j is feature j in declaration order, and the newer columns of an old file are 0
+    assert x[0].tolist() == list(range(35)) + [0] * (len(FEATURES) - 35)
     assert np.isnan(x[4, 4]) and np.isinf(x[5, 5])
     x, y, w = train.read_legacy(d, negative_every=3, batch_lines=2)
     assert y.tolist() == [1] * 3 + [0] * 3  # keep rows 0, 3, 6
     assert x[3, 0] == 1000 and x[4, 0] == 1030 and x[5, 0] == 1060
     assert w.tolist() == [1.0] * 3 + [3.0] * 3
+
+
+def test_full_width_legacy_and_table_columns(tmp_path):
+    d = tmp_path / "legacy"
+    d.mkdir()
+    n = len(FEATURES)
+    for name in ("positive_data.csv", "negative_data.csv"):
+        (d / name).write_text(",".join(map(str, range(n))) + "\n")
+    x, _, _ = train.read_legacy(d)
+    assert x.shape == (2, n) and x[0].tolist() == list(range(n))
+    _, path = small_table(tmp_path)
+    old = tmp_path / "old.csv"
+    pl.read_csv(path).drop(FEATURES[starmodel.OLD_WIDTH :]).write_csv(old)
+    table = train.read_table(old)
+    assert table.x.shape[1] == n and not table.x[:, starmodel.OLD_WIDTH :].any()
 
 
 def test_trash_threshold_is_joint(tmp_path):

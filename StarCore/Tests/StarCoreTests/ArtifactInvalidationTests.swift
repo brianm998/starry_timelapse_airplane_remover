@@ -151,6 +151,33 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertNil(left[.output])
     }
 
+    /// The preview and thumbnail of a re-exported input frame are of the old picture.  Those of the others are kept,
+    /// and so are all of them when the stored output is: they are only copies of the input.
+    func testAChangedInputFrameLosesItsOriginalPreviewAndThumbnail() async throws {
+        let harness = try await makeHarness()
+        var paths: [[String]] = []
+        for frame in harness.frames {
+            let ofFrame = try [ImageDisplaySize.preview, .thumbnail].map { size in
+                try XCTUnwrap(harness.imageAccessor.nameForImage(frameIndex: frame.frameIndex,
+                                                                 ofType: .original, atSize: size))
+            }
+            for path in ofFrame {
+                StarCore.mkdir((path as NSString).deletingLastPathComponent)
+                try Data("picture".utf8).write(to: URL(fileURLWithPath: path))
+            }
+            paths.append(ofFrame)
+        }
+        var stored = await InputFrames.read(harness.imageSequence)
+        stored[1] = InputFrame(name: stored[1].name, size: (stored[1].size ?? 0) + 1, mtime: stored[1].mtime)
+        try await saveRecord(harness, inputFrames: stored)
+
+        for (index, ofFrame) in paths.enumerated() {
+            for path in ofFrame {
+                XCTAssertEqual(FileManager.default.fileExists(atPath: path), index != 1, path)
+            }
+        }
+    }
+
     func testAppendedInputFramesInvalidateNothing() async throws {
         let harness = try await makeHarness()
         try await plantEveryArtifact(in: harness)
@@ -257,6 +284,45 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertEqual(present(in: harness)[.outliers], 3)
     }
 
+    /// The saved aligned reference is blended from the aligned merges, so it goes with the
+    /// homographies and the merge settings, and stays through a setting read after them.
+    func testTheSavedAlignedReferenceGoesStaleWithTheAlignment() async throws {
+        let harness = try await makeHarness()
+        await harness.updateConfig {
+            $0.cleanMethod = .selective
+            $0.tripodHeadWasMoving = true
+        }
+        var before = harness.config
+        before.cleanMethod = .selective
+        before.tripodHeadWasMoving = true
+
+        var alignment = before
+        alignment.numberAlignedNeighborFrames += 2
+        var mergeOnly = before
+        mergeOnly.pixelThreshold += 0.5
+        var outliersOnly = before
+        outliersOnly.ignoreLowerPixels = 250
+
+        for (changed, survives) in [(alignment, false), (mergeOnly, false), (outliersOnly, true)] {
+            try await plantEveryArtifact(in: harness)
+            let mask = HorizonMask(FrameHarness.flatMask(width: 128, height: 96, at: 48))
+            for frame in harness.frames {
+                try await AlignedReferenceStore.save(
+                  FrameHarness.syntheticFrame(width: 128, height: 96, horizonRow: 48),
+                  to: AlignedReferenceStore.path(frameIndex: frame.frameIndex, horizonMask: mask,
+                                                 config: harness.config))
+            }
+
+            try await invalidate(harness, builtWith: before, nowUsing: changed)
+
+            for frame in harness.frames {
+                XCTAssertEqual(AlignedReferenceStore.exists(frameIndex: frame.frameIndex,
+                                                            config: harness.config),
+                               survives, "frame \(frame.frameIndex)")
+            }
+        }
+    }
+
     /// Read while outliers are classified, after the frames are aligned.
     func testAnOutlierSettingRedoesTheOutliersAndTheOutputOnly() async throws {
         let harness = try await makeHarness()
@@ -276,6 +342,38 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertEqual(left[.alignment], 3,
                        "re-aligning for an outlier setting would throw away the expensive " +
                        "half of the run for nothing")
+        XCTAssertEqual(left[.keypoints], 3)
+    }
+
+    /// The stored subtraction image of a version 1 run is grey, and detection would reload it.
+    func testARecordFromTheGreySubtractionLosesItsSubtractionAndOutliers() async throws {
+        let harness = try await makeHarness()
+        await harness.updateConfig { $0.cleanMethod = .selective }
+        try await plantEveryArtifact(in: harness)
+        // a frame that has a subtraction image and no groups loses it too
+        try FileManager.default.removeItem(
+          atPath: "\(harness.config.outlierOutputDirname)/\(harness.frames[1].frameIndex)")
+
+        let current = ArtifactInputs.current(from: harness.config)
+        var stages = current.stages
+        stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"] = "1"
+        let old = ArtifactInputs(version: current.version, stages: stages)
+        try old.save(toTempOutputPath: harness.config.tempOutputPath)
+
+        let (range, byIndex) = wholeSequence(harness)
+        await frameGraphBuilder.invalidateStaleArtifacts(
+          frames: harness.frames, range: range, framesByIndex: byIndex,
+          config: await harness.configManager.config())
+
+        for frame in harness.frames {
+            XCTAssertFalse(harness.imageAccessor.imageExists(frameIndex: frame.frameIndex,
+                                                             ofType: .subtraction,
+                                                             atSize: .original))
+        }
+        let left = present(in: harness)
+        XCTAssertNil(left[.outliers])
+        XCTAssertNil(left[.output])
+        XCTAssertEqual(left[.alignment], 3)
         XCTAssertEqual(left[.keypoints], 3)
     }
 

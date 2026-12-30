@@ -72,12 +72,22 @@ def test_build_counts_and_readable(tmp_path):
     assert sorted(l.split(",")[2] for l in lines[1:]) == ["10", "11", "13"]
     table = train.read_table(out)
     assert list(table.label) == [1, 0, 1]
-    assert table.x.shape == (3, 35)
+    assert table.x.shape == (3, len(train.FEATURES))
 
     ot.build({"seq": temp}, labels, out, include_unlabelled=True)
     rows = [l.split(",") for l in out.read_text().strip().split("\n")[1:]]
     assert [r[4] for r in rows] == ["overlap-remove", "overlap-keep", "none", "overlap-remove"]
     assert rows[2][3] == "0"
+
+
+def test_old_and_new_width_rows_are_both_read(tmp_path):
+    n = len(ot.FEATURES)
+    path = tmp_path / "outlier_data.csv"
+    path.write_text(",".join(["1"] * (ot.OLD_WIDTH + 1)) + "\n" + ",".join(["2"] * (n + 1)) + "\n")
+    rows, dropped = ot.feature_rows(path)
+    assert dropped == 0
+    assert rows[1] == ["1"] * ot.OLD_WIDTH + ["0"] * (n - ot.OLD_WIDTH)
+    assert rows[2] == ["2"] * n
 
 
 def test_gap_frames_are_skipped(tmp_path):

@@ -263,6 +263,8 @@ final class FrameAvailabilityBook: @unchecked Sendable {
     private var count: Int
     private var sourceError: String?
     private var finished = false
+    /// Set for good by `cancelAll()`: a stopped source is never started again, so nothing more will arrive.
+    private var stopped = false
     private var waiters: [UInt64: Waiter] = [:]
     private var nextWaiterID: UInt64 = 0
     private var subscribers: [UInt64: AsyncStream<FrameSourceEvent>.Continuation] = [:]
@@ -284,11 +286,16 @@ final class FrameAvailabilityBook: @unchecked Sendable {
         return available.contains(index)
     }
 
+    /// A frame that had not arrived when the source was stopped is `.failed`: it will not come.
     func availability(_ index: Int) -> FrameAvailability {
-        lock.lock(); defer { lock.unlock() }
-        if available.contains(index) { return .available }
-        if let failure = failures[index] ?? sourceError { return .failed(failure) }
-        return .pending
+        lock.lock()
+        let there = available.contains(index)
+        let failure = failures[index] ?? sourceError
+        let isStopped = stopped
+        lock.unlock()
+        if there { return .available }
+        if let failure { return .failed(failure) }
+        return isStopped ? .failed(localized("ui.extraction_stopped")) : .pending
     }
 
     /// Registers a waiter, or answers at once if the frame is there (or can never be).
@@ -302,6 +309,11 @@ final class FrameAvailabilityBook: @unchecked Sendable {
         if let failure = failures[index] ?? sourceError {
             lock.unlock()
             callback(.failure(FrameSourceError(failure)))
+            return .none
+        }
+        if stopped {
+            lock.unlock()
+            callback(.failure(CancellationError()))
             return .none
         }
         if index < 0 || index >= count {
@@ -397,9 +409,10 @@ final class FrameAvailabilityBook: @unchecked Sendable {
         for listener in listeners { listener.yield(.frameCountSettled(newCount)) }
     }
 
-    /// The source was stopped: whoever is waiting is told so, and the stream ends.
+    /// The source was stopped: whoever is waiting is told so, and the stream ends.  Whoever asks later is told at once.
     func cancelAll() {
         lock.lock()
+        stopped = true
         let all = Array(waiters.values)
         waiters = [:]
         let listeners = Array(subscribers.values)
@@ -439,6 +452,11 @@ final class FrameAvailabilityBook: @unchecked Sendable {
             if finished {
                 lock.unlock()
                 continuation.yield(.finished)
+                continuation.finish()
+                return
+            }
+            if stopped {
+                lock.unlock()
                 continuation.finish()
                 return
             }

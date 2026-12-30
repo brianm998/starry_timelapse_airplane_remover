@@ -147,11 +147,15 @@ enum HorizonHandlers {
                 await transport.sendError(id: id, message: "frame index out of range", code: 404); return
             }
             let config = await session.config()
-            // Remove the per-frame user-horizon file.
-            if let perFrame = frame.imageAccessor.nameForImage(frameIndex: Int(req.frameIndex), ofType: .userHorizon, atSize: .original) {
-                try? FileManager.default.removeItem(atPath: perFrame)
+            // Remove the frame's own user-horizon file.  Not what `nameForImage` answers: that falls back to the shared one.
+            for path in frame.imageAccessor.ownUserHorizonPaths(frameIndex: Int(req.frameIndex)) {
+                try? FileManager.default.removeItem(atPath: path)
             }
             if req.clearGlobal_p {
+                // whatever the frame still resolves to is a shared one, under whatever name it has
+                if let shared = frame.imageAccessor.nameForImage(frameIndex: Int(req.frameIndex), ofType: .userHorizon, atSize: .original) {
+                    try? FileManager.default.removeItem(atPath: shared)
+                }
                 for name in [StaticReferenceHorizon.paintedName, StaticReferenceHorizon.computedName] {
                     try? FileManager.default.removeItem(atPath: "\(config.tempOutputPath)/horizonReference/\(name)")
                 }

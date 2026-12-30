@@ -27,6 +27,9 @@ actor Session {
     /// was fully extracted before the session opened.
     nonisolated let extractionSource: FrameSource?
 
+    /// Keeps other star processes off this sequence until the session is closed.
+    private let sequenceClaim: SequenceClaim?
+
     /// Every open progress stream, keyed by a token its handler holds.  `Processing.StreamProgress`
     /// is the long-lived one; `Export.RenderSequence` and `Horizon.Reprocess` add a short-lived
     /// one for their own duration.  Each handler removes only its own token when its stream ends,
@@ -122,8 +125,10 @@ actor Session {
         configManager: ConfigManager,
         imageSequence: ImageSequence,
         imageInfo: ImageInfo,
-        videoInfo: VideoInfo? = nil
+        videoInfo: VideoInfo? = nil,
+        sequenceClaim: SequenceClaim? = nil
     ) {
+        self.sequenceClaim = sequenceClaim
         self.sessionID = sessionID
         self.scratchSessionDir = scratchSessionDir
         self.fullSizeCopies = FullSizeCopies(directory: "\(scratchSessionDir)/fullres")
@@ -501,14 +506,15 @@ actor Session {
 
     // Start processing (calls frameGraphBuilder.build).
     // startIndex/endIndex are 0-based inclusive frame indices; pass nil endIndex to process to the last frame.
-    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async {
+    @discardableResult
+    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async -> Bool {
         await stopTask?.value
-        guard !closed, activeRun == nil else { return }
+        guard !closed, activeRun == nil else { return false }
         await frameGraphBuilder.set(configManager: configManager)
         // The stop that was awaited above, or a concurrent start, may have got in while this
         // was suspended on the builder; and a Stop that arrived after the request that asked
         // for this run covers it too (see RequestTurn).
-        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return }
+        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return false }
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
@@ -534,7 +540,7 @@ actor Session {
         let last = endIndex.map { min($0, lastFrame) } ?? lastFrame
         await applyPendingHorizonRefinementToRun(range: first <= last ? first...last : nil)
         // A stop that came in while that ran has already ended this run.
-        guard activeRun == generation, !closed else { return }
+        guard activeRun == generation, !closed else { return false }
         let fs = frames
         let weakSelf = WeakSessionRef(self)
         buildTask = Task {
@@ -555,6 +561,7 @@ actor Session {
                 // A pause that arrived before this build was entered must hold.
                 resumingPause: false)
         }
+        return true
     }
 
     /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
@@ -881,10 +888,11 @@ actor Session {
     }
 
     /// Give `frame` its own neighbour count of `kind`, or with a nil `count` take its own away; and do what the change calls for
-    /// (as the macOS client does).  A new aligned count invalidates the frame's star alignment, and if
-    /// it had one the frame is processed again: true when that is under way.  A new static count builds the merged horizon again if
+    /// (as the macOS client does).  A run going refuses this before anything changes.  A new aligned count invalidates the frame's star
+    /// alignment, and if it had one the frame is processed again: true when this call started that.  A new static count builds the merged horizon again if
     /// there was one.
-    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async -> Bool {
+    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async throws -> Bool {
+        if activeRun != nil { throw SessionError.runInProgress }
         let index = frame.frameIndex
         await configManager.mutate {
             switch kind {
@@ -899,8 +907,7 @@ actor Session {
             await frame.setNumberOfAlignedFrames()
             let invalidated = (try? await frame.invalidateStarAlignmentIfExists()) ?? false
             guard invalidated, !closed else { return false }
-            await startProcessing(startIndex: index, endIndex: index)
-            return activeRun != nil
+            return await startProcessing(startIndex: index, endIndex: index)
         case .static:
             await frame.setNumberOfStaticNeighborFrames()
             try? await frame.recomputeMergedHorizonIfExists()
@@ -1123,6 +1130,7 @@ actor Session {
         do { try await configManager.flush() } catch { Log.e("stard: could not save \(configJsonPath): \(error)") }
         // Release the homography.db connection and its three descriptors.
         await configManager.homographyDatabase.close()
+        sequenceClaim?.release()
         await removeScratch()
         // This sequence's cached reference statistics must not outlive it (another session may
         // open a sequence whose frames share these indices).
@@ -1408,12 +1416,20 @@ extension Session {
         config.jsonPath(named: "config.json")
     }
 
+    /// The request's `ignore_lower_pixels`, which is -1 (and by proto default 0) when unset.
+    static func applyIgnoreLowerPixels(_ protoConfig: Star_V1_Config, to config: inout Config) {
+        if protoConfig.ignoreLowerPixels > 0 {
+            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+        }
+    }
+
     // Open a sequence directory and build the session.
     static func openSequence(
         sessionID: String,
         scratchSessionDir: String,
         sequenceDir: String,
         protoConfig: Star_V1_Config,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1436,9 +1452,7 @@ extension Session {
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
         config = Session.applyingBasics(protoConfig, to: config)
-        if protoConfig.ignoreLowerPixels != 0 {
-            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-        }
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1451,10 +1465,10 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         }
+        // before anything of the sequence's is written
+        let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1483,7 +1497,8 @@ extension Session {
             configJsonPath: configFilename,
             configManager: configManager,
             imageSequence: imageSequence,
-            imageInfo: imageInfo
+            imageInfo: imageInfo,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session
@@ -1499,6 +1514,7 @@ extension Session {
         frameFormat: FrameDecodeFormat = .tiff16,
         extractInBackground: Bool = false,
         extractionSettings: FrameExtractionSettings = .default,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1507,6 +1523,15 @@ extension Session {
         let videoName = videoPath.pathLastComponent
         // The frames go where the output does when the client chose a place for it (a volume with room), else beside the video.
         let framesParent: String? = protoConfig.outputPath.isEmpty ? nil : protoConfig.outputPath
+        // Held while the frames are extracted, before any is written; the session then takes a claim of its own.  With no output
+        // folder chosen the working folder is in this session's scratch, where nobody else can be.
+        var extractionClaim: SequenceClaim?
+        defer { extractionClaim?.release() }
+        if !protoConfig.outputPath.isEmpty {
+            let working = SequenceOwnership.workingFolder(forVideoAt: videoPath, framesParent: framesParent,
+                                                          outputPath: protoConfig.outputPath)
+            extractionClaim = try SequenceOwnership.claim(folder: working, client: .desktop, openAnyway: openAnyway)
+        }
         report(OpenEvents.stage(.examiningVideo, name: videoName))
         let sequenceDir: String
         let vi: VideoInfo
@@ -1540,7 +1565,7 @@ extension Session {
         do {
             let session = try await openDecodedVideo(
               sessionID: sessionID, scratchSessionDir: scratchSessionDir, sequenceDir: sequenceDir, videoInfo: vi,
-              frameSource: frameSource, protoConfig: protoConfig, report: report)
+              frameSource: frameSource, protoConfig: protoConfig, openAnyway: openAnyway, report: report)
             if let frameSource { await session.setExtractionStartedByOpen(frameSource) }
             return session
         } catch {
@@ -1558,14 +1583,15 @@ extension Session {
         source.takeBackOutputFolder()
     }
 
-    // The rest of `openVideo`, once the frames are decoded or on their way.
-    private static func openDecodedVideo(
+    // The rest of `openVideo`, once the frames are decoded or on their way.  Not private only so tests can open without ffmpeg.
+    static func openDecodedVideo(
         sessionID: String,
         scratchSessionDir: String,
         sequenceDir: String,
         videoInfo vi: VideoInfo,
         frameSource: FrameSource?,
         protoConfig: Star_V1_Config,
+        openAnyway: Bool,
         report: @escaping OpenReport
     ) async throws -> Session {
         report(OpenEvents.stage(.loadingFrames))
@@ -1587,6 +1613,7 @@ extension Session {
         )
         config.set(videoInfo: vi)
         config = Session.applyingBasics(protoConfig, to: config)
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1597,11 +1624,10 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
-            config.set(videoInfo: vi)
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
+            config.set(reopenedVideoInfo: vi)
         }
+        let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
         OpenEvents.reportConfig(configFilename, to: report)
@@ -1634,7 +1660,8 @@ extension Session {
             configManager: configManager,
             imageSequence: imageSequence,
             imageInfo: imageInfo,
-            videoInfo: vi
+            videoInfo: vi,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session
@@ -1645,6 +1672,7 @@ extension Session {
         sessionID: String,
         scratchSessionDir: String,
         configPath: String,
+        openAnyway: Bool = false,
         report: @escaping OpenReport = { _ in }
     ) async throws -> Session {
         try FileManager.default.createDirectory(atPath: scratchSessionDir, withIntermediateDirectories: true)
@@ -1652,6 +1680,9 @@ extension Session {
 
         let configManager = try await ConfigManager(configFilename: configPath)
         let config = await configManager.config()
+        // a path with no config behind it reads as an empty one, whose working folder is nobody's
+        let claim = try SequenceOwnership.claim(folder: FileManager.default.fileExists(atPath: configPath) ? config.tempOutputPath : "",
+                                                client: .desktop, openAnyway: openAnyway)
         report(OpenEvents.stage(.loadingFrames, name: config.imageSequenceDirname))
         OpenEvents.reportConfig(configPath, to: report)
         await constants.set(detectionType: config.detectionType)
@@ -1681,7 +1712,8 @@ extension Session {
             configJsonPath: configPath,   // the caller's own file, not one in the scratch dir
             configManager: configManager,
             imageSequence: imageSequence,
-            imageInfo: imageInfo
+            imageInfo: imageInfo,
+            sequenceClaim: claim
         )
         try await session.buildFrameGraph(report: report)
         return session

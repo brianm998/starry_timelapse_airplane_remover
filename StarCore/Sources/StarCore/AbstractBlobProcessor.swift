@@ -32,6 +32,24 @@ public enum BlobProcessingType: Hashable,
     case houghLineMatrixBlobConnector(HoughLineMatrixBlobConnector.Args)
     case compactBlobIds
     case smallBlobRemover(SmallBlobRemover.Args)
+
+    /// This step, its pixel values given at the reference size, for a frame of another size.
+    func scaled(by scale: FrameScale) -> BlobProcessingType {
+        switch self {
+        case .findBlobs(let args):
+            .findBlobs(args.scaled(by: scale))
+        case .linearBlobConnector(let args):
+            .linearBlobConnector(args.scaled(by: scale))
+        case .blobLineTrim(let args):
+            .blobLineTrim(args.scaled(by: scale))
+        case .houghLineMatrixBlobConnector(let args):
+            .houghLineMatrixBlobConnector(args.scaled(by: scale))
+        case .smallBlobRemover(let args):
+            .smallBlobRemover(args.scaled(by: scale))
+        case .save, .frameState, .applyUserSlices, .blobDupeCheck, .compactBlobIds:
+            self
+        }
+    }
 }
 
 // load and process all blobs for a frame, using a defined sequence of steps
@@ -61,7 +79,10 @@ public class AbstractBlobProcessor {
                         startingBlobID: UInt16 = 0)
       async throws -> [Int32:Blob]
     {
-        let steps = stepsToRun()
+        // The steps (the custom ones too) hold pixel values at the reference size.  They are
+        // scaled only here, so what is shown, edited and saved stays in reference pixels.
+        let scale = FrameScale(width: Double(frame.width), height: Double(frame.height))
+        let steps = stepsToRun().map { $0.scaled(by: scale) }
         var blobMap: [Int32:Blob] = [:]
 
         // align neighbor frame, subtract it, sort pixels
@@ -122,7 +143,7 @@ public class AbstractBlobProcessor {
                   blobMap: blobMap,
                   frameIndex: frame.frameIndex
                 )
-                blobMap = await trimmer.process(args)
+                blobMap = await trimmer.process(args, lineBand: scale.length(Blob.lineBand))
                 
                 
             case .save(let imageType):

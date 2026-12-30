@@ -1424,6 +1424,9 @@ public struct Star_V1_OpenVideoRequest: Sendable {
   /// Clears the value of `extractionSettings`. Subsequent reads from it will return its default value.
   public mutating func clearExtractionSettings() {self._extractionSettings = nil}
 
+  /// open although another star process has the sequence (see OpenSequenceRequest)
+  public var openAnyway: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1518,6 +1521,8 @@ public struct Star_V1_ProbeVideoResponse: Sendable {
   public init() {}
 }
 
+/// An open of a sequence another star process is working on fails with error_code 423 and the other client's name (cli, gui,
+/// desktop, unknown) as the error; open_anyway opens it all the same.
 public struct Star_V1_OpenSequenceRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1534,6 +1539,8 @@ public struct Star_V1_OpenSequenceRequest: Sendable {
   /// Clears the value of `initialConfig`. Subsequent reads from it will return its default value.
   public mutating func clearInitialConfig() {self._initialConfig = nil}
 
+  public var openAnyway: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1547,6 +1554,8 @@ public struct Star_V1_OpenConfigRequest: Sendable {
   // methods supported on all messages.
 
   public var configJsonPath: String = String()
+
+  public var openAnyway: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3550,6 +3559,23 @@ public struct Star_V1_MultiFrameDecisionsResponse: Sendable {
   /// populated when rerender = true (parallel to frames)
   public var previews: [Star_V1_ImageRef] = []
 
+  /// frames of the range that could not be read or written; the rest are done
+  public var errors: [Star_V1_FrameError] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Star_V1_FrameError: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var frameIndex: Int32 = 0
+
+  public var message: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4381,6 +4407,9 @@ public struct Star_V1_CodecCaps: Sendable {
   public var encoders: [Star_V1_EncoderCaps] = []
 
   public var description_p: String = String()
+
+  /// The containers this codec belongs in, best first: what a codec change moves to (StarCore's `RenderCascade`).
+  public var defaultMuxers: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5505,12 +5534,15 @@ public struct Star_V1_HelpLogInfo: Sendable {
   public init() {}
 }
 
+/// `folder` is the directory those files are in, for "Open folder".
 public struct Star_V1_ListHelpLogsResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   public var logs: [Star_V1_HelpLogInfo] = []
+
+  public var folder: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6096,7 +6128,7 @@ extension Star_V1_DownloadVideoProgress: SwiftProtobuf.Message, SwiftProtobuf._M
 
 extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenVideoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_path\0\u{3}initial_config\0\u{3}frame_format\0\u{3}jpeg_quality\0\u{3}extract_in_background\0\u{3}tiff_compression\0\u{3}extraction_settings\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_path\0\u{3}initial_config\0\u{3}frame_format\0\u{3}jpeg_quality\0\u{3}extract_in_background\0\u{3}tiff_compression\0\u{3}extraction_settings\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6111,6 +6143,7 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
       case 5: try { try decoder.decodeSingularBoolField(value: &self.extractInBackground) }()
       case 6: try { try decoder.decodeSingularEnumField(value: &self.tiffCompression) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._extractionSettings) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6142,6 +6175,9 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
     try { if let v = self._extractionSettings {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6153,6 +6189,7 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.extractInBackground != rhs.extractInBackground {return false}
     if lhs.tiffCompression != rhs.tiffCompression {return false}
     if lhs._extractionSettings != rhs._extractionSettings {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6340,7 +6377,7 @@ extension Star_V1_ProbeVideoResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenSequenceRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_dir\0\u{3}initial_config\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_dir\0\u{3}initial_config\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6350,6 +6387,7 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.sequenceDir) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._initialConfig) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6366,12 +6404,16 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
     try { if let v = self._initialConfig {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_OpenSequenceRequest, rhs: Star_V1_OpenSequenceRequest) -> Bool {
     if lhs.sequenceDir != rhs.sequenceDir {return false}
     if lhs._initialConfig != rhs._initialConfig {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6379,7 +6421,7 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenConfigRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}config_json_path\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}config_json_path\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6388,6 +6430,7 @@ extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.configJsonPath) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6397,11 +6440,15 @@ extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.configJsonPath.isEmpty {
       try visitor.visitSingularStringField(value: self.configJsonPath, fieldNumber: 1)
     }
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_OpenConfigRequest, rhs: Star_V1_OpenConfigRequest) -> Bool {
     if lhs.configJsonPath != rhs.configJsonPath {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9592,7 +9639,7 @@ extension Star_V1_SetOutlierDecisionsOverlappingRequest: SwiftProtobuf.Message, 
 
 extension Star_V1_MultiFrameDecisionsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MultiFrameDecisionsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}frames\0\u{1}previews\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}frames\0\u{1}previews\0\u{1}errors\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -9602,6 +9649,7 @@ extension Star_V1_MultiFrameDecisionsResponse: SwiftProtobuf.Message, SwiftProto
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.frames) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.previews) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.errors) }()
       default: break
       }
     }
@@ -9614,12 +9662,51 @@ extension Star_V1_MultiFrameDecisionsResponse: SwiftProtobuf.Message, SwiftProto
     if !self.previews.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.previews, fieldNumber: 2)
     }
+    if !self.errors.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.errors, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_MultiFrameDecisionsResponse, rhs: Star_V1_MultiFrameDecisionsResponse) -> Bool {
     if lhs.frames != rhs.frames {return false}
     if lhs.previews != rhs.previews {return false}
+    if lhs.errors != rhs.errors {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Star_V1_FrameError: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".FrameError"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}frame_index\0\u{1}message\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.frameIndex) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.message) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.frameIndex != 0 {
+      try visitor.visitSingularInt32Field(value: self.frameIndex, fieldNumber: 1)
+    }
+    if !self.message.isEmpty {
+      try visitor.visitSingularStringField(value: self.message, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Star_V1_FrameError, rhs: Star_V1_FrameError) -> Bool {
+    if lhs.frameIndex != rhs.frameIndex {return false}
+    if lhs.message != rhs.message {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -11213,7 +11300,7 @@ extension Star_V1_VideoCapabilities: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CodecCaps"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}codec\0\u{1}encoders\0\u{1}description\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}codec\0\u{1}encoders\0\u{1}description\0\u{3}default_muxers\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11224,6 +11311,7 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
       case 1: try { try decoder.decodeSingularStringField(value: &self.codec) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.encoders) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
+      case 4: try { try decoder.decodeRepeatedStringField(value: &self.defaultMuxers) }()
       default: break
       }
     }
@@ -11239,6 +11327,9 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if !self.description_p.isEmpty {
       try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 3)
     }
+    if !self.defaultMuxers.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.defaultMuxers, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11246,6 +11337,7 @@ extension Star_V1_CodecCaps: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     if lhs.codec != rhs.codec {return false}
     if lhs.encoders != rhs.encoders {return false}
     if lhs.description_p != rhs.description_p {return false}
+    if lhs.defaultMuxers != rhs.defaultMuxers {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -13483,7 +13575,7 @@ extension Star_V1_HelpLogInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
 
 extension Star_V1_ListHelpLogsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListHelpLogsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}logs\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}logs\0\u{1}folder\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13492,6 +13584,7 @@ extension Star_V1_ListHelpLogsResponse: SwiftProtobuf.Message, SwiftProtobuf._Me
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.logs) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.folder) }()
       default: break
       }
     }
@@ -13501,11 +13594,15 @@ extension Star_V1_ListHelpLogsResponse: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.logs.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.logs, fieldNumber: 1)
     }
+    if !self.folder.isEmpty {
+      try visitor.visitSingularStringField(value: self.folder, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_ListHelpLogsResponse, rhs: Star_V1_ListHelpLogsResponse) -> Bool {
     if lhs.logs != rhs.logs {return false}
+    if lhs.folder != rhs.folder {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

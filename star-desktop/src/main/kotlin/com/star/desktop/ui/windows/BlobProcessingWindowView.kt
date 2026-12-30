@@ -89,6 +89,8 @@ fun BlobProcessingWindowView(session: Boolean, current: DetectionType, onSelectT
             Text(localized("ui.blob_processing_steps"), color = StarColors.textPrimary, fontSize = 20.sp)
             TypePicker(localized("ui.current_detection_type"), current, DETECTION_TYPES, onSelectType)
             shown?.description?.let { Text(it, color = StarColors.textSecondary, fontSize = 12.sp) }
+            // the steps' pixel values are reference ones, scaled to this sequence when run
+            Text(localized("ui.blob_reference_size_note"), color = StarColors.textSecondary, fontSize = 12.sp)
             error?.let { Text(it, color = StarColors.red, fontSize = 12.sp) }
 
             if (editable) {

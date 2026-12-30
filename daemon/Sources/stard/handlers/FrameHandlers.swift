@@ -306,7 +306,7 @@ enum FrameHandlers {
                 await transport.sendError(id: id, message: "give a count of at least 1, or clear", code: 400); return
             }
             var resp = Star_V1_SetNeighborOverrideResponse()
-            resp.processingStarted = await session.setNeighborOverride(of: frame, kind: kind, count: count)
+            resp.processingStarted = try await session.setNeighborOverride(of: frame, kind: kind, count: count)
             resp.frame = await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups())
             try await transport.respond(id: id, payload: resp.serializedData())
         } catch {

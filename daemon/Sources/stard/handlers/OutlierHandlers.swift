@@ -37,6 +37,14 @@ enum OutlierHandlers {
         return await PreviewFiles.ref(for: frame, mode: .final)
     }
 
+    /// One frame of a multi-frame decision that failed; the answer still tells what the others did.
+    private static func frameError(_ frameIndex: Int, _ error: Error) -> Star_V1_FrameError {
+        var ret = Star_V1_FrameError()
+        ret.frameIndex = Int32(frameIndex)
+        ret.message = "\(error)"
+        return ret
+    }
+
     // Make an edit of one frame and record it as edited, also when the edit throws: it has been made
     // in memory by then, and its decisions still want saving.
     private static func edit(_ frame: FrameAirplaneRemover, of session: Session,
@@ -161,7 +169,6 @@ enum OutlierHandlers {
                 let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
-                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
@@ -169,7 +176,7 @@ enum OutlierHandlers {
                         do {
                             try await ensureOutliersLoaded(frame)
                         } catch {
-                            failure = failure ?? error
+                            resp.errors.append(frameError(i, error))
                             continue
                         }
                         let didChange: Bool
@@ -183,7 +190,7 @@ enum OutlierHandlers {
                             do {
                                 didChange = try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
                             } catch {
-                                failure = failure ?? error
+                                resp.errors.append(frameError(i, error))
                                 didChange = true // only a write of what changed throws
                             }
                         }
@@ -194,7 +201,6 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
-                if let failure { throw failure }
                 // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
@@ -232,7 +238,6 @@ enum OutlierHandlers {
                 let start = max(0, Int(req.startIndex)), end = min(count - 1, Int(req.endIndex))
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
-                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
@@ -240,7 +245,7 @@ enum OutlierHandlers {
                         do {
                             try await ensureOutliersLoaded(frame)
                         } catch {
-                            failure = failure ?? error
+                            resp.errors.append(frameError(i, error))
                             continue
                         }
                         if await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup) {
@@ -250,7 +255,6 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
-                if let failure { throw failure }
                 // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
@@ -376,6 +380,32 @@ enum OutlierHandlers {
         }
     }
 
+    /// The frame's trashed groups, which `Outlier.List` leaves out: what an Information box lists as well while Show Trash is on.
+    static func listTrash(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
+        do {
+            let req = try Star_V1_FrameRef(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            guard let frame = await session.frame(at: Int(req.frameIndex)) else {
+                await transport.sendError(id: id, message: "frame index out of range", code: 404); return
+            }
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                try await ensureOutliersLoaded(frame)
+                guard let groups = await frame.getOutlierGroups() else {
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
+                }
+                var list = Star_V1_OutlierGroupList()
+                for group in await groups.getTrash().values {
+                    list.groups.append(await protoGroup(group))
+                }
+                try await transport.respond(id: id, payload: list.serializedData())
+            }
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
     // What the outlier window tabulates: every decision-tree feature of each requested group of a frame, and the classifier's score.
     static func getFeatures(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
@@ -397,7 +427,9 @@ enum OutlierHandlers {
                 if req.groupIds.isEmpty {
                     wanted = Array(members.values)
                 } else {
-                    wanted = req.groupIds.compactMap { UInt16(exactly: $0).flatMap { members[$0] } }
+                    // a named group may be in the trash (`Outlier.ListTrash`)
+                    let trash = await groups.getTrash()
+                    wanted = req.groupIds.compactMap { UInt16(exactly: $0).flatMap { members[$0] ?? trash[$0] } }
                 }
                 var resp = Star_V1_OutlierFeaturesResponse()
                 resp.rows = await featureRows(for: wanted, classifier: await currentClassifier.get(for: .all))

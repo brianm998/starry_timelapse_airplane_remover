@@ -45,6 +45,14 @@ You should have received a copy of the GNU General Public License along with sta
 /// and a dynamic programme picks the cheapest row per column subject to a smoothness cost that
 /// is capped (`jumpCost`), so a cliff or a tree can still be followed in one column.
 ///
+/// A guess can be well off in exactly the columns where the sky near the horizon is dim and
+/// the ground barely darker than it.  Both bands then lie in the sky, the two levels come out
+/// nearly equal, and the probabilities follow the sky's own gradient, so the line climbs a
+/// brightness contour far up the frame.  A column whose two levels are too close to tell apart
+/// (closer than the logistic's floor allows) is therefore first re-anchored on the sharpest
+/// bright-to-dark step in its corridor, and its levels are measured again from there.  See
+/// `anchoredGuess`.
+///
 /// Three properties of that cost are each load-bearing, and were each found by watching the
 /// simpler version fail:
 ///
@@ -127,9 +135,15 @@ enum HorizonBoundaryRefiner {
     ) -> [Int] {
         precondition(lm.count == w * h && rawGuess.count == w)
         guard w > 0, h > 1 else { return [Int](repeating: h, count: w) }
-        let guess = filledGuess(rawGuess, height: h)
+        var guess = filledGuess(rawGuess, height: h)
 
-        let (skyLevel, groundLevel) = columnLevels(lm, width: w, height: h, guess: guess, params: params)
+        var (skyLevel, groundLevel) = columnLevels(lm, width: w, height: h, guess: guess, params: params)
+        let anchored = anchoredGuess(lm, width: w, height: h, guess: guess,
+                                     sky: skyLevel, ground: groundLevel, params: params)
+        if anchored != guess {
+            guess = anchored
+            (skyLevel, groundLevel) = columnLevels(lm, width: w, height: h, guess: guess, params: params)
+        }
         var sign = [Double](repeating: 1, count: w)
         var scale = [Double](repeating: params.minimumScale, count: w)
         var midpoint = [Double](repeating: 0, count: w)
@@ -235,6 +249,37 @@ enum HorizonBoundaryRefiner {
         }
         return (medianFiltered(interpolated(sky), window: params.referenceColumnWindow),
                 medianFiltered(interpolated(ground), window: params.referenceColumnWindow))
+    }
+
+    /// `guess`, except in the columns whose sky and ground levels differ by less than
+    /// `scaleDivisor * minimumScale` (where the logistic is at its floor and the levels say
+    /// nothing): those move to the sharpest step, in the direction of the column's levels,
+    /// within the corridor.  A column with no such step keeps its guess.
+    static func anchoredGuess(
+        _ lm: [Float], width w: Int, height h: Int, guess: [Int],
+        sky: [Double], ground: [Double], params: Params
+    ) -> [Int] {
+        let minimumContrast = params.scaleDivisor * params.minimumScale
+        let flat = (0..<w).filter { abs(sky[$0] - ground[$0]) < minimumContrast }
+        // The step is read two rows either side, so it needs four rows.
+        guard !flat.isEmpty, h >= 4 else { return guess }
+        let smooth = gaussianBlurred(lm, width: w, height: h, sigma: params.edgeSigma)
+        let radius = Int(params.corridorFraction * Double(h))
+        var result = guess
+        for x in flat {
+            let sign: Double = sky[x] < ground[x] ? -1 : 1
+            let first = max(2, guess[x] - radius), last = min(h - 2, guess[x] + radius)
+            guard first <= last else { continue }
+            var sharpest = 0.0
+            for y in first...last {
+                let step = Double(smooth[(y - 2) * w + x] - smooth[(y + 1) * w + x]) * sign
+                if step > sharpest {
+                    sharpest = step
+                    result[x] = y
+                }
+            }
+        }
+        return result
     }
 
     /// Bright-to-dark step at every row, scaled so the image's 99.5th percentile step is 1.

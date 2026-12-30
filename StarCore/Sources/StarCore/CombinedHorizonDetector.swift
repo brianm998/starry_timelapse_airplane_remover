@@ -23,7 +23,8 @@ public enum CombinedHorizonDetector {
         public var baseWorkingSize: Int = 512
 
         /// Whether the flat-run repair may chain 1px-flat steps into a staircase (a9-1).  The
-        /// temporal detector's guess turns it off: on a7sii it flattened real terrain.
+        /// temporal detector's guess turns it off: on a7sii it flattened real terrain.  Off, it
+        /// also skips the edge-ledge repair (`repairEdgeLedges`).
         public var chainStairSteps: Bool = true
 
         /// Brush radii to try for Random Walker refinement.
@@ -456,8 +457,69 @@ public enum CombinedHorizonDetector {
         }
         let bridged = bridgeFragments(out, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
         let repaired = repairFragmentedStretches(bridged, imageWidth: imgWidthOrDefault(imageWidth), imageHeight: imageHeight)
-        return repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth),
-                                      imageHeight: imageHeight, chainSteps: chainSteps)
+        let flattened = repairDetachedFlatRuns(repaired, imageWidth: imgWidthOrDefault(imageWidth),
+                                               imageHeight: imageHeight, chainSteps: chainSteps)
+        // Per-frame only, like the staircase rule (decision 1604).
+        return chainSteps ? repairEdgeLedges(flattened, imageWidth: imgWidthOrDefault(imageWidth),
+                                             imageHeight: imageHeight) : flattened
+    }
+
+    /// Edge ledges, as fractions of the image height: the smallest step that ends one, the
+    /// range of heights above the line beyond it, how far that line may vary just past the
+    /// step, and how far it may still be descending inward `width/20` further on.
+    static let ledgeStepFraction = 0.013
+    static let ledgeMinHeightFraction = 0.025
+    static let ledgeMaxHeightFraction = 0.08
+    static let ledgeInnerRangeFraction = 0.012
+    static let ledgeInnerSlopeFraction = 0.01
+
+    /// Repairs a ledge at either image edge: a quiet stretch (`quietRunRangeFraction`) touching
+    /// the edge, `width/40` to `width/4` wide, ending in a sharp step down the frame and sitting
+    /// above the line past that step (a haze edge above the real distant ground, a9-1).  The
+    /// stretch is replaced by a flat continuation of the line past the step.  Taller stretches
+    /// are real objects, and a line past the step that is jagged or still descending inward is
+    /// no witness for what the edge should be.  Of several steps that qualify, the innermost
+    /// wins.  Nil columns stay nil.
+    static func repairEdgeLedges(_ line: [Int?], imageWidth: Int, imageHeight: Int) -> [Int?] {
+        let n = line.count
+        let span = max(8, imageWidth / 40)
+        let maxWidth = imageWidth / 4
+        guard n > 2 * span, maxWidth >= span else { return line }
+        func rows(_ fraction: Double) -> Double { Double(imageHeight) * fraction }
+        func median(_ values: ArraySlice<Int>) -> Int { values.sorted()[values.count / 2] }
+        var out = line
+        for mirrored in [false, true] {
+            // Defined columns, counted inward from this edge.
+            let columns: [(x: Int, y: Int)] = (0..<n).compactMap { d in
+                let x = mirrored ? n - 1 - d : d
+                return line[x].map { (x, $0) }
+            }
+            let ys = columns.map { $0.y }
+            var found: (end: Int, y: Int)? = nil
+            var lo = Int.max, hi = Int.min
+            for i in ys.indices.dropFirst() {
+                lo = min(lo, ys[i - 1]); hi = max(hi, ys[i - 1])
+                let distance = mirrored ? n - 1 - columns[i].x : columns[i].x
+                if distance > maxWidth || Double(hi - lo) > rows(quietRunRangeFraction) { break }
+                guard distance >= span, Double(ys[i] - ys[i - 1]) >= rows(ledgeStepFraction) else { continue }
+                let farStart = i + max(1, imageWidth / 20)
+                guard farStart < ys.count else { continue }
+                let near = ys[i..<min(ys.count, i + span)]
+                let inner = median(near)
+                let height = Double(inner - median(ys[0..<i]))
+                guard height >= rows(ledgeMinHeightFraction), height <= rows(ledgeMaxHeightFraction),
+                      let nearLo = near.min(), let nearHi = near.max(),
+                      Double(nearHi - nearLo) <= rows(ledgeInnerRangeFraction),
+                      Double(median(ys[farStart..<min(ys.count, farStart + span)]) - inner)
+                        <= rows(ledgeInnerSlopeFraction)
+                else { continue }
+                found = (i, inner)
+            }
+            if let found {
+                for column in columns[0..<found.end] { out[column.x] = found.y }
+            }
+        }
+        return out
     }
 
     /// Fraction of the image height a flat run must sit above its surroundings to be repaired.
@@ -786,6 +848,7 @@ public enum CombinedHorizonDetector {
         let cropSteps = stride(from: 10.0, through: 90.0, by: 5.0)
         var bestMask: PixelatedImage? = nil
         var bestScore = -1.0
+        var bestEdge: [Bool] = []    // columns of the best crop that sit on the crop's own edge
         // The prior is in full-resolution rows; this sweep scores at the working size.
         let scaleY = Double(scaled.height) / Double(max(1, image.height))
 
@@ -818,6 +881,8 @@ public enum CombinedHorizonDetector {
             if score > bestScore {
                 bestScore = score
                 bestMask = mask.image
+                let kept = withoutCropEdge(horizonY, cropRow: Int(Double(scaled.height) * crop / 100))
+                bestEdge = zip(horizonY, kept).map { $0 != nil && $1 == nil }
             }
         }
 
@@ -831,9 +896,22 @@ public enum CombinedHorizonDetector {
         // dark row, so reading it straight off the upscaled mask gives the identical answer
         // without building a full-resolution image to read. Off the cooperative pool: it is
         // full-resolution native work.
-        return await NativeWork.run {
+        let full = await NativeWork.run {
             fullResolutionHorizonY(of: mask, toWidth: origW, height: origH)
         }
+        // The winning crop is still chosen on everything it returned; only then are the columns
+        // that found no edge left unanswered, for the other methods to fill.
+        return full.enumerated().map { x, y in
+            bestEdge[x * bestEdge.count / full.count] ? nil : y
+        }
+    }
+
+    /// `line` without the columns that sit on the first row of an Otsu crop: dark from the very
+    /// top of the cropped part means the threshold found no edge there, only the crop's own.
+    /// Left in, a crop at half height gives a perfectly flat mid-frame line that scores full
+    /// confidence and, being centred, wins the crop sweep (a7riii aurora, a7sii per-frame).
+    static func withoutCropEdge(_ line: [Int?], cropRow: Int) -> [Int?] {
+        line.map { y in y.flatMap { $0 <= cropRow + 1 ? nil : $0 } }
     }
 
     /// Run DP with grid search and return per-column horizon Y at full resolution.
