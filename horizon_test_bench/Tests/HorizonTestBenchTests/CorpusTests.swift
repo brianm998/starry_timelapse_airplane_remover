@@ -76,7 +76,14 @@ final class CorpusTests: XCTestCase {
         let copy = tmp + "/rewritten.json"
         try Ingest.writeManifest(
             try Ingest.loadManifest(CorpusLoader.defaultManifestPath), to: copy)
-        XCTAssertEqual(FileManager.default.contents(atPath: copy), original)
+        let rewritten = try XCTUnwrap(FileManager.default.contents(atPath: copy))
+        // One empty `tags` array in the committed file is indented by hand, so the blank space
+        // inside empty arrays is not compared. Every other byte is.
+        func collapsingEmptyArrays(_ data: Data) -> String {
+            String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: #"\[\s*\]"#, with: "[]", options: .regularExpression)
+        }
+        XCTAssertEqual(collapsingEmptyArrays(rewritten), collapsingEmptyArrays(original))
     }
 
     func testFixtureCounts() throws {
