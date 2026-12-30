@@ -408,7 +408,13 @@ struct ProcessingStopLabel: View {
 /// left panel.  The first is one button in two roles: while a run is going it is the only way
 /// back to a processing modal that has been dismissed, and the frame counts must not disable it.
 struct ProcessingButtonsView: View {
+    /// The symbols the buttons show in place of their words when the bar is tight.
+    static let processSymbol = "gearshape.2.fill"
+    static let statusSymbol = "chart.bar.fill"
+    static let renderSymbol = "film"
+
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
+    @Environment(\.bottomBarLevel) var level: BottomBarLevel
 
     var role: ProcessingButtonRole {
         ProcessingButtonRole.current(
@@ -447,9 +453,8 @@ struct ProcessingButtonsView: View {
                     case .process: viewModel.shouldShowProcessingSettings = true
                     }
                 } label: {
-                    Text(role == .status
-                           ? localized("ui.show_progress")
-                           : localized("ui.process_frames"))
+                    label(role == .status ? localized("ui.show_progress") : localized("ui.process_frames"),
+                          symbol: role == .status ? Self.statusSymbol : Self.processSymbol)
                 }
                   .accessibilityIdentifier("process.frames")
                   .disabled(processButtonDisabled)
@@ -457,23 +462,40 @@ struct ProcessingButtonsView: View {
                       $0.buttonStyle(.borderedProminent)
                         .tint(.blue)
                   }
+                  // an icon button reports a wider ideal size than it draws, which would leave a gap in the row
+                  .fixedSize()
                   .help(role == .status
                           ? localized("ui.show_the_processing_status_again")
                           : localized("ui.choose_settings_and_process_these_frames"))
+                  .bottomBarPart(.process)
             }
 
             if layout.showsRender {
                 Button() {
                     viewModel.renderVideoSheetShowing = true
                 } label: {
-                    Text(localized("ui.render_video"))
+                    label(localized("ui.render_video"), symbol: Self.renderSymbol)
                 }
                   .disabled(!layout.renderEnabled)
                   .if(layout.renderEnabled) {
                       $0.buttonStyle(.borderedProminent)
                         .tint(.blue)
                   }
+                  .fixedSize()
+                  // the words are on the button at `full`; an icon needs them as its tooltip
+                  .help(level == .full ? "" : localized("ui.render_video"))
+                  .bottomBarPart(.render)
             }
+        }
+    }
+
+    /// A button's label: its words at `full`, an icon which says them when tighter.
+    @ViewBuilder private func label(_ words: String, symbol: String) -> some View {
+        if level == .full {
+            Text(words)
+        } else {
+            Image(systemName: symbol)
+              .accessibilityLabel(words)
         }
     }
 }
