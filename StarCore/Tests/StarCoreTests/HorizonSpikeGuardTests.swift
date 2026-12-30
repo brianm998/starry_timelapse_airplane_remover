@@ -232,12 +232,14 @@ final class HorizonSpikeGuardTests: XCTestCase {
                        [nil, nil, 502, 640, nil, 900])
     }
 
-    /// A frame with nothing darker than its sky in the lower half: every Otsu crop there is
-    /// ground from its first row.  Such a line is the crop's edge, not a skyline.
+    /// Sky, then ground that is dark but for bright lights low on the left.  A crop from mid-frame
+    /// is dark from its first row and, being centred, used to win the sweep with a flat line
+    /// there.
     func testOtsuDoesNotReportItsCropEdge() async throws {
         let w = 160, h = 120
-        var plane = [UInt8](repeating: 200, count: w * h * 3)
-        for i in (w * 40 * 3)..<plane.count { plane[i] = 10 }    // dark from row 40 down
+        var plane = [UInt8](repeating: 10, count: w * h * 3)
+        for i in 0..<(w * 40 * 3) { plane[i] = 120 }                  // sky above row 40
+        for y in 100..<h { for i in (y * w * 3)..<((y * w + w / 2) * 3) { plane[i] = 220 } }   // lights
         let image = try XCTUnwrap(plane.withUnsafeMutableBytes { bytes -> PixelatedImage? in
             let mat = MatWrapper(width: w, height: h,
                                  cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 3),
