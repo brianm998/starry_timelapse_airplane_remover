@@ -735,6 +735,15 @@ public final actor FrameGraphBuilder {
         if stale.contains(.outliers) {
             var deleted = 0
             for frame in frames where outputSet.contains(frame.frameIndex) {
+                // Detection reads a stored subtraction image before it makes one, so an old
+                // one would be detected on again.  A frame can have one and no groups.
+                // The aligned reference stays: no outlier setting changes what it is made of.
+                for size in [ImageDisplaySize.original, .preview] {
+                    try? frame.imageAccessor.deleteImage(frameIndex: frame.frameIndex,
+                                                         ofType: .subtraction,
+                                                         atSize: size,
+                                                         keepingAlignedReference: true)
+                }
                 guard frame.outliersExistOnDisk(config: config) else { continue }
                 do {
                     try await frame.deleteOutliers()
