@@ -43,7 +43,8 @@ final class SequenceOwnershipCliTests: XCTestCase {
         defer { other.release() }
 
         _ = await cleanUpAfterRun(config: config, configPath: "\(config.tempOutputPath)/config.json",
-                                  keepTempFiles: false, frameErrors: [], rendered: nil)
+                                  keepTempFiles: false, frameErrors: [], rendered: nil,
+                                  coveredLastFrame: true)
 
         XCTAssertTrue(fm.fileExists(atPath: working))
     }
