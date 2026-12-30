@@ -194,6 +194,6 @@ struct BottomBarMenu: View {
           .menuIndicator(.hidden)
           .fixedSize()
           .accessibilityIdentifier(identifier)
-          .accessibilityLabel(current)
+          .accessibilityValue(current)
     }
 }
