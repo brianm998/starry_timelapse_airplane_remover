@@ -203,7 +203,7 @@ final class WGPUBenchmarkTests: XCTestCase {
                 XCTAssertTrue(refs.withUnsafeMutableBufferPointer { buffer in
                     flat.withUnsafeBufferPointer {
                         wgpu_ops_aligned_merge(base.ref, buffer.baseAddress, Int32(neighbours.count),
-                                               $0.baseAddress, 1.2, false, dst.ref)
+                                               $0.baseAddress, 1.2, false, nil, dst.ref)
                     }
                 })
             }

@@ -247,6 +247,66 @@ final class HorizonSpikeGuardTests: XCTestCase {
             return mat.clone().flatMap { PixelatedImage(mat: $0) }
         })
         let found = await CombinedHorizonDetector.runOtsu(scaled: image, image: image)
-        for y in (found ?? []).compactMap({ $0 }) { XCTAssertEqual(y, 40, accuracy: 2) }
+        let answered = try XCTUnwrap(found).compactMap { $0 }
+        XCTAssertEqual(answered.count, w)
+        for y in answered { XCTAssertEqual(y, 40, accuracy: 2) }
+    }
+
+    // Edge ledges, 1600x1066, modelled on p0-11_30_2024-a9-1: ground at row 880, a quiet
+    // stretch at each edge about 40 rows above it, ending in a sharp step.
+    private func ledgeLine() -> [Int?] {
+        var line: [Int?] = Array(repeating: 880, count: 1600)
+        for x in 0..<197 { line[x] = 838 + x % 3 }
+        for x in 1310..<1360 { line[x] = 862 }   // an inner step of 18 before the real break
+        for x in 1360..<1600 { line[x] = 840 }
+        return line
+    }
+
+    private func ledges(_ line: [Int?]) -> [Int?] {
+        CombinedHorizonDetector.repairEdgeLedges(line, imageWidth: 1600, imageHeight: 1066)
+    }
+
+    func testEdgeLedgesRepaired() {
+        let out = ledges(ledgeLine())
+        XCTAssertEqual(out, Array(repeating: Optional(880), count: 1600))
+    }
+
+    func testEdgeLedgeKeepsNils() {
+        var line = ledgeLine()
+        line[0] = nil; line[50] = nil; line[1599] = nil; line[800] = nil
+        let out = ledges(line)
+        for x in [0, 50, 800, 1599] { XCTAssertNil(out[x]) }
+        XCTAssertEqual(out[1], 880)
+        XCTAssertEqual(out[1598], 880)
+    }
+
+    func testRidgeRisingToTheEdgeUntouched() {
+        let line: [Int?] = (0..<1600).map { $0 < 300 ? 780 + $0 / 3 : 880 }
+        XCTAssertEqual(ledges(line), line)
+    }
+
+    func testEdgeStretchesThatAreNotLedgesUntouched() {
+        func line(_ edge: (Int) -> Int?) -> [Int?] { (0..<1600).map { edge($0) ?? 880 } }
+        let tall = line { $0 < 200 ? 780 : nil }        // over 8% of the height: a real object
+        let wide = line { $0 < 500 ? 840 : nil }        // wider than width/4
+        let jittery = line { $0 < 200 ? 820 + ($0 / 10 % 2) * 40 : nil }
+        let below = line { $0 < 200 ? 920 : nil }
+        // Past the step the line is jagged, or still descending inward.
+        let jagged = line { $0 < 200 ? 840 : 880 + ($0 / 10 % 2) * 20 }
+        let descending = line { $0 < 200 ? 840 : min(940, 870 + ($0 - 200) / 4) }
+        for (name, input) in [("tall", tall), ("wide", wide), ("jittery", jittery),
+                              ("below", below), ("jagged", jagged), ("descending", descending)] {
+            XCTAssertEqual(ledges(input), input, name)
+        }
+    }
+
+    func testEdgeLedgeRepairOffWithoutChaining() {
+        // Too low for the flat-run repair, so only the ledge repair can move it.
+        let line: [Int?] = (0..<1600).map { $0 < 200 ? 845 : 880 }
+        let off = CombinedHorizonDetector.suppressSpikes(line, imageWidth: 1600, imageHeight: 1066,
+                                                         chainSteps: false)
+        let on = CombinedHorizonDetector.suppressSpikes(line, imageWidth: 1600, imageHeight: 1066)
+        XCTAssertEqual(off, line)
+        XCTAssertEqual(on, Array(repeating: Optional(880), count: 1600))
     }
 }

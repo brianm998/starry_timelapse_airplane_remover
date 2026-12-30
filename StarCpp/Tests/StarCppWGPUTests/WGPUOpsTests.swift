@@ -249,14 +249,27 @@ final class WGPUOpsTests: XCTestCase {
                        infos: infos, homography: homography, flat: flat)
     }
 
-    private func wgpuMerge(_ f: Fixture, includeAll: Bool) throws -> MatWrapper {
+    /// A ground mask whose horizon slopes across the frame, hard edged, 255 above it.
+    private func slopedMask(width: Int, height: Int) -> MatWrapper {
+        var bytes = [UInt8](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width where y < height / 2 + x / 8 { bytes[y * width + x] = 255 }
+        }
+        return bytes.withUnsafeMutableBytes { raw in
+            MatWrapper(width: width, height: height,
+                       cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 1),
+                       bytesPerRow: width, data: raw.baseAddress!, takeOwnership: true)
+        }
+    }
+
+    private func wgpuMerge(_ f: Fixture, includeAll: Bool, mask: MatWrapper? = nil) throws -> MatWrapper {
         XCTAssertTrue(wgpu_ops_aligned_merge_supported(), "this adapter cannot run the fused merge")
         let dst = zeros(like: f.base)
         var refs: [MatWrapperRef?] = f.neighbours.map { $0.ref }
         let ok = refs.withUnsafeMutableBufferPointer { buffer in
             f.flat.withUnsafeBufferPointer {
                 wgpu_ops_aligned_merge(f.base.ref, buffer.baseAddress, Int32(f.neighbours.count),
-                                       $0.baseAddress, 1.2, includeAll, dst.ref)
+                                       $0.baseAddress, 1.2, includeAll, mask?.ref, dst.ref)
             }
         }
         XCTAssertTrue(ok)
@@ -335,6 +348,69 @@ final class WGPUOpsTests: XCTestCase {
                                   "\(bits)-bit includeAll=\(includeAll): \(r.differing) of \(r.total) samples differ from \(reference.name)")
             }
         }
+    }
+
+    /// With a ground mask, against the CPU's own masked merge.  The CPU warps of image and mask
+    /// round a little differently, so this is held to the bound the unmasked merge is.
+    func testAlignedMergeWithAGroundMaskAgreesWithTheCPUMerge() throws {
+        try XCTSkipIf(GPUCapability.mergeForcedOff(), "STAR_USE_GPU_FOR_MERGE=0: no GPU merges here")
+        for bits in [16, 8] {
+            let f = fixture(bits: bits)
+            let mask = slopedMask(width: f.width, height: f.height)
+            let cpu = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
+              baseImage: f.base, baseFrameIndex: 0, neighbors: f.infos, homography: f.homography,
+              outlierThreshold: 1.2, includeAll: false, useGPU: false, groundMask: mask)).merged
+            let gpu = try wgpuMerge(f, includeAll: false, mask: mask)
+            let r = try compare(gpu, cpu)
+            let fraction = Double(r.differing) / Double(r.total)
+            print("wgpu masked aligned merge \(bits)-bit: \(r.differing) of \(r.total) differ "
+                  + "(\(fraction * 100)%), max delta \(r.maxDelta)")
+            XCTAssertLessThan(fraction, 0.03, "\(bits)-bit")
+            XCTAssertGreaterThan(try compare(gpu, try wgpuMerge(f, includeAll: false)).differing, 0,
+                                 "the mask should have dropped some ground")
+        }
+    }
+
+    /// `WarpedGroundMergeTests`' scene: a flat sky over a bright ridge, lifted by integers, so the
+    /// masked merge has to be the CPU's to the byte.
+    func testABrightRidgeWarpedIntoTheSkyMergesAsOnTheCPU() throws {
+        try XCTSkipIf(GPUCapability.mergeForcedOff(), "STAR_USE_GPU_FOR_MERGE=0: no GPU merges here")
+        let width = 80, height = 120, horizon = 80
+        let frame = make(width: width, height: height, channels: 1, bits: 16) { _, y, _ in
+            y < horizon ? 2000 : 40000
+        }
+        var bytes = [UInt8](repeating: 0, count: width * height)
+        for i in 0..<(horizon * width) { bytes[i] = 255 }
+        let mask = bytes.withUnsafeMutableBytes { raw in
+            MatWrapper(width: width, height: height,
+                       cvType: MatWrapper.cvType(forBitsPerComponent: 8, componentsPerPixel: 1),
+                       bytesPerRow: width, data: raw.baseAddress!, takeOwnership: true)
+        }
+
+        var homography: [Int: MatWrapper] = [:]
+        var infos: [AlignmentNeighborInfo] = []
+        var flat: [Double] = []
+        for (i, lift) in [12, 18, 25, 33, 12, 18, -12, -18].enumerated() {
+            let values: [Double] = [1, 0, 0, 0, 1, Double(-lift), 0, 0, 1]
+            homography[i + 1] = try XCTUnwrap(MatWrapper(homographyValues: values))
+            flat += values
+            infos.append(AlignmentNeighborInfo(filename: "memory://ridge", maskFilename: nil,
+                                               keypoints: nil, frameIndex: Int32(i + 1)))
+        }
+        ImageCache.setLoader { _ in frame }
+
+        let cpu = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
+          baseImage: frame, baseFrameIndex: 0, neighbors: infos, homography: homography,
+          outlierThreshold: 1.2, includeAll: false, useGPU: false, groundMask: mask)).merged
+        let dst = zeros(like: frame)
+        var refs = [MatWrapperRef?](repeating: frame.ref, count: infos.count)
+        XCTAssertTrue(refs.withUnsafeMutableBufferPointer { buffer in
+            flat.withUnsafeBufferPointer {
+                wgpu_ops_aligned_merge(frame.ref, buffer.baseAddress, Int32(infos.count),
+                                       $0.baseAddress, 1.2, false, mask.ref, dst.ref)
+            }
+        })
+        XCTAssertEqual(try components(dst), try components(cpu))
     }
 
     // MARK: - standalone median merge
@@ -439,16 +515,16 @@ final class WGPUOpsTests: XCTestCase {
         let dst = zeros(like: f.base)
         // no neighbours
         XCTAssertFalse(f.flat.withUnsafeBufferPointer {
-            wgpu_ops_aligned_merge(f.base.ref, &refs, 0, $0.baseAddress, 1.2, false, dst.ref) })
+            wgpu_ops_aligned_merge(f.base.ref, &refs, 0, $0.baseAddress, 1.2, false, nil, dst.ref) })
         // a singular homography
         var singular = f.flat
         for k in 0..<9 { singular[k] = 0 }
         XCTAssertFalse(singular.withUnsafeBufferPointer {
-            wgpu_ops_aligned_merge(f.base.ref, &refs, Int32(refs.count), $0.baseAddress, 1.2, false, dst.ref) })
+            wgpu_ops_aligned_merge(f.base.ref, &refs, Int32(refs.count), $0.baseAddress, 1.2, false, nil, dst.ref) })
         // a neighbour of a different size
         let odd = frame(width: 63, height: 48, channels: 3, bits: 16, seed: 9)
         var mismatched: [MatWrapperRef?] = [odd.ref]
         XCTAssertFalse(f.flat.withUnsafeBufferPointer {
-            wgpu_ops_aligned_merge(f.base.ref, &mismatched, 1, $0.baseAddress, 1.2, false, dst.ref) })
+            wgpu_ops_aligned_merge(f.base.ref, &mismatched, 1, $0.baseAddress, 1.2, false, nil, dst.ref) })
     }
 }

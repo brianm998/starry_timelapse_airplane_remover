@@ -639,6 +639,8 @@ final class ArtifactInputsTests: XCTestCase {
                                             String(ArtifactInputs.mergeAlgorithmVersion),
                                           "numberStaticNeighborFrames": "16",
                                           "staticNeighborFrameOverrides": "[]",
+                                          "mergeExcludesWarpedGround":
+                                            String(onConfig.starMergeExcludesWarpedGround),
                                           "cloudAwareMergeAlgorithmVersion":
                                             String(ArtifactInputs.cloudAwareMergeAlgorithmVersion)])
         XCTAssertNil(on.stages[ArtifactStage.alignment.rawValue]?["cloudAwareMerge"],
@@ -737,6 +739,30 @@ final class ArtifactInputsTests: XCTestCase {
             XCTAssertEqual(now.staleStages(comparedTo: before),
                            [.alignedMerge, .outliers, .output])
             XCTAssertTrue(now.earthMergeIsStale(comparedTo: before))
+        }
+    }
+
+    /// The star merge leaves warped ground out on the CPU and the GPU alike, so a stored merge
+    /// recorded as made without that (a GPU merge, before its kernels read the mask) is rebuilt.
+    func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        for useGPU in [false, true] {
+            var on = config()
+            on.useGPUForMerge = useGPU
+            let now = ArtifactInputs.current(from: on)
+            XCTAssertTrue(on.starMergeExcludesWarpedGround, "useGPUForMerge \(useGPU)")
+            XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
+
+            var stages = now.stages
+            stages[merge]?["mergeExcludesWarpedGround"] = "false"
+            let envelopeMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+            XCTAssertEqual(now.staleStages(comparedTo: envelopeMade), [.alignedMerge, .outliers, .output])
+            XCTAssertFalse(now.earthMergeIsStale(comparedTo: envelopeMade))
+
+            var noHorizon = on
+            noHorizon.horizonDetectionEnabled = false
+            XCTAssertFalse(noHorizon.starMergeExcludesWarpedGround)
+            XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
         }
     }
 

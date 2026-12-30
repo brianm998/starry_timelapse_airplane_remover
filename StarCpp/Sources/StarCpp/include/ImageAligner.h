@@ -199,6 +199,10 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 // only when the all-resident set would exceed streamingThresholdBytes, and <= 0
 // disables it.  The two paths produce bit-identical output.
 //
+// `groundMask` (CV_8UC1, the base frame's size, 255 = sky; NULL for none) makes each warped
+// neighbour's ground "no data" wherever the base frame has sky, through the same coverage plane
+// as the pixels the warp missed.  The batched GPU merge applies it too.  Ignored under includeAll.
+//
 // Warped horizon masks are NOT produced here.  The older separate-align path computed
 // them and its one caller discarded them.
 //
@@ -278,6 +282,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                                         MatWrapperRef levelMask,
                                         bool levelFromGround,
                                         int rowStart, int rowEnd,
+                                        MatWrapperRef groundMask,
                                         int *outWarpCount,
                                         const char **errorMsg);
 
@@ -285,6 +290,12 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
 // if none does.  What a band-limited merge is asked for: the rows of the final composite's mask
 // that are not all 255 are the rows that read the earth merge.
 int ia_first_row_below(MatWrapperRef mask, int value);
+
+// The sky the star merge has samples for when it was given `mask` as its groundMask: `mask`
+// with ground wherever more than `maxGround` of the `count` warps (row-major 3x3, 9 doubles each)
+// put ground.  NULL on a bad input; caller must release the result.
+MatWrapperRef ia_star_sky_mask(MatWrapperRef mask, const double *homographies, int count,
+                               int maxGround);
 
 // --- Horizon mask accumulation ---
 
