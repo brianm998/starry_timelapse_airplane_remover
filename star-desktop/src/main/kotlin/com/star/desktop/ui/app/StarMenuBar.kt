@@ -163,6 +163,7 @@ internal fun AppViewModel.dialogSources(): List<DialogSource<*>> {
         DialogSource(showPreRenderPrompt) { it },
         DialogSource(showPostRenderPrompt) { it },
         DialogSource(closeConfirmation) { it != null },
+        DialogSource(sequenceInUse) { it != null },
         DialogSource(warningState) { it.critical != null },
         DialogSource(engineDown) { it != null },
         DialogSource(error) { it != null },

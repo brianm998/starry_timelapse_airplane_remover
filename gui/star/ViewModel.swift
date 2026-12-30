@@ -734,7 +734,7 @@ public final class ViewModel {
     var isAppDialogUp: Bool {
         showUserPreferencesSheet || helpRequest != nil || horizonSubmissionQuestion.isShowing
           || showInfoDialog || showErrorAlert || showCloseConfirmation
-          || showSystemWarningAlert || showStoppedRunSheet
+          || showSystemWarningAlert || showStoppedRunSheet || sequenceInUse != nil
     }
 
     func pushCursor(_ cursor: NSCursor) {

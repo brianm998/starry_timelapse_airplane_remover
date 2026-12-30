@@ -101,6 +101,9 @@ final class DialogHotkeyTests: XCTestCase {
               raise: { top.showCloseConfirmation = true }, close: { top.showCloseConfirmation = false })
         check("critical warning", model,
               raise: { top.showWarningAlert = true }, close: { top.showWarningAlert = false })
+        let refusal = SequenceInUse(client: .cli, folder: directory.path)
+        check("sequence in use", model,
+              raise: { top.sequenceInUse = .init(refusal: refusal, retry: {}) }, close: { top.sequenceInUse = nil })
     }
 
     func testABannerIsNotADialog() {
@@ -150,6 +153,7 @@ final class DialogHotkeyTests: XCTestCase {
             ".sheet(item: $bindableViewModel.helpRequest) { model in",
             ".sheet(isPresented: Binding(get: { viewModel.horizonSubmissionQuestion.isShowing }, set: { _ in })) {",
             ".alert(viewModel.warningTitle, isPresented: $bindableViewModel.showSystemWarningAlert) {",
+            ".alert(localized(\"ui.sequence_in_use_title\"),",
             ".sheet(isPresented: $bindableViewModel.showStoppedRunSheet) {",
         ],
         "ImageSequenceView.swift": [
