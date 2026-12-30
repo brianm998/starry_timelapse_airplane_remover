@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "シーケンスはすでに開かれています",
   "ui.sequence_in_use_advice": "ここでも開くと、設定や作業ファイルが上書きされる可能性があります。もう一方がこのシーケンスを使っていない場合にのみ、それでも開いてください。",
   "cli.working_files_kept_partial_run": "--last-frame によりシーケンスの最後より前で実行が終了したため、作業ファイルを保持しました。",
-  "ui.open_anyway": "それでも開く"
+  "ui.open_anyway": "それでも開く",
+  "cli.errors.output_path_with_config_file": "--output-path は保存済みの設定ファイルと併用できません。出力先は設定ファイルですでに指定されています。"
 }

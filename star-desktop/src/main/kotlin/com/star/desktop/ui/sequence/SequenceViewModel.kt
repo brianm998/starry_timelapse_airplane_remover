@@ -577,6 +577,12 @@ class SequenceViewModel(
         }
     }
 
+    /** A decision over a range: apply the frames the daemon changed, then say what the first failing one said. */
+    private fun decisionsApplied(answer: com.star.proto.MultiFrameDecisionsResponse) {
+        framesChanged(answer.framesList)
+        answer.errorsList.firstOrNull()?.let { onError(localized("ui.error_processing_frame", it.frameIndex, it.message)) }
+    }
+
     // ---- actions ----
     /**
      * Leaving edit mode closes the horizon painter (macOS `interactionMode`'s didSet): it lives in the edit view, and left
@@ -1130,7 +1136,7 @@ class SequenceViewModel(
         val t = _multiChoice.value ?: return@launch
         val (s, e) = range.indices(_currentIndex.value, frameCount, n)
         runCatching { outliers.setDecisionsOverlapping(sessionId, s, e, shouldRemove, t.frameIndex, t.groupId) }
-            .onSuccess { framesChanged(it.framesList) }
+            .onSuccess { decisionsApplied(it) }
             .onFailure { reportFailure(it) }
         dismissMultiSheets()
     }
@@ -1140,7 +1146,7 @@ class SequenceViewModel(
         val sel = _multiSelect.value ?: return@launch
         val (s, e) = range.indices(_currentIndex.value, frameCount, n)
         runCatching { outliers.setDecisionsInArea(sessionId, s, e, shouldRemove, sel.startX, sel.startY, sel.endX, sel.endY, overlapping, includingTrash) }
-            .onSuccess { framesChanged(it.framesList) }
+            .onSuccess { decisionsApplied(it) }
             .onFailure { reportFailure(it) }
         dismissMultiSheets()
     }

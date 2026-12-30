@@ -67,6 +67,17 @@ final class ValidationTests: XCTestCase {
         XCTAssertNoThrow(try StarCli.parse([dir, other]))
     }
 
+    /// A saved config keeps its own output paths, so `-o` beside one would be ignored.
+    func testAnOutputPathWithASavedConfigIsAUsageError() throws {
+        for flag in ["-o", "--output-path"] {
+            XCTAssertThrowsError(try StarCli.parse([flag, "out", "seq/config.json"])) {
+                XCTAssertTrue(StarCli.message(for: $0).contains(localized("cli.errors.output_path_with_config_file")))
+            }
+        }
+        XCTAssertNoThrow(try StarCli.parse(["-o", "out", "seq"]))
+        XCTAssertNoThrow(try StarCli.parse(["seq/config.json"]))
+    }
+
     // MARK: - render target
 
     func testARenderTargetThatIsTheSourceVideoIsAUsageError() throws {

@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Sequence Already Open",
   "ui.sequence_in_use_advice": "Opening it here as well can overwrite its settings or working files. Open it anyway only if the other copy is no longer using it.",
   "cli.working_files_kept_partial_run": "Working files were kept, because --last-frame stopped the run before the end of the sequence.",
-  "ui.open_anyway": "Open Anyway"
+  "ui.open_anyway": "Open Anyway",
+  "cli.errors.output_path_with_config_file": "--output-path cannot be used with a saved config file, which already says where its output goes."
 }

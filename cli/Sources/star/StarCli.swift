@@ -407,6 +407,10 @@ struct StarCli: AsyncParsableCommand {
         {
             throw ValidationError(localized("error.output_folder_is_input", output))
         }
+        // A saved config keeps its own output paths (see `ConfigOverrides`), so `-o` would do nothing.
+        if outputPath != nil, imageSequenceDirname?.hasSuffix("config.json") == true {
+            throw ValidationError(localized("cli.errors.output_path_with_config_file"))
+        }
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }

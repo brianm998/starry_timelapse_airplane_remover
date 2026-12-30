@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Sequência já aberta",
   "ui.sequence_in_use_advice": "Abri-la aqui também pode sobrescrever as configurações ou os arquivos de trabalho dela. Abra mesmo assim apenas se a outra cópia não a estiver mais usando.",
   "cli.working_files_kept_partial_run": "Os arquivos de trabalho foram mantidos, porque --last-frame interrompeu a execução antes do fim da sequência.",
-  "ui.open_anyway": "Abrir mesmo assim"
+  "ui.open_anyway": "Abrir mesmo assim",
+  "cli.errors.output_path_with_config_file": "--output-path não pode ser usado com um arquivo de configuração salvo, que já informa para onde vai a saída."
 }

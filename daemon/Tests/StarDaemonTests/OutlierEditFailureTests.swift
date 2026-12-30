@@ -167,7 +167,9 @@ final class OutlierEditFailureTests: XCTestCase {
         await OutlierHandlers.setDecisionsInArea(id: 1, payload: try req.serializedData(),
                                                  transport: transport, sessions: sessions)
         let reply = await transport.firstQueuedEnvelope()
-        XCTAssertEqual(reply?.kind, .error)
+        let answer = try Star_V1_MultiFrameDecisionsResponse(serializedBytes: try XCTUnwrap(reply).payload)
+        XCTAssertEqual(answer.errors.map(\.frameIndex), [0])
+        XCTAssertEqual(answer.frames.map(\.frameIndex), [0], "it was changed, though not written")
     }
 
 #if !os(Windows)   // Windows has no read-only folder to fail the write
