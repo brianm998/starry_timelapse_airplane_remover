@@ -32,6 +32,7 @@ struct EmptyStateView: View {
 
 struct MainView: View {
   let model: AppModel
+  var corpus: CorpusBrowser?
 
   var body: some View {
     NavigationSplitView {
@@ -42,6 +43,8 @@ struct MainView: View {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
           IncomingStateView(model: model)
+        } else if let corpus {
+          CorpusView(browser: corpus)
         } else {
           EmptyStateView(section: model.selectedSection)
         }

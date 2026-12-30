@@ -11,6 +11,10 @@ public final class AppController {
 
   public let model: AppModel
   public let settings: AppSettings
+  /// The Corpus section; nothing is read until it is first shown.
+  public private(set) lazy var corpus = CorpusBrowser(
+    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) }),
+    images: FrameImageLoader())
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying
