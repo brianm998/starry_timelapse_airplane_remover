@@ -469,6 +469,30 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    func testOnlyFramesAbove24MPRecordTheScaledAlignment() {
+        var small = config()
+        small.imageWidth = 6000
+        small.imageHeight = 4000
+        var large = small
+        large.imageWidth = 9504
+        large.imageHeight = 6336
+        func key(_ c: Config) -> String? {
+            ArtifactInputs.current(from: c)
+              .stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"]
+        }
+        XCTAssertNil(key(small))
+        XCTAssertEqual(key(large), "1")
+
+        // a record from before the key, of a large sequence, re-aligns it
+        let now = ArtifactInputs.current(from: large)
+        var stages = now.stages
+        stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"] = nil
+        let stale = now.staleStages(comparedTo: ArtifactInputs(version: now.version,
+                                                               stages: stages))
+        XCTAssertTrue(stale.contains(.alignment))
+        XCTAssertFalse(stale.contains(.keypoints))
+    }
+
     // MARK: - settings only the merges read
 
     /// A record as the star before this one wrote it: the merge settings under `alignment`
@@ -754,6 +778,28 @@ final class ArtifactInputsTests: XCTestCase {
         let stale = ArtifactInputs.current(from: after)
             .staleStages(comparedTo: ArtifactInputs.current(from: base))
         XCTAssertTrue(stale.isEmpty, "got \(stale)")
+    }
+
+    /// Without horizon detection there is no ground layer, so the toggle is read by nothing,
+    /// and a record that still holds it (written before it was left out) is not a change.
+    func testEarthAlignmentIsNotRecordedWithoutHorizonDetection() {
+        var on = config()
+        on.tripodHeadWasMoving = true
+        on.horizonDetectionEnabled = false
+        on.allowEarthAlignment = true
+        var off = on
+        off.allowEarthAlignment = false
+
+        let current = ArtifactInputs.current(from: off)
+        XCTAssertEqual(current.staleStages(comparedTo: ArtifactInputs.current(from: on)), [])
+
+        var stages = current.stages
+        for stage in [ArtifactStage.alignment, .output] {
+            XCTAssertNil(stages[stage.rawValue]?["allowEarthAlignment"])
+            stages[stage.rawValue]?["allowEarthAlignment"] = "true"
+        }
+        let older = ArtifactInputs(version: current.version, stages: stages)
+        XCTAssertEqual(current.staleStages(comparedTo: older), [])
     }
 
     /// The ground fit's lever is recorded only where a ground is fitted, so a bump — or

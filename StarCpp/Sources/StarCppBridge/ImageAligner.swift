@@ -174,7 +174,8 @@ public enum ImageAligner {
 
     /// `imageWidth` and `imageHeight` are the full-resolution frame's: the ground is fitted
     /// as a camera rotation about the frame's centre, so earth alignment returns nil
-    /// without them.  The sky does not read them.
+    /// without them.  The sky reads them to widen its star search on frames above 24 MP and
+    /// to lay out each warp's `starFit` grid; without them it does neither.
     ///
     /// Throws `AlignmentFailure` when the fit failed, and returns nil when there is no
     /// neighbour to fit.  A neighbour that alone could not be fitted is neither: it says so in
@@ -238,7 +239,8 @@ public enum ImageAligner {
             AlignmentWarpInfo(homography: data.homography.flatMap { MatWrapper(ref: $0) },
                               deviation: data.deviation,
                               alignmentState: data.alignmentState,
-                              frameIndex: Int(data.frameIndex))
+                              frameIndex: Int(data.frameIndex),
+                              starFit: StarFitGrid(data))
         }
 
         return HomographyResult(frameIndex: Int(frameIndex), warpInfo: warpInfos)
@@ -499,12 +501,16 @@ public struct AlignmentWarpInfo: Sendable {
     public let deviation: Double
     public let alignmentState: AlignmentStateObjC
     public let frameIndex: Int
+    /// Where in the frame the stars fitted `homography`; nil unless the stars made it.
+    public let starFit: StarFitGrid?
 
-    public init(homography: MatWrapper?, deviation: Double, alignmentState: AlignmentStateObjC, frameIndex: Int) {
+    public init(homography: MatWrapper?, deviation: Double, alignmentState: AlignmentStateObjC,
+                frameIndex: Int, starFit: StarFitGrid? = nil) {
         self.homography = homography
         self.deviation = deviation
         self.alignmentState = alignmentState
         self.frameIndex = frameIndex
+        self.starFit = starFit
     }
 }
 
