@@ -2,6 +2,32 @@ import SwiftUI
 import StarCore
 import logging
 
+/// How the edit view zooms, the same as the desktop's `FrameTransform`.  A zoom is a scale: 1 is one image pixel per point.
+enum FrameZoom {
+    /// The scale at which all of `content` is inside `view`: whichever of width and height runs out first.
+    static func fit(view: CGSize, content: CGSize) -> CGFloat {
+        guard view.width > 0, view.height > 0, content.width > 0, content.height > 0 else { return 1 }
+        return min(view.width / content.width, view.height / content.height)
+    }
+
+    /// The zoom after the view changes size: it stays as far above fit as it was (at fit it stays at fit), inside the new limits.
+    static func resized(_ scale: CGFloat, oldFit: CGFloat, newFit: CGFloat, max maxScale: CGFloat) -> CGFloat {
+        guard oldFit > 0 else { return newFit }
+        return min(max(scale / oldFit * newFit, newFit), max(maxScale, newFit))
+    }
+
+    /// A double-click: from fit to 100% (or as close as the limits allow), and from anything closer in back to fit.
+    static func doubleClicked(_ scale: CGFloat, fit: CGFloat, max maxScale: CGFloat) -> CGFloat {
+        if scale > fit * 1.001 { return fit }
+        return min(max(1, fit), max(maxScale, fit))
+    }
+
+    /// The scale after turning a wheel `notches` with Command held: up is in, 10% a notch.
+    static func wheeled(_ scale: CGFloat, notches: CGFloat, fit: CGFloat, max maxScale: CGFloat) -> CGFloat {
+        min(max(scale * pow(1.1, notches), fit), max(maxScale, fit))
+    }
+}
+
 // the view for when the user wants to edit what outlier groups are painted and not
 
 actor ArrayActor<T> {
@@ -29,17 +55,16 @@ struct FrameEditView: View {
             // this is to account for the outlier arrows on the sides of the frame
             let outlierArrowLength = self.viewModel.frameWidth/self.viewModel.outlierArrowLength
             
-            let min = (geometry.size.height/(viewModel.frameHeight+outlierArrowLength*2))
+            let contentSize = CGSize(width: viewModel.frameWidth+outlierArrowLength*2,
+                                     height: viewModel.frameHeight+outlierArrowLength*2)
+            let min = FrameZoom.fit(view: geometry.size, content: contentSize)
             let full_max = viewModel.maxZoomScale
             let max = min < full_max ? full_max : min
 
             Group {
                 if let scale = currentZoomScale {
                     ZoomableView(
-                      size: CGSize(
-                        width: viewModel.frameWidth+outlierArrowLength*2,
-                        height: viewModel.frameHeight+outlierArrowLength*2
-                      ),
+                      size: contentSize,
                       min: min,
                       max: max,
                       showsIndicators: true,
@@ -56,14 +81,16 @@ struct FrameEditView: View {
                               viewModel.maxZoomScale = min
                           }
                       }
-                      .onChange(of: geometry.size) {
-                          Log.i("onChange(of: geometry.size \(geometry.size))")
-                          if let currentZoomScale,
-                             currentZoomScale != 1 // don't zoom out when we're already all the way in
-                          {
-                              withAnimation(.none) {
-                                  self.currentZoomScale = min // make it full size
-                              }
+                      .onChange(of: geometry.size) { oldSize, newSize in
+                          Log.i("onChange(of: geometry.size \(newSize))")
+                          let newFit = FrameZoom.fit(view: newSize, content: contentSize)
+                          if let currentZoomScale {
+                              let resized = FrameZoom.resized(currentZoomScale,
+                                                              oldFit: FrameZoom.fit(view: oldSize, content: contentSize),
+                                                              newFit: newFit, max: viewModel.maxZoomScale)
+                              viewModel.minZoomScale = newFit
+                              viewModel.maxZoomScale = Swift.max(viewModel.maxZoomScale, newFit)
+                              withAnimation(.none) { self.currentZoomScale = resized }
                           }
                       }
                       .onChange(of: currentZoomScale) {
