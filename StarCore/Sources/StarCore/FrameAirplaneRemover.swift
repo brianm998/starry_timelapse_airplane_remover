@@ -1057,14 +1057,20 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         if reference == nil, config.horizonDetectionEnabled {
             // only load these if we really need them
             var horizonMaskImage: PixelatedImage? = nil
-            let result = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
-            if let mat = result.warpedFrame {
-                earthAlignedImage = mat.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+            if config.usesEarthLayer {
+                let result = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
+                if let mat = result.warpedFrame {
+                    earthAlignedImage = mat.ensure16Bits().flatMap { PixelatedImage(mat: $0) }
+                }
+                if let mat = result.warpedHorizon {
+                    horizonMaskImage = PixelatedImage(mat: mat)
+                }
+            } else {
+                // the frame's own ground
+                earthAlignedImage = image
+                horizonMaskImage = try await horizonProcessor.loadOrCreateFinalHorizonMask()?.image
             }
-            if let mat = result.warpedHorizon {
-                horizonMaskImage = PixelatedImage(mat: mat)
-            }
-              
+
             if let horizonMaskImage {
                 horizonMask = HorizonMask(horizonMaskImage)
             } else {
@@ -1424,6 +1430,10 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func getNeighborEarthHomography() async -> HomographyResultsCodable? {
         await alignmentProcessor.getNeighborEarthHomography()
     }
+    func getStarFit() async -> StarFitGrid? {
+        await alignmentProcessor.starFit
+    }
+
     func clearDetectionFailures() async {
         await alignmentProcessor.clearDetectionFailures()
     }
@@ -1760,7 +1770,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // merge hands back as its own (and the moving camera's does not)
             var precomputedFromMergedMask = false
 
-            if config.allowEarthAlignment {
+            if config.usesEarthLayer {
                 // The blend below takes the earth only where the feathered mask is below 255 — at
                 // 255 the earth pixel is multiplied by zero and the sky one is copied whole — so
                 // the earth merge is wanted from the first row that holds such a value to the
@@ -1827,7 +1837,7 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
                     earthImage = PixelatedImage(mat: earthAlignedImage)
                 }
             } else {
-                // not using earth alignment
+                // a moving camera without earth alignment
 
                 // use original image for the earth
                 earthImage = try await imageAccessor.load(
@@ -2448,19 +2458,21 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
             // of the earth and star aligned images, and subtract
             // that from the image instead of just the star aligned image
 
-            let alignmentResult = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
-            let earthAlignedImage = alignmentResult.warpedFrame
-            let horizonMask = alignmentResult.warpedHorizon
+            var earthImage: PixelatedImage? = nil
+            var horizon: PixelatedImage? = nil
+            if config.usesEarthLayer {
+                let alignmentResult = try await alignmentProcessor.loadOrCreateEarthAlignedImage()
+                earthImage = alignmentResult.warpedFrame.flatMap { PixelatedImage(mat: $0) }
+                horizon = alignmentResult.warpedHorizon.flatMap { PixelatedImage(mat: $0) }
+            } else {
+                // the frame's own ground
+                earthImage = try await imageAccessor.load(
+                  frameIndex: frameIndex,
+                  type: .original,
+                  atSize: .original)
+            }
 
-            let earthImage = earthAlignedImage
-
-            if let earthImage,
-               let earth = PixelatedImage(mat: earthImage)
-            {
-                var horizon: PixelatedImage? = nil
-                if let horizonMask {
-                    horizon = PixelatedImage(mat: horizonMask)
-                }
+            if let earth = earthImage {
                 if horizon == nil {
                     // fall back to non merged horizon mask if we have to
                     horizon = try await horizonProcessor.loadOrCreateFinalHorizonMask()?.image
