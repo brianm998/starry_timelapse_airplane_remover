@@ -102,9 +102,14 @@ final class OutputMetadataTests: XCTestCase {
 
     private func iccSegments(_ icc: [UInt8], chunk: Int = 65519) -> [[UInt8]] {
         let count = (icc.count + chunk - 1) / chunk
-        return (0..<count).map { i in
-            segment(0xE2, Array("ICC_PROFILE\0".utf8) + [UInt8(i + 1), UInt8(count)]
-                    + icc[(i * chunk)..<min(icc.count, (i + 1) * chunk)])
+        // built in steps: Xcode 26.3's compiler gives up on type-checking this as one expression
+        return (0..<count).map { (i: Int) -> [UInt8] in
+            let end = min(icc.count, (i + 1) * chunk)
+            var payload = [UInt8]("ICC_PROFILE\0".utf8)
+            payload.append(UInt8(i + 1))
+            payload.append(UInt8(count))
+            payload.append(contentsOf: icc[(i * chunk)..<end])
+            return segment(0xE2, payload)
         }
     }
 
