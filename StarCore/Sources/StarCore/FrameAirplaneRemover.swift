@@ -1599,10 +1599,8 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
         let config = await configManager.config()
 
         // the alpha mask that we will convolve across all removable pixels
-        let removeMask = RemoveMask(
-          innerWallSize: config.outlierGroupPaintBorderInnerWallPixels,
-          radius: config.outlierGroupPaintBorderPixels
-        )
+        let border = config.appliedPaintBorder(width: self.width, height: self.height)
+        let removeMask = RemoveMask(innerWallSize: border.innerWall, radius: border.radius)
         
         // only remove when we have found at least one positive outlier group.  The actor only
         // snapshots which pixels those are; the mask is laid over them in `NativeWork`.

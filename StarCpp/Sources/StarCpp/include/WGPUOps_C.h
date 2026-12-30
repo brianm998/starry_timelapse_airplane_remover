@@ -34,7 +34,7 @@ bool wgpu_ops_available(void);
 // library; valid for the life of the process.
 const char *wgpu_ops_device_description(void);
 
-// Whether the device can run the fused aligned merge: it needs 18 storage buffers in one stage.
+// Whether the device can run the fused aligned merge: it needs 20 storage buffers in one stage.
 bool wgpu_ops_aligned_merge_supported(void);
 
 // Where the latest warp or aligned merge spent its time, in seconds, into `seconds[6]`:
@@ -73,7 +73,7 @@ bool wgpu_ops_warp(MatWrapperRef src, const double *homography, MatWrapperRef ds
 
 bool wgpu_ops_aligned_merge(MatWrapperRef base, MatWrapperRef *neighbours, int neighbourCount,
                             const double *homographies, double outlierThreshold, bool includeAll,
-                            MatWrapperRef dst);
+                            MatWrapperRef groundMask, MatWrapperRef dst);
 
 // Registers this backend's handlers with gpu_ops_set_handlers() when opted in. It does not probe: the
 // handlers start the device on first use and return false when there is none. Returns whether it

@@ -282,6 +282,9 @@ public enum ImageAligner {
     /// `cloudAware` (the earth merge); anywhere else the whole frame is merged, so the rows
     /// asked for are right either way and a caller must not read the rest.
     ///
+    /// `groundMask` (white = sky) makes each warped neighbour's ground "no data" where the base
+    /// frame has sky.
+    ///
     /// Returns nil when no neighbour could be warped, which is the caller's cue to
     /// fall back to the unaligned frame.  Throws `MergeFailure` when the merge broke.
     public static func alignAndMedianMerge(baseImage: MatWrapper,
@@ -300,7 +303,8 @@ public enum ImageAligner {
                                             rows: Range<Int>? = nil,
                                             matchExposure: Bool = false,
                                             levelMask: MatWrapper? = nil,
-                                            levelFromGround: Bool = false)
+                                            levelFromGround: Bool = false,
+                                            groundMask: MatWrapper? = nil)
       throws -> (merged: MatWrapper, warpCount: Int)?
     {
         let cNeighbors = neighbors.map { n in
@@ -343,6 +347,7 @@ public enum ImageAligner {
                                                levelFromGround,
                                                Int32(rows?.lowerBound ?? -1),
                                                Int32(rows?.upperBound ?? -1),
+                                               groundMask?.ref,
                                                &warpCount, &errMsg)
                 }
             }
@@ -351,6 +356,18 @@ public enum ImageAligner {
         if let errMsg { throw MergeFailure(reason: String(cString: errMsg)) }
         guard let merged else { return nil }
         return (MatWrapper(ref: merged), Int(warpCount))
+    }
+
+    /// `mask` with ground wherever more than `maxGround` of the warps by `homographies`
+    /// (row-major 3x3) put ground: the sky `alignAndMedianMerge` has samples for when it was
+    /// given `mask` as its `groundMask`.  Nil on a bad input.
+    public static func starSkyMask(_ mask: MatWrapper, homographies: [[Double]],
+                                   maxGround: Int) -> MatWrapper? {
+        guard homographies.allSatisfy({ $0.count == 9 }) else { return nil }
+        let flat = homographies.flatMap { $0 }
+        return flat.withUnsafeBufferPointer { h in
+            ia_star_sky_mask(mask.ref, h.baseAddress, Int32(homographies.count), Int32(maxGround))
+        }.map { MatWrapper(ref: $0) }
     }
 
     /// Add a single in-memory horizon mask to a running CV_32S pixel-count accumulator.

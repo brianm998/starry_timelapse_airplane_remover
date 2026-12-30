@@ -283,7 +283,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: each source is first scaled to the level the base frame has on the window's
     ///      brightness ramp (ExposureMatch.hpp), so the first and last frames at dusk and
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
-    public static let mergeAlgorithmVersion = 2
+    /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
+    ///      so stars survive down to the horizon.
+    public static let mergeAlgorithmVersion = 3
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
@@ -523,6 +525,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
             inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
         }
+        // Whether the star merge left warped ground out, which the composite mask is made to
+        // match.  A stored merge recorded "false" (made by a GPU merge before the kernels
+        // read the mask) is rebuilt.
+        if config.horizonDetectionEnabled {
+            inputs["mergeExcludesWarpedGround"] = str(config.starMergeExcludesWarpedGround)
+        }
         if config.cloudAwareMerge {
             inputs["cloudAwareMergeAlgorithmVersion"] = str(cloudAwareMergeAlgorithmVersion)
         }
@@ -596,12 +604,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// composited from, and the per-frame clean method overrides the user sets from the
     /// right panel.
     private static func outputInputs(_ config: Config) -> [String: String] {
+        // The sizes as applied to this frame size, not as stored: a record made before they
+        // scaled holds the stored numbers, so it differs only where the applied size does.
+        // A code version key would also rebuild frames whose mask did not change.
+        let border = config.appliedPaintBorder(width: config.imageWidth,
+                                               height: config.imageHeight)
         var inputs: [String: String] = [
             "cleanMethod":                          str(config.cleanMethod),
             "pixelReplacementOverrides":            str(config.pixelReplacementOverrides),
-            "outlierGroupPaintBorderPixels":        str(config.outlierGroupPaintBorderPixels),
-            "outlierGroupPaintBorderInnerWallPixels":
-              str(config.outlierGroupPaintBorderInnerWallPixels),
+            "outlierGroupPaintBorderPixels":        str(border.radius),
+            "outlierGroupPaintBorderInnerWallPixels": str(border.innerWall),
             // Decides whether the sky is composited back over the ground at all.
             "horizonDetectionEnabled":              str(config.horizonDetectionEnabled),
         ]
