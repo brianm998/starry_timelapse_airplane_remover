@@ -176,6 +176,8 @@ public final class ViewerModel {
   private var shownFull: CGImage?
   private var layers: [Layer: MaskLayer] = [:]
   private var layerFailures: [Layer: String] = [:]
+  /// Why the preview is still shown where the full image should be.
+  private var fullFailure: String?
 
   @ObservationIgnored private let source: any ViewerImageSource
   @ObservationIgnored private var rawPreview: CGImage?
@@ -207,7 +209,8 @@ public final class ViewerModel {
   }
 
   public var warnings: [String] {
-    Layer.allCases.compactMap { layer in
+    let full = fullFailure.map { "This is only the preview, the full image did not load: \($0)" }
+    return (full.map { [$0] } ?? []) + Layer.allCases.compactMap { layer in
       if let failure = layerFailures[layer] { return failure }
       guard let mask = layers[layer], let frame = frameSize,
             mask.width != frame.width || mask.height != frame.height
@@ -302,6 +305,7 @@ public final class ViewerModel {
     failure = nil
     layers = [:]
     layerFailures = [:]
+    fullFailure = nil
     guard let item else { return }
 
     // a preload of a frame that is no longer near is abandoned
@@ -365,18 +369,30 @@ public final class ViewerModel {
   }
 
   /// The full image replaces the preview once the screen has more pixels for it than the preview does.
+  /// A load that failed is tried again after zooming back out and in, not on every event of one gesture.
   private func loadFullIfNeeded() {
-    guard fullTask == nil, rawFull == nil, let item = selectedItem, let size = frameSize,
-          let preview = rawPreview, preview.width < size.width,
-          transform.scale * displayScale > CGFloat(preview.width) / CGFloat(size.width) * 1.001
+    guard rawFull == nil, let item = selectedItem, let size = frameSize,
+          let preview = rawPreview, preview.width < size.width
     else { return }
+    guard transform.scale * displayScale > CGFloat(preview.width) / CGFloat(size.width) * 1.001 else {
+      if fullFailure != nil { fullTask = nil }
+      return
+    }
+    guard fullTask == nil else { return }
     let wanted = generation
     fullTask = track { [weak self, source] in
-      // on a failure the preview stays
-      guard let full = try? await source.frameFull(item.frame), let self, wanted == self.generation
-      else { return }
-      self.rawFull = full
-      self.relevel()
+      do {
+        let full = try await source.frameFull(item.frame)
+        guard let self, wanted == self.generation else { return }
+        self.fullFailure = nil
+        self.rawFull = full
+        self.relevel()
+      } catch is CancellationError {
+      } catch {
+        // the preview stays, and says so
+        guard let self, wanted == self.generation else { return }
+        self.fullFailure = Self.reason(error)
+      }
     }
   }
 

@@ -11,6 +11,7 @@ final class FakeSource: ViewerImageSource {
   private struct State {
     var held: Set<String> = []
     var waiting: [String: [CheckedContinuation<Void, Never>]] = [:]
+    var failingFulls: Set<String> = []
     var fulls: [String] = []
     var previews: [String] = []
   }
@@ -21,6 +22,12 @@ final class FakeSource: ViewerImageSource {
   var previews: [String] { state.withLock { $0.previews } }
 
   func hold(_ path: String) { state.withLock { _ = $0.held.insert(path) } }
+
+  func failFull(_ path: String, _ fails: Bool = true) {
+    state.withLock {
+      if fails { $0.failingFulls.insert(path) } else { $0.failingFulls.remove(path) }
+    }
+  }
 
   func isWaiting(_ path: String) -> Bool { state.withLock { $0.waiting[path] != nil } }
 
@@ -62,7 +69,11 @@ final class FakeSource: ViewerImageSource {
 
   func frameFull(_ file: FolderFile) async throws -> CGImage {
     let size = try size(file.path)
-    state.withLock { $0.fulls.append(file.path) }
+    let fails = state.withLock {
+      $0.fulls.append(file.path)
+      return $0.failingFulls.contains(file.path)
+    }
+    if fails { throw FrameImageError.missing(file.path) }
     return try image(width: size.width, height: size.height)
   }
 
@@ -164,6 +175,37 @@ final class ViewerModelTests: XCTestCase {
     await tiny.idle()
     XCTAssertEqual(tiny.picture?.width, 400)
     XCTAssertEqual(tiny.transform, zoomed, "the picture does not move")
+  }
+
+  func testFailedFullImageKeepsThePreviewAndSaysSo() async {
+    let source = FakeSource()
+    source.failFull("a-400x200")
+    let model = await model([item("a-400x200"), item("b-400x200")], source)
+    XCTAssertEqual(model.picture?.width, 40, "the preview stays")
+    XCTAssertNil(model.failure)
+    XCTAssertEqual(model.warnings,
+                   ["This is only the preview, the full image did not load: a-400x200 is missing."])
+    model.zoom(by: 2, anchor: nil)
+    await model.idle()
+    XCTAssertEqual(source.fulls, ["a-400x200"], "not on every zoom event")
+
+    // zooming out and back in tries again
+    source.failFull("a-400x200", false)
+    model.resize(viewSize: CGSize(width: 20, height: 10), displayScale: 1)
+    model.fit()
+    model.showActualSize()
+    await model.idle()
+    XCTAssertEqual(model.picture?.width, 400)
+    XCTAssertEqual(model.warnings, [])
+
+    source.failFull("b-400x200")
+    model.showActualSize()
+    model.step(1)
+    await model.idle()
+    XCTAssertEqual(model.warnings.count, 1)
+    model.step(-1)
+    XCTAssertEqual(model.warnings, [], "the warning belongs to the frame left")
+    await model.idle()
   }
 
   func testNeighboursAreLoadedAhead() async {
