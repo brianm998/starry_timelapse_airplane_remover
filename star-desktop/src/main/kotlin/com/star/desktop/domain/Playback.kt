@@ -7,15 +7,15 @@ enum class VideoPlayMode { FORWARD, REVERSE }
  * Fast-skip strategy for the fast-previous/next buttons (macOS `FastAdvancementType`):
  * jump a fixed amount, or scan to the next frame whose chosen outlier category is non-empty.
  */
-enum class FastAdvancementType(private val rawValue: String, private val descriptionKey: String) {
-    NORMAL("normal", "ui.fast_skip_n_frames"),
-    SKIP_EMPTIES("skipEmpties", "ui.skip_all_frames_without_outliers"),
-    TO_NEXT_POSITIVE("toNextPositive", "ui.skip_to_next_frame_with_a_positive_outlier"),
-    TO_NEXT_NEGATIVE("toNextNegative", "ui.skip_to_next_frame_with_a_negative_outlier"),
-    TO_NEXT_UNKNOWN("toNextUnknown", "ui.skip_to_next_frame_with_a_unknown_outlier");
+enum class FastAdvancementType(private val labelKey: String, private val descriptionKey: String) {
+    NORMAL("fast_advancement.normal", "ui.fast_skip_n_frames"),
+    SKIP_EMPTIES("fast_advancement.skipEmpties", "ui.skip_all_frames_without_outliers"),
+    TO_NEXT_POSITIVE("fast_advancement.toNextPositive", "ui.skip_to_next_frame_with_a_positive_outlier"),
+    TO_NEXT_NEGATIVE("fast_advancement.toNextNegative", "ui.skip_to_next_frame_with_a_negative_outlier"),
+    TO_NEXT_UNKNOWN("fast_advancement.toNextUnknown", "ui.skip_to_next_frame_with_a_unknown_outlier");
 
     /** The strategy's name in the picker (macOS `localizedName`: the shared `fast_advancement.*` entries). */
-    val label: String get() = com.star.desktop.i18n.localized("fast_advancement.$rawValue")
+    val label: String get() = com.star.desktop.i18n.localized(labelKey)
 
     /** What the fast buttons do in this strategy; [amount] is the number of frames the normal one moves by. */
     fun description(amount: Int): String =
