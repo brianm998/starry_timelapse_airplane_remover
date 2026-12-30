@@ -7,8 +7,12 @@
 `scale` resizes every TIFF of a dataset (frames and labels.json, as test_data/ keeps them) and
 multiplies the labels' points and widths by the same factor; ids and file names stay.
 
-`compare` reads two `star-removal-verify --temp --report` files.  An object counts as found when it
-passed, or failed for some reason other than never having been detected (or only as dust).
+`compare` reads two `star-removal-verify --temp --report` files and compares them three ways, over
+the objects the verifier could measure in both:
+
+  removed   it passed
+  found     it passed, or failed for a reason other than never being detected or only as dust
+  detected  it passed, or any group touched it, dust too
 """
 import argparse
 import glob
@@ -36,8 +40,16 @@ def scale(args):
         json.dump(labels, f, indent=1)
 
 
-def found(path):
-    """id -> whether star's detection saw the object, for every object the report measured."""
+# a failure's diagnosis starting with one of these means the object does not count
+MEASURES = {
+    "removed": ("",),
+    "found": ("not detected", "detected but discarded as dust"),
+    "detected": ("not detected",),
+}
+
+
+def seen(path, misses):
+    """id -> whether the object counts, for every object the report measured."""
     with open(path) as f:
         report = json.load(f)
     ret = {}
@@ -49,23 +61,21 @@ def found(path):
         elif status == "fail":
             if why.startswith("no outlier data"):
                 raise SystemExit(f"{path}: {item['id']}: {why}")
-            ret[item["id"]] = not why.startswith(("not detected", "detected but discarded as dust"))
+            ret[item["id"]] = not why.startswith(misses)
     return ret
 
 
 def compare(args):
-    one, two = found(args.original), found(args.scaled)
-    # an object the verifier could measure in one copy only (too faint, say) says nothing
-    at_one = [i for i, f in one.items() if f and i in two]
-    kept = [i for i in at_one if two.get(i)]
-    lost = [i for i in at_one if not two.get(i)]
-    gained = [i for i, f in two.items() if f and one.get(i) is False]
-    print(f"measured: {len(one)} original, {len(two)} scaled")
-    print(f"measured in both: {len(one.keys() & two.keys())}")
-    print(f"found: {sum(one.values())} original, {sum(two.values())} scaled")
-    print(f"found at both: {len(kept)} of {len(at_one)} ({100 * len(kept) / max(1, len(at_one)):.1f}%)")
-    print(f"lost: {' '.join(sorted(lost)) or 'none'}")
-    print(f"only in the scaled copy: {' '.join(sorted(gained)) or 'none'}")
+    for name, misses in MEASURES.items():
+        one, two = seen(args.original, misses), seen(args.scaled, misses)
+        # an object the verifier could measure in one copy only (too faint, say) says nothing
+        at_one = [i for i, f in one.items() if f and i in two]
+        kept = [i for i in at_one if two[i]]
+        lost = [i for i in at_one if not two[i]]
+        print(f"{name}: {sum(one.values())} of {len(one)} original, "
+              f"{sum(two.values())} of {len(two)} scaled; at both {len(kept)} of {len(at_one)} "
+              f"({100 * len(kept) / max(1, len(at_one)):.1f}%)")
+        print(f"  lost: {' '.join(sorted(lost)) or 'none'}")
 
 
 def main():
