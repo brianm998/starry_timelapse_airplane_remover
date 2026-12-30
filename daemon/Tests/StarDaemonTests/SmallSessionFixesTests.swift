@@ -109,4 +109,50 @@ final class SmallSessionFixesTests: XCTestCase {
         await session.cancelProcessing()
         await session.close()
     }
+
+    // MARK: - ignore_lower_pixels
+
+    private func request(ignoring lines: Int32) -> Star_V1_Config {
+        var proto = Star_V1_Config()
+        proto.outputPath = scratch.appendingPathComponent("opened").path
+        proto.ignoreLowerPixels = lines
+        return proto
+    }
+
+    private func assertIgnoreLowerPixels(open: (Star_V1_Config) async throws -> Session) async throws {
+        let unset = Config().ignoreLowerPixels
+        // a first open, then reopens of the config it saved
+        for (asked, expected) in [(Int32(-1), unset), (0, unset), (5, 5), (-1, 5), (0, 5), (7, 7)] {
+            let session = try await open(request(ignoring: asked))
+            let applied = await session.config().ignoreLowerPixels
+            XCTAssertEqual(applied, expected, "asked \(asked)")
+            await session.close()
+        }
+        // and a positive value on a first open
+        try FileManager.default.removeItem(at: scratch.appendingPathComponent("opened"))
+        let session = try await open(request(ignoring: 6))
+        let applied = await session.config().ignoreLowerPixels
+        XCTAssertEqual(applied, 6)
+        await session.close()
+    }
+
+    func testIgnoreLowerPixelsWhenOpeningASequence() async throws {
+        let dir = scratch.appendingPathComponent("seq").path
+        let sessionDir = scratch.appendingPathComponent("session").path
+        try await assertIgnoreLowerPixels {
+            try await Session.openSequence(sessionID: "s", scratchSessionDir: sessionDir,
+                                           sequenceDir: dir, protoConfig: $0)
+        }
+    }
+
+    func testIgnoreLowerPixelsWhenOpeningADecodedVideo() async throws {
+        let dir = scratch.appendingPathComponent("seq").path
+        let sessionDir = scratch.appendingPathComponent("session").path
+        let video = VideoInfo(frameRate: .fps_24, codec: .prores, encoder: .prores,
+                              pixelFormat: .yuv444p10le, muxer: .mov, hasAudio: false)
+        try await assertIgnoreLowerPixels {
+            try await Session.openDecodedVideo(sessionID: "s", scratchSessionDir: sessionDir, sequenceDir: dir,
+                                               videoInfo: video, frameSource: nil, protoConfig: $0, report: { _ in })
+        }
+    }
 }

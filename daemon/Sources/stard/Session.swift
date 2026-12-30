@@ -1410,6 +1410,13 @@ extension Session {
         config.jsonPath(named: "config.json")
     }
 
+    /// The request's `ignore_lower_pixels`, which is -1 (and by proto default 0) when unset.
+    static func applyIgnoreLowerPixels(_ protoConfig: Star_V1_Config, to config: inout Config) {
+        if protoConfig.ignoreLowerPixels > 0 {
+            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+        }
+    }
+
     // Open a sequence directory and build the session.
     static func openSequence(
         sessionID: String,
@@ -1438,9 +1445,7 @@ extension Session {
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
         config = Session.applyingBasics(protoConfig, to: config)
-        if protoConfig.ignoreLowerPixels != 0 {
-            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-        }
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1453,9 +1458,7 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
         try await configManager.save()   // the initial file; nothing has updated the manager yet
@@ -1560,8 +1563,8 @@ extension Session {
         source.takeBackOutputFolder()
     }
 
-    // The rest of `openVideo`, once the frames are decoded or on their way.
-    private static func openDecodedVideo(
+    // The rest of `openVideo`, once the frames are decoded or on their way.  Not private only so tests can open without ffmpeg.
+    static func openDecodedVideo(
         sessionID: String,
         scratchSessionDir: String,
         sequenceDir: String,
@@ -1589,6 +1592,7 @@ extension Session {
         )
         config.set(videoInfo: vi)
         config = Session.applyingBasics(protoConfig, to: config)
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1599,9 +1603,7 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
             config.set(videoInfo: vi)
         }
         let configManager = await ConfigManager(configFilename: configFilename, config: config)
