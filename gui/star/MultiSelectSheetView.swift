@@ -10,7 +10,13 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     case someBefore = "some previous frames ending here"
     
     var localizedName: String {
-        localized("multi_selection.\(idName)")
+        switch self {
+        case .all: localized("multi_selection.all")
+        case .allAfter: localized("multi_selection.allAfter")
+        case .allBefore: localized("multi_selection.allBefore")
+        case .someAfter: localized("multi_selection.someAfter")
+        case .someBefore: localized("multi_selection.someBefore")
+        }
     }
 
     /// "some frames" has a number the user types and no sentence under the choices.
@@ -69,7 +75,12 @@ public enum MultiSelectionRemovalType: String, Equatable, CaseIterable {
     case keepOverlaps
 
     var localizedName: String {
-        localized("multi_removal.\(rawValue)")
+        switch self {
+        case .remove: localized("multi_removal.remove")
+        case .keep: localized("multi_removal.keep")
+        case .removeOverlaps: localized("multi_removal.removeOverlaps")
+        case .keepOverlaps: localized("multi_removal.keepOverlaps")
+        }
     }
 }
 

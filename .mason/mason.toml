@@ -181,7 +181,7 @@ pass_regex = "^T0-I18N-OK$"
 level = "t0"
 
 [suite.t0-xcodeproj]
-# Duplicate or dangling object IDs in the two pbxproj files (#2063); python3 only, so any node or GitHub.
+# Duplicate or dangling object IDs in the gui pbxproj file (#2063); python3 only, so any node or GitHub.
 runs_on = "ubuntu-latest" # python3 only, so it does not queue for a macOS runner (#3915)
 command = "export STAR_USE_GPU_FOR_MERGE=0 PYTHONDONTWRITEBYTECODE=1 && python3 scripts/ci/check_pbxproj_ids.py"
 parser = "regex"
@@ -582,7 +582,6 @@ uses = { test-suite = 1 }
 "StarCore/**" = ["test-StarCore", "build-StarCore", "build-cli", "build-daemon", "build-gui", "build-horizon_test_bench", "test-horizon_test_bench"]
 "StarCore/Sources/StarCore/Resources/Localizations/**" = ["t0-i18n"]
 "cli/**" = ["test-cli", "build-cli"]
-"cli/star.xcodeproj/**" = ["t0-xcodeproj"]
 "gherkin/**" = ["t0-gherkin-generated"]
 "gherkin/StarGherkin/**" = ["test-gherkin"]
 "gherkin/steps.json" = ["test-gherkin"]

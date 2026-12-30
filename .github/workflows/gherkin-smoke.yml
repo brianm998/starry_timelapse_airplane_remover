@@ -55,12 +55,16 @@ concurrency:
   group: gherkin-smoke-caller-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   # Which macOS legs run: on a PR `gui` (build-macos and mac-gui) when it touches a macOS-specific path, `skip` otherwise; `skip` on
   # a push; all of them on a manual run. gherkin.yml's `macos` input documents the three values.
   changes:
     name: macOS-specific change?
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       macos: ${{ steps.decide.outputs.macos }}
     steps:

@@ -20,9 +20,7 @@ goes), §4 (the GPU measurements) and §5 (the tiers).
   ln -s /Users/brian/git/nighttime_timelapse_airplane_remover/gui/videos gui/videos
   ```
   Each missing one fails differently and none of the messages say "missing symlink".
-- **Build the cli with `swift build -c release --package-path cli`, never with
-  `cli/star.xcodeproj`** — that project hits an `ld` assertion under the current
-  Xcode/SDK, at HEAD, unrelated to your changes.
+- **Build the cli with `swift build -c release --package-path cli`.**
 - **The gui builds with `xcodebuild -scheme star`, never `-target Star`.**
 - **The offline Metal toolchain is not installed on this machine.** `xcrun metal` fails
   with `missing Metal Toolchain`. Either install it —

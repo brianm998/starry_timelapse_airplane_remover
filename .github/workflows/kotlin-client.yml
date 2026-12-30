@@ -37,10 +37,14 @@ concurrency:
   # Release tags have their own group and are never cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   check-release-secrets:
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     environment: release-signing
     permissions:
       contents: read
@@ -68,6 +72,7 @@ jobs:
     needs: check-release-secrets
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -91,11 +96,16 @@ jobs:
       ${{ !cancelled()
       && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')) }}
     name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        # `os` is only the job's name, which stays as it was; `image` is the runner it runs on.
         os: [ubuntu-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, image: ubuntu-26.04 }
+          - { os: windows-latest, image: windows-2025 }
     defaults:
       run:
         working-directory: star-desktop
@@ -130,6 +140,7 @@ jobs:
   release-guard:
     name: Release guard
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions: { contents: read, actions: read }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -212,6 +223,7 @@ jobs:
   linux-package:
     name: Linux installer (.deb)
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     needs: [resolve-release, ffmpeg-linux, opencv-linux]
     if: >-
       ${{ !cancelled()
@@ -324,6 +336,7 @@ jobs:
   windows-package:
     name: Windows installer (.exe)
     runs-on: windows-2022
+    timeout-minutes: 90
     needs: [resolve-release, ffmpeg-windows, opencv-windows]
     if: >-
       ${{ !cancelled()
@@ -542,6 +555,7 @@ jobs:
     # macos-signed-release keeps "(macos-26)".
     name: macOS signed + notarized installer (macos-15)
     runs-on: xcode-27
+    timeout-minutes: 90
     needs: [resolve-release, check-release-secrets, release-guard, ffmpeg-macos]
     environment: release-signing
     # Releases and manual runs only: nothing but macos-e2e and release-upload reads what it builds.
@@ -779,6 +793,7 @@ jobs:
   windows-e2e:
     name: Windows end-to-end (installed app)
     runs-on: windows-2022
+    timeout-minutes: 20
     needs: windows-package
     defaults:
       run:
@@ -833,6 +848,7 @@ jobs:
   linux-e2e:
     name: Linux end-to-end (installed app)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: linux-package
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -880,6 +896,7 @@ jobs:
     # "Library not loaded: /usr/lib/swift/libswift_errno.dylib (built for macOS 15.0 which is newer
     # than running OS)". The test runs on the oldest OS the app claims to support.
     runs-on: macos-15
+    timeout-minutes: 20
     needs: macos-signed
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -918,6 +935,7 @@ jobs:
   release-upload:
     name: Upload installers to MASON's draft
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Dry runs package the checked-out tree's version and skip publication.
     if: needs.resolve-release.outputs.tag != '' && needs.resolve-release.outputs.dry_run != 'true'
     needs: [resolve-release, release-guard, build-test, linux-package, windows-package, macos-signed, linux-e2e, windows-e2e, macos-e2e]

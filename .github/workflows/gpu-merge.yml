@@ -25,6 +25,9 @@ concurrency:
   group: gpu-merge-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   opencv-macos:
     name: OpenCV (macos)
@@ -40,10 +43,11 @@ jobs:
     # Not on a push to develop: macos-nightly.yml runs the same tests there. PRs, main and manual runs do.
     if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
     runs-on: xcode-27
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27.2'

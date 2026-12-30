@@ -139,6 +139,7 @@ jobs:
   features:
     name: feature matrix
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       cli: ${{ steps.m.outputs.cli }}
       macgui: ${{ steps.m.outputs.macgui }}
@@ -207,6 +208,7 @@ jobs:
     name: generated files are current
     if: inputs.windows != 'only' && inputs.linux != 'skip'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -655,10 +657,10 @@ jobs:
         run: |
           if [ -n "$NAMES" ]; then test_data/fetch.sh $NAMES; else echo "no dataset needed"; fi
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1040,10 +1042,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1137,10 +1139,10 @@ jobs:
           names=$(for f in $FEATURES; do jq -r --arg f "$f" '.[$f][]' gherkin/generated/feature-datasets-cli.json; done | sort -u)
           test_data/fetch.sh $names
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1338,10 +1340,10 @@ jobs:
           names=$(for f in $FEATURES; do jq -r --arg f "$f" '.[$f][]' gherkin/generated/feature-datasets-mac-gui.json; done | sort -u)
           test_data/fetch.sh $names gui_splash_video
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
