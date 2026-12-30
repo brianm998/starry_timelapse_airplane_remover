@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "fotogramma {0}: allineamento delle stelle non riuscito: {1}",
   "error.ground_alignment_failed": "fotogramma {0}: allineamento del terreno non riuscito: {1}",
   "ui.horizon_submission.title_many": "Inviare questi {0} orizzonti?",
-  "ui.horizon_submission.set_explanation": "Tutti i {0} fotogrammi dipinti vengono inviati insieme in un unico invio. L'immagine ne mostra uno.",
+  "ui.horizon_submission.set_explanation": "I {0} fotogrammi selezionati vengono inviati insieme in un unico invio.",
   "ui.horizon_submission.precision_question_many": "Questi orizzonti sono esatti o approssimativi (alberi, rami, ostacoli complessi)?",
   "ui.horizon_submission.send_many": "Invia {0} orizzonti",
   "ui.horizon_submission.precision_needed.message_many": "Prima di inviare, indica se questi orizzonti sono esatti o solo approssimativi (alberi, rami, ostacoli complessi). star usa in modo diverso gli orizzonti esatti e approssimativi quando verifica il rilevamento.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
   "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video.",
   "ui.quitting": "Uscita in corso…",
-  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca.",
+  "ui.horizon_submission.frame_position": "Fotogramma {0}, {1} di {2}",
+  "ui.horizon_submission.include_all": "Includi tutti"
 }

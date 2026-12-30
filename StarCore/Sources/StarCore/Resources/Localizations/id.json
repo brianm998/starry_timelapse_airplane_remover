@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "frame {0}: penyelarasan bintang gagal: {1}",
   "error.ground_alignment_failed": "frame {0}: penyelarasan tanah gagal: {1}",
   "ui.horizon_submission.title_many": "Kirim {0} horizon ini?",
-  "ui.horizon_submission.set_explanation": "Semua {0} frame yang dilukis dikirim bersama sebagai satu kiriman. Gambar menampilkan salah satunya.",
+  "ui.horizon_submission.set_explanation": "{0} frame yang dipilih dikirim bersama sebagai satu kiriman.",
   "ui.horizon_submission.precision_question_many": "Apakah horizon-horizon ini persis, atau perkiraan (pohon, ranting, halangan rumit)?",
   "ui.horizon_submission.send_many": "Kirim {0} horizon",
   "ui.horizon_submission.precision_needed.message_many": "Sebelum mengirim, sebutkan apakah horizon-horizon ini persis atau hanya perkiraan (pohon, ranting, halangan rumit). star memakai horizon persis dan perkiraan secara berbeda saat menguji deteksi.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Menyimpan {0} frame yang diedit…",
   "ui.render_video_edits_not_saved": "{0} frame yang diedit tidak dapat disimpan, sehingga video tidak dibuat.",
   "ui.quitting": "Sedang keluar…",
-  "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu."
+  "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu.",
+  "ui.horizon_submission.frame_position": "Bingkai {0}, {1} dari {2}",
+  "ui.horizon_submission.include_all": "Sertakan semua"
 }

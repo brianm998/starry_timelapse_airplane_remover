@@ -279,18 +279,34 @@ class AppViewModel(
             makeDialog = { request ->
                 com.star.desktop.domain.HorizonSubmissionDialogModel(
                     scope, request, stationary, svm.sessionId, horizonSubmissionRepo,
-                    loadPreview = { svm.loadThumb(request.preview.frameIndex) },
+                    loadPicture = { index, thumbnail -> svm.loadThumb(index, thumbnail = thumbnail) },
+                    loadLine = { index -> savedHorizonLine(svm, index) },
                 )
             },
             send = { options, count -> horizonUploads.submit(svm.sessionId, options, count) },
-            reopen = { backToHorizonPainting(svm, it) },
+            reopen = { request, shown -> backToHorizonPainting(svm, request, shown) },
         )
     }
 
-    /** The dialog's "Back to painting": the painter again, on the frame last saved, which loads what was saved there. */
-    private fun backToHorizonPainting(svm: SequenceViewModel, request: com.star.desktop.domain.HorizonSubmissionRequest) {
+    /** The reference saved on disk for [frameIndex], in image space; null when there is none or the engine cannot say. */
+    private suspend fun savedHorizonLine(svm: SequenceViewModel, frameIndex: Int): com.star.desktop.domain.HorizonSave? {
+        val reference = try {
+            svm.horizon.getReference(svm.sessionId, frameIndex)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w("Horizon") { "could not read the horizon of frame $frameIndex: ${e.message}" }
+            return null
+        }
+        if (!reference.exists) return null
+        val columns = reference.columns
+        return com.star.desktop.domain.HorizonSave(frameIndex, false, columns.horizonYList, columns.spaceWidth, columns.spaceHeight)
+    }
+
+    /** The dialog's "Back to painting": the painter again, on the frame the dialog shows, which loads what was saved there. */
+    private fun backToHorizonPainting(svm: SequenceViewModel, request: com.star.desktop.domain.HorizonSubmissionRequest, frameIndex: Int) {
         if (currentSequence !== svm) return
-        svm.backToHorizonPainting(request.savedFrameIndex, request.startupIndices)
+        svm.backToHorizonPainting(frameIndex, request.startupIndices)
         request.startupIndices?.let { indices ->
             _startupStep.value = null
             scope.launch { recordStartupHorizonProgress(indices, svm.startupHorizonPosition.value) }

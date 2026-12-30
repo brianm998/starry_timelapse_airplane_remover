@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "khung hình {0}: căn chỉnh sao thất bại: {1}",
   "error.ground_alignment_failed": "khung hình {0}: căn chỉnh mặt đất thất bại: {1}",
   "ui.horizon_submission.title_many": "Gửi {0} đường chân trời này?",
-  "ui.horizon_submission.set_explanation": "Cả {0} khung hình đã tô được gửi cùng nhau trong một bài gửi. Ảnh cho thấy một trong số đó.",
+  "ui.horizon_submission.set_explanation": "{0} khung hình đã chọn được gửi cùng nhau trong một bài gửi.",
   "ui.horizon_submission.precision_question_many": "Các đường chân trời này chính xác hay chỉ gần đúng (cây, cành, vật cản phức tạp)?",
   "ui.horizon_submission.send_many": "Gửi {0} đường chân trời",
   "ui.horizon_submission.precision_needed.message_many": "Trước khi gửi, hãy cho biết các đường chân trời này là chính xác hay chỉ gần đúng (cây, cành, vật cản phức tạp). star dùng đường chân trời chính xác và gần đúng theo cách khác nhau khi kiểm thử việc phát hiện.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Đang lưu {0} khung hình đã chỉnh sửa…",
   "ui.render_video_edits_not_saved": "Không thể lưu {0} khung hình đã chỉnh sửa nên không tạo video.",
   "ui.quitting": "Đang thoát…",
-  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước."
+  "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước.",
+  "ui.horizon_submission.frame_position": "Khung {0}, {1} trên {2}",
+  "ui.horizon_submission.include_all": "Bao gồm tất cả"
 }

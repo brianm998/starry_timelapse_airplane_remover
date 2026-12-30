@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "frame {0}: star alignment failed: {1}",
   "error.ground_alignment_failed": "frame {0}: ground alignment failed: {1}",
   "ui.horizon_submission.title_many": "Send these {0} horizons?",
-  "ui.horizon_submission.set_explanation": "All {0} painted frames are sent together as one submission. The picture shows one of them.",
+  "ui.horizon_submission.set_explanation": "The {0} selected frames are sent together as one submission.",
   "ui.horizon_submission.precision_question_many": "Are these horizons exact, or approximate (trees, branches, complex obstructions)?",
   "ui.horizon_submission.send_many": "Send {0} horizons",
   "ui.horizon_submission.precision_needed.message_many": "Before sending, say whether these horizons are exact, or only approximate (trees, branches, complex obstructions). star uses exact and approximate horizons differently when testing detection.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Saving {0} edited frames…",
   "ui.render_video_edits_not_saved": "{0} edited frames could not be saved, so no video was made.",
   "ui.quitting": "Quitting…",
-  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first."
+  "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
+  "ui.horizon_submission.frame_position": "Frame {0}, {1} of {2}",
+  "ui.horizon_submission.include_all": "Include all"
 }

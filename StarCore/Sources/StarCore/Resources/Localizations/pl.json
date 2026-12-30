@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "klatka {0}: wyrównanie gwiazd nie powiodło się: {1}",
   "error.ground_alignment_failed": "klatka {0}: wyrównanie ziemi nie powiodło się: {1}",
   "ui.horizon_submission.title_many": "Wysłać te horyzonty (liczba: {0})?",
-  "ui.horizon_submission.set_explanation": "Wszystkie namalowane klatki (liczba: {0}) są wysyłane razem jako jedno zgłoszenie. Obraz przedstawia jedną z nich.",
+  "ui.horizon_submission.set_explanation": "Wybrane klatki (liczba: {0}) są wysyłane razem jako jedno zgłoszenie.",
   "ui.horizon_submission.precision_question_many": "Czy te horyzonty są dokładne, czy przybliżone (drzewa, gałęzie, złożone przeszkody)?",
   "ui.horizon_submission.send_many": "Wyślij horyzonty ({0})",
   "ui.horizon_submission.precision_needed.message_many": "Przed wysłaniem powiedz, czy te horyzonty są dokładne, czy tylko przybliżone (drzewa, gałęzie, złożone przeszkody). star inaczej wykorzystuje horyzonty dokładne i przybliżone podczas testowania wykrywania.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Zapisywanie edytowanych klatek: {0}…",
   "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał.",
   "ui.quitting": "Zamykanie programu…",
-  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy.",
+  "ui.horizon_submission.frame_position": "Klatka {0}, {1} z {2}",
+  "ui.horizon_submission.include_all": "Uwzględnij wszystkie"
 }

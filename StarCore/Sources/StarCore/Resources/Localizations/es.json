@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "fotograma {0}: falló la alineación de las estrellas: {1}",
   "error.ground_alignment_failed": "fotograma {0}: falló la alineación del suelo: {1}",
   "ui.horizon_submission.title_many": "¿Enviar estos {0} horizontes?",
-  "ui.horizon_submission.set_explanation": "Los {0} fotogramas pintados se envían juntos en un solo envío. La imagen muestra uno de ellos.",
+  "ui.horizon_submission.set_explanation": "Los {0} fotogramas seleccionados se envían juntos en un solo envío.",
   "ui.horizon_submission.precision_question_many": "¿Estos horizontes son exactos o aproximados (árboles, ramas, obstáculos complejos)?",
   "ui.horizon_submission.send_many": "Enviar {0} horizontes",
   "ui.horizon_submission.precision_needed.message_many": "Antes de enviar, indica si estos horizontes son exactos o solo aproximados (árboles, ramas, obstáculos complejos). star usa los horizontes exactos y aproximados de forma distinta al probar la detección.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "Guardando {0} fotogramas editados…",
   "ui.render_video_edits_not_saved": "No se pudieron guardar {0} fotogramas editados, así que no se creó ningún vídeo.",
   "ui.quitting": "Saliendo…",
-  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero."
+  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero.",
+  "ui.horizon_submission.frame_position": "Fotograma {0}, {1} de {2}",
+  "ui.horizon_submission.include_all": "Incluir todos"
 }

@@ -705,18 +705,31 @@ public final class ImageSequenceViewModel {
               if let override { return override() }
               return sequence.map { LiveHorizonSubmissionBackend(config: current, imageSequence: $0) }
           },
-          preview: { index in
+          preview: { index, thumbnail in
               guard let sequence else { return nil }
               let paths = await sequence.filenames
               guard paths.indices.contains(index) else { return nil }
-              return await HorizonSubmissionPreview.load(paths[index])
+              return await HorizonSubmissionPreview.load(paths[index], maxPixelSize: thumbnail ? 200 : 1200)
+          },
+          line: { [weak self] index, width, height in
+              guard let frame = await self?.horizonSubmissionFrame(index) else { return nil }
+              do {
+                  return try await frame.loadExistingHorizonReferenceAsViewY(viewWidth: width, viewHeight: height)
+              } catch {
+                  Log.w("horizon submission: could not read the horizon of frame \(index): \(error)")
+                  return nil
+              }
           },
           send: { backend, options, count in uploads.submit(backend, options, horizonCount: count) },
-          reopen: { [weak self] request in self?.backToHorizonPainting(request) })
+          reopen: { [weak self] request, shown in self?.backToHorizonPainting(request, frameIndex: shown) })
     }
 
-    /// The dialog's *Back to painting*: the painter again, on the frame last saved, which loads what was saved there.
-    func backToHorizonPainting(_ request: HorizonSubmissionRequest) {
+    private func horizonSubmissionFrame(_ index: Int) -> FrameAirplaneRemover? {
+        frames.indices.contains(index) ? frames[index].frame : nil
+    }
+
+    /// The dialog's *Back to painting*: the painter again, on the frame the dialog shows, which loads what was saved there.
+    func backToHorizonPainting(_ request: HorizonSubmissionRequest, frameIndex: Int) {
         if let indices = request.startupIndices {
             horizonPainterStartupFrameIndices = indices
             horizonPainterStartupFramePosition = max(0, indices.count - 1)
@@ -727,7 +740,7 @@ public final class ImageSequenceViewModel {
         }
         shouldShowInitialInstructions = false
         horizonFrameChangeApproved = true
-        currentIndex = request.savedFrameIndex
+        currentIndex = frameIndex
         horizonFrameChangeApproved = false
         interactionMode = .edit
         isShowingHorizonPainter = true

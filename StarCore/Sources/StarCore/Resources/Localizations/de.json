@@ -1370,7 +1370,7 @@
   "error.star_alignment_failed": "Bild {0}: Sternausrichtung fehlgeschlagen: {1}",
   "error.ground_alignment_failed": "Bild {0}: Bodenausrichtung fehlgeschlagen: {1}",
   "ui.horizon_submission.title_many": "Diese {0} Horizonte senden?",
-  "ui.horizon_submission.set_explanation": "Alle {0} bemalten Frames werden zusammen als eine Einsendung gesendet. Das Bild zeigt einen davon.",
+  "ui.horizon_submission.set_explanation": "Die {0} ausgewählten Frames werden zusammen als eine Einsendung gesendet.",
   "ui.horizon_submission.precision_question_many": "Sind diese Horizonte exakt oder nur ungefähr (Bäume, Äste, komplexe Hindernisse)?",
   "ui.horizon_submission.send_many": "{0} Horizonte senden",
   "ui.horizon_submission.precision_needed.message_many": "Gib vor dem Senden an, ob diese Horizonte exakt oder nur ungefähr sind (Bäume, Äste, komplexe Hindernisse). star verwendet exakte und ungefähre Horizonte beim Testen der Erkennung unterschiedlich.",
@@ -1382,5 +1382,7 @@
   "ui.saving_n_edited_frames": "{0} bearbeitete Bilder werden gespeichert…",
   "ui.render_video_edits_not_saved": "{0} bearbeitete Bilder konnten nicht gespeichert werden, daher wurde kein Video erstellt.",
   "ui.quitting": "Wird beendet…",
-  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist."
+  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
+  "ui.horizon_submission.frame_position": "Bild {0}, {1} von {2}",
+  "ui.horizon_submission.include_all": "Alle einschließen"
 }
