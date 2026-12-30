@@ -32,6 +32,8 @@ import unicodedata
 import urllib.error
 import urllib.request
 
+import catalog
+
 API = "https://api.github.com"
 DEFAULT_ROOT = "/mammoth/star_horizon_test_data"
 DEFAULT_REPO = "brianm998/star-horizon-test-data"
@@ -638,6 +640,8 @@ class Drain:
             self.log(f"{sid}: reported as bad on issue #{number}; skipped")
             return
         self.fetch(self.github.assets(release["id"]), sid)
+        # now: accepting replaces a user upload's names, and the camera is only in them
+        catalog.ensure(self.root, sid, self.incoming(sid), self.log)
         report = self.ingest("review", "--only", sid)
         self.say(number, "report",
                  f"Downloaded to `{self.incoming(sid)}` and verified. Checks:\n\n{fenced(report.strip())}\n\n"
@@ -659,6 +663,7 @@ class Drain:
         if had:
             self.ingest("reject", sid, "--reason", f"rejected label on issue #{number}")
         remove_decision(self.root, sid)
+        catalog.remove(self.root, sid, self.log)
         for release in drafts:
             self.github.delete_release(release["id"])
         self.say(number, "rejected", f"Rejected `{sid}`: " + (
@@ -685,6 +690,7 @@ class Drain:
         tags = sorted(label[4:].strip() for label in labels if label.startswith("tag:") and label[4:].strip())
         if tags:
             arguments += ["--tags", ",".join(tags)]
+        catalog.ensure(self.root, sid, self.incoming(sid), self.log)  # before the names are replaced
         # per-frame values, which labels cannot carry; none when accepted by labels on GitHub
         details = decision_path(self.root, sid)
         if os.path.isfile(details):

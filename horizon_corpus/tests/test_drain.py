@@ -700,6 +700,54 @@ class Accept(Base):
         self.assertEqual(self.github.issues[0]["state"], "open")
 
 
+class Catalogue(Base):
+    def named(self, name="10_17_2026-a7riiia-1"):
+        self.submission(edit=lambda d: d.update(sequence={"name": name, "kind": "stationary"}))
+        return self.github.issue(SID)
+
+    def record(self):
+        with open(os.path.join(self.root, "catalog", f"{SID}.json")) as f:
+            return json.load(f)
+
+    def test_a_drained_upload_keeps_its_camera_after_it_is_accepted_and_renamed(self):
+        number = self.named()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertEqual((self.record()["camera"], self.record()["camera_source"]), ("Sony a7R IIIA", "name"))
+        # as `ingest accept` does for a user upload
+        path = os.path.join(self.folder(), "submission.json")
+        with open(path) as f:
+            document = json.load(f)
+        document["sequence"]["name"] = "upload-052357c95241"
+        with open(path, "w") as f:
+            json.dump(document, f)
+        self.github.label(number, "precision:exact", "accepted")
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "corpus", "stationary", SID)))
+        self.assertEqual(self.record()["camera"], "Sony a7R IIIA")
+
+    def test_an_upload_drained_before_the_catalogue_gets_its_record_before_it_is_accepted(self):
+        self.drained()
+        with open(os.path.join(self.folder(), "submission.json"), "w") as f:
+            json.dump({"sequence": {"name": "03_01_2025-a9-1"}}, f)
+        self.github.issue(SID, ["precision:exact", "accepted"])
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertEqual(self.record()["camera"], "Sony a9")
+
+    def test_a_record_that_cannot_be_written_does_not_fail_the_pass(self):
+        with open(os.path.join(self.root, "catalog"), "w"):
+            pass
+        self.named()
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertTrue(any("catalogue record" in line for line in self.logged), self.logged)
+
+    def test_a_rejected_submission_loses_its_record(self):
+        number = self.named()
+        self.run_drain()
+        self.github.label(number, "rejected")
+        self.assertEqual(self.run_drain(), 0, self.logged)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "catalog", f"{SID}.json")))
+
+
 class Reject(Base):
     def test_rejected_deletes_the_folder_and_closes(self):
         self.drained()
