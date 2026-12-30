@@ -815,7 +815,7 @@ struct StarCli: AsyncParsableCommand {
             var frameErrors: [String] = []
             // The last line of a successful run, printed once everything else is out.
             var successMessage: String?
-            // Printed after it, for a run `--last-frame` cut short.
+            // Printed just above it, for a run `--last-frame` cut short.
             var keptFilesNote: String?
 
             do {
@@ -962,6 +962,9 @@ struct StarCli: AsyncParsableCommand {
             await TaskWaiter.shared.finish()
             // Awaited and drawn here: left to a task of its own it was usually lost to the exit.
             if let successMessage, let updatable = callbacks.updatable {
+                if let keptFilesNote {
+                    await updatable.log(name: "kept", message: keptFilesNote, value: .greatestFiniteMagnitude / 2)
+                }
                 await updatable.finish(name: "star", message: successMessage)
             } else {
                 // a failed run: rows still waiting for their turn to be drawn would be lost to the exit
@@ -970,9 +973,9 @@ struct StarCli: AsyncParsableCommand {
             await logging.gremlin.finishLogging() // XXX broken on swift6 :(
             // with console logging there is no updatable log, and the queued lines are now out
             if let successMessage, callbacks.updatable == nil {
+                if let keptFilesNote { print(keptFilesNote) }
                 print(successMessage)
             }
-            if let keptFilesNote { print(keptFilesNote) }
 
             // Exit non-zero so anything scripting star can tell the difference. `ExitCode`
             // rather than rethrowing the original error: ArgumentParser prints what it is
