@@ -81,7 +81,7 @@ enum AlignedReferenceStore {
         case .sixteenBit(let buffer):
             for value in buffer { add(UInt64(value)) }
         case .thirtyTwoBit(let buffer):
-            for value in buffer { add(UInt64(value.bitPattern)) }
+            for value in buffer { add(UInt64(bitPattern: Int64(value))) }
         }
         return String(hash, radix: 16)
     }
