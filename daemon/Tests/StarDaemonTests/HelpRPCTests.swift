@@ -118,7 +118,7 @@ final class HelpRPCTests: XCTestCase {
         let listed: Star_V1_ListHelpLogsResponse =
           try await daemon.call(method: "Help.ListLogs", request: Star_V1_ListHelpLogsRequest())
         XCTAssertLessThanOrEqual(listed.logs.count, 4)
-        XCTAssertTrue(listed.folder.hasSuffix("/star"), listed.folder)
+        XCTAssertEqual(listed.folder, DiagnosticLog.directory().path)  // ~/Library/Logs/star, or .../star/logs on Linux
         for log in listed.logs {
             XCTAssertTrue(log.name.hasSuffix(".txt"), log.name)
             XCTAssertGreaterThan(log.size, 0)
