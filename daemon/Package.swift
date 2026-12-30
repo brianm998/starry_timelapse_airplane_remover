@@ -98,7 +98,10 @@ let package = Package(
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
             path: "Tests/StarDaemonTests",
-            exclude: testsNotBuiltHere
+            exclude: testsNotBuiltHere,
+            // Release cross-module optimization copies short test bodies into swiftbuild's Windows test runner, which
+            // links only this module and so lacks the symbols they use (StardLib's). See docs/decisions/4065.
+            swiftSettings: [.unsafeFlags(["-disable-cmo"], .when(platforms: [.windows]))]
         ),
     ]
 )
