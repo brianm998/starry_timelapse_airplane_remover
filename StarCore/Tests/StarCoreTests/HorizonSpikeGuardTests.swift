@@ -233,8 +233,8 @@ final class HorizonSpikeGuardTests: XCTestCase {
     }
 
     /// Sky, then ground that is dark but for bright lights low on the left.  A crop from mid-frame
-    /// is dark from its first row and, being centred, used to win the sweep with a flat line
-    /// there.
+    /// is dark from its first row and, being centred, wins the sweep: it used to be reported as a
+    /// flat line there.
     func testOtsuDoesNotReportItsCropEdge() async throws {
         let w = 160, h = 120
         var plane = [UInt8](repeating: 10, count: w * h * 3)
@@ -247,9 +247,8 @@ final class HorizonSpikeGuardTests: XCTestCase {
             return mat.clone().flatMap { PixelatedImage(mat: $0) }
         })
         let found = await CombinedHorizonDetector.runOtsu(scaled: image, image: image)
-        let answered = try XCTUnwrap(found).compactMap { $0 }
-        XCTAssertEqual(answered.count, w)
-        for y in answered { XCTAssertEqual(y, 40, accuracy: 2) }
+        // The winning crop's whole line is its own edge, so no column is answered.
+        XCTAssertEqual(found, Array(repeating: nil, count: w))
     }
 
     // Edge ledges, 1600x1066, modelled on p0-11_30_2024-a9-1: ground at row 880, a quiet
