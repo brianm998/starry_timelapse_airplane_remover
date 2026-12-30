@@ -823,6 +823,12 @@ message SetOutlierDecisionsOverlappingRequest {
 message MultiFrameDecisionsResponse {
   repeated FrameInfo frames   = 1;
   repeated ImageRef  previews = 2;   // populated when rerender = true (parallel to frames)
+  repeated FrameError errors  = 3;   // frames of the range that could not be read or written; the rest are done
+}
+
+message FrameError {
+  int32  frame_index = 1;
+  string message     = 2;
 }
 
 // Single-frame area editing tools (macOS razor / shovel / trash / get-from-trash), applied to a drag
