@@ -121,6 +121,7 @@
 		A89278FD8788316F387E24D8 /* SecondaryWindowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79278FD8788316F387E24D8 /* SecondaryWindowsTests.swift */; };
 		5EC0DE1517A2B3C40002 /* CleanupPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */; };
 		A8FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */; };
+		A84514D1A10C4514D1A10C45 /* DialogHotkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74514D1A10C4514D1A10C45 /* DialogHotkeyTests.swift */; };
 		A8322FA8E1678619F7FB847C /* SequenceProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */; };
 		A85888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */; };
 		A8BF5C07BA203C2007AEB121 /* SettingsTabTitleColorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7BF5C07BA203C2007AEB121 /* SettingsTabTitleColorTests.swift */; };
@@ -355,6 +356,7 @@
 		A79278FD8788316F387E24D8 /* SecondaryWindowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondaryWindowsTests.swift; sourceTree = "<group>"; };
 		5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CleanupPromptTests.swift; sourceTree = "<group>"; };
 		A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceProgressSettingsWiringTests.swift; sourceTree = "<group>"; };
+		A74514D1A10C4514D1A10C45 /* DialogHotkeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogHotkeyTests.swift; sourceTree = "<group>"; };
 		A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceProgressTests.swift; sourceTree = "<group>"; };
 		A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsChangeStateTests.swift; sourceTree = "<group>"; };
 		A7BF5C07BA203C2007AEB121 /* SettingsTabTitleColorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTabTitleColorTests.swift; sourceTree = "<group>"; };
@@ -704,6 +706,7 @@
 				5EC0DE1517A2B3C40001 /* CleanupPromptTests.swift */,
 				D3F1DE0100000000000D0003 /* DownloadVideoSheetTests.swift */,
 				A7FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift */,
+				A74514D1A10C4514D1A10C45 /* DialogHotkeyTests.swift */,
 				A7322FA8E1678619F7FB847C /* SequenceProgressTests.swift */,
 				A75888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift */,
 				A7BF5C07BA203C2007AEB121 /* SettingsTabTitleColorTests.swift */,
@@ -1082,6 +1085,7 @@
 				5EC0DE1517A2B3C40002 /* CleanupPromptTests.swift in Sources */,
 				D3F1DE0100000000000D0004 /* DownloadVideoSheetTests.swift in Sources */,
 				A8FEF2E6C70135A2C5E4CF86 /* SequenceProgressSettingsWiringTests.swift in Sources */,
+				A84514D1A10C4514D1A10C45 /* DialogHotkeyTests.swift in Sources */,
 				A8322FA8E1678619F7FB847C /* SequenceProgressTests.swift in Sources */,
 				A85888ACFBE49DD0C566BF04 /* SettingsChangeStateTests.swift in Sources */,
 				A8BF5C07BA203C2007AEB121 /* SettingsTabTitleColorTests.swift in Sources */,
