@@ -1389,5 +1389,6 @@
   "ui.horizon_submission.scope.frame": "이 프레임만",
   "ui.horizon_submission.use_set": "전체 설정 사용",
   "error.invalid_frame_rate": "잘못된 프레임 속도: {0}",
-  "ui.blob_reference_size_note": "크기와 거리는 긴 변이 6000픽셀인 프레임을 기준으로 한 값이며, 이 시퀀스의 프레임에 맞게 비율을 조정해 적용됩니다."
+  "ui.blob_reference_size_note": "크기와 거리는 긴 변이 6000픽셀인 프레임을 기준으로 한 값이며, 이 시퀀스의 프레임에 맞게 비율을 조정해 적용됩니다.",
+  "ui.blob_arg.min_pixel_intensity": "차분 이미지에서 밝기 변화가 이 값보다 작은 픽셀은 블롭을 시작할 수 없습니다.\n값이 낮을수록 블롭이 많아집니다.\n노이즈가 많은 프레임에서는 노이즈에 따라 이 수준이 올라갑니다."
 }
