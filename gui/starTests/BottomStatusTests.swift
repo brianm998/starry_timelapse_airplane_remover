@@ -34,4 +34,34 @@ final class BottomStatusTests: XCTestCase {
         let model = try source("gui/star/ImageSequenceViewModel.swift")
         XCTAssertFalse(model.contains("sequenceProcessingState"), "nothing reads it, so the view model should not keep it")
     }
+
+    func testTheHarvesterAndTimingTextIsGone() throws {
+        let keys = ["ui.n_outliers", "ui.from_n_frames", "ui.feature_time", "ui.classification_time",
+                    "ui.n_harvesters_running", "ui.n_groups_processed", "ui.averaging_secs",
+                    "ui.n_groups_processed_isolated"]
+
+        let tables = Self.root.appendingPathComponent("StarCore/Sources/StarCore/Resources/Localizations")
+        let names = try FileManager.default.contentsOfDirectory(atPath: tables.path)
+            .filter { $0.hasSuffix(".json") && $0 != "languages.json" }
+        XCTAssertGreaterThan(names.count, 1, "no catalogue tables found")
+        for name in names {
+            let data = try Data(contentsOf: tables.appendingPathComponent(name))
+            let table = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            for key in keys { XCTAssertNil(table[key], "\(key) is still in \(name)") }
+        }
+
+        var scanned = 0
+        for directory in ["gui/star", "StarCore/Sources", "cli/Sources", "daemon/Sources", "star-desktop/src"] {
+            let base = Self.root.appendingPathComponent(directory)
+            let files = try XCTUnwrap(FileManager.default.enumerator(atPath: base.path), "no \(directory)")
+            for case let file as String in files where file.hasSuffix(".swift") || file.hasSuffix(".kt") {
+                let text = try String(contentsOf: base.appendingPathComponent(file), encoding: .utf8)
+                scanned += 1
+                for key in keys {
+                    XCTAssertFalse(text.contains("\"\(key)\""), "\(key) is still used in \(directory)/\(file)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(scanned, 100, "the source scan found too little")
+    }
 }
