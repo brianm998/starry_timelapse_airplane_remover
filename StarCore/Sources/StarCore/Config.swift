@@ -912,6 +912,18 @@ public struct Config: Codable, Sendable {
     // pixels closer than this are fully painted over
     public var outlierGroupPaintBorderInnerWallPixels: Double = defaultOutlierGroupPaintBorderInnerWallPixels
 
+    /// The paint border and its inner wall in pixels of a `width` x `height` frame.  The two
+    /// stored settings above are pixels at a 6000 px long side and scale with it
+    /// (`FrameScale`).  Without a frame size (`set(imageInfo:)` not run) they are returned as
+    /// stored.  Not rounded: `RemoveMask` takes fractions.
+    public func appliedPaintBorder(width: Int, height: Int) -> (innerWall: Double, radius: Double) {
+        let factor = width > 0 && height > 0
+          ? FrameScale(width: Double(width), height: Double(height)).factor
+          : 1
+        return (outlierGroupPaintBorderInnerWallPixels * factor,
+                outlierGroupPaintBorderPixels * factor)
+    }
+
     // the frame rate of the incoming and outgoing video
     public var frameRate: FrameRate = .fps_30
 
