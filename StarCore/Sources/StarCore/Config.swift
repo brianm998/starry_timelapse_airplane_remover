@@ -1463,6 +1463,16 @@ public struct Config: Codable, Sendable {
         set(videoColor: videoInfo.color)
     }
 
+    /// Opening a video for a sequence that may have a saved config.  The same video again keeps the saved render settings,
+    /// which may have been chosen, and only its sound and colours are read again; any other video brings its own settings.
+    mutating public func set(reopenedVideoInfo videoInfo: VideoInfo) {
+        if let sourceVideoPath, let source = videoInfo.sourcePath, isSameFileSystemItem(sourceVideoPath, source) {
+            set(audioFrom: videoInfo)
+        } else {
+            set(videoInfo: videoInfo)
+        }
+    }
+
     mutating public func set(imageInfo: ImageInfo) {
         self.imageWidth = imageInfo.imageWidth
         self.imageHeight = imageInfo.imageHeight

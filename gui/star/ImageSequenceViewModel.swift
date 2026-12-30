@@ -2407,7 +2407,7 @@ public final class ImageSequenceViewModel {
             // Opening the folder again keeps its saved settings.
             config = Config.reopened(saved: saved, location: config)
             if let videoInfo {
-                config.set(videoInfo: videoInfo)
+                config.set(reopenedVideoInfo: videoInfo)
             }
         } else {
             if let videoInfo {
