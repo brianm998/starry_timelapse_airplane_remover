@@ -22,5 +22,6 @@ classifiers keep trails they remove today, and 4 pins fail.
 ## Cost
 
 The cut is narrow. A red light with more than about 6% as much green, or a green one with more than a third as much red
-or blue, is treated as before. Lower ratios find more missed trails (no blob on a7sii_10 falls from 84 to 79 at 2 times
-grey) but lose removals with today's classifiers. Measure the cut again after the refit.
+or blue, is treated as before. Lower ratios found more missed trails (before #4726, no blob on a7sii_10 fell from 84 to 79
+at 2 times grey) but lose removals with today's classifiers. Even at 3 times, one faint object of 226 flips to kept in one
+run (16 bit automatic:true) while another is gained. Measure the cut again after the refit.
