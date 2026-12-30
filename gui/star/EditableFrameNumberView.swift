@@ -2,9 +2,11 @@ import SwiftUI
 import StarCore
 
 // a view that shows the current frame number being shown,
-// and on tap, allows editing of what number to show
+// and on tap, allows editing of what number to show.  When the bar is tight it is the digits alone.
 struct EditableFrameNumberView: View {
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
+    // One view at every level, so what is typed survives a resize.
+    @Environment(\.bottomBarLevel) var level: BottomBarLevel
 
     @State private var editFrameNumberMode = false
     @State private var editFrameNumberModeString = ""
@@ -17,12 +19,19 @@ struct EditableFrameNumberView: View {
         field.preference(key: FrameNumberIdentity.self, value: identity)
     }
 
+    private func startEditing() {
+        editFrameNumberMode = true
+        isFocused = true
+    }
+
     @ViewBuilder private var field: some View {
         let frameNumberString = String(format: "%d", viewModel.currentIndex)
         if self.editFrameNumberMode {
             HStack {
-                Text(localized("ui.frame_2"))
-                  .foregroundColor(.white)
+                if level == .full {
+                    Text(localized("ui.frame_2"))
+                      .foregroundColor(.white)
+                }
                 TextField("\(frameNumberString)",
                           text: $editFrameNumberModeString)
                   .focused($isFocused)
@@ -41,14 +50,16 @@ struct EditableFrameNumberView: View {
                   }
             }
         } else {
-            Text(localized("ui.frame_n_lower", frameNumberString))
+            let words = localized("ui.frame_n_lower", frameNumberString)
+            Text(level == .full ? words : frameNumberString)
               .foregroundColor(.white)
+              .help(level == .full ? "" : words)
+              .accessibilityLabel(words)
               .accessibilityIdentifier("frame.number")
               .cursor(.iBeam)
-              .onTapGesture(count: 1) {
-                  self.editFrameNumberMode = true
-                  self.isFocused = true
-              }
+              .onTapGesture(count: 1) { startEditing() }
+              // the click, for VoiceOver (and for a test, which cannot click a window that is never key)
+              .accessibilityAction { startEditing() }
         }
     }
 }
