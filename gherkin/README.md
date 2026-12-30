@@ -192,7 +192,7 @@ Fetch the data first: `test_data/fetch.sh $(cat gherkin/generated/datasets-<clie
   ```
   (`-enable-testing` because the cli's other test target is `@testable import star`; `--disable-swift-testing` because the second Swift Testing pass starts `star`'s own `@main`, which rejects `-c release` and exits 1.) It runs the `star` beside the
   test bundle; a debug `swift test` works too but takes ~20 minutes on the 19-frame sequence. `STAR_CLI_PATH`
-  overrides the binary. Never use `cli/star.xcodeproj`: it cannot link.
+  overrides the binary.
 * **desktop** (needs a `stard`: `cd daemon && swift build -c release`):
   ```bash
   cd star-desktop && ./gradlew gherkinTest -Pstar.stard.path=$PWD/../daemon/.build/release/stard --tests '*autoHorizonJpegFeature'
@@ -278,7 +278,7 @@ post-merge watch (a ticket after two red runs), not on the PR; `workflow_dispatc
 macOS. `cli-macos` and `desktop-macos` run the same feature as `cli-linux` and `desktop-linux` on code that has no macOS guards, so
 they are skipped on a PR, as are pr-gate's `macos` and cli.yml's `macos` (the same `swift build` and StarCore tests as their `linux`
 jobs). The mac gui leg (the XCUITest of Star.app) runs on a PR only when it touches a macOS-specific path: `gui/`,
-`StarCpp/`, `wgpu/`, `cli/*.xcodeproj`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
+`StarCpp/`, `wgpu/`, `ffmpeg/` or `.github/` (`.github/scripts/macos-paths.sh` is the one list; the `changes` jobs
 of `gherkin-smoke.yml`, `pr-gate.yml` and `cli.yml` call it). A PR that touches such a path also runs pr-gate's `macos` and cli.yml's
 `macos`. `gherkin-smoke.yml` passes `gherkin.yml` the `macos` input: `gui` (only the mac gui leg of `smoke-macos`) or `skip` on a PR, `run`
 otherwise. A push to `develop` passes `skip` too: no macOS leg runs there. A macOS-only break in shared code

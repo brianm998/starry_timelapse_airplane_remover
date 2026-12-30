@@ -99,9 +99,24 @@ enum Ingest {
             log("user upload: names replaced; scene group \(submission.sceneGroup)")
         }
 
-        let precision = requested ?? submission.precision
+        // `base` is the precision of masks without their own; one approximate mask makes the
+        // whole sample approximate
+        let base = requested ?? submission.precision
+        let own = submission.masks.map(\.precision)
+        let precision: String?
+        if own.contains("approximate") {
+            precision = "approximate"
+            if let base, base != "approximate" {
+                log("some masks are approximate: the sample's precision is approximate, not \(base)")
+            }
+        } else {
+            // every mask saying exact needs no sample value
+            precision = base ?? (own.allSatisfy { $0 == "exact" } ? "exact" : nil)
+        }
+        // a mask without its own keeps `base` where the sample's value is another
+        let maskPrecisions = own.map { $0 ?? (base == precision ? nil : base) }
         let report = try IngestChecks.run(
-            submission, precision: precision, requirePrecision: true,
+            submission, precision: base, requirePrecision: true,
             corpusHashes: CorpusHashes.load(root: root))
         for finding in report.findings { log(finding.line) }
         if !report.hardFailures.isEmpty {
@@ -133,7 +148,14 @@ enum Ingest {
             throw CorpusError("submission.json is not a JSON object")
         }
         var seen = Set<String>()
-        let allTags = (submission.tags + tags).filter { !$0.isEmpty && seen.insert($0).inserted }
+        let maskTags = submission.masks.flatMap { $0.tags ?? [] }
+        let allTags = (submission.tags + maskTags + tags).filter { !$0.isEmpty && seen.insert($0).inserted }
+        if var entries = json["masks"] as? [[String: Any]], entries.count == maskPrecisions.count {
+            for (i, value) in maskPrecisions.enumerated() {
+                if let value { entries[i]["precision"] = value }
+            }
+            json["masks"] = entries
+        }
         json["precision"] = precision ?? NSNull()
         json["tags"] = allTags
         json["scene_group"] = sceneGroup
@@ -147,9 +169,12 @@ enum Ingest {
         let frames = try submission.frames.filter { report.present.contains($0.file) }.map {
             CorpusManifestFrame(file: $0.file, sha256: try sha($0.file), index: $0.index, role: $0.role)
         }
-        let masks = try submission.masks.filter { report.present.contains($0.file) }.map {
-            CorpusManifestMask(file: $0.file, sha256: try sha($0.file), appliesTo: $0.appliesTo)
-        }
+        let masks = try zip(submission.masks, maskPrecisions)
+            .filter { report.present.contains($0.0.file) }.map { mask, value in
+                CorpusManifestMask(
+                    file: mask.file, sha256: try sha(mask.file), appliesTo: mask.appliesTo,
+                    precision: value, tags: mask.tags)
+            }
         // a record with a file missing under --force is left out whole
         let interaction = try submission.interaction.filter {
             $0.files.allSatisfy { report.present.contains($0.file) }

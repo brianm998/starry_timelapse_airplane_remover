@@ -43,6 +43,12 @@ public enum ImageAligner {
     /// cannot say (the GPU, the streaming path, sources of another size) the whole frame is
     /// merged, so the rows asked for are right either way.
     ///
+    /// `frameOffsets` (each file's frame index less `image`'s, one per filename) turns exposure
+    /// matching on: every source is scaled to the level `image` should have on the window's ramp,
+    /// measured on the sky of `levelMask` (white = sky), or its ground when `levelFromGround`.
+    /// Without a mask the whole frame is measured, or nothing for the ground.  Sources whose
+    /// levels do not move are left as they are.  See `ia_median_merge_image_with_filenames`.
+    ///
     /// Throws `MergeFailure` when the merge broke. Returns nil when there were `filenames` and
     /// none of them is a source that can be merged, which is the caller's cue to keep `image`.
     public static func medianMergeImage(_ image: MatWrapper, withFilenames filenames: [String],
@@ -51,23 +57,40 @@ public enum ImageAligner {
                                          streamingThresholdBytes: Int64 = 0,
                                          loadConcurrency: Int = 1,
                                          useGPU: Bool = true,
-                                         rows: Range<Int>? = nil) throws -> MatWrapper? {
+                                         rows: Range<Int>? = nil,
+                                         frameOffsets: [Int]? = nil,
+                                         levelMask: MatWrapper? = nil,
+                                         levelFromGround: Bool = false) throws -> MatWrapper? {
+        precondition(frameOffsets.map { $0.count == filenames.count } ?? true,
+                     "one frame offset per filename")
+        let offsets = frameOffsets?.map { Int32($0) }
         let cStrs = filenames.map { cStringCopy($0) }
         defer { cStrs.forEach { free($0) } }
         var ptrs = cStrs.map { UnsafePointer($0) as UnsafePointer<CChar>? }
         var errMsg: UnsafePointer<CChar>?
-        let r = ptrs.withUnsafeMutableBufferPointer { buf in
-            ia_median_merge_image_with_filenames(image.ref,
-                                                  buf.baseAddress,
-                                                  Int32(buf.count),
-                                                  outlierThreshold, includeAll,
-                                                  scratchDir,
-                                                  streamingThresholdBytes,
-                                                  Int32(loadConcurrency),
-                                                  GPUCapability.effectiveUseGPU(useGPU),
-                                                  Int32(rows?.lowerBound ?? -1),
-                                                  Int32(rows?.upperBound ?? -1),
-                                                  &errMsg)
+        func merge(_ offsetPointer: UnsafePointer<Int32>?) -> MatWrapperRef? {
+            ptrs.withUnsafeMutableBufferPointer { buf in
+                ia_median_merge_image_with_filenames(image.ref,
+                                                      buf.baseAddress,
+                                                      Int32(buf.count),
+                                                      outlierThreshold, includeAll,
+                                                      scratchDir,
+                                                      streamingThresholdBytes,
+                                                      Int32(loadConcurrency),
+                                                      GPUCapability.effectiveUseGPU(useGPU),
+                                                      Int32(rows?.lowerBound ?? -1),
+                                                      Int32(rows?.upperBound ?? -1),
+                                                      offsetPointer,
+                                                      levelMask?.ref,
+                                                      levelFromGround,
+                                                      &errMsg)
+            }
+        }
+        let r: MatWrapperRef?
+        if let offsets {
+            r = offsets.withUnsafeBufferPointer { merge($0.baseAddress) }
+        } else {
+            r = merge(nil)
         }
         if let errMsg { throw MergeFailure(reason: String(cString: errMsg)) }
         return r.map { MatWrapper(ref: $0) }
@@ -239,6 +262,10 @@ public enum ImageAligner {
     /// whole frame is sky. `cloudDebugDir` makes it write its blend weight and motion
     /// field there. With `cloudAware` false all three are ignored.
     ///
+    /// `matchExposure` scales the base and every neighbour to the level the base frame should
+    /// have on the window's ramp, measured as `medianMergeImage` says with `levelMask` and
+    /// `levelFromGround`.
+    ///
     /// `rows` asks for only those rows of the merge, for a caller that will read no others:
     /// each is exactly the row the whole merge gives, and the rest of the frame is the base
     /// frame's own.  Honoured on the CPU path that has the exact warp, resident and without
@@ -260,7 +287,10 @@ public enum ImageAligner {
                                             cloudAware: Bool = false,
                                             skyMask: MatWrapper? = nil,
                                             cloudDebugDir: String? = nil,
-                                            rows: Range<Int>? = nil)
+                                            rows: Range<Int>? = nil,
+                                            matchExposure: Bool = false,
+                                            levelMask: MatWrapper? = nil,
+                                            levelFromGround: Bool = false)
       throws -> (merged: MatWrapper, warpCount: Int)?
     {
         let cNeighbors = neighbors.map { n in
@@ -298,6 +328,9 @@ public enum ImageAligner {
                                                cloudAware,
                                                skyMask?.ref,
                                                cloudDebugDir,
+                                               matchExposure,
+                                               levelMask?.ref,
+                                               levelFromGround,
                                                Int32(rows?.lowerBound ?? -1),
                                                Int32(rows?.upperBound ?? -1),
                                                &warpCount, &errMsg)

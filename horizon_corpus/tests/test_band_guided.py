@@ -130,5 +130,58 @@ class NightlyTests(unittest.TestCase):
             self.assertTrue((nightly.REPO / path).is_file(), path)
 
 
+EXACT_PATH = "per-frame/exact"
+
+
+def mixed_doc(exact: dict[str, float]) -> dict[str, Any]:
+    """One sample with an approximate row on the plain path and an exact one on the suffixed path."""
+    rough = {"sky_miss_pct": 3.0, "ground_leak_pct": 0.0}
+    out = doc(GOOD, with_band=False)
+    out["splits"]["dev"] = {
+        "aggregates": {
+            "moving/per-frame/approximate": {"samples": 1, "frames": 2, "metrics": rough},
+            "moving/per-frame/exact": {"samples": 1, "frames": 1, "metrics": exact},
+        },
+        "tags": {},
+        "samples": [
+            {"id": "a", "path": "per-frame", "category": "moving/per-frame/approximate", "metrics": rough},
+            {"id": "a", "path": EXACT_PATH, "category": "moving/per-frame/exact", "metrics": exact},
+        ],
+    }
+    return out
+
+
+class MixedSampleTests(unittest.TestCase):
+    def test_the_gate_judges_both_rows(self) -> None:
+        base = mixed_doc(GOOD)
+        self.assertEqual(judge(mixed_doc(GOOD), base)["sample/a"], "pass")
+        self.assertEqual(judge(mixed_doc(GOOD | {"mean_error_pct": 2.0}), base)["sample/a"], "fail")
+
+    def test_the_baseline_keeps_both_rows(self) -> None:
+        results = mixed_doc(GOOD) | {
+            "star_sha": "abc",
+            "manifest_sha256": "def",
+            "input_mode": "reduced",
+            "requested_split": "all",
+            "only": None,
+        }
+        made = baseline.baseline_of(results, {})
+        self.assertEqual(
+            [(r["id"], r["path"]) for r in made["splits"]["dev"]["samples"]],
+            [("a", "per-frame"), ("a", EXACT_PATH)],
+        )
+
+    def test_nightly_reads_the_path_before_the_suffix(self) -> None:
+        high = {"mean_error_pct": 2.0, "p95_error_pct": 2.0, "signed_mean_pct": -2.0}
+        self.assertEqual(nightly.failure_modes("exact", high, EXACT_PATH), ["line-too-high"])
+        self.assertEqual(nightly.failure_modes("exact", high, "band-guided/exact"), ["band-line-too-high"])
+        self.assertEqual(nightly.failure_modes("exact", high, "first-fit/exact"), [])
+
+    def test_the_first_fit_table_takes_the_suffixed_row(self) -> None:
+        row = {"id": "a", "path": "first-fit/exact", "star_versions": ["1.0"], "frame_count": 1, "metrics": GOOD}
+        lines = nightly.first_fit_lines({"splits": {"dev": {"samples": [row]}}})
+        self.assertIn("| 1.0 | 1 | 1 | 1.000 | 3.000 | 10.000 |", lines)
+
+
 if __name__ == "__main__":
     unittest.main()

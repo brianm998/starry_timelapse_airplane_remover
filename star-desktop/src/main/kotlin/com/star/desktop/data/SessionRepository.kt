@@ -40,10 +40,11 @@ class SessionRepository(private val clientProvider: () -> StarClient?) {
         videoPath: String,
         initialConfig: Config = defaultInitialConfig(),
         options: com.star.desktop.domain.VideoImportOptions = com.star.desktop.domain.VideoImportOptions(),
+        openAnyway: Boolean = false,
     ): Flow<OpenProgress> =
         client().openVideo(
             videoPath, initialConfig, options.format.proto, options.jpegQuality,
-            tiffCompression = options.tiffCompression.proto, extractInBackground = options.extractInBackground,
+            tiffCompression = options.tiffCompression.proto, extractInBackground = options.extractInBackground, openAnyway = openAnyway,
         )
 
     /** Free bytes on the volume holding [path], as the daemon counts them, or null when it would not say. */
@@ -53,10 +54,11 @@ class SessionRepository(private val clientProvider: () -> StarClient?) {
     suspend fun probeVideo(videoPath: String): com.star.proto.ProbeVideoResponse = client().probeVideo(videoPath)
 
     /** Streams how the frames are coming; the terminal `OpenProgress.done(SessionInfo)` is for the caller to apply with [applySessionInfo]. */
-    fun openSequenceStream(dir: String, initialConfig: Config = defaultInitialConfig()): Flow<OpenProgress> =
-        client().openSequenceStream(dir, initialConfig)
+    fun openSequenceStream(dir: String, initialConfig: Config = defaultInitialConfig(), openAnyway: Boolean = false): Flow<OpenProgress> =
+        client().openSequenceStream(dir, initialConfig, openAnyway)
 
-    fun openConfigStream(configJsonPath: String): Flow<OpenProgress> = client().openConfigStream(configJsonPath)
+    fun openConfigStream(configJsonPath: String, openAnyway: Boolean = false): Flow<OpenProgress> =
+        client().openConfigStream(configJsonPath, openAnyway)
 
     /** Apply a `SessionInfo` learned out-of-band (e.g. the terminal item of `openVideo`). */
     fun applySessionInfo(info: SessionInfo) { _session.value = info }
