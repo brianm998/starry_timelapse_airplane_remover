@@ -13,6 +13,8 @@ Standard library only; runs with macOS's /usr/bin/python3 (3.9).
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -25,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
@@ -808,7 +811,31 @@ def manifest_path(env, runner):
     return path
 
 
-def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None):
+@contextlib.contextmanager
+def drain_lock(cache_dir, wait=0.0):
+    """The lock that keeps two passes (or a pass and a local decision) apart. Waits up to `wait` seconds for
+    it; yields False when another holder still has it then."""
+    os.makedirs(cache_dir, exist_ok=True)
+    with open(os.path.join(cache_dir, "lock"), "w") as lock:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    yield False
+                    return
+                time.sleep(min(left, 0.5))
+        yield True
+
+
+def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=None, argv=()):
+    parser = argparse.ArgumentParser(description="Drain horizon submissions from GitHub to the corpus.")
+    parser.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
+                        help="wait this long for another pass to finish (default: do nothing if one runs)")
+    args = parser.parse_args(list(argv))
     env = dict(os.environ if env is None else env)
     log = log or (lambda text: print(text, flush=True))
     token = root = one_pass = None
@@ -820,11 +847,8 @@ def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=Non
         root = corpus
         manifest = manifest_path(env, runner)
         token = keychain_token(runner)
-        os.makedirs(cache_dir, exist_ok=True)
-        with open(os.path.join(cache_dir, "lock"), "w") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with drain_lock(cache_dir, args.wait) as locked:
+            if not locked:
                 log("another drain is running")
                 return 0
             github = GitHub(token, env.get("STAR_HORIZON_REPO") or DEFAULT_REPO, opener)
@@ -843,4 +867,4 @@ def main(env=None, opener=None, runner=run_command, cache_dir=CACHE_DIR, log=Non
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))
