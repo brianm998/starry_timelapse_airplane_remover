@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "جارٍ حفظ الإطارات المعدّلة: {0}…",
   "ui.render_video_edits_not_saved": "تعذّر حفظ {0} من الإطارات المعدّلة، لذلك لم يُنشأ أي فيديو.",
   "ui.quitting": "جارٍ الخروج…",
-  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً."
+  "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً.",
+  "cli.errors.output_path_with_config_file": "لا يمكن استخدام --output-path مع ملف إعدادات محفوظ، فهو يحدد بالفعل مكان مخرجاته."
 }

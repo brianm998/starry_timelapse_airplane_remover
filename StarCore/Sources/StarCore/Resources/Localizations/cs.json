@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Ukládání upravených snímků: {0}…",
   "ui.render_video_edits_not_saved": "Upravené snímky, které se nepodařilo uložit: {0}. Video proto nebylo vytvořeno.",
   "ui.quitting": "Ukončování…",
-  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí."
+  "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí.",
+  "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup."
 }

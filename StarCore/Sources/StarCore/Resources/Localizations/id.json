@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Menyimpan {0} frame yang diedit…",
   "ui.render_video_edits_not_saved": "{0} frame yang diedit tidak dapat disimpan, sehingga video tidak dibuat.",
   "ui.quitting": "Sedang keluar…",
-  "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu."
+  "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu.",
+  "cli.errors.output_path_with_config_file": "--output-path tidak dapat digunakan dengan berkas konfigurasi tersimpan, yang sudah menentukan tempat keluarannya."
 }

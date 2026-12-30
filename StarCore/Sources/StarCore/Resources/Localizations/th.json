@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "กำลังบันทึกเฟรมที่แก้ไข {0} เฟรม…",
   "ui.render_video_edits_not_saved": "บันทึกเฟรมที่แก้ไข {0} เฟรมไม่ได้ จึงไม่ได้สร้างวิดีโอ",
   "ui.quitting": "กำลังออก…",
-  "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน"
+  "ui.processing_run_going_stop_or_wait": "กำลังประมวลผลอยู่ โปรดหยุดหรือรอให้เสร็จก่อน",
+  "cli.errors.output_path_with_config_file": "ใช้ --output-path กับไฟล์การตั้งค่าที่บันทึกไว้ไม่ได้ เพราะไฟล์นั้นระบุที่เก็บผลลัพธ์ไว้แล้ว"
 }

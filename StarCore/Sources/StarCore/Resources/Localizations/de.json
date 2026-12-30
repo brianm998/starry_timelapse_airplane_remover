@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "{0} bearbeitete Bilder werden gespeichert…",
   "ui.render_video_edits_not_saved": "{0} bearbeitete Bilder konnten nicht gespeichert werden, daher wurde kein Video erstellt.",
   "ui.quitting": "Wird beendet…",
-  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist."
+  "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
+  "cli.errors.output_path_with_config_file": "--output-path kann nicht zusammen mit einer gespeicherten Konfigurationsdatei verwendet werden, denn diese legt bereits fest, wohin die Ausgabe geht."
 }

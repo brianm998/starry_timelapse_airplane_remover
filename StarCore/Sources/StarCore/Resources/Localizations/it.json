@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Salvataggio di {0} fotogrammi modificati…",
   "ui.render_video_edits_not_saved": "Impossibile salvare {0} fotogrammi modificati, quindi non è stato creato alcun video.",
   "ui.quitting": "Uscita in corso…",
-  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca."
+  "ui.processing_run_going_stop_or_wait": "È in corso un'elaborazione. Interrompila o attendi prima che finisca.",
+  "cli.errors.output_path_with_config_file": "--output-path non può essere usato con un file di configurazione salvato, che indica già dove va il suo output."
 }

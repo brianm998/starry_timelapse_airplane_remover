@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "正在保存 {0} 个已编辑的帧…",
   "ui.render_video_edits_not_saved": "有 {0} 个已编辑的帧无法保存，因此未生成视频。",
   "ui.quitting": "正在退出…",
-  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。"
+  "ui.processing_run_going_stop_or_wait": "正在进行处理。请先停止处理，或等待其完成。",
+  "cli.errors.output_path_with_config_file": "--output-path 不能与已保存的配置文件一起使用，配置文件中已指定了输出位置。"
 }

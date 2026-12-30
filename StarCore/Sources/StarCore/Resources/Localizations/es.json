@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Guardando {0} fotogramas editados…",
   "ui.render_video_edits_not_saved": "No se pudieron guardar {0} fotogramas editados, así que no se creó ningún vídeo.",
   "ui.quitting": "Saliendo…",
-  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero."
+  "ui.processing_run_going_stop_or_wait": "Hay un procesamiento en curso. Deténgalo o espere a que termine primero.",
+  "cli.errors.output_path_with_config_file": "--output-path no se puede usar con un archivo de configuración guardado, que ya indica dónde va su salida."
 }

@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Enregistrement de {0} images modifiées…",
   "ui.render_video_edits_not_saved": "{0} images modifiées n’ont pas pu être enregistrées, aucune vidéo n’a donc été créée.",
   "ui.quitting": "Fermeture en cours…",
-  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine."
+  "ui.processing_run_going_stop_or_wait": "Un traitement est en cours. Arrêtez-le ou attendez d'abord qu'il se termine.",
+  "cli.errors.output_path_with_config_file": "--output-path ne peut pas être utilisé avec un fichier de configuration enregistré, qui indique déjà où va sa sortie."
 }

@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Düzenlenen {0} kare kaydediliyor…",
   "ui.render_video_edits_not_saved": "Düzenlenen {0} kare kaydedilemediği için video oluşturulmadı.",
   "ui.quitting": "Çıkılıyor…",
-  "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin."
+  "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin.",
+  "cli.errors.output_path_with_config_file": "--output-path, kaydedilmiş bir yapılandırma dosyasıyla kullanılamaz; çıktının nereye gideceği dosyada zaten belirtilmiştir."
 }

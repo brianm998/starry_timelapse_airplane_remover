@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "{0} bewerkte frames opslaan…",
   "ui.render_video_edits_not_saved": "{0} bewerkte frames konden niet worden opgeslagen, dus er is geen video gemaakt.",
   "ui.quitting": "Bezig met stoppen…",
-  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is."
+  "ui.processing_run_going_stop_or_wait": "Er is een verwerking bezig. Stop deze of wacht eerst tot ze klaar is.",
+  "cli.errors.output_path_with_config_file": "--output-path kan niet samen met een opgeslagen configuratiebestand worden gebruikt, want daarin staat al waar de uitvoer komt."
 }

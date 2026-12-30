@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Salvando {0} quadros editados…",
   "ui.render_video_edits_not_saved": "Não foi possível salvar {0} quadros editados, por isso nenhum vídeo foi criado.",
   "ui.quitting": "Saindo…",
-  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término."
+  "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
+  "cli.errors.output_path_with_config_file": "--output-path não pode ser usado com um arquivo de configuração salvo, que já informa para onde vai a saída."
 }

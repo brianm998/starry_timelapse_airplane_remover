@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "Zapisywanie edytowanych klatek: {0}…",
   "ui.render_video_edits_not_saved": "Nie udało się zapisać edytowanych klatek: {0}, więc film nie powstał.",
   "ui.quitting": "Zamykanie programu…",
-  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy."
+  "ui.processing_run_going_stop_or_wait": "Trwa przetwarzanie. Najpierw je zatrzymaj lub poczekaj, aż się zakończy.",
+  "cli.errors.output_path_with_config_file": "Opcji --output-path nie można użyć z zapisanym plikiem konfiguracji, który już określa, gdzie trafiają wyniki."
 }

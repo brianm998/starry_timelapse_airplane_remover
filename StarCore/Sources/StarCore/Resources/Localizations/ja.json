@@ -1369,5 +1369,6 @@
   "ui.saving_n_edited_frames": "編集した {0} フレームを保存中…",
   "ui.render_video_edits_not_saved": "編集した {0} フレームを保存できなかったため、動画は作成されませんでした。",
   "ui.quitting": "終了しています…",
-  "ui.processing_run_going_stop_or_wait": "処理を実行中です。先に停止するか、完了するまでお待ちください。"
+  "ui.processing_run_going_stop_or_wait": "処理を実行中です。先に停止するか、完了するまでお待ちください。",
+  "cli.errors.output_path_with_config_file": "--output-path は保存済みの設定ファイルと併用できません。出力先は設定ファイルですでに指定されています。"
 }
