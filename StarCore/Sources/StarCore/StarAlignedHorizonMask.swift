@@ -1,5 +1,6 @@
 import Foundation
 import logging
+import StarCppBridge
 
 /*
 
@@ -31,7 +32,9 @@ You should have received a copy of the GNU General Public License along with sta
 /// there the warps push neighbour ground *down*, below the base horizon, where the
 /// composite takes earth pixels anyway.
 ///
-/// So instead: intersect the mask with itself warped by each homography the merge
+/// Where the merge itself leaves warped ground out (`Config.starMergeExcludesWarpedGround`,
+/// the CPU merge) the envelope is not needed: the mask stays sky while enough sources are left,
+/// see `allowedGroundSources`.  Elsewhere, intersect the mask with itself warped by each homography the merge
 /// used.  A pixel stays sky only if every warped source keeps it above ground — the
 /// exact per-column envelope of where warped ground can reach, whichever way the
 /// camera points, with no knob to guess.
@@ -52,10 +55,19 @@ public enum StarAlignedHorizonMask {
     ///
     /// `mask` is expected to be a normalised CV_8UC1 horizon mask (white sky, black
     /// ground), which is what `HorizonMask` always carries.
+    /// With `allowedGroundSources`, for a merge that was given `mask` as its ground mask:
+    /// ground only where more than that many warps put ground.
     public static func compute(
       from mask: PixelatedImage,
-      homographies: [[Double]]
+      homographies: [[Double]],
+      allowedGroundSources: Int? = nil
     ) -> PixelatedImage? {
+        if let allowedGroundSources {
+            return ImageAligner.starSkyMask(mask.mat,
+                                            homographies: homographies,
+                                            maxGround: allowedGroundSources)
+              .flatMap { PixelatedImage(mat: $0) }
+        }
         var result = mask
         for homography in homographies {
             guard homography.count == 9,
@@ -97,6 +109,7 @@ public actor StarAlignedHorizonMaskCache {
         let height: Int
         let maskDigest: UInt64
         let homographies: [[Double]]
+        let allowedGroundSources: Int?
     }
 
     private var entry: (key: Key, mask: PixelatedImage)?
@@ -167,7 +180,8 @@ public actor StarAlignedHorizonMaskCache {
     /// unchanged.  `nil` only when the underlying OpenCV work fails.
     public nonisolated func mask(
       from baseMask: PixelatedImage,
-      homographies: [[Double]]
+      homographies: [[Double]],
+      allowedGroundSources: Int? = nil
     ) async -> PixelatedImage? {
         guard !homographies.isEmpty else { return baseMask }
 
@@ -175,7 +189,8 @@ public actor StarAlignedHorizonMaskCache {
         let key = Key(width: baseMask.width,
                       height: baseMask.height,
                       maskDigest: digest,
-                      homographies: homographies)
+                      homographies: homographies,
+                      allowedGroundSources: allowedGroundSources)
         switch await lookup(key, baseMask: baseMask, homographies: homographies) {
         case .ready(let mask): return mask
         case .computing(let task): return await task.value
@@ -196,7 +211,8 @@ public actor StarAlignedHorizonMaskCache {
         }
         let task = Task<PixelatedImage?, Never> {
             let computed = await NativeWork.run {
-                StarAlignedHorizonMask.compute(from: baseMask, homographies: homographies)
+                StarAlignedHorizonMask.compute(from: baseMask, homographies: homographies,
+                                               allowedGroundSources: key.allowedGroundSources)
             }
             self.finished(key, computed, baseMask: baseMask, homographies: homographies)
             return computed
