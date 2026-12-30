@@ -51,7 +51,7 @@ struct SystemButton: View {
     }
 }
 
-/// Cleared over a modal panel, so the keys of the buttons underneath stop answering.
+/// Cleared while a dialog is up, so the keys of the buttons underneath stop answering.
 private struct HotkeysEnabledKey: EnvironmentKey { static let defaultValue = true }
 extension EnvironmentValues {
     var hotkeysEnabled: Bool {

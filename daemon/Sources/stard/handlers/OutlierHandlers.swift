@@ -37,6 +37,14 @@ enum OutlierHandlers {
         return await PreviewFiles.ref(for: frame, mode: .final)
     }
 
+    /// One frame of a multi-frame decision that failed; the answer still tells what the others did.
+    private static func frameError(_ frameIndex: Int, _ error: Error) -> Star_V1_FrameError {
+        var ret = Star_V1_FrameError()
+        ret.frameIndex = Int32(frameIndex)
+        ret.message = "\(error)"
+        return ret
+    }
+
     // Make an edit of one frame and record it as edited, also when the edit throws: it has been made
     // in memory by then, and its decisions still want saving.
     private static func edit(_ frame: FrameAirplaneRemover, of session: Session,
@@ -161,7 +169,6 @@ enum OutlierHandlers {
                 let b = CGPoint(x: req.endLocation.x, y: req.endLocation.y)
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
-                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
@@ -169,7 +176,7 @@ enum OutlierHandlers {
                         do {
                             try await ensureOutliersLoaded(frame)
                         } catch {
-                            failure = failure ?? error
+                            resp.errors.append(frameError(i, error))
                             continue
                         }
                         let didChange: Bool
@@ -183,7 +190,7 @@ enum OutlierHandlers {
                             do {
                                 didChange = try await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, between: a, and: b, includingTrash: req.includingTrash)
                             } catch {
-                                failure = failure ?? error
+                                resp.errors.append(frameError(i, error))
                                 didChange = true // only a write of what changed throws
                             }
                         }
@@ -194,7 +201,6 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
-                if let failure { throw failure }
                 // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {
@@ -232,7 +238,6 @@ enum OutlierHandlers {
                 let start = max(0, Int(req.startIndex)), end = min(count - 1, Int(req.endIndex))
                 var resp = Star_V1_MultiFrameDecisionsResponse()
                 var changed: [FrameAirplaneRemover] = []
-                var failure: Error?
                 if start <= end {
                     for i in start...end {
                         guard let frame = await session.frame(at: i) else { continue }
@@ -240,7 +245,7 @@ enum OutlierHandlers {
                         do {
                             try await ensureOutliersLoaded(frame)
                         } catch {
-                            failure = failure ?? error
+                            resp.errors.append(frameError(i, error))
                             continue
                         }
                         if await frame.userSelectAllOutliers(toShouldRemove: req.shouldRemove, overlapping: refGroup) {
@@ -250,7 +255,6 @@ enum OutlierHandlers {
                         resp.frames.append(await session.frameInfo(frame, outlierGroups: await frame.getOutlierGroups()))
                     }
                 }
-                if let failure { throw failure }
                 // Every edit is made before the first frame is rendered: rendering gives up this request's turn.
                 if req.rerender {
                     for frame in changed {

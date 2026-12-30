@@ -453,6 +453,91 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         XCTAssertEqual(sent.map(\.frames), [Array(1..<13)])
     }
 
+    // MARK: - a frame's own details
+
+    func testExactForAllAndApproximateOnTwoFramesSendsTwoDetails() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.choose(precision: .exact)
+        model.toggle(tag: "snow")
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.show(7)
+        XCTAssertEqual(model.scope, .thisFrame, "moving keeps the choice")
+        XCTAssertEqual(model.editedPrecision, .exact, "the set's, until the frame has its own")
+        model.choose(precision: .approximate)
+        XCTAssertEqual(model.options.precision, .exact)
+        XCTAssertEqual(model.options.tags, ["snow"])
+        let approximate = HorizonFrameDetails(precision: .approximate, tags: ["snow"])
+        XCTAssertEqual(model.options.frameDetails, [4: approximate, 7: approximate])
+    }
+
+    func testChangingTheSetLeavesOverriddenFramesAloneUntilReset() async throws {
+        let backend = StubBackend()
+        let (_, model) = try await strip(backend)
+        model.choose(precision: .exact)
+        model.scope = .thisFrame
+        model.choose(precision: .exact)          // equal to the set's, and still its own
+        model.toggle(tag: "moon")
+        let asked = backend.estimates.count
+        model.scope = .allFrames
+        XCTAssertEqual(model.editedTags, [], "the set's")
+        model.choose(precision: .approximate)
+        model.toggle(tag: "water")
+        XCTAssertEqual(model.precision(of: 4), .exact)
+        XCTAssertEqual(model.tags(of: 4), ["moon"])
+        XCTAssertEqual(model.precision(of: 5), .approximate)
+        XCTAssertEqual(model.options.frameDetails, [4: HorizonFrameDetails(precision: .exact, tags: ["moon"])])
+        model.useSetDetails()
+        XCTAssertNil(model.overrides[4])
+        XCTAssertEqual(model.precision(of: 4), .approximate)
+        XCTAssertEqual(model.tags(of: 4), ["water"])
+        XCTAssertEqual(model.options.frameDetails, [:])
+        XCTAssertEqual(backend.estimates.count, asked, "the size does not depend on these")
+    }
+
+    func testAPrecisionOnlyOverrideIsSentWithTheSetsTagsAndATagOnlyOneWithNoPrecision() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.toggle(tag: "city_lights")
+        model.toggle(tag: "trees_far")
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.show(2)
+        model.toggle(tag: "city_lights")
+        XCTAssertEqual(model.options.frameDetails,
+                       [4: HorizonFrameDetails(precision: .approximate, tags: ["trees_far", "city_lights"]),
+                        2: HorizonFrameDetails(precision: nil, tags: ["trees_far"])])
+    }
+
+    func testAnOverrideOnAnUntickedFrameIsNotSent() async throws {
+        let (_, model) = try await strip(StubBackend())
+        model.scope = .thisFrame
+        model.choose(precision: .approximate)
+        model.setIncluded(4, false)
+        XCTAssertEqual(model.options.frameDetails, [:])
+        model.send()
+        XCTAssertTrue(model.askingPrecision, "the set's precision is still required")
+    }
+
+    /// One painted frame has no strip, so the controls are the set's whatever the choice says.
+    func testWithoutTheStripTheControlsAreTheSets() throws {
+        let model = try dialog(stationary: false, backend: StubBackend())
+        model.scope = .thisFrame
+        model.choose(precision: .exact)
+        model.toggle(tag: "snow")
+        XCTAssertTrue(model.overrides.isEmpty)
+        XCTAssertEqual(model.options.precision, .exact)
+        XCTAssertEqual(model.options.tags, ["snow"])
+        XCTAssertEqual(model.options.frameDetails, [:])
+    }
+
+    func testAStripCellSaysAFramesOwnPrecision() {
+        StarLocalization.shared.languageOverride = "en"
+        defer { StarLocalization.shared.languageOverride = nil }
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: false, precision: .exact), "")
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: true, precision: .approximate), "● Approximate")
+        XCTAssertEqual(HorizonSubmissionPromptView.overrideLabel(overridden: true, precision: nil), "●")
+    }
+
     func testWithNothingIncludedNothingIsSentOrEstimated() async throws {
         let backend = StubBackend()
         let (_, model) = try await strip(backend)
@@ -753,7 +838,8 @@ final class HorizonSubmissionPromptTests: XCTestCase {
         let names = ["title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags",
                      "extra_frames", "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
                      "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many",
-                     "frame_position", "include_all"]
+                     "frame_position", "include_all",
+                     "scope.all", "scope.frame", "use_set"]
             + HorizonSubmissionPrompt.tags.map { "tag.\($0)" }
             + ["preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",
                "preparing_many", "uploading_many", "done_many"].map { "upload.\($0)" }

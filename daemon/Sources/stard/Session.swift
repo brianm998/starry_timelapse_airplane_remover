@@ -506,14 +506,15 @@ actor Session {
 
     // Start processing (calls frameGraphBuilder.build).
     // startIndex/endIndex are 0-based inclusive frame indices; pass nil endIndex to process to the last frame.
-    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async {
+    @discardableResult
+    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async -> Bool {
         await stopTask?.value
-        guard !closed, activeRun == nil else { return }
+        guard !closed, activeRun == nil else { return false }
         await frameGraphBuilder.set(configManager: configManager)
         // The stop that was awaited above, or a concurrent start, may have got in while this
         // was suspended on the builder; and a Stop that arrived after the request that asked
         // for this run covers it too (see RequestTurn).
-        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return }
+        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return false }
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
@@ -539,7 +540,7 @@ actor Session {
         let last = endIndex.map { min($0, lastFrame) } ?? lastFrame
         await applyPendingHorizonRefinementToRun(range: first <= last ? first...last : nil)
         // A stop that came in while that ran has already ended this run.
-        guard activeRun == generation, !closed else { return }
+        guard activeRun == generation, !closed else { return false }
         let fs = frames
         let weakSelf = WeakSessionRef(self)
         buildTask = Task {
@@ -560,6 +561,7 @@ actor Session {
                 // A pause that arrived before this build was entered must hold.
                 resumingPause: false)
         }
+        return true
     }
 
     /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
@@ -886,10 +888,11 @@ actor Session {
     }
 
     /// Give `frame` its own neighbour count of `kind`, or with a nil `count` take its own away; and do what the change calls for
-    /// (as the macOS client does).  A new aligned count invalidates the frame's star alignment, and if
-    /// it had one the frame is processed again: true when that is under way.  A new static count builds the merged horizon again if
+    /// (as the macOS client does).  A run going refuses this before anything changes.  A new aligned count invalidates the frame's star
+    /// alignment, and if it had one the frame is processed again: true when this call started that.  A new static count builds the merged horizon again if
     /// there was one.
-    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async -> Bool {
+    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async throws -> Bool {
+        if activeRun != nil { throw SessionError.runInProgress }
         let index = frame.frameIndex
         await configManager.mutate {
             switch kind {
@@ -904,8 +907,7 @@ actor Session {
             await frame.setNumberOfAlignedFrames()
             let invalidated = (try? await frame.invalidateStarAlignmentIfExists()) ?? false
             guard invalidated, !closed else { return false }
-            await startProcessing(startIndex: index, endIndex: index)
-            return activeRun != nil
+            return await startProcessing(startIndex: index, endIndex: index)
         case .static:
             await frame.setNumberOfStaticNeighborFrames()
             try? await frame.recomputeMergedHorizonIfExists()
@@ -1414,6 +1416,13 @@ extension Session {
         config.jsonPath(named: "config.json")
     }
 
+    /// The request's `ignore_lower_pixels`, which is -1 (and by proto default 0) when unset.
+    static func applyIgnoreLowerPixels(_ protoConfig: Star_V1_Config, to config: inout Config) {
+        if protoConfig.ignoreLowerPixels > 0 {
+            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
+        }
+    }
+
     // Open a sequence directory and build the session.
     static func openSequence(
         sessionID: String,
@@ -1443,9 +1452,7 @@ extension Session {
             writeFrameThumbnailFiles: protoConfig.writeFramePreviewFiles
         )
         config = Session.applyingBasics(protoConfig, to: config)
-        if protoConfig.ignoreLowerPixels != 0 {
-            config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-        }
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1458,9 +1465,7 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         }
         // before anything of the sequence's is written
         let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
@@ -1578,8 +1583,8 @@ extension Session {
         source.takeBackOutputFolder()
     }
 
-    // The rest of `openVideo`, once the frames are decoded or on their way.
-    private static func openDecodedVideo(
+    // The rest of `openVideo`, once the frames are decoded or on their way.  Not private only so tests can open without ffmpeg.
+    static func openDecodedVideo(
         sessionID: String,
         scratchSessionDir: String,
         sequenceDir: String,
@@ -1608,6 +1613,7 @@ extension Session {
         )
         config.set(videoInfo: vi)
         config = Session.applyingBasics(protoConfig, to: config)
+        Session.applyIgnoreLowerPixels(protoConfig, to: &config)
         Mapping.applyExpertConfig(&config, from: protoConfig)
 
         let configFilename = Session.configJsonPath(for: config)
@@ -1618,10 +1624,8 @@ extension Session {
             if protoConfig.numberOfFramesToProcessConcurrently > 0 {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
-            if protoConfig.ignoreLowerPixels != 0 {
-                config.ignoreLowerPixels = Int(protoConfig.ignoreLowerPixels)
-            }
-            config.set(videoInfo: vi)
+            Session.applyIgnoreLowerPixels(protoConfig, to: &config)
+            config.set(reopenedVideoInfo: vi)
         }
         let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)

@@ -407,6 +407,10 @@ struct StarCli: AsyncParsableCommand {
         {
             throw ValidationError(localized("error.output_folder_is_input", output))
         }
+        // A saved config keeps its own output paths (see `ConfigOverrides`), so `-o` would do nothing.
+        if outputPath != nil, imageSequenceDirname?.hasSuffix("config.json") == true {
+            throw ValidationError(localized("cli.errors.output_path_with_config_file"))
+        }
         if videoPath != nil, !renderVideo {
             throw ValidationError(localized("cli.errors.video_path_needs_render_video"))
         }
@@ -1024,20 +1028,13 @@ func configForSequence(
     )
     let jsonPath = config.jsonPath(named: "config.json")
     var reopenedFrom: String?
-    var savedVideo: String?
     if let saved = Config.loadExisting(atJsonPath: jsonPath) {
         config = Config.reopened(saved: saved, location: config)
         reopenedFrom = jsonPath
-        savedVideo = saved.sourceVideoPath
     }
     configOverrides.apply(to: &config)
     if let videoInfo {
-        if let savedVideo, let source = videoInfo.sourcePath, isSameFileSystemItem(savedVideo, source) {
-            // the same video again: the saved render settings may have been chosen, only its sound is a fact of the file
-            config.set(audioFrom: videoInfo)
-        } else {
-            config.set(videoInfo: videoInfo)
-        }
+        config.set(reopenedVideoInfo: videoInfo)
     }
     return (config, reopenedFrom)
 }

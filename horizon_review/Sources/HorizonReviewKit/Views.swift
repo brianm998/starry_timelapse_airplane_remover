@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import SwiftUI
+
+struct SidebarView: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    List(AppSection.allCases, selection: selection) { section in
+      Label(section.title, systemImage: section.symbol)
+        .tag(section)
+    }
+  }
+
+  /// A list's selection is optional; the app's section is not, so a deselection is ignored.
+  private var selection: Binding<AppSection?> {
+    Binding(get: { model.selectedSection },
+            set: { if let section = $0 { model.selectedSection = section } })
+  }
+}
+
+struct EmptyStateView: View {
+  let section: AppSection
+
+  var body: some View {
+    ContentUnavailableView(section.emptyTitle,
+                           systemImage: section.symbol,
+                           description: Text(section.emptyDescription))
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+struct MainView: View {
+  let model: AppModel
+
+  var body: some View {
+    NavigationSplitView {
+      SidebarView(model: model)
+        .navigationSplitViewColumnWidth(min: 160, ideal: 200)
+    } detail: {
+      EmptyStateView(section: model.selectedSection)
+        .navigationTitle(model.selectedSection.title)
+    }
+  }
+}
+
+struct SettingsView: View {
+  @Bindable var settings: AppSettings
+
+  var body: some View {
+    Form {
+      Section {
+        FolderField(title: "Corpus folder",
+                    text: $settings.corpusOverride,
+                    placeholder: settings.defaultCorpusFolder)
+        FolderField(title: "star main checkout",
+                    text: $settings.checkoutOverride,
+                    placeholder: settings.defaultCheckoutFolder)
+        if let message = settings.checkoutStatus.message {
+          Label(message, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red)
+        }
+      }
+      Section {
+        Toggle("Open at login", isOn: Binding(get: { settings.opensAtLogin },
+                                              set: { settings.setOpensAtLogin($0) }))
+        if settings.loginItemStatus == .requiresApproval {
+          Text("Allow Horizon Review in System Settings > General > Login Items.")
+            .foregroundStyle(.secondary)
+        }
+        if let error = settings.loginItemError {
+          Text(error).foregroundStyle(.red)
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: 560)
+    .fixedSize(horizontal: false, vertical: true)
+    .task(id: settings.checkoutFolder) { await settings.checkCheckout() }
+    .onAppear { settings.refreshLoginItem() }
+  }
+}
+
+/// A path field with a button that picks the folder.
+struct FolderField: View {
+  let title: String
+  @Binding var text: String
+  let placeholder: String
+  @State private var choosing = false
+
+  var body: some View {
+    HStack {
+      TextField(title, text: $text, prompt: Text(placeholder))
+      Button("Choose…") { choosing = true }
+    }
+    .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+      if case let .success(url) = result { text = url.path(percentEncoded: false) }
+    }
+  }
+}

@@ -469,6 +469,30 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    func testOnlyFramesAbove24MPRecordTheScaledAlignment() {
+        var small = config()
+        small.imageWidth = 6000
+        small.imageHeight = 4000
+        var large = small
+        large.imageWidth = 9504
+        large.imageHeight = 6336
+        func key(_ c: Config) -> String? {
+            ArtifactInputs.current(from: c)
+              .stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"]
+        }
+        XCTAssertNil(key(small))
+        XCTAssertEqual(key(large), "1")
+
+        // a record from before the key, of a large sequence, re-aligns it
+        let now = ArtifactInputs.current(from: large)
+        var stages = now.stages
+        stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"] = nil
+        let stale = now.staleStages(comparedTo: ArtifactInputs(version: now.version,
+                                                               stages: stages))
+        XCTAssertTrue(stale.contains(.alignment))
+        XCTAssertFalse(stale.contains(.keypoints))
+    }
+
     // MARK: - settings only the merges read
 
     /// A record as the star before this one wrote it: the merge settings under `alignment`
@@ -615,6 +639,8 @@ final class ArtifactInputsTests: XCTestCase {
                                             String(ArtifactInputs.mergeAlgorithmVersion),
                                           "numberStaticNeighborFrames": "16",
                                           "staticNeighborFrameOverrides": "[]",
+                                          "mergeExcludesWarpedGround":
+                                            String(onConfig.starMergeExcludesWarpedGround),
                                           "cloudAwareMergeAlgorithmVersion":
                                             String(ArtifactInputs.cloudAwareMergeAlgorithmVersion)])
         XCTAssertNil(on.stages[ArtifactStage.alignment.rawValue]?["cloudAwareMerge"],
@@ -716,6 +742,30 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    /// The star merge leaves warped ground out on the CPU and the GPU alike, so a stored merge
+    /// recorded as made without that (a GPU merge, before its kernels read the mask) is rebuilt.
+    func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        for useGPU in [false, true] {
+            var on = config()
+            on.useGPUForMerge = useGPU
+            let now = ArtifactInputs.current(from: on)
+            XCTAssertTrue(on.starMergeExcludesWarpedGround, "useGPUForMerge \(useGPU)")
+            XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")
+
+            var stages = now.stages
+            stages[merge]?["mergeExcludesWarpedGround"] = "false"
+            let envelopeMade = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+            XCTAssertEqual(now.staleStages(comparedTo: envelopeMade), [.alignedMerge, .outliers, .output])
+            XCTAssertFalse(now.earthMergeIsStale(comparedTo: envelopeMade))
+
+            var noHorizon = on
+            noHorizon.horizonDetectionEnabled = false
+            XCTAssertFalse(noHorizon.starMergeExcludesWarpedGround)
+            XCTAssertNil(ArtifactInputs.current(from: noHorizon).stages[merge]?["mergeExcludesWarpedGround"])
+        }
+    }
+
     /// A fixed camera has no ground to align — the earth branch median merges the static
     /// neighbours and reads none of the earth settings — so the toggle cannot have changed
     /// anything that is on disk.
@@ -728,6 +778,28 @@ final class ArtifactInputsTests: XCTestCase {
         let stale = ArtifactInputs.current(from: after)
             .staleStages(comparedTo: ArtifactInputs.current(from: base))
         XCTAssertTrue(stale.isEmpty, "got \(stale)")
+    }
+
+    /// Without horizon detection there is no ground layer, so the toggle is read by nothing,
+    /// and a record that still holds it (written before it was left out) is not a change.
+    func testEarthAlignmentIsNotRecordedWithoutHorizonDetection() {
+        var on = config()
+        on.tripodHeadWasMoving = true
+        on.horizonDetectionEnabled = false
+        on.allowEarthAlignment = true
+        var off = on
+        off.allowEarthAlignment = false
+
+        let current = ArtifactInputs.current(from: off)
+        XCTAssertEqual(current.staleStages(comparedTo: ArtifactInputs.current(from: on)), [])
+
+        var stages = current.stages
+        for stage in [ArtifactStage.alignment, .output] {
+            XCTAssertNil(stages[stage.rawValue]?["allowEarthAlignment"])
+            stages[stage.rawValue]?["allowEarthAlignment"] = "true"
+        }
+        let older = ArtifactInputs(version: current.version, stages: stages)
+        XCTAssertEqual(current.staleStages(comparedTo: older), [])
     }
 
     /// The ground fit's lever is recorded only where a ground is fitted, so a bump — or

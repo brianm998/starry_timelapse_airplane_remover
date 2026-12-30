@@ -174,7 +174,8 @@ public enum ImageAligner {
 
     /// `imageWidth` and `imageHeight` are the full-resolution frame's: the ground is fitted
     /// as a camera rotation about the frame's centre, so earth alignment returns nil
-    /// without them.  The sky does not read them.
+    /// without them.  The sky reads them to widen its star search on frames above 24 MP and
+    /// to lay out each warp's `starFit` grid; without them it does neither.
     ///
     /// Throws `AlignmentFailure` when the fit failed, and returns nil when there is no
     /// neighbour to fit.  A neighbour that alone could not be fitted is neither: it says so in
@@ -238,7 +239,8 @@ public enum ImageAligner {
             AlignmentWarpInfo(homography: data.homography.flatMap { MatWrapper(ref: $0) },
                               deviation: data.deviation,
                               alignmentState: data.alignmentState,
-                              frameIndex: Int(data.frameIndex))
+                              frameIndex: Int(data.frameIndex),
+                              starFit: StarFitGrid(data))
         }
 
         return HomographyResult(frameIndex: Int(frameIndex), warpInfo: warpInfos)
@@ -272,6 +274,9 @@ public enum ImageAligner {
     /// `cloudAware` (the earth merge); anywhere else the whole frame is merged, so the rows
     /// asked for are right either way and a caller must not read the rest.
     ///
+    /// `groundMask` (white = sky) makes each warped neighbour's ground "no data" where the base
+    /// frame has sky.
+    ///
     /// Returns nil when no neighbour could be warped, which is the caller's cue to
     /// fall back to the unaligned frame.  Throws `MergeFailure` when the merge broke.
     public static func alignAndMedianMerge(baseImage: MatWrapper,
@@ -290,7 +295,8 @@ public enum ImageAligner {
                                             rows: Range<Int>? = nil,
                                             matchExposure: Bool = false,
                                             levelMask: MatWrapper? = nil,
-                                            levelFromGround: Bool = false)
+                                            levelFromGround: Bool = false,
+                                            groundMask: MatWrapper? = nil)
       throws -> (merged: MatWrapper, warpCount: Int)?
     {
         let cNeighbors = neighbors.map { n in
@@ -333,6 +339,7 @@ public enum ImageAligner {
                                                levelFromGround,
                                                Int32(rows?.lowerBound ?? -1),
                                                Int32(rows?.upperBound ?? -1),
+                                               groundMask?.ref,
                                                &warpCount, &errMsg)
                 }
             }
@@ -341,6 +348,18 @@ public enum ImageAligner {
         if let errMsg { throw MergeFailure(reason: String(cString: errMsg)) }
         guard let merged else { return nil }
         return (MatWrapper(ref: merged), Int(warpCount))
+    }
+
+    /// `mask` with ground wherever more than `maxGround` of the warps by `homographies`
+    /// (row-major 3x3) put ground: the sky `alignAndMedianMerge` has samples for when it was
+    /// given `mask` as its `groundMask`.  Nil on a bad input.
+    public static func starSkyMask(_ mask: MatWrapper, homographies: [[Double]],
+                                   maxGround: Int) -> MatWrapper? {
+        guard homographies.allSatisfy({ $0.count == 9 }) else { return nil }
+        let flat = homographies.flatMap { $0 }
+        return flat.withUnsafeBufferPointer { h in
+            ia_star_sky_mask(mask.ref, h.baseAddress, Int32(homographies.count), Int32(maxGround))
+        }.map { MatWrapper(ref: $0) }
     }
 
     /// Add a single in-memory horizon mask to a running CV_32S pixel-count accumulator.
@@ -482,12 +501,16 @@ public struct AlignmentWarpInfo: Sendable {
     public let deviation: Double
     public let alignmentState: AlignmentStateObjC
     public let frameIndex: Int
+    /// Where in the frame the stars fitted `homography`; nil unless the stars made it.
+    public let starFit: StarFitGrid?
 
-    public init(homography: MatWrapper?, deviation: Double, alignmentState: AlignmentStateObjC, frameIndex: Int) {
+    public init(homography: MatWrapper?, deviation: Double, alignmentState: AlignmentStateObjC,
+                frameIndex: Int, starFit: StarFitGrid? = nil) {
         self.homography = homography
         self.deviation = deviation
         self.alignmentState = alignmentState
         self.frameIndex = frameIndex
+        self.starFit = starFit
     }
 }
 

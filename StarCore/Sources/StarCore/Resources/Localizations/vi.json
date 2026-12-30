@@ -1383,5 +1383,9 @@
   "ui.sequence_in_use_advice": "Mở chuỗi ở cả đây có thể ghi đè cài đặt hoặc tệp làm việc của nó. Chỉ vẫn mở khi bản kia không còn dùng chuỗi này.",
   "cli.working_files_kept_partial_run": "Các tệp làm việc đã được giữ lại, vì --last-frame đã dừng lần chạy trước khi hết chuỗi khung hình.",
   "ui.open_anyway": "Vẫn mở",
-  "ui.blob_arg.min_pixel_intensity": "Các điểm ảnh trong ảnh hiệu có độ thay đổi cường độ nhỏ hơn giá trị này không thể khởi tạo đốm.\nGiá trị thấp hơn cho nhiều đốm hơn.\nVới khung hình nhiễu, mức này tăng theo độ nhiễu."
+  "ui.blob_arg.min_pixel_intensity": "Các điểm ảnh trong ảnh hiệu có độ thay đổi cường độ nhỏ hơn giá trị này không thể khởi tạo đốm.\nGiá trị thấp hơn cho nhiều đốm hơn.\nVới khung hình nhiễu, mức này tăng theo độ nhiễu.",
+  "cli.errors.output_path_with_config_file": "Không thể dùng --output-path cùng tệp cấu hình đã lưu, vì tệp đó đã chỉ định nơi ghi kết quả.",
+  "ui.horizon_submission.scope.all": "Tất cả khung",
+  "ui.horizon_submission.scope.frame": "Chỉ khung này",
+  "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ"
 }

@@ -33,7 +33,7 @@ bool wgpu_ops_sift_pyramid(MatWrapperRef, bool, double, int, int, MatWrapperRef 
 bool wgpu_ops_akaze_pyramid(MatWrapperRef, float, const GPUAkazeLevelInfo *, int, const int *, const float *, int,
                             float, MatWrapperRef *, MatWrapperRef *) { return false; }
 bool wgpu_ops_aligned_merge(MatWrapperRef, MatWrapperRef *, int, const double *, double, bool,
-                            MatWrapperRef) { return false; }
+                            MatWrapperRef, MatWrapperRef) { return false; }
 bool wgpu_ops_opted_in(void) { return false; }
 void wgpu_ops_trim_pool(void) {}
 bool wgpu_ops_last_timing(double *) { return false; }
@@ -98,7 +98,7 @@ static_assert(sizeof(Params) == 704, "Params must match the WGSL struct");
 constexpr uint32_t kTile = 16;   // TS in the shader
 
 constexpr int kMaxSources = 17;        // base + 16 neighbours: the WGSL selects from float[17]
-constexpr int kAlignedStorageBuffers = 19;  // 17 sources + the output + the tile table, all declared by the module
+constexpr int kAlignedStorageBuffers = 20;  // 17 sources + the output + the tile table + the ground mask
 constexpr int kMedianStorageBuffers = 20;   // 17 sources + the output + the misses plane (not the tile table)
 
 struct Plane {
@@ -1081,9 +1081,23 @@ bool wgpu_ops_warp(MatWrapperRef src, const double *homography, MatWrapperRef ds
     return false;
 }
 
+// One byte a pixel over the frame's grid, bound at MISS; false when `mat` is not that.
+static bool bytePlane(MatWrapperRef mat, const Format &fmt, Plane &plane) {
+    if ((int)mat_wrapper_rows(mat) != fmt.rows || (int)mat_wrapper_cols(mat) != fmt.cols ||
+        mat_wrapper_channels(mat) != 1 || mat_wrapper_bits_per_component(mat) != 8)
+        return false;
+    const void *ptr = mat_wrapper_data_ptr(mat);
+    const size_t step = mat_wrapper_step(mat);
+    if (!ptr || step < (size_t)fmt.cols) return false;
+    plane.ptr = (const uint8_t *)ptr;
+    plane.step = step;
+    plane.length = (size_t)(fmt.rows - 1) * step + (size_t)fmt.cols;
+    return true;
+}
+
 static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighbours, int neighbourCount,
                                        const double *homographies, double outlierThreshold, bool includeAll,
-                                       MatWrapperRef dst) {
+                                       MatWrapperRef groundMask, MatWrapperRef dst) {
     Backend *b = backend();
     if (!b || !b->alignedOK || !base || !neighbours || !homographies || !dst) return false;
     if (neighbourCount < 1 || neighbourCount + 1 > kMaxSources) return false;
@@ -1096,6 +1110,10 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
     if (!fmt.plane(base, planes[0])) return false;
     for (int i = 0; i < neighbourCount; ++i)
         if (!fmt.plane(neighbours[i], planes[(size_t)i + 1])) return false;
+
+    Plane maskPlane;
+    const bool useMask = groundMask && !includeAll;
+    if (useMask && !bytePlane(groundMask, fmt, maskPlane)) return false;
 
     const double tStart = nowSeconds();
     Params params = {};
@@ -1116,6 +1134,9 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
         appendTiles(inverse, fmt.rows, fmt.cols, tiles);
     }
 
+    params.hasMisses = useMask ? 1u : 0u;
+    params.missStep = useMask ? (uint32_t)maskPlane.step : 0u;
+
     const double tPrepared = nowSeconds();
     std::lock_guard<std::mutex> lock(b->mutex);
     b->deviceError = false;
@@ -1129,8 +1150,17 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
     }
     WGPUBuffer tb = b->floatBuffer(lease, tiles);
     if (!tb) return false;
+    WGPUBuffer mb = nullptr;
+    if (useMask) {
+        mb = b->sourceBuffer(lease, maskPlane);
+    } else {
+        const std::vector<float> placeholder(1, 0.0f);   // the binding must hold something
+        mb = b->floatBuffer(lease, placeholder);
+    }
+    if (!mb) return false;
     const double tUploaded = nowSeconds();
-    const bool ok = b->run(lease, b->aligned[fmt.bpc - 1], params, images, kMaxSources, {{19, tb}}, fmt, dst);
+    const bool ok = b->run(lease, b->aligned[fmt.bpc - 1], params, images, kMaxSources, {{19, tb}, {20, mb}},
+                           fmt, dst);
     b->last.prep = tPrepared - tStart;
     b->last.upload = tUploaded - tPrepared;
     b->last.total = nowSeconds() - tStart;
@@ -1139,9 +1169,10 @@ static bool wgpu_ops_aligned_mergeImpl(MatWrapperRef base, MatWrapperRef *neighb
 
 bool wgpu_ops_aligned_merge(MatWrapperRef base, MatWrapperRef *neighbours, int neighbourCount,
                             const double *homographies, double outlierThreshold, bool includeAll,
-                            MatWrapperRef dst) {
+                            MatWrapperRef groundMask, MatWrapperRef dst) {
     try {
-        return wgpu_ops_aligned_mergeImpl(base, neighbours, neighbourCount, homographies, outlierThreshold, includeAll, dst);
+        return wgpu_ops_aligned_mergeImpl(base, neighbours, neighbourCount, homographies, outlierThreshold,
+                                          includeAll, groundMask, dst);
     } KHT_CATCH_LOG("wgpu_ops_aligned_merge")
     return false;
 }
@@ -1167,15 +1198,7 @@ static bool wgpu_ops_median_mergeImpl(MatWrapperRef *sources, int count, MatWrap
     Plane missPlane;
     const bool useMisses = misses && !includeAll;
     if (useMisses) {
-        if ((int)mat_wrapper_rows(misses) != fmt.rows || (int)mat_wrapper_cols(misses) != fmt.cols ||
-            mat_wrapper_channels(misses) != 1 || mat_wrapper_bits_per_component(misses) != 8)
-            return false;
-        const void *mp = mat_wrapper_data_ptr(misses);
-        const size_t ms = mat_wrapper_step(misses);
-        if (!mp || ms < (size_t)fmt.cols) return false;
-        missPlane.ptr = (const uint8_t *)mp;
-        missPlane.step = ms;
-        missPlane.length = (size_t)(fmt.rows - 1) * ms + (size_t)fmt.cols;
+        if (!bytePlane(misses, fmt, missPlane)) return false;
     }
 
     const double tStart = nowSeconds();

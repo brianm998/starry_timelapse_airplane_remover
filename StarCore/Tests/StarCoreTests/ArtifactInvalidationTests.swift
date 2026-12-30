@@ -151,6 +151,33 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertNil(left[.output])
     }
 
+    /// The preview and thumbnail of a re-exported input frame are of the old picture.  Those of the others are kept,
+    /// and so are all of them when the stored output is: they are only copies of the input.
+    func testAChangedInputFrameLosesItsOriginalPreviewAndThumbnail() async throws {
+        let harness = try await makeHarness()
+        var paths: [[String]] = []
+        for frame in harness.frames {
+            let ofFrame = try [ImageDisplaySize.preview, .thumbnail].map { size in
+                try XCTUnwrap(harness.imageAccessor.nameForImage(frameIndex: frame.frameIndex,
+                                                                 ofType: .original, atSize: size))
+            }
+            for path in ofFrame {
+                StarCore.mkdir((path as NSString).deletingLastPathComponent)
+                try Data("picture".utf8).write(to: URL(fileURLWithPath: path))
+            }
+            paths.append(ofFrame)
+        }
+        var stored = await InputFrames.read(harness.imageSequence)
+        stored[1] = InputFrame(name: stored[1].name, size: (stored[1].size ?? 0) + 1, mtime: stored[1].mtime)
+        try await saveRecord(harness, inputFrames: stored)
+
+        for (index, ofFrame) in paths.enumerated() {
+            for path in ofFrame {
+                XCTAssertEqual(FileManager.default.fileExists(atPath: path), index != 1, path)
+            }
+        }
+    }
+
     func testAppendedInputFramesInvalidateNothing() async throws {
         let harness = try await makeHarness()
         try await plantEveryArtifact(in: harness)
