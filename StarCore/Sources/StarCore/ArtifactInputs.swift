@@ -465,17 +465,15 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             "alignmentAlgorithmVersion":     str(alignmentAlgorithmVersion),
             "intermediateFormatVersion":     str(intermediateFormatVersion),
         ]
-        // A fixed camera has no ground to align: the earth branch median merges the
-        // static neighbours instead, and reads none of the earth settings.
-        if !config.tripodHeadWasMoving {
+        // Only a moving camera with a horizon has a ground to align or not.  A fixed one median
+        // merges the static neighbours instead, and reads none of the earth settings.
+        if !(config.tripodHeadWasMoving && config.horizonDetectionEnabled) {
             inputs.removeValue(forKey: "allowEarthAlignment")
         }
         // The ground fit's version, where there is a ground fit: see
-        // `earthAlignmentAlgorithmVersion`, and the condition FrameGraphBuilder builds
-        // the earth homography ops under.
-        if config.tripodHeadWasMoving && config.allowEarthAlignment &&
-             config.horizonDetectionEnabled
-        {
+        // `earthAlignmentAlgorithmVersion`, and `Config.alignsEarth`, which FrameGraphBuilder
+        // builds the earth homography ops under.
+        if config.alignsEarth {
             inputs["earthAlignmentAlgorithmVersion"] = str(earthAlignmentAlgorithmVersion)
         }
         return inputs
@@ -524,9 +522,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var inputs: [String: String] = [
             "tripodHeadWasMoving": str(config.tripodHeadWasMoving),
         ]
-        guard config.tripodHeadWasMoving, config.horizonDetectionEnabled,
-              config.allowEarthAlignment
-        else { return inputs }
+        guard config.alignsEarth else { return inputs }
         inputs["useHorizonConsensus"] = str(config.useHorizonConsensus)
         if config.useHorizonConsensus {
             inputs["horizonConsensusAlgorithmVersion"] = str(HorizonConsensus.algorithmVersion)
@@ -591,9 +587,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             // Decides whether the sky is composited back over the ground at all.
             "horizonDetectionEnabled":              str(config.horizonDetectionEnabled),
         ]
-        // Which layer the sky is composited over — but only where there are two layers.
+        // Which layer the sky is composited over — but only where the setting chooses it.
         // A fixed camera never aligns the ground, whatever this says.
-        if config.tripodHeadWasMoving {
+        if config.tripodHeadWasMoving && config.horizonDetectionEnabled {
             inputs["allowEarthAlignment"] = str(config.allowEarthAlignment)
         }
         // The quality the output JPEGs are written at, when the user overrode the input's.
@@ -724,8 +720,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
                          "staticNeighborFrameOverrides"],
         .keypoints: ["alignmentGroundHorizonExtension"],
+        // `allowEarthAlignment` is only recorded where it is read (a moving camera with a
+        // horizon); leaving that state changes a recorded key of its own.
         .alignment: ["homographySmoothingEpsilon", "pixelThreshold",
-                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
+                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
+                     "allowEarthAlignment"],
+        .output: ["allowEarthAlignment"],
         // a fixed camera's counts, carried over from the alignment of a record whose current
         // one builds no static earth merge
         .alignedMerge: ["numberStaticNeighborFrames", "staticNeighborFrameOverrides"],

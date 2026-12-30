@@ -73,7 +73,7 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             // Only the moving case has an earth homography to validate: a stationary
             // tripod's ground needs no warp, so FrameGraphBuilder computes none — see
             // `processEarth` there.
-            if config.allowEarthAlignment, config.tripodHeadWasMoving {
+            if config.alignsEarth {
                 await validateMovingEarthAlignment()
             }
         } catch {
