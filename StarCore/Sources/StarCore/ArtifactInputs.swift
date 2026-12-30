@@ -270,7 +270,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: each source is first scaled to the level the base frame has on the window's
     ///      brightness ramp (ExposureMatch.hpp), so the first and last frames at dusk and
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
-    public static let mergeAlgorithmVersion = 2
+    /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
+    ///      so stars survive down to the horizon.
+    public static let mergeAlgorithmVersion = 3
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
@@ -506,6 +508,11 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         if !config.tripodHeadWasMoving && config.horizonDetectionEnabled {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
             inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
+        }
+        // The CPU and GPU star merges differ above the horizon, and the composite mask is
+        // made to match the one that ran.
+        if config.horizonDetectionEnabled {
+            inputs["mergeExcludesWarpedGround"] = str(config.starMergeExcludesWarpedGround)
         }
         if config.cloudAwareMerge {
             inputs["cloudAwareMergeAlgorithmVersion"] = str(cloudAwareMergeAlgorithmVersion)

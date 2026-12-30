@@ -452,6 +452,15 @@ public struct Config: Codable, Sendable {
     /// unsupported" both end up running on the CPU.
     public var useGPUForMerge: Bool = GPUCapability.mergeOnByDefault() && !GPUCapability.mergeForcedOff()
 
+    /// Whether the star aligned merge takes no samples from a neighbour's ground warped into
+    /// the base frame's sky.  Only the CPU merge can: the batched GPU kernels do not read the
+    /// ground mask, so with a GPU merge the composite keeps the envelope of the warped horizons
+    /// instead (`StarAlignedHorizonMask`).  The merge and the composite mask both ask here.
+    /// Computed, so never stored.
+    public var starMergeExcludesWarpedGround: Bool {
+        horizonDetectionEnabled && !GPUCapability.mergeWillUseGPU(requested: useGPUForMerge)
+    }
+
     /// Whether to use a from-scratch, GPU-accelerated reimplementation of SIFT's
     /// Gaussian scale-space pyramid for sky (star) keypoint detection, in place of
     /// OpenCV's own `cv::SIFT`.
