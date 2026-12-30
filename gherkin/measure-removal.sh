@@ -6,7 +6,8 @@
 # Needs: cli built (cli/.build/release/star), trail_tools built (trail_tools/.build/release/star-removal-verify),
 # test data fetched (test_data/fetch.sh a7sii_10 a7sii_10_crop16).
 # MEASURE_TEMP=1 keeps each run's temporary files in <out>/<run>/temp (tens of GB for the 16-bit sets), lets the verifier
-# say why a trail was missed (the "diagnosis" of a failing object in report.json) and checks gherkin/removal-pins.json.
+# judge each trail by gherkin/removal-thresholds.json, say why one was missed (the "diagnosis" of a failing object in
+# report.json) and check gherkin/removal-pins.json.
 # STAR_BIN=<path> measures another build of star, to compare two builds.
 set -uo pipefail
 # Holds star on a very large machine well under all of its memory (README.md); a value already set wins.
@@ -68,7 +69,7 @@ for spec in "${runs[@]}"; do
   diag=()
   if [ "${MEASURE_TEMP:-}" = "1" ]; then
     temp="$(find "$work" -type d -name 'star_temp_*' | head -1)"
-    if [ -n "$temp" ]; then rm -rf "$run/temp"; mv "$temp" "$run/temp"; diag+=(--temp "$run/temp" --pins "$repo/gherkin/removal-pins.json")
+    if [ -n "$temp" ]; then rm -rf "$run/temp"; mv "$temp" "$run/temp"; diag+=(--temp "$run/temp" --pins "$repo/gherkin/removal-pins.json" --thresholds "$repo/gherkin/removal-thresholds.json")
     else echo "no star_temp directory: $name" >&2; failed=1; fi
   fi
   "$verify" ${diag[@]+"${diag[@]}"} --input "$cache/$ds" --output "$outdir" --labels "$cache/$ds/labels.json" \

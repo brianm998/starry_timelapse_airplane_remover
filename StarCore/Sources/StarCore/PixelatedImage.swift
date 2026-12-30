@@ -554,8 +554,9 @@ extension PixelatedImage {
         return DPHorizonPrepared(prepared: p)
     }
 
-    // returns a 16 bit grayscale image that results from subtrating
-    // the given frame from this frame, done in c++ opencv2 land for speed
+    // returns a one channel image holding, for each pixel, the largest of the colour
+    // channels' differences after subtracting the given frame from this one (clipped
+    // at 0), done in c++ opencv2 land for speed
     public func subtract(_ otherFrame: PixelatedImage) throws -> PixelatedImage {
         // convert images to cv::Mat
         let selfMat = self.mat
@@ -577,8 +578,8 @@ extension PixelatedImage {
     /// The colour counterpart of `subtract`, for the dirty clean methods: `self - otherFrame`
     /// per channel, clipped at 0, in this image's own bit depth and channel count.  With a
     /// `mask`, only the pixels on the kept side survive (white is above 128, the split `apply`
-    /// makes) and every other pixel is exactly 0.  Done in c++ like `subtract`, which stays the
-    /// grayscale one outlier detection reads.
+    /// makes) and every other pixel is exactly 0.  Done in c++ like `subtract`, the
+    /// one channel one outlier detection reads.
     public func subtractColor(
       _ otherFrame: PixelatedImage,
       mask: PixelatedImage? = nil,
