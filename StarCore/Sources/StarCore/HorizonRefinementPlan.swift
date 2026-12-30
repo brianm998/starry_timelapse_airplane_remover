@@ -271,7 +271,16 @@ public enum HorizonRefinementEffects {
         }
         await withTaskGroup(of: Void.self) { group in
             for frame in maskFrames { group.addTask { await frame.discardMergedHorizon() } }
-            for frame in outputFrames { group.addTask { await frame.deleteMergeOutput() } }
+            for frame in outputFrames { group.addTask { await discardOutput(of: frame) } }
+        }
+    }
+
+    /// The output a changed horizon was baked into.  The star merge is among it where the merge
+    /// reads the horizon (`Config.starMergeExcludesWarpedGround`); the homographies are kept.
+    private static func discardOutput(of frame: FrameAirplaneRemover) async {
+        await frame.deleteMergeOutput()
+        if await frame.configManager.config().starMergeExcludesWarpedGround {
+            _ = frame.discardAlignedMerges(includingEarth: false)
         }
     }
 
@@ -284,7 +293,7 @@ public enum HorizonRefinementEffects {
         }
         await withTaskGroup(of: Void.self) { group in
             for frame in mergeFrames {
-                group.addTask { await frame.deleteMergeOutput() }
+                group.addTask { await discardOutput(of: frame) }
             }
         }
     }

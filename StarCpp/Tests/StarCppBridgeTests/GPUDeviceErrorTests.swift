@@ -79,7 +79,7 @@ final class GPUDeviceErrorTests: XCTestCase {
             ia_align_and_median_merge(base.ref, 0, n.baseAddress, Int32(n.count),
                                       &keys, &values, Int32(keys.count),
                                       1.2, false, nil, 0, 1, useGPU, false, nil, nil,
-                                      false, nil, false, -1, -1, &warpCount, &error)
+                                      false, nil, false, -1, -1, nil, &warpCount, &error)
         }
         XCTAssertEqual(warpCount, 3)
         return try withExtendedLifetime((base, homography)) { try pixels(merged) }
