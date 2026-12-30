@@ -103,6 +103,10 @@ private fun SelectiveToolsSection(vm: SequenceViewModel) {
     val tool by vm.tool.collectAsState()
     val onlyUnclassified by vm.classifyOnlyUnclassified.collectAsState()
     var showToolHelp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(vm, showToolHelp) {
+        vm.setToolHelpShowing(showToolHelp)
+        onDispose { vm.setToolHelpShowing(false) }
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         HoverTip(localized("ui.tool_help")) {
@@ -248,6 +252,10 @@ private fun ProcessingSection(app: com.star.desktop.ui.app.AppViewModel, vm: Seq
     val activeMethod = info?.cleanMethod ?: CleanMethod.CLEAN_SELECTIVE
     // The mode is changed from a dialog that only applies it on OK (macOS ChangeProcessingModeView), not from toggles in the panel.
     var showChangeMode by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(vm, showChangeMode) {
+        vm.setChangeModeShowing(showChangeMode)
+        onDispose { vm.setChangeModeShowing(false) }
+    }
     val modeName = localized(com.star.desktop.ui.dialogs.frameModeNameKey(activeMethod))
     HoverTip(localized("ui.clean_method_help")) {
         // The mode over its button, not beside it: the panel is about 150 pixels wide, and the label beside the button wrapped to a letter a line.

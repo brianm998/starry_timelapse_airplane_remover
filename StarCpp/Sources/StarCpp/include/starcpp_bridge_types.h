@@ -73,11 +73,19 @@ typedef struct {
     MatWrapperRef image;  // caller must release when done
 } CImageMatrixElement;
 
+// The grid over the frame on which the sky's star fit is counted.
+#define STAR_FIT_COLUMNS 6
+#define STAR_FIT_ROWS 4
+
 typedef struct {
     MatWrapperRef    homography;     // nullable, caller must release
     double           deviation;
     AlignmentStateObjC alignmentState;
     int64_t          frameIndex;
+    // Row-major, per grid cell of the base frame: stars the neighbour could have shown, and
+    // those the fit paired.  All zero unless the stars made `homography`.
+    int32_t          starMatched[STAR_FIT_COLUMNS * STAR_FIT_ROWS];
+    int32_t          starAvailable[STAR_FIT_COLUMNS * STAR_FIT_ROWS];
 } AlignmentWarpInfoData;
 
 typedef struct {
