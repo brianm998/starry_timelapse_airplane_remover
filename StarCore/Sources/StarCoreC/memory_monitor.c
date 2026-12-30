@@ -98,6 +98,20 @@ uint64_t star_available_system_memory(void) {
     return 0;
 }
 
+#elif defined(_WIN32)
+
+#include <windows.h>
+
+// The smaller of the free physical memory and the commit still available: Windows fails an
+// allocation at the commit limit even with physical memory free. 0 only when the call fails.
+uint64_t star_available_system_memory(void) {
+    MEMORYSTATUSEX status;
+    status.dwLength = sizeof(status);
+    if (!GlobalMemoryStatusEx(&status)) return 0;
+    return (uint64_t)(status.ullAvailPhys < status.ullAvailPageFile
+                      ? status.ullAvailPhys : status.ullAvailPageFile);
+}
+
 #else
 
 // Unknown platform — caller will fall back to a default estimate.
