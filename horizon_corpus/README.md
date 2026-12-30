@@ -11,6 +11,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 | `nightly.py eval\|file` | the nightly run below (docs/stages/s1458.md, docs/stages/s2167.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
 | `review.py` | a local page to accept or reject the drained submissions, below |
+| `catalog.py` | each submission's and sample's camera and the owner's notes, below |
 | `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
 ## The nightly run
@@ -283,6 +284,7 @@ uploads cannot be decided. Each submission:
 | `masks[]` | `{file, applies_to, picture, precision, tags}`: the values it would be accepted with (`precision` `""` when none); `picture` is a name in `review/`, or `""` |
 | `interaction[]` | `{frame, method, star_version, band, first_mask}`; `band` may be null |
 | `issue`, `issue_url`, `state` | null for a local draft |
+| `camera`, `owner_notes` | from the catalogue, below |
 | `can_decide`, `why_not` | false with the reason when `review/findings.json` is missing, an upload has no open issue or GitHub failed, the folder is already in the corpus, or `submission.json` is unreadable or unsafe |
 
 File paths are relative to `folder`. A submission with a path the drain would refuse, or a link leading out of the
@@ -294,6 +296,52 @@ frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A su
 touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
 runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
 pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
+
+### The corpus as JSON
+
+```
+python3 horizon_corpus/review.py corpus --json
+```
+
+prints `{"schema": 1, "manifest_error": null, "samples": [...]}`, oldest first: every folder in `corpus/stationary`
+and `corpus/moving`. It asks GitHub nothing and reads no token. The manifest is `origin/develop`'s as last fetched
+(it does not fetch); when it cannot be read, `manifest_error` says why and every sample is `in_manifest: false`.
+Each sample:
+
+| key | value |
+|---|---|
+| `id`, `folder`, `kind`, `created`, `source` | `folder` is absolute; `kind` is the folder it is in |
+| `width`, `height`, `bit_depth`, `format`, `frame_count` | from `sequence`; null when absent |
+| `precision`, `tags`, `scene_group` | the manifest's, else `submission.json`'s |
+| `split`, `in_manifest` | `split` is null when not in the manifest |
+| `notes` | the submitter's |
+| `frames[]`, `masks[]`, `interaction[]` | as `list` gives them (`picture` is `""`) |
+| `reduced_frames[]` | the files in `frames-reduced/`, relative to `folder` |
+| `camera`, `camera_source`, `owner_notes` | from the catalogue, below |
+| `error` | null, or why this sample could not be read (what is unreadable is null or empty) |
+
+### The catalogue: camera and notes
+
+`<corpus>/catalog/<id>.json`, one per submission or sample:
+
+```json
+{"schema": 1, "id": "0123456789abcdef", "camera": "Sony a7R IIIA", "camera_source": "name", "notes": ""}
+```
+
+`camera` is text or null; `camera_source` is `name`, `owner` or null. Its own folder, so accepting does not move it,
+and none of it goes into the public manifest. The camera is recorded nowhere else: it is read from the shoot name
+(`10_17_2026-a7riiia-1`), which accepting a user upload replaces, so the drain makes the record right after the
+download, and `list` and `corpus` make any that is missing. A record is made once and only `catalog-set` changes it.
+The known names are in `catalog.py` (`CAMERAS`); an unknown one gives null. Rejecting a submission deletes its record.
+
+```
+echo '{"id": "0123456789abcdef", "camera": "Sony a9", "notes": "tripod moved"}' \
+  | python3 horizon_corpus/review.py catalog-set --json
+```
+
+All three keys are required. `camera` is null or at most 100 characters, `notes` at most 4000, with no control
+characters except line breaks in `notes`. The id must be a folder in `incoming/` or `corpus/`. A camera that differs
+from the record's becomes the owner's. It prints `{"ok", "message", "output"}` and exits 1 when refused.
 
 ### The desktop notification
 

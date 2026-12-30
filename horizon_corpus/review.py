@@ -24,6 +24,11 @@ Mac can reach the page, and a POST needs the token in it. Standard library only,
 
 are the same two things for another program (the Horizon Review app): one JSON object on standard output, everything
 else on standard error. They also cover the owner's own drafts in incoming/, which have no GitHub issue.
+
+    python3 horizon_corpus/review.py corpus --json
+    python3 horizon_corpus/review.py catalog-set --json < request.json
+
+list the accepted corpus and set a submission's or sample's camera and notes (catalog.py).
 """
 
 from __future__ import annotations
@@ -46,6 +51,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import catalog
 import drain
 import nightly
 
@@ -67,7 +73,8 @@ IDLE_EXIT_WHEN_OPENED = 1800
 LOCAL_SOURCE = "owner-import-p0"
 #: How long a decision waits for a drain pass that holds the lock.
 LOCK_WAIT = 1800
-COMMANDS = ("list", "decide")
+COMMANDS = ("list", "decide", "corpus", "catalog-set")
+KINDS = ("stationary", "moving")
 
 
 class ReviewError(Exception):
@@ -157,7 +164,7 @@ class Reviewer:
 
     def in_corpus(self, sid):
         return any(os.path.isdir(os.path.join(self.root, "corpus", kind, name))
-                   for kind in ("stationary", "moving") for name in (sid, f"upload-{sid}"))
+                   for kind in KINDS for name in (sid, f"upload-{sid}"))
 
     def pending(self):
         """The downloaded submissions waiting for a decision, oldest first."""
@@ -719,7 +726,7 @@ def json_safe(value):
 
 
 class Commands:
-    """What `list` and `decide` do. GitHub is only asked for uploads; a local draft never touches it."""
+    """What the commands do. GitHub is only asked by `list` and `decide`, and by `decide` only for uploads."""
 
     def __init__(self, env, runner=drain.run_command, opener=None, cache_dir=None, landing=None, run_pass=None,
                  log=None, lock_wait=LOCK_WAIT):
@@ -767,7 +774,8 @@ class Commands:
         for name in sorted(os.listdir(os.path.join(self.root, "incoming"))):
             item = self.entry(name, issues, error)
             if item:
-                entries.append(item)
+                record = self.record(name, item["folder"])
+                entries.append({**item, "camera": record["camera"], "owner_notes": record["notes"]})
         entries.sort(key=lambda e: (e["created"] or "", e["id"]))
         return {"schema": 1, "github_error": error, "submissions": entries}
 
@@ -848,6 +856,102 @@ class Commands:
             "why_not": why_not,
         }
 
+    # --------------------------------------------------------------------------- corpus and catalogue
+
+    def record(self, sid, folder):
+        """The catalogue record of `sid`, made from `folder` when it is missing."""
+        catalog.ensure(self.root, sid, folder, self.log)
+        return catalog.read(self.root, sid)
+
+    def manifest_samples(self):
+        """({id: sample} of origin/develop's manifest, as last fetched; why it could not be read or None)."""
+        try:
+            text = self.make_landing().git("show", f"origin/develop:{MANIFEST}")
+            return {s["id"]: s for s in json.loads(text)["samples"]}, None
+        except (ReviewError, drain.DrainError, OSError, subprocess.SubprocessError,
+                ValueError, KeyError, TypeError) as e:
+            self.log(f"origin/develop's manifest could not be read: {e}")
+            return {}, str(e) or type(e).__name__
+
+    def corpus(self):
+        self.check_root()
+        manifest, error = self.manifest_samples()
+        samples = []
+        for kind in KINDS:
+            base = os.path.join(self.root, "corpus", kind)
+            for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+                folder = os.path.join(base, name)
+                if not name.startswith(".") and drain.real_dir(folder):
+                    samples.append(self.sample(name, kind, folder, manifest.get(name)))
+        samples.sort(key=lambda s: (s["created"] or "", s["id"]))
+        return {"schema": 1, "manifest_error": error, "samples": samples}
+
+    def sample(self, name, kind, folder, listed):
+        """What `corpus` says of corpus/<kind>/<name>; `listed` is its manifest entry, or None. One that cannot be
+        read still comes, with `error` saying why."""
+        sub, frames, masks, interaction, reduced, error = {}, [], [], [], [], None
+        try:
+            with open(os.path.join(folder, "submission.json"), encoding="utf-8") as f:
+                document = json.load(f)
+            if not isinstance(document, dict):
+                raise ValueError("not a JSON object")
+            sub = document
+            frames, masks, interaction = submission_files(folder, sub, [], clean_tags(sub.get("tags")))
+        except (OSError, ValueError, RecursionError, ReviewError) as e:
+            error = f"submission.json cannot be read: {e}"
+        try:
+            copies = os.path.join(folder, "frames-reduced")
+            names = sorted(os.listdir(copies)) if os.path.isdir(copies) else []
+            reduced = [f"frames-reduced/{n}" for n in names if safe_file(folder, f"frames-reduced/{n}")]
+        except OSError as e:
+            error = error or f"frames-reduced cannot be read: {e}"
+        sequence = sub.get("sequence") if isinstance(sub.get("sequence"), dict) else {}
+        # the manifest is what the gate scores; it may group a sample other than its submission.json does
+        values = listed if listed is not None else sub
+        record = self.record(name, folder)
+        return {
+            "id": name,
+            "folder": folder,
+            "kind": kind,
+            "created": _text(sub.get("created")),
+            "source": _text(sub.get("source")),
+            "width": _integer(sequence.get("width")),
+            "height": _integer(sequence.get("height")),
+            "bit_depth": _integer(sequence.get("bit_depth")),
+            "format": _text(sequence.get("format")),
+            "frame_count": _integer(sequence.get("frame_count")),
+            "precision": values.get("precision") if values.get("precision") in drain.PRECISIONS else None,
+            "tags": clean_tags(values.get("tags")),
+            "notes": _text(sub.get("notes")) or "",
+            "scene_group": _text(values.get("scene_group")),
+            "split": _text(listed.get("split")) if listed is not None else None,
+            "in_manifest": listed is not None,
+            "frames": frames,
+            "reduced_frames": reduced,
+            "masks": masks,
+            "interaction": interaction,
+            "camera": record["camera"],
+            "camera_source": record["camera_source"],
+            "owner_notes": record["notes"],
+            "error": error,
+        }
+
+    def catalog_set(self, request):
+        """{ok, message, output} for {id, camera, notes}; raises for a request that is refused."""
+        if not isinstance(request, dict) or not {"id", "camera", "notes"} <= set(request):
+            raise ReviewError("the request is not a JSON object with id, camera and notes")
+        sid = request["id"]
+        camera, notes = catalog.check(request["camera"], request["notes"])
+        self.check_root()
+        places = [("incoming",)] + [("corpus", kind) for kind in KINDS]
+        folder = next((path for path in (os.path.join(self.root, *place, sid) for place in places)
+                       if drain.real_dir(path)), None) if isinstance(sid, str) and FILE_SAFE.match(sid) else None
+        if folder is None:
+            raise ReviewError(f"{str(sid)[:200]!r} is neither in incoming/ nor in corpus/")
+        catalog.ensure(self.root, sid, folder, self.log)  # so an unchanged camera keeps its source
+        catalog.set_values(self.root, sid, camera, notes)
+        return {"ok": True, "message": f"Saved {sid}.", "output": ""}
+
     # --------------------------------------------------------------------------------------- decide
 
     def decide(self, request):
@@ -919,6 +1023,8 @@ class Commands:
                     arguments += ["--manifest", staged[0]]
                 output = drain.run_tool(self.runner, self.env, [binary, "ingest", *arguments, "--root", self.root],
                                         f"ingest {decision}")
+                if decision == "reject":
+                    catalog.remove(self.root, sid, self.log)
             finally:
                 # no later pass retries a local decision, so nothing of it is left behind
                 drain.remove_decision(self.root, sid)
@@ -931,26 +1037,27 @@ class Commands:
 
 
 def command_line(argv, env=None, runner=drain.run_command, stdin=None, stdout=None, **options):
-    """`list --json` and `decide --json`. Only the answer goes to `stdout`."""
+    """The `--json` commands. Only the answer goes to `stdout`."""
     parser = argparse.ArgumentParser(prog="review.py")
     parser.add_argument("command", choices=COMMANDS)
     parser.add_argument("--json", action="store_true", required=True, help="the only output format")
     args = parser.parse_args(argv)
     env = dict(os.environ if env is None else env)
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
-    failures = (ReviewError, drain.DrainError, OSError, subprocess.SubprocessError, ValueError)
+    failures = (ReviewError, catalog.CatalogError, drain.DrainError, OSError, subprocess.SubprocessError, ValueError)
     code = 0
     with contextlib.redirect_stdout(sys.stderr):
         commands = Commands(env, runner, **options)
-        if args.command == "list":
+        if args.command in ("list", "corpus"):
             try:
-                answer = commands.list()
+                answer = commands.list() if args.command == "list" else commands.corpus()
             except failures as e:
                 print(f"review failed: {e}", file=sys.stderr)
                 return 1
         else:
+            act = commands.decide if args.command == "decide" else commands.catalog_set
             try:
-                answer = commands.decide(json.loads(stdin.read(MAX_REQUEST_BYTES)))
+                answer = act(json.loads(stdin.read(MAX_REQUEST_BYTES)))
             except failures as e:
                 first, _, rest = str(e).partition("\n")
                 answer = {"ok": False, "message": first, "output": rest}
