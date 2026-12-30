@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-stats
@@ -23,6 +23,8 @@ jobs:
     name: Snapshot
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write   # pushes the snapshot to the stats branch
     env:
       GH_TOKEN: ${{ github.token }}
       # The traffic API needs push access, which github.token does not have. Optional: without this secret the

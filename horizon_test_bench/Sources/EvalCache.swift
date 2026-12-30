@@ -102,7 +102,10 @@ enum EvalCache {
             files.append(f.path); if let r = f.reducedPath { files.append(r) }
         }
         for m in s.masks {
-            parts.append("mask \(m.path) \(m.appliesTo ?? "-")"); files.append(m.path)
+            var part = "mask \(m.path) \(m.appliesTo ?? "-")"
+            if let precision = m.precision { part += " precision=\(precision)" }
+            if let tags = m.tags { part += " tags=\(tags.joined(separator: ","))" }
+            parts.append(part); files.append(m.path)
         }
         for i in s.interaction {
             parts.append("interaction \(i.frame) \(i.method) \(i.starVersion) \(i.bandPath ?? "-") \(i.firstMaskPath)")

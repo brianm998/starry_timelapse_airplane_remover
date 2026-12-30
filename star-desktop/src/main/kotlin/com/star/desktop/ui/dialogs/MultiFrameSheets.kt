@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.star.desktop.ui.components.modalScrim
 import com.star.desktop.ui.components.defaultAction
 import com.star.desktop.domain.MultiFrameRange
+import com.star.desktop.domain.MultiSummary
 import com.star.desktop.ui.sequence.SequenceViewModel
 import com.star.desktop.ui.theme.StarColors
 import com.star.desktop.ui.theme.StarShapes
@@ -62,21 +63,21 @@ class MultiSheetMemory {
 }
 
 /**
- * An action a sheet can apply: keep/remove, optionally to outliers *overlapping* those in the area. [summaryPrefix] is the catalogue
- * entry the sentence saying what it will do to which frames is built from (`ui.overlap.paint`, `ui.area.keep_overlaps`, …).
+ * An action a sheet can apply: keep/remove, optionally to outliers *overlapping* those in the area. [summary] is the
+ * sentences saying what it will do to which frames.
  */
 private data class MultiAction(
     /** The tail of the action's id and of its catalogue key (`multi_removal.<name>`, `multi_paint.<name>`): the gui's enum case names. */
     val name: String,
-    val label: String, val shouldRemove: Boolean, val overlapping: Boolean, val summaryPrefix: String,
+    val label: String, val shouldRemove: Boolean, val overlapping: Boolean, val summary: MultiSummary,
 )
 
 /** Multi-choice sheet (macOS `MultiChoiceSheetView`): propagate a decision to overlapping outliers. */
 @Composable
 fun MultiChoiceSheet(vm: SequenceViewModel, target: SequenceViewModel.MultiChoiceTarget) {
     val actions = listOf(
-        MultiAction("remove", localized("multi_paint.remove"), true, false, "ui.overlap.paint"),
-        MultiAction("keep", localized("multi_paint.keep"), false, false, "ui.overlap.clear"),
+        MultiAction("remove", localized("multi_paint.remove"), true, false, MultiSummary.OVERLAP_PAINT),
+        MultiAction("keep", localized("multi_paint.keep"), false, false, MultiSummary.OVERLAP_CLEAR),
     )
     MultiFrameSheet(
         title = localized("ui.change_all_overlapping_outliers_in_other"),
@@ -103,10 +104,10 @@ fun MultiChoiceSheet(vm: SequenceViewModel, target: SequenceViewModel.MultiChoic
 @Composable
 fun MultiSelectSheet(vm: SequenceViewModel, @Suppress("UNUSED_PARAMETER") sel: SequenceViewModel.RectSelection) {
     val actions = listOf(
-        MultiAction("remove", localized("multi_removal.remove"), true, false, "ui.area.remove"),
-        MultiAction("keep", localized("multi_removal.keep"), false, false, "ui.area.keep"),
-        MultiAction("removeOverlaps", localized("multi_removal.removeOverlaps"), true, true, "ui.area.remove_overlaps"),
-        MultiAction("keepOverlaps", localized("multi_removal.keepOverlaps"), false, true, "ui.area.keep_overlaps"),
+        MultiAction("remove", localized("multi_removal.remove"), true, false, MultiSummary.AREA_REMOVE),
+        MultiAction("keep", localized("multi_removal.keep"), false, false, MultiSummary.AREA_KEEP),
+        MultiAction("removeOverlaps", localized("multi_removal.removeOverlaps"), true, true, MultiSummary.AREA_REMOVE_OVERLAPS),
+        MultiAction("keepOverlaps", localized("multi_removal.keepOverlaps"), false, true, MultiSummary.AREA_KEEP_OVERLAPS),
     )
     MultiFrameSheet(
         title = localized("ui.change_removing_in_the_selected_area_across"),
@@ -186,7 +187,7 @@ private fun MultiFrameSheet(
                 RadioRow(r.label, selected = r == range, tag = rangeTag(r)) { range = r }
             }
             // What the action will do, in words (macOS shows this under the choices; a count the user types has no sentence).
-            range.summary(action.summaryPrefix, current, frameCount)?.let {
+            range.summary(action.summary, current, frameCount)?.let {
                 Text(it, color = StarColors.textSecondary, fontSize = 12.sp, modifier = Modifier.tagged(summaryTag))
             }
             if (trashInitially != null) {

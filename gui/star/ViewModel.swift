@@ -211,6 +211,45 @@ public final class ViewModel {
     var showErrorAlert = false
     var errorMessage: String = ""
 
+    /// An open refused because another star has the sequence: the alert that names it and offers to open anyway.
+    struct SequenceInUseNotice {
+        let refusal: SequenceInUse
+        let retry: @MainActor () -> Void
+    }
+    var sequenceInUse: SequenceInUseNotice? = nil
+
+    /// The working folder the user chose to open anyway; used up by the claim on it.
+    @ObservationIgnored private var openAnywayFolder: String?
+
+    /// Takes a sequence's working folder for this app, before anything of it is written.
+    func claimSequence(folder: String) throws -> SequenceClaim {
+        let anyway = openAnywayFolder == SequenceOwnership.key(folder)
+        if anyway { openAnywayFolder = nil }
+        return try SequenceOwnership.claim(folder: folder, client: .gui, openAnyway: anyway)
+    }
+
+    /// The alert hands over what it was showing: by the time a button's action runs the alert may already have cleared it.
+    func openSequenceAnyway(_ notice: SequenceInUseNotice) {
+        sequenceInUse = nil
+        openAnywayFolder = notice.refusal.folder
+        notice.retry()
+    }
+
+    /// Runs a refused open again, as whoever began it would have.
+    private func retryOpen(_ open: @escaping @MainActor (ViewModel) async throws -> Void) -> @MainActor () -> Void {
+        { [weak self] in
+            guard let self else { return }
+            self.eraserTask = Task { @MainActor in
+                do {
+                    try await open(self)
+                    self.imageSequence?.initialLoadInProgress = true
+                } catch {
+                    Log.e("\(error)")   // `openFailed` has dealt with it
+                }
+            }
+        }
+    }
+
     // MARK: - Machine warnings
 
     /// The most recent `StarWarning` of any severity, whether or not it was shown anywhere.
@@ -530,12 +569,16 @@ public final class ViewModel {
 
     /// The one way an open fails: back to the start screen with the error.  A load that was cancelled or replaced while it ran
     /// (an older `generation`) is only logged, so that it cannot touch whatever was opened after it.
-    private func openFailed(_ error: Error, generation: Int) {
+    private func openFailed(_ error: Error, generation: Int, retry: @escaping @MainActor () -> Void) {
         guard generation == loadGeneration else {
             Log.i("a cancelled sequence load failed; ignoring it: \(error)")
             return
         }
-        report(error: "\(error)")
+        if let refusal = error as? SequenceInUse {
+            sequenceInUse = SequenceInUseNotice(refusal: refusal, retry: retry)
+        } else {
+            report(error: "\(error)")
+        }
         // one that got as far as being the open sequence (or was open underneath) is stopped, not just dropped
         if imageSequence != nil { unloadSequence() }
         isLoadingImageSequence = false
@@ -576,6 +619,7 @@ public final class ViewModel {
         built.stopProcessing()
         built.stopVideo()
         built.disable()
+        built.sequenceClaim?.release()
         return true
     }
     var isProbingImageSequence = false
@@ -725,6 +769,9 @@ public final class ViewModel {
         refreshCursor()
     }
 
+    /// The last closed sequence's writing out, after which another star may have it.
+    @ObservationIgnored private(set) var closingSequence: Task<Void, Never>?
+
     // prepare for another sequence
     func unloadSequence(flushingSaves: Bool = true) {
         // the closed sequence's cached reference statistics are not the next one's
@@ -741,9 +788,12 @@ public final class ViewModel {
             // What the user changed in the last few seconds is still waiting for its save: write it out in the
             // background, so the window is gone at once and the edits are not (they were lost here before).
             // Then let go of its homography.db connection (3 descriptors); a straggler reopens it.
-            Task {
+            closingSequence = Task {
                 if flushingSaves { await closing.flushSaves() }
+                do { try await closing.config.flush() } catch { Log.e("could not save the config: \(error)") }
                 await closing.config.homographyDatabase.close()
+                // only now that nothing of it is left to write
+                closing.sequenceClaim?.release()
             }
         }
         imageSequence = nil
@@ -819,7 +869,8 @@ public final class ViewModel {
             self.userPreferences.justOpened(filename: jsonConfigFilename)
             return true
         } catch {
-            openFailed(error, generation: generation)
+            openFailed(error, generation: generation,
+                       retry: retryOpen { try await $0.startup(withConfigFile: jsonConfigFilename) })
             throw error
         }
     }
@@ -876,7 +927,7 @@ public final class ViewModel {
             isLoadingImageSequence = false
             // listed as soon as the load began (`recordRecent`); InitialView records it again once it is over
         } catch {
-            openFailed(error, generation: generation)
+            openFailed(error, generation: generation, retry: retryOpen { try await $0.startup(withConfig: config) })
             throw error
         }
     }
@@ -934,7 +985,9 @@ public final class ViewModel {
                 recordRecent(configManager)
             }
         } catch {
-            openFailed(error, generation: generation)
+            openFailed(error, generation: generation, retry: retryOpen {
+                try await $0.startup(withNewImageSequence: imageSequenceDirname, and: videoInfo, outputDir: outputDir)
+            })
             throw error
         }
     }
@@ -960,6 +1013,11 @@ public final class ViewModel {
         }
 
         do {
+            // before the first frame is written; the sequence then takes a claim of its own
+            let extractionClaim = try claimSequence(folder: SequenceOwnership.workingFolder(
+                forVideoAt: path, framesParent: outputDir, outputPath: outputDir))
+            defer { extractionClaim.release() }
+
             if extractInBackground {
                 // Go to the main screen once the first frame is out; the rest are extracted while the sequence is open.  Extraction
                 // belongs to the source, which the sequence's view model holds and stops when it closes.
@@ -1008,7 +1066,10 @@ public final class ViewModel {
             // The user pressed Cancel (`cancelLoading`); the decode took back what it had made.
             Log.i("video import cancelled")
         } catch {
-            openFailed(error, generation: generation)
+            openFailed(error, generation: generation, retry: retryOpen {
+                try await $0.startup(withVideoToProcess: path, format: format, extractInBackground: extractInBackground,
+                                     outputDir: outputDir)
+            })
             throw error
         }
     }

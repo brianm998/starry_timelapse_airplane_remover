@@ -76,6 +76,7 @@
 		A8FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */; };
 		A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */; };
 		4522B0000000000000000004 /* BottomBarLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4522B0000000000000000003 /* BottomBarLayoutTests.swift */; };
+		4523B0000000000000000004 /* BottomBarStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4523B0000000000000000003 /* BottomBarStatusTests.swift */; };
 		A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */; };
 		D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */; };
 		D3A1000851000000000000A1 /* OutlierWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1000851000000000000A2 /* OutlierWindowTests.swift */; };
@@ -310,6 +311,7 @@
 		A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignmentWindowTextsTests.swift; sourceTree = "<group>"; };
 		A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomStatusTests.swift; sourceTree = "<group>"; };
 		4522B0000000000000000003 /* BottomBarLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarLayoutTests.swift; sourceTree = "<group>"; };
+		4523B0000000000000000003 /* BottomBarStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarStatusTests.swift; sourceTree = "<group>"; };
 		A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingPauseTests.swift; sourceTree = "<group>"; };
 		D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameImageLoaderTests.swift; sourceTree = "<group>"; };
 		D3A1000851000000000000A2 /* OutlierWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierWindowTests.swift; sourceTree = "<group>"; };
@@ -371,8 +373,10 @@
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
 		A7B84CA84670D349488D5243 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesMergeTests.swift; sourceTree = "<group>"; };
+		A8454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */; };
 		A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7360236023602360236AB02 /* FailedOpenTests.swift */; };
 		A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */; };
+		A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceOwnershipViewModelTests.swift; sourceTree = "<group>"; };
 		A7360236023602360236AB02 /* FailedOpenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailedOpenTests.swift; sourceTree = "<group>"; };
 		A8373637363736373637AB01 /* OpenWhileLoadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7373637363736373637AB01 /* OpenWhileLoadingTests.swift */; };
 		A8361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift */; };
@@ -655,6 +659,7 @@
 				A7FBB9520000000000453501 /* TrashFinalImageTests.swift */,
 				A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */,
 				4522B0000000000000000003 /* BottomBarLayoutTests.swift */,
+				4523B0000000000000000003 /* BottomBarStatusTests.swift */,
 				A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */,
 				D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */,
 				D3A1000838000000000000A2 /* ImageDeletionTests.swift */,
@@ -719,6 +724,7 @@
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
 				A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */,
 				A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */,
+				A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */,
 				A7360236023602360236AB02 /* FailedOpenTests.swift */,
 				A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */,
 				A7373637363736373637AB01 /* OpenWhileLoadingTests.swift */,
@@ -1032,6 +1038,7 @@
 				A8FBB9520000000000453501 /* TrashFinalImageTests.swift in Sources */,
 				A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */,
 				4522B0000000000000000004 /* BottomBarLayoutTests.swift in Sources */,
+				4523B0000000000000000004 /* BottomBarStatusTests.swift in Sources */,
 				A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */,
 				D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */,
 				D3A1000838000000000000A1 /* ImageDeletionTests.swift in Sources */,
@@ -1096,6 +1103,7 @@
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
 				A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */,
 				A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */,
+				A8454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift in Sources */,
 				A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */,
 				A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */,
 				A8373637363736373637AB01 /* OpenWhileLoadingTests.swift in Sources */,

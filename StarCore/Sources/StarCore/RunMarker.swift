@@ -218,6 +218,7 @@ public struct RunMarker: Codable, Sendable, Equatable {
         case .outputWriteFailed, .lowDiskSpace, .previousRunDied,
              .artifactsInvalidated, .groundAlignmentFailed, .frameFinishFailed, .decisionsSaveFailed,
              .videoImportedShort,
+             .videoTimingEvened,
              .gpuMergeTurnedOff,
              .gpuMergeFailed,
              .tooManyBlobs, .nothingToAlign, .homographySaveFailed,
@@ -369,7 +370,10 @@ public struct RunMarker: Codable, Sendable, Equatable {
         }
 
         if let lastWarning {
-            let severity = localized("severity.\(lastWarning.severity.rawValue)")
+            let severity = switch lastWarning.severity {
+            case .warning: localized("severity.warning")
+            case .critical: localized("severity.critical")
+            }
             lines.append(RunMarker.reportLine(
                            "run_marker.label.last_warning",
                            localized("run_marker.last_warning.value",

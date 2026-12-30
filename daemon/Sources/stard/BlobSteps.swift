@@ -71,7 +71,7 @@ enum BlobSteps {
         case .save(let mode):
             out.kind = "save"
             out.title = localized("ui.save_image")
-            out.description_p = localized("view_mode.\(mode.rawValue)")
+            out.description_p = mode.longName
         case .frameState(let state):
             out.kind = "frameState"
             out.title = localized("ui.set_frame_processing_state")

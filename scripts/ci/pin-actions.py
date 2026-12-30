@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Keep every third-party `uses:` in .github/workflows pinned to a full commit SHA.
+"""Keep every third-party `uses:` in .github/workflows and .github/actions pinned to a full commit SHA,
+and every workflow bounded: a time limit on each job and a top-level `permissions:`.
 
-  --check   exit 1 and list each `uses:` that is not `./...` or `owner/repo[/path]@<40 hex>`
+  --check   exit 1 and list each `uses:` that is not `./...` or `owner/repo[/path]@<40 hex>`, each job
+            without `timeout-minutes` (a job that calls a reusable workflow cannot have one) and each
+            workflow without top-level `permissions:`
   --pin     resolve each `owner/repo@ref` with `gh api` and rewrite it as `@<sha> # <ref>`
             (`# was @main, pinned <date>` for moving refs). Updating pins = re-run --pin
             against the new refs.
@@ -16,6 +19,8 @@ import sys
 USES = re.compile(r"^(?P<head>\s*(?:-\s+)?uses:\s*)(?P<spec>[^\s#]+)(?P<tail>\s*(?:#.*)?)$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 MOVING = {"latest", "main", "master", "stable", "develop"}
+# a mapping key: its indent, its name
+KEY = re.compile(r"^(?P<indent> *)(?P<key>[\w-]+):(?:\s|$)")
 
 
 def split_spec(spec):
@@ -31,19 +36,62 @@ def is_pinned(spec):
 
 
 def workflow_files(root):
-    return sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.yml")))
+    return sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.y*ml")))
+
+
+def action_files(root):
+    return sorted(glob.glob(os.path.join(root, ".github", "actions", "**", "action.y*ml"), recursive=True))
+
+
+def jobs(lines):
+    """(line number, name, job-level keys) of each job of a block-style workflow."""
+    found = []
+    inside = False
+    job_indent = key_indent = None
+    for n, line in enumerate(lines, 1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent == 0:
+            inside = line.startswith("jobs:")
+            job_indent = None
+            continue
+        if not inside:
+            continue
+        m = KEY.match(line)
+        job_indent = job_indent or indent
+        if indent == job_indent:
+            if m:
+                found.append((n, m.group("key"), set()))
+                key_indent = None
+        elif found:
+            key_indent = key_indent or indent
+            if m and indent == key_indent:
+                found[-1][2].add(m.group("key"))
+    return found
 
 
 def check(root):
     bad = []
-    for path in workflow_files(root):
+    workflows = workflow_files(root)
+    for path in workflows + action_files(root):
+        name = os.path.relpath(path, root)
         with open(path) as f:
-            for n, line in enumerate(f, 1):
-                m = USES.match(line.rstrip("\n"))
-                if m and not is_pinned(m.group("spec").strip("'\"")):
-                    bad.append(f"{os.path.relpath(path, root)}:{n}: {m.group('spec')}")
+            lines = f.read().split("\n")
+        for n, line in enumerate(lines, 1):
+            m = USES.match(line)
+            if m and not is_pinned(m.group("spec").strip("'\"")):
+                bad.append(f"unpinned: {name}:{n}: {m.group('spec')}")
+        if path not in workflows:
+            continue
+        if not any(line.startswith("permissions:") for line in lines):
+            bad.append(f"no top-level permissions: {name}")
+        for n, job, keys in jobs(lines):
+            if not keys & {"timeout-minutes", "uses"}:
+                bad.append(f"no timeout-minutes: {name}:{n}: {job}")
     for b in bad:
-        print("unpinned:", b)
+        print(b)
     return 1 if bad else 0
 
 
@@ -76,7 +124,7 @@ def pin_text(text, resolve, today):
 
 def pin(root, resolve=gh_resolve, today=None):
     today = today or datetime.date.today().isoformat()
-    for path in workflow_files(root):
+    for path in workflow_files(root) + action_files(root):
         with open(path) as f:
             text = f.read()
         new = pin_text(text, resolve, today)
