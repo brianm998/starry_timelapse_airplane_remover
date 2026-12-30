@@ -32,6 +32,8 @@ struct EmptyStateView: View {
 
 struct MainView: View {
   let model: AppModel
+  let store: SubmissionStore
+  let source: any ViewerImageSource
 
   var body: some View {
     NavigationSplitView {
@@ -41,7 +43,7 @@ struct MainView: View {
       VStack(spacing: 0) {
         StatusBanner(model: model)
         if model.selectedSection == .incoming {
-          IncomingStateView(model: model)
+          IncomingView(model: model, store: store, source: source)
         } else {
           EmptyStateView(section: model.selectedSection)
         }
@@ -70,29 +72,6 @@ struct StatusBanner: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding()
     }
-  }
-}
-
-/// The incoming section until it has its list: how many wait. It never says "none" without having looked.
-struct IncomingStateView: View {
-  let model: AppModel
-
-  var body: some View {
-    if model.waitingCount > 0 {
-      unavailable(model.waitingCount == 1 ? "1 submission waiting" : "\(model.waitingCount) submissions waiting",
-                  description: model.selectedSubmission.map { "Selected: \($0)" } ?? "")
-    } else if model.corpusUnreachable {
-      unavailable("Corpus unreachable", description: "Is the NAS mounted?")
-    } else if !model.hasScanned {
-      unavailable("Looking for submissions…", description: "")
-    } else {
-      EmptyStateView(section: .incoming)
-    }
-  }
-
-  private func unavailable(_ title: String, description: String) -> some View {
-    ContentUnavailableView(title, systemImage: AppSection.incoming.symbol, description: Text(description))
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 
