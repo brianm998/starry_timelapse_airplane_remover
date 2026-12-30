@@ -10,7 +10,7 @@ Task #4553. Measurements: docs/stages/s4677.md.
    6000 rises to 6 times the median largest-channel difference, so noise is not taken for colour.
 2. A blob processor's `minPixelIntensity` is a floor. The level is the larger of it and 6 times the median nonzero sky
    value of the subtraction.
-3. `outlierAlgorithmVersion` goes to 2: a sequence processed before rebuilds its subtraction images and outliers, which
+3. `outlierAlgorithmVersion` goes to 3: a sequence processed before rebuilds its subtraction images and outliers, which
    discards stored outliers including the user's choices on them. It should land before the models are refitted.
 
 ## Why

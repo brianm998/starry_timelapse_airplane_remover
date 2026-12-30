@@ -1387,5 +1387,6 @@
   "cli.errors.output_path_with_config_file": "--output-path kan niet samen met een opgeslagen configuratiebestand worden gebruikt, want daarin staat al waar de uitvoer komt.",
   "ui.horizon_submission.scope.all": "Alle beelden",
   "ui.horizon_submission.scope.frame": "Alleen dit beeld",
-  "ui.horizon_submission.use_set": "Gegevens van de reeks gebruiken"
+  "ui.horizon_submission.use_set": "Gegevens van de reeks gebruiken",
+  "ui.blob_reference_size_note": "Groottes en afstanden gelden voor beelden van 6000 pixels aan de lange zijde en worden geschaald naar de beelden van deze reeks."
 }

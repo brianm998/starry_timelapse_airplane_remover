@@ -1032,20 +1032,33 @@ final class ArtifactInputsTests: XCTestCase {
                          .staleStages(comparedTo: before), [])
     }
 
-    /// A record without the version key was made by version 1, which has since been raised.  One
-    /// without the steps digest is not a change on that account.
-    func testARecordWithoutTheNewOutlierKeys() {
+    /// A record from an earlier version is rebuilt; one without the version key was made by
+    /// version 1.  One without only the steps digest is not a change on that account.
+    func testARecordFromAnEarlierOutlierVersionRebuildsTheOutliersAndOutputOnly() {
         for type in DetectionType.allCases {
             var c = customConfig()
             c.detectionType = type
             let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
             XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
                            "\(ArtifactInputs.outlierAlgorithmVersion)")
-            let unversioned = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
-            XCTAssertEqual(current.staleStages(comparedTo: unversioned), [.outliers, .output], "\(type)")
+            for earlier in ["1", "2"] {
+                let older = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: earlier)
+                XCTAssertEqual(current.staleStages(comparedTo: older), [.outliers, .output], "\(type)")
+            }
+            var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+            old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: old), [.outliers, .output], "\(type)")
             let undigested = record(current, withOutlierInput: "customStepsDigest", setTo: nil)
             XCTAssertEqual(current.staleStages(comparedTo: undigested), [], "\(type)")
         }
+    }
+
+    /// A record without the custom steps' digest is still not stale for lacking it.
+    func testARecordWithoutTheCustomStepsDigestStillMatches() {
+        let c = customConfig()
+        let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
+        let old = record(current, withOutlierInput: "customStepsDigest", setTo: nil)
+        XCTAssertEqual(current.staleStages(comparedTo: old), [])
     }
 
     /// The constant cannot be raised from a test, so the current record is edited to the raised value.

@@ -1387,5 +1387,6 @@
   "cli.errors.output_path_with_config_file": "--output-path kann nicht zusammen mit einer gespeicherten Konfigurationsdatei verwendet werden, denn diese legt bereits fest, wohin die Ausgabe geht.",
   "ui.horizon_submission.scope.all": "Alle Bilder",
   "ui.horizon_submission.scope.frame": "Nur dieses Bild",
-  "ui.horizon_submission.use_set": "Angaben des Satzes verwenden"
+  "ui.horizon_submission.use_set": "Angaben des Satzes verwenden",
+  "ui.blob_reference_size_note": "Größen und Abstände gelten für Bilder mit 6000 Pixeln an der langen Seite und werden auf die Bilder dieser Sequenz umgerechnet."
 }

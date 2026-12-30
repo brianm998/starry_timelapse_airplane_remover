@@ -1387,5 +1387,6 @@
   "cli.errors.output_path_with_config_file": "--output-path cannot be used with a saved config file, which already says where its output goes.",
   "ui.horizon_submission.scope.all": "All frames",
   "ui.horizon_submission.scope.frame": "Only this frame",
-  "ui.horizon_submission.use_set": "Use the set's details"
+  "ui.horizon_submission.use_set": "Use the set's details",
+  "ui.blob_reference_size_note": "Sizes and distances are given for frames 6000 pixels on the long side, and are scaled to fit this sequence's frames."
 }

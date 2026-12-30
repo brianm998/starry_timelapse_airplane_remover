@@ -30,6 +30,15 @@ public class BlobFinder {
         public var id: Self { self }
 
         public typealias Types = ArgType
+
+        /// These args, given at the reference size, for a frame of another size.
+        func scaled(by scale: FrameScale) -> Args {
+            Args(minPixelIntensity: minPixelIntensity,
+                 startContrastSize: scale.area(startContrastSize),
+                 endContrastSize: scale.area(endContrastSize),
+                 startMinContrast: startMinContrast,
+                 endMinContrast: endMinContrast)
+        }
         
         public func description(for type: ArgType) -> String {
             switch type {

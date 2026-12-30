@@ -236,10 +236,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// kept until this is raised.
     ///
     /// - 1: everything before this key existed, and the first recorded value.
-    /// - 2: the subtraction image holds the largest colour channel's difference rather than the
-    ///      grey images' at clearly coloured pixels (`pib_subtract_image`), and a blob
-    ///      processor's detection level rises with the frame's noise (`SubtractionNoise`).
-    public static let outlierAlgorithmVersion = 2
+    /// - 2: the blob steps' pixel values and the small-group floor scale with the frame's size.
+    ///   A 6000 pixel sequence stores the same groups, but is rebuilt once all the same.
+    /// - 3: the subtraction image holds the largest colour channel's difference rather than the
+    ///   grey images' at clearly coloured pixels (`pib_subtract_image`), and a blob
+    ///   processor's detection level rises with the frame's noise (`SubtractionNoise`).
+    public static let outlierAlgorithmVersion = 3
 
     /// Which version of `CombinedHorizonDetector`, as `FrameHorizonProcessor` runs it on each
     /// frame of a moving sequence, produced the stored first-round horizon masks.

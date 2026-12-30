@@ -65,6 +65,17 @@ public actor HoughLineMatrixBlobConnector {
         public typealias Types = ArgType
         public var id: Self { self }
 
+        /// These args, given at the reference size, for a frame of another size.
+        func scaled(by scale: FrameScale) -> Args {
+            // below 16 pixels a tile's step can truncate to nothing, which gives no tiles at all
+            Args(elementWidth: scale.length(elementWidth, atLeast: 16),
+                 elementHeight: scale.length(elementHeight, atLeast: 16),
+                 overlapPercent: overlapPercent,
+                 maxHoughLines: maxHoughLines,
+                 sideIterationPixels: scale.length(sideIterationPixels),
+                 maxBlobDistance: scale.length(maxBlobDistance))
+        }
+
         public func description(for type: ArgType) -> String {
             switch type {
             case .elementWidth:

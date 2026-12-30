@@ -360,6 +360,13 @@ public actor MemoryMonitor {
     /// Which polling task `pollTask` is, so one that is finishing cannot clear its replacement.
     private var pollGeneration = 0
 
+    /// How long dropping the pools has to have been no help before they are kept again, so a
+    /// machine hovering at the line does not empty and refill them on every drain.
+    private var poolingRestoreDelay: TimeInterval = 5.0
+
+    /// Since when dropping the pools has been no help, while they are still off.
+    private var poolingClearSince: Date?
+
     /// Drain passes made so far.  Read by tests, to catch a polling loop that spins.
     private(set) var drainCount = 0
 
@@ -375,16 +382,18 @@ public actor MemoryMonitor {
 
     // MARK: - Configuration
 
-    /// `maxWaitTime` and `forcedAdmissionInterval` are exposed mainly so tests can
-    /// drive the timeout path without waiting a minute; leave them nil in production.
+    /// `maxWaitTime`, `forcedAdmissionInterval` and `poolingRestoreDelay` are exposed mainly
+    /// so tests can drive those paths without waiting; leave them nil in production.
     public func configure(budgetFraction: Double,
                           maxWaitTime: TimeInterval? = nil,
-                          forcedAdmissionInterval: TimeInterval? = nil) {
+                          forcedAdmissionInterval: TimeInterval? = nil,
+                          poolingRestoreDelay: TimeInterval? = nil) {
         self.budgetFraction = min(max(budgetFraction, 0.1), 0.95)
         if let maxWaitTime { self.maxWaitTime = max(0, maxWaitTime) }
         if let forcedAdmissionInterval {
             self.forcedAdmissionInterval = max(0, forcedAdmissionInterval)
         }
+        if let poolingRestoreDelay { self.poolingRestoreDelay = max(0, poolingRestoreDelay) }
         // Appended a piece at a time: as one `+` chain of eight interpolations, each with its
         // own literal arithmetic, this is more than the Swift 6.4 type checker will solve in
         // time, and the build fails on it outright.
@@ -534,14 +543,10 @@ public actor MemoryMonitor {
         }
         Log.i(message)
 
-        // Memory is what this waits for, so the GPU pools give theirs back and stop keeping
-        // any until the queue empties (see `drainReadyWaiters`). On unified memory an idle pool
-        // is the process's own footprint, which narrows the budget and inflates the realized
-        // ratio by the same bytes no reservation covers.
-        let pooled = GPUOps.texturePoolStats.heldBytes
-        if GPUOps.setPoolingAllowed(false) {
-            Log.i("MemoryMonitor: GPU resource pools off while reservations wait — released " +
-                  "\(pooled / (1024*1024))MB of pooled textures")
+        // When memory is what this waits for, the GPU pools give theirs back.  A waiter held
+        // only by the ledger leaves them alone: pooled bytes are not on the ledger.
+        if droppingPoolsCanHelp(admissionBudget: admissionBudget, blocked: realityBlock()) {
+            stopPooling()
         }
 
         let id = nextWaiterId
@@ -588,9 +593,7 @@ public actor MemoryMonitor {
         if waiters.isEmpty {
             pollTask?.cancel()
             pollTask = nil
-            if GPUOps.setPoolingAllowed(true) {
-                Log.i("MemoryMonitor: no reservations waiting — GPU resource pools back on")
-            }
+            restorePooling("no reservations waiting")
         }
     }
 
@@ -915,6 +918,47 @@ public actor MemoryMonitor {
               """)
     }
 
+    // MARK: - GPU pools
+
+    /// Whether giving back what the GPU pools hold could get a waiter admitted.  An idle pool
+    /// is footprint no reservation covers, so it matters only through the machine's side of
+    /// admission: a budget narrowed below the structural one, the reality brake, or memory
+    /// pressure.  A full ledger is not helped by it.
+    private func droppingPoolsCanHelp(admissionBudget: UInt64, blocked: String?) -> Bool {
+        admissionBudget < budget || blocked != nil || pressureLevel != .normal
+    }
+
+    /// Turns pooling off, which empties the pools at once.
+    private func stopPooling() {
+        poolingClearSince = nil
+        let pooled = GPUOps.texturePoolStats.heldBytes
+        if GPUOps.setPoolingAllowed(false) {
+            Log.i("MemoryMonitor: GPU resource pools off while reservations wait for memory — " +
+                  "released \(pooled / (1024*1024))MB of pooled textures")
+        }
+    }
+
+    private func restorePooling(_ why: String) {
+        poolingClearSince = nil
+        if GPUOps.setPoolingAllowed(true) {
+            Log.i("MemoryMonitor: \(why) — GPU resource pools back on")
+        }
+    }
+
+    /// One drain's say over pooling while waiters remain: off as soon as it can help, on
+    /// again once it has been no help for `poolingRestoreDelay`.
+    private func followPooling(canHelp: Bool, now: Date) {
+        if canHelp {
+            stopPooling()
+        } else if !GPUOps.poolingAllowed {
+            let since = poolingClearSince ?? now
+            poolingClearSince = since
+            if now.timeIntervalSince(since) >= poolingRestoreDelay {
+                restorePooling("waiting is no longer for memory the pools hold")
+            }
+        }
+    }
+
     // MARK: - Internal
 
     private func startPollingIfNeeded() {
@@ -1089,9 +1133,11 @@ public actor MemoryMonitor {
         if waiters.isEmpty {
             pollTask?.cancel()
             pollTask = nil
-            if GPUOps.setPoolingAllowed(true) {
-                Log.i("MemoryMonitor: no reservations waiting — GPU resource pools back on")
-            }
+            restorePooling("no reservations waiting")
+        } else {
+            followPooling(canHelp: droppingPoolsCanHelp(admissionBudget: admissionBudget,
+                                                        blocked: blocked),
+                          now: now)
         }
     }
 }

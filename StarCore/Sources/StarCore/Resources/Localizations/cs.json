@@ -1387,5 +1387,6 @@
   "cli.errors.output_path_with_config_file": "--output-path nelze použít s uloženým konfiguračním souborem, ten už určuje, kam se ukládá výstup.",
   "ui.horizon_submission.scope.all": "Všechny snímky",
   "ui.horizon_submission.scope.frame": "Jen tento snímek",
-  "ui.horizon_submission.use_set": "Použít údaje sady"
+  "ui.horizon_submission.use_set": "Použít údaje sady",
+  "ui.blob_reference_size_note": "Velikosti a vzdálenosti jsou uvedeny pro snímky s delší stranou 6000 pixelů a přepočítávají se na snímky této sekvence."
 }

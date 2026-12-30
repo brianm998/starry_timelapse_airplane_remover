@@ -1387,5 +1387,6 @@
   "cli.errors.output_path_with_config_file": "--output-path нельзя использовать с сохранённым файлом конфигурации: в нём уже указано, куда записывать результаты.",
   "ui.horizon_submission.scope.all": "Все кадры",
   "ui.horizon_submission.scope.frame": "Только этот кадр",
-  "ui.horizon_submission.use_set": "Как у всего набора"
+  "ui.horizon_submission.use_set": "Как у всего набора",
+  "ui.blob_reference_size_note": "Размеры и расстояния указаны для кадров с длинной стороной 6000 пикселей и масштабируются под кадры этой последовательности."
 }
