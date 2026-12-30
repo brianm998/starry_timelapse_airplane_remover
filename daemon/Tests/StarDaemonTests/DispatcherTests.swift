@@ -380,7 +380,7 @@ final class DispatcherTests: XCTestCase {
           "Sequence.GetConfig", "Sequence.UpdateConfig", "Sequence.GetProgressSurvey", "Sequence.GetKeypointAdvice", "Sequence.PreviewConfigChange",
           "Frame.Get", "Frame.GetPreview", "Frame.GetOutlierLabelImage", "Frame.GetOutlierTrashImage", "Frame.SetCleanMethod", "Frame.SetNeighborOverride",
           "Frame.Prioritize", "Frame.GetEta", "Frame.FindOutliers",
-          "Outlier.List", "Outlier.SetDecisions", "Outlier.RenderFrame",
+          "Outlier.List", "Outlier.ListTrash", "Outlier.SetDecisions", "Outlier.RenderFrame",
           "Outlier.ApplyDecisionTree", "Outlier.ApplyDecisionTreeAllFrames",
           "Outlier.SetDecisionsInArea", "Outlier.SetDecisionsOverlapping", "Outlier.ApplyAreaTool", "Outlier.SetAll", "Outlier.GetFeatures",
           "Outlier.GetLineCandidates", "Outlier.SetLine", "Debug.GetHoughLineFinderArgs", "Debug.SetHoughLineFinderArgs",

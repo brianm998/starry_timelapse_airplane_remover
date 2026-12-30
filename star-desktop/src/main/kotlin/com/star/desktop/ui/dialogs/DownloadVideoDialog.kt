@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.DownloadVideoModel
 import com.star.desktop.i18n.localized
+import com.star.desktop.ui.components.defaultAction
 import com.star.desktop.ui.components.modalScrim
 import com.star.desktop.ui.initial.chooseDirectory
 import com.star.desktop.ui.theme.StarColors
@@ -50,7 +51,12 @@ fun DownloadVideoDialog(model: DownloadVideoModel, onClose: () -> Unit) {
     model.received.collectAsState().value
     model.total.collectAsState().value
 
-    Box(Modifier.fillMaxSize().background(StarColors.scrim).modalScrim(), contentAlignment = Alignment.Center) {
+    // Return downloads, and does nothing while the link is empty or a download is going; Esc cancels.
+    Box(
+        Modifier.fillMaxSize().background(StarColors.scrim).modalScrim()
+            .defaultAction({ if (model.canDownload()) model.start() }, onEscape = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             modifier = Modifier.widthIn(max = 520.dp).clip(StarShapes.card).background(StarColors.prefsCard)
                 .clickable(enabled = false) {}.padding(24.dp),

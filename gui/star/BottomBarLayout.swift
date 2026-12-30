@@ -55,8 +55,13 @@ struct BottomBarContent: Equatable {
 
     /// Stands in for any count the bar shows.
     static let worstNumber = 9999
-    /// The transport as it is drawn when nothing is playing (measured; its buttons are symbols, the same in every language).
-    static let transportWidth: CGFloat = 312
+    /// The transport as it is drawn when nothing is playing, so that pressing play does not change the level (measured;
+    /// its buttons are symbols, the same in every language).
+    static func transportWidth(_ level: BottomBarLevel) -> CGFloat {
+        if level < .noEnds { return 312 }
+        if level < .noSkips { return 236 }
+        return 160
+    }
     /// Between the items of the right side.
     static let spacing: CGFloat = 8
     private static let optionPadding: CGFloat = 8
@@ -83,7 +88,7 @@ struct BottomBarContent: Equatable {
 
     /// The width the whole row needs at `level`.
     @MainActor func width(_ level: BottomBarLevel) -> CGFloat {
-        leftWidth() + Self.transportWidth + rightWidth(level) + BottomBarRow.gap * 2
+        leftWidth() + Self.transportWidth(level) + rightWidth(level) + BottomBarRow.gap * 2
     }
 
     /// The saving and loading indicator's reserved room.

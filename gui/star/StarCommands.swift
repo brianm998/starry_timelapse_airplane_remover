@@ -84,6 +84,7 @@ struct StarCommands: Commands {
                   .disabled(viewModel.isProcessingFrames)
                 ApplyAllDecisionTreeButton()
                   .environment(viewModel)
+                  .keyboardShortcut("d", modifiers: [])
                   .disabled(!viewModel.canWriteOneFrame)
                 ApplyDecisionTreeToAllFramesButton()
                   .environment(viewModel)

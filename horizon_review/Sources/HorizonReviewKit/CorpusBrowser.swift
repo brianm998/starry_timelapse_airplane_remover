@@ -34,7 +34,7 @@ public final class CorpusBrowser {
     didSet { defaults.set(layout.rawValue, forKey: Self.layoutKey) }
   }
 
-  /// The `id` of the sample being looked at.
+  /// The `id` of the sample being looked at, or its `sampleID` when it was asked for by that.
   public var selection: String?
 
   public init(store: CorpusStore, images: any ViewerImageSource, defaults: UserDefaults = .standard) {
@@ -49,7 +49,7 @@ public final class CorpusBrowser {
   public var results: [CorpusSample] { filter.results(store.samples) }
 
   public var selectedSample: CorpusSample? {
-    store.samples.first { $0.id == selection }
+    store.samples.first { $0.id == selection || $0.sampleID == selection }
   }
 
   public func clearFilters() {

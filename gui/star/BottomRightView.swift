@@ -13,19 +13,6 @@ struct BottomRightView: View {
     @Environment(FrameGraphViewModel.self) var frameGraphViewModel: FrameGraphViewModel
     @Environment(\.bottomBarLevel) var level: BottomBarLevel
 
-    // stuff from harvester testing
-    @State var harvesterCount: Int = 0
-    @State var allOutlierGroupCount: Int = 0
-    @State var allTotalOutlierProcessingTime: TimeInterval = 0
-    @State var isolatedOutlierGroupCount: Int = 0
-    @State var isolatedTotalOutlierProcessingTime: TimeInterval = 0
-
-    // stuff from time testing
-    @State var featureTime: TimeInterval = 0
-    @State var classificationTime: TimeInterval = 0
-    @State var outlierCount: Int = 0
-    @State var frameCount: Int = 0
-        
     var body: some View {
         
         HStack(spacing: BottomBarContent.spacing) {
@@ -33,52 +20,6 @@ struct BottomRightView: View {
 
             if viewModel.interactionMode == .edit {
 
-                if featureTime > 0,
-                   classificationTime > 0
-                {
-                    VStack {
-                        Text(localized("ui.n_outliers", outlierCount))
-                          .foregroundColor(.orange)
-                        Text(localized("ui.from_n_frames", frameCount))
-                          .foregroundColor(.orange)
-                    }
-                    VStack {
-                        let featureString = String(format: "%d", Int(featureTime))
-                        Text(localized("ui.feature_time", featureString))
-                          .foregroundColor(.orange)
-                        let classificationString = String(format: "%d", Int(classificationTime))
-                        Text(localized("ui.classification_time", classificationString))
-                          .foregroundColor(.orange)
-                    }
-                }
-                
-                if harvesterCount > 0 {
-                    VStack {
-                        Text(localized("ui.n_harvesters_running", harvesterCount))
-                          .foregroundColor(.orange)
-                        HStack {
-                            if allOutlierGroupCount > 0 {
-                                VStack {
-                                    Text(localized("ui.n_groups_processed", allOutlierGroupCount))
-                                      .foregroundColor(.orange)
-                                    let formatString = String(format: "%.2f", allTotalOutlierProcessingTime/Double(allOutlierGroupCount))
-                                    Text(localized("ui.averaging_secs", formatString))
-                                      .foregroundColor(.orange)
-                                }
-                            }
-                            if isolatedOutlierGroupCount > 0 {
-                                VStack {
-                                    Text(localized("ui.n_groups_processed_isolated", isolatedOutlierGroupCount))
-                                      .foregroundColor(.orange)
-                                    let formatString = String(format: "%.2f", isolatedTotalOutlierProcessingTime/Double(isolatedOutlierGroupCount))
-                                    Text(localized("ui.averaging_secs", formatString))
-                                      .foregroundColor(.orange)
-                                }
-                            }
-                        }
-                    }
-                }
-                
                 let frameView = viewModel.currentFrameView
                 let content = BottomBarContent(viewModel)
 
@@ -167,38 +108,8 @@ struct BottomRightView: View {
                 }
             }
         }
-          .onAppear {
-        /*
-              Task {
-                  await classificationTimingDataHolder.setCallback() { a, b, c, d in
-                      Task { @MainActor in 
-                          self.featureTime = a
-                          self.classificationTime = b
-                          self.outlierCount = c
-                          self.frameCount = d
-                      }
-                  }
-                  await frameDataHarvesterDataHolder.setCallback() { a, b, c, d, e in
-                      Task { @MainActor in 
-                          self.harvesterCount = a
-                          self.allOutlierGroupCount = b
-                          self.allTotalOutlierProcessingTime = c
-                          self.isolatedOutlierGroupCount = d
-                          self.isolatedTotalOutlierProcessingTime = e
-                      }
-                  }
-              }
-                  */
-          }
-          .onDisappear {
-              Task {
-                  //await classificationTimingDataHolder.setCallback(nil)
-                  //await frameDataHarvesterDataHolder.setCallback(nil)
-              }
-          }
     }
 }
-
 
 /// How much of a run is left: the words at `full`, only the number, with the words as its tooltip, when tighter.
 struct ProcessingCount: View {

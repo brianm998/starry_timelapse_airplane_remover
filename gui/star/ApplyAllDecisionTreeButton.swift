@@ -27,11 +27,9 @@ struct ApplyAllDecisionTreeButton: View {
                 }
             }
         }
-        let shortcutKey: KeyEquivalent = "d"
         return Button(action: action) {
             Text(localized("ui.decision_tree_all"))
         }
-          .keyboardShortcut(shortcutKey, modifiers: [])
           .help(localized("ui.apply_the_outlier_group_decision_tree_to_all"))
     }
 }

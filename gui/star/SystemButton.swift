@@ -4,7 +4,6 @@ import SwiftUI
 // a button with a system name
 
 struct SystemButton: View {
-    @Environment(\.hotkeysEnabled) private var hotkeysEnabled
     let shortcutEnabled: Bool
 
     let name: String
@@ -36,10 +35,10 @@ struct SystemButton: View {
     var body: some View {
         //Log.d("button \(name) using modifiers \(modifiers)")
         return ZStack {
-            Button("", action: action)
-              .opacity(0)
-              .keyboardShortcut(shortcutKey, modifiers: modifiers)
-              .disabled(!(hotkeysEnabled && shortcutEnabled))
+            ShortcutButton(shortcutKey: shortcutKey,
+                           modifiers: modifiers,
+                           shortcutEnabled: shortcutEnabled,
+                           action: action)
             
             Button(action: action) {
                 buttonImage(name, size: size)
@@ -48,6 +47,23 @@ struct SystemButton: View {
               .help(toolTip)
               .foregroundColor(color)
         }
+    }
+}
+
+/// An invisible button which holds a keyboard shortcut: beside the visible button in a `SystemButton`, or on its own for
+/// a button there is no room for.
+struct ShortcutButton: View {
+    @Environment(\.hotkeysEnabled) private var hotkeysEnabled
+    let shortcutKey: KeyEquivalent
+    var modifiers: EventModifiers = []
+    var shortcutEnabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button("", action: action)
+          .opacity(0)
+          .keyboardShortcut(shortcutKey, modifiers: modifiers)
+          .disabled(!(hotkeysEnabled && shortcutEnabled))
     }
 }
 

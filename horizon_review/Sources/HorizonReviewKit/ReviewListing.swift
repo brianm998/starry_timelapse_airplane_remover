@@ -17,12 +17,12 @@ enum ReviewListing {
                                     arguments: [checkout + "/" + AppSettings.reviewScript, command, "--json"],
                                     environment: ["STAR_HORIZON_CORPUS": corpus])
     } catch {
-      throw Failure(reason: "Could not run review.py: \(error.localizedDescription)")
+      throw Failure(reason: "Could not run the \(command) command: \(error.localizedDescription)")
     }
     guard result.status == 0 else {
       let text = result.errorOutput.isEmpty ? result.output : result.errorOutput
       let last = text.split(whereSeparator: \.isNewline).last.map { String($0.prefix(300)) }
-      throw Failure(reason: last ?? "review.py exited \(result.status).")
+      throw Failure(reason: "The \(command) command exited \(result.status)" + (last.map { ": " + $0 } ?? "."))
     }
     return result.output
   }

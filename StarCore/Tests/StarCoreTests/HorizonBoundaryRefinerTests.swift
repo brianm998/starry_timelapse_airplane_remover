@@ -89,6 +89,22 @@ final class HorizonBoundaryRefinerTests: XCTestCase {
         }
     }
 
+    /// A dim low sky that fades towards a ground barely darker than it, under a guess seventy
+    /// rows high.  Both bands around the guess are sky, so the column levels cannot tell sky
+    /// from ground; the line must still find the step at the ridge instead of following the
+    /// sky's own gradient.
+    func testAHighGuessUnderADimFadingSkyStillFindsTheRidge() {
+        let w = 200, h = 800
+        let lm = image(width: w, height: h) { _, y in
+            y < 640 ? exp(-0.9 - 0.0016 * Double(max(0, y - 450))) : exp(-1.37)
+        }
+        let line = HorizonBoundaryRefiner.refine(logLuminance: lm, width: w, height: h,
+                                                 guess: [Int?](repeating: 570, count: w))
+        for x in 0..<w {
+            XCTAssertEqual(line[x], 640, accuracy: 1, "column \(x)")
+        }
+    }
+
     /// Columns with no guess at all borrow the nearest defined one rather than collapsing to a
     /// default.
     func testMissingGuessesAreFilledFromTheNearestColumn() {

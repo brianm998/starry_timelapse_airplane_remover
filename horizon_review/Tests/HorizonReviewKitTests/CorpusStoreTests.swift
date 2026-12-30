@@ -49,7 +49,7 @@ final class CorpusStoreTests: XCTestCase {
     let later = store(cache, later: 3 * 86400)
     await later.loadIfNeeded()
     XCTAssertEqual(later.samples.map(\.sampleID), ["a"])
-    XCTAssertEqual(later.failure, "review failed: horizon corpus not found")
+    XCTAssertEqual(later.failure, "The corpus command exited 1: review failed: horizon corpus not found")
     XCTAssertEqual(later.ageNote, "Saved list from 3 days ago.")
   }
 
@@ -59,7 +59,7 @@ final class CorpusStoreTests: XCTestCase {
     await store.loadIfNeeded()
     XCTAssertNil(store.listed)
     XCTAssertTrue(store.samples.isEmpty)
-    XCTAssertEqual(store.failure, "review failed: horizon corpus not found")
+    XCTAssertEqual(store.failure, "The corpus command exited 1: review failed: horizon corpus not found")
     XCTAssertNil(store.ageNote)
   }
 

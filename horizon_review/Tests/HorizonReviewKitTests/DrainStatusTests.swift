@@ -13,7 +13,8 @@ final class DrainStatusTests: XCTestCase {
   }
 
   func testAGoodRecentPassSaysNothing() throws {
-    XCTAssertEqual(try health(ok: true, after: 3 * 3600), DrainHealth())
+    XCTAssertEqual(try health(ok: true, after: 3 * 3600),
+                   DrainHealth(lastRun: try Date(finished, strategy: .iso8601)))
   }
 
   func testAFailingPassShowsWhatAndMessage() throws {

@@ -7,7 +7,7 @@ the GitHub token. It is not part of star: English only, no Kotlin twin.
 
 So far it watches for submissions: a menu bar icon with the number waiting, a notification for each new one, warnings
 for a failing or stopped drain and an unreachable corpus, and "Check GitHub now". The main window has the Incoming
-section (no list yet) and the Corpus section, and there are the settings.
+section (the list and the selected submission) and the Corpus section, and there are the settings.
 
 ## The corpus
 
@@ -30,6 +30,17 @@ and a selection; it knows nothing about submissions or samples.
 - Keys, while the picture has the focus: Left/Right step, O cycles the overlay (off, outline, tint sky), 0 fits,
   1 is 100%.
 - The full image replaces the preview only when the screen needs more pixels than the preview has.
+
+## Incoming
+
+- `SubmissionStore` runs `review.py list --json` from the star checkout when the window opens, when the waiting ids
+  change and on Refresh, one run at a time. A failed or slow run keeps the list on screen and says why.
+- The list is newest first (or oldest); the detail has the viewer (painted frames first, then the extras) and below
+  it the facts and checks. Text a submitter typed is shown as plain text.
+- The selection is `AppModel.selectedSubmission`, which a notification click also sets. It is dropped when the
+  submission leaves the list.
+- A duplicate's "Show" link opens that sample in the Corpus section.
+- Deciding and editing masks are not here yet.
 
 ## Watching
 

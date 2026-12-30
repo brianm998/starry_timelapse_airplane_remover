@@ -85,6 +85,14 @@ final class CorpusRenderTests: XCTestCase {
     XCTAssertEqual(pictures.count, 2, "grid and table should differ")
   }
 
+  func testASampleCanBeSelectedByItsSampleID() async throws {
+    let (browser, _) = try await browser(CorpusFixtures.many(2), layout: .grid)
+    let sample = browser.results[1]
+    XCTAssertNotEqual(sample.id, sample.sampleID)
+    browser.selection = sample.sampleID
+    XCTAssertEqual(browser.selectedSample, sample)
+  }
+
   func testASelectedSampleRenders() async throws {
     let (browser, _) = try await browser(CorpusFixtures.many(2), layout: .grid)
     let list = try await render(browser, name: "corpus-list")
