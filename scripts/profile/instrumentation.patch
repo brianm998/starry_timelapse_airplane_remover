@@ -1,8 +1,8 @@
 diff --git a/StarCore/Sources/StarCore/FrameGraphBuilder.swift b/StarCore/Sources/StarCore/FrameGraphBuilder.swift
-index 941e3bb87..b16712b39 100644
+index 73bcceded..0cd5f8b14 100644
 --- a/StarCore/Sources/StarCore/FrameGraphBuilder.swift
 +++ b/StarCore/Sources/StarCore/FrameGraphBuilder.swift
-@@ -1751,6 +1751,8 @@ public final actor FrameGraphBuilder {
+@@ -1768,6 +1768,8 @@ public final actor FrameGraphBuilder {
                  let memoryStats = await MemoryMonitor.shared.stats()
                  Log.i(memoryStats)
              }
@@ -119,7 +119,7 @@ index 3bbf0135b..4c8857653 100644
  }
  
 diff --git a/StarCpp/Sources/StarCpp/ImageAligner.cpp b/StarCpp/Sources/StarCpp/ImageAligner.cpp
-index 167140455..b23f7708f 100644
+index 2132d396a..6a7049a21 100644
 --- a/StarCpp/Sources/StarCpp/ImageAligner.cpp
 +++ b/StarCpp/Sources/StarCpp/ImageAligner.cpp
 @@ -1,5 +1,6 @@
@@ -129,7 +129,7 @@ index 167140455..b23f7708f 100644
  #include "ImageCache_C.h"
  #include "GPUOps_C.h"
  #include "MatWrapper.h"
-@@ -69,6 +70,7 @@ static MatWrapperRef medianImageFromMats(const std::vector<cv::Mat>& mats,
+@@ -78,6 +79,7 @@ static MatWrapperRef medianImageFromMats(const std::vector<cv::Mat>& mats,
                                            const cv::Mat &misses = cv::Mat(),
                                            bool useGPU = false) {
      if (mats.empty()) return wrap(cv::Mat());
@@ -137,7 +137,7 @@ index 167140455..b23f7708f 100644
  
      const cv::Mat& first = mats[0];
      int rows = first.rows, cols = first.cols, ch = first.channels(), depth = first.depth();
-@@ -2551,6 +2553,7 @@ static MatWrapperRef homographyForOffset(int offset, const int *keys,
+@@ -2670,6 +2672,7 @@ static MatWrapperRef homographyForOffset(int offset, const int *keys,
  }
  
  static cv::Mat warpInto(const cv::Mat &src, const cv::Mat &H, bool useGPU) {
@@ -145,7 +145,7 @@ index 167140455..b23f7708f 100644
      // Zero means "this neighbour has no sample here" to the merge downstream, and every
      // destination pixel the warp does not cover has to end up saying exactly that.
      //
-@@ -2647,6 +2650,7 @@ static cv::Mat warpInto(const cv::Mat &src, const cv::Mat &H, bool useGPU) {
+@@ -2766,6 +2769,7 @@ static cv::Mat warpInto(const cv::Mat &src, const cv::Mat &H, bool useGPU) {
  // maps only.  Not under `useGPU`: there the probe goes through the GPU warp, which draws a
  // partly covered pixel its own way, and has to agree with the image that warp produced.
  static cv::Mat warpCoverage(const cv::Mat &probe, const cv::Mat &H, bool useGPU) {
@@ -153,7 +153,7 @@ index 167140455..b23f7708f 100644
  #ifdef STAR_EXACT_WARP
      if (!useGPU && exactwarp::enabled() && probe.type() == CV_8UC1 &&
          exactwarp::coverageApplies(probe.size(), H))
-@@ -3268,6 +3272,7 @@ static inline float parabola(float m, float z, float p) {
+@@ -3433,6 +3437,7 @@ static inline float parabola(float m, float z, float p) {
  // exists.
  static bool searchTile(const cv::Mat &baseBp, const LowLayer &nb, int ty0, int tx0,
                         int py, int px, int radius, float &outDy, float &outDx, float &outPeak) {
@@ -161,7 +161,7 @@ index 167140455..b23f7708f 100644
      const int H = baseBp.rows, W = baseBp.cols;
      const int r0 = std::max(0, ty0 + py - radius), r1 = std::min(H, ty0 + py + radius + kTile);
      const int c0 = std::max(0, tx0 + px - radius), c1 = std::min(W, tx0 + px + radius + kTile);
-@@ -3312,6 +3317,7 @@ static bool searchTile(const cv::Mat &baseBp, const LowLayer &nb, int ty0, int t
+@@ -3477,6 +3482,7 @@ static bool searchTile(const cv::Mat &baseBp, const LowLayer &nb, int ty0, int t
  // tile, already rounded.  A tile with no sky in it is left unmeasured.
  static Grid measureGrid(const cv::Mat &baseBp, const LowLayer &nb, const TileGrid &tg,
                          const Grid *pred, int radius, int stride = 1) {
@@ -169,7 +169,7 @@ index 167140455..b23f7708f 100644
      Grid g;
      g.init(tg.ny, tg.nx);
      cv::parallel_for_(cv::Range(0, tg.ny * tg.nx), [&](const cv::Range &rg) {
-@@ -3903,6 +3909,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
+@@ -4068,6 +4074,7 @@ static bool cloudAwareRefine(cv::Mat &merged, const cv::Mat &base, int baseFrame
          // Here, and not up with the setup, because it is eight full frame warps and only
          // a frame that gets this far needs it.
          if (starMisses.empty()) {
@@ -177,15 +177,15 @@ index 167140455..b23f7708f 100644
              starMisses = cv::Mat::zeros(H, W, CV_8U);
              for (const auto &n : nbs) {
                  cv::Mat covered = warpCoverage(probeFull, n.H, false);
-@@ -4288,6 +4295,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
-         if (rowStart >= 0 && rowEnd > rowStart && rowEnd <= base.rows &&
+@@ -4463,6 +4470,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
              (rowStart > 0 || rowEnd < base.rows) &&
-             !useGPU && !stream && !includeAll && !cloudAware && exactwarp::enabled()) {
+             !useGPU && !stream && !includeAll && !cloudAware && baseSky.empty() &&
+             exactwarp::enabled()) {
 +            StarProfScope prof("earth.band_merge_cpu");
              MatWrapperRef banded = nullptr;
              if (alignAndMergeBand(base, baseFrameIndex, neighbors, neighborCount, homographyKeys,
                                    homographyValues, homographyCount, outlierThreshold,
-@@ -4331,6 +4339,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
+@@ -4506,6 +4514,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
          // pixel and never asks about coverage: an empty plane says "no holes".
          cv::Mat misses, coverageProbe;
          if (!includeAll) {
@@ -193,7 +193,7 @@ index 167140455..b23f7708f 100644
              misses = cv::Mat::zeros(base.rows, base.cols, CV_8U);
              coverageProbe = cv::Mat(base.rows, base.cols, CV_8U, cv::Scalar(255));
          }
-@@ -4394,6 +4403,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
+@@ -4569,6 +4578,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
                  exactwarp::applies(source, H->mat)) {
                  warped = cv::Mat::zeros(source.size(), source.type());
                  if (!includeAll) covered = cv::Mat::zeros(warped.size(), CV_8UC1);
@@ -331,10 +331,10 @@ index 000000000..7e05f1ebf
 +};
 +#endif
 diff --git a/StarCpp/Sources/StarCppBridge/GPUOps.swift b/StarCpp/Sources/StarCppBridge/GPUOps.swift
-index 06f438bcd..4ca4c0c2a 100644
+index f54abaeb3..8c161895e 100644
 --- a/StarCpp/Sources/StarCppBridge/GPUOps.swift
 +++ b/StarCpp/Sources/StarCppBridge/GPUOps.swift
-@@ -682,7 +682,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
+@@ -695,7 +695,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
      /// Runs `body` inside `gpuSlots`. Every public entry point below must go
      /// through this rather than calling into Metal directly.
      private func withGPUSlot<T>(merge: Bool = false, _ body: () -> T) -> T {
@@ -346,7 +346,7 @@ index 06f438bcd..4ca4c0c2a 100644
          defer { GPUOps.gate.release() }
          if merge {
              GPUOps.mergeBegan()
-@@ -696,12 +700,16 @@ private final class MetalGPUBackend: @unchecked Sendable {
+@@ -709,12 +713,16 @@ private final class MetalGPUBackend: @unchecked Sendable {
          let result = autoreleasepool { body() }
          let used = DispatchTime.now().uptimeNanoseconds - start
          GPUOps.record(busyNanoseconds: used)
@@ -364,7 +364,7 @@ index 06f438bcd..4ca4c0c2a 100644
          }
          return result
      }
-@@ -1931,6 +1939,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
+@@ -1970,6 +1978,7 @@ private final class MetalGPUBackend: @unchecked Sendable {
              readbacks.append(PendingReadback(buffer: buffer, width: texture.width, height: texture.height))
          }
          blit.endEncoding()
@@ -372,7 +372,7 @@ index 06f438bcd..4ca4c0c2a 100644
          return readbacks
      }
  
-@@ -1949,9 +1958,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
+@@ -1988,9 +1997,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
          // to keep it valid — until a pool drains. This runs on worker threads that seldom
          // drain one, so without this every readback buffer outlived its build, pool or not:
          // ~430MB a sky keypoint op at 4240x2832 / 1.5, piling up op after op.
