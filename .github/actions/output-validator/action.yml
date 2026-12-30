@@ -27,7 +27,7 @@ runs:
 
     - name: Restore the output validator
       id: restore
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: |
           removal_tools/.build/release/star-output-verify
@@ -37,11 +37,14 @@ runs:
     - name: Build the output validator
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
-      run: swift build -c release --package-path removal_tools
+      run: |
+        swift build -c release --package-path removal_tools
+        # Windows: the save below, the report and the runners look in removal_tools/.build/release.
+        if [ "$RUNNER_OS" = Windows ]; then scripts/swift-bin-link.sh removal_tools; fi
 
     - name: Save the output validator
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: |
           removal_tools/.build/release/star-output-verify

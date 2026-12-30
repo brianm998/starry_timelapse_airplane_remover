@@ -139,6 +139,7 @@ jobs:
   features:
     name: feature matrix
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       cli: ${{ steps.m.outputs.cli }}
       macgui: ${{ steps.m.outputs.macgui }}
@@ -207,6 +208,7 @@ jobs:
     name: generated files are current
     if: inputs.windows != 'only' && inputs.linux != 'skip'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -374,8 +376,8 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -437,17 +439,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
           $sdkInc = Join-Path $env:WindowsSdkDir "Include\$sdkVer"
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src
@@ -470,7 +477,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/windows
             StarDecisionTrees/include/release/windows
-          key: dt-windows-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -650,10 +657,10 @@ jobs:
         run: |
           if [ -n "$NAMES" ]; then test_data/fetch.sh $NAMES; else echo "no dataset needed"; fi
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1035,10 +1042,10 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1132,10 +1139,10 @@ jobs:
           names=$(for f in $FEATURES; do jq -r --arg f "$f" '.[$f][]' gherkin/generated/feature-datasets-cli.json; done | sort -u)
           test_data/fetch.sh $names
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1333,10 +1340,10 @@ jobs:
           names=$(for f in $FEATURES; do jq -r --arg f "$f" '.[$f][]' gherkin/generated/feature-datasets-mac-gui.json; done | sort -u)
           test_data/fetch.sh $names gui_splash_video
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.3'
 
       # The StarDecisionTrees .swiftmodule only imports under the compiler that built it, and cli.yml's macos-14 jobs share the plain
       # dt-macos key with a different Swift: key this one on the toolchain.
@@ -1848,8 +1855,8 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -1918,17 +1925,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
           $sdkInc = Join-Path $env:WindowsSdkDir "Include\$sdkVer"
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src
@@ -1951,7 +1963,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/windows
             StarDecisionTrees/include/release/windows
-          key: dt-windows-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -1961,8 +1973,12 @@ jobs:
         working-directory: daemon
         # Do not set CL=/D... globally, it breaks OpenCV's CMake compiler probe (see release_windows.sh).
         # Git Bash with pipefail (the job's default shell), so the build's exit status survives the tee.
+        # --verbose: swiftbuild names the modules it compiles only then, for the warning check.
+        # The link: the features run daemon/.build/release/stard.exe.
         id: stard
-        run: swift build -c release 2>&1 | tee ../stard-build.log
+        run: |
+          swift build -c release --verbose 2>&1 | tee ../stard-build.log
+          ../scripts/swift-bin-link.sh .
 
       # ffmpeg/ffprobe for video import, the output video and the validator: the ffmpeg-gpu.yml artifact of this OS.
       - name: Fetch ffmpeg/ffprobe
@@ -2023,6 +2039,7 @@ jobs:
         shell: bash
         run: |
           swift build -c release --package-path trail_tools
+          scripts/swift-bin-link.sh trail_tools
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5

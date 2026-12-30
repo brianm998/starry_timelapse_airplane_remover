@@ -446,6 +446,110 @@ final class IngestTests: XCTestCase {
             try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true))
     }
 
+    // MARK: - Precision and tags per mask
+
+    /// A moving submission of two frames whose mask entries take `entries`' keys.
+    @discardableResult
+    func maskSubmission(
+        _ id: String, _ entries: [[String: Any]], precision: String? = "approximate",
+        source: String = "maintainer"
+    ) throws -> String {
+        let dir = try submission(id, group: id, kind: "moving", precision: precision,
+                                 tags: ["trees"], source: source)
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        for (i, entry) in entries.enumerated() { masks[i].merge(entry) { _, new in new } }
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        return dir
+    }
+
+    func testAMixedSubmissionKeepsEachMasksPrecisionAndTags() throws {
+        try maskSubmission("a", [["precision": "exact", "tags": ["snow"]],
+                                 ["precision": "approximate", "tags": ["moon", "trees"]]],
+                           source: "user-upload")
+        var lines: [String] = []
+        let sample = try Ingest.accept(id: "a", root: root, manifestPath: manifestPath,
+                                       precision: "exact", tags: ["extra"], log: { lines.append($0) })
+        XCTAssertEqual(sample.precision, "approximate")
+        XCTAssertTrue(lines.contains { $0.contains("some masks are approximate") }, "\(lines)")
+        XCTAssertEqual(sample.masks.map(\.precision), ["exact", "approximate"])
+        XCTAssertEqual(sample.masks.map(\.tags), [["snow"], ["moon", "trees"]])
+        XCTAssertEqual(sample.tags, ["trees", "snow", "moon", "extra"])
+
+        let loaded = try XCTUnwrap(
+            CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true).first)
+        XCTAssertEqual(loaded.precision, "approximate")
+        XCTAssertEqual(loaded.masks.map(\.precision), ["exact", "approximate"])
+        XCTAssertEqual(loaded.masks.map(\.tags), [["snow"], ["moon", "trees"]])
+    }
+
+    func testAMaskWithoutItsOwnPrecisionKeepsTheRequestedOne() throws {
+        try maskSubmission("a", [["precision": "approximate"]], precision: nil)
+        let sample = try accept("a", precision: "exact")
+        XCTAssertEqual(sample.precision, "approximate")
+        XCTAssertEqual(sample.masks.map(\.precision), ["approximate", "exact"])
+        let stored = try readJSON(root + "/corpus/moving/a/submission.json")
+        let masks = try XCTUnwrap(stored["masks"] as? [[String: Any]])
+        XCTAssertEqual(masks.map { $0["precision"] as? String }, ["approximate", "exact"])
+    }
+
+    func testMasksThatAllCarryAPrecisionNeedNoOtherOne() throws {
+        try maskSubmission("a", [["precision": "exact"], ["precision": "exact"]], precision: nil)
+        XCTAssertEqual(try codes("a", precision: nil).filter(\.isHard), [])
+        XCTAssertEqual(try accept("a", precision: nil).precision, "exact")
+        try maskSubmission("b", [["precision": "exact"]], precision: nil)
+        XCTAssertTrue(try codes("b", precision: nil).contains(.precisionMissing))
+    }
+
+    func testAUniformSubmissionWritesNoPerMaskKeys() throws {
+        try maskSubmission("a", [])
+        XCTAssertEqual(try accept("a", precision: "exact").masks.map(\.precision), [nil, nil])
+        let text = try String(contentsOfFile: manifestPath, encoding: .utf8)
+        let manifest = try readJSON(manifestPath)
+        let samples = try XCTUnwrap(manifest["samples"] as? [[String: Any]])
+        for mask in try XCTUnwrap(samples[0]["masks"] as? [[String: Any]]) {
+            XCTAssertEqual(Set(mask.keys), ["file", "sha256", "applies_to"], text)
+        }
+    }
+
+    func testDarkSkyUsesTheMasksOwnPrecision() throws {
+        func dark(_ own: String, sample: String) throws -> Bool {
+            let id = "\(own)-\(sample)"
+            let dir = try maskSubmission(id, [["precision": own], ["precision": own]])
+            for i in 0..<2 {
+                try writeImage(dir + "/frames/f\(i).png", width: 200, height: 100) { _, y in
+                    y < 57 ? 100 : 10
+                }
+            }
+            return try codes(id, precision: sample).contains(.darkSky)
+        }
+        XCTAssertFalse(try dark("exact", sample: "approximate"))
+        XCTAssertTrue(try dark("approximate", sample: "exact"))
+    }
+
+    func testBadPerMaskValuesCannotBeForced() throws {
+        let cases: [(String, [String: Any])] = [
+            ("unknown", ["precision": "roughly"]),
+            ("number", ["precision": 1]),
+            ("many", ["tags": (0..<31).map { "t\($0)" }]),
+            ("empty", ["tags": [""]]),
+            ("long", ["tags": [String(repeating: "a", count: 65)]]),
+            ("nonstring", ["tags": [3]]),
+            ("notalist", ["tags": "trees"]),
+        ]
+        for (id, entry) in cases {
+            let dir = try maskSubmission(id, [entry])
+            XCTAssertThrowsError(try accept(id, force: true), id) {
+                XCTAssertTrue($0 is CorpusError, "\(id): \($0)")
+            }
+            XCTAssertTrue(exists(dir), id)
+        }
+        XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
+        try maskSubmission("edge", [["tags": (0..<30).map { _ in String(repeating: "a", count: 64) }]])
+        XCTAssertNoThrow(try accept("edge"))
+    }
+
     // MARK: - Neutral names for user uploads
 
     func testUserUploadNamesNeverReachTheManifest() throws {
@@ -969,5 +1073,169 @@ final class IngestTests: XCTestCase {
             atPath: root + "/incoming/rejected.log", withIntermediateDirectories: true)
         XCTAssertThrowsError(try Ingest.reject(id: "a", root: root))
         XCTAssertTrue(exists(dir + "/submission.json"))
+    }
+
+    // MARK: - revise-mask
+
+    /// A reviewed submission, and an image with the horizon at row 40 instead of 60.
+    func reviewed(
+        _ id: String, source: String = "maintainer", stem: String = "f"
+    ) throws -> (dir: String, image: String) {
+        let dir = try submission(id, stem: stem, source: source)
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        masks[0]["painted_by"] = "kept"
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        try IngestReview.run(root: root, only: id, log: { _ in })
+        let image = root + "/new-\(id).png"
+        // values either side of half range, which a revision turns into 0 and 255
+        try writeImage(image, width: 200, height: 100) { _, y in y < 40 ? 128 : 127 }
+        return (dir, image)
+    }
+
+    func revise(
+        _ id: String, from image: String? = nil, mask: String = "masks/horizon.png",
+        replace: ((String, String) throws -> Void)? = nil
+    ) throws {
+        try IngestRevise.run(
+            id: id, root: root, mask: mask, source: image.map { .image($0) } ?? .submitted,
+            replace: replace ?? { try IngestRevise.rename($0, over: $1) }, log: { _ in })
+    }
+
+    /// Every file under `directory` with its bytes.
+    func snapshot(_ directory: String) throws -> [String: Data] {
+        var out: [String: Data] = [:]
+        for rel in try FileManager.default.subpathsOfDirectory(atPath: directory) {
+            out[rel] = FileManager.default.contents(atPath: directory + "/" + rel) ?? Data()
+        }
+        return out
+    }
+
+    func maskEntry(_ dir: String) throws -> [String: Any] {
+        let json = try readJSON(dir + "/submission.json")
+        return try XCTUnwrap((json["masks"] as? [[String: Any]])?.first)
+    }
+
+    // A1
+    func testRevisingAMaskPassesTheChecksAndKeepsTheSubmittedOne() throws {
+        let (dir, image) = try reviewed("a")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/horizon.png")
+        var expected = try readJSON(dir + "/submission.json")
+
+        try revise("a", from: image)
+
+        XCTAssertEqual(try codes("a").filter(\.isHard), [])
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/horizon.png"),
+                       submitted)
+        let mask = try XCTUnwrap(IngestImage.load(dir + "/masks/horizon.png"))
+        XCTAssertEqual(mask.componentsPerPixel, 1)
+        XCTAssertEqual(mask.bitsPerComponent, 8)
+        XCTAssertEqual(IngestImage.level(mask, x: 5, y: 39), 255)
+        XCTAssertEqual(IngestImage.level(mask, x: 5, y: 40), 0)
+        // only the sha changed
+        var masks = try XCTUnwrap(expected["masks"] as? [[String: Any]])
+        masks[0]["sha256"] = try CorpusLoader.sha256Hex(path: dir + "/masks/horizon.png")
+        expected["masks"] = masks
+        XCTAssertEqual(try readJSON(dir + "/submission.json") as NSDictionary, expected as NSDictionary)
+        XCTAssertTrue(exists(dir + "/review/findings.json"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir + "/masks"), ["horizon.png"])
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: dir)
+            .contains { $0.hasPrefix(".revise") })
+        try accept("a")
+        _ = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+    }
+
+    // A2
+    func testASecondRevisionKeepsTheFirstCopyAndRevertRestoresIt() throws {
+        let (dir, image) = try reviewed("a")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/horizon.png")
+        let sha = try XCTUnwrap(maskEntry(dir)["sha256"] as? String)
+        try revise("a", from: image)
+        let second = root + "/second.png"
+        try writeImage(second, width: 200, height: 100) { _, y in y < 50 ? 255 : 0 }
+        try revise("a", from: second)
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/horizon.png"),
+                       submitted)
+        XCTAssertNotEqual(try maskEntry(dir)["sha256"] as? String, sha)
+
+        try revise("a")
+
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks/horizon.png"), submitted)
+        XCTAssertEqual(try maskEntry(dir)["sha256"] as? String, sha)
+        XCTAssertEqual(try codes("a").filter(\.isHard), [])
+    }
+
+    // A3
+    func testRefusedRevisionsChangeNothing() throws {
+        let (dir, image) = try reviewed("a")
+        let small = root + "/small.png", sky = root + "/sky.png", ground = root + "/ground.png"
+        try writeImage(small, width: 100, height: 50) { _, y in y < 20 ? 255 : 0 }
+        try writeImage(sky, width: 200, height: 100) { _, _ in 200 }
+        try writeImage(ground, width: 200, height: 100) { _, _ in 20 }
+        let text = root + "/text.png"
+        try Data("not an image".utf8).write(to: URL(fileURLWithPath: text))
+        let before = try snapshot(root)
+
+        for bad in [small, sky, ground, text, root + "/absent.png"] {
+            XCTAssertThrowsError(try revise("a", from: bad), bad)
+        }
+        for mask in ["masks/other.png", "frames/f0.png", "horizon.png", "masks/../masks/horizon.png"] {
+            XCTAssertThrowsError(try revise("a", from: image, mask: mask), mask)
+        }
+        for id in ["..", "", ".hidden", "../a", "missing"] {
+            XCTAssertThrowsError(try revise(id, from: image), id)
+        }
+        XCTAssertThrowsError(try revise("a"), "nothing to revert")
+        XCTAssertEqual(try snapshot(root), before)
+
+        try FileManager.default.removeItem(atPath: dir + "/review/findings.json")
+        let unreviewed = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", from: image))
+        XCTAssertEqual(try snapshot(root), unreviewed)
+    }
+
+    // A4
+    func testAFailedJSONWriteLeavesTheOldMaskAndJSON() throws {
+        let (_, image) = try reviewed("a")
+        func failing(_ from: String, _ to: String) throws {
+            if to.hasSuffix("submission.json") { throw CorpusError("disk full") }
+            try IngestRevise.rename(from, over: to)
+        }
+        let before = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", from: image, replace: failing))
+        XCTAssertEqual(try snapshot(root), before)
+
+        // with a submitted copy already there, that copy stays
+        try revise("a", from: image)
+        let revised = try snapshot(root)
+        XCTAssertThrowsError(try revise("a", replace: failing))
+        XCTAssertEqual(try snapshot(root), revised)
+    }
+
+    // A5
+    func testAcceptingARevisedUserUploadRenamesTheSubmittedCopy() throws {
+        let (dir, image) = try reviewed("u", source: "user-upload", stem: "IMG_Smith")
+        // the user's own mask name
+        try FileManager.default.moveItem(
+            atPath: dir + "/masks/horizon.png", toPath: dir + "/masks/Smith.png")
+        var json = try readJSON(dir + "/submission.json")
+        var masks = try XCTUnwrap(json["masks"] as? [[String: Any]])
+        masks[0]["file"] = "masks/Smith.png"
+        json["masks"] = masks
+        try writeJSON(json, dir + "/submission.json")
+        let submitted = FileManager.default.contents(atPath: dir + "/masks/Smith.png")
+        try revise("u", from: image, mask: "masks/Smith.png")
+
+        XCTAssertThrowsError(try accept("u", precision: nil))
+        XCTAssertEqual(FileManager.default.contents(atPath: dir + "/masks-submitted/Smith.png"),
+                       submitted)
+        XCTAssertFalse(exists(dir + "/masks-submitted/mask-0001.png"))
+
+        let sample = try accept("u")
+        XCTAssertEqual(sample.masks.map(\.file), ["masks/mask-0001.png"])
+        let moved = root + "/corpus/stationary/u/masks-submitted"
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved), ["mask-0001.png"])
+        XCTAssertEqual(FileManager.default.contents(atPath: moved + "/mask-0001.png"), submitted)
     }
 }

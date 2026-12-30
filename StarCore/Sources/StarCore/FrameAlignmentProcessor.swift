@@ -183,7 +183,12 @@ final public actor FrameAlignmentProcessor {
     }
 
     public func getStaticNeighborFilenames() -> [String] {
-        var ret: [String] = []
+        staticNeighbors().map(\.filename)
+    }
+
+    /// The static neighbors with an original to merge, each with its frame index.
+    func staticNeighbors() -> [(frameIndex: Int, filename: String)] {
+        var ret: [(frameIndex: Int, filename: String)] = []
         for neighborIndex in staticNeighborFrames {
             // the flag is only set once a load has seen the mismatch, so the C++ merge
             // is what catches the rest
@@ -194,7 +199,7 @@ final public actor FrameAlignmentProcessor {
                  atSize: .original
                )
             {
-                ret.append(filename)
+                ret.append((neighborIndex, filename))
             }
         }
         return ret
@@ -1122,10 +1127,19 @@ final public actor FrameAlignmentProcessor {
             // Off the cooperative pool for the same reason as the aligned merge
             // below — this one is bigger still.
             let staticBase = originalFrame
-            let staticNeighbors = self.getStaticNeighborFilenames()
+            let staticSources = self.staticNeighbors()
+            let staticNeighbors = staticSources.map(\.filename)
+            let staticOffsets = staticSources.map { $0.frameIndex - self.frameIndex }
             let staticThreshold = pixelThreshold
             let staticConfig = config
             let staticRows = rows
+            // Before the merge, which matches exposure on the ground this mask shows: the
+            // static merged horizons.  Without one (detection off) it matches on the whole frame.
+            var horizonMask: HorizonMask? = nil
+            if config.horizonDetectionEnabled, !staticNeighbors.isEmpty {
+                horizonMask = try await frame?.loadOrCreateMergedHorizonMask()
+            }
+            let staticLevelMask = horizonMask?.image
             // A merge that broke throws and fails the frame.  Nil, or no neighbour at all,
             // is nothing to merge: the fallback below, and its warning.
             let mergedImage = try await NativeWork.run {
@@ -1133,16 +1147,13 @@ final public actor FrameAlignmentProcessor {
                   with: staticNeighbors,
                   outlierThreshold: staticThreshold,
                   config: staticConfig,
-                  rows: staticRows
+                  rows: staticRows,
+                  frameOffsets: staticOffsets,
+                  levelMask: staticLevelMask,
+                  levelFromGround: staticLevelMask != nil
                 )
             }
             if let mergedImage {
-                var horizonMask: HorizonMask? = nil
-                if config.horizonDetectionEnabled {
-                    // use static merged horizons
-                    horizonMask = try await frame?.loadOrCreateMergedHorizonMask()
-                }
-
                 warpedResult = WarpedImageResult(
                   warpedFrame: mergedImage.mat,
                   warpedHorizon: horizonMask?.image.mat
@@ -1207,6 +1218,10 @@ final public actor FrameAlignmentProcessor {
                 // aligned merge's cloud stage out of it.
                 let mergeRows = type == .earthAligned ? rows : nil
                 let mergeSkyMask = mergeCloudAware ? horizonMask?.image.mat : nil
+                // Exposure is matched on the sky for the star merge and on the ground for
+                // the earth merge.
+                let mergeLevelMask = horizonMask?.image.mat
+                let mergeLevelFromGround = type == .earthAligned
                 let mergeCloudDebugDir: String? =
                   mergeCloudAware && mergeConfig.alignmentWriteDebugImages
                   ? mergeConfig.tempOutputPath + "/cloud-debug" : nil
@@ -1228,7 +1243,10 @@ final public actor FrameAlignmentProcessor {
                       cloudAware: mergeCloudAware,
                       skyMask: mergeSkyMask,
                       cloudDebugDir: mergeCloudDebugDir,
-                      rows: mergeRows
+                      rows: mergeRows,
+                      matchExposure: true,
+                      levelMask: mergeLevelMask,
+                      levelFromGround: mergeLevelFromGround
                     )
                 }
 

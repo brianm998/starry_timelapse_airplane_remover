@@ -31,6 +31,9 @@
 
 set -u
 
+# Holds star on a very large machine well under all of its memory (README.md); a value already set wins.
+export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
+
 gradlew=${STAR_GHERKIN_GRADLEW:-./gradlew}
 
 # Prints "ticket|reason" for a quarantined feature, returns 1 for any other.

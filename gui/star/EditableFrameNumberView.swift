@@ -10,8 +10,14 @@ struct EditableFrameNumberView: View {
     @State private var editFrameNumberModeString = ""
 
     @FocusState private var isFocused: Bool
+    /// Lasts as long as the typing state above does, so a layout test can see that neither was thrown away.
+    @State private var identity = UUID()
     
     var body: some View {
+        field.preference(key: FrameNumberIdentity.self, value: identity)
+    }
+
+    @ViewBuilder private var field: some View {
         let frameNumberString = String(format: "%d", viewModel.currentIndex)
         if self.editFrameNumberMode {
             HStack {
@@ -45,4 +51,10 @@ struct EditableFrameNumberView: View {
               }
         }
     }
+}
+
+/// Which `EditableFrameNumberView` is on screen: a new value means a new view, with nothing typed in it.
+struct FrameNumberIdentity: PreferenceKey {
+    static let defaultValue: UUID? = nil
+    static func reduce(value: inout UUID?, nextValue: () -> UUID?) { value = value ?? nextValue() }
 }

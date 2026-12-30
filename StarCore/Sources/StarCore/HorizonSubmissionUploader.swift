@@ -58,6 +58,8 @@ public struct HorizonUploadSnapshot: Sendable, Equatable {
     public let errorMessage: String?
     /// A failure that the next `resumePending` tries again.
     public let retryable: Bool
+    /// How many horizons the submission carries: one per painted mask.
+    public let horizonCount: Int
 }
 
 public enum HorizonUploadError: Error, Equatable, Sendable {
@@ -381,7 +383,8 @@ public actor HorizonSubmissionUploader {
           issueURL: record.issueURL,
           errorCode: record.errorCode,
           errorMessage: record.errorMessage,
-          retryable: record.state == .failed && record.retryable)
+          retryable: record.state == .failed && record.retryable,
+          horizonCount: record.files.filter { $0.path.hasPrefix("masks/") }.count)
     }
 
     // MARK: - Records

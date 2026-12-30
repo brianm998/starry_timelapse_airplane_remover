@@ -611,6 +611,8 @@ final class ArtifactInputsTests: XCTestCase {
         XCTAssertNil(off.stages[merge]?["cloudAwareMergeAlgorithmVersion"])
         XCTAssertEqual(on.stages[merge], ["cloudAwareMerge": "true",
                                           "pixelThreshold": "1.2",
+                                          "mergeAlgorithmVersion":
+                                            String(ArtifactInputs.mergeAlgorithmVersion),
                                           "numberStaticNeighborFrames": "16",
                                           "staticNeighborFrameOverrides": "[]",
                                           "cloudAwareMergeAlgorithmVersion":
@@ -662,7 +664,8 @@ final class ArtifactInputsTests: XCTestCase {
 
         let cases: [(Config, Config, Set<ArtifactStage>)] = [
             (onConfig, onConfig, [.alignedMerge, .outliers, .output]),
-            (offConfig, offConfig, []),
+            // no record from before the merge stage has the merge's version
+            (offConfig, offConfig, [.alignedMerge, .outliers, .output]),
             (offConfig, onConfig, [.alignedMerge, .outliers, .output]),
             (onConfig, offConfig, [.alignedMerge, .outliers, .output]),
         ]
@@ -694,6 +697,23 @@ final class ArtifactInputsTests: XCTestCase {
         XCTAssertNil(ArtifactInputs.current(from: off).stages[merge]?["cloudAwareMergeAlgorithmVersion"])
         XCTAssertEqual(ArtifactInputs.current(from: off)
                          .staleStages(comparedTo: ArtifactInputs.current(from: off)), [])
+    }
+
+    /// A record written before the merges matched exposure has stale star and earth merges,
+    /// and keeps its alignment.
+    func testARecordWithoutTheMergeVersionRedoesBothMergesAndKeepsTheAlignment() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        var moving = config()
+        moving.tripodHeadWasMoving = true
+        for config in [config(), moving] {
+            let now = ArtifactInputs.current(from: config)
+            var stages = now.stages
+            stages[merge]?.removeValue(forKey: "mergeAlgorithmVersion")
+            let before = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+            XCTAssertEqual(now.staleStages(comparedTo: before),
+                           [.alignedMerge, .outliers, .output])
+            XCTAssertTrue(now.earthMergeIsStale(comparedTo: before))
+        }
     }
 
     /// A fixed camera has no ground to align — the earth branch median merges the static

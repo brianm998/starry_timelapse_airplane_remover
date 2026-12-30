@@ -4,15 +4,13 @@ name: Kotlin Client
 # This covers §8.2's "CI on Linux and Windows": proto generation, compile, and the transport unit
 # tests run on both OSes. The integration tests (InteropIntegrationTest) self-skip here because no
 # -Dstar.it.* fixture / stard binary is provided — they're for local runs against a real daemon.
-# Legacy release/X.Y.Z tag pushes run everything. MASON builds run by dispatch only.
+# No tag push starts this workflow: release builds run by dispatch only, on MASON's release/X.Y.Z-N tag. A plain
+# release/X.Y.Z tag is added afterwards with the same files (scripts/plain-release.sh, decision 4327), and must not build.
 
 on:
   push:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
-    # Legacy release tags build the installers and attach them to the release (see release-upload).
-    # No paths filter applies to tag pushes.
-    tags: ['release/*', '!release/*-*']
   pull_request:
     branches: [main, develop]
     paths: ['star-desktop/**', 'daemon/proto/**', 'ffmpeg/**', '.github/workflows/kotlin-client.yml', '.github/workflows/ffmpeg-gpu.yml', '.github/scripts/apt-install.sh', 'scripts/ci/apt-install-retry.sh']
@@ -39,10 +37,14 @@ concurrency:
   # Release tags have their own group and are never cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   check-release-secrets:
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     environment: release-signing
     permissions:
       contents: read
@@ -70,6 +72,7 @@ jobs:
     needs: check-release-secrets
     if: startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -93,11 +96,16 @@ jobs:
       ${{ !cancelled()
       && (needs.resolve-release.result == 'success' || !(startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')) }}
     name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        # `os` is only the job's name, which stays as it was; `image` is the runner it runs on.
         os: [ubuntu-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, image: ubuntu-26.04 }
+          - { os: windows-latest, image: windows-2025 }
     defaults:
       run:
         working-directory: star-desktop
@@ -132,6 +140,7 @@ jobs:
   release-guard:
     name: Release guard
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions: { contents: read, actions: read }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -214,6 +223,7 @@ jobs:
   linux-package:
     name: Linux installer (.deb)
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     needs: [resolve-release, ffmpeg-linux, opencv-linux]
     if: >-
       ${{ !cancelled()
@@ -326,6 +336,7 @@ jobs:
   windows-package:
     name: Windows installer (.exe)
     runs-on: windows-2022
+    timeout-minutes: 90
     needs: [resolve-release, ffmpeg-windows, opencv-windows]
     if: >-
       ${{ !cancelled()
@@ -343,10 +354,10 @@ jobs:
       - name: Set up Swift
         uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # was @main, pinned 2026-12-12
         with:
-          # See cli.yml's `windows` job for why 6.1 (not 6.0) and why the MSVC/SDK
+          # See cli.yml's `windows` job for the Swift version and why the MSVC/SDK
           # pin below is needed — same toolchain, same StarCore/StarCpp sources.
-          swift-version: swift-6.1-release
-          swift-build: 6.1-RELEASE
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
 
       - name: Install Eigen3 to C:/eigen3
         shell: pwsh
@@ -395,17 +406,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $share = Join-Path $env:SDKROOT 'usr\share'
+          # A warning, not an error: a toolchain without this folder has no files to copy, and the build says if it needed them.
           if (-not (Test-Path $share)) {
-              throw "Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT)"
+              Write-Host "::warning::Swift SDK share dir not found at $share (SDKROOT=$env:SDKROOT); no modulemaps copied"
+              exit 0
           }
+          Write-Host "Files in ${share}:"
+          Get-ChildItem $share | ForEach-Object { Write-Host "  $($_.Name)" }
           $sdkVer = $env:WindowsSDKVersion.TrimEnd('\')
           $sdkInc = Join-Path $env:WindowsSdkDir "Include\$sdkVer"
           $vcInc  = Join-Path $env:VCToolsInstallDir 'include'
           $copies = @(
-              @{ src='ucrt.modulemap';     dst=(Join-Path $sdkInc 'ucrt\module.modulemap') },
-              @{ src='winsdk.modulemap';   dst=(Join-Path $sdkInc 'um\module.modulemap')   },
-              @{ src='visualc.modulemap';  dst=(Join-Path $vcInc  'module.modulemap')      },
-              @{ src='visualc.apinotes';   dst=(Join-Path $vcInc  'visualc.apinotes')      }
+              @{ src='ucrt.modulemap';          dst=(Join-Path $sdkInc 'ucrt\module.modulemap')   },
+              @{ src='winsdk_um.modulemap';     dst=(Join-Path $sdkInc 'um\module.modulemap')     },
+              @{ src='winsdk_shared.modulemap'; dst=(Join-Path $sdkInc 'shared\module.modulemap') },
+              @{ src='vcruntime.modulemap';     dst=(Join-Path $vcInc  'module.modulemap')        },
+              @{ src='vcruntime.apinotes';      dst=(Join-Path $vcInc  'vcruntime.apinotes')      }
           )
           foreach ($c in $copies) {
               $src = Join-Path $share $c.src
@@ -429,7 +445,7 @@ jobs:
           path: |
             StarDecisionTrees/lib/release/windows
             StarDecisionTrees/include/release/windows
-          key: dt-windows-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
+          key: dt-windows-swift6.4.4-msvc14.40-sdk22621-${{ hashFiles('StarDecisionTrees/Package.swift', 'StarDecisionTrees/release.sh', 'StarDecisionTrees/makeList.pl', 'StarDecisionTrees/Sources/**/*.swift') }}
 
       - name: Build StarDecisionTrees (if not cached)
         run: |
@@ -439,7 +455,10 @@ jobs:
         working-directory: daemon
         # See release_windows.sh's CL note (cli.yml `windows` job): do not set
         # CL=/D... globally, it breaks OpenCV's CMake compiler probe.
-        run: swift build -c release
+        # The link: gradle stages stard from daemon/.build/release.
+        run: |
+          swift build -c release
+          ../scripts/swift-bin-link.sh .
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -536,10 +555,13 @@ jobs:
     # macos-signed-release keeps "(macos-26)".
     name: macOS signed + notarized installer (macos-15)
     runs-on: xcode-27
+    timeout-minutes: 90
     needs: [resolve-release, check-release-secrets, release-guard, ffmpeg-macos]
     environment: release-signing
+    # Releases and manual runs only: nothing but macos-e2e and release-upload reads what it builds.
+    # macos-nightly.yml builds the unsigned app image from develop.
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request'
+      ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/release/') || github.event_name == 'workflow_dispatch')
       && needs.release-guard.result == 'success'
       && needs.ffmpeg-macos.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.check-release-secrets.result) }}
@@ -771,6 +793,7 @@ jobs:
   windows-e2e:
     name: Windows end-to-end (installed app)
     runs-on: windows-2022
+    timeout-minutes: 20
     needs: windows-package
     defaults:
       run:
@@ -825,6 +848,7 @@ jobs:
   linux-e2e:
     name: Linux end-to-end (installed app)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: linux-package
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -872,6 +896,7 @@ jobs:
     # "Library not loaded: /usr/lib/swift/libswift_errno.dylib (built for macOS 15.0 which is newer
     # than running OS)". The test runs on the oldest OS the app claims to support.
     runs-on: macos-15
+    timeout-minutes: 20
     needs: macos-signed
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -910,6 +935,7 @@ jobs:
   release-upload:
     name: Upload installers to MASON's draft
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Dry runs package the checked-out tree's version and skip publication.
     if: needs.resolve-release.outputs.tag != '' && needs.resolve-release.outputs.dry_run != 'true'
     needs: [resolve-release, release-guard, build-test, linux-package, windows-package, macos-signed, linux-e2e, windows-e2e, macos-e2e]

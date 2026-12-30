@@ -145,6 +145,13 @@ class CheckWarningsTest(unittest.TestCase):
         for log in ("[95 / 155] StarCore\n", "[9 / 9] StarCore-product\n", "Emitting module for StarCoreTests\n"):
             self.assertEqual(self.run_check(LINUX, log, must=["StarCore"])[0], 1, log)
 
+    def test_swiftbuild_release_compile_evidence(self):
+        self.assertEqual(self.run_check(LINUX, "Compile StarCore (x86_64)\n", must=["StarCore"])[0], 0)
+        # Planning is not compiling, and neither is a C++ file or another module with a similar name.
+        for log in ("Planning Swift module StarCore (x86_64)\n", "Compile StarCore.cpp (x86_64)\n",
+                    "Compile StarCoreTests (x86_64)\n"):
+            self.assertEqual(self.run_check(LINUX, log, must=["StarCore"])[0], 1, log)
+
     def test_xcode_compile_evidence(self):
         line = "SwiftCompile normal arm64 Compiling\\ A.swift /x/A.swift (in target '{}' from project 'star')\n"
         self.assertEqual(self.run_check(MAC, line.format("Star"), must=["Star"])[0], 0)

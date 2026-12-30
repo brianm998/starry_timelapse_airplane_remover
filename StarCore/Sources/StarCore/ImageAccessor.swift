@@ -570,8 +570,10 @@ public struct ImageAccessor: Sendable {
             // discarded — before the write path could report one, a full disk meant
             // star worked through the whole sequence, wrote nothing, and exited 0.
             let quality = outputJPEGQuality
+            // the input frame, whose colour profile and EXIF the output keeps
+            let source = nameForImage(frameIndex: frameIndex, ofType: .original, atSize: .original)
             let ok = try await IOWork.runUnlessCancelled(path: filename, bytes: image.byteCount) {
-                image.writeTIFFEncoding(toFilename: filename, jpegQuality: quality)
+                OutputMetadata.write(image, to: filename, sourcePath: source, jpegQuality: quality)
             }
             if !ok {
                 succeeded = false

@@ -5,16 +5,19 @@
 # release.sh stamps it into lib/release/<os>/CACHE_KEY; the release scripts
 # rebuild a prebuilt library whose stamp differs.
 #
-# On Linux the Swift version is part of the digest too: a .swiftmodule built by
+# On Linux and Windows the Swift version is part of the digest too: a .swiftmodule built by
 # one compiler cannot be imported by another, and the toolchain is whatever the
 # machine has (the CI cache keys name the version for the same reason).
 set -euo pipefail
 cd "$(dirname "$0")"
 swift_version=
-if [ "$(uname -s)" = Linux ]; then
-    swift_version=$(swift --version)
-    swift_version=${swift_version%%$'\n'*}
-fi
+case "$(uname -s)" in
+    Linux|MINGW*|MSYS*)
+        swift_version=$(swift --version)
+        swift_version=${swift_version%%$'\n'*}
+        swift_version=${swift_version%$'\r'}
+        ;;
+esac
 {
     [ -z "$swift_version" ] || printf 'swift %s\n' "$swift_version"
     for f in Package.swift release.sh makeList.pl; do

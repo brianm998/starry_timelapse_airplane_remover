@@ -15,8 +15,11 @@ sealed interface RenderState {
     /** Nothing under way: the dialog shows its pickers. */
     data object Choosing : RenderState
 
-    /** Frame [current] of [total] is being encoded into [fileName]. */
-    data class Rendering(val fileName: String, val current: Int, val total: Int) : RenderState {
+    /**
+     * Frame [current] of [total] is being encoded into [fileName]. While [savingEdits] is over 0 nothing is encoded yet: that many
+     * edited frames are still being saved, and [current] of [total] counts those written.
+     */
+    data class Rendering(val fileName: String, val current: Int, val total: Int, val savingEdits: Int = 0) : RenderState {
         /** How far along, 0 to 1; 0 until the first frame reports. */
         val fraction: Float get() = if (total > 0) (current.toFloat() / total).coerceIn(0f, 1f) else 0f
     }

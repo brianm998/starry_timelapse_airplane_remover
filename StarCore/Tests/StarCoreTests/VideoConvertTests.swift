@@ -157,6 +157,103 @@ final class VideoConvertTests: XCTestCase {
         XCTAssertLessThan(sizes[.jpeg]!, sizes[.tiff8]!)
     }
 
+    // MARK: - colours
+
+    /// Four flat colour blocks, converted with `matrix` and tagged BT.709, or left untagged.
+    private func makeColourVideo(size: String, matrix: String = "bt709", tagged: Bool) throws -> String {
+        let path = scratch.appendingPathComponent("colour-\(UUID().uuidString).mp4").path
+        let blocks = ["0xC83214", "0x1E9632", "0x2846C8", "0xB4A03C"]
+        var arguments: [String] = []
+        for colour in blocks { arguments += ["-f", "lavfi", "-i", "color=c=\(colour):size=\(size):rate=24,format=rgb24"] }
+        let tags = tagged ? "colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+            : "colorspace=unknown:color_primaries=unknown:color_trc=unknown:range=unknown"
+        arguments += ["-filter_complex",
+                      "hstack=inputs=4,scale=out_color_matrix=\(matrix):out_range=tv:flags=accurate_rnd+full_chroma_int,"
+                        + "format=yuv420p,setparams=\(tags)",
+                      "-frames:v", "4", "-c:v", "libx264", "-qp", "0", path]
+        try ffmpeg(arguments)
+        return path
+    }
+
+    /// The 8 bit values in the middle of each of the four blocks of a decoded frame.
+    private func blockColours(of frame: String) throws -> [Int] {
+        let raw = scratch.appendingPathComponent("\(UUID().uuidString).rgb").path
+        try ffmpeg(["-i", frame, "-f", "rawvideo", "-pix_fmt", "rgb24", raw])
+        let probe = try XCTUnwrap(VideoProbe.probe(videoAt: frame))
+        let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: raw)))
+        return (0..<4).flatMap { block -> [Int] in
+            let x = probe.width * (2 * block + 1) / 8
+            let start = (probe.height / 2 * probe.width + x) * 3
+            return (start..<(start + 3)).map { Int(bytes[$0]) }
+        }
+    }
+
+    private func assertColours(_ actual: [Int], _ expected: [Int], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.count, expected.count, file: file, line: line)
+        XCTAssertTrue(zip(actual, expected).allSatisfy { abs($0 - $1) <= 2 },
+                      "\(actual) is not \(expected)", file: file, line: line)
+    }
+
+    private let blockValues = [200, 50, 20, 30, 150, 50, 40, 70, 200, 180, 160, 60]
+
+    func testABT709VideoKeepsItsColoursThroughImportAndRender() async throws {
+        let video = try makeColourVideo(size: "64x64", tagged: true)
+        let (directory, info) = try await decodeVideo(named: video) { _, _, _ in }
+        let frames = try FileManager.default.contentsOfDirectory(atPath: directory)
+            .filter { $0.hasPrefix("image_") }.sorted()
+        let imported = try blockColours(of: "\(directory)/\(frames[0])")
+        assertColours(imported, blockValues)
+
+        var config = Config(outputPath: scratch.appendingPathComponent("out").path,
+                            imageSequenceName: directory.pathLastComponent,
+                            imageSequencePath: directory.pathDeletingLastComponent,
+                            writeOutlierGroupFiles: false, writeFramePreviewFiles: false,
+                            writeFrameProcessedPreviewFiles: false, writeFrameThumbnailFiles: false)
+        config.set(videoInfo: info)
+        config.imageWidth = 256
+        config.imageHeight = 64
+        try FileManager.default.createDirectory(atPath: config.outputSequenceDirname, withIntermediateDirectories: true)
+        for frame in frames {
+            try FileManager.default.copyItem(atPath: "\(directory)/\(frame)",
+                                             toPath: "\(config.outputSequenceDirname)/\(frame)")
+        }
+        // beside neither folder: decoding it again makes a folder named after it
+        let rendered = try await renderOutputVideo(config: config,
+                                                   sourceFilenames: frames.map { "\(directory)/\($0)" },
+                                                   videoPath: scratch.appendingPathComponent("rendered.mp4").path)
+
+        let renderedInfo = try await probeVideoInfo(named: rendered.path)
+        XCTAssertEqual(renderedInfo.color, VideoColor(space: "bt709", primaries: "bt709", transfer: "bt709", range: "tv"))
+        XCTAssertEqual(renderedInfo.color, info.color)
+
+        let (again, _) = try await decodeVideo(named: rendered.path) { _, _, _ in }
+        assertColours(try blockColours(of: "\(again)/\(frames[0])"), imported)
+    }
+
+    /// The decode assumes what the render will: BT.709 for an untagged HD video, where ffmpeg alone would take BT.601.
+    func testAnUntaggedVideoIsDecodedWithTheMatrixAssumedForItsSize() async throws {
+        for (size, matrix) in [("320x720", "bt709"), ("64x64", "smpte170m")] {
+            let video = try makeColourVideo(size: size, matrix: matrix, tagged: false)
+            let probed = try await probeVideoInfo(named: video)
+            XCTAssertNil(probed.color.space)
+            let (directory, _) = try await decodeVideo(named: video) { _, _, _ in }
+            assertColours(try blockColours(of: "\(directory)/image_0001.tiff"), blockValues)
+            try FileManager.default.removeItem(atPath: directory)
+        }
+    }
+
+    /// Frames of an HLG video hold its own values: the decode converts the matrix, never the transfer or primaries.
+    func testAnHLGVideoIsDecodedWithoutToneConversion() async throws {
+        let video = try makeColourVideo(size: "64x64", matrix: "bt2020", tagged: false)
+        let tagged = scratch.appendingPathComponent("hlg.mp4").path
+        try ffmpeg(["-i", video, "-vf", "setparams=colorspace=bt2020nc:color_primaries=bt2020:color_trc=arib-std-b67:range=tv",
+                    "-c:v", "libx264", "-qp", "0", tagged])
+        let probed = try await probeVideoInfo(named: tagged)
+        XCTAssertEqual(probed.color.transfer, "arib-std-b67")
+        let (directory, _) = try await decodeVideo(named: tagged) { _, _, _ in }
+        assertColours(try blockColours(of: "\(directory)/image_0001.tiff"), blockValues)
+    }
+
     func testProbingAVideoGivesItsSizeAndFrameCount() throws {
         let video = try makeSourceVideo()
         let probe = try XCTUnwrap(VideoProbe.probe(videoAt: video))
@@ -385,6 +482,67 @@ final class VideoConvertTests: XCTestCase {
         XCTAssertEqual(mp4.inputArguments, ["-i", "\(directory)/audio.mka"])
     }
 
+    // MARK: - variable frame rate
+
+    /// 80 pictures over 3.8 s: two seconds at 30 fps, then every third picture of that.  ffprobe calls it 30 fps.
+    private func makeVariableRateVideo() throws -> String {
+        let path = scratch.appendingPathComponent("variable.mp4").path
+        try ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                    "-vf", "select='lt(n,60)+not(mod(n,3))'", "-fps_mode", "vfr", "-frames:v", "80",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", path])
+        return path
+    }
+
+    private func videoSeconds(_ path: String) throws -> Double {
+        let output = try shellOut(to: ToolPaths.ffprobe,
+                                  arguments: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+                                              "-of", "default=noprint_wrappers=1:nokey=1", path])
+        return try XCTUnwrap(Double(output.trimmingCharacters(in: .whitespacesAndNewlines)), output)
+    }
+
+    func testAVariableRateVideoRendersAtItsOwnLength() async throws {
+        let video = try makeVariableRateVideo()
+        let (directory, info) = try await decodeVideo(named: video) { _, _, _ in }
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory)
+          .filter { $0.hasSuffix(".tiff") }.sorted().map { "\(directory)/\($0)" }
+        XCTAssertEqual(files.count, 80)
+        let list = scratch.appendingPathComponent("frames.txt").path
+        try VideoExport.concatList(files: files, frameRate: info.frameRate)
+          .write(toFile: list, atomically: true, encoding: .utf8)
+        let rendered = scratch.appendingPathComponent("rendered.mp4").path
+        try ffmpeg(VideoExport.arguments(listPath: list, audio: .none("not under test"), videoInfo: info, outputVideoPath: rendered))
+
+        XCTAssertEqual(try videoSeconds(rendered), try videoSeconds(video), accuracy: 1 / info.frameRate.rawValue)
+    }
+
+    private func warningsFromImporting(_ video: String) async throws -> [StarWarning] {
+        let delivered = WarningCollector()
+        await StarWarnings.shared.reset()
+        // no dedup, so a second post would be seen
+        await StarWarnings.shared.setMinimumInterval(0)
+        await StarWarnings.shared.set { delivered.add($0) }
+        var failure: Error?
+        do { _ = try await readVideoInfo(named: video, outputFolder: scratch.path) } catch { failure = error }
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.setMinimumInterval(30)
+        await StarWarnings.shared.reset()
+        if let failure { throw failure }
+        return delivered.values.filter { $0.kind == .videoTimingEvened }
+    }
+
+    func testImportingAVariableRateVideoWarnsOnce() async throws {
+        let warnings = try await warningsFromImporting(try makeVariableRateVideo())
+        XCTAssertEqual(warnings.count, 1)
+        XCTAssertTrue(warnings.first?.message.contains("variable.mp4") == true, "\(warnings)")
+    }
+
+    func testImportingAConstantRateVideoDoesNotWarn() async throws {
+        let warnings = try await warningsFromImporting(try makeSourceVideo())
+        XCTAssertEqual(warnings, [])
+    }
+
     /// Every codec star offers first, and the encoders behind them, has to be in this build:
     /// the Render Video dialog lists them, so one that is missing is a button that fails.
     func testTheEncodersTheDialogLeadsWithAreBuiltIn() throws {
@@ -392,6 +550,21 @@ final class VideoConvertTests: XCTestCase {
         for encoder in ["libx264", "libx265", "prores_ks", "dnxhd"] {
             XCTAssertTrue(listing.contains(" \(encoder) "), "\(encoder) is not in this ffmpeg")
         }
+    }
+}
+
+private final class WarningCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [StarWarning] = []
+
+    func add(_ warning: StarWarning) {
+        lock.lock(); defer { lock.unlock() }
+        storage.append(warning)
+    }
+
+    var values: [StarWarning] {
+        lock.lock(); defer { lock.unlock() }
+        return storage
     }
 }
 
@@ -498,5 +671,40 @@ final class FrameRateParsingTests: XCTestCase {
     func testAnUnknownRateFallsBackToTheAverageForTheFrameCount() {
         let probe = VideoProbe.parse(ffprobeOutput: "width=640\nheight=360\nr_frame_rate=0/0\navg_frame_rate=30000/1001\nduration=10.0\n")
         XCTAssertEqual(probe?.frameCount, 300)
+    }
+}
+
+/// Which of ffprobe's two rates a video is imported at.  Needs no ffmpeg.
+final class VariableFrameRateVideoConvertTests: XCTestCase {
+
+    func testAVariableRateIsImportedAtItsAverage() {
+        let imported = FrameRate.imported(rFrameRate: "30/1", avgFrameRate: "59/2")
+        XCTAssertEqual(imported.rate, .custom(29.5))
+        XCTAssertTrue(imported.evenedOut)
+    }
+
+    func testAnNTSCRateInBothIsKept() {
+        let imported = FrameRate.imported(rFrameRate: "30000/1001", avgFrameRate: "30000/1001")
+        XCTAssertEqual(imported.rate, .fps_29_97)
+        XCTAssertFalse(imported.evenedOut)
+    }
+
+    func testRatesCloserThanHalfAPercentKeepTheRealRate() {
+        for average in ["2999/100", "30000/1001", "3014/100", "2986/100"] {
+            let imported = FrameRate.imported(rFrameRate: "30/1", avgFrameRate: average)
+            XCTAssertEqual(imported.rate, .fps_30, average)
+            XCTAssertFalse(imported.evenedOut, average)
+        }
+        XCTAssertTrue(FrameRate.imported(rFrameRate: "30/1", avgFrameRate: "2984/100").evenedOut)
+    }
+
+    func testAMissingRateLeavesTheOtherAndNeitherGives24() {
+        let noAverage = FrameRate.imported(rFrameRate: "25/1", avgFrameRate: "0/0")
+        XCTAssertEqual(noAverage.rate, .fps_25)
+        XCTAssertFalse(noAverage.evenedOut)
+        let noReal = FrameRate.imported(rFrameRate: "0/0", avgFrameRate: "25/1")
+        XCTAssertEqual(noReal.rate, .fps_25)
+        XCTAssertFalse(noReal.evenedOut)
+        XCTAssertEqual(FrameRate.imported(rFrameRate: "N/A", avgFrameRate: "").rate, .fps_24)
     }
 }

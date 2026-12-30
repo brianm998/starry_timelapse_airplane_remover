@@ -78,3 +78,14 @@ def test_globs_parse_and_match():
 def test_missing_globs_raise():
     with pytest.raises(ValueError):
         relevant_globs("on:\n  push:\n")
+
+
+def test_a_run_github_never_ran_in_full_has_not_tested_the_tip():
+    runs = [run(2, sha=TIP, conclusion="failure"), run(1)]
+    action, reason = decide(runs, TIP, GLOBS, lambda s: ["cli/a"], unacquired=lambda r: r["id"] == 2)
+    assert action == "dispatch" and "relevant" in reason
+
+
+def test_a_real_failure_at_the_tip_is_still_tested():
+    runs = [run(2, sha=TIP, conclusion="failure"), run(1)]
+    assert decide(runs, TIP, GLOBS, lambda s: ["cli/a"], unacquired=lambda r: False)[0] == "skip"

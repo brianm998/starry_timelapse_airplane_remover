@@ -117,6 +117,22 @@ metrics, then the mean held-out improvement (positive = tuned is better) and how
 is only worth proposing as a new default when it improves the held-out mean and makes no fold more than 10% worse.
 The command changes no default.
 
+## Precision and tags per mask
+
+One submission can hold exact and approximate frames. A mask entry of a moving `submission.json` may then carry
+`precision` (`exact` or `approximate`; on every mask when the frames differ, with `approximate` at the top level, on
+none when they agree) and `tags` (at most 30 strings of 1-64 characters). The relay checks neither, so `ingest`
+refuses any other value, also with `--force`. `ingest accept` copies them to the mask's manifest entry, left out when
+absent. `--precision` (the `precision:*` label) sets the sample's value and that of masks without their own; a mask's
+own value is kept, and one approximate mask makes the sample's value `approximate`. The sample's tags include the
+masks' tags.
+
+corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
+precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
+gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
+join the usual categories and overlay folders. Exact and approximate metrics have different keys, so they are never
+one row. corpus-tune counts such a sample once, at the frame-weighted mean of its two costs.
+
 ## The band-guided path
 
 Samples whose `submission.json` carries a `combined-band` interaction record also get a `band-guided` row
@@ -158,6 +174,22 @@ downloads it to `incoming/<id>/`, verifies every sha256, comments the check resu
 | `accepted` and `rejected` | asks once to remove one |
 
 Add the other labels before `accepted`, so that a pass cannot run between them.
+
+**Correcting a mask.** A waiting submission's mask is listed with a sha256 that `accept` checks, so do not
+overwrite the file. Use:
+
+```
+horizon_test_bench ingest revise-mask <id> --mask masks/<name> --from <image>
+horizon_test_bench ingest revise-mask <id> --mask masks/<name> --revert
+```
+
+`--from` takes an image of the present mask's size, thresholds it at half range and writes it (8-bit, one channel,
+0 and 255) under the mask's name, which must be a tif, tiff or png. An all-sky or all-ground result is refused. The
+first revision copies the submitted mask to `incoming/<id>/masks-submitted/<name>`; later ones leave that copy
+alone, and `--revert` puts it back byte for byte. The mask's sha256 in submission.json is updated with it, and the
+submission is reviewed again. It refuses a submission the drain has not finished with (no
+`review/findings.json`). `accept` keeps `masks-submitted/` with the sample, renamed like the masks for a user
+upload.
 
 **Commit the manifest.** `accept` adds the sample to `horizon_test_bench/corpus/manifest.json` in the main
 checkout. The drain does not commit it: the nightly run files a task that lands it.

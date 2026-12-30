@@ -31,31 +31,27 @@ class MultiFrameRangeTest {
     }
 
     @Test fun theSummaryNamesTheFramesTheActionReaches() {
-        assertEquals("Remove outliers in this area in all 10 frames", MultiFrameRange.ALL.summary("ui.area.remove", 3, 10))
+        assertEquals("Remove outliers in this area in all 10 frames", MultiFrameRange.ALL.summary(MultiSummary.AREA_REMOVE, 3, 10))
         assertEquals(
             "Remove outliers in this area in 7 frames from frame 3 to the end",
-            MultiFrameRange.ALL_AFTER.summary("ui.area.remove", 3, 10),
+            MultiFrameRange.ALL_AFTER.summary(MultiSummary.AREA_REMOVE, 3, 10),
         )
         assertEquals(
             "Clear overlapping outliers in 4 frames from the start ending at frame 3",
-            MultiFrameRange.ALL_BEFORE.summary("ui.overlap.clear", 3, 10),
+            MultiFrameRange.ALL_BEFORE.summary(MultiSummary.OVERLAP_CLEAR, 3, 10),
         )
     }
 
     @Test fun aCountTheUserTypesHasNoSummary() {
-        assertNull(MultiFrameRange.SOME_AFTER.summary("ui.area.keep", 3, 10))
-        assertNull(MultiFrameRange.SOME_BEFORE.summary("ui.area.keep", 3, 10))
+        assertNull(MultiFrameRange.SOME_AFTER.summary(MultiSummary.AREA_KEEP, 3, 10))
+        assertNull(MultiFrameRange.SOME_BEFORE.summary(MultiSummary.AREA_KEEP, 3, 10))
     }
 
     /** Every sentence the sheets can ask for is in the catalogue (a missing key would show as the key). */
     @Test fun everySummarySentenceExists() {
-        val prefixes = listOf(
-            "ui.overlap.paint", "ui.overlap.clear",
-            "ui.area.remove", "ui.area.keep", "ui.area.remove_overlaps", "ui.area.keep_overlaps",
-        )
-        for (prefix in prefixes) for (range in listOf(MultiFrameRange.ALL, MultiFrameRange.ALL_AFTER, MultiFrameRange.ALL_BEFORE)) {
-            val text = range.summary(prefix, 3, 10)!!
-            assertTrue(!text.startsWith("ui."), "$prefix / $range is not in the catalogue: $text")
+        for (keys in MultiSummary.entries) for (range in listOf(MultiFrameRange.ALL, MultiFrameRange.ALL_AFTER, MultiFrameRange.ALL_BEFORE)) {
+            val text = range.summary(keys, 3, 10)!!
+            assertTrue(!text.startsWith("ui."), "$keys / $range is not in the catalogue: $text")
         }
     }
 

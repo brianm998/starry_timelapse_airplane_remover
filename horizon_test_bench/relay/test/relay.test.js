@@ -49,6 +49,16 @@ test("the client cannot choose the id or the source", async () => {
   assert.deepEqual([submission.id, submission.source], [t.id, "user-upload"]);
 });
 
+test("precision and tags on masks are accepted and stored as sent", async () => {
+  const s = makeSample({ kind: "moving" });
+  Object.assign(s.body.submission, { schema: 2, interaction: null, precision: "approximate", tags: ["snow", "water"] });
+  Object.assign(s.body.submission.masks[0], { precision: "exact", tags: ["snow"] });
+  Object.assign(s.body.submission.masks[1], { precision: "approximate", tags: ["water"] });
+  const t = await opened(undefined, s);
+  const submission = JSON.parse(t.relay.gh.asset(t.release().id, "submission.json").bytes);
+  assert.deepEqual(submission.masks.map((m) => [m.precision, m.tags]), [["exact", ["snow"]], ["approximate", ["water"]]]);
+});
+
 test("a full cycle stores every file, reassembling to its sha256", async () => {
   const t = await opened();
   await t.relay.uploadAll(t.id, sample);

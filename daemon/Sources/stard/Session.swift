@@ -294,7 +294,7 @@ actor Session {
     /// `Sequence.GetKeypointAdvice`: whether full resolution keypoint detection suits this sequence on this machine.  Asked fresh each time, since
     /// it depends on the settings that move it (use of this Mac, concurrency).
     func keypointAdvice() async -> Star_V1_KeypointDivisorAdvice {
-        let memory = ProcessInfo.processInfo.physicalMemory
+        let memory = MachineMemory.budgetBytes
         var out = Star_V1_KeypointDivisorAdvice()
         out.physicalMemoryBytes = memory
         guard let advice = await configManager.config().keypointDivisorAdvice(physicalMemory: memory) else { return out }
@@ -1211,6 +1211,23 @@ actor Session {
     func flushSaves(timeout: Duration = .seconds(120)) async {
         guard let saveQueue else { return }
         await saveQueue.flush(frames: frames, timeout: timeout / .seconds(1))
+    }
+
+    /// How long `saveEditsForExport` lets the number of frames still saving stay where it is.  Tests shorten it.
+    var exportSaveStallTimeout: TimeInterval = 600
+
+    /// Write every edited frame before an export lists the finished ones (`FrameSaveQueue.saveEditsForRender`).
+    func saveEditsForExport(waiting: @Sendable (_ left: Int, _ total: Int) async -> Void) async throws {
+        guard let saveQueue else { return }
+        try await saveQueue.saveEditsForRender(frames: frames, stallTimeout: exportSaveStallTimeout, waiting: waiting)
+    }
+
+    /// For tests: stands in for what a save does, and how long one may hold up an export.
+    func replaceFrameWrites(stallTimeout: TimeInterval,
+                            with write: @escaping @Sendable (FrameAirplaneRemover) async throws -> Void) async
+    {
+        exportSaveStallTimeout = stallTimeout
+        if let saveQueue { await MainActor.run { saveQueue.writeFrame = write } }
     }
 
     /// Start saving `frame` at once, without waiting for it.  False if there is nothing to start: no

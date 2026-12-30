@@ -464,4 +464,22 @@ final class OutlierGroupFeatureTests: XCTestCase {
         let togetherDirect = await group.neighboringDistanceScore
         XCTAssertGreaterThan(togetherDirect, 0)
     }
+
+    // MARK: - border count
+
+    /// Every neighbour counts, not only the diagonal ones, so a streak scores the same whichever
+    /// way it runs: two neighbours for each pixel but the two ends.
+    func testStreaksInEveryDirectionHaveTheSameBorderCount() {
+        let horizontal = solidGroup(bounds: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 19, y: 0)))
+        let vertical = solidGroup(bounds: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 0, y: 19)))
+        let diagonal = group(brightness: 1000,
+                             bounds: BoundingBox(min: Coord(x: 0, y: 0), max: Coord(x: 19, y: 19))) {
+            x, y in x == y
+        }
+
+        for streak in [horizontal, vertical, diagonal] {
+            XCTAssertEqual(OutlierGroupFeature.pixelBorderAmount.decisionTreeValueSync(of: streak),
+                           38.0 / 20, accuracy: 1e-12)
+        }
+    }
 }

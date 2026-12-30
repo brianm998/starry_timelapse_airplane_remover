@@ -29,6 +29,9 @@ struct SubmissionMask: Sendable {
     /// `all`, else a frame name.
     let appliesTo: String
     let paintedOn: [String]
+    /// The mask's own, when its submission's frames differ.
+    let precision: String?
+    let tags: [String]?
 
     func applies(to frame: SubmissionFrame) -> Bool {
         appliesTo == "all" || appliesTo == frame.name
@@ -81,10 +84,14 @@ struct Submission: Sendable {
     static let bandMethod = "combined-band"
     static let interactionMethods: Set<String> = [bandMethod, "automatic"]
     static let precisions: Set<String> = ["exact", "approximate"]
+    static let maxMaskTags = 30
+    static let maxTagLength = 64
     static let reducedFolder = "frames-reduced"
+    /// Where `revise-mask` keeps the masks as submitted.
+    static let submittedMasksFolder = "masks-submitted"
     /// Folders ingest itself writes: a submission may not keep its frames or masks there,
     /// except an extra frame sent only reduced, which lives in `frames-reduced/`.
-    static let generatedFolders: Set<String> = ["review", reducedFolder]
+    static let generatedFolders: Set<String> = ["review", reducedFolder, submittedMasksFolder]
 
     /// Whether `file` is under `frames-reduced/`.
     static func isReducedOnly(_ file: String) -> Bool {
@@ -194,8 +201,26 @@ struct Submission: Sendable {
             }
             let painted = m["painted_on"] as? [String]
                 ?? (m["painted_on"] as? String).map { [$0] } ?? []
+            // the relay does not check these two keys
+            var precision: String?
+            if let value = m["precision"], !(value is NSNull) {
+                guard let text = value as? String, precisions.contains(text) else {
+                    throw CorpusError("mask \(rel): precision is not exact or approximate")
+                }
+                precision = text
+            }
+            var tags: [String]?
+            if let value = m["tags"], !(value is NSNull) {
+                guard let list = value as? [String], list.count <= maxMaskTags,
+                      list.allSatisfy({ (1...maxTagLength).contains($0.unicodeScalars.count) }) else {
+                    throw CorpusError("mask \(rel): tags are not at most \(maxMaskTags) strings of "
+                        + "1-\(maxTagLength) characters")
+                }
+                tags = list
+            }
             masks.append(SubmissionMask(
-                file: rel, sha256: m["sha256"] as? String, appliesTo: appliesTo, paintedOn: painted))
+                file: rel, sha256: m["sha256"] as? String, appliesTo: appliesTo, paintedOn: painted,
+                precision: precision, tags: tags))
         }
 
         let interaction = schema == 1 ? [] : try loadInteraction(
@@ -645,7 +670,7 @@ struct CheckReport {
 }
 
 enum IngestChecks {
-    /// `precision` is the one the sample would be accepted with; pass `requirePrecision: false`
+    /// `precision` is that of masks without their own; pass `requirePrecision: false`
     /// at review, where a missing one is expected.
     static func run(
         _ submission: Submission, precision: String?, requirePrecision: Bool,
@@ -653,7 +678,7 @@ enum IngestChecks {
         onFrame: (SubmissionFrame, PixelatedImage, [FrameMaskView]) throws -> Void = { _, _, _ in }
     ) throws -> CheckReport {
         var report = CheckReport()
-        if requirePrecision, precision == nil {
+        if requirePrecision, precision == nil, submission.masks.contains(where: { $0.precision == nil }) {
             report.add(.precisionMissing, "no precision: pass --precision exact|approximate")
         }
 
@@ -749,7 +774,7 @@ enum IngestChecks {
                             ? ", expected \(expected.width)x\(expected.height)" : ""))
                 }
                 var columns: [Int] = []
-                if precision != "exact", !reducedOnly {
+                if (mask.precision ?? precision) != "exact", !reducedOnly {
                     columns = IngestImage.darkSkyColumns(frame: image, mask: info)
                     if columns.count >= IngestImage.darkSkyThreshold(width: image.width) {
                         dark.append("\(frame.file) (\(columns.count) columns)")

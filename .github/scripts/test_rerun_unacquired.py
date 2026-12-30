@@ -7,6 +7,7 @@ import json
 import re
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -15,6 +16,27 @@ import rerun_unacquired as ru  # noqa: E402
 REPO = "o/r"
 TIP = "a" * 40
 MSG = "The job was not acquired by Runner of type hosted even after multiple attempts"
+NOW = datetime(2026, 1, 10, 12, 0, tzinfo=timezone.utc)
+NIGHTLY = ".github/workflows/macos-nightly.yml"
+GHERKIN = ".github/workflows/gherkin.yml"
+
+
+def ago(**delta):
+    return (NOW - timedelta(**delta)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def nightly(path=NIGHTLY, event="schedule", title="macOS nightly", **info):
+    return {"path": path, "event": event, "display_title": title, "workflow_id": 5, "created_at": ago(hours=3),
+            "updated_at": ago(hours=1), **info}
+
+
+def gherkin(**info):
+    return nightly(GHERKIN, "workflow_dispatch", "Gherkin: full", **info)
+
+
+def other(i, status="completed", title="macOS nightly", conclusion="success", **info):
+    return {"id": i, "status": status, "conclusion": conclusion, "display_title": title, "event": "workflow_dispatch",
+            **info}
 
 
 def job(i, conclusion="cancelled", steps=()):
@@ -24,10 +46,12 @@ def job(i, conclusion="cancelled", steps=()):
 class Gh:
     """Stub for `gh api`: one run, its jobs (in pages of `page_size`), their annotations and develop's tip."""
 
-    def __init__(self, jobs=None, page_size=100, notes=None, tip=TIP, fail=None, total=None, post_rc=0, **info):
+    def __init__(self, jobs=None, page_size=100, notes=None, tip=TIP, fail=None, total=None, post_rc=0,
+                 others=(), lists=None, **info):
         self.jobs = [job(1), job(2, "success")] if jobs is None else jobs
         self.page_size, self.notes, self.tip = page_size, notes or {}, tip
         self.fail, self.total, self.post_rc = fail, total, post_rc
+        self.others, self.lists = list(others), lists or {}
         self.info = {"event": "push", "head_branch": "develop", "head_repository": {"full_name": REPO},
                      "status": "completed", "conclusion": "failure", "run_attempt": 1, "head_sha": TIP, **info}
         self.calls, self.posts = [], []
@@ -47,6 +71,10 @@ class Gh:
             page = int(re.search(r"&page=(\d+)", path).group(1))
             batch = self.jobs[(page - 1) * self.page_size:page * self.page_size]
             return 0, json.dumps({"total_count": self.total or len(self.jobs), "jobs": batch})
+        if "/actions/workflows/" in path:
+            workflow = re.search(r"workflows/([^/]+)/runs", path).group(1)
+            runs = self.lists[workflow] if workflow in self.lists else [{**self.info, "id": 7}, *self.others]
+            return 0, json.dumps({"workflow_runs": runs})
         if "git/ref/heads/develop" in path:
             return 0, json.dumps({"object": {"sha": self.tip}})
         return 0, json.dumps(self.info)
@@ -55,7 +83,7 @@ class Gh:
 def go(gh, *extra):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        rc = ru.main(["--repo", REPO, "--run-id", "7", *extra], gh)
+        rc = ru.main(["--repo", REPO, "--run-id", "7", *extra], gh, now=NOW)
     lines = out.getvalue().splitlines()
     assert len(lines) == 1, lines
     return rc, lines[0]
@@ -158,7 +186,111 @@ class RerunTests(unittest.TestCase):
         self.assertIn("refused", line)
 
 
+class NightlyTests(unittest.TestCase):
+    assert_rerun = RerunTests.assert_rerun
+    assert_declined = RerunTests.assert_declined
+
+    def test_the_nightly_is_rerun_although_develop_has_moved(self):
+        for event in ("schedule", "workflow_dispatch"):
+            self.assert_rerun(Gh(tip="b" * 40, **nightly(event=event)))
+
+    def test_the_full_gherkin_run_is_rerun(self):
+        self.assert_rerun(Gh(tip="b" * 40, **gherkin()))
+
+    def test_other_runs_of_these_workflows_are_not(self):
+        self.assert_declined("not push", **nightly(GHERKIN, "workflow_dispatch", "Gherkin: uiFrameKeys"))
+        self.assert_declined("not push", **nightly(GHERKIN, "schedule", "Gherkin: full"))
+        self.assert_declined("not push", **nightly(".github/workflows/pr-gate.yml", "workflow_dispatch"))
+        self.assert_declined("not push", **nightly(event="pull_request"))
+
+    def test_nightly_branch_and_repository(self):
+        self.assert_declined("not develop", head_branch="claude/x", **nightly())
+        self.assert_declined("head repository", head_repository={"full_name": "fork/r"}, **nightly())
+
+    def test_a_waiting_or_running_run_is_not_displaced(self):
+        for status in ("queued", "pending", "in_progress", "waiting", "requested"):
+            for i in (6, 8):  # older or newer, and whatever its title
+                self.assert_declined(f"run {i} of the same workflow is {status}",
+                                     others=[other(i, status, "Gherkin: uiFrameKeys")], **gherkin())
+
+    def test_a_newer_run_of_the_same_title_replaces_it(self):
+        self.assert_declined("replaces it", others=[other(8)], **nightly())
+        self.assert_rerun(Gh(others=[other(6)], **nightly()))
+        # a later run of a few features does not stand in for the full run
+        self.assert_rerun(Gh(others=[other(8, title="Gherkin: uiFrameKeys")], **gherkin()))
+
+    def test_one_real_failure_beside_an_unacquired_job(self):
+        for info in (nightly(), gherkin()):
+            self.assert_declined("concluded failure", jobs=[job(1), job(2, "failure", [{"name": "s"}])], **info)
+
+    def test_attempt_limit(self):
+        self.assert_rerun(Gh(run_attempt=3, **nightly()))
+        self.assert_declined("past the limit", run_attempt=4, **nightly())
+
+    def test_a_run_too_old_for_its_artifacts(self):
+        self.assert_rerun(Gh(**nightly(created_at=ago(hours=47))))
+        self.assert_declined("too old", **nightly(created_at=ago(hours=49)))
+
+    def test_unreadable(self):
+        self.assert_declined("unreadable", fail="/actions/workflows/", **nightly())
+        self.assert_declined("unreadable", **nightly(workflow_id=None))
+        self.assert_declined("unreadable", **nightly(created_at=None))
+        self.assert_declined("unreadable", lists={"5": [{"status": "queued"}]}, **nightly())
+
+
+class SweepTests(unittest.TestCase):
+    def sweep(self, gh):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = ru.main(["--repo", REPO, "--sweep"], gh, now=NOW)
+        return rc, out.getvalue()
+
+    def gh(self, **over):
+        info = gherkin(**over)
+        listed = [other(7, info.get("status", "completed"), "Gherkin: full", info.get("conclusion", "failure"),
+                        updated_at=info["updated_at"]),
+                  other(9, title="Gherkin: uiFrameKeys")]
+        return Gh(lists={"macos-nightly.yml": [], "gherkin.yml": listed,
+                         "5": [{"id": 7, "status": "completed"}, other(9, title="Gherkin: uiFrameKeys")]}, **info)
+
+    def test_reruns_the_newest_full_run(self):
+        gh = self.gh()
+        rc, out = self.sweep(gh)
+        self.assertEqual((rc, gh.posts), (0, [f"repos/{REPO}/actions/runs/7/rerun-failed-jobs"]), out)
+        self.assertIn("macos-nightly.yml: no nightly run yet", out)
+
+    def test_leaves_alone(self):
+        for why, over in (("only just ended", {"updated_at": ago(minutes=5)}),
+                          ("completed / success", {"conclusion": "success"}),
+                          ("in_progress", {"status": "in_progress"})):
+            gh = self.gh(**over)
+            rc, out = self.sweep(gh)
+            self.assertEqual((rc, gh.posts), (0, []), out)
+            self.assertIn(why, out)
+
+    def test_an_unreadable_list_does_not_stop_the_other(self):
+        gh = self.gh()
+        gh.fail = "workflows/macos-nightly.yml"
+        rc, out = self.sweep(gh)
+        self.assertEqual((rc, len(gh.posts)), (0, 1), out)
+        self.assertIn("unreadable", out)
+
+
 class WorkflowTests(unittest.TestCase):
+    def test_the_gherkin_nightly_may_read_annotations(self):
+        text = (Path(__file__).parent.parent / "workflows" / "gherkin-nightly.yml").read_text()
+        self.assertRegex(text, r"(?m)^      checks: read")
+
+    def test_the_nightly_checks_are_watched_and_swept(self):
+        directory = Path(__file__).parent.parent / "workflows"
+        text = (directory / "rerun-unacquired.yml").read_text()
+        for path, name in ((NIGHTLY, "macOS nightly"), (GHERKIN, "Gherkin")):
+            self.assertIn(f"      - '{name}'\n", text)
+            self.assertIn(f"github.event.workflow_run.path == '{path}'", text)
+        self.assertRegex(text, r"(?m)^  schedule:\n    - cron: ")
+        self.assertIn("--sweep", text)
+        self.assertEqual((ru.NIGHTLY_WORKFLOW, ru.GHERKIN_WORKFLOW), (NIGHTLY, GHERKIN))
+
     def test_every_watched_name_is_a_workflow(self):
         directory = Path(__file__).parent.parent / "workflows"
         text = (directory / "rerun-unacquired.yml").read_text()

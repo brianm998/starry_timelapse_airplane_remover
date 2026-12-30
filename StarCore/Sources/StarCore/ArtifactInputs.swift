@@ -124,7 +124,7 @@ public enum ArtifactStage: String, Codable, CaseIterable, Sendable {
 /// memory knobs: those change how the work is done or what it costs, and invalidating on
 /// them would throw away good artifacts.  Nor `renderVideoAfterProcessing`, `outputResolution`
 /// or the other video encode settings: they are about the video made from the finished frames,
-/// which no stage caches.  Nor `sourceVideoPath`: only the cleanup after a run reads it.  Nor `intermediateDataDeleted`: it records that the cleanup happened.
+/// which no stage caches.  Nor `sourceVideoPath`: only the cleanup after a run reads it.  Nor the `videoColor...` facts of the source video: only a render reads them.  Nor `intermediateDataDeleted`: it records that the cleanup happened.
 public struct ArtifactInputs: Codable, Sendable, Equatable {
 
     /// Bumped when the *set* of recorded settings changes in a way that makes an older
@@ -261,6 +261,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      some frames and not the next, so the band flashed; and the relative test is
     ///      averaged over 48px, which steadies the weight from one frame to the next.
     public static let cloudAwareMergeAlgorithmVersion = 2
+
+    /// Which version of the star and earth median merges (ImageAligner.cpp) made the stored
+    /// merges.  A record without the key predates it, which counts as changed: the merges,
+    /// outliers and output are rebuilt once and the alignment is kept.
+    ///
+    /// - 1: every source merged at its own exposure.  Never written.
+    /// - 2: each source is first scaled to the level the base frame has on the window's
+    ///      brightness ramp (ExposureMatch.hpp), so the first and last frames at dusk and
+    ///      dawn are no longer darkened or brightened by their one-sided neighbours.
+    public static let mergeAlgorithmVersion = 2
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
@@ -472,7 +482,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     }
 
     /// What the merges read beyond the homographies they warp by: the outlier threshold the
-    /// neighbours are median merged under, the static earth merge's neighbour counts, and
+    /// neighbours are median merged under, the version of the merge code
+    /// (`mergeAlgorithmVersion`), the static earth merge's neighbour counts, and
     /// whether the cloud-aware stage runs, and while it does, the version of its code.
     ///
     /// The static counts only where that merge is built: a fixed camera with horizon
@@ -490,6 +501,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var inputs = [
             "cloudAwareMerge": str(config.cloudAwareMerge),
             "pixelThreshold":  str(config.pixelThreshold),
+            "mergeAlgorithmVersion": str(mergeAlgorithmVersion),
         ]
         if !config.tripodHeadWasMoving && config.horizonDetectionEnabled {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
@@ -836,7 +848,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
               let changes = differences(from: stored)[.alignedMerge]
         else { return false }
         return changes.contains { change in
-            Self.keysMovedToTheMergeStage.contains { change.hasPrefix("\($0) ") }
+            (Self.keysMovedToTheMergeStage + ["mergeAlgorithmVersion"])
+              .contains { change.hasPrefix("\($0) ") }
         }
     }
 

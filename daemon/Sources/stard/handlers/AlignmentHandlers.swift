@@ -65,13 +65,15 @@ enum AlignmentHandlers {
 
         if let star = await frame.readStarNeighborHomographyForThisFrame() {
             info.hasStarResults_p = true
-            var results = Mapping.protoHomographyResults(star, includeHomography: includeHomography)
+            var results = Mapping.protoHomographyResults(star, includeHomography: includeHomography,
+                                                         imageWidth: config.imageWidth, imageHeight: config.imageHeight)
             if includePreviews { setPreviews(on: &results, frame: frame, forStars: true) }
             info.star = results
         }
         if config.allowEarthAlignment, let earth = await frame.readEarthNeighborHomographyForThisFrame() {
             info.hasEarthResults_p = true
-            var results = Mapping.protoHomographyResults(earth, includeHomography: includeHomography)
+            var results = Mapping.protoHomographyResults(earth, includeHomography: includeHomography,
+                                                         imageWidth: config.imageWidth, imageHeight: config.imageHeight)
             if includePreviews { setPreviews(on: &results, frame: frame, forStars: false) }
             info.earth = results
         }

@@ -10,7 +10,13 @@ public enum MultiSelectionType: String, Equatable, CaseIterable {
     case someBefore = "some previous frames ending here"
     
     var localizedName: String {
-        localized("multi_selection.\(idName)")
+        switch self {
+        case .all: localized("multi_selection.all")
+        case .allAfter: localized("multi_selection.allAfter")
+        case .allBefore: localized("multi_selection.allBefore")
+        case .someAfter: localized("multi_selection.someAfter")
+        case .someBefore: localized("multi_selection.someBefore")
+        }
     }
 
     /// "some frames" has a number the user types and no sentence under the choices.
@@ -69,7 +75,12 @@ public enum MultiSelectionRemovalType: String, Equatable, CaseIterable {
     case keepOverlaps
 
     var localizedName: String {
-        localized("multi_removal.\(rawValue)")
+        switch self {
+        case .remove: localized("multi_removal.remove")
+        case .keep: localized("multi_removal.keep")
+        case .removeOverlaps: localized("multi_removal.removeOverlaps")
+        case .keepOverlaps: localized("multi_removal.keepOverlaps")
+        }
     }
 }
 
@@ -321,26 +332,13 @@ struct MultiSelectSheetView: View {
                    frameView.frameIndex <= end,
                    let frame = frameView.frame 
                 {
-                    let new_value = shouldRemove
                     Task {
-                        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
-                            // a saved file that cannot be read is reported, not passed over
-                            try await frame.loadOutliers(loadOnly: true)
-                            try await frame.userSelectAllOutliers(toShouldRemove: new_value,
-                                                                  between: selectionStart,
-                                                                  and: selectionEnd,
-                                                                  includingTrash: includingTrash)
-                        }
-                        // save outlier removeability changes here
-                        await frame.writeOutliersRemoveReasons()
-
-                        Task {
-                            do {
-                                try await viewModel.render(frame: frame, now: false)
-                            } catch {
-                                viewModel.report(error: localized("ui.render_failed", error))
-                            }
-                        }
+                        await Self.apply(shouldRemove: shouldRemove,
+                                         between: selectionStart,
+                                         and: selectionEnd,
+                                         includingTrash: includingTrash,
+                                         to: frame,
+                                         in: viewModel)
 
                         await MainActor.run {
                             if currentIndex == frame.frameIndex {
@@ -352,6 +350,33 @@ struct MultiSelectSheetView: View {
                 }
             }
         }
+    }
+
+    /// Decide the groups of `frame` inside the area and save the decisions. The frame is queued to be
+    /// rendered again only if that changed something.
+    static func apply(shouldRemove: Bool,
+                      between startLocation: CGPoint,
+                      and endLocation: CGPoint,
+                      includingTrash: Bool,
+                      to frame: FrameAirplaneRemover,
+                      in viewModel: ImageSequenceViewModel) async
+    {
+        await runOutlierEdit(frameIndex: frame.frameIndex, reportingTo: viewModel) {
+            // a saved file that cannot be read is reported, not passed over
+            try await frame.loadOutliers(loadOnly: true)
+            let changed = try await frame.userSelectAllOutliers(toShouldRemove: shouldRemove,
+                                                                between: startLocation,
+                                                                and: endLocation,
+                                                                includingTrash: includingTrash)
+            guard changed else { return }
+            do {
+                try await viewModel.render(frame: frame, now: false)
+            } catch {
+                await viewModel.report(error: localized("ui.render_failed", error))
+            }
+        }
+        // save outlier removeability changes here
+        await frame.writeOutliersRemoveReasons()
     }
 
     private func updateOverlappersInFrames(shouldRemove: Bool,

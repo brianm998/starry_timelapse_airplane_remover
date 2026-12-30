@@ -2,7 +2,7 @@ name: GPU merge (Metal)
 
 # Runs the Metal GPU merge unit tests of StarCppBridgeMacTests and StarCppBridgeTests on a hosted macOS runner, with the CPU-merge
 # override (STAR_USE_GPU_FOR_MERGE) UNSET. MASON's test-StarCpp suite forces the CPU merge, so there these
-# tests always skip; this is the one place they run. A skipped GPUOpsTests case is a red here.
+# tests always skip; this and macos-nightly.yml (which covers develop) are where they run. A skipped GPUOpsTests case is a red here.
 #
 # Separate from wgpu.yml because that workflow runs only the wgpu tests, with STAR_WGPU set.
 
@@ -25,6 +25,9 @@ concurrency:
   group: gpu-merge-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   opencv-macos:
     name: OpenCV (macos)
@@ -37,11 +40,14 @@ jobs:
   gpu-merge:
     name: macOS · Metal GPU merge tests
     needs: opencv-macos
+    # Not on a push to develop: macos-nightly.yml runs the same tests there. PRs, main and manual runs do.
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
     runs-on: xcode-27
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27.2'

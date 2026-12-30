@@ -23,6 +23,7 @@
 		D326F57E2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = D326F57D2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 */; };
 		D32F6DAA2A4D17CF00704870 /* ScrubSliderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32F6DA92A4D17CF00704870 /* ScrubSliderView.swift */; };
 		D32F6DAC2A4D1A6E00704870 /* BottomControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32F6DAB2A4D1A6E00704870 /* BottomControls.swift */; };
+		4522B0000000000000000002 /* BottomBarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4522B0000000000000000001 /* BottomBarLayout.swift */; };
 		D32F6DAE2A4D1C0100704870 /* RenderAllFramesButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32F6DAD2A4D1C0100704870 /* RenderAllFramesButton.swift */; };
 		D32F6DB02A4D2ADA00704870 /* RenderCurrentFrameButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32F6DAF2A4D2ADA00704870 /* RenderCurrentFrameButton.swift */; };
 		D32F6DB32A4D2BF800704870 /* ApplyAllDecisionTreeButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D32F6DB12A4D2BF700704870 /* ApplyAllDecisionTreeButton.swift */; };
@@ -70,9 +71,11 @@
 		A8EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift */; };
 		A8FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */; };
 		A8FBB9520000000000359401 /* OutlierEditFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */; };
+		A8FBB9520000000000453301 /* RenderWaitsForSavesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000453301 /* RenderWaitsForSavesTests.swift */; };
 		A8FBB9520000000000453501 /* TrashFinalImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB9520000000000453501 /* TrashFinalImageTests.swift */; };
 		A8FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */; };
 		A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */; };
+		4522B0000000000000000004 /* BottomBarLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4522B0000000000000000003 /* BottomBarLayoutTests.swift */; };
 		A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */; };
 		D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */; };
 		D3A1000851000000000000A1 /* OutlierWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A1000851000000000000A2 /* OutlierWindowTests.swift */; };
@@ -251,6 +254,7 @@
 		D326F57D2E5274F3008E71A2 /* 11_30_2024-fx3-aurora-topaz-star.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "11_30_2024-fx3-aurora-topaz-star.mp4"; sourceTree = "<group>"; };
 		D32F6DA92A4D17CF00704870 /* ScrubSliderView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ScrubSliderView.swift; sourceTree = "<group>"; };
 		D32F6DAB2A4D1A6E00704870 /* BottomControls.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BottomControls.swift; sourceTree = "<group>"; };
+		4522B0000000000000000001 /* BottomBarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarLayout.swift; sourceTree = "<group>"; };
 		D32F6DAD2A4D1C0100704870 /* RenderAllFramesButton.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RenderAllFramesButton.swift; sourceTree = "<group>"; };
 		D32F6DAF2A4D2ADA00704870 /* RenderCurrentFrameButton.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RenderCurrentFrameButton.swift; sourceTree = "<group>"; };
 		D32F6DB12A4D2BF700704870 /* ApplyAllDecisionTreeButton.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplyAllDecisionTreeButton.swift; sourceTree = "<group>"; };
@@ -300,9 +304,11 @@
 		A7EB9C1AD64B213249D4C7EF /* AlignmentExamplesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignmentExamplesTests.swift; sourceTree = "<group>"; };
 		A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonPaintStateFailureTests.swift; sourceTree = "<group>"; };
 		A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierEditFailureTests.swift; sourceTree = "<group>"; };
+		A7FBB9520000000000453301 /* RenderWaitsForSavesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderWaitsForSavesTests.swift; sourceTree = "<group>"; };
 		A7FBB9520000000000453501 /* TrashFinalImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashFinalImageTests.swift; sourceTree = "<group>"; };
 		A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlignmentWindowTextsTests.swift; sourceTree = "<group>"; };
 		A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomStatusTests.swift; sourceTree = "<group>"; };
+		4522B0000000000000000003 /* BottomBarLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomBarLayoutTests.swift; sourceTree = "<group>"; };
 		A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingPauseTests.swift; sourceTree = "<group>"; };
 		D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameImageLoaderTests.swift; sourceTree = "<group>"; };
 		D3A1000851000000000000A2 /* OutlierWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlierWindowTests.swift; sourceTree = "<group>"; };
@@ -578,6 +584,7 @@
 				D32F6DAF2A4D2ADA00704870 /* RenderCurrentFrameButton.swift */,
 				D32F6DAD2A4D1C0100704870 /* RenderAllFramesButton.swift */,
 				D32F6DAB2A4D1A6E00704870 /* BottomControls.swift */,
+				4522B0000000000000000001 /* BottomBarLayout.swift */,
 				D32F6DA92A4D17CF00704870 /* ScrubSliderView.swift */,
 				D33FFC292A2E1A8900F38194 /* OutlierGroupViewModel.swift */,
 				D33FFC272A2D4F7E00F38194 /* FilmstripView.swift */,
@@ -642,8 +649,10 @@
 				A7FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift */,
 				A7FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift */,
 				A7FBB9520000000000359401 /* OutlierEditFailureTests.swift */,
+				A7FBB9520000000000453301 /* RenderWaitsForSavesTests.swift */,
 				A7FBB9520000000000453501 /* TrashFinalImageTests.swift */,
 				A7E9733680EC9CCC730BC7CE /* BottomStatusTests.swift */,
+				4522B0000000000000000003 /* BottomBarLayoutTests.swift */,
 				A71508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift */,
 				D3A100012FB0000100000004 /* FrameImageLoaderTests.swift */,
 				D3A1000838000000000000A2 /* ImageDeletionTests.swift */,
@@ -985,6 +994,7 @@
 				D392EB192E101CDF0020E16A /* KeepAllButton.swift in Sources */,
 				D39EEDF42C027AD800DD5BC4 /* ClearUndecidedButton.swift in Sources */,
 				D32F6DAC2A4D1A6E00704870 /* BottomControls.swift in Sources */,
+				4522B0000000000000000002 /* BottomBarLayout.swift in Sources */,
 				D3FBFA1F2CE8FF0500A23FC6 /* ImageSequenceViewModel.swift in Sources */,
 				D392EB6D2E16C6940020E16A /* Space.swift in Sources */,
 				D32425812EE5075000CEF78F /* StartupView.swift in Sources */,
@@ -1015,8 +1025,10 @@
 				A8FBB673048ADB96BE7741FB /* AlignmentWindowTextsTests.swift in Sources */,
 				A8FBB9520000000000852001 /* HorizonPaintStateFailureTests.swift in Sources */,
 				A8FBB9520000000000359401 /* OutlierEditFailureTests.swift in Sources */,
+				A8FBB9520000000000453301 /* RenderWaitsForSavesTests.swift in Sources */,
 				A8FBB9520000000000453501 /* TrashFinalImageTests.swift in Sources */,
 				A8E9733680EC9CCC730BC7CE /* BottomStatusTests.swift in Sources */,
+				4522B0000000000000000004 /* BottomBarLayoutTests.swift in Sources */,
 				A81508A0B1C2D3E4F5061728 /* ProcessingPauseTests.swift in Sources */,
 				D3A100012FB0000100000003 /* FrameImageLoaderTests.swift in Sources */,
 				D3A1000838000000000000A1 /* ImageDeletionTests.swift in Sources */,

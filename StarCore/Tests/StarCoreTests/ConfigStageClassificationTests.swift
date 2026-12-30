@@ -68,6 +68,10 @@ final class ConfigStageClassificationTests: XCTestCase {
         "renderVideoAfterProcessing": .videoEncoding,
         "hasAudio": .videoEncoding,
         "sourceVideoPath": .videoEncoding,       // read by the cleanup after a render
+        "videoColorSpace": .videoEncoding,       // facts about the source, carried by a render
+        "videoColorPrimaries": .videoEncoding,
+        "videoColorTransfer": .videoEncoding,
+        "videoColorRange": .videoEncoding,
 
         "writeOutlierGroupFiles": .extraFiles,
         "writeOutlierClassificationValues": .extraFiles,

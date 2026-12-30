@@ -22,12 +22,18 @@ import com.star.desktop.domain.HorizonSubmissionUploads
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.theme.StarColors
 
-internal fun horizonUploadText(state: HorizonSubmissionUploads.State): String = when (state) {
-    HorizonSubmissionUploads.State.Preparing -> localized("ui.horizon_submission.upload.preparing")
-    is HorizonSubmissionUploads.State.Uploading -> localized("ui.horizon_submission.upload.uploading", state.percent)
+internal fun horizonUploadText(state: HorizonSubmissionUploads.State, horizonCount: Int = 1): String = when (state) {
+    HorizonSubmissionUploads.State.Preparing ->
+        if (horizonCount > 1) localized("ui.horizon_submission.upload.preparing_many", horizonCount)
+        else localized("ui.horizon_submission.upload.preparing")
+    is HorizonSubmissionUploads.State.Uploading ->
+        if (horizonCount > 1) localized("ui.horizon_submission.upload.uploading_many", horizonCount, state.percent)
+        else localized("ui.horizon_submission.upload.uploading", state.percent)
     HorizonSubmissionUploads.State.Waiting -> localized("ui.horizon_submission.upload.waiting")
     HorizonSubmissionUploads.State.Finishing -> localized("ui.horizon_submission.upload.finishing")
-    is HorizonSubmissionUploads.State.Done -> localized("ui.horizon_submission.upload.done", state.id)
+    is HorizonSubmissionUploads.State.Done ->
+        if (horizonCount > 1) localized("ui.horizon_submission.upload.done_many", horizonCount, state.id)
+        else localized("ui.horizon_submission.upload.done", state.id)
     is HorizonSubmissionUploads.State.Failed -> localized("ui.horizon_submission.upload.failed", state.reason)
 }
 
@@ -49,7 +55,7 @@ fun HorizonUploadIndicator(items: List<HorizonSubmissionUploads.Item>, onDismiss
                 if (!state.isTerminal) StarSpinner(Modifier.size(16.dp), color = StarColors.accent, strokeWidth = 2.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SelectionContainer {
-                        Text(horizonUploadText(state), color = StarColors.textPrimary, fontSize = 13.sp, modifier = Modifier.testTag("horizon_upload.status"))
+                        Text(horizonUploadText(state, item.horizonCount), color = StarColors.textPrimary, fontSize = 13.sp, modifier = Modifier.testTag("horizon_upload.status"))
                     }
                     if (state is HorizonSubmissionUploads.State.Failed && state.retryable) {
                         Text(localized("ui.horizon_submission.upload.retry_later"), color = StarColors.textSecondary, fontSize = 13.sp)

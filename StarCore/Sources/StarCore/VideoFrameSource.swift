@@ -95,6 +95,8 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
     public private(set) var countIsExact: Bool
 
     private let ffmpegPath: String
+    /// Converts with the source's matrix and range, the ones a render assumes (`VideoColor.decodeFilter`).
+    private let decodeFilter: String?
     /// Cancels the background read of the timestamp table.
     private let tableRead = ChildCancellation()
     private let book: FrameAvailabilityBook
@@ -173,6 +175,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
          existingFrames: IndexSet,
          createdOutputFolder: Bool,
          ffmpegPath: String = ToolPaths.ffmpeg,
+         decodeFilter: String? = nil,
          loadsTimes: Bool = false)
     {
         self.videoPath = videoPath
@@ -186,6 +189,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
         self.digits = digits
         self.createdOutputFolder = createdOutputFolder
         self.ffmpegPath = ffmpegPath
+        self.decodeFilter = decodeFilter
         self.startingCount = frameCount
         self.exactCountExpected = countIsExact ? frameCount : nil
         self.book = FrameAvailabilityBook(frameCount: frameCount, available: existingFrames)
@@ -611,6 +615,7 @@ public final class VideoFrameSource: FrameSource, @unchecked Sendable {
             arguments += ["-ss", String(format: "%.6f", seek)]
         }
         arguments += ["-i", videoPath]
+        if let decodeFilter { arguments += ["-vf", decodeFilter] }
         var output = format.ffmpegOutputArguments(in: staging, digits: digits)
         // `-fps_mode passthrough`: one picture out for every picture decoded, so a jump and the sweep select exactly the same
         // frames.  image2's default is to duplicate and drop frames to hold a constant rate, which a seek would not reproduce on a

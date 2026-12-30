@@ -7,7 +7,10 @@ public enum MultiChoicePaintType: String, Equatable, CaseIterable {
     case keep
 
     var localizedName: String {
-        localized("multi_paint.\(rawValue)")
+        switch self {
+        case .remove: localized("multi_paint.remove")
+        case .keep: localized("multi_paint.keep")
+        }
     }
 }
 
