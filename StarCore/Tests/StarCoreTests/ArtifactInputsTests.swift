@@ -1032,19 +1032,24 @@ final class ArtifactInputsTests: XCTestCase {
                          .staleStages(comparedTo: before), [])
     }
 
-    /// Such a record was made by version 1, before the blob steps scaled with the frame's size.
-    func testARecordFromOutlierVersionOneRebuildsTheOutliersAndOutputOnly() {
+    /// A record from an earlier version is rebuilt; one without the version key was made by
+    /// version 1.  One without only the steps digest is not a change on that account.
+    func testARecordFromAnEarlierOutlierVersionRebuildsTheOutliersAndOutputOnly() {
         for type in DetectionType.allCases {
             var c = customConfig()
             c.detectionType = type
             let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
             XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
                            "\(ArtifactInputs.outlierAlgorithmVersion)")
-            let one = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: "1")
-            XCTAssertEqual(current.staleStages(comparedTo: one), [.outliers, .output], "\(type)")
+            for earlier in ["1", "2"] {
+                let older = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: earlier)
+                XCTAssertEqual(current.staleStages(comparedTo: older), [.outliers, .output], "\(type)")
+            }
             var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
             old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
             XCTAssertEqual(current.staleStages(comparedTo: old), [.outliers, .output], "\(type)")
+            let undigested = record(current, withOutlierInput: "customStepsDigest", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: undigested), [], "\(type)")
         }
     }
 

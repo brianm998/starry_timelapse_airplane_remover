@@ -1381,5 +1381,6 @@
   "ui.horizon_submission.scope.frame": "Alleen dit beeld",
   "ui.horizon_submission.use_set": "Gegevens van de reeks gebruiken",
   "error.invalid_frame_rate": "Ongeldige beeldfrequentie: {0}",
-  "ui.blob_reference_size_note": "Groottes en afstanden gelden voor beelden van 6000 pixels aan de lange zijde en worden geschaald naar de beelden van deze reeks."
+  "ui.blob_reference_size_note": "Groottes en afstanden gelden voor beelden van 6000 pixels aan de lange zijde en worden geschaald naar de beelden van deze reeks.",
+  "ui.blob_arg.min_pixel_intensity": "Pixels in het verschilbeeld met een kleinere intensiteitsverandering dan dit kunnen geen vlekken beginnen.\nLagere waarden geven meer vlekken.\nBij een ruizig frame stijgt het niveau mee met de ruis."
 }

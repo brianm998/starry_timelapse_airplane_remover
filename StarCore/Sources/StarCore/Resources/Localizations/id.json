@@ -1381,5 +1381,6 @@
   "ui.horizon_submission.scope.frame": "Hanya bingkai ini",
   "ui.horizon_submission.use_set": "Gunakan rincian set",
   "error.invalid_frame_rate": "Laju bingkai tidak valid: {0}",
-  "ui.blob_reference_size_note": "Ukuran dan jarak diberikan untuk bingkai dengan sisi panjang 6000 piksel, lalu diskalakan agar sesuai dengan bingkai urutan ini."
+  "ui.blob_reference_size_note": "Ukuran dan jarak diberikan untuk bingkai dengan sisi panjang 6000 piksel, lalu diskalakan agar sesuai dengan bingkai urutan ini.",
+  "ui.blob_arg.min_pixel_intensity": "Piksel pada gambar pengurangan yang perubahan intensitasnya lebih kecil dari ini tidak dapat memulai bercak.\nNilai lebih rendah menghasilkan lebih banyak bercak.\nPada bingkai yang berderau, ambang ini naik mengikuti derau."
 }

@@ -1381,5 +1381,6 @@
   "ui.horizon_submission.scope.frame": "Only this frame",
   "ui.horizon_submission.use_set": "Use the set's details",
   "error.invalid_frame_rate": "Invalid frame rate: {0}",
-  "ui.blob_reference_size_note": "Sizes and distances are given for frames 6000 pixels on the long side, and are scaled to fit this sequence's frames."
+  "ui.blob_reference_size_note": "Sizes and distances are given for frames 6000 pixels on the long side, and are scaled to fit this sequence's frames.",
+  "ui.blob_arg.min_pixel_intensity": "Pixels in the subtraction image with less changed intensity than this cannot start blobs.\nLower values give more blobs.\nOn a noisy frame the level rises with the noise."
 }

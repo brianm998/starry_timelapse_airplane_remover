@@ -1381,5 +1381,6 @@
   "ui.horizon_submission.scope.frame": "Chỉ khung này",
   "ui.horizon_submission.use_set": "Dùng thông tin của cả bộ",
   "error.invalid_frame_rate": "Tốc độ khung hình không hợp lệ: {0}",
-  "ui.blob_reference_size_note": "Kích thước và khoảng cách được nêu cho khung hình có cạnh dài 6000 pixel, và được co giãn theo khung hình của chuỗi này."
+  "ui.blob_reference_size_note": "Kích thước và khoảng cách được nêu cho khung hình có cạnh dài 6000 pixel, và được co giãn theo khung hình của chuỗi này.",
+  "ui.blob_arg.min_pixel_intensity": "Các điểm ảnh trong ảnh hiệu có độ thay đổi cường độ nhỏ hơn giá trị này không thể khởi tạo đốm.\nGiá trị thấp hơn cho nhiều đốm hơn.\nVới khung hình nhiễu, mức này tăng theo độ nhiễu."
 }

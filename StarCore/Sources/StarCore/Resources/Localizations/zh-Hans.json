@@ -1381,5 +1381,6 @@
   "ui.horizon_submission.scope.frame": "仅此帧",
   "ui.horizon_submission.use_set": "使用整组的设置",
   "error.invalid_frame_rate": "无效的帧率：{0}",
-  "ui.blob_reference_size_note": "尺寸和距离以长边 6000 像素的帧为基准，并按此序列的帧大小进行缩放。"
+  "ui.blob_reference_size_note": "尺寸和距离以长边 6000 像素的帧为基准，并按此序列的帧大小进行缩放。",
+  "ui.blob_arg.min_pixel_intensity": "差值图像中强度变化小于此值的像素不能作为斑点的起点。\n值越低，斑点越多。\n在噪点较多的帧上，该阈值会随噪点升高。"
 }

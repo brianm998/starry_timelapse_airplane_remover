@@ -5,12 +5,16 @@
 #
 # Needs: cli built (cli/.build/release/star), trail_tools built (trail_tools/.build/release/star-removal-verify),
 # test data fetched (test_data/fetch.sh a7sii_10 a7sii_10_crop16).
+# MEASURE_TEMP=1 keeps each run's temporary files in <out>/<run>/temp (tens of GB for the 16-bit sets), lets the verifier
+# judge each trail by gherkin/removal-thresholds.json, say why one was missed (the "diagnosis" of a failing object in
+# report.json) and check gherkin/removal-pins.json.
+# STAR_BIN=<path> measures another build of star, to compare two builds.
 set -uo pipefail
 # Holds star on a very large machine well under all of its memory (README.md); a value already set wins.
 export STAR_MEMORY_LIMIT_MB="${STAR_MEMORY_LIMIT_MB:-16384}"
 os="${1:?os label}"; out="$(mkdir -p "$2" && cd "$2" && pwd)"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-star="$repo/cli/.build/release/star"
+star="${STAR_BIN:-$repo/cli/.build/release/star}"
 verify="$repo/trail_tools/.build/release/star-removal-verify"
 cache="${STAR_TEST_DATA:-$repo/.test-data}"
 [ -x "$star" ] && [ -x "$verify" ] || { echo "star or star-removal-verify is not built" >&2; exit 2; }
@@ -54,6 +58,7 @@ for spec in "${runs[@]}"; do
   flags=()
   [ "$tag" = "cpu" ] && flags+=(--no-use-gpu --no-use-gpu-for-sift --no-use-gpu-for-akaze)
   [ "$ds" = "a7sii_10_crop16" ] && flags+=(--no-horizon)   # sky only
+  [ "${MEASURE_TEMP:-}" = "1" ] && flags+=(-w --keep-temp-files)
   start=$(date +%s)
   "$star" -l info -c "$method" ${flags[@]+"${flags[@]}"} -o "$work/out" "$work/seq" > "$run/star.log" 2>&1
   rc=$?
@@ -61,7 +66,13 @@ for spec in "${runs[@]}"; do
   grep -aE "GPU acceleration|Metal|OpenCL" "$run/star.log" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | sort -u > "$run/gpu.txt"
   outdir="$(ls -d "$work"/out/*star-v-* 2>/dev/null | head -1)"
   if [ "$rc" -ne 0 ] || [ -z "$outdir" ]; then echo "star failed: $name" >&2; failed=1; rm -rf "$work"; continue; fi
-  "$verify" --input "$cache/$ds" --output "$outdir" --labels "$cache/$ds/labels.json" \
+  diag=()
+  if [ "${MEASURE_TEMP:-}" = "1" ]; then
+    temp="$(find "$work" -type d -name 'star_temp_*' | head -1)"
+    if [ -n "$temp" ]; then rm -rf "$run/temp"; mv "$temp" "$run/temp"; diag+=(--temp "$run/temp" --pins "$repo/gherkin/removal-pins.json" --thresholds "$repo/gherkin/removal-thresholds.json")
+    else echo "no star_temp directory: $name" >&2; failed=1; fi
+  fi
+  "$verify" ${diag[@]+"${diag[@]}"} --input "$cache/$ds" --output "$outdir" --labels "$cache/$ds/labels.json" \
     --expect "airplane=removed,satellite=removed" --stars $extra --clean-method "$method" --dataset "$ds" \
     --report "$run/report.json" --crops "$run/crops" --report-only > "$run/verify.txt" 2>&1 || { echo "verifier failed: $name" >&2; failed=1; }
   rm -rf "$work"

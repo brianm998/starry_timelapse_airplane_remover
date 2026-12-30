@@ -886,10 +886,12 @@ public struct ImageAccessor: Sendable {
     public func deleteImage(
       frameIndex: Int,
       ofType imageType: FrameViewMode,
-      atSize size: ImageDisplaySize
+      atSize size: ImageDisplaySize,
+      keepingAlignedReference: Bool = false
     ) throws {
-        // the saved aligned reference is made of these, and goes with them
-        if size == .original,
+        // the saved aligned reference is made of these, and goes with them, unless only the
+        // subtraction is stale, which the reference does not come from
+        if size == .original, !keepingAlignedReference,
            imageType == .starAligned || imageType == .earthAligned || imageType == .subtraction
         {
             AlignedReferenceStore.remove(frameIndex: frameIndex, config: config)
