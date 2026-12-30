@@ -25,8 +25,6 @@ on:
     - cron: '41 */2 * * *'
 
 permissions:
-  actions: write
-  checks: read
   contents: read
 
 jobs:
@@ -42,6 +40,10 @@ jobs:
       || github.event.workflow_run.path == '.github/workflows/gherkin.yml'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: write   # reruns failed jobs
+      checks: read
+      contents: read
     steps:
       # the default branch's code, never the triggering run's head
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

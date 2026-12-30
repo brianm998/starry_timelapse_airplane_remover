@@ -31,31 +31,31 @@ object ViewModes {
         all.filter { it == FrameViewMode.VIEW_ORIGINAL || it == FrameViewMode.VIEW_PROCESSED || it in available }
 
     /** The mode's macOS case name (`FrameViewMode.rawValue`), which the grid's `grid.show.<name>` test tags use. */
-    internal fun name(mode: FrameViewMode): String? = key(mode)
+    internal fun name(mode: FrameViewMode): String? = key(mode)?.removePrefix("view_mode.")
 
     /** The catalogue entry for the mode's name (`view_mode.<macOS case name>`). */
     private fun key(mode: FrameViewMode): String? = when (mode) {
-        FrameViewMode.VIEW_ORIGINAL -> "original"
-        FrameViewMode.VIEW_HORIZON -> "horizon"
-        FrameViewMode.VIEW_MERGED_HORIZON -> "mergedHorizon"
-        FrameViewMode.VIEW_USER_HORIZON -> "userHorizon"
-        FrameViewMode.VIEW_CONSENSUS_HORIZON -> "consensusHorizon"
-        FrameViewMode.VIEW_STAR_ALIGNED -> "starAligned"
-        FrameViewMode.VIEW_FAILED_STAR_ALIGNED -> "failedStarAligned"
-        FrameViewMode.VIEW_EARTH_ALIGNED -> "earthAligned"
-        FrameViewMode.VIEW_FAILED_EARTH_ALIGNED -> "failedEarthAligned"
-        FrameViewMode.VIEW_SUBTRACTION -> "subtraction"
-        FrameViewMode.VIEW_BLOBS -> "blobs"
-        FrameViewMode.VIEW_VALIDATION -> "validation"
-        FrameViewMode.VIEW_REMOVE_MASK -> "removeMask"
-        FrameViewMode.VIEW_AUTO_PROCESSED -> "autoProcessed"
-        FrameViewMode.VIEW_AUTO_SELECTIVE_PROCESSED -> "autoSelectiveProcessed"
-        FrameViewMode.VIEW_SELECTIVE_PROCESSED -> "selectiveProcessed"
-        FrameViewMode.VIEW_DIRTY_PROCESSED -> "dirtyProcessed"
-        FrameViewMode.VIEW_PROCESSED -> "final"
+        FrameViewMode.VIEW_ORIGINAL -> "view_mode.original"
+        FrameViewMode.VIEW_HORIZON -> "view_mode.horizon"
+        FrameViewMode.VIEW_MERGED_HORIZON -> "view_mode.mergedHorizon"
+        FrameViewMode.VIEW_USER_HORIZON -> "view_mode.userHorizon"
+        FrameViewMode.VIEW_CONSENSUS_HORIZON -> "view_mode.consensusHorizon"
+        FrameViewMode.VIEW_STAR_ALIGNED -> "view_mode.starAligned"
+        FrameViewMode.VIEW_FAILED_STAR_ALIGNED -> "view_mode.failedStarAligned"
+        FrameViewMode.VIEW_EARTH_ALIGNED -> "view_mode.earthAligned"
+        FrameViewMode.VIEW_FAILED_EARTH_ALIGNED -> "view_mode.failedEarthAligned"
+        FrameViewMode.VIEW_SUBTRACTION -> "view_mode.subtraction"
+        FrameViewMode.VIEW_BLOBS -> "view_mode.blobs"
+        FrameViewMode.VIEW_VALIDATION -> "view_mode.validation"
+        FrameViewMode.VIEW_REMOVE_MASK -> "view_mode.removeMask"
+        FrameViewMode.VIEW_AUTO_PROCESSED -> "view_mode.autoProcessed"
+        FrameViewMode.VIEW_AUTO_SELECTIVE_PROCESSED -> "view_mode.autoSelectiveProcessed"
+        FrameViewMode.VIEW_SELECTIVE_PROCESSED -> "view_mode.selectiveProcessed"
+        FrameViewMode.VIEW_DIRTY_PROCESSED -> "view_mode.dirtyProcessed"
+        FrameViewMode.VIEW_PROCESSED -> "view_mode.final"
         FrameViewMode.UNRECOGNIZED -> null
     }
 
     /** The mode's name in the user's language ("final processed frame"). */
-    fun longName(mode: FrameViewMode): String = key(mode)?.let { localized("view_mode.$it") } ?: ""
+    fun longName(mode: FrameViewMode): String = key(mode)?.let { localized(it) } ?: ""
 }

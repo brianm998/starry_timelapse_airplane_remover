@@ -10,7 +10,13 @@ public enum FastAdvancementType: String, Equatable, CaseIterable, Sendable {
     case toNextUnknown
     
     var localizedName: String {
-        localized("fast_advancement.\(rawValue)")
+        switch self {
+        case .normal: localized("fast_advancement.normal")
+        case .skipEmpties: localized("fast_advancement.skipEmpties")
+        case .toNextPositive: localized("fast_advancement.toNextPositive")
+        case .toNextNegative: localized("fast_advancement.toNextNegative")
+        case .toNextUnknown: localized("fast_advancement.toNextUnknown")
+        }
     }
 }
 

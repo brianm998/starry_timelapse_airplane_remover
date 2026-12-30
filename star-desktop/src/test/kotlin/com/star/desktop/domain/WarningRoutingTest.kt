@@ -77,6 +77,13 @@ class WarningRoutingTest {
         assertNull(WarningRouting.reset(other, openingNext = true).banner)
     }
 
+    /** A variable frame rate is reported while the video is being opened, as a short one is. */
+    @Test fun aVariableRateWarningOutlivesTheResetThatShowsItsSequence() {
+        val evened = WarningRouting.report(start, warning("videoTimingEvened"), 10)
+        assertSame(evened.banner, WarningRouting.reset(evened, openingNext = true).banner)
+        assertNull(WarningRouting.reset(evened).banner)
+    }
+
     @Test fun theTimerComesTheBannerDownOnlyIfItIsStillThatBanner() {
         val first = WarningRouting.report(start, warning("memoryPressure", passing = true), 10)
         val firstBanner = first.banner!!
