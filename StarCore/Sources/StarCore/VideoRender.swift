@@ -26,7 +26,7 @@ public func renderOutputVideo(
     let videoInfo = VideoInfo(frameRate: config.frameRate, codec: config.codec, encoder: config.encoder,
                               pixelFormat: config.pixelFormat, muxer: config.muxer, hasAudio: config.hasAudio,
                               color: config.videoColor, lines: config.videoLines)
-    guard videoInfo.frameRate.rawValue > 0 else { throw "invalid frame rate \(videoInfo.frameRate.rawValue)" }
+    guard videoInfo.frameRate.rawValue > 0 else { throw localized("error.invalid_frame_rate", videoInfo.frameRate.rawString) }
 
     let target = videoPath ?? VideoExport.defaultOutputPath(config: config, muxer: videoInfo.muxer)
     let frameDir = config.outputSequenceDirname

@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "すべてのフレーム",
   "ui.horizon_submission.scope.frame": "このフレームのみ",
   "ui.horizon_submission.use_set": "全体の設定を使う",
+  "error.invalid_frame_rate": "無効なフレームレート: {0}",
   "ui.blob_reference_size_note": "サイズと距離は長辺が 6000 ピクセルのフレームを基準にした値で、このシーケンスのフレームに合わせて拡大縮小されます。"
 }

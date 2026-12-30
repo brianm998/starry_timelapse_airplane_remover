@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "Todos los fotogramas",
   "ui.horizon_submission.scope.frame": "Solo este fotograma",
   "ui.horizon_submission.use_set": "Usar los datos del conjunto",
+  "error.invalid_frame_rate": "Frecuencia de fotogramas no válida: {0}",
   "ui.blob_reference_size_note": "Los tamaños y las distancias se indican para fotogramas de 6000 píxeles en el lado largo y se escalan a los fotogramas de esta secuencia."
 }

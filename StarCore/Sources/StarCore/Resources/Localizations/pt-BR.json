@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "Todos os quadros",
   "ui.horizon_submission.scope.frame": "Somente este quadro",
   "ui.horizon_submission.use_set": "Usar os dados do conjunto",
+  "error.invalid_frame_rate": "Taxa de quadros inválida: {0}",
   "ui.blob_reference_size_note": "Os tamanhos e as distâncias são dados para quadros com 6000 pixels no lado maior e são ajustados em escala aos quadros desta sequência."
 }

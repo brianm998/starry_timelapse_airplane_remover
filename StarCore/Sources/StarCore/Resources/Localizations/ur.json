@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "تمام فریم",
   "ui.horizon_submission.scope.frame": "صرف یہ فریم",
   "ui.horizon_submission.use_set": "پورے سیٹ کی تفصیلات استعمال کریں",
+  "error.invalid_frame_rate": "غلط فریم ریٹ: {0}",
   "ui.blob_reference_size_note": "سائز اور فاصلے لمبی طرف 6000 پکسل والے فریموں کے لیے دیے گئے ہیں، اور اس سیکوئنس کے فریموں کے مطابق اسکیل کیے جاتے ہیں۔"
 }
