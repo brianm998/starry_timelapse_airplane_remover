@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Séquence déjà ouverte",
   "ui.sequence_in_use_advice": "L’ouvrir ici aussi peut écraser ses réglages ou ses fichiers de travail. Ne l’ouvrez quand même que si l’autre copie ne l’utilise plus.",
   "cli.working_files_kept_partial_run": "Les fichiers de travail ont été conservés, car --last-frame a arrêté l'exécution avant la fin de la séquence.",
-  "ui.open_anyway": "Ouvrir quand même"
+  "ui.open_anyway": "Ouvrir quand même",
+  "ui.extraction_stopped": "L'extraction de la vidéo a été arrêtée."
 }

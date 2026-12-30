@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Sekwencja jest już otwarta",
   "ui.sequence_in_use_advice": "Otwarcie jej także tutaj może nadpisać jej ustawienia lub pliki robocze. Otwórz ją mimo to tylko wtedy, gdy druga kopia już z niej nie korzysta.",
   "cli.working_files_kept_partial_run": "Pliki robocze zostały zachowane, ponieważ --last-frame zatrzymał przebieg przed końcem sekwencji.",
-  "ui.open_anyway": "Otwórz mimo to"
+  "ui.open_anyway": "Otwórz mimo to",
+  "ui.extraction_stopped": "Wyodrębnianie wideo zostało zatrzymane."
 }

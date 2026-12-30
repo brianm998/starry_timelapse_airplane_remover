@@ -187,6 +187,92 @@ final class FrameSourceTests: XCTestCase {
         do { try await task.value; XCTFail("should have thrown") } catch { XCTAssertTrue(error is CancellationError) }
         XCTAssertTrue(book.waitingFrames.isEmpty)
     }
+
+    func testAfterAStopAMissingFrameFailsAtOnceAndAnAvailableOneSucceeds() {
+        let book = FrameAvailabilityBook(frameCount: 10, available: IndexSet(integer: 2))
+        book.cancelAll()
+        let missing = LockedBox("")
+        _ = book.addWaiter(5) { result in
+            if case .failure(let error) = result, error is CancellationError { missing.set("cancelled") } else { missing.set("other") }
+        }
+        XCTAssertEqual(missing.get(), "cancelled")
+        XCTAssertTrue(book.waitingFrames.isEmpty)
+        let present = LockedBox(false)
+        _ = book.addWaiter(2) { if case .success = $0 { present.set(true) } }
+        XCTAssertTrue(present.get())
+        XCTAssertEqual(book.availability(2), .available)
+        XCTAssertEqual(book.availability(5), .failed(localized("ui.extraction_stopped")))
+    }
+
+    func testTheBlockingWaitReturnsAfterAStop() {
+        let book = FrameAvailabilityBook(frameCount: 10)
+        let source = BookOnlySource(book: book)
+        let before = expectation(description: "a wait begun before the stop")
+        DispatchQueue.global().async {
+            do { try source.waitUntilAvailableBlocking(4); XCTFail("should have thrown") } catch { XCTAssertTrue(error is CancellationError) }
+            before.fulfill()
+        }
+        while book.waitingFrames.isEmpty { usleep(1000) }
+        book.cancelAll()
+        let after = expectation(description: "a wait begun after the stop")
+        DispatchQueue.global().async {
+            do { try source.waitUntilAvailableBlocking(5); XCTFail("should have thrown") } catch { XCTAssertTrue(error is CancellationError) }
+            after.fulfill()
+        }
+        wait(for: [before, after], timeout: 1)
+    }
+
+    func testASubscriberAfterAStopGetsAStreamThatEnds() {
+        let book = FrameAvailabilityBook(frameCount: 10)
+        book.cancelAll()
+        let stream = book.events { FrameExtractionProgress(extracted: 0, total: 10, isComplete: false) }
+        let ended = expectation(description: "the stream ends")
+        let reading = Task {
+            for await _ in stream {}
+            if !Task.isCancelled { ended.fulfill() }
+        }
+        wait(for: [ended], timeout: 1)
+        reading.cancel()
+    }
+
+    func testManyWaitsRacingOneStopAllFinish() {
+        for _ in 0..<50 {
+            let book = FrameAvailabilityBook(frameCount: 64)
+            let finished = expectation(description: "every wait finishes, once")
+            finished.expectedFulfillmentCount = 65
+            finished.assertForOverFulfill = true
+            DispatchQueue.global().async {
+                DispatchQueue.concurrentPerform(iterations: 65) { i in
+                    if i == 32 {
+                        book.cancelAll()
+                        finished.fulfill()
+                    } else {
+                        _ = book.addWaiter(i < 32 ? i : i - 1) { _ in finished.fulfill() }
+                    }
+                }
+            }
+            guard XCTWaiter().wait(for: [finished], timeout: 5) == .completed else { return XCTFail("a wait was left behind") }
+            XCTAssertTrue(book.waitingFrames.isEmpty)
+        }
+    }
+
+    func testTheLoaderDoesNotReadAFrameThatWillNotCome() throws {
+        let book = FrameAvailabilityBook(frameCount: 10)
+        let source = BookOnlySource(book: book)
+        let store = DecodedFrameStore()
+        let decodes = LockedBox(0)
+        store.decoder = { _ in decodes.withValue { $0 += 1 }; return nil }
+        store.register(source: source, folder: "/x")
+        book.cancelAll()
+        let path = source.path(forFrame: 3)
+        let loaded = expectation(description: "the load returns")
+        DispatchQueue.global().async {
+            XCTAssertNil(store.load(path))
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 1)
+        XCTAssertEqual(decodes.get(), 0)
+    }
 }
 
 /// The part of a source the async wait needs, over a bare book.
@@ -194,7 +280,7 @@ private final class BookOnlySource: FrameSource, @unchecked Sendable {
     let book: FrameAvailabilityBook
     init(book: FrameAvailabilityBook) { self.book = book }
     var frameCount: Int { book.frameCount }
-    func path(forFrame index: Int) -> String { "/x/\(index)" }
+    func path(forFrame index: Int) -> String { "/x/\(FrameNaming.baseName(forFrame: index, digits: 4)).tif" }
     func isAvailable(_ index: Int) -> Bool { book.isAvailable(index) }
     func availability(_ index: Int) -> FrameAvailability { book.availability(index) }
     var availableFrames: IndexSet { book.availableSet }
