@@ -93,7 +93,7 @@ struct ImageSequenceView: View {
               .padding([.bottom, .leading, .trailing])
               .background(viewModel.backgroundColor)
 
-            TabCatcher { viewModel.toggleSidePanels() }
+            TabCatcher { viewModel.handleTab() }
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
         }
@@ -162,7 +162,7 @@ struct ImageSequenceView: View {
         // cannot become part of this window's minimum size — the same reason the warning
         // banner in `ContentView` is one.  Conditioned on the run still being live, so a
         // run that finishes or is stopped takes the modal with it.
-          .environment(\.hotkeysEnabled, !viewModel.isProcessingModalUp)
+          .environment(\.hotkeysEnabled, !viewModel.isDialogUp)
           .overlay {
               if viewModel.processingModalShowing,
                  viewModel.isProcessingFrames
