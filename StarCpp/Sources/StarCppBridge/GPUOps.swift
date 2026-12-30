@@ -301,13 +301,14 @@ public enum GPUOps {
                                          outlierThreshold: outlierThreshold, includeAll: includeAll,
                                          dst: dst)
           },
-          { base, neighbours, neighbourCount, homographies, outlierThreshold, includeAll, dst in
+          { base, neighbours, neighbourCount, homographies, outlierThreshold, includeAll, groundMask, dst in
               guard let backend = activeBackend, let base, let neighbours, let homographies, let dst,
                     neighbourCount > 0
               else { return false }
               return backend.alignedMerge(base: base, neighbours: neighbours,
                                           neighbourCount: Int(neighbourCount), homographies: homographies,
-                                          outlierThreshold: outlierThreshold, includeAll: includeAll, dst: dst)
+                                          outlierThreshold: outlierThreshold, includeAll: includeAll,
+                                          groundMask: groundMask, dst: dst)
           }
         )
         // Separate registration call, deliberately — see GPUOps_C.h: this backend
@@ -907,14 +908,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
         // The coverage plane, when there is one, is bound like one more input. It
         // has to describe exactly these sources, or it would skip real samples.
         if let misses {
-            guard Int(mat_wrapper_rows(misses)) == format.rows, Int(mat_wrapper_cols(misses)) == format.cols,
-                  mat_wrapper_channels(misses) == 1, mat_wrapper_bits_per_component(misses) == 8,
-                  let pointer = mat_wrapper_data_ptr(misses)
-            else { return false }
-            let step = Int(mat_wrapper_step(misses))
-            guard step >= format.cols else { return false }
-            planes.append(MergePlane(pointer: pointer, step: step,
-                                     length: (format.rows - 1) * step + format.cols))
+            guard let plane = format.bytePlane(of: misses) else { return false }
+            planes.append(plane)
         }
 
         var images = (0..<count).compactMap { sources[$0] } + [dst]
@@ -1020,20 +1015,25 @@ private final class MetalGPUBackend: @unchecked Sendable {
     /// this by construction rather than this function silently dropping a
     /// mismatched one, since a dropped neighbour here would make the GPU and
     /// CPU paths disagree about which neighbours contributed.
+    ///
+    /// `groundMask` (8-bit, one channel, 255 = sky) is bound like one more input:
+    /// see `GPUAlignedMergeFunc` in GPUOps_C.h for the rule.
     func alignedMerge(base: MatWrapperRef, neighbours: UnsafeMutablePointer<MatWrapperRef?>,
                       neighbourCount: Int, homographies: UnsafePointer<Double>,
-                      outlierThreshold: Double, includeAll: Bool, dst: MatWrapperRef) -> Bool {
+                      outlierThreshold: Double, includeAll: Bool, groundMask: MatWrapperRef?,
+                      dst: MatWrapperRef) -> Bool {
         guard !GPUOps.mergeIsOff else { return false }
         return withGPUSlot(merge: true) {
             alignedMergeImpl(base: base, neighbours: neighbours, neighbourCount: neighbourCount,
                              homographies: homographies, outlierThreshold: outlierThreshold,
-                             includeAll: includeAll, dst: dst)
+                             includeAll: includeAll, groundMask: groundMask, dst: dst)
         }
     }
 
     private func alignedMergeImpl(base: MatWrapperRef, neighbours: UnsafeMutablePointer<MatWrapperRef?>,
                                   neighbourCount: Int, homographies: UnsafePointer<Double>,
-                                  outlierThreshold: Double, includeAll: Bool, dst: MatWrapperRef) -> Bool {
+                                  outlierThreshold: Double, includeAll: Bool,
+                                  groundMask: MatWrapperRef?, dst: MatWrapperRef) -> Bool {
         guard neighbourCount > 0, neighbourCount < Self.maxMergeSources,
               let format = MergeFormat(of: base)
         else { return false }
@@ -1061,7 +1061,16 @@ private final class MetalGPUBackend: @unchecked Sendable {
             for k in 0..<18 { hInv[i * 18 + k] = split[k] }
         }
 
-        let images = [base, dst] + (0..<neighbourCount).compactMap { neighbours[$0] }
+        // The ground mask, when there is one, is bound like one more input, after
+        // the neighbours.
+        let mask = includeAll ? nil : groundMask
+        if let mask {
+            guard let plane = format.bytePlane(of: mask) else { return false }
+            planes.append(plane)
+        }
+
+        var images = [base, dst] + (0..<neighbourCount).compactMap { neighbours[$0] }
+        if let mask { images.append(mask) }
         return runMerge(inputs: planes, dst: dstPlane, images: images, format: format) { encoder, bound in
             let bpc = format.bytesPerComponent
             var width = Int32(format.cols), height = Int32(format.rows), chans = Int32(format.channels)
@@ -1072,6 +1081,11 @@ private final class MetalGPUBackend: @unchecked Sendable {
             var count = Int32(neighbourCount)
             var threshold = Float(outlierThreshold)
             var includeAllFlag: Int32 = includeAll ? 1 : 0
+            // With no mask the base is bound in its place, only so that no declared
+            // buffer is ever left unbound.
+            let maskBinding = mask == nil ? bound.inputs[0] : bound.inputs[neighbourCount + 1]
+            var maskStep = Int32(maskBinding.step)
+            var hasMask: Int32 = mask == nil ? 0 : 1
 
             encoder.setComputePipelineState(pipeline)
             encoder.setBuffer(bound.inputs[0].buffer, offset: bound.inputs[0].offset, index: 0)
@@ -1092,6 +1106,9 @@ private final class MetalGPUBackend: @unchecked Sendable {
                 let source = slot <= neighbourCount ? bound.inputs[slot] : bound.inputs[0]
                 encoder.setBuffer(source.buffer, offset: source.offset, index: 11 + slot)
             }
+            encoder.setBuffer(maskBinding.buffer, offset: maskBinding.offset, index: 28)
+            encoder.setBytes(&maskStep, length: MemoryLayout<Int32>.size, index: 29)
+            encoder.setBytes(&hasMask, length: MemoryLayout<Int32>.size, index: 30)
             dispatch(encoder: encoder, pipeline: pipeline, width: format.cols, height: format.rows)
         }
     }
@@ -1134,6 +1151,18 @@ private final class MetalGPUBackend: @unchecked Sendable {
             let step = Int(mat_wrapper_step(ref))
             guard step >= rowBytes, step % bytesPerComponent == 0 else { return nil }
             return MergePlane(pointer: pointer, step: step, length: (rows - 1) * step + rowBytes)
+        }
+
+        /// The same for a one-byte-a-pixel plane over these rows and columns (the
+        /// misses counts, the ground mask).
+        func bytePlane(of ref: MatWrapperRef) -> MergePlane? {
+            guard Int(mat_wrapper_rows(ref)) == rows, Int(mat_wrapper_cols(ref)) == cols,
+                  mat_wrapper_channels(ref) == 1, mat_wrapper_bits_per_component(ref) == 8,
+                  let pointer = mat_wrapper_data_ptr(ref)
+            else { return nil }
+            let step = Int(mat_wrapper_step(ref))
+            guard step >= cols else { return nil }
+            return MergePlane(pointer: pointer, step: step, length: (rows - 1) * step + cols)
         }
     }
 
@@ -2363,6 +2392,8 @@ private final class MetalGPUBackend: @unchecked Sendable {
     // of any neighbour ever existing. A neighbour that does not
     // reach a pixel contributes a zero there and one to its miss count, the
     // CoverageMisses contract medianMergeTyped (ImageAligner.cpp) depends on.
+    // With a ground mask, so does one whose warped ground reaches a sky pixel:
+    // where the mask is 255 here but, sampled through the same tap, under 255.
     //
     // The tap is recomputed per channel rather than kept for all neighbours at
     // once: sixteen taps' worth of registers would spill, and the arithmetic it
@@ -2373,20 +2404,23 @@ private final class MetalGPUBackend: @unchecked Sendable {
                                       constant int* neighbourSteps, constant float* hInv,
                                       int width, int height, int channels,
                                       int baseStep, int dstStep, int neighbourCount,
-                                      float outlierThreshold, int includeAllFlag, uint2 gid)
+                                      float outlierThreshold, int includeAllFlag,
+                                      device const uchar* mask, int maskStep, int hasMask,
+                                      uint2 gid)
     {
         if ((int)gid.x >= width || (int)gid.y >= height) return;
         const int x = int(gid.x), y = int(gid.y);
         const bool includeAll = includeAllFlag != 0;
         const int n = neighbourCount + 1;
         int missCount = 0;
+        const bool sky = hasMask != 0 && !includeAll && mask[(size_t)y * maskStep + x] == 255;
 
         for (int c = 0; c < channels; ++c) {
             float v[17];
             v[0] = float(base[(size_t)y * baseStep + (size_t)x * channels + c]);
             for (int i = 0; i < neighbourCount; ++i) {
                 WarpTap t = warp_tap(hInv + i * 18, x, y, width, height);
-                if (t.covered) {
+                if (t.covered && !(sky && warp_value<uchar, 255>(mask, maskStep, 1, t, 0) < 255)) {
                     v[i + 1] = float(warp_value<T, MAXV>(neighbours.src[i], neighbourSteps[i], channels, t, c));
                 } else {
                     v[i + 1] = 0.0f;
@@ -2427,13 +2461,17 @@ private final class MetalGPUBackend: @unchecked Sendable {
                                  device const uchar* n13 [[buffer(25)]],
                                  device const uchar* n14 [[buffer(26)]],
                                  device const uchar* n15 [[buffer(27)]],
+                                 device const uchar* mask [[buffer(28)]],
+                                 constant int& maskStep [[buffer(29)]],
+                                 constant int& hasMask [[buffer(30)]],
                                  uint2 gid [[thread_position_in_grid]])
     {
         MergeSources<uchar> neighbours = {{ n0, n1, n2, n3, n4, n5, n6, n7,
                                                  n8, n9, n10, n11, n12, n13, n14, n15 }};
         aligned_merge_generic<uchar, 255>(base, dst, neighbours, neighbourSteps, hInv,
                                           width, height, channels, baseStep, dstStep,
-                                          neighbourCount, outlierThreshold, includeAllFlag, gid);
+                                          neighbourCount, outlierThreshold, includeAllFlag,
+                                          mask, maskStep, hasMask, gid);
     }
 
     kernel void aligned_merge_u16(device const ushort* base [[buffer(0)]],
@@ -2464,13 +2502,17 @@ private final class MetalGPUBackend: @unchecked Sendable {
                                   device const ushort* n13 [[buffer(25)]],
                                   device const ushort* n14 [[buffer(26)]],
                                   device const ushort* n15 [[buffer(27)]],
+                                  device const uchar* mask [[buffer(28)]],
+                                  constant int& maskStep [[buffer(29)]],
+                                  constant int& hasMask [[buffer(30)]],
                                   uint2 gid [[thread_position_in_grid]])
     {
         MergeSources<ushort> neighbours = {{ n0, n1, n2, n3, n4, n5, n6, n7,
                                                   n8, n9, n10, n11, n12, n13, n14, n15 }};
         aligned_merge_generic<ushort, 65535>(base, dst, neighbours, neighbourSteps, hInv,
                                              width, height, channels, baseStep, dstStep,
-                                             neighbourCount, outlierThreshold, includeAllFlag, gid);
+                                             neighbourCount, outlierThreshold, includeAllFlag,
+                                          mask, maskStep, hasMask, gid);
     }
 
     // Exact 2x nearest-neighbour downsample, matching buildGaussianPyramid's own

@@ -200,8 +200,8 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 //
 // `groundMask` (CV_8UC1, the base frame's size, 255 = sky; NULL for none) makes each warped
 // neighbour's ground "no data" wherever the base frame has sky, through the same coverage plane
-// as the pixels the warp missed.  Honoured by the CPU paths only: pass NULL with `useGPU`, as the
-// batched GPU merge does not read it.  Ignored under includeAll.
+// as the pixels the warp missed.  Honoured by the CPU paths and the batched GPU merge alike.
+// Ignored under includeAll.
 //
 // Warped horizon masks are NOT produced here.  The older separate-align path computed
 // them and its one caller discarded them.
@@ -291,7 +291,7 @@ MatWrapperRef ia_align_and_median_merge(MatWrapperRef baseImage, int baseFrameIn
 // that are not all 255 are the rows that read the earth merge.
 int ia_first_row_below(MatWrapperRef mask, int value);
 
-// The sky the CPU star merge has samples for when it was given `mask` as its groundMask: `mask`
+// The sky the star merge has samples for when it was given `mask` as its groundMask: `mask`
 // with ground wherever more than `maxGround` of the `count` warps (row-major 3x3, 9 doubles each)
 // put ground.  NULL on a bad input; caller must release the result.
 MatWrapperRef ia_star_sky_mask(MatWrapperRef mask, const double *homographies, int count,

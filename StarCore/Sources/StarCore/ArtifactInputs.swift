@@ -270,7 +270,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: each source is first scaled to the level the base frame has on the window's
     ///      brightness ramp (ExposureMatch.hpp), so the first and last frames at dusk and
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
-    /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
+    /// - 3: the star merge takes no samples from a neighbour's ground warped into the sky,
     ///      so stars survive down to the horizon.
     public static let mergeAlgorithmVersion = 3
 
@@ -509,8 +509,8 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
             inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
         }
-        // The CPU and GPU star merges differ above the horizon, and the composite mask is
-        // made to match the one that ran.
+        // Whether the star merge left warped ground out, which the composite mask is made to
+        // match.  GPU merges did not at first, so their records say "false" and are redone.
         if config.horizonDetectionEnabled {
             inputs["mergeExcludesWarpedGround"] = str(config.starMergeExcludesWarpedGround)
         }

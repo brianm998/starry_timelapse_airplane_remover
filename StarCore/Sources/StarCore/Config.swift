@@ -453,12 +453,11 @@ public struct Config: Codable, Sendable {
     public var useGPUForMerge: Bool = GPUCapability.mergeOnByDefault() && !GPUCapability.mergeForcedOff()
 
     /// Whether the star aligned merge takes no samples from a neighbour's ground warped into
-    /// the base frame's sky.  Only the CPU merge can: the batched GPU kernels do not read the
-    /// ground mask, so with a GPU merge the composite keeps the envelope of the warped horizons
-    /// instead (`StarAlignedHorizonMask`).  The merge and the composite mask both ask here.
-    /// Computed, so never stored.
+    /// the base frame's sky, on the CPU and the GPU alike: whenever there is a horizon mask to
+    /// say where that is.  The merge and the composite mask (`StarAlignedHorizonMask`) both ask
+    /// here.  Computed, so never stored.
     public var starMergeExcludesWarpedGround: Bool {
-        horizonDetectionEnabled && !GPUCapability.mergeWillUseGPU(requested: useGPUForMerge)
+        horizonDetectionEnabled
     }
 
     /// Whether to use a from-scratch, GPU-accelerated reimplementation of SIFT's

@@ -718,12 +718,17 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
-    /// The CPU star merge leaves warped ground out and the GPU one does not, so a stored
-    /// merge made the other way is redone, and the earth merge and alignment are not.
+    /// The star merge leaves warped ground out, on the CPU and the GPU alike, so a stored
+    /// merge that did not (a GPU one made before it could) is redone, and the earth merge and
+    /// alignment are not.
     func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
         let merge = ArtifactStage.alignedMerge.rawValue
         var cpu = config()
         cpu.useGPUForMerge = false
+        var gpu = cpu
+        gpu.useGPUForMerge = true
+        XCTAssertTrue(gpu.starMergeExcludesWarpedGround)
+        XCTAssertEqual(ArtifactInputs.current(from: gpu).stages[merge]?["mergeExcludesWarpedGround"], "true")
         let now = ArtifactInputs.current(from: cpu)
         XCTAssertTrue(cpu.starMergeExcludesWarpedGround)
         XCTAssertEqual(now.stages[merge]?["mergeExcludesWarpedGround"], "true")

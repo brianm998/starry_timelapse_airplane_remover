@@ -287,6 +287,111 @@ final class GPUOpsTests: XCTestCase {
         XCTAssertLessThan(fraction, 0.005, "the GPU and CPU warps differ at \(fraction * 100)% of pixels")
     }
 
+    // MARK: - aligned merge: warped ground
+
+    /// `WarpedGroundMergeTests`' scene at either depth and an odd width: a sky over a bright ridge,
+    /// six neighbours warped up so their ridge lands in the base frame's sky and two down.  The
+    /// levels vary by column only and the warps are whole-pixel vertical ones, so every warp is exact.
+    private struct RidgeScene {
+        let width = 81, height = 120, horizon = 80
+        let lifts = [12, 18, 25, 33, 12, 18, -12, -18]
+        let bits: Int
+
+        func sky(_ x: Int) -> Int { (bits == 16 ? 2000 : 20) + (x % 7) * (bits == 16 ? 13 : 1) }
+        func ground(_ x: Int) -> Int { (bits == 16 ? 40000 : 200) + (x % 5) * (bits == 16 ? 100 : 1) }
+
+        private func mat(bits: Int, _ value: (Int, Int) -> Int) -> MatWrapper {
+            var bytes = [UInt8](repeating: 0, count: width * height * bits / 8)
+            bytes.withUnsafeMutableBytes { raw in
+                for y in 0..<height {
+                    for x in 0..<width {
+                        if bits == 16 {
+                            raw.storeBytes(of: UInt16(value(x, y)), toByteOffset: (y * width + x) * 2,
+                                           as: UInt16.self)
+                        } else {
+                            raw[y * width + x] = UInt8(value(x, y))
+                        }
+                    }
+                }
+            }
+            return bytes.withUnsafeMutableBytes { raw in
+                MatWrapper(width: width, height: height,
+                           cvType: MatWrapper.cvType(forBitsPerComponent: Int32(bits), componentsPerPixel: 1),
+                           bytesPerRow: width * bits / 8, data: raw.baseAddress!, takeOwnership: true)
+            }
+        }
+
+        func frame() -> MatWrapper { mat(bits: bits) { x, y in y < horizon ? sky(x) : ground(x) } }
+        func mask(skyAbove row: Int) -> MatWrapper { mat(bits: 8) { _, y in y < row ? 255 : 0 } }
+
+        func values(of merged: MatWrapper) throws -> [Int] {
+            let base = try XCTUnwrap(merged.dataPtr)
+            return (0..<height).flatMap { y -> [Int] in
+                let row = base.advanced(by: y * merged.step)
+                return (0..<width).map { x in
+                    bits == 16 ? Int(row.load(fromByteOffset: x * 2, as: UInt16.self))
+                      : Int(row.load(fromByteOffset: x, as: UInt8.self))
+                }
+            }
+        }
+
+        func merge(groundMask: MatWrapper?, includeAll: Bool = false, useGPU: Bool) throws -> [Int] {
+            let frame = frame()
+            var frames: [String: MatWrapper] = [:]
+            var homography: [Int: MatWrapper] = [:]
+            var infos: [AlignmentNeighborInfo] = []
+            for (i, lift) in lifts.enumerated() {
+                frames["ridge-\(i)"] = frame
+                homography[i + 1] = try XCTUnwrap(
+                  MatWrapper(homographyValues: [1, 0, 0, 0, 1, Double(-lift), 0, 0, 1]))
+                infos.append(AlignmentNeighborInfo(filename: "ridge-\(i)", maskFilename: nil,
+                                                   keypoints: nil, frameIndex: Int32(i + 1)))
+            }
+            ImageCache.setLoader { frames[$0] }
+            let result = try XCTUnwrap(ImageAligner.alignAndMedianMerge(
+              baseImage: frame, baseFrameIndex: 0, neighbors: infos, homography: homography,
+              outlierThreshold: 1.2, includeAll: includeAll, useGPU: useGPU, groundMask: groundMask))
+            XCTAssertEqual(result.warpCount, lifts.count)
+            return try values(of: result.merged)
+        }
+    }
+
+    /// The fused kernel given a ground mask is the CPU merge given the same mask, byte for byte:
+    /// in place, on the discrete GPU's path and on copied inputs.
+    func testFusedAlignedMergeLeavesWarpedGroundOutAsTheCPUMergeDoes() throws {
+        for bits in [16, 8] {
+            let s = RidgeScene(bits: bits)
+            let mask = s.mask(skyAbove: s.horizon)
+            let none = try s.merge(groundMask: nil, useGPU: true)
+            XCTAssertEqual(none[(s.horizon - 5) * s.width + 40], s.ground(40),
+                           "the scene must be one where warped ground bleeds in")
+
+            let before = GPUOps.mergeCounts()
+            let masked = try s.merge(groundMask: mask, useGPU: true)
+            let after = GPUOps.mergeCounts()
+            XCTAssertEqual(after.inPlace + after.copied, before.inPlace + before.copied + 1,
+                           "the merge should have run on the GPU")
+
+            XCTAssertEqual(masked, try s.merge(groundMask: mask, useGPU: false), "\(bits)-bit")
+            for y in 0..<s.horizon {
+                for x in 0..<s.width {
+                    XCTAssertEqual(masked[y * s.width + x], s.sky(x), "\(bits)-bit at \(x),\(y)")
+                }
+            }
+            XCTAssertEqual(Array(masked[(s.horizon * s.width)...]), Array(none[(s.horizon * s.width)...]))
+            XCTAssertEqual(try s.merge(groundMask: s.mask(skyAbove: s.height), useGPU: true), none)
+            XCTAssertEqual(try s.merge(groundMask: mask, includeAll: true, useGPU: true),
+                           try s.merge(groundMask: nil, includeAll: true, useGPU: true))
+
+            GPUOps.setDiscreteMergesForTesting(true)
+            defer { GPUOps.setDiscreteMergesForTesting(false) }
+            XCTAssertEqual(try s.merge(groundMask: mask, useGPU: true), masked, "discrete, \(bits)-bit")
+            GPUOps.setCopyMergeInputsForTesting(true)
+            defer { GPUOps.setCopyMergeInputsForTesting(false) }
+            XCTAssertEqual(try s.merge(groundMask: mask, useGPU: true), masked, "copied, \(bits)-bit")
+        }
+    }
+
     // MARK: - median merge: same functional invariants as MedianMergeTests, on the GPU
 
     /// The GPU median-merge kernel's exact-integer arithmetic is documented to
@@ -674,6 +779,13 @@ final class GPUMergeForcedOffTests: XCTestCase {
 
     override func tearDownWithError() throws {
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
+    }
+
+    /// Registering compiles the Metal source and builds every pipeline without dispatching a
+    /// merge, so a kernel that no longer compiles fails here too.
+    func testTheMetalKernelsCompileAndRegister() throws {
+        try XCTSkipUnless(GPUCapability.isAvailable(), "no supported GPU on this machine")
+        XCTAssertTrue(GPUOps.registerIfAvailable())
     }
 
     private func makeMat(width: Int, height: Int, _ value: (Int, Int) -> UInt16) -> MatWrapper {

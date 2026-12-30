@@ -44,8 +44,8 @@ struct Params {
     out_words_per_row: u32,
     tiles_x: u32,                // tiles across: ceil(width / TS)
     tiles_per_neighbour: u32,    // tiles_x * ceil(height / TS)
-    has_misses: u32,             // median merge: a misses plane is bound
-    miss_step: u32,              // median merge: that plane's row step in bytes
+    has_misses: u32,             // a misses plane (median merge) or ground mask (aligned merge) is bound
+    miss_step: u32,              // that plane's row step in bytes
     pad2: u32,
     steps: array<vec4<u32>, 5>,  // row step in BYTES of source i (0 = base / warp source, 1... = neighbours)
     hinv: array<vec4<f32>, 36>,  // per neighbour nine floats: the INVERSE homography, row-major
@@ -73,7 +73,8 @@ struct Params {
 // Per neighbour, per 16x16 tile, five floats: the tile origin's projected column and row as
 // (integer step count, fraction of a step) each, then W at the origin. W0 == 0 marks "uncovered".
 @group(0) @binding(19) var<storage, read> TILES: array<f32>;
-// The standalone median merge's coverage-misses plane: one byte a pixel, `miss_step` bytes a row.
+// One byte a pixel, `miss_step` bytes a row: the standalone median merge's coverage-misses counts, or the
+// aligned merge's ground mask (255 = sky).
 @group(0) @binding(20) var<storage, read> MISS: array<u32>;
 
 const TS: u32 = 16u;
@@ -281,15 +282,38 @@ fn sigma_clipped_median(v: ptr<function, array<f32, 17>>, n: u32, miss: u32, inc
     return result;
 }
 
+fn miss_byte(a: u32) -> u32 { return (MISS[a >> 2u] >> ((a & 3u) * 8u)) & 0xffu; }
+
+// The ground mask sampled by a covered tap, as tap_value samples an image: one channel, one byte, and
+// clamped to 255 whatever the image depth.
+fn mask_value(t: Tap) -> f32 {
+    let ux = u32(t.ix);
+    let uy = u32(t.iy);
+    let step = P.miss_step;
+    var acc = 0.0;
+    if (t.v00) { acc += t.w00 * f32(miss_byte(uy * step + ux)); }
+    if (t.v10) { acc += t.w10 * f32(miss_byte(uy * step + ux + 1u)); }
+    if (t.v01) { acc += t.w01 * f32(miss_byte((uy + 1u) * step + ux)); }
+    if (t.v11) { acc += t.w11 * f32(miss_byte((uy + 1u) * step + ux + 1u)); }
+    return floor(clamp(acc / t.wsum + 0.5, 0.0, 255.0));
+}
+
 fn aligned_component(x: u32, y: u32, c: u32) -> u32 {
     let n = P.count + 1u;
     let include_all = P.include_all != 0u;
     var v: array<f32, 17>;
     v[0] = f32(ld(0u, addr_of(step_of(0u), x, y, c)));
     var miss = 0u;
+    // Where the base has sky, a neighbour whose warped ground reaches this pixel is a miss too.
+    var sky = false;
+    if (!include_all && P.has_misses != 0u) { sky = miss_byte(y * P.miss_step + x) == 255u; }
     for (var i = 0u; i < P.count; i++) {
         let t = warp_tap(i, i32(x), i32(y));
-        if (t.covered) {
+        var sampled = t.covered;
+        if (sampled) {
+            if (sky) { sampled = mask_value(t) >= 255.0; }
+        }
+        if (sampled) {
             v[i + 1u] = tap_value(i + 1u, t, c);
         } else {
             v[i + 1u] = 0.0;
@@ -310,8 +334,7 @@ fn median_component(x: u32, y: u32, c: u32) -> u32 {
     for (var i = 0u; i < n; i++) { v[i] = f32(ld(i, addr_of(step_of(i), x, y, c))); }
     var miss = 0u;
     if (!include_all && P.has_misses != 0u) {
-        let a = y * P.miss_step + x;
-        miss = (MISS[a >> 2u] >> ((a & 3u) * 8u)) & 0xffu;
+        miss = miss_byte(y * P.miss_step + x);
     }
     let picked = sigma_clipped_median(&v, n, miss, include_all, P.outlier);
     return u32(clamp(picked, 0.0, MAXV));
