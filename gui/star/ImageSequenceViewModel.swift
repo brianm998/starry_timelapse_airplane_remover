@@ -599,10 +599,36 @@ public final class ImageSequenceViewModel {
             || (sequenceProgressModalShowing && !isProcessingFrames)
     }
 
+    /// Mirrors of dialogs whose presentation is `@State` of the view that raises them, so
+    /// `isDialogUp` can count them.
+    var toolHelpShowing = false
+    var changeModeShowing = false
+    var customLimitsShowing = false
+
+    /// A dialog is on screen, so no single-key hotkey acts.  Every sheet, alert and popover of the
+    /// main window is counted here or in `ViewModel.isAppDialogUp` (`DialogHotkeyTests` holds the
+    /// list).  Banners, the secondary windows and the horizon painter are not dialogs.
+    var isDialogUp: Bool {
+        presentsInitialInstructions || shouldShowProcessingSettings || renderVideoSheetShowing
+          || preProcessingRenderPromptShowing || postProcessingRenderPromptShowing
+          || multiSelectSheetShowing || multiChoiceSheetShowing
+          || isHorizonSubmissionPromptUp || presentsRefinementPrompt || pendingHorizonFrameChange != nil
+          || toolHelpShowing || changeModeShowing || customLimitsShowing
+          || showErrorAlert || isProcessingModalUp
+          || (topViewModel?.isAppDialogUp ?? false)
+    }
+
     /// Whether the single-key menu shortcuts (modes, tools, remove/keep/render ...) act.
-    /// Off under a modal, and off while painting a horizon, where `s` would leave the
+    /// Off under a dialog, and off while painting a horizon, where `s` would leave the
     /// edit aside and `space` or `r` would change what is happening under the brush.
-    var menuHotkeysEnabled: Bool { !isProcessingModalUp && !isShowingHorizonPainter }
+    var menuHotkeysEnabled: Bool { !isDialogUp && !isShowingHorizonPainter }
+
+    /// Tab, caught outside the menu (`TabCatcher`).  False, and nothing done, under a dialog.
+    func handleTab() -> Bool {
+        guard !isDialogUp else { return false }
+        toggleSidePanels()
+        return true
+    }
 
     /// The user answered the "change frame?" alert: yes.
     func confirmHorizonFrameChange() {
@@ -2407,7 +2433,7 @@ public final class ImageSequenceViewModel {
             // Opening the folder again keeps its saved settings.
             config = Config.reopened(saved: saved, location: config)
             if let videoInfo {
-                config.set(videoInfo: videoInfo)
+                config.set(reopenedVideoInfo: videoInfo)
             }
         } else {
             if let videoInfo {

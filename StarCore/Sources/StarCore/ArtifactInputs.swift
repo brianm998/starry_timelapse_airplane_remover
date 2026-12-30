@@ -217,6 +217,16 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     ///      calibrateGroundFocalLength).
     public static let earthAlignmentAlgorithmVersion = 2
 
+    /// Which version of the frame-size scaling of the alignment tolerances
+    /// (`HomographyResultsCodable.frameScale`) fitted and judged the stored homographies.
+    ///
+    /// Recorded only for frames the scaling changes (above 24 MP), so their sequences are
+    /// re-aligned once on resume and no other record moves.
+    ///
+    /// - 1: the first scaled limits.  A record without the key, from such a sequence, was made
+    ///      with the unscaled ones.
+    public static let frameScaledAlignmentVersion = 1
+
     /// Which version of the outlier detection *code* (blob finding, connecting, trimming and the
     /// features computed for each group) produced the stored outlier groups: the lever for a
     /// change there, which invalidates the groups and the output painted from them and keeps the
@@ -270,7 +280,9 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: each source is first scaled to the level the base frame has on the window's
     ///      brightness ramp (ExposureMatch.hpp), so the first and last frames at dusk and
     ///      dawn are no longer darkened or brightened by their one-sided neighbours.
-    public static let mergeAlgorithmVersion = 2
+    /// - 3: the CPU star merge takes no samples from a neighbour's ground warped into the sky,
+    ///      so stars survive down to the horizon.
+    public static let mergeAlgorithmVersion = 3
 
     /// Which on-disk format the full-size intermediates are written in (aligned and
     /// earth-aligned merges, the subtraction, horizon and merged-horizon masks).
@@ -465,18 +477,21 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             "alignmentAlgorithmVersion":     str(alignmentAlgorithmVersion),
             "intermediateFormatVersion":     str(intermediateFormatVersion),
         ]
-        // A fixed camera has no ground to align: the earth branch median merges the
-        // static neighbours instead, and reads none of the earth settings.
-        if !config.tripodHeadWasMoving {
+        // Only a moving camera with a horizon has a ground to align or not.  A fixed one median
+        // merges the static neighbours instead, and reads none of the earth settings.
+        if !(config.tripodHeadWasMoving && config.horizonDetectionEnabled) {
             inputs.removeValue(forKey: "allowEarthAlignment")
         }
         // The ground fit's version, where there is a ground fit: see
-        // `earthAlignmentAlgorithmVersion`, and the condition FrameGraphBuilder builds
-        // the earth homography ops under.
-        if config.tripodHeadWasMoving && config.allowEarthAlignment &&
-             config.horizonDetectionEnabled
-        {
+        // `earthAlignmentAlgorithmVersion`, and `Config.alignsEarth`, which FrameGraphBuilder
+        // builds the earth homography ops under.
+        if config.alignsEarth {
             inputs["earthAlignmentAlgorithmVersion"] = str(earthAlignmentAlgorithmVersion)
+        }
+        if HomographyResultsCodable.frameScale(imageWidth: config.imageWidth,
+                                               imageHeight: config.imageHeight) > 1
+        {
+            inputs["frameScaledAlignmentVersion"] = str(frameScaledAlignmentVersion)
         }
         return inputs
     }
@@ -507,6 +522,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
             inputs["numberStaticNeighborFrames"] = str(config.numberStaticNeighborFrames)
             inputs["staticNeighborFrameOverrides"] = str(config.staticNeighborFrameOverrides)
         }
+        // Whether the star merge left warped ground out, which the composite mask is made to
+        // match.  A stored merge recorded "false" (made by a GPU merge before the kernels
+        // read the mask) is rebuilt.
+        if config.horizonDetectionEnabled {
+            inputs["mergeExcludesWarpedGround"] = str(config.starMergeExcludesWarpedGround)
+        }
         if config.cloudAwareMerge {
             inputs["cloudAwareMergeAlgorithmVersion"] = str(cloudAwareMergeAlgorithmVersion)
         }
@@ -524,9 +545,7 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         var inputs: [String: String] = [
             "tripodHeadWasMoving": str(config.tripodHeadWasMoving),
         ]
-        guard config.tripodHeadWasMoving, config.horizonDetectionEnabled,
-              config.allowEarthAlignment
-        else { return inputs }
+        guard config.alignsEarth else { return inputs }
         inputs["useHorizonConsensus"] = str(config.useHorizonConsensus)
         if config.useHorizonConsensus {
             inputs["horizonConsensusAlgorithmVersion"] = str(HorizonConsensus.algorithmVersion)
@@ -582,18 +601,22 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// composited from, and the per-frame clean method overrides the user sets from the
     /// right panel.
     private static func outputInputs(_ config: Config) -> [String: String] {
+        // The sizes as applied to this frame size, not as stored: a record made before they
+        // scaled holds the stored numbers, so it differs only where the applied size does.
+        // A code version key would also rebuild frames whose mask did not change.
+        let border = config.appliedPaintBorder(width: config.imageWidth,
+                                               height: config.imageHeight)
         var inputs: [String: String] = [
             "cleanMethod":                          str(config.cleanMethod),
             "pixelReplacementOverrides":            str(config.pixelReplacementOverrides),
-            "outlierGroupPaintBorderPixels":        str(config.outlierGroupPaintBorderPixels),
-            "outlierGroupPaintBorderInnerWallPixels":
-              str(config.outlierGroupPaintBorderInnerWallPixels),
+            "outlierGroupPaintBorderPixels":        str(border.radius),
+            "outlierGroupPaintBorderInnerWallPixels": str(border.innerWall),
             // Decides whether the sky is composited back over the ground at all.
             "horizonDetectionEnabled":              str(config.horizonDetectionEnabled),
         ]
-        // Which layer the sky is composited over — but only where there are two layers.
+        // Which layer the sky is composited over — but only where the setting chooses it.
         // A fixed camera never aligns the ground, whatever this says.
-        if config.tripodHeadWasMoving {
+        if config.tripodHeadWasMoving && config.horizonDetectionEnabled {
             inputs["allowEarthAlignment"] = str(config.allowEarthAlignment)
         }
         // The quality the output JPEGs are written at, when the user overrode the input's.
@@ -724,8 +747,12 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         .mergedHorizon: ["pixelThreshold", "numberStaticNeighborFrames",
                          "staticNeighborFrameOverrides"],
         .keypoints: ["alignmentGroundHorizonExtension"],
+        // `allowEarthAlignment` is only recorded where it is read (a moving camera with a
+        // horizon); leaving that state changes a recorded key of its own.
         .alignment: ["homographySmoothingEpsilon", "pixelThreshold",
-                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
+                     "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
+                     "allowEarthAlignment"],
+        .output: ["allowEarthAlignment"],
         // a fixed camera's counts, carried over from the alignment of a record whose current
         // one builds no static earth merge
         .alignedMerge: ["numberStaticNeighborFrames", "staticNeighborFrameOverrides"],
