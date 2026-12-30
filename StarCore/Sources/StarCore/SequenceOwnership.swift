@@ -39,7 +39,15 @@ public enum SequenceOwnership {
     public enum Client: String, Sendable, Codable {
         case cli, gui, desktop, unknown
 
-        public var displayName: String { localized("sequence_client.\(rawValue)") }
+        /// The keys are written out in full for i18n/client_parity.py.
+        public var displayName: String {
+            switch self {
+            case .cli: localized("sequence_client.cli")
+            case .gui: localized("sequence_client.gui")
+            case .desktop: localized("sequence_client.desktop")
+            case .unknown: localized("sequence_client.unknown")
+            }
+        }
     }
 
     /// Who an owner says it is.  Kept apart from the lock file, which on Windows nobody else can read.

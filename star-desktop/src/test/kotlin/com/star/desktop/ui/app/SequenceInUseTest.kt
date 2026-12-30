@@ -118,6 +118,8 @@ class SequenceInUseTest {
             assertNotEquals(key, localized(key))
         }
         assertTrue(localized("ui.sequence_in_use", localized("sequence_client.gui")).contains(localized("sequence_client.gui")))
+        for (client in listOf("cli", "gui", "desktop", "unknown")) assertEquals(localized("sequence_client.$client"), sequenceClientName(client))
+        assertEquals(localized("sequence_client.unknown"), sequenceClientName("someNewClient"))
     }
 
     private companion object {

@@ -382,12 +382,22 @@ private fun ConfirmCloseOverlay(confirmation: com.star.desktop.domain.CloseConfi
     }
 }
 
+/** The daemon's client id in words. The keys are written out in full for i18n/client_parity.py. */
+internal fun sequenceClientName(client: String): String = localized(
+    when (client) {
+        "cli" -> "sequence_client.cli"
+        "gui" -> "sequence_client.gui"
+        "desktop" -> "sequence_client.desktop"
+        else -> "sequence_client.unknown"
+    },
+)
+
 /** Another star has the sequence being opened (macOS alert): which one, and the way in all the same, since no lock may shut a user out. */
 @Composable
 internal fun SequenceInUseDialog(client: String, onOpenAnyway: () -> Unit, onCancel: () -> Unit) {
     PromptCard(onScrimClick = null, onDefaultAction = onCancel, onEscape = onCancel) {
         Text(localized("ui.sequence_in_use_title"), color = StarColors.textPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
-        Text(localized("ui.sequence_in_use", localized("sequence_client.$client")), color = StarColors.textPrimary, fontSize = 13.sp)
+        Text(localized("ui.sequence_in_use", sequenceClientName(client)), color = StarColors.textPrimary, fontSize = 13.sp)
         Text(localized("ui.sequence_in_use_advice"), color = StarColors.textSecondary, fontSize = 13.sp)
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
