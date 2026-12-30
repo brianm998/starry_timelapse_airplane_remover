@@ -47,6 +47,9 @@ env:
   STAR_WGPU: '1'
   STAR_WGPU_ALLOW_CPU_ADAPTER: '1'
 
+permissions:
+  contents: read
+
 jobs:
   # ─── Linux: Vulkan on lavapipe ───────────────────────────────────────────────
   # ─── OpenCV: built once per OS per key by opencv.yml (cache, then the opencv-prebuilt release, then a build) ───
@@ -78,6 +81,7 @@ jobs:
     name: Linux · Vulkan (lavapipe)
     needs: opencv-linux
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -130,10 +134,11 @@ jobs:
     # Not on a push to develop: macos-nightly.yml runs the same test there. PRs, main and manual runs do.
     if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
     runs-on: xcode-27
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27.2'
@@ -172,6 +177,7 @@ jobs:
     name: Windows · Direct3D 12 (WARP)
     needs: opencv-windows
     runs-on: windows-2022
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash  # Git Bash; the release scripts and wgpu/fetch.sh need it

@@ -11,6 +11,9 @@ name: Removal measurements
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   opencv-linux:
     name: OpenCV (linux)
@@ -132,7 +135,7 @@ jobs:
       - name: Fetch test data (a no-op on a cache hit)
         run: test_data/fetch.sh a7sii_10 a7sii_10_16bit
 
-      - name: Select latest Xcode
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27.2'

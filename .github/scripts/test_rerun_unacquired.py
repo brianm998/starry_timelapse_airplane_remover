@@ -279,7 +279,7 @@ class SweepTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def test_the_gherkin_nightly_may_read_annotations(self):
         text = (Path(__file__).parent.parent / "workflows" / "gherkin-nightly.yml").read_text()
-        self.assertRegex(text, r"(?m)^  checks: read")
+        self.assertRegex(text, r"(?m)^      checks: read")
 
     def test_the_nightly_checks_are_watched_and_swept(self):
         directory = Path(__file__).parent.parent / "workflows"
