@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -894,6 +895,31 @@ class Setup(Base):
             self.assertEqual(self.run_drain(), 0)
         self.assertEqual(self.github.requests, [])
         self.assertFalse(os.path.exists(os.path.join(self.root, "reports")))
+
+    def test_wait_lets_a_decision_through_once_the_other_pass_is_done(self):
+        os.makedirs(self.cache)
+        self.drained()
+        self.github.issue(SID, ("rejected",))
+        with open(os.path.join(self.cache, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            release = threading.Timer(0.3, lambda: fcntl.flock(lock, fcntl.LOCK_UN))
+            release.start()
+            self.addCleanup(release.cancel)
+            code = drain.main(env=self.env, opener=self.github, runner=self.runner, cache_dir=self.cache,
+                              log=self.logged.append, argv=["--wait", "20"])
+        self.assertEqual(code, 0, self.logged)
+        self.assertFalse(os.path.exists(self.folder()))
+        self.assertEqual(self.github.issues[0]["state"], "closed")
+
+    def test_wait_gives_up_when_the_lock_stays_held(self):
+        os.makedirs(self.cache)
+        with open(os.path.join(self.cache, "lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            code = drain.main(env=self.env, opener=self.github, runner=self.runner, cache_dir=self.cache,
+                              log=self.logged.append, argv=["--wait", "0.2"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.github.requests, [])
+        self.assertIn("another drain is running", self.logged[-1])
 
     def test_nothing_to_do_builds_nothing(self):
         del self.env["STAR_HORIZON_BENCH"]
