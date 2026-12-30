@@ -59,6 +59,46 @@ final class FrameDecodeFormatTests: XCTestCase {
         XCTAssertNil(VideoProbe.parse(ffprobeOutput: "garbage"))
     }
 
+    private func probe(_ lines: String) -> VideoProbe? {
+        VideoProbe.parse(ffprobeOutput: "width=640\nheight=360\n" + lines)
+    }
+
+    func testAnImpossibleDurationGivesAnUnknownCount() throws {
+        for duration in ["inf", "-inf", "nan", "1e300", "-1", "0", "0.001"] {
+            let p = try XCTUnwrap(probe("r_frame_rate=24/1\nduration=\(duration)\n"), duration)
+            XCTAssertNil(p.frameCount, duration)
+            XCTAssertFalse(p.frameCountIsExact, duration)
+        }
+        // finite, but the count would be past the limit
+        XCTAssertNil(probe("r_frame_rate=24/1\nduration=1e9\n")?.frameCount)
+        XCTAssertNil(probe("r_frame_rate=1e300\nduration=10\n")?.frameCount)
+        XCTAssertEqual(probe("r_frame_rate=1/1\nduration=100000000\n")?.frameCount, 100_000_000)
+    }
+
+    func testAnImpossibleFrameCountInTheHeaderIsUnknown() throws {
+        for count in ["-5", "0", "100000001", "9223372036854775807"] {
+            let p = try XCTUnwrap(probe("nb_frames=\(count)\n"), count)
+            XCTAssertNil(p.frameCount, count)
+            XCTAssertFalse(p.frameCountIsExact, count)
+            // the duration still serves, as when the header says nothing
+            XCTAssertEqual(probe("nb_frames=\(count)\nr_frame_rate=24/1\nduration=2\n")?.frameCount, 48, count)
+        }
+    }
+
+    func testAnImpossibleRateIsRejected() {
+        for rate in ["0/0", "1/0", "nan", "nan/1", "1/nan", "inf", "-24/1", "0/1"] {
+            XCTAssertNil(FrameRate.framesPerSecond(parsing: rate), rate)
+            XCTAssertNil(probe("r_frame_rate=\(rate)\nduration=10\n")?.frameCount, rate)
+        }
+    }
+
+    func testAnImpossibleSizeIsNoProbe() {
+        for size in ["width=65537\nheight=360\n", "width=640\nheight=9223372036854775807\n", "width=-640\nheight=360\n"] {
+            XCTAssertNil(VideoProbe.parse(ffprobeOutput: size), size)
+        }
+        XCTAssertNotNil(VideoProbe.parse(ffprobeOutput: "width=65536\nheight=65536\n"))
+    }
+
     func testTIFFCompressionIsPackBitsByDefaultAndShowsInTheArguments() {
         XCTAssertEqual(FrameDecodeFormat().tiffCompression, .packBits)
         let raw = FrameDecodeFormat(kind: .tiff16, tiffCompression: .none)
