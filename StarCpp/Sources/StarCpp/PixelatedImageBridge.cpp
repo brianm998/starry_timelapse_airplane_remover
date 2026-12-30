@@ -345,7 +345,7 @@ MatWrapperRef pib_bitwise_not(MatWrapperRef img) {
 // img1 first (channels, then depth, scaled between 8 and 16 bit).  With a mask, only the
 // pixels on the kept side survive and every other pixel is exactly 0; the mask is split at
 // the same 128 threshold pib_combine_image uses, so white (> 128) is the sky side.
-// pib_subtract_image, which outlier detection reads, is built on this one.
+// pib_subtract_image, which outlier detection reads, takes its coloured pixels from this one.
 MatWrapperRef pib_subtract_image_color(MatWrapperRef img2, MatWrapperRef img1,
                                        MatWrapperRef mask, bool keepMaskWhite) {
     if (!img1 || !img2) return nullptr;
@@ -402,26 +402,117 @@ MatWrapperRef pib_subtract_image_color(MatWrapperRef img2, MatWrapperRef img1,
     return nullptr;
 }
 
-// The subtraction outlier detection reads: one channel, holding the largest of the colour
-// channels' img1 - img2 (each clipped at 0).  A white light gives the same value a
-// subtraction of the grey images would, and a red, green or blue one is not scaled down by
-// its weight in grey.  Taking the largest does not depend on the channel order.  A fourth
-// (alpha) channel is ignored; a 1-channel image passes through.
-MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
+// A pixel is clearly coloured when its largest channel difference is more than this many times
+// its grey difference (a nearly pure red, 3.3 times, or blue, 8.8 times, in the BGR order
+// frames are held in) ...
+static const double kColouredRatio = 3.0;
+// ... or when its green difference is more than this many times both the others.  Green weighs
+// 0.587 in grey, so it never reaches the ratio above.  Lower values of either lose removals
+// the outlier classifiers make today (decision 4430).
+static const double kGreenDominance = 3.0;
+// ... and only when that channel difference is above this, on the 16 bit scale: the strong
+// blob processor's detection level,
+static const double kColouredFloor16 = 6000.0;
+// raised to this many times the median of the largest channel differences on a noisy frame,
+// so that noise, which differs from channel to channel, is not taken for colour.
+static const double kColouredNoiseMultiple = 6.0;
+
+// The median of a one channel 8 or 16 bit image.
+static int pib_median(const cv::Mat &image) {
+    std::vector<size_t> histogram(65536, 0);
+    for (int y = 0; y < image.rows; y++) {
+        if (image.depth() == CV_8U) {
+            const uint8_t *row = image.ptr<uint8_t>(y);
+            for (int x = 0; x < image.cols; x++) histogram[row[x]]++;
+        } else {
+            const uint16_t *row = image.ptr<uint16_t>(y);
+            for (int x = 0; x < image.cols; x++) histogram[row[x]]++;
+        }
+    }
+    size_t seen = 0;
+    for (size_t value = 0; value < histogram.size(); value++) {
+        seen += histogram[value];
+        if (seen * 2 >= image.total()) return static_cast<int>(value);
+    }
+    return 0;
+}
+
+// Where a pixel of img1 - img2 is clearly coloured, replaces the grey difference with the
+// largest channel's difference.  A fourth (alpha) channel is ignored.
+static void pib_boost_coloured(MatWrapperRef img2, MatWrapperRef img1, cv::Mat &grey) {
     MatWrapperRef colour = pib_subtract_image_color(img2, img1, nullptr, true);
-    if (!colour) return nullptr;
+    if (!colour) return;
     try {
-        if (colour->mat.channels() == 1) return colour;
         cv::Mat largest, channel;
         cv::extractChannel(colour->mat, largest, 0);
-        for (int c = 1; c < std::min(colour->mat.channels(), 3); c++) {
+        for (int c = 1; c < 3; c++) {
             cv::extractChannel(colour->mat, channel, c);
             cv::max(largest, channel, largest);
         }
-        mat_wrapper_release(colour);
-        return wrap(largest);
-    } KHT_CATCH_LOG("pib_subtract_image")
+        double floor = grey.depth() == CV_8U ? kColouredFloor16 / 257.0 : kColouredFloor16;
+        floor = std::max(floor, kColouredNoiseMultiple * pib_median(largest));
+
+        cv::Mat scaled, coloured, strong;
+        grey.convertTo(scaled, grey.type(), kColouredRatio);
+        cv::compare(largest, scaled, coloured, cv::CMP_GT);
+
+        cv::Mat blue, green, red, others, greenOnly;
+        cv::extractChannel(colour->mat, blue, 0);
+        cv::extractChannel(colour->mat, green, 1);
+        cv::extractChannel(colour->mat, red, 2);
+        cv::max(blue, red, others);
+        others.convertTo(others, others.type(), kGreenDominance);
+        cv::compare(green, others, greenOnly, cv::CMP_GT);
+        cv::bitwise_or(coloured, greenOnly, coloured);
+
+        cv::compare(largest, floor, strong, cv::CMP_GT);
+        cv::bitwise_and(coloured, strong, coloured);
+        largest.copyTo(grey, coloured);
+    } KHT_CATCH_LOG("pib_boost_coloured")
     mat_wrapper_release(colour);
+}
+
+// The subtraction outlier detection reads: one channel, holding the difference of the two
+// grey images (img1 - img2, clipped at 0), except at clearly coloured pixels, which hold the
+// largest channel's difference.  So a red, green or blue light is not scaled down by its
+// weight in grey, and everything else is what a grey subtraction gives.
+MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
+    if (!img1 || !img2) return nullptr;
+    try {
+        cv::Mat gray1, gray2;
+        if (img1->mat.channels() == 1) gray1 = img1->mat.clone();
+        else cv::cvtColor(img1->mat, gray1, cv::COLOR_BGR2GRAY);
+        if (img2->mat.channels() == 1) gray2 = img2->mat.clone();
+        else cv::cvtColor(img2->mat, gray2, cv::COLOR_BGR2GRAY);
+
+        int targetDepth = std::max(gray1.depth(), gray2.depth());
+        int cvTargetType;
+        switch (targetDepth) {
+            case CV_8U:  cvTargetType = CV_8U; break;
+            case CV_16U: cvTargetType = CV_16U; break;
+            case CV_16S: cvTargetType = CV_16S; break;
+            case CV_32S: cvTargetType = CV_32S; break;
+            case CV_32F: cvTargetType = CV_32F; break;
+            case CV_64F: cvTargetType = CV_64F; break;
+            default:     cvTargetType = CV_32F; break;
+        }
+
+        cv::Mat gray1f, gray2f;
+        gray1.convertTo(gray1f, cvTargetType);
+        gray2.convertTo(gray2f, cvTargetType);
+        cv::Mat diff;
+        cv::subtract(gray1f, gray2f, diff);
+        cv::Mat diffClipped;
+        cv::max(diff, 0, diffClipped);
+
+        // colour is only there to keep when both frames have it, in one unsigned depth
+        const int depth = img1->mat.depth();
+        if (img1->mat.channels() >= 3 && img2->mat.channels() >= 3 &&
+            img2->mat.depth() == depth && (depth == CV_8U || depth == CV_16U)) {
+            pib_boost_coloured(img2, img1, diffClipped);
+        }
+        return wrap(diffClipped);
+    } KHT_CATCH_LOG("pib_subtract_image")
     return nullptr;
 }
 

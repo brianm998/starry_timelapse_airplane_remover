@@ -554,9 +554,9 @@ extension PixelatedImage {
         return DPHorizonPrepared(prepared: p)
     }
 
-    // returns a one channel image holding, for each pixel, the largest of the colour
-    // channels' differences after subtracting the given frame from this one (clipped
-    // at 0), done in c++ opencv2 land for speed
+    // returns a one channel image holding the grey difference after subtracting the given
+    // frame from this one (clipped at 0), except at clearly coloured pixels, which hold
+    // the largest colour channel's difference, done in c++ opencv2 land for speed
     public func subtract(_ otherFrame: PixelatedImage) throws -> PixelatedImage {
         // convert images to cv::Mat
         let selfMat = self.mat

@@ -19,9 +19,9 @@ You should have received a copy of the GNU General Public License along with sta
 /// noise itself does not start blobs.
 public enum SubtractionNoise {
 
-    /// The level is at least this many times the noise.  For Gaussian noise the largest of
-    /// three clipped channel differences has a median, over its nonzero values, of 0.94
-    /// standard deviations, so this is about 5.6 of them.
+    /// The level is at least this many times the noise.  For Gaussian noise the clipped
+    /// difference has a median, over its nonzero values, of 0.67 standard deviations, so
+    /// this is about 4 of them.
     public static let thresholdNoiseMultiple = 6.0
 
     /// The median of the nonzero values of the sky, or nil if there are none.

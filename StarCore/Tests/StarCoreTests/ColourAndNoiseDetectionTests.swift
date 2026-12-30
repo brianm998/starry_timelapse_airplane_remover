@@ -92,11 +92,12 @@ final class ColourAndNoiseDetectionTests: XCTestCase {
 
     func testRedGreenBlueAndWhiteLightsOfEqualStrengthAreAllFound() async throws {
         let width = 160, height = 40
-        // a 5x5 light every 40 pixels: the first three in one channel each, the last in all
+        // a 5x5 light every 40 pixels: the first three in one channel each, the last in all.
+        // In grey the three are 900, 4700 and 2400 of the 8000, all under the level.
         func light(_ x: Int, _ y: Int, _ c: Int) -> Int {
             guard (18..<23).contains(y), (18..<23).contains(x % 40) else { return 0 }
             let which = x / 40
-            return which == 3 || which == c ? 12000 : 0
+            return which == 3 || which == c ? 8000 : 0
         }
         let values = try subtraction(
           frame(width: width, height: height, sigma: 200, seed: 1, light: light),
