@@ -33,6 +33,9 @@ sandbox and no notarisation: the app is built where it runs. There is no Xcode p
 - `Sources/HorizonReviewKit/` holds everything else: `AppModel` (the waiting count and the selected section),
   `AppSettings`, the scenes and views, and `WindowPolicy`. The app is a menu bar accessory (`LSUIElement`); it
   becomes a regular app, with a Dock icon and menus, while a window is open.
+- Pictures: `FrameImageLoader` (decoding and the caches), `Levels` (brightening a frame) and `MaskImage` (sky or
+  ground, its edge and tint). A file is named as a `FolderFile`, relative to its submission or sample folder, and
+  is opened only when it resolves inside it.
 - `SMAppService` and activation are behind protocols (`LoginItem`, `ActivationControlling`): tests use fakes.
   Anything else that needs a real app bundle, such as `UNUserNotificationCenter`, goes behind one too.
 - The NAS is an NFS mount that can hang: never touch a file on it on the main thread.
