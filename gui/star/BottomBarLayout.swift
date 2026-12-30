@@ -57,16 +57,45 @@ struct BottomBarContent: Equatable {
     static let worstNumber = 9999
     /// The transport as it is drawn when nothing is playing (measured; its buttons are symbols, the same in every language).
     static let transportWidth: CGFloat = 312
-    private static let spacing: CGFloat = 8
+    /// Between the items of the right side.
+    static let spacing: CGFloat = 8
     private static let optionPadding: CGFloat = 8
     private static let buttonPadding: CGFloat = 24
 
-    /// The font of the bar's stacked counts, small enough for four lines in the row.
+    /// The font of the bar's stacked counts.
     static let countFontSize: CGFloat = 8
+    static let countsColumnSpacing: CGFloat = 4
+    /// The font of the saving and loading indicator, and the room for its icon.
+    static let indicatorFontSize: CGFloat = 10
+    private static let indicatorIconWidth: CGFloat = 16
+    /// The dot that stands for "frame is ..." when tight.
+    static let dotSize: CGFloat = 10
 
-    /// The width the whole row needs at `level`.  Every level is the same width until the items differ between them.
+    /// The width the whole row needs at `level`.
     @MainActor func width(_ level: BottomBarLevel) -> CGFloat {
-        leftWidth() + Self.transportWidth + rightWidth() + BottomBarRow.gap * 2
+        leftWidth() + Self.transportWidth + rightWidth(level) + BottomBarRow.gap * 2
+    }
+
+    /// The saving and loading indicator's reserved room.
+    @MainActor var savingSlotWidth: CGFloat {
+        Self.indicatorIconWidth + 2 + text(["\(Self.worstNumber)"], NSFont.systemFont(ofSize: Self.indicatorFontSize))
+    }
+
+    /// The fixed room of "frame is ..." at `full`: a run goes through every state, otherwise a frame is complete or not.
+    @MainActor var stateSlotWidth: CGFloat {
+        let states = isRunning ? FrameProcessingState.allCases : [.complete, .unprocessed]
+        return text(states.map { localized("ui.frame_is_state", $0.message) })
+    }
+
+    /// The room of the two columns of outlier counts.
+    @MainActor func countsSlotWidth(_ level: BottomBarLevel) -> CGFloat {
+        let n = Self.worstNumber
+        let font = NSFont.systemFont(ofSize: Self.countFontSize)
+        func column(_ keys: [String]) -> CGFloat {
+            text(level == .full ? keys.map { localized($0, n) } : ["\(n)"], font)
+        }
+        return column(["ui.n_will_remove", "ui.n_will_keep"]) + Self.countsColumnSpacing
+          + column(["ui.n_undecided", "ui.n_in_trash"])
     }
 
     @MainActor private func text(_ texts: [String], _ font: NSFont = NSFont.preferredFont(forTextStyle: .body)) -> CGFloat {
@@ -83,24 +112,24 @@ struct BottomBarContent: Equatable {
         return sum([sum(modes), 6, text([localized("ui.with")]), sum(views), text([localized("ui.frames")])])
     }
 
-    @MainActor private func rightWidth() -> CGFloat {
+    @MainActor private func rightWidth(_ level: BottomBarLevel) -> CGFloat {
         let n = Self.worstNumber
         var pieces: [CGFloat] = []
         let stop = text([localized("ui.stop"), localized("ui.resume")]) + 16
         let spinner: CGFloat = 32
         let frameNumber = text([localized("ui.frame_n_lower", "\(n)")])
+        func run(_ key: String) -> [CGFloat] {
+            [spinner, text([level == .full ? localized(key, n) : "\(n)"]), stop]
+        }
         guard mode == .edit else {
-            if isRunning { pieces += [spinner, text([localized("ui.processing_n_more_frames", n)]), stop] }
+            if isRunning { pieces += run("ui.processing_n_more_frames") }
             return sum(pieces + [frameNumber])
         }
-        let counts = NSFont.systemFont(ofSize: Self.countFontSize)
-        pieces.append(text([localized("ui.n_frames_in_purgatory", n), localized("ui.n_frames_waiting_to_save", n),
-                            localized("ui.saving_n_frames", n)], counts))
-        if isRunning { pieces += [spinner, text([localized("ui.n_frames_processing", n)]), stop] }
-        pieces.append(text(FrameProcessingState.allCases.map { localized("ui.frame_is_state", $0.message) }) + 20)
-        pieces.append(text([localized("ui.loading_outlier_views"), localized("ui.loading_outlier_trash_views")]))
-        pieces.append(text([localized("ui.n_will_remove", n), localized("ui.n_will_keep", n),
-                            localized("ui.n_undecided", n), localized("ui.n_in_trash", n)], counts))
+        pieces.append(savingSlotWidth)
+        if isRunning { pieces += run("ui.n_frames_processing") }
+        pieces.append(level == .full ? stateSlotWidth : Self.dotSize)
+        pieces.append(countsSlotWidth(level))
+        pieces.append(5) // the space before the buttons
         if buttons.showsProcess {
             pieces.append(text([localized("ui.process_frames"), localized("ui.show_progress")]) + Self.buttonPadding)
         }
@@ -113,7 +142,10 @@ struct BottomBarContent: Equatable {
 }
 
 /// The parts of the bar that report where they are, for the layout tests.
-enum BottomBarPart: Hashable { case bar, left, transport, right, frameNumber }
+enum BottomBarPart: Hashable {
+    case bar, left, transport, right, frameNumber
+    case saving, stop, state, remove, keep, undecided, trash
+}
 
 struct BottomBarFrames: PreferenceKey {
     static let defaultValue: [BottomBarPart: CGRect] = [:]

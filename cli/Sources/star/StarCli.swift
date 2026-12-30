@@ -457,6 +457,10 @@ struct StarCli: AsyncParsableCommand {
         // being extracted in the background would otherwise go on decoding to disk with nobody to collect the frames.
         defer { FFmpegProcesses.terminateAllNow() }
 
+        // The sequence is ours until the run is over; the system lets go of it if the process dies first.
+        var claims: [SequenceClaim] = []
+        defer { claims.forEach { $0.release() } }
+
         var configManager: ConfigManager = await ConfigManager()
 
         // process global rather than a config field, so it is set the same way on
@@ -558,6 +562,9 @@ struct StarCli: AsyncParsableCommand {
                 let probe = VideoProbe.probe(videoAt: inputImageSequenceDirname)
                 let inBackground = extractInBackground ?? (probe?.extractInBackgroundByDefault ?? false)
                 let lastReported = DecileTracker()
+                // before the first frame is written
+                claims.append(try claimSequence(folder: SequenceOwnership.workingFolder(
+                               forVideoAt: inputImageSequenceDirname, outputPath: outputPath)))
                 // Before a frame is written. A warning, not a refusal, like the run's own check.
                 if let warning = videoExtractionDiskWarning(
                      probe: probe,
@@ -617,6 +624,7 @@ struct StarCli: AsyncParsableCommand {
                 {
                     throw RunFailure(refusal)
                 }
+                claims.append(try claimSequence(folder: config.tempOutputPath))
                 // update() saves, as it always has here, so an override is written
                 // back into the config file and a later resume without the flag
                 // keeps it
@@ -675,6 +683,8 @@ struct StarCli: AsyncParsableCommand {
                         throw RunFailure(refusal)
                     }
                 }
+
+                claims.append(try claimSequence(folder: config.tempOutputPath))
 
                 // ConfigManager holds a copy of this struct, so all mutations
                 // to config must happen before it is constructed here
@@ -1141,6 +1151,15 @@ struct RunFailure: LocalizedError, CustomStringConvertible {
     var errorDescription: String? { description }
 }
 
+/// Takes the sequence whose temp folder is `folder`, or ends the run (exit 1) naming who has it.
+func claimSequence(folder: String) throws -> SequenceClaim {
+    do {
+        return try SequenceOwnership.claim(folder: folder, client: .cli)
+    } catch let refusal as SequenceInUse {
+        throw RunFailure("\(refusal)\n" + localized("error.sequence_in_use_cli_advice"))
+    }
+}
+
 /// The name and parent folder of the sequence a saved config belongs to.  A config whose `imageSequenceDirname` is a
 /// whole path is split, so that the name never holds a folder.
 func savedSequence(_ config: Config) -> (name: String, path: String) {
@@ -1316,6 +1335,11 @@ func cleanUpAfterRun(
   frameSource: FrameSource? = nil
 ) async -> Bool {
     guard !keepTempFiles, frameErrors.isEmpty, (rendered?.missingFrames ?? 0) == 0 else { return false }
+    // somebody opened it anyway: what they are working with stays
+    if SequenceOwnership.otherOwner(folder: config.tempOutputPath) != nil {
+        writeToStderr(localized("ui.cleanup_sequence_in_use") + "\n")
+        return false
+    }
     let removesFrames = RunCleanup.removesFrames(config, rendered: rendered)
     // `--last-frame` can finish a run while the video is still coming out: nothing may write into the folder being emptied.
     if removesFrames, let extracting = frameSource as? VideoFrameSource, !extracting.progress.isComplete {

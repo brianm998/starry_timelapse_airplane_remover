@@ -1424,6 +1424,9 @@ public struct Star_V1_OpenVideoRequest: Sendable {
   /// Clears the value of `extractionSettings`. Subsequent reads from it will return its default value.
   public mutating func clearExtractionSettings() {self._extractionSettings = nil}
 
+  /// open although another star process has the sequence (see OpenSequenceRequest)
+  public var openAnyway: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1518,6 +1521,8 @@ public struct Star_V1_ProbeVideoResponse: Sendable {
   public init() {}
 }
 
+/// An open of a sequence another star process is working on fails with error_code 423 and the other client's name (cli, gui,
+/// desktop, unknown) as the error; open_anyway opens it all the same.
 public struct Star_V1_OpenSequenceRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1534,6 +1539,8 @@ public struct Star_V1_OpenSequenceRequest: Sendable {
   /// Clears the value of `initialConfig`. Subsequent reads from it will return its default value.
   public mutating func clearInitialConfig() {self._initialConfig = nil}
 
+  public var openAnyway: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1547,6 +1554,8 @@ public struct Star_V1_OpenConfigRequest: Sendable {
   // methods supported on all messages.
 
   public var configJsonPath: String = String()
+
+  public var openAnyway: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6113,7 +6122,7 @@ extension Star_V1_DownloadVideoProgress: SwiftProtobuf.Message, SwiftProtobuf._M
 
 extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenVideoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_path\0\u{3}initial_config\0\u{3}frame_format\0\u{3}jpeg_quality\0\u{3}extract_in_background\0\u{3}tiff_compression\0\u{3}extraction_settings\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_path\0\u{3}initial_config\0\u{3}frame_format\0\u{3}jpeg_quality\0\u{3}extract_in_background\0\u{3}tiff_compression\0\u{3}extraction_settings\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6128,6 +6137,7 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
       case 5: try { try decoder.decodeSingularBoolField(value: &self.extractInBackground) }()
       case 6: try { try decoder.decodeSingularEnumField(value: &self.tiffCompression) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._extractionSettings) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6159,6 +6169,9 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
     try { if let v = self._extractionSettings {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6170,6 +6183,7 @@ extension Star_V1_OpenVideoRequest: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.extractInBackground != rhs.extractInBackground {return false}
     if lhs.tiffCompression != rhs.tiffCompression {return false}
     if lhs._extractionSettings != rhs._extractionSettings {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6357,7 +6371,7 @@ extension Star_V1_ProbeVideoResponse: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenSequenceRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_dir\0\u{3}initial_config\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}sequence_dir\0\u{3}initial_config\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6367,6 +6381,7 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.sequenceDir) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._initialConfig) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6383,12 +6398,16 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
     try { if let v = self._initialConfig {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_OpenSequenceRequest, rhs: Star_V1_OpenSequenceRequest) -> Bool {
     if lhs.sequenceDir != rhs.sequenceDir {return false}
     if lhs._initialConfig != rhs._initialConfig {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6396,7 +6415,7 @@ extension Star_V1_OpenSequenceRequest: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenConfigRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}config_json_path\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}config_json_path\0\u{3}open_anyway\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6405,6 +6424,7 @@ extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.configJsonPath) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.openAnyway) }()
       default: break
       }
     }
@@ -6414,11 +6434,15 @@ extension Star_V1_OpenConfigRequest: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if !self.configJsonPath.isEmpty {
       try visitor.visitSingularStringField(value: self.configJsonPath, fieldNumber: 1)
     }
+    if self.openAnyway != false {
+      try visitor.visitSingularBoolField(value: self.openAnyway, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Star_V1_OpenConfigRequest, rhs: Star_V1_OpenConfigRequest) -> Bool {
     if lhs.configJsonPath != rhs.configJsonPath {return false}
+    if lhs.openAnyway != rhs.openAnyway {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

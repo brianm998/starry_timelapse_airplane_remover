@@ -132,6 +132,10 @@ public enum RunCleanup {
     ///   - rendered: nil when no video was rendered, or the render failed.
     public static func plan(config: Config, configPath: String, rendered: Rendered?) -> Plan {
         var plan = Plan(tempDirectory: config.tempOutputPath, spared: [configPath])
+        // our own claim on the sequence outlasts the working files
+        if SequenceOwnership.holds(folder: config.tempOutputPath) {
+            plan.spared.append(SequenceOwnership.ownersFolder(in: config.tempOutputPath))
+        }
         // wherever the video was written, it stays
         if let rendered { plan.spared.append(rendered.videoPath) }
         guard removesFrames(config, rendered: rendered), let rendered else { return plan }
@@ -176,6 +180,8 @@ public enum RunCleanup {
     /// a failure to mark).
     @discardableResult
     public static func runAndMark(config: Config, configPath: String, rendered: Rendered?) throws -> Outcome {
+        // before anything is marked: with another star on the sequence nothing is deleted
+        try refuseIfInUse(config.tempOutputPath)
         let plan = plan(config: config, configPath: configPath, rendered: rendered)
         var failure: Error?
         var tempExisted = true
@@ -187,9 +193,16 @@ public enum RunCleanup {
         return Outcome(plan: plan, tempDirectoryWasMissing: !tempExisted)
     }
 
+    private static func refuseIfInUse(_ tempDirectory: String) throws {
+        if let other = SequenceOwnership.otherOwner(folder: tempDirectory) { throw SequenceInUse(client: other, folder: tempDirectory) }
+    }
+
+    /// Deletes nothing and throws `SequenceInUse` while another process has the sequence.
+    ///
     /// - Returns: false when there was no temp directory.
     @discardableResult
     public static func perform(_ plan: Plan) throws -> Bool {
+        try refuseIfInUse(plan.tempDirectory)
         let fileManager = FileManager.default
         var failure: Error?
         func attempt(_ work: () throws -> Void) {
