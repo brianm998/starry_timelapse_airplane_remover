@@ -1371,5 +1371,15 @@
   "ui.quitting": "Вихід…",
   "ui.processing_run_going_stop_or_wait": "Триває обробка. Спочатку зупиніть її або дочекайтеся завершення.",
   "ui.horizon_submission.frame_position": "Кадр {0}, {1} з {2}",
-  "ui.horizon_submission.include_all": "Включити всі"
+  "ui.horizon_submission.include_all": "Включити всі",
+  "ui.sequence_in_use": "Ця послідовність уже відкрита в іншій копії star ({0}).",
+  "error.sequence_in_use_cli_advice": "Закрийте її там і знову запустіть star.",
+  "ui.cleanup_sequence_in_use": "Робочі файли не видалено: цю послідовність відкрито в іншій копії star.",
+  "sequence_client.cli": "командний рядок",
+  "sequence_client.gui": "програма для Mac",
+  "sequence_client.desktop": "настільна програма",
+  "sequence_client.unknown": "невідомий клієнт",
+  "ui.sequence_in_use_title": "Послідовність уже відкрита",
+  "ui.sequence_in_use_advice": "Якщо відкрити її й тут, її налаштування або робочі файли можуть бути перезаписані. Усе одно відкривайте, лише якщо інша копія її більше не використовує.",
+  "ui.open_anyway": "Усе одно відкрити"
 }

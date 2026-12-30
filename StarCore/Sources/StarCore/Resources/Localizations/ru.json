@@ -1371,5 +1371,15 @@
   "ui.quitting": "Выход…",
   "ui.processing_run_going_stop_or_wait": "Идёт обработка. Сначала остановите её или дождитесь завершения.",
   "ui.horizon_submission.frame_position": "Кадр {0}, {1} из {2}",
-  "ui.horizon_submission.include_all": "Включить все"
+  "ui.horizon_submission.include_all": "Включить все",
+  "ui.sequence_in_use": "Эта последовательность уже открыта в другой копии star ({0}).",
+  "error.sequence_in_use_cli_advice": "Закройте её там и снова запустите star.",
+  "ui.cleanup_sequence_in_use": "Рабочие файлы не удалены: эта последовательность открыта в другой копии star.",
+  "sequence_client.cli": "командная строка",
+  "sequence_client.gui": "приложение для Mac",
+  "sequence_client.desktop": "настольное приложение",
+  "sequence_client.unknown": "неизвестный клиент",
+  "ui.sequence_in_use_title": "Последовательность уже открыта",
+  "ui.sequence_in_use_advice": "Если открыть её и здесь, её настройки или рабочие файлы могут быть перезаписаны. Всё равно открывайте, только если другая копия её больше не использует.",
+  "ui.open_anyway": "Всё равно открыть"
 }

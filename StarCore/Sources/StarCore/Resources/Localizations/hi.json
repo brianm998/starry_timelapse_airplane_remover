@@ -1371,5 +1371,15 @@
   "ui.quitting": "बाहर निकल रहा है…",
   "ui.processing_run_going_stop_or_wait": "प्रोसेसिंग चल रही है। पहले उसे रोकें या पूरा होने की प्रतीक्षा करें।",
   "ui.horizon_submission.frame_position": "फ़्रेम {0}, {2} में से {1}",
-  "ui.horizon_submission.include_all": "सब शामिल करें"
+  "ui.horizon_submission.include_all": "सब शामिल करें",
+  "ui.sequence_in_use": "यह सीक्वेंस पहले से star की किसी दूसरी कॉपी में खुला है ({0})।",
+  "error.sequence_in_use_cli_advice": "इसे वहाँ बंद करें, फिर star दोबारा चलाएँ।",
+  "ui.cleanup_sequence_in_use": "कार्य फ़ाइलें नहीं हटाई गईं: star की किसी दूसरी कॉपी में यह सीक्वेंस खुला है।",
+  "sequence_client.cli": "कमांड लाइन",
+  "sequence_client.gui": "Mac ऐप",
+  "sequence_client.desktop": "डेस्कटॉप ऐप",
+  "sequence_client.unknown": "अज्ञात क्लाइंट",
+  "ui.sequence_in_use_title": "सीक्वेंस पहले से खुला है",
+  "ui.sequence_in_use_advice": "इसे यहाँ भी खोलने से इसकी सेटिंग या कार्य फ़ाइलें ओवरराइट हो सकती हैं। इसे फिर भी तभी खोलें जब दूसरी कॉपी अब इसका उपयोग न कर रही हो।",
+  "ui.open_anyway": "फिर भी खोलें"
 }

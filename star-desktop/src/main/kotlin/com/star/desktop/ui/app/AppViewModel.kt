@@ -209,6 +209,10 @@ internal fun initialConfigBeside(source: String, detection: com.star.proto.Detec
 /** The preference the macOS app stores under the same name: where "Load Video from URL…" last saved. */
 private const val LAST_DOWNLOAD_FOLDER_KEY = "lastDownloadFolder"
 
+/** The engine's error codes for an open another star's claim refuses, and for a cleanup refused before anything is deleted. */
+private const val SEQUENCE_IN_USE = 423
+private const val CLEANUP_REFUSED = 409
+
 /**
  * Root app state (macOS `ViewModel`): owns the engine, repositories, prefs, and the current screen.
  * Engine status is collected in its own coroutine; opening a source routes Initial → Loading →
@@ -642,6 +646,12 @@ class AppViewModel(
         _cleanupInProgress.value = true
         scope.launch {
             val outcome = try { runCatching { sessions.cleanupRun(prompt.videoPath) } } finally { _cleanupInProgress.value = false }
+            // refused (another star has the sequence, or a video is still being written): nothing was deleted and the session stays
+            val refusal = outcome.exceptionOrNull() as? com.star.desktop.engine.StarRpcException
+            if (refusal?.code == CLEANUP_REFUSED) {
+                _error.value = refusal.detail
+                return@launch
+            }
             _cleanedUpAfterRender.value = true
             outcome
                 .onSuccess { if (it.error.isNotEmpty()) _error.value = localized("ui.intermediate_files_delete_failed", it.error) }
@@ -1250,7 +1260,7 @@ class AppViewModel(
     }
 
     fun openSequence(dir: String, outputDir: String? = null) =
-        launchOpen(dir, video = false, promptStartup = true) { sessions.openSequenceStream(dir, initialConfigBeside(dir, savedDetectionType(), outputDir)) }
+        launchOpen(dir, video = false, promptStartup = true) { sessions.openSequenceStream(dir, initialConfigBeside(dir, savedDetectionType(), outputDir), it) }
 
     /** A sequence the user chose, waiting on the dialog that asks where its output and working files go and says what room they need. */
     private val _pendingSequence = MutableStateFlow<String?>(null)
@@ -1281,7 +1291,7 @@ class AppViewModel(
                 _error.value = null
                 return@launch
             }
-            launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path) }
+            launchOpen(path, video = false, afterOpen = if (thenProcess) ::resumeProcessing else null) { sessions.openConfigStream(path, it) }
         }
     }
 
@@ -1366,7 +1376,7 @@ class AppViewModel(
         path: String,
         options: com.star.desktop.domain.VideoImportOptions = com.star.desktop.domain.VideoImportOptions(),
     ) = launchOpen(path, video = true, promptStartup = true) {
-        sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options)
+        sessions.openVideo(path, initialConfigBeside(path, savedDetectionType(), options.outputDir), options, it)
     }
 
     /**
@@ -1400,8 +1410,13 @@ class AppViewModel(
     }
 
     /** Open a source from [source], which streams how it is going and ends with the session: shows that on the loading screen, then the sequence. */
-    private fun launchOpen(path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, source: () -> Flow<OpenProgress>) {
+    private fun launchOpen(
+        path: String, video: Boolean, promptStartup: Boolean = false, afterOpen: (() -> Unit)? = null, openAnyway: Boolean = false,
+        /** The open's stream; its argument is whether to open although another star has the sequence. */
+        source: (Boolean) -> Flow<OpenProgress>,
+    ) {
         openRequest++
+        _sequenceInUse.value = null
         val name = java.io.File(path).name
         val starting = com.star.desktop.domain.LoadingProgress.starting(name, video)
         // One open at a time, and none until a close in progress has been answered: the loading screen says which it is waiting on.
@@ -1422,7 +1437,7 @@ class AppViewModel(
                 closeOpenSession(onWaiting = { _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress.copy(finishingPrevious = true)) else it } })
                 _screen.update { if (it is AppScreen.Opening) AppScreen.Opening(progress) else it }
                 var info: SessionInfo? = null
-                source().collect { event ->
+                source(openAnyway).collect { event ->
                     // Listed as soon as its config.json is there, so a load that is cancelled or quit during is still on the list.
                     if (RecentFromOpen.apply(event, prefs)) _recentFiles.value = prefs.recentFiles
                     if (event.kindCase == OpenProgress.KindCase.DONE) {
@@ -1448,9 +1463,34 @@ class AppViewModel(
                 throw e
             } catch (e: Throwable) {
                 ensureActive() // a superseded or cancelled open has nothing to report
+                if (refusedInUse(e) { launchOpen(path, video, promptStartup, afterOpen, openAnyway = true, source = source) }) return@open
                 fail(e.message ?: localized(if (video) "ui.failed_to_import_video" else "ui.failed_to_open"))
             }
         }
+    }
+
+    // ---- another star has the sequence ----
+
+    /** An open refused because another star ([client]: cli, gui, desktop or unknown) has the sequence; [retry] opens it all the same. */
+    data class SequenceInUseNotice(val client: String, val retry: () -> Unit)
+
+    private val _sequenceInUse = MutableStateFlow<SequenceInUseNotice?>(null)
+    val sequenceInUse: StateFlow<SequenceInUseNotice?> = _sequenceInUse.asStateFlow()
+
+    fun openSequenceAnyway() {
+        val notice = _sequenceInUse.value ?: return
+        _sequenceInUse.value = null
+        notice.retry()
+    }
+
+    fun dismissSequenceInUse() { _sequenceInUse.value = null }
+
+    /** Whether [error] is that refusal; if so puts its question up over the start screen. */
+    private fun refusedInUse(error: Throwable, retry: () -> Unit): Boolean {
+        if (error !is com.star.desktop.engine.StarRpcException || error.code != SEQUENCE_IN_USE) return false
+        _sequenceInUse.value = SequenceInUseNotice(error.detail, retry)
+        _screen.value = AppScreen.Initial
+        return true
     }
 
     // ---- closing and quitting with work going (macOS `hasPendingWork`, AppDelegate, File ▸ Close) ----
@@ -1671,7 +1711,13 @@ class AppViewModel(
                     onOpened(resume, sessions.openConfig(resume), addToRecent = false, showProgress = com.star.desktop.domain.ResumedRun.showsProgressPanel(resuming = wasProcessing))
                     if (wasProcessing) resumeProcessing()
                 } catch (e: Throwable) {
-                    fail(e.message ?: localized("ui.failed_to_resume_the_session_after_the_restart"))
+                    // another star took the sequence while the engine was down
+                    val refused = refusedInUse(e) {
+                        launchOpen(resume, video = false, afterOpen = if (wasProcessing) ::resumeProcessing else null, openAnyway = true) {
+                            sessions.openConfigStream(resume, it)
+                        }
+                    }
+                    if (!refused) fail(e.message ?: localized("ui.failed_to_resume_the_session_after_the_restart"))
                 }
             } else {
                 _screen.value = AppScreen.Initial

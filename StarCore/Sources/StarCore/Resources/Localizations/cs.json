@@ -1371,5 +1371,15 @@
   "ui.quitting": "Ukončování…",
   "ui.processing_run_going_stop_or_wait": "Právě probíhá zpracování. Nejprve ho zastavte, nebo počkejte, až skončí.",
   "ui.horizon_submission.frame_position": "Snímek {0}, {1} z {2}",
-  "ui.horizon_submission.include_all": "Zahrnout vše"
+  "ui.horizon_submission.include_all": "Zahrnout vše",
+  "ui.sequence_in_use": "Tato sekvence je už otevřená v jiné kopii programu star ({0}).",
+  "error.sequence_in_use_cli_advice": "Zavřete ji tam a pak spusťte star znovu.",
+  "ui.cleanup_sequence_in_use": "Pracovní soubory nebyly smazány: tuto sekvenci má otevřenou jiná kopie programu star.",
+  "sequence_client.cli": "příkazový řádek",
+  "sequence_client.gui": "aplikace pro Mac",
+  "sequence_client.desktop": "desktopová aplikace",
+  "sequence_client.unknown": "neznámý klient",
+  "ui.sequence_in_use_title": "Sekvence je už otevřená",
+  "ui.sequence_in_use_advice": "Když ji otevřete i tady, mohou se přepsat její nastavení nebo pracovní soubory. Otevřete ji přesto jen tehdy, pokud ji druhá kopie už nepoužívá.",
+  "ui.open_anyway": "Přesto otevřít"
 }

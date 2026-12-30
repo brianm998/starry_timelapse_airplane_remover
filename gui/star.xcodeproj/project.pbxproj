@@ -371,8 +371,10 @@
 		A7D5E69BD4FB6EA4EE33B5E7 /* TestHostStaysOffScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHostStaysOffScreenTests.swift; sourceTree = "<group>"; };
 		A7B84CA84670D349488D5243 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferencesMergeTests.swift; sourceTree = "<group>"; };
+		A8454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */; };
 		A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7360236023602360236AB02 /* FailedOpenTests.swift */; };
 		A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */; };
+		A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequenceOwnershipViewModelTests.swift; sourceTree = "<group>"; };
 		A7360236023602360236AB02 /* FailedOpenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailedOpenTests.swift; sourceTree = "<group>"; };
 		A8373637363736373637AB01 /* OpenWhileLoadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7373637363736373637AB01 /* OpenWhileLoadingTests.swift */; };
 		A8361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7361936193619361936AB02 /* OpenSequenceHorizonLinesTests.swift */; };
@@ -719,6 +721,7 @@
 				A7B84CA84670D349488D5243 /* TestSupport.swift */,
 				A745485876C85AAC73074E5C /* UserPreferencesMergeTests.swift */,
 				A7150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift */,
+				A7454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift */,
 				A7360236023602360236AB02 /* FailedOpenTests.swift */,
 				A7150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift */,
 				A7373637363736373637AB01 /* OpenWhileLoadingTests.swift */,
@@ -1096,6 +1099,7 @@
 				A8B84CA84670D349488D5243 /* TestSupport.swift in Sources */,
 				A845485876C85AAC73074E5C /* UserPreferencesMergeTests.swift in Sources */,
 				A8150315031503150315AB01 /* UserPreferencesTestIsolationTests.swift in Sources */,
+				A8454300454304543454AB02 /* SequenceOwnershipViewModelTests.swift in Sources */,
 				A8360236023602360236AB02 /* FailedOpenTests.swift in Sources */,
 				A8150315031503150315AB02 /* ReopenFolderKeepsConfigTests.swift in Sources */,
 				A8373637363736373637AB01 /* OpenWhileLoadingTests.swift in Sources */,

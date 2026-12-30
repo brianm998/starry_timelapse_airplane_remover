@@ -1371,5 +1371,15 @@
   "ui.quitting": "Saindo…",
   "ui.processing_run_going_stop_or_wait": "Há um processamento em andamento. Primeiro pare-o ou aguarde o término.",
   "ui.horizon_submission.frame_position": "Quadro {0}, {1} de {2}",
-  "ui.horizon_submission.include_all": "Incluir todos"
+  "ui.horizon_submission.include_all": "Incluir todos",
+  "ui.sequence_in_use": "Esta sequência já está aberta em outra cópia do star ({0}).",
+  "error.sequence_in_use_cli_advice": "Feche-a lá e execute o star novamente.",
+  "ui.cleanup_sequence_in_use": "Os arquivos de trabalho não foram excluídos: outra cópia do star está com esta sequência aberta.",
+  "sequence_client.cli": "linha de comando",
+  "sequence_client.gui": "app para Mac",
+  "sequence_client.desktop": "app de desktop",
+  "sequence_client.unknown": "cliente desconhecido",
+  "ui.sequence_in_use_title": "Sequência já aberta",
+  "ui.sequence_in_use_advice": "Abri-la aqui também pode sobrescrever as configurações ou os arquivos de trabalho dela. Abra mesmo assim apenas se a outra cópia não a estiver mais usando.",
+  "ui.open_anyway": "Abrir mesmo assim"
 }

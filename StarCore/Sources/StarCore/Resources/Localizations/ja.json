@@ -1371,5 +1371,15 @@
   "ui.quitting": "終了しています…",
   "ui.processing_run_going_stop_or_wait": "処理を実行中です。先に停止するか、完了するまでお待ちください。",
   "ui.horizon_submission.frame_position": "フレーム {0}（{2} 枚中 {1} 枚目）",
-  "ui.horizon_submission.include_all": "すべて含める"
+  "ui.horizon_submission.include_all": "すべて含める",
+  "ui.sequence_in_use": "このシーケンスは、すでに別の star（{0}）で開かれています。",
+  "error.sequence_in_use_cli_advice": "そちらで閉じてから、star をもう一度実行してください。",
+  "ui.cleanup_sequence_in_use": "作業ファイルは削除されませんでした。別の star がこのシーケンスを開いています。",
+  "sequence_client.cli": "コマンドライン",
+  "sequence_client.gui": "Mac アプリ",
+  "sequence_client.desktop": "デスクトップアプリ",
+  "sequence_client.unknown": "不明なクライアント",
+  "ui.sequence_in_use_title": "シーケンスはすでに開かれています",
+  "ui.sequence_in_use_advice": "ここでも開くと、設定や作業ファイルが上書きされる可能性があります。もう一方がこのシーケンスを使っていない場合にのみ、それでも開いてください。",
+  "ui.open_anyway": "それでも開く"
 }

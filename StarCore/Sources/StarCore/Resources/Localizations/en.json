@@ -1371,5 +1371,15 @@
   "ui.quitting": "Quitting…",
   "ui.processing_run_going_stop_or_wait": "A processing run is going. Stop it, or wait for it, first.",
   "ui.horizon_submission.frame_position": "Frame {0}, {1} of {2}",
-  "ui.horizon_submission.include_all": "Include all"
+  "ui.horizon_submission.include_all": "Include all",
+  "ui.sequence_in_use": "This sequence is already open in another copy of star ({0}).",
+  "error.sequence_in_use_cli_advice": "Close it there, then run star again.",
+  "ui.cleanup_sequence_in_use": "The working files were not deleted: another copy of star has this sequence open.",
+  "sequence_client.cli": "command line",
+  "sequence_client.gui": "Mac app",
+  "sequence_client.desktop": "desktop app",
+  "sequence_client.unknown": "unknown client",
+  "ui.sequence_in_use_title": "Sequence Already Open",
+  "ui.sequence_in_use_advice": "Opening it here as well can overwrite its settings or working files. Open it anyway only if the other copy is no longer using it.",
+  "ui.open_anyway": "Open Anyway"
 }

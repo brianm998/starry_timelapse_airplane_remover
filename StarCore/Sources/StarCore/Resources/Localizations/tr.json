@@ -1371,5 +1371,15 @@
   "ui.quitting": "Çıkılıyor…",
   "ui.processing_run_going_stop_or_wait": "Bir işleme çalışıyor. Önce onu durdurun ya da bitmesini bekleyin.",
   "ui.horizon_submission.frame_position": "Kare {0}, {1} / {2}",
-  "ui.horizon_submission.include_all": "Tümünü dahil et"
+  "ui.horizon_submission.include_all": "Tümünü dahil et",
+  "ui.sequence_in_use": "Bu dizi başka bir star kopyasında zaten açık ({0}).",
+  "error.sequence_in_use_cli_advice": "Orada kapatın, sonra star'ı yeniden çalıştırın.",
+  "ui.cleanup_sequence_in_use": "Çalışma dosyaları silinmedi: başka bir star kopyası bu diziyi açık tutuyor.",
+  "sequence_client.cli": "komut satırı",
+  "sequence_client.gui": "Mac uygulaması",
+  "sequence_client.desktop": "masaüstü uygulaması",
+  "sequence_client.unknown": "bilinmeyen istemci",
+  "ui.sequence_in_use_title": "Dizi zaten açık",
+  "ui.sequence_in_use_advice": "Burada da açmak dizinin ayarlarının veya çalışma dosyalarının üzerine yazabilir. Yalnızca diğer kopya artık onu kullanmıyorsa yine de açın.",
+  "ui.open_anyway": "Yine de aç"
 }

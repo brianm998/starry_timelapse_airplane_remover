@@ -1371,5 +1371,15 @@
   "ui.quitting": "Wird beendet…",
   "ui.processing_run_going_stop_or_wait": "Es läuft gerade eine Verarbeitung. Stoppen Sie sie oder warten Sie zuerst, bis sie fertig ist.",
   "ui.horizon_submission.frame_position": "Bild {0}, {1} von {2}",
-  "ui.horizon_submission.include_all": "Alle einschließen"
+  "ui.horizon_submission.include_all": "Alle einschließen",
+  "ui.sequence_in_use": "Diese Sequenz ist bereits in einer anderen Kopie von star geöffnet ({0}).",
+  "error.sequence_in_use_cli_advice": "Schließen Sie sie dort und starten Sie star dann erneut.",
+  "ui.cleanup_sequence_in_use": "Die Arbeitsdateien wurden nicht gelöscht: Eine andere Kopie von star hat diese Sequenz geöffnet.",
+  "sequence_client.cli": "Befehlszeile",
+  "sequence_client.gui": "Mac-App",
+  "sequence_client.desktop": "Desktop-App",
+  "sequence_client.unknown": "unbekannter Client",
+  "ui.sequence_in_use_title": "Sequenz bereits geöffnet",
+  "ui.sequence_in_use_advice": "Wenn Sie sie auch hier öffnen, können ihre Einstellungen oder Arbeitsdateien überschrieben werden. Öffnen Sie sie nur dann trotzdem, wenn die andere Kopie sie nicht mehr verwendet.",
+  "ui.open_anyway": "Trotzdem öffnen"
 }

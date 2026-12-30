@@ -1371,5 +1371,15 @@
   "ui.quitting": "Đang thoát…",
   "ui.processing_run_going_stop_or_wait": "Đang có một lượt xử lý chạy. Hãy dừng nó hoặc đợi nó hoàn tất trước.",
   "ui.horizon_submission.frame_position": "Khung {0}, {1} trên {2}",
-  "ui.horizon_submission.include_all": "Bao gồm tất cả"
+  "ui.horizon_submission.include_all": "Bao gồm tất cả",
+  "ui.sequence_in_use": "Chuỗi này đang được mở trong một bản star khác ({0}).",
+  "error.sequence_in_use_cli_advice": "Hãy đóng chuỗi ở đó rồi chạy lại star.",
+  "ui.cleanup_sequence_in_use": "Các tệp làm việc chưa bị xóa: một bản star khác đang mở chuỗi này.",
+  "sequence_client.cli": "dòng lệnh",
+  "sequence_client.gui": "ứng dụng Mac",
+  "sequence_client.desktop": "ứng dụng máy tính",
+  "sequence_client.unknown": "ứng dụng không xác định",
+  "ui.sequence_in_use_title": "Chuỗi đang được mở",
+  "ui.sequence_in_use_advice": "Mở chuỗi ở cả đây có thể ghi đè cài đặt hoặc tệp làm việc của nó. Chỉ vẫn mở khi bản kia không còn dùng chuỗi này.",
+  "ui.open_anyway": "Vẫn mở"
 }

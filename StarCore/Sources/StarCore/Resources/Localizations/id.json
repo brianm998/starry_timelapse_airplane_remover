@@ -1371,5 +1371,15 @@
   "ui.quitting": "Sedang keluar…",
   "ui.processing_run_going_stop_or_wait": "Pemrosesan sedang berjalan. Hentikan atau tunggu sampai selesai terlebih dahulu.",
   "ui.horizon_submission.frame_position": "Bingkai {0}, {1} dari {2}",
-  "ui.horizon_submission.include_all": "Sertakan semua"
+  "ui.horizon_submission.include_all": "Sertakan semua",
+  "ui.sequence_in_use": "Sekuens ini sudah terbuka di salinan star yang lain ({0}).",
+  "error.sequence_in_use_cli_advice": "Tutup di sana, lalu jalankan star lagi.",
+  "ui.cleanup_sequence_in_use": "File kerja tidak dihapus: salinan star yang lain sedang membuka sekuens ini.",
+  "sequence_client.cli": "baris perintah",
+  "sequence_client.gui": "aplikasi Mac",
+  "sequence_client.desktop": "aplikasi desktop",
+  "sequence_client.unknown": "klien tidak dikenal",
+  "ui.sequence_in_use_title": "Sekuens sudah terbuka",
+  "ui.sequence_in_use_advice": "Membukanya juga di sini dapat menimpa pengaturan atau file kerjanya. Tetap buka hanya jika salinan yang lain sudah tidak memakainya.",
+  "ui.open_anyway": "Tetap buka"
 }

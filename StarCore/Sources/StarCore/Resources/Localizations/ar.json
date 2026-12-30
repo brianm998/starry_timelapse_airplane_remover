@@ -1371,5 +1371,15 @@
   "ui.quitting": "جارٍ الخروج…",
   "ui.processing_run_going_stop_or_wait": "هناك عملية معالجة قيد التشغيل. أوقفها أو انتظر حتى تنتهي أولاً.",
   "ui.horizon_submission.frame_position": "الإطار {0}، {1} من {2}",
-  "ui.horizon_submission.include_all": "تضمين الكل"
+  "ui.horizon_submission.include_all": "تضمين الكل",
+  "ui.sequence_in_use": "هذا التسلسل مفتوح بالفعل في نسخة أخرى من star ‏({0}).",
+  "error.sequence_in_use_cli_advice": "أغلقه هناك، ثم شغّل star من جديد.",
+  "ui.cleanup_sequence_in_use": "لم تُحذف ملفات العمل: نسخة أخرى من star تفتح هذا التسلسل.",
+  "sequence_client.cli": "سطر الأوامر",
+  "sequence_client.gui": "تطبيق Mac",
+  "sequence_client.desktop": "تطبيق سطح المكتب",
+  "sequence_client.unknown": "عميل غير معروف",
+  "ui.sequence_in_use_title": "التسلسل مفتوح بالفعل",
+  "ui.sequence_in_use_advice": "قد يؤدي فتحه هنا أيضًا إلى الكتابة فوق إعداداته أو ملفات عمله. لا تفتحه على أي حال إلا إذا لم تعد النسخة الأخرى تستخدمه.",
+  "ui.open_anyway": "افتح على أي حال"
 }
