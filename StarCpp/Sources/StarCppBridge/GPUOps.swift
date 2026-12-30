@@ -276,6 +276,17 @@ public enum GPUOps {
         #endif
     }
 
+    /// Test hook: the bytes of the buffers and textures this process has live on the registered
+    /// Metal device, 0 where there is none. A leaked `MTLBuffer` stays counted here.
+    static func deviceAllocatedBytes() -> Int {
+        #if canImport(Metal) && os(macOS)
+        _ = didRegister
+        return activeBackend?.device.currentAllocatedSize ?? 0
+        #else
+        return 0
+        #endif
+    }
+
     /// Registers the Metal backend with the C++ layer if this machine has one, and
     /// reports whether it did. Idempotent and safe to call from every client's
     /// startup path — `StarCore.ImageCache.init()` is where it is actually called,
