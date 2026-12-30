@@ -527,9 +527,12 @@ final class GroundAlignmentTests: XCTestCase {
     /// Frames whose ground cannot show the lens's focal length are refitted with the one the
     /// rest of the sequence measured, which puts the frame's edges back where they belong.
     func testDarkFramesAreRefittedAtTheSequencesFocalLength() throws {
+        // Over a 25px half-width strip the curvature is a few hundredths of a pixel, so
+        // calibrating gains 2% there, well under the 10% it takes.  A 60px strip sat at that
+        // threshold, and calibrated on Linux while it did not on macOS.
         let pans: [Int: (pixels: Double, strip: Double?)] = [
-            0: (12, nil), 1: (11, nil), 2: (10, 60), 3: (10, nil),
-            4: (14, nil), 5: (12, 60), 6: (12, nil)
+            0: (12, nil), 1: (11, nil), 2: (10, 25), 3: (10, nil),
+            4: (14, nil), 5: (11, 25), 6: (12, nil)
         ]
         var frames: [GroundFocalConsensus.Frame] = []
         var before: [Int: Double] = [:]
