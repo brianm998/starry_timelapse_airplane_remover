@@ -60,6 +60,7 @@ cleanup() {
 
 all() {
     rl_require_release
+    rl_fresh
     if [ "$RL_DRY" != true ]; then
         rl_require_env APPSTORE_CERTIFICATE_P12_BASE64 APPSTORE_CERTIFICATE_PASSWORD \
             APPSTORE_PROVISIONING_PROFILE_BASE64 APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID

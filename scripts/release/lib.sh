@@ -135,6 +135,17 @@ rl_need() {
     if command -v xcodebuild >/dev/null 2>&1; then xcodebuild -version | tr '\n' ' '; echo; fi
 }
 
+# Start a whole job the way the first try did. MASON kills a job when it restarts and runs it again
+# after `git clean -fdx`, which leaves nested git repositories (OpenCV's and ffmpeg's sources, SwiftPM
+# checkouts) half made; a build that trusted one would fail or be wrong.
+rl_fresh() {
+    rl_on_github && return 0
+    local dir
+    for dir in opencv/opencv ffmpeg/.work */.build; do
+        [ ! -e "$RL_ROOT/$dir" ] || rm -rf "${RL_ROOT:?}/$dir"
+    done
+}
+
 # Is $1 a Mach-O with both slices? (-verify_arch one at a time: some lipos have no -archs.)
 rl_universal() {
     lipo "$1" -verify_arch arm64 >/dev/null 2>&1 && lipo "$1" -verify_arch x86_64 >/dev/null 2>&1

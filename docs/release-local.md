@@ -118,7 +118,24 @@ command = "bash scripts/release/macos-desktop-e2e.sh"
 time_limit = "20m"
 ```
 
-A job that uses OpenCV or ffmpeg takes them from `$MASON_INPUTS` and builds them itself when they are not there.
+A job that uses OpenCV or ffmpeg takes them from `$MASON_INPUTS/<artifact>/` and builds them itself when they are not
+there. `needs` is complete: every job whose files or success the command depends on, since MASON does not see GitHub's
+job graph. The signed release and the desktop installer upload two workflow artifacts each on GitHub; `artifact` names
+the one a later job reads.
+
+MASON kills a job when it restarts and starts it again in a cleaned clone. A whole-job run first removes the source
+checkouts `git clean` leaves behind (`opencv/opencv`, `ffmpeg/.work`, the `.build` folders), so run a script by hand
+in a clone, not in a tree whose builds you want to keep. TestFlight creates `$MASON_UPLOAD_MARK` after the package has
+been validated and right before the upload.
+
+## Jobs a normal release skips
+
+None of the jobs in `[release.steps]` above is skipped by its own `if:` on a release that is not a dry run
+(`Upload installers to MASON's draft` is skipped on a dry run). These are skipped on a release tag, and none of them
+needs a line or a recipe: `ffmpeg (macOS lookup)`, and the jobs `opencv.yml` and `ffmpeg-gpu.yml` hold for the other
+platforms of each call (`OpenCV (Linux)`, `OpenCV (Windows, MSVC 14.40)`, `OpenCV (macOS lookup)` in the Linux and
+Windows calls, ffmpeg's Linux and Windows builds). `OpenCV (macOS, macos-15)` is skipped only off a tag, when the
+prebuilt asset is there.
 
 ## The credentials file
 

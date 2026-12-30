@@ -19,6 +19,7 @@ rl_init "$@"
 set -- ${RL_ARGS[@]+"${RL_ARGS[@]}"}
 if [ $# = 0 ]; then
     rl_require_release
+    rl_fresh
     rl_need xcode git cmake python3 eigen
     set -- build package
 fi

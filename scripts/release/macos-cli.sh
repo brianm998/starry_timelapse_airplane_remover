@@ -30,7 +30,12 @@ smoke() {
 
 # The release package is assembled from StarCore/Sources/StarCore/Resources, and SwiftPM's bundle is a
 # copy of exactly that directory. If Package.swift ever lists another resource this stops matching.
-resources() { diff -r StarCore/Sources/StarCore/Resources cli/.build/release/StarCore_StarCore.bundle; }
+resources() {
+    local bundle=cli/.build/release/StarCore_StarCore.bundle
+    # newer SwiftPM (Xcode 27.3 here) nests the files, as an Xcode-built bundle does; make_pkg.sh reads both
+    [ ! -d "$bundle/Contents/Resources" ] || bundle="$bundle/Contents/Resources"
+    diff -r StarCore/Sources/StarCore/Resources "$bundle"
+}
 
 package() {
     local version
@@ -43,6 +48,7 @@ rl_init "$@"
 set -- ${RL_ARGS[@]+"${RL_ARGS[@]}"}
 if [ $# = 0 ]; then
     rl_require_release
+    rl_fresh
     rl_need xcode git eigen
     set -- opencv decision-trees build smoke resources package
 fi

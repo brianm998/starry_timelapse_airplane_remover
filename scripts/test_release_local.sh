@@ -119,4 +119,13 @@ for ending in exit fail TERM KILL; do
     check "$ending: builds do not inherit it" refused grep -q APPLE_CERTIFICATE_PASSWORD "$T/child-env"
 done
 
+# a job MASON killed and started again must not find a half-made source checkout
+tree="$T/tree"
+mkdir -p "$tree/scripts/release" "$tree/opencv/opencv/.git" "$tree/ffmpeg/.work/src/x/.git" "$tree/cli/.build/checkouts/y/.git" "$tree/opencv/include"
+cp "$ROOT/scripts/release/lib.sh" "$tree/scripts/release/"
+# shellcheck disable=SC2016  # expanded by the inner bash
+env -u RUNNER_TEMP bash -c '. "$1/scripts/release/lib.sh"; rl_fresh' _ "$tree"
+check "a rerun starts without the half-made checkouts" refused ls -d "$tree/opencv/opencv" "$tree/ffmpeg/.work" "$tree/cli/.build"
+check "and keeps the rest" test -d "$tree/opencv/include"
+
 exit $fail

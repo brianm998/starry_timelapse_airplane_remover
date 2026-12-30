@@ -56,6 +56,7 @@ smoke_x86_64() {
 
 if [ $# = 0 ]; then
     rl_require_release
+    rl_fresh
     set -- build smoke smoke-x86_64-if-rosetta
 fi
 for phase in "$@"; do
