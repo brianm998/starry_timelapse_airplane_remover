@@ -30,8 +30,8 @@ struct SubmissionMask: Sendable {
     let appliesTo: String
     let paintedOn: [String]
     /// The mask's own, when its submission's frames differ.
-    let precision: String?
-    let tags: [String]?
+    var precision: String?
+    var tags: [String]?
 
     func applies(to frame: SubmissionFrame) -> Bool {
         appliesTo == "all" || appliesTo == frame.name
@@ -75,7 +75,7 @@ struct Submission: Sendable {
     let format: String?
     let bitDepth: Int?
     let frames: [SubmissionFrame]
-    let masks: [SubmissionMask]
+    var masks: [SubmissionMask]
     /// Empty for schema 1, and when the submission carries none.
     let interaction: [SubmissionInteraction]
 

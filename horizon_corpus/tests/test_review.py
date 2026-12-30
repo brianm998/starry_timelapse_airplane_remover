@@ -172,6 +172,123 @@ class Decisions(ReviewBase):
         self.assertEqual([n for n in names if n.startswith("tag:")], ["tag:snow"])
 
 
+class PerFrame(ReviewBase):
+    def moving(self, count=13):
+        """A moving submission; frame 1's mask has its own precision and tags, the others inherit."""
+        folder = self.downloaded(precision="approximate", tags=("snow",))
+        names = [f"IMG_{i}.tif" for i in range(count)]
+        with open(os.path.join(folder, "submission.json")) as f:
+            document = json.load(f)
+        document["sequence"]["kind"] = "moving"
+        document["frames"] = [{"name": n, "file": f"frames/{n}"} for n in names]
+        document["masks"] = [{"file": f"masks/{i}.png", "applies_to": n} for i, n in enumerate(names)]
+        document["masks"][1].update(precision="exact", tags=["moon"])
+        with open(os.path.join(folder, "submission.json"), "w") as f:
+            json.dump(document, f)
+        for i in range(count):
+            with open(os.path.join(folder, "review", f"IMG_{i}.png"), "wb") as f:
+                f.write(PNG)
+        return self.github.issue(SID)
+
+    def labels(self, number):
+        return [label["name"] for label in self.github.issues[number - 1]["labels"]][1:]
+
+    def decision_file(self):
+        return drain.decision_path(self.root, SID)
+
+    def capture(self):
+        """What the decision file held when `ingest accept` was run with it."""
+        seen = []
+        runner = self.runner
+
+        def reading(argv, cwd=None, env=None):
+            if "--mask-details" in argv:
+                with open(argv[argv.index("--mask-details") + 1]) as f:
+                    seen.append(json.load(f)["frames"])
+            return runner(argv, cwd=cwd, env=env)
+
+        self.runner = reading
+        return seen
+
+    def test_every_mask_of_a_moving_submission_is_listed_with_its_picture_and_values(self):
+        self.moving()
+        [item] = self.reviewer.pending()
+        self.assertEqual(len(item["masks"]), 13)
+        self.assertEqual(item["masks"][0], {"applies_to": "IMG_0.tif", "picture": "IMG_0.png",
+                                            "precision": "approximate", "tags": ["snow"]})
+        self.assertEqual(item["masks"][1], {"applies_to": "IMG_1.tif", "picture": "IMG_1.png",
+                                            "precision": "exact", "tags": ["moon"]})
+        self.assertEqual([m["picture"] for m in item["masks"]], [f"IMG_{i}.png" for i in range(13)])
+
+    def test_a_stationary_submission_has_no_mask_entries(self):
+        self.downloaded()
+        self.github.issue(SID)
+        self.assertEqual(self.reviewer.pending()[0]["masks"], [])
+        with self.assertRaises(review.ReviewError):
+            self.reviewer.decide(SID, "accept", "exact", frames=[{"applies_to": "all", "precision": "exact",
+                                                                  "tags": []}])
+
+    def test_correcting_one_frame_writes_the_file_and_leaves_the_others(self):
+        number = self.moving()
+        seen = self.capture()
+        result = self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_2.tif", "precision": "exact",
+                                                              "tags": ["water"]}])
+        self.assertTrue(result["ok"], result)
+        [frames] = seen
+        self.assertEqual(len(frames), 13)
+        self.assertEqual(frames[2], {"applies_to": "IMG_2.tif", "precision": "exact", "tags": ["water"]})
+        self.assertEqual(frames[0], {"applies_to": "IMG_0.tif", "precision": "approximate", "tags": ["snow"]})
+        self.assertEqual(frames[1], {"applies_to": "IMG_1.tif", "precision": "exact", "tags": ["moon"]})
+        self.assertEqual(self.labels(number), ["precision:approximate", "tag:moon", "tag:snow", "tag:water",
+                                               "accepted"])
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_all_frames_exact_labels_exact_and_the_file_is_there_before_any_label(self):
+        number = self.moving(2)
+        there = []
+        add = self.reviewer.github.add_labels
+
+        def labelling(n, labels):
+            there.append(os.path.isfile(self.decision_file()))
+            add(n, labels)
+
+        self.reviewer.github.add_labels = labelling
+        self.reviewer.run_pass = lambda extra=None: (1, "not now")
+        self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_0.tif", "precision": "exact", "tags": []}])
+        self.assertEqual(there, [True, True])
+        self.assertEqual(self.labels(number), ["precision:exact", "tag:moon", "accepted"])
+        self.assertTrue(os.path.exists(self.decision_file()), "kept for the next pass")
+        # a later decision without frames is the one that counts
+        self.reviewer.decide(SID, "accept", "exact")
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_a_decision_without_frames_writes_no_file(self):
+        number = self.moving(2)
+        self.reviewer.run_pass = lambda extra=None: (1, "not now")
+        self.reviewer.decide(SID, "accept", "exact", ["snow"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "reports", "decisions")))
+        self.assertEqual(self.labels(number), ["precision:exact", "tag:snow", "accepted"])
+
+    def test_bad_frames_add_no_label_and_leave_no_file(self):
+        number = self.moving(2)
+        good = {"applies_to": "IMG_0.tif", "precision": "exact", "tags": []}
+        for frames in ([{**good, "applies_to": "IMG_9.tif"}], [{**good, "applies_to": ["IMG_0.tif"]}],
+                       [{**good, "precision": "perfect"}], [{**good, "tags": ["bad tag!"]}],
+                       [{**good, "tags": [7]}], [{**good, "tags": "snow"}], [good, good], ["IMG_0.tif"], [], "x"):
+            with self.assertRaises(review.ReviewError, msg=str(frames)):
+                self.reviewer.decide(SID, "accept", "exact", frames=frames)
+        self.assertEqual((self.labels(number), self.passes, self.git_calls), ([], 0, []))
+        self.assertFalse(os.path.exists(self.decision_file()))
+
+    def test_a_failure_to_label_removes_the_file(self):
+        self.moving(2)
+        self.github.fail[("POST", r"/labels$")] = 502
+        with self.assertRaises(drain.DrainError):
+            self.reviewer.decide(SID, "accept", frames=[{"applies_to": "IMG_0.tif", "precision": "exact",
+                                                         "tags": []}])
+        self.assertEqual(os.listdir(os.path.dirname(self.decision_file())), [])
+
+
 class Served(ReviewBase):
     def setUp(self):
         super().setUp()
@@ -251,6 +368,14 @@ class Served(ReviewBase):
         self.assertEqual(self.call("GET", "/", host="evil.example:80")[0], 403)
         self.assertEqual(self.call("POST", "/api/decide", {"id": SID}, {"X-Review-Token": TOKEN},
                                    host="evil.example:80")[0], 403)
+
+    def test_frames_are_passed_through_by_the_post_handler(self):
+        status, body = self.call("POST", "/api/decide", {"id": SID, "decision": "accept", "precision": "exact",
+                                                         "frames": [{"applies_to": "nope"}]},
+                                 {"X-Review-Token": TOKEN})
+        self.assertEqual(status, 400)
+        self.assertIn("per-frame", json.loads(body)["error"])
+        self.assertEqual(self.passes, 0)
 
     def test_a_decision_needs_the_token(self):
         self.assertEqual(self.call("POST", "/api/decide", {"id": SID, "decision": "reject"})[0], 403)

@@ -67,11 +67,61 @@ enum Ingest {
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 
-    /// Accepts `incoming/<id>` and returns the manifest entry added for it.
+    /// One mask's values as the reviewer decided them.
+    struct MaskDetail {
+        let precision: String
+        let tags: [String]
+    }
+
+    /// The `--mask-details` file, as one value per mask of `submission` in its order. Every entry
+    /// must name a mask's frame and every mask must be named. Called before `neutralize`, while
+    /// the frame names are still the submitted ones.
+    static func maskDetails(path: String, for submission: Submission) throws -> [MaskDetail] {
+        guard let data = FileManager.default.contents(atPath: path),
+              let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let entries = top["frames"] as? [[String: Any]] else {
+            throw CorpusError("--mask-details \(path) is not a JSON object with a frames list")
+        }
+        var out = [MaskDetail?](repeating: nil, count: submission.masks.count)
+        for entry in entries {
+            guard let frame = entry["applies_to"] as? String else {
+                throw CorpusError("--mask-details: an entry has no applies_to")
+            }
+            let positions = submission.masks.indices.filter { submission.masks[$0].appliesTo == frame }
+            guard !positions.isEmpty else {
+                throw CorpusError("--mask-details: no mask applies to '\(frame)'")
+            }
+            guard positions.allSatisfy({ out[$0] == nil }) else {
+                throw CorpusError("--mask-details: '\(frame)' is given twice")
+            }
+            guard let precision = entry["precision"] as? String,
+                  Submission.precisions.contains(precision) else {
+                throw CorpusError("--mask-details: '\(frame)': precision is not exact or approximate")
+            }
+            guard let tags = entry["tags"] as? [String], tags.count <= Submission.maxMaskTags,
+                  tags.allSatisfy({
+                      (1...Submission.maxTagLength).contains($0.unicodeScalars.count)
+                  }) else {
+                throw CorpusError("--mask-details: '\(frame)': tags are not at most "
+                    + "\(Submission.maxMaskTags) strings of 1-\(Submission.maxTagLength) characters")
+            }
+            for i in positions { out[i] = MaskDetail(precision: precision, tags: tags) }
+        }
+        return try zip(submission.masks, out).map { mask, detail in
+            guard let detail else {
+                throw CorpusError("--mask-details: nothing for the mask of '\(mask.appliesTo)'")
+            }
+            return detail
+        }
+    }
+
+    /// Accepts `incoming/<id>` and returns the manifest entry added for it. `maskDetails` is the
+    /// path of the reviewer's per-frame values, which then are the final word on precision and tags.
     @discardableResult
     static func accept(
         id: String, root: String, manifestPath: String, precision requested: String? = nil,
-        tags: [String] = [], force: Bool = false, separateGroup: Bool = false,
+        tags: [String] = [], maskDetails detailsPath: String? = nil, force: Bool = false,
+        separateGroup: Bool = false,
         log: (String) -> Void = { print($0) }
     ) throws -> CorpusManifestSample {
         let fm = FileManager.default
@@ -90,9 +140,17 @@ enum Ingest {
             throw CorpusError("\(destination) already exists")
         }
 
+        // matched to the masks by frame name, so before the names are replaced
+        let details = try detailsPath.map { try maskDetails(path: $0, for: loaded) }
+
         // a user's folder and file names never reach the public manifest
         let neutral = try neutralize(loaded)
-        let submission = neutral?.submission ?? loaded
+        var submission = neutral?.submission ?? loaded
+        // `neutralize` keeps the order of the masks
+        for (i, detail) in (details ?? []).enumerated() {
+            submission.masks[i].precision = detail.precision
+            submission.masks[i].tags = detail.tags
+        }
         var accepted = false
         defer { if !accepted { neutral?.rollback() } }
         if neutral != nil {
@@ -101,7 +159,12 @@ enum Ingest {
 
         // `base` is the precision of masks without their own; one approximate mask makes the
         // whole sample approximate
-        let base = requested ?? submission.precision
+        let base: String?
+        if let details {
+            base = details.contains { $0.precision == "approximate" } ? "approximate" : "exact"
+        } else {
+            base = requested ?? submission.precision
+        }
         let own = submission.masks.map(\.precision)
         let precision: String?
         if own.contains("approximate") {
@@ -149,10 +212,12 @@ enum Ingest {
         }
         var seen = Set<String>()
         let maskTags = submission.masks.flatMap { $0.tags ?? [] }
-        let allTags = (submission.tags + maskTags + tags).filter { !$0.isEmpty && seen.insert($0).inserted }
+        let allTags = (details == nil ? submission.tags + maskTags + tags : maskTags)
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
         if var entries = json["masks"] as? [[String: Any]], entries.count == maskPrecisions.count {
             for (i, value) in maskPrecisions.enumerated() {
                 if let value { entries[i]["precision"] = value }
+                if let details { entries[i]["tags"] = details[i].tags }
             }
             json["masks"] = entries
         }
