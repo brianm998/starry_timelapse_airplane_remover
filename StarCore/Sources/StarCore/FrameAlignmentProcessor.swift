@@ -407,65 +407,13 @@ final public actor FrameAlignmentProcessor {
         self.neighborEarthHomography = nil
     }
 
-    internal func loadOrCreateHomography(
-      of type: FrameViewMode
-    ) async throws -> HomographyResultsCodable? {
-        var alignmentType: AlignmentType = .sky
-
-        Log.d("frame \(frameIndex) loadOrCreateHomography of type \(type) ")
-
-        switch type {
-        case .starAligned:
-            alignmentType = .sky
-        case .earthAligned:
-            alignmentType = .earth
-        default:
-            throw "unable to load homography of type \(type)"
-        }
-
-        // try to load from ram/file first
-        switch alignmentType {
-        case .sky:
-            if let ret = neighborStarHomography {
-                return ret
-            } else if let results = await self.readStarNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex,
-                                                   with: results.neighborHomography,
-                                                   measured: results.measuredNeighborHomography)
-                self.neighborStarHomography = ret
-                return ret
-            }
-        case .earth:
-            if let ret = neighborEarthHomography {
-                return ret
-            } else if let results = await self.readEarthNeighborHomographyForThisFrame() {
-                let ret = HomographyResultsCodable(for: frameIndex,
-                                                   with: results.neighborHomography,
-                                                   measured: results.measuredNeighborHomography)
-                self.neighborEarthHomography = ret
-                return ret
-            }
-        default:
-            break
-        }
-
-        // cached loads failed — calculate homography from feature points
-
-        Log.i("frame \(frameIndex) creating aligned image of type \(type)")
-
-        let config = await configManager.config()
-
-        switch type {
-        case .starAligned:
-            await frame?.set(state: .starAlignment(.start))
-        case .earthAligned:
-            if config.tripodHeadWasMoving {
-                await frame?.set(state: .earthAlignment(.start))
-            }
-        default:
-            break
-        }
-
+    /// Matches this frame's keypoints against its alignment neighbours' and fits a warp to
+    /// each.  A `groundFocalLength` fits the ground at it instead of calibrating one.
+    private func measureHomography(of type: FrameViewMode,
+                                   alignmentType: AlignmentType,
+                                   config: Config,
+                                   groundFocalLength: Double? = nil) async throws -> HomographyResult?
+    {
         var neighbors: [AlignmentNeighborInfo] = []
 
         for neighborIndex in alignmentFilenames.keys {
@@ -565,7 +513,7 @@ final public actor FrameAlignmentProcessor {
         let homographyAlignmentType = alignmentType
         let homographyWidth = Int32(self.width)
         let homographyHeight = Int32(self.height)
-        let result = try await NativeWork.runUnlessCancelled { [self] in
+        return try await NativeWork.runUnlessCancelled { [self] in
             try ImageAligner.computeHomography(
              baseKeypoints: homographyKeypoints,
              frameIndex: Int32(homographyIndex),
@@ -583,11 +531,14 @@ final public actor FrameAlignmentProcessor {
              // The ground is fitted as a camera turning about the frame's centre.
              imageWidth: homographyWidth,
              imageHeight: homographyHeight,
+             groundFocalLength: groundFocalLength,
              handler: { frameIndex,
                         alignmentType,
                         alignmentStep,
                         neighborNumber in
 
+                 // a refit during validation leaves the frame's stage as it is
+                 if groundFocalLength != nil { return }
                  Log.d("frame \(frameIndex) got alignment step update \(alignmentStep)")
                  var processingState: FrameProcessingState? = nil
 
@@ -613,9 +564,99 @@ final public actor FrameAlignmentProcessor {
                  }
              })
         }
+    }
+
+    /// Fits this frame's ground again at a focal length the rest of the sequence measured,
+    /// and takes the result as this frame's earth homography.  See `GroundFocalConsensus`.
+    /// The set it has is kept when this cannot be done.
+    func refitEarthHomography(groundFocalLength: Double) async {
+        do {
+            let config = await configManager.config()
+            guard let result = try await measureHomography(of: .earthAligned,
+                                                           alignmentType: .earth,
+                                                           config: config,
+                                                           groundFocalLength: groundFocalLength),
+                  result.warpInfo.contains(where: { $0.homography != nil })
+            else {
+                Log.w("frame \(frameIndex) could not refit its ground homography, keeping it")
+                return
+            }
+            await set(HomographyResultsCodable(from: result,
+                                               groundFocal: GroundFocal(refit: groundFocalLength)),
+                      type: .earth)
+        } catch {
+            Log.w("frame \(frameIndex) could not refit its ground homography, keeping it: \(error)")
+        }
+    }
+
+    internal func loadOrCreateHomography(
+      of type: FrameViewMode
+    ) async throws -> HomographyResultsCodable? {
+        var alignmentType: AlignmentType = .sky
+
+        Log.d("frame \(frameIndex) loadOrCreateHomography of type \(type) ")
+
+        switch type {
+        case .starAligned:
+            alignmentType = .sky
+        case .earthAligned:
+            alignmentType = .earth
+        default:
+            throw "unable to load homography of type \(type)"
+        }
+
+        // try to load from ram/file first
+        switch alignmentType {
+        case .sky:
+            if let ret = neighborStarHomography {
+                return ret
+            } else if let results = await self.readStarNeighborHomographyForThisFrame() {
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography)
+                self.neighborStarHomography = ret
+                return ret
+            }
+        case .earth:
+            if let ret = neighborEarthHomography {
+                return ret
+            } else if let results = await self.readEarthNeighborHomographyForThisFrame() {
+                let ret = HomographyResultsCodable(for: frameIndex,
+                                                   with: results.neighborHomography,
+                                                   measured: results.measuredNeighborHomography,
+                                                   groundFocal: results.groundFocal)
+                self.neighborEarthHomography = ret
+                return ret
+            }
+        default:
+            break
+        }
+
+        // cached loads failed — calculate homography from feature points
+
+        Log.i("frame \(frameIndex) creating aligned image of type \(type)")
+
+        let config = await configManager.config()
+
+        switch type {
+        case .starAligned:
+            await frame?.set(state: .starAlignment(.start))
+        case .earthAligned:
+            if config.tripodHeadWasMoving {
+                await frame?.set(state: .earthAlignment(.start))
+            }
+        default:
+            break
+        }
+
+        let result = try await measureHomography(of: type, alignmentType: alignmentType,
+                                                 config: config)
         if let result {
             Log.d("frame \(frameIndex) got homography result \(result)")
-            let ret = HomographyResultsCodable(from: result)
+            let ret = HomographyResultsCodable(
+              from: result,
+              groundFocal: alignmentType == .earth
+                ? GroundFocal(calibrated: result.calibratedGroundFocalLength) : nil)
             Log.d("frame \(frameIndex) alignedWarps \(ret.neighborHomography)")
 
             switch type {

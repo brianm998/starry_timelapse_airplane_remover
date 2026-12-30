@@ -1445,6 +1445,9 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     internal func loadOrCreateHomography(of type: FrameViewMode) async throws -> HomographyResultsCodable? {
         try await alignmentProcessor.loadOrCreateHomography(of: type)
     }
+    func refitEarthHomography(groundFocalLength: Double) async {
+        await alignmentProcessor.refitEarthHomography(groundFocalLength: groundFocalLength)
+    }
     public func loadOrCreateEarthFeatures() async throws -> OCVFeatureSet? {
         try await alignmentProcessor.loadOrCreateEarthFeatures()
     }
