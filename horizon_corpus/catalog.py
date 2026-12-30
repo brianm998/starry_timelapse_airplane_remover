@@ -132,10 +132,11 @@ def check(camera, notes):
     return camera, _checked("" if notes is None else notes, "the notes", MAX_NOTES, "\r\n")
 
 
-def set_values(root, sid, camera, notes):
-    """The owner's values, already through check(). A camera that differs from the record's becomes the owner's."""
+def set_values(root, sid, camera, notes, confirmed=False):
+    """The owner's values, already through check(). A camera that differs from the record's, or that the owner
+    confirms, becomes the owner's."""
     record = read(root, sid)
-    source = record["camera_source"] if camera == record["camera"] else "owner"
+    source = record["camera_source"] if camera == record["camera"] and not confirmed else "owner"
     _write(root, sid, camera, source, notes, replace=True)
 
 

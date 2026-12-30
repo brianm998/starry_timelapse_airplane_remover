@@ -779,6 +779,15 @@ class Catalogue(CommandsBase):
             self.assertEqual((samples["p0-in"]["camera"], samples["p0-in"]["camera_source"],
                               samples["p0-in"]["owner_notes"]), ("Sony a9", "owner", "one\ntwo"))
 
+    def test_a_confirmed_camera_becomes_the_owners(self):
+        self.sample("p0-in")
+        request = {"id": "p0-in", "camera": "Sony a7R IIIA", "notes": ""}
+        for extra, source in (({}, "name"), ({"confirm_camera": "yes"}, "name"), ({"confirm_camera": True}, "owner")):
+            code, answer = self.set_catalog(**request, **extra)
+            self.assertEqual((code, answer["ok"]), (0, True), answer)
+            samples, _ = self.corpus()
+            self.assertEqual(samples["p0-in"]["camera_source"], source)
+
     def test_catalog_set_refuses_unknown_ids_and_over_long_or_control_text(self):
         self.draft()
         self.listed()

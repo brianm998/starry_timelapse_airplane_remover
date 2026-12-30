@@ -68,6 +68,18 @@ public struct Submission: Identifiable, Equatable, Sendable {
   public var issueURL: String?
   public var canDecide = false
   public var whyNot: String?
+  public var camera: String?
+  public var cameraSource: String?
+  public var ownerNotes: String = ""
+
+  var catalog: CatalogValues {
+    get { CatalogValues(camera: camera, cameraSource: cameraSource, notes: ownerNotes) }
+    set {
+      camera = newValue.camera
+      cameraSource = newValue.cameraSource
+      ownerNotes = newValue.notes
+    }
+  }
 
   public var isUpload: Bool { origin == "github" }
 
@@ -160,7 +172,9 @@ extension Submission.Findings: Decodable {
 extension Submission: Decodable {
   private enum Keys: String, CodingKey {
     case id, folder, origin, created, kind, sequence, width, height, format, precision, tags, notes, findings
-    case frames, masks, interaction
+    case frames, masks, interaction, camera
+    case cameraSource = "camera_source"
+    case ownerNotes = "owner_notes"
     case bitDepth = "bit_depth"
     case frameCount = "frame_count"
     case importProblems = "import_problems"
@@ -193,6 +207,9 @@ extension Submission: Decodable {
     issueURL = values.optional(.issueURL)
     canDecide = values.optional(.canDecide) ?? false
     whyNot = values.optional(.whyNot)
+    camera = values.optional(.camera)
+    cameraSource = values.optional(.cameraSource)
+    ownerNotes = values.optional(.ownerNotes) ?? ""
   }
 }
 

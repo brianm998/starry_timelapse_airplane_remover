@@ -16,8 +16,11 @@ public final class AppController {
   public let images = FrameImageLoader()
   /// The Corpus section; nothing is read until it is first shown.
   public private(set) lazy var corpus = CorpusBrowser(
-    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) }),
+    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) },
+                       edits: edits),
     images: images)
+  /// Saves cameras and notes, for both sections.
+  public let edits: CatalogEditor
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying
@@ -34,7 +37,9 @@ public final class AppController {
     self.notifier = notifier
     self.runner = runner
     self.now = now
-    submissions = SubmissionStore(model: model, settings: settings, runner: runner)
+    let edits = CatalogEditor(runner: runner, folders: { (settings.corpusFolder, settings.checkoutFolder) })
+    self.edits = edits
+    submissions = SubmissionStore(model: model, settings: settings, runner: runner, edits: edits)
   }
 
   public static func system() -> AppController {

@@ -10,6 +10,9 @@ struct IncomingView: View {
   let source: any ViewerImageSource
   /// Shows a corpus sample, by its id.
   var showSample: ((String) -> Void)?
+  /// The cameras to suggest, and the listing that brings more of them.
+  var cameras: () -> [String] = { [] }
+  var loadCameras: () async -> Void = {}
 
   var body: some View {
     VStack(spacing: 0) {
@@ -34,8 +37,10 @@ struct IncomingView: View {
             .frame(minWidth: 260, idealWidth: 320, maxWidth: 480, maxHeight: .infinity)
           Group {
             if let submission = store.selected {
-              SubmissionDetailView(submission: submission, source: source, showSample: showSample)
+              SubmissionDetailView(submission: submission, source: source, showSample: showSample,
+                                   edits: store.edits, cameras: cameras())
                 .id(submission.id)
+                .task { await loadCameras() }
             } else {
               ContentUnavailableView("Select a submission", systemImage: AppSection.incoming.symbol)
             }

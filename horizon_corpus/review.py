@@ -775,7 +775,8 @@ class Commands:
             item = self.entry(name, issues, error)
             if item:
                 record = self.record(name, item["folder"])
-                entries.append({**item, "camera": record["camera"], "owner_notes": record["notes"]})
+                entries.append({**item, "camera": record["camera"], "camera_source": record["camera_source"],
+                                "owner_notes": record["notes"]})
         entries.sort(key=lambda e: (e["created"] or "", e["id"]))
         return {"schema": 1, "github_error": error, "submissions": entries}
 
@@ -949,7 +950,7 @@ class Commands:
         if folder is None:
             raise ReviewError(f"{str(sid)[:200]!r} is neither in incoming/ nor in corpus/")
         catalog.ensure(self.root, sid, folder, self.log)  # so an unchanged camera keeps its source
-        catalog.set_values(self.root, sid, camera, notes)
+        catalog.set_values(self.root, sid, camera, notes, confirmed=request.get("confirm_camera") is True)
         return {"ok": True, "message": f"Saved {sid}.", "output": ""}
 
     # --------------------------------------------------------------------------------------- decide
