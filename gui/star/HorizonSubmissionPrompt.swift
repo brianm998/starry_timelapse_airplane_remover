@@ -167,6 +167,12 @@ struct HorizonSubmissionRequest: Sendable {
     let saves: [HorizonSave]
 }
 
+/// Where a frame of a moving sequence differs from the set; nil follows the set.
+struct HorizonFrameOverride: Sendable, Equatable {
+    var precision: HorizonSubmissionPrecision? = nil
+    var tags: Set<String>? = nil
+}
+
 /// The dialog's state.
 @MainActor @Observable
 final class HorizonSubmissionDialogModel: Identifiable {
@@ -187,7 +193,14 @@ final class HorizonSubmissionDialogModel: Identifiable {
     /// The line saved on disk for a frame painted in an earlier session.
     private let loadLine: @Sendable (Int) async -> HorizonSave?
 
-    /// Not chosen for the user: Send asks for it.
+    /// What the precision and tag controls read and write.
+    enum Scope { case allFrames, thisFrame }
+
+    var scope: Scope = .allFrames
+    /// The frames with details of their own, by index.  An override stays one until reset, even when it equals the set's.
+    private(set) var overrides: [Int: HorizonFrameOverride] = [:]
+
+    /// The set's precision.  Not chosen for the user: Send asks for it.
     var precision: HorizonSubmissionPrecision? = nil
     /// Send was pressed with no precision: the follow-up question is showing.
     var askingPrecision = false
@@ -315,8 +328,51 @@ final class HorizonSubmissionDialogModel: Identifiable {
         estimateSize()
     }
 
+    // MARK: the set's details and a frame's own
+
+    /// The controls work on the shown frame alone.  Only where the strip is.
+    var editsShownFrame: Bool { showsStrip && scope == .thisFrame }
+    /// A frame's effective values: its own, else the set's.
+    func precision(of frame: Int) -> HorizonSubmissionPrecision? { overrides[frame]?.precision ?? precision }
+    func tags(of frame: Int) -> Set<String> { overrides[frame]?.tags ?? tags }
+    /// What the controls show as chosen.
+    var editedPrecision: HorizonSubmissionPrecision? { editsShownFrame ? precision(of: shownFrame) : precision }
+    var editedTags: Set<String> { editsShownFrame ? tags(of: shownFrame) : tags }
+
+    func choose(precision chosen: HorizonSubmissionPrecision) {
+        if editsShownFrame {
+            overrides[shownFrame, default: HorizonFrameOverride()].precision = chosen
+        } else {
+            precision = chosen
+        }
+    }
+
     func toggle(tag: String) {
-        if tags.remove(tag) == nil { tags.insert(tag) }
+        var chosen = editedTags
+        if chosen.remove(tag) == nil { chosen.insert(tag) }
+        if editsShownFrame {
+            overrides[shownFrame, default: HorizonFrameOverride()].tags = chosen
+        } else {
+            tags = chosen
+        }
+    }
+
+    /// The shown frame follows the set again.
+    func useSetDetails() { overrides[shownFrame] = nil }
+
+    private static func ordered(_ tags: Set<String>) -> [String] {
+        HorizonSubmissionPrompt.tags.filter { tags.contains($0) }
+    }
+
+    /// The included frames with details of their own.  The engine's list replaces the set's, so it is the whole one.
+    private var frameDetails: [Int: HorizonFrameDetails] {
+        var details: [Int: HorizonFrameDetails] = [:]
+        if isStationary { return details }
+        for frame in included {
+            guard let own = overrides[frame] else { continue }
+            details[frame] = HorizonFrameDetails(precision: own.precision, tags: Self.ordered(tags(of: frame)))
+        }
+        return details
     }
 
     var options: HorizonSubmissionOptions {
@@ -324,8 +380,9 @@ final class HorizonSubmissionDialogModel: Identifiable {
                                  extraFrames: isStationary ? extraFrames : 0,
                                  fullResolutionExtras: isStationary && fullResolution,
                                  precision: precision,
-                                 tags: HorizonSubmissionPrompt.tags.filter { tags.contains($0) },
-                                 frames: isStationary || excluded.isEmpty ? nil : included)
+                                 tags: Self.ordered(tags),
+                                 frames: isStationary || excluded.isEmpty ? nil : included,
+                                 frameDetails: frameDetails)
     }
 
     /// Ask again how big it would be, dropping the question still in flight.

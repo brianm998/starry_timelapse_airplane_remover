@@ -181,6 +181,37 @@ class HorizonSubmissionPromptDialogTest {
         assertEquals(1, notNow)
     }
 
+    @Test fun aFrameGetsItsOwnDetailsAndGivesThemUp() = runComposeUiTest {
+        stub.painted = (0 until 13).toList()
+        show(model(stationary = false))
+        node("precision.exact").performScrollTo().performClick()
+        node("scope.all").assertIsSelected()
+        node("use_set").assertDoesNotExist()
+        onNodeWithText("● Approximate", useUnmergedTree = true).assertDoesNotExist()
+
+        node("scope.frame").performScrollTo().performClick()
+        onNodeWithText("Is this horizon exact, or approximate (trees, branches, complex obstructions)?").assertExists()
+        node("precision.approximate").performScrollTo().performClick()
+        node("instruction").assertExists()
+        node("back").assertExists()
+        onNodeWithText("● Approximate", useUnmergedTree = true).assertExists()
+        node("use_set").performScrollTo().performClick()
+        node("use_set").assertDoesNotExist()
+        node("instruction").assertDoesNotExist()
+        node("precision.exact").assertIsSelected()
+
+        node("precision.approximate").performScrollTo().performClick()
+        node("send").performClick()
+        assertEquals(HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT, sent.single().precision)
+        assertEquals(listOf(0), sent.single().frameDetailsList.map { it.frameIndex })
+    }
+
+    @Test fun withoutAStripThereIsNoScopeChoice() = runComposeUiTest {
+        show(model())
+        node("scope.all").assertDoesNotExist()
+        node("scope.frame").assertDoesNotExist()
+    }
+
     @Test fun withNothingIncludedSendIsDisabled() = runComposeUiTest {
         stub.painted = listOf(0, 1)
         show(model(stationary = false))

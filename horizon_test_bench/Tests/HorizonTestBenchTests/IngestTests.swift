@@ -550,6 +550,77 @@ final class IngestTests: XCTestCase {
         XCTAssertNoThrow(try accept("edge"))
     }
 
+    // MARK: - Per-frame decisions
+
+    /// Writes a `--mask-details` file and returns its path.
+    func details(_ frames: [[String: Any]]) throws -> String {
+        let path = root + "/details-\(UUID().uuidString).json"
+        try writeJSON(["frames": frames], path)
+        return path
+    }
+
+    func detail(_ frame: String, _ precision: String, _ tags: [String]) -> [String: Any] {
+        ["applies_to": frame, "precision": precision, "tags": tags]
+    }
+
+    func testMaskDetailsReplaceTheSubmittedValuesThroughTheRenaming() throws {
+        try maskSubmission("a", [["precision": "approximate", "tags": ["snow"]],
+                                 ["precision": "exact", "tags": ["moon"]]],
+                           source: "user-upload")
+        // out of order, and the labels' precision and tags give way to the file
+        let file = try details([detail("f1.png", "exact", ["moon"]),
+                                detail("f0.png", "exact", ["water"])])
+        let sample = try Ingest.accept(id: "a", root: root, manifestPath: manifestPath,
+                                       precision: "approximate", tags: ["extra"],
+                                       maskDetails: file, log: { _ in })
+        XCTAssertEqual(sample.masks.map(\.appliesTo), ["frame-0001.png", "frame-0002.png"])
+        XCTAssertEqual(sample.precision, "exact")
+        XCTAssertEqual(sample.masks.map(\.precision), ["exact", "exact"])
+        XCTAssertEqual(sample.masks.map(\.tags), [["water"], ["moon"]])
+        XCTAssertEqual(sample.tags, ["water", "moon"])
+
+        let stored = try readJSON(root + "/corpus/moving/a/submission.json")
+        XCTAssertEqual(stored["precision"] as? String, "exact")
+        XCTAssertEqual(stored["tags"] as? [String], ["water", "moon"])
+        let masks = try XCTUnwrap(stored["masks"] as? [[String: Any]])
+        XCTAssertEqual(masks.map { $0["precision"] as? String }, ["exact", "exact"])
+        XCTAssertEqual(masks.map { $0["tags"] as? [String] }, [["water"], ["moon"]])
+        _ = try CorpusLoader.load(root: root, manifestPath: manifestPath, verify: true)
+    }
+
+    func testOneApproximateFrameInTheMaskDetailsMakesTheSampleApproximate() throws {
+        try maskSubmission("a", [], precision: "exact")
+        let file = try details([detail("f0.png", "exact", []), detail("f1.png", "approximate", [])])
+        let sample = try Ingest.accept(id: "a", root: root, manifestPath: manifestPath,
+                                       maskDetails: file, log: { _ in })
+        XCTAssertEqual(sample.precision, "approximate")
+        XCTAssertEqual(sample.masks.map(\.precision), ["exact", "approximate"])
+        XCTAssertEqual(sample.tags, [])
+    }
+
+    func testBadMaskDetailsAreRefusedAndNothingIsMoved() throws {
+        let dir = try maskSubmission("a", [], source: "user-upload")
+        let json = FileManager.default.contents(atPath: dir + "/submission.json")
+        let f0 = detail("f0.png", "exact", []), f1 = detail("f1.png", "exact", [])
+        let cases: [(String, [[String: Any]])] = [
+            ("unknown", [f0, f1, detail("f9.png", "exact", [])]),
+            ("missing", [f0]),
+            ("twice", [f0, f1, f0]),
+            ("precision", [f0, detail("f1.png", "roughly", [])]),
+            ("tags", [f0, detail("f1.png", "exact", [""])]),
+        ]
+        for (name, frames) in cases {
+            let file = try details(frames)
+            XCTAssertThrowsError(try Ingest.accept(
+                id: "a", root: root, manifestPath: manifestPath,
+                maskDetails: file, force: true, log: { _ in }), name)
+            XCTAssertTrue(exists(dir + "/frames/f0.png"), name)
+            XCTAssertFalse(exists(dir + "/frames/frame-0001.png"), name)
+            XCTAssertEqual(FileManager.default.contents(atPath: dir + "/submission.json"), json, name)
+        }
+        XCTAssertTrue(try Ingest.loadManifest(manifestPath).samples.isEmpty)
+    }
+
     // MARK: - Neutral names for user uploads
 
     func testUserUploadNamesNeverReachTheManifest() throws {

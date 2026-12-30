@@ -50,12 +50,15 @@ struct HorizonSubmissionPromptView: View {
             if model.showsStrip {
                 strip
             }
+            if model.showsStrip {
+                scope
+            }
             precision
             Text(localized("ui.horizon_submission.tags"))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
                       alignment: .leading, spacing: 6) {
                 ForEach(HorizonSubmissionPrompt.tags, id: \.self) { tag in
-                    Toggle(Self.tagName(tag), isOn: Binding(get: { model.tags.contains(tag) },
+                    Toggle(Self.tagName(tag), isOn: Binding(get: { model.editedTags.contains(tag) },
                                                             set: { _ in model.toggle(tag: tag) }))
                         .toggleStyle(.checkbox)
                         // the family "horizon_submission.tag.*" of gherkin/ui/ids.json, one per tag
@@ -135,12 +138,41 @@ struct HorizonSubmissionPromptView: View {
                 }
                 .padding(3)
             }
-            .frame(height: 100)
+            .frame(height: 118)
             .focusable()
             .focused($stripFocused)
             .onKeyPress(.leftArrow) { model.moveShown(by: -1); return .handled }
             .onKeyPress(.rightArrow) { model.moveShown(by: 1); return .handled }
             .onChange(of: model.shownFrame) { _, frame in scroll.scrollTo(frame) }
+        }
+    }
+
+    /// The mark of a frame with details of its own, and its effective precision; empty for one that follows the set.
+    static func overrideLabel(overridden: Bool, precision: HorizonSubmissionPrecision?) -> String {
+        guard overridden else { return "" }
+        switch precision {
+        case .exact:       return "● " + localized("ui.horizon_submission.exact")
+        case .approximate: return "● " + localized("ui.horizon_submission.approximate")
+        case nil:          return "●"
+        }
+    }
+
+    /// Whether the precision and tag controls are the set's or the shown frame's.
+    private var scope: some View {
+        HStack(spacing: 20) {
+            choice(verbatim: localized("ui.horizon_submission.scope.all"), selected: model.scope == .allFrames) {
+                model.scope = .allFrames
+            }
+            .accessibilityIdentifier("horizon_submission.scope.all")
+            choice(verbatim: localized("ui.horizon_submission.scope.frame"), selected: model.scope == .thisFrame) {
+                model.scope = .thisFrame
+            }
+            .accessibilityIdentifier("horizon_submission.scope.frame")
+            Spacer()
+            if model.overrides[model.shownFrame] != nil {
+                Button(localized("ui.horizon_submission.use_set")) { model.useSetDetails() }
+                    .accessibilityIdentifier("horizon_submission.use_set")
+            }
         }
     }
 
@@ -171,25 +203,32 @@ struct HorizonSubmissionPromptView: View {
             .disabled(!model.canChoose)
             // the family "horizon_submission.include.*" of gherkin/ui/ids.json, one per painted frame
             .accessibilityIdentifier("horizon_submission.include.\(frame)")
+            // always there, so marking a frame moves nothing
+            Text(verbatim: Self.overrideLabel(overridden: model.overrides[frame] != nil,
+                                              precision: model.precision(of: frame)))
+                .font(.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 96, height: 14)
         }
         .onAppear { model.loadCell(frame) }
     }
 
     @ViewBuilder
     private var precision: some View {
-        Text(Self.precisionQuestion(model.horizonCount))
+        Text(Self.precisionQuestion(model.editsShownFrame ? 1 : model.horizonCount))
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 20) {
-            choice(verbatim: localized("ui.horizon_submission.exact"), selected: model.precision == .exact) {
-                model.precision = .exact
+            choice(verbatim: localized("ui.horizon_submission.exact"), selected: model.editedPrecision == .exact) {
+                model.choose(precision: .exact)
             }
             .accessibilityIdentifier("horizon_submission.precision.exact")
-            choice(verbatim: localized("ui.horizon_submission.approximate"), selected: model.precision == .approximate) {
-                model.precision = .approximate
+            choice(verbatim: localized("ui.horizon_submission.approximate"), selected: model.editedPrecision == .approximate) {
+                model.choose(precision: .approximate)
             }
             .accessibilityIdentifier("horizon_submission.precision.approximate")
         }
-        if model.precision == .approximate {
+        if model.precision(of: model.shownFrame) == .approximate {
             Text(localized("ui.horizon_submission.ground_instruction"))
                 .foregroundColor(.yellow)
                 .fixedSize(horizontal: false, vertical: true)

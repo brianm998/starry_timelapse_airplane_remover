@@ -3,6 +3,7 @@ package com.star.desktop.domain
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.star.desktop.domain.HorizonSubmissionDialogModel.Scope
 import com.star.desktop.data.AutomaticHorizon
 import com.star.desktop.data.ExportRepository
 import com.star.desktop.data.FrameRepository
@@ -425,6 +426,89 @@ class HorizonSubmissionPromptTest {
         assertEquals(listOf(12), sentCounts)
     }
 
+    // ---- a frame's own details ----
+
+    private val exactly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_EXACT
+    private val roughly = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_APPROXIMATE
+    private val unsaid = HorizonSubmissionPrecision.HORIZON_SUBMISSION_PRECISION_UNSPECIFIED
+
+    private fun details(model: HorizonSubmissionDialogModel) =
+        model.options.frameDetailsList.map { Triple(it.frameIndex, it.precision, it.tagsList.toList()) }
+
+    @Test fun exactForAllAndApproximateOnTwoFramesSendsTwoDetails() {
+        val (_, model) = strip()
+        model.choose(exactly)
+        model.toggle("snow")
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.show(7)
+        assertEquals(Scope.ThisFrame, model.detailScope, "moving keeps the choice")
+        assertEquals(exactly, model.editedPrecision, "the set's, until the frame has its own")
+        model.choose(roughly)
+        assertEquals(exactly, model.options.precision)
+        assertEquals(listOf("snow"), model.options.tagsList.toList())
+        assertEquals(listOf(Triple(4, roughly, listOf("snow")), Triple(7, roughly, listOf("snow"))), details(model))
+    }
+
+    @Test fun changingTheSetLeavesOverriddenFramesAloneUntilReset() {
+        val (_, model) = strip()
+        model.choose(exactly)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly) // equal to the set's, and still its own
+        model.toggle("moon")
+        val asked = stub.estimates.size
+        model.detailScope = Scope.AllFrames
+        assertEquals(emptySet(), model.editedTags, "the set's")
+        model.choose(roughly)
+        model.toggle("water")
+        assertEquals(exactly, model.precisionOf(4))
+        assertEquals(setOf("moon"), model.tagsOf(4))
+        assertEquals(roughly, model.precisionOf(5))
+        assertEquals(listOf(Triple(4, exactly, listOf("moon"))), details(model))
+        model.useSetDetails()
+        assertNull(model.overrides[4])
+        assertEquals(roughly, model.precisionOf(4))
+        assertEquals(setOf("water"), model.tagsOf(4))
+        assertEquals(emptyList(), details(model))
+        assertEquals(asked, stub.estimates.size, "the size does not depend on these")
+    }
+
+    @Test fun aPrecisionOnlyOverrideIsSentWithTheSetsTagsAndATagOnlyOneWithNoPrecision() {
+        val (_, model) = strip()
+        model.toggle("city_lights")
+        model.toggle("trees_far")
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.show(2)
+        model.toggle("city_lights")
+        assertEquals(
+            listOf(Triple(2, unsaid, listOf("trees_far")), Triple(4, roughly, listOf("trees_far", "city_lights"))),
+            details(model),
+        )
+    }
+
+    @Test fun anOverrideOnAnUntickedFrameIsNotSent() {
+        val (_, model) = strip()
+        model.detailScope = Scope.ThisFrame
+        model.choose(roughly)
+        model.setIncluded(4, false)
+        assertEquals(emptyList(), details(model))
+        model.send()
+        assertTrue(model.askingPrecision, "the set's precision is still required")
+    }
+
+    /** One painted frame has no strip, so the controls are the set's whatever the choice says. */
+    @Test fun withoutTheStripTheControlsAreTheSets() {
+        val (_, model) = dialog(stationary = false)
+        model.detailScope = Scope.ThisFrame
+        model.choose(exactly)
+        model.toggle("snow")
+        assertTrue(model.overrides.isEmpty())
+        assertEquals(exactly, model.options.precision)
+        assertEquals(listOf("snow"), model.options.tagsList.toList())
+        assertEquals(emptyList(), details(model))
+    }
+
     @Test fun withNothingIncludedNothingIsSentOrEstimated() {
         val (_, model) = strip()
         (0 until 13).forEach { model.setIncluded(it, false) }
@@ -611,7 +695,7 @@ class HorizonSubmissionPromptTest {
             "title", "precision_question", "precision_needed.title", "precision_needed.message", "exact", "approximate", "ground_instruction", "back_to_painting", "tags", "extra_frames",
             "full_resolution", "estimating", "estimate", "estimate_failed", "licence", "send", "not_now",
             "title_many", "set_explanation", "precision_question_many", "send_many", "precision_needed.message_many",
-            "frame_position", "include_all",
+            "frame_position", "include_all", "scope.all", "scope.frame", "use_set",
         ) + HorizonSubmissionPrompt.tags.map { "tag.$it" } +
             listOf(
                 "preparing", "uploading", "waiting", "finishing", "done", "failed", "retry_later", "copy",

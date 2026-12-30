@@ -127,6 +127,18 @@ absent. `--precision` (the `precision:*` label) sets the sample's value and that
 own value is kept, and one approximate mask makes the sample's value `approximate`. The sample's tags include the
 masks' tags.
 
+**Deciding per frame.** For a moving submission the reviewer may set each frame's precision and tags (labels cannot
+carry them). `Reviewer.decide` (and `POST /api/decide`) takes `frames: [{applies_to, precision, tags}]` for that; a
+mask it does not name keeps its own values, else the sample's. An unknown frame, a bad precision or a bad tag refuses
+the whole decision. Before any label the server writes every mask's values to `<corpus>/reports/decisions/<id>.json`
+(`{"frames": [...]}`), then labels `precision:approximate` if any frame is, else `precision:exact`, and the union of
+the tags. The drain passes that file as `ingest accept --mask-details <file>` and deletes it once the sample is
+accepted or rejected. The file is the final word: it replaces the submitted per-mask values, `--precision` and
+`--tags`, and the sample's tags become the union of the frames'. It must name every mask's frame, under the submitted
+names (they are matched before a user upload's are replaced), or nothing is moved. Accepting by labels on GitHub
+writes no file and works as above; a newer decision without `frames` removes an older one's file. The page itself
+chooses only for the whole sample.
+
 corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
 precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
 gets a suffix (`per-frame/exact`). The category is built from the plain path (`moving/per-frame/exact`), so both rows
