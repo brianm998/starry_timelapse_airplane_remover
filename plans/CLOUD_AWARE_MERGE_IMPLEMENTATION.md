@@ -697,8 +697,7 @@ Pitfalls:
      for d in include lib; do ln -sfn $M/StarDecisionTrees/$d StarDecisionTrees/$d; done
      ln -sfn $M/gui/videos gui/videos   # only for the gui build (gitignored)
      ```
-   - Build the cli with `cd cli && swift build`. `cli/star.xcodeproj` hits an `ld`
-     assertion with the current Xcode at HEAD; that isn't your bug.
+   - Build the cli with `cd cli && swift build`.
    - Build the gui with `xcodebuild -project gui/star.xcodeproj -scheme star -configuration Debug -derivedDataPath <scratch>/gui-dd CODE_SIGNING_ALLOWED=NO build`.
      Use `-scheme star`, never `-target Star`.
    - Save Appendix A's files into a scratch directory (not the repo) and reproduce the

@@ -147,12 +147,47 @@ struct OutlierGroupTable: View {
     }
 
     /// A column's title: its name in the catalogue, as the desktop's table and this window's column list say it.
-    /// `ui.<name in lower case>` for a feature, with the two that have a name of their own.
+    /// The keys are written out so that i18n/client_parity.py sees each one.
     static func header(for column: String) -> String {
         switch column {
+        case "remove": return localized("ui.remove")
+        case "size": return localized("ui.size")
         case "name": return localized("ui.name")
+        case "width": return localized("ui.width")
+        case "height": return localized("ui.height")
+        case "centerX": return localized("ui.centerx")
+        case "centerY": return localized("ui.centery")
+        case "minX": return localized("ui.minx")
+        case "minY": return localized("ui.miny")
+        case "maxX": return localized("ui.maxx")
+        case "maxY": return localized("ui.maxy")
+        case "hypotenuse": return localized("ui.hypotenuse")
+        case "aspectRatio": return localized("ui.aspectratio")
+        case "fillAmount": return localized("ui.fillamount")
+        case "surfaceAreaRatio": return localized("ui.surfacearearatio")
+        case "averagebrightness": return localized("ui.averagebrightness")
+        case "medianBrightness": return localized("ui.medianbrightness")
+        case "maxBrightness": return localized("ui.maxbrightness")
+        case "numberOfNearbyOutliersInSameFrame": return localized("ui.numberofnearbyoutliersinsameframe")
+        case "maxHoughTransformCount": return localized("ui.maxhoughtransformcount")
+        case "pixelBorderAmount": return localized("ui.pixelborderamount")
+        case "averageLineVariance": return localized("ui.averagelinevariance")
+        case "lineLength": return localized("ui.linelength")
+        case "nearbyDirectOverlapScore": return localized("ui.nearbydirectoverlapscore")
+        case "boundingBoxOverlapScore": return localized("ui.boundingboxoverlapscore")
+        case "lineIntensityScore": return localized("ui.lineintensityscore")
+        case "linePixelScore": return localized("ui.linepixelscore")
+        case "borderBrightness": return localized("ui.borderbrightness")
+        case "bunchCount": return localized("ui.bunchcount")
+        case "medianBunchSize": return localized("ui.medianbunchsize")
+        case "maxBunchSize": return localized("ui.maxbunchsize")
+        case "neighborLineThetaScore": return localized("ui.neighborlinethetascore")
+        case "neighborLineRhoScore": return localized("ui.neighborlinerhoscore")
+        case "neighborLineSizeScore": return localized("ui.neighborlinesizescore")
+        case "neighborLineBrightnessScore": return localized("ui.neighborlinebrightnessscore")
+        case "neighborLineDistanceScore": return localized("ui.neighborlinedistancescore")
         case "classificationScore": return localized("ui.classification_score")
-        default: return localized("ui.\(column.lowercased())")
+        default: return column
         }
     }
 
