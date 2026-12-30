@@ -10,6 +10,7 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import com.star.desktop.domain.InteractionMode
 import com.star.desktop.domain.ToolType
+import com.star.desktop.domain.usesOutliers
 import com.star.desktop.domain.isRendering
 import com.star.desktop.ui.initial.OpenKind
 import com.star.desktop.ui.initial.chooseDirectory
@@ -17,6 +18,7 @@ import com.star.desktop.ui.initial.chooseFile
 import com.star.desktop.i18n.Strings
 import com.star.desktop.i18n.localized
 import com.star.desktop.ui.sequence.SequenceViewModel
+import com.star.proto.CleanMethod
 import com.star.proto.SequenceProgress
 import kotlinx.coroutines.flow.StateFlow
 
@@ -104,6 +106,8 @@ class MenuState(
     val renderingVideo: Boolean = false,
     /** The working files were deleted after a render (`Config.intermediateDataDeleted`), so what reads them is off. */
     val workingFilesGone: Boolean = false,
+    /** The current frame's clean method reviews outliers (the gui's `currentFrameUsesOutliers`). */
+    val frameUsesOutliers: Boolean = true,
     /** A dialog is on screen ([dialogUp]): no single-key hotkey acts. */
     val dialogUp: Boolean = false,
 ) {
@@ -118,6 +122,9 @@ class MenuState(
 
     /** H, the horizon painter's item: off under a dialog, on while painting, since it is what closes the painter. */
     val horizonPainterItem: Boolean get() = notUnderModal && !dialogUp
+
+    /** The Tools menu's tools: off on a frame without outliers, as the gui's `ChangeToolButton` is. */
+    val canUseTools: Boolean get() = hotkeys && frameUsesOutliers
 
     /** The gui's `isProcessingFrames`: there is a run to cancel. */
     val canCancel: Boolean get() = hasSession && processing
@@ -196,6 +203,8 @@ internal fun AppViewModel.dialogUp(): Boolean = dialogSources().any { it.up }
 fun starMenus(app: AppViewModel): List<MenuSpec> {
     val screen by app.screen.collectAsState()
     val svm = (screen as? AppScreen.Sequence)?.vm
+    val current = svm?.currentIndex?.collectAsState()?.value
+    val frameInfo = if (svm != null && current != null) svm.frameVMFor(current).info.collectAsState().value else null
     // Collected so that the menus recompose when a dialog opens or closes; `dialogUp` reads them.
     for (source in app.dialogSources()) key(source.flow) { source.flow.collectAsState().value }
     val state = MenuState(
@@ -205,6 +214,7 @@ fun starMenus(app: AppViewModel): List<MenuSpec> {
         processing = svm?.isProcessing?.collectAsState()?.value == true,
         renderingVideo = app.renderState.collectAsState().value.isRendering,
         workingFilesGone = svm?.workingFilesGone?.collectAsState()?.value == true,
+        frameUsesOutliers = (frameInfo?.cleanMethod ?: CleanMethod.CLEAN_SELECTIVE).usesOutliers,
         dialogUp = app.dialogUp(),
     )
     return starMenus(app, svm, state)
@@ -223,6 +233,7 @@ fun starMenusNow(app: AppViewModel): List<MenuSpec> {
         processing = svm?.isProcessing?.value == true,
         renderingVideo = app.isRendering,
         workingFilesGone = svm?.workingFilesGone?.value == true,
+        frameUsesOutliers = svm?.currentFrameUsesOutliers() != false,
         dialogUp = app.dialogUp(),
     )
     return starMenus(app, svm, state)
@@ -277,7 +288,9 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
             Item(localized("ui.render_video_2"), enabled = state.canRenderVideo) { app.openRenderVideo() }
             Item(localized("ui.re_process_this_frame_from_the_start"), enabled = state.canReprocessFrame) { svm?.reprocessCurrent() }
             Item(localized("ui.find_outliers_for_this_frame"), enabled = state.canReprocessFrame) { svm?.findOutliersCurrent() }
-            Item(localized("ui.decision_tree_all"), enabled = state.canWriteOneFrame) { svm?.applyDecisionTreeToCurrentFrame() }
+            Item(localized("ui.decision_tree_all"), enabled = state.canWriteOneFrame, shortcut = KeyShortcut(Key.D)) {
+                svm?.applyDecisionTreeToCurrentFrame()
+            }
             // Every frame at once: this was a button in the right panel, which the gui's panel never had (owner decision D8), so it is a command.
             Item(localized("ui.decision_tree_all_frames"), enabled = hotkeys) { svm?.applyDecisionTreeAll() }
             Item(localized("ui.dt_auto_only"), enabled = hasSession && !state.processing) { svm?.applyDecisionTreeToCurrentFrame(autoOnly = true) }
@@ -290,7 +303,7 @@ private fun starMenus(app: AppViewModel, svm: SequenceViewModel?, state: MenuSta
         if (hasSession) Menu(localized("menu.tools"), mnemonic = 'T') {
             ToolType.selectable.forEachIndexed { i, t ->
                 // The tool's own name, as the gui lists it, with its number key (1-8) as the shortcut.
-                Item(t.displayName, enabled = hotkeys, shortcut = KeyShortcut(toolDigitKey(i + 1))) { svm?.setTool(t) }
+                Item(t.displayName, enabled = state.canUseTools, shortcut = KeyShortcut(toolDigitKey(i + 1))) { svm?.setTool(t) }
             }
             Separator()
             // Disabled while the horizon painter is open: Compose delivers a menu accelerator before it delivers the key

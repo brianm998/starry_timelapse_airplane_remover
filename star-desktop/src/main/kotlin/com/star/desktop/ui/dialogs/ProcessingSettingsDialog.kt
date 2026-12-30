@@ -207,14 +207,14 @@ private fun SettingsSheet(app: AppViewModel, cfg: Config, sheetSize: DpSize) {
     // Only the daemon's own machine's hardware is known here; a client's own machine may differ, so this reflects what the *daemon* can
     // actually do. Absent (older daemon) means "unknown," not "unsupported" -- do not disable.
     val gpuUnavailable = cfg.hasGpuHardwareAvailable() && !cfg.gpuHardwareAvailable
-    val edit = SettingsEdit(horizon, tripod, clean, gpuUnavailable) { id -> boolEdits[id] ?: BOOL_FIELDS[id]?.get(cfg) ?: false }
+    val edit = SettingsEdit(horizon, tripod, clean, gpuUnavailable, useProfile) { id -> boolEdits[id] ?: BOOL_FIELDS[id]?.get(cfg) ?: false }
     val daemonVersion = (app.engineStatus.value as? EngineStatus.Connected)?.daemonVersion
 
     val frameMax = frameCount
     // The fields with a value that cannot be used, drafts included, on whichever tab: Process Now waits until they are put right.
     val typed = textEdits.toMap() + drafts
     val problems = ALL_FIELDS.filter { f ->
-        f.has(cfg) && f.enabled(edit) && f is NumberField && typed[f.label]?.let { !f.isValid(it, frameMax) } == true
+        f.has(cfg) && f.enabled(edit) && f.visible(edit) && f is NumberField && typed[f.label]?.let { !f.isValid(it, frameMax) } == true
     }.map { it.label }.toSet()
 
     fun proposal(texts: Map<String, String>): Config =
@@ -497,7 +497,7 @@ private fun SettingsSheet(app: AppViewModel, cfg: Config, sheetSize: DpSize) {
 /** What [proposedConfig] makes of a sheet nothing has been edited in: what is pending is anything that differs from this. */
 internal fun noEditsProposal(applied: Config): Config {
     val profile = if (applied.hasResourceProfile()) applied.resourceProfile else "full"
-    val edit = SettingsEdit(applied.horizonDetectionEnabled, applied.tripodHeadWasMoving, applied.cleanMethod, false) { false }
+    val edit = SettingsEdit(applied.horizonDetectionEnabled, applied.tripodHeadWasMoving, applied.cleanMethod, false, profile) { false }
     return proposedConfig(
         applied, applied.cleanMethod, applied.detectionType, applied.horizonDetectionEnabled, applied.tripodHeadWasMoving,
         applied.numberOfFramesToProcessConcurrently.coerceAtLeast(1), profile, edit, emptyMap(), emptyMap(), 1,
@@ -536,7 +536,7 @@ internal fun proposedConfig(
     // Unsupported fields are skipped: they render as read-only so there should be no edit to apply, and sending one to a daemon that
     // does not know the field would be a silent no-op at best. A field that does not apply, or whose text is not a valid number,
     // is not sent either.
-    ALL_FIELDS.filter { it.has(applied) && it.enabled(edit) }.forEach { f ->
+    ALL_FIELDS.filter { it.has(applied) && it.enabled(edit) && it.visible(edit) }.forEach { f ->
         when (f) {
             is BoolField -> bools[f.label]?.takeIf { it != f.get(applied) }?.let { val _ = f.set(b, it) }
             is IntField -> texts[f.label]?.let { FieldInput.int(it, f.min, f.maxFor(frameMax)) }?.takeIf { it != f.get(applied) }?.let { val _ = f.set(b, it) }
@@ -714,6 +714,9 @@ internal sealed interface ExpertField {
     val has: (Config) -> Boolean
     val enabled: (SettingsEdit) -> Boolean
 
+    /** Whether the row is drawn at all. A row that is not is not sent either. */
+    val visible: (SettingsEdit) -> Boolean get() = ALWAYS
+
     /** The catalogue entries that explain this setting (macOS's per-row info text), shown a paragraph each; none for a setting with nothing to say. */
     val helpKeys: List<String> get() = FIELD_HELP[label].orEmpty()
 }
@@ -803,6 +806,7 @@ internal class DoubleField(
     val min: Double = Double.NEGATIVE_INFINITY,
     val max: Double = Double.POSITIVE_INFINITY,
     override val enabled: (SettingsEdit) -> Boolean = ALWAYS,
+    override val visible: (SettingsEdit) -> Boolean = ALWAYS,
 ) : NumberField {
     override fun isValid(text: String, frameCount: Int) = FieldInput.double(text, min, max) != null
 }
@@ -898,7 +902,9 @@ internal val MEMORY_FIELDS: List<ExpertField> = listOf(
     IntField("Merge streaming MB", "ui.merge_streaming_mb", { it.mergeStreamingThresholdMb }, { b, v -> b.setMergeStreamingThresholdMb(v) }, 0, 65536, { it.hasMergeStreamingThresholdMb() }),
     // The fraction of this machine's memory star may reserve for work in flight: 0.1 to 0.95, inclusive (the daemon clamps to the same). The default
     // 0.85 leaves the rest of the machine about 15%. Applied as given only under the Custom use of this Mac.
-    DoubleField("Memory budget", "ui.memory_budget", { it.maxMatMemoryFraction }, { b, v -> b.setMaxMatMemoryFraction(v) }, { it.hasMaxMatMemoryFraction() }, min = 0.1, max = 0.95),
+    DoubleField("Memory budget", "ui.memory_budget", { it.maxMatMemoryFraction }, { b, v -> b.setMaxMatMemoryFraction(v) }, { it.hasMaxMatMemoryFraction() }, min = 0.1, max = 0.95,
+        // Only Custom reads it: the other profiles size the budget themselves (the gui hides it too).
+        visible = { it.profile == "custom" }),
 )
 
 // On by default in StarCore's own Config, so a daemon this dialog talks to always sends
@@ -954,7 +960,7 @@ private fun ExpertGroup(
     daemonVersion: String?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        fields.forEach { f ->
+        fields.filter { it.visible(edit) }.forEach { f ->
             val label = localized(f.labelKey).removeSuffix(":")
             if (!f.has(cfg)) {
                 // Shown rather than hidden, so it is clear the setting exists and what is

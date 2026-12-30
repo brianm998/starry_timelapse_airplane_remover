@@ -321,6 +321,17 @@ class FrameViewModel(
     fun groupsInBox(startX: Float, startY: Float, endX: Float, endY: Float): List<OutlierGroup> =
         com.star.desktop.domain.groupsInsideBox(_groups.value, startX, startY, endX, endY)
 
+    /** The trashed groups wholly inside the box. A failure is shown, and lists none. */
+    suspend fun trashInBox(startX: Float, startY: Float, endX: Float, endY: Float): List<OutlierGroup> =
+        try {
+            com.star.desktop.domain.groupsInsideBox(outliers.listTrash(sessionId, frameIndex), startX, startY, endX, endY)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            reportFailure(e)
+            emptyList()
+        }
+
     /**
      * Run the decision-tree classifier over this frame's outliers (macOS "Decision Tree All" / "DT Auto Only"),
      * then render the frame, so the picture follows the decisions, and refresh what is shown.
