@@ -296,6 +296,78 @@ final class CorpusEvalTests: XCTestCase {
         XCTAssertTrue(rows.contains { $0.path == "first-fit" })
     }
 
+    /// A moving sample of three frames: the last mask exact, the rest the sample's approximate.
+    private func mixedSample(_ id: String, split: String) throws -> CorpusManifestSample {
+        var s = try sample(id, split: split, precision: "approximate", frames: 3)
+        s.masks[2].precision = "exact"
+        return s
+    }
+
+    func testAMixedSampleHasARowPerPrecision() async throws {
+        var s = try mixedSample("mixed", split: "dev")
+        // a banded record on the exact frame only, an automatic one on an approximate frame
+        s = try withRecord(s, method: "combined-band", id: "mixed")
+        var exact = s.interaction![0]
+        exact.frame = "f2.png"
+        exact.starVersion = "2.0"
+        var rough = s.interaction![0]
+        rough.method = "automatic"
+        rough.band = nil
+        rough.starVersion = "1.0"
+        s.interaction = [rough, exact]
+        let plain = try sample("plain", split: "dev", precision: "approximate")
+        let m = try manifest([s, plain, try mixedSample("held", split: "holdout")])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let results = try await evaluator.run(root: tmp, manifestPath: m, outDir: tmp + "/out",
+                                              starSHA: "abc")
+        let dev = try XCTUnwrap(results.splits["dev"])
+        let rows = (dev.samples ?? []).filter { $0.id == "mixed" }
+        XCTAssertEqual(rows.map(\.path), ["per-frame", "per-frame/exact", "band-guided/exact",
+                                          "first-fit", "first-fit/exact"])
+        XCTAssertEqual(rows.map(\.category), [
+            "moving/per-frame/approximate", "moving/per-frame/exact", "moving/band-guided/exact",
+            "moving/first-fit/approximate", "moving/first-fit/exact"])
+        XCTAssertEqual(rows.map(\.frameCount), [2, 1, 1, 1, 1])
+        XCTAssertEqual(rows.suffix(2).map(\.starVersions), [["1.0"], ["2.0"]])
+        XCTAssertNotNil(rows[0].metrics["sky_miss_pct"])
+        XCTAssertNil(rows[0].metrics["mean_error_pct"])
+        // 140 against a painted 130, of 200 rows.
+        XCTAssertEqual(rows[1].metrics["signed_mean_pct"]!, 5, accuracy: 1e-9)
+        XCTAssertEqual(dev.aggregates["moving/per-frame/approximate"]?.samples, 2)
+        XCTAssertEqual(dev.aggregates["moving/per-frame/exact"]?.samples, 1)
+        XCTAssertEqual(results.splits["holdout"]?.aggregates["moving/per-frame/exact"]?.frames, 1)
+        XCTAssertEqual(pngs(under: tmp + "/out/overlays/moving_per-frame_exact").count, 1)
+    }
+
+    func testAUniformSampleKeepsThePlainPathWhateverCarriesThePrecision() async throws {
+        var s = try sample("a", split: "dev", precision: "approximate")
+        for i in s.masks.indices { s.masks[i].precision = "exact" }
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let results = try await evaluator.run(root: tmp, manifestPath: try manifest([s]),
+                                              outDir: tmp + "/out", starSHA: "abc")
+        let rows = results.splits["dev"]?.samples ?? []
+        XCTAssertEqual(rows.map(\.path), ["per-frame"])
+        XCTAssertEqual(rows.map(\.category), ["moving/per-frame/exact"])
+    }
+
+    func testTheTunerWeighsAMixedSamplesCostsByFrames() async throws {
+        let m = try manifest([try mixedSample("mixed", split: "dev")])
+        var evaluator = CorpusEvaluator()
+        evaluator.detectors = fake
+        let s = try XCTUnwrap(CorpusLoader.load(root: tmp, manifestPath: m).first)
+        let rows = try await evaluator.evaluatePerFrame(s)
+        XCTAssertEqual(rows.map(\.frameCount), [2, 1])
+        let score = CorpusTuner.Score(rows)
+        XCTAssertEqual(
+            score.cost,
+            (2 * CorpusTuner.cost(rows[0].metrics) + CorpusTuner.cost(rows[1].metrics)) / 3,
+            accuracy: 1e-9)
+        XCTAssertEqual(score.metrics["mean_error_pct"], rows[1].metrics["mean_error_pct"])
+        XCTAssertEqual(score.metrics["sky_miss_pct"], rows[0].metrics["sky_miss_pct"])
+    }
+
     // A5
     func testResultsWithoutStarVersionsStillDecode() throws {
         let row = EvalSampleRow(

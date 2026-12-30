@@ -125,10 +125,16 @@ class Failure(Exception):
 # ---- clusters ----
 
 
+def base_path(path: str) -> str:
+    """A row's path without the precision suffix of a mixed sample's second row (`per-frame/exact`)."""
+    return path.split("/", 1)[0]
+
+
 def failure_modes(precision: str, metrics: Mapping[str, float], path: str = "per-frame") -> list[str]:
     """The ways a sample misses its target; none for one that meets it or whose mask is unreviewed.
 
     The band-guided path has its own family (`band-` modes): its failures are the band fit's, not the detectors'."""
+    path = base_path(path)
     if path == FIRST_FIT_PATH:
         return []
     if path == BAND_PATH:
@@ -335,7 +341,7 @@ def first_fit_lines(results: Doc) -> list[str]:
     """The per-star-version table of the dev first-fit rows; empty when there are none."""
     by_version: dict[str, list[Doc]] = {}
     for row in results.get("splits", {}).get("dev", {}).get("samples") or []:
-        if row.get("path") == FIRST_FIT_PATH:
+        if base_path(row.get("path") or "") == FIRST_FIT_PATH:
             for version in row.get("star_versions") or ["unknown"]:
                 by_version.setdefault(version, []).append(row)
     if not by_version:

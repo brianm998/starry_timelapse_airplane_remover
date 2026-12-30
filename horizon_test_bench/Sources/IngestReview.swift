@@ -133,26 +133,27 @@ enum IngestReview {
     /// with the first mask resized to the painted mask's size. A record with an unreadable mask is
     /// left out; the checks report those.
     static func firstFit(_ submission: Submission) -> [[String: Any]] {
-        let precision = submission.precision.flatMap(Precision.init(rawValue:)) ?? .unreviewed
         func mask(_ rel: String) -> SkyMask? {
             PixelatedImage(filename: submission.path(rel)).flatMap { try? SkyMask(image: $0) }
         }
         var out: [[String: Any]] = []
         for record in submission.interaction.sorted(by: { $0.frame < $1.frame }) {
             guard let frame = submission.frames.first(where: { $0.name == record.frame }),
-                  let painted = submission.masks.first(where: { $0.applies(to: frame) })
-                    .flatMap({ mask($0.file) }),
+                  let entry = submission.masks.first(where: { $0.applies(to: frame) }),
+                  let painted = mask(entry.file),
                   let first = mask(record.firstMask.file) else { continue }
+            let precision = (entry.precision ?? submission.precision)
+                .flatMap(Precision.init(rawValue:)) ?? .unreviewed
             let metrics = CorpusScoring.score(
                 detected: first.resized(width: painted.width, height: painted.height),
                 painted: painted, precision: precision)
-            var entry: [String: Any] = [
+            var row: [String: Any] = [
                 "frame": record.frame, "star_version": record.starVersion, "method": record.method,
             ]
             for (key, value) in metrics where key != "signed_mean_pct" && key != "sky_iou" {
-                entry[key] = value
+                row[key] = value
             }
-            out.append(entry)
+            out.append(row)
         }
         return out
     }
