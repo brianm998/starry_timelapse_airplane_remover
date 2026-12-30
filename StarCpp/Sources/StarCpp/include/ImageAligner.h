@@ -167,7 +167,8 @@ OCVFeatureSetRef ia_debug_akaze_opencv(MatWrapperRef img, MatWrapperRef mask,
 //
 // imageWidth/imageHeight are the full-resolution frame's, which the keypoints are in.  The
 // ground is fitted as a camera rotation about the frame's centre, so earth alignment
-// needs them and fails without; the sky does not read them.
+// needs them and fails without.  The sky uses them to widen its star search on frames above
+// 24 MP and to lay out the starMatched/starAvailable grid, and does neither without them.
 int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
                           int frameIndex,
                           const AlignmentNeighborData *neighbors, int neighborCount,

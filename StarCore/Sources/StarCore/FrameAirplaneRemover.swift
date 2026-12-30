@@ -1421,6 +1421,10 @@ final public actor FrameAirplaneRemover: Equatable, Hashable {
     public func getNeighborEarthHomography() async -> HomographyResultsCodable? {
         await alignmentProcessor.getNeighborEarthHomography()
     }
+    func getStarFit() async -> StarFitGrid? {
+        await alignmentProcessor.starFit
+    }
+
     func clearDetectionFailures() async {
         await alignmentProcessor.clearDetectionFailures()
     }

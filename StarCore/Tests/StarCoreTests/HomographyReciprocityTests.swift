@@ -810,6 +810,82 @@ final class HomographyReciprocityTests: XCTestCase {
         }
     }
 
+    // MARK: - frames larger than 24 MP
+
+    /// A panning sequence as a 6000x4000 camera would measure it, with angular noise that
+    /// is accepted there: every frame's fits are 1.2px off (alternating by frame, so partners
+    /// disagree) and one warp of each set is 3.5px off its translation line.  Scaled by `scale`,
+    /// it is the same sky on a sensor with that many more pixels across.
+    private func noisySet(_ frameIndex: Int, scale: Double) -> HomographyResultsCodable {
+        let wobble = frameIndex % 2 == 0 ? 0.6 : -0.6
+        return HomographyResultsCodable(
+          for: frameIndex,
+          with: [-4, -3, -2, -1, 1, 2, 3, 4].map { offset in
+              let d = Double(offset)
+              let outlier = offset == 2 ? 3.5 : 0
+              return AlignmentWarpInfoCodable(
+                homography: [1, 0, (3 * d + wobble) * scale,
+                             0, 1, (-20 * d + outlier) * scale,
+                             0, 0, 1],
+                alignmentState: .homographySuccess,
+                frameIndex: frameIndex + offset)
+          })
+    }
+
+    private func verdict(width: Int, height: Int, scale: Double) -> StarHomographyVerdict {
+        classifyStarHomography(
+          noisySet(10, scale: scale),
+          imageWidth: width, imageHeight: height,
+          probes: HomographyReciprocity.probePoints(width: width, height: height),
+          partnerSet: { self.noisySet($0, scale: scale) })
+    }
+
+    func testALargerFrameIsJudgedByTheSameAngle() {
+        let scale = HomographyResultsCodable.frameScale(imageWidth: 9504, imageHeight: 6336)
+        XCTAssertEqual(scale, 1.584, accuracy: 0.001)
+
+        guard case .keepAsMeasured = verdict(width: 6000, height: 4000, scale: 1)
+        else { return XCTFail("precondition: the set is accepted at 6000x4000") }
+        guard case .keepAsMeasured = verdict(width: 9504, height: 6336, scale: scale)
+        else { return XCTFail("the same angular noise is rejected at 9504x6336") }
+
+        XCTAssertEqual(
+          noisySet(10, scale: scale).partitionWarps(imageWidth: 9504,
+                                                    imageHeight: 6336).suspect.count,
+          noisySet(10, scale: 1).partitionWarps(imageWidth: 6000,
+                                                imageHeight: 4000).suspect.count)
+    }
+
+    func testALargerFrameStillRejectsAGrosslyWrongSet() {
+        // fits 12px apart between partners, far beyond the scaled limit
+        func wrong(_ frameIndex: Int) -> HomographyResultsCodable {
+            let shift = frameIndex % 2 == 0 ? 6.0 : -6.0
+            return HomographyResultsCodable(
+              for: frameIndex,
+              with: [-4, -3, -2, -1, 1, 2, 3, 4].map { offset in
+                  AlignmentWarpInfoCodable(
+                    homography: [1, 0, 5 * Double(offset) + shift,
+                                 0, 1, -30 * Double(offset),
+                                 0, 0, 1],
+                    alignmentState: .homographySuccess,
+                    frameIndex: frameIndex + offset)
+              })
+        }
+        guard case .needsRepair = classifyStarHomography(
+                wrong(10), imageWidth: 9504, imageHeight: 6336,
+                probes: HomographyReciprocity.probePoints(width: 9504, height: 6336),
+                partnerSet: { wrong($0) })
+        else { return XCTFail("a set 12px off its partners was kept") }
+    }
+
+    /// 24 MP and smaller, and an unknown size, keep the limits as they were.
+    func testSmallerFramesKeepTheTunedLimits() {
+        for (w, h) in [(6000, 4000), (4240, 2832), (0, 0), (9504, 0)] {
+            XCTAssertEqual(HomographyResultsCodable.frameScale(imageWidth: w, imageHeight: h), 1,
+                           "\(w)x\(h)")
+        }
+    }
+
     /// A set with nothing usable in it, or none at all, needs a full repair and says so
     /// without claiming a reciprocity score it never measured.
     func testAnUnusableSetNeedsRepairWithoutAScore() {

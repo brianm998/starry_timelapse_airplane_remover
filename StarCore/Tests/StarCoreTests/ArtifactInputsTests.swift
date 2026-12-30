@@ -469,6 +469,30 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    func testOnlyFramesAbove24MPRecordTheScaledAlignment() {
+        var small = config()
+        small.imageWidth = 6000
+        small.imageHeight = 4000
+        var large = small
+        large.imageWidth = 9504
+        large.imageHeight = 6336
+        func key(_ c: Config) -> String? {
+            ArtifactInputs.current(from: c)
+              .stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"]
+        }
+        XCTAssertNil(key(small))
+        XCTAssertEqual(key(large), "1")
+
+        // a record from before the key, of a large sequence, re-aligns it
+        let now = ArtifactInputs.current(from: large)
+        var stages = now.stages
+        stages[ArtifactStage.alignment.rawValue]?["frameScaledAlignmentVersion"] = nil
+        let stale = now.staleStages(comparedTo: ArtifactInputs(version: now.version,
+                                                               stages: stages))
+        XCTAssertTrue(stale.contains(.alignment))
+        XCTAssertFalse(stale.contains(.keypoints))
+    }
+
     // MARK: - settings only the merges read
 
     /// A record as the star before this one wrote it: the merge settings under `alignment`
