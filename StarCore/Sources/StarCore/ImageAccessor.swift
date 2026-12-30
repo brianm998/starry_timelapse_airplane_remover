@@ -888,6 +888,12 @@ public struct ImageAccessor: Sendable {
       ofType imageType: FrameViewMode,
       atSize size: ImageDisplaySize
     ) throws {
+        // the saved aligned reference is made of these, and goes with them
+        if size == .original,
+           imageType == .starAligned || imageType == .earthAligned || imageType == .subtraction
+        {
+            AlignedReferenceStore.remove(frameIndex: frameIndex, config: config)
+        }
         if let filename = nameForImage(frameIndex: frameIndex,
                                        ofType: imageType,
                                        atSize: size)
