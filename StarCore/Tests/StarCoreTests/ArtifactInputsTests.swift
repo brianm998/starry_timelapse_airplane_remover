@@ -742,6 +742,18 @@ final class ArtifactInputsTests: XCTestCase {
         }
     }
 
+    /// Version 3 matched exposure on any window whose level moved, so its merges are redone once
+    /// and the alignment is kept.
+    func testAVersionThreeMergeIsRedoneAndKeepsTheAlignment() {
+        let merge = ArtifactStage.alignedMerge.rawValue
+        let now = ArtifactInputs.current(from: config())
+        var stages = now.stages
+        stages[merge]?["mergeAlgorithmVersion"] = "3"
+        let before = ArtifactInputs(version: ArtifactInputs.currentVersion, stages: stages)
+        XCTAssertEqual(now.staleStages(comparedTo: before), [.alignedMerge, .outliers, .output])
+        XCTAssertTrue(now.earthMergeIsStale(comparedTo: before))
+    }
+
     /// The star merge leaves warped ground out on the CPU and the GPU alike, so a stored merge
     /// recorded as made without that (a GPU merge, before its kernels read the mask) is rebuilt.
     func testTheStarMergesGroundHandlingIsTheMergeStagesInput() {
