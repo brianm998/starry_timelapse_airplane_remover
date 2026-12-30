@@ -730,6 +730,28 @@ final class ArtifactInputsTests: XCTestCase {
         XCTAssertTrue(stale.isEmpty, "got \(stale)")
     }
 
+    /// Without horizon detection there is no ground layer, so the toggle is read by nothing,
+    /// and a record that still holds it (written before it was left out) is not a change.
+    func testEarthAlignmentIsNotRecordedWithoutHorizonDetection() {
+        var on = config()
+        on.tripodHeadWasMoving = true
+        on.horizonDetectionEnabled = false
+        on.allowEarthAlignment = true
+        var off = on
+        off.allowEarthAlignment = false
+
+        let current = ArtifactInputs.current(from: off)
+        XCTAssertEqual(current.staleStages(comparedTo: ArtifactInputs.current(from: on)), [])
+
+        var stages = current.stages
+        for stage in [ArtifactStage.alignment, .output] {
+            XCTAssertNil(stages[stage.rawValue]?["allowEarthAlignment"])
+            stages[stage.rawValue]?["allowEarthAlignment"] = "true"
+        }
+        let older = ArtifactInputs(version: current.version, stages: stages)
+        XCTAssertEqual(current.staleStages(comparedTo: older), [])
+    }
+
     /// The ground fit's lever is recorded only where a ground is fitted, so a bump — or
     /// the key first appearing, which is what every existing moving-camera record sees,
     /// once — re-aligns exactly those sequences, keeps their keypoints, and leaves every
