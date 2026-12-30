@@ -83,4 +83,30 @@ final class SmallSessionFixesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared))
         await session.close()
     }
+
+    // MARK: - SetNeighborOverride
+
+    func testANeighbourOverrideDuringARunIsRefusedAndChangesNothing() async throws {
+        let session = try await makeSession()
+        let first = await session.frame(at: 0)
+        let frame = try XCTUnwrap(first)
+        await session.startProcessing()
+        await session.pauseProcessing()   // the run stays going
+        let running = await session.isRunInProgress
+        XCTAssertTrue(running)
+
+        for kind in [Session.NeighborKind.aligned, .static] {
+            do {
+                _ = try await session.setNeighborOverride(of: frame, kind: kind, count: 3)
+                XCTFail("\(kind) was not refused")
+            } catch Session.SessionError.runInProgress {
+            }
+        }
+        let config = await session.config()
+        XCTAssertTrue(config.alignedNeighborFrameOverrides.isEmpty)
+        XCTAssertTrue(config.staticNeighborFrameOverrides.isEmpty)
+
+        await session.cancelProcessing()
+        await session.close()
+    }
 }

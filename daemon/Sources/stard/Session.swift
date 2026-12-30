@@ -501,14 +501,15 @@ actor Session {
 
     // Start processing (calls frameGraphBuilder.build).
     // startIndex/endIndex are 0-based inclusive frame indices; pass nil endIndex to process to the last frame.
-    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async {
+    @discardableResult
+    func startProcessing(startIndex: Int = 0, endIndex: Int? = nil) async -> Bool {
         await stopTask?.value
-        guard !closed, activeRun == nil else { return }
+        guard !closed, activeRun == nil else { return false }
         await frameGraphBuilder.set(configManager: configManager)
         // The stop that was awaited above, or a concurrent start, may have got in while this
         // was suspended on the builder; and a Stop that arrived after the request that asked
         // for this run covers it too (see RequestTurn).
-        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return }
+        guard !closed, activeRun == nil, !RequestTurn.isStopped else { return false }
         runGeneration += 1
         let generation = runGeneration
         activeRun = generation
@@ -534,7 +535,7 @@ actor Session {
         let last = endIndex.map { min($0, lastFrame) } ?? lastFrame
         await applyPendingHorizonRefinementToRun(range: first <= last ? first...last : nil)
         // A stop that came in while that ran has already ended this run.
-        guard activeRun == generation, !closed else { return }
+        guard activeRun == generation, !closed else { return false }
         let fs = frames
         let weakSelf = WeakSessionRef(self)
         buildTask = Task {
@@ -555,6 +556,7 @@ actor Session {
                 // A pause that arrived before this build was entered must hold.
                 resumingPause: false)
         }
+        return true
     }
 
     /// The build or horizon refinement was dropped by a cancel before it enqueued.  If it is still this session's
@@ -881,10 +883,11 @@ actor Session {
     }
 
     /// Give `frame` its own neighbour count of `kind`, or with a nil `count` take its own away; and do what the change calls for
-    /// (as the macOS client does).  A new aligned count invalidates the frame's star alignment, and if
-    /// it had one the frame is processed again: true when that is under way.  A new static count builds the merged horizon again if
+    /// (as the macOS client does).  A run going refuses this before anything changes.  A new aligned count invalidates the frame's star
+    /// alignment, and if it had one the frame is processed again: true when this call started that.  A new static count builds the merged horizon again if
     /// there was one.
-    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async -> Bool {
+    func setNeighborOverride(of frame: FrameAirplaneRemover, kind: NeighborKind, count: Int?) async throws -> Bool {
+        if activeRun != nil { throw SessionError.runInProgress }
         let index = frame.frameIndex
         await configManager.mutate {
             switch kind {
@@ -899,8 +902,7 @@ actor Session {
             await frame.setNumberOfAlignedFrames()
             let invalidated = (try? await frame.invalidateStarAlignmentIfExists()) ?? false
             guard invalidated, !closed else { return false }
-            await startProcessing(startIndex: index, endIndex: index)
-            return activeRun != nil
+            return await startProcessing(startIndex: index, endIndex: index)
         case .static:
             await frame.setNumberOfStaticNeighborFrames()
             try? await frame.recomputeMergedHorizonIfExists()
