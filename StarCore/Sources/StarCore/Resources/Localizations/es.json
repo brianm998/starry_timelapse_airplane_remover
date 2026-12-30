@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "La secuencia ya está abierta",
   "ui.sequence_in_use_advice": "Abrirla también aquí puede sobrescribir sus ajustes o archivos de trabajo. Ábrela de todos modos solo si la otra copia ya no la está usando.",
   "cli.working_files_kept_partial_run": "Se han conservado los archivos de trabajo porque --last-frame detuvo la ejecución antes del final de la secuencia.",
-  "ui.open_anyway": "Abrir de todos modos"
+  "ui.open_anyway": "Abrir de todos modos",
+  "ui.blob_arg.min_pixel_intensity": "Los píxeles de la imagen de diferencia cuyo cambio de intensidad sea menor que este no pueden iniciar manchas.\nLos valores más bajos dan más manchas.\nEn un fotograma con ruido, el nivel sube con el ruido."
 }

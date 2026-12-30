@@ -960,16 +960,19 @@ final class ArtifactInputsTests: XCTestCase {
                          .staleStages(comparedTo: before), [])
     }
 
-    func testARecordWithoutTheNewOutlierKeysStillMatches() {
+    /// A record without the version key was made by version 1, which has since been raised.  One
+    /// without the steps digest is not a change on that account.
+    func testARecordWithoutTheNewOutlierKeys() {
         for type in DetectionType.allCases {
             var c = customConfig()
             c.detectionType = type
             let current = ArtifactInputs.current(from: c, customProcessor: processor(MildBlobProcessor()))
             XCTAssertEqual(current.stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"],
                            "\(ArtifactInputs.outlierAlgorithmVersion)")
-            var old = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
-            old = record(old, withOutlierInput: "customStepsDigest", setTo: nil)
-            XCTAssertEqual(current.staleStages(comparedTo: old), [], "\(type)")
+            let unversioned = record(current, withOutlierInput: "outlierAlgorithmVersion", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: unversioned), [.outliers, .output], "\(type)")
+            let undigested = record(current, withOutlierInput: "customStepsDigest", setTo: nil)
+            XCTAssertEqual(current.staleStages(comparedTo: undigested), [], "\(type)")
         }
     }
 

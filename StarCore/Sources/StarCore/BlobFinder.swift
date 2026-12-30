@@ -34,7 +34,7 @@ public class BlobFinder {
         public func description(for type: ArgType) -> String {
             switch type {
             case .minPixelIntensity:
-                return "Pixels in the subtraction image with less changed intensity than this cannot start blobs.\nLower values give more blobs."
+                return localized("ui.blob_arg.min_pixel_intensity")
             case .startContrastSize:
                 return "the blob size at which the contrast change starts"
             case .endContrastSize:
@@ -87,6 +87,15 @@ public class BlobFinder {
         }
         
         public func isOptional(_ type: ArgType) -> Bool { false }
+
+        /// The same arguments with another detection level.
+        func with(minPixelIntensity: UInt16) -> Args {
+            Args(minPixelIntensity: minPixelIntensity,
+                 startContrastSize: startContrastSize,
+                 endContrastSize: endContrastSize,
+                 startMinContrast: startMinContrast,
+                 endMinContrast: endMinContrast)
+        }
 
         public func value(for type: ArgType) -> Double? {
             switch type {
@@ -183,9 +192,23 @@ public class BlobFinder {
         // because the image subtracted from this frame had the sky aligned,
         // the ground may get moved, and therefore may contain blobs as well.
         Log.i("frame \(frame.frameIndex) startingBlobID \(startingBlobID)")
+        let config = await frame.configManager.config()
+
+        // the frame's noise, over the whole sky even when only `bounds` is searched
+        let noise = SubtractionNoise.noise(
+          in: subtractionArray,
+          width: frame.width,
+          height: frame.height,
+          skyMask: config.horizonDetectionEnabled ? try await skyMask(of: frame) : nil,
+          ignoreLowerPixels: config.ignoreLowerPixels
+        )
+        let threshold = SubtractionNoise.threshold(floor: args.minPixelIntensity, noise: noise)
+        Log.i("frame \(frame.frameIndex) subtraction noise \(noise ?? 0), " +
+              "detection level \(threshold) (floor \(args.minPixelIntensity))")
+
         let blobber = try await FullFrameBlobber(
-          config: await frame.configManager.config(),
-          args: args,
+          config: config,
+          args: args.with(minPixelIntensity: threshold),
           imageWidth: frame.width,
           imageHeight: frame.height,
           within: bounds,
@@ -205,5 +228,22 @@ public class BlobFinder {
         Log.d("frame \(frame.frameIndex) blobber done")
 
         return blobber.blobMap
+    }
+
+    /// The frame's horizon mask, one byte per pixel, or nil if it has none that can be used.
+    private func skyMask(of frame: FrameAirplaneRemover) async throws -> [UInt8]? {
+        do {
+            guard let mask = try await frame.loadOrCreateFinalHorizonMask(),
+                  mask.image.width == frame.width,
+                  mask.image.height == frame.height,
+                  case .eightBit(let buffer) = mask.image.imageData
+            else { return nil }
+            return Array(buffer)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.w("frame \(frame.frameIndex) no horizon mask for the noise estimate: \(error)")
+            return nil
+        }
     }
 }

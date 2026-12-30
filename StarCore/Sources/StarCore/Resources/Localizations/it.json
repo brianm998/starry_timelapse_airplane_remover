@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Sequenza già aperta",
   "ui.sequence_in_use_advice": "Aprirla anche qui può sovrascrivere le sue impostazioni o i file di lavoro. Aprila comunque solo se l’altra copia non la sta più usando.",
   "cli.working_files_kept_partial_run": "I file di lavoro sono stati mantenuti perché --last-frame ha fermato l'esecuzione prima della fine della sequenza.",
-  "ui.open_anyway": "Apri comunque"
+  "ui.open_anyway": "Apri comunque",
+  "ui.blob_arg.min_pixel_intensity": "I pixel dell'immagine differenza con una variazione di intensità inferiore a questa non possono avviare macchie.\nValori più bassi producono più macchie.\nIn un fotogramma rumoroso la soglia sale con il rumore."
 }

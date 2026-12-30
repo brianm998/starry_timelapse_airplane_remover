@@ -17,6 +17,7 @@ MatWrapperRef pib_bitwise_and(MatWrapperRef img, MatWrapperRef img1);
 MatWrapperRef pib_bitwise_or(MatWrapperRef img, MatWrapperRef img1);
 MatWrapperRef pib_bitwise_not(MatWrapperRef img);
 
+// One channel: the largest of the colour channels' img1 - img2, each clipped at 0.
 MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1);
 
 // img1 - img2 per channel, clipped at 0, in img1's depth and channels.  mask may be null; when

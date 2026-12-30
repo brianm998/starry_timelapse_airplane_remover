@@ -340,45 +340,12 @@ MatWrapperRef pib_bitwise_not(MatWrapperRef img) {
     return nullptr;
 }
 
-MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
-    if (!img1 || !img2) return nullptr;
-    try {
-        cv::Mat gray1, gray2;
-        if (img1->mat.channels() == 1) gray1 = img1->mat.clone();
-        else cv::cvtColor(img1->mat, gray1, cv::COLOR_BGR2GRAY);
-        if (img2->mat.channels() == 1) gray2 = img2->mat.clone();
-        else cv::cvtColor(img2->mat, gray2, cv::COLOR_BGR2GRAY);
-
-        int targetDepth = std::max(gray1.depth(), gray2.depth());
-        int cvTargetType;
-        switch (targetDepth) {
-            case CV_8U:  cvTargetType = CV_8U; break;
-            case CV_16U: cvTargetType = CV_16U; break;
-            case CV_16S: cvTargetType = CV_16S; break;
-            case CV_32S: cvTargetType = CV_32S; break;
-            case CV_32F: cvTargetType = CV_32F; break;
-            case CV_64F: cvTargetType = CV_64F; break;
-            default:     cvTargetType = CV_32F; break;
-        }
-
-        cv::Mat gray1f, gray2f;
-        gray1.convertTo(gray1f, cvTargetType);
-        gray2.convertTo(gray2f, cvTargetType);
-        cv::Mat diff;
-        cv::subtract(gray1f, gray2f, diff);
-        cv::Mat diffClipped;
-        cv::max(diff, 0, diffClipped);
-        return wrap(diffClipped);
-    } KHT_CATCH_LOG("pib_subtract_image")
-    return nullptr;
-}
-
 // The colour counterpart of pib_subtract_image, for the dirty clean methods: img1 - img2 per
 // channel, saturated at 0, in img1's own depth and channel count.  img2 is converted to match
 // img1 first (channels, then depth, scaled between 8 and 16 bit).  With a mask, only the
 // pixels on the kept side survive and every other pixel is exactly 0; the mask is split at
 // the same 128 threshold pib_combine_image uses, so white (> 128) is the sky side.
-// pib_subtract_image is left alone: outlier detection depends on its grayscale output.
+// pib_subtract_image, which outlier detection reads, is built on this one.
 MatWrapperRef pib_subtract_image_color(MatWrapperRef img2, MatWrapperRef img1,
                                        MatWrapperRef mask, bool keepMaskWhite) {
     if (!img1 || !img2) return nullptr;
@@ -432,6 +399,29 @@ MatWrapperRef pib_subtract_image_color(MatWrapperRef img2, MatWrapperRef img1,
         }
         return wrap(diff);
     } KHT_CATCH_LOG("pib_subtract_image_color")
+    return nullptr;
+}
+
+// The subtraction outlier detection reads: one channel, holding the largest of the colour
+// channels' img1 - img2 (each clipped at 0).  A white light gives the same value a
+// subtraction of the grey images would, and a red, green or blue one is not scaled down by
+// its weight in grey.  Taking the largest does not depend on the channel order.  A fourth
+// (alpha) channel is ignored; a 1-channel image passes through.
+MatWrapperRef pib_subtract_image(MatWrapperRef img2, MatWrapperRef img1) {
+    MatWrapperRef colour = pib_subtract_image_color(img2, img1, nullptr, true);
+    if (!colour) return nullptr;
+    try {
+        if (colour->mat.channels() == 1) return colour;
+        cv::Mat largest, channel;
+        cv::extractChannel(colour->mat, largest, 0);
+        for (int c = 1; c < std::min(colour->mat.channels(), 3); c++) {
+            cv::extractChannel(colour->mat, channel, c);
+            cv::max(largest, channel, largest);
+        }
+        mat_wrapper_release(colour);
+        return wrap(largest);
+    } KHT_CATCH_LOG("pib_subtract_image")
+    mat_wrapper_release(colour);
     return nullptr;
 }
 

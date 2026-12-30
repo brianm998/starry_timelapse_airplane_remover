@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Dizi zaten açık",
   "ui.sequence_in_use_advice": "Burada da açmak dizinin ayarlarının veya çalışma dosyalarının üzerine yazabilir. Yalnızca diğer kopya artık onu kullanmıyorsa yine de açın.",
   "cli.working_files_kept_partial_run": "--last-frame çalışmayı dizinin sonundan önce durdurduğu için çalışma dosyaları korundu.",
-  "ui.open_anyway": "Yine de aç"
+  "ui.open_anyway": "Yine de aç",
+  "ui.blob_arg.min_pixel_intensity": "Fark görüntüsünde yoğunluk değişimi bundan az olan pikseller leke başlatamaz.\nDüşük değerler daha çok leke verir.\nGürültülü bir karede bu düzey gürültüyle birlikte yükselir."
 }

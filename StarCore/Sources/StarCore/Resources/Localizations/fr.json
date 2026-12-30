@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Séquence déjà ouverte",
   "ui.sequence_in_use_advice": "L’ouvrir ici aussi peut écraser ses réglages ou ses fichiers de travail. Ne l’ouvrez quand même que si l’autre copie ne l’utilise plus.",
   "cli.working_files_kept_partial_run": "Les fichiers de travail ont été conservés, car --last-frame a arrêté l'exécution avant la fin de la séquence.",
-  "ui.open_anyway": "Ouvrir quand même"
+  "ui.open_anyway": "Ouvrir quand même",
+  "ui.blob_arg.min_pixel_intensity": "Les pixels de l'image de soustraction dont le changement d'intensité est inférieur à cette valeur ne peuvent pas amorcer de taches.\nDes valeurs plus basses donnent plus de taches.\nSur une image bruitée, le seuil monte avec le bruit."
 }

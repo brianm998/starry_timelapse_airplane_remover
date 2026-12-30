@@ -1382,5 +1382,6 @@
   "ui.sequence_in_use_title": "Sekuens sudah terbuka",
   "ui.sequence_in_use_advice": "Membukanya juga di sini dapat menimpa pengaturan atau file kerjanya. Tetap buka hanya jika salinan yang lain sudah tidak memakainya.",
   "cli.working_files_kept_partial_run": "Berkas kerja tetap disimpan, karena --last-frame menghentikan proses sebelum akhir urutan.",
-  "ui.open_anyway": "Tetap buka"
+  "ui.open_anyway": "Tetap buka",
+  "ui.blob_arg.min_pixel_intensity": "Piksel pada gambar pengurangan yang perubahan intensitasnya lebih kecil dari ini tidak dapat memulai bercak.\nNilai lebih rendah menghasilkan lebih banyak bercak.\nPada bingkai yang berderau, ambang ini naik mengikuti derau."
 }

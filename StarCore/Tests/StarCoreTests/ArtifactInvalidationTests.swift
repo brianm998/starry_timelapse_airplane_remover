@@ -279,6 +279,38 @@ final class ArtifactInvalidationTests: FrameHarnessTestCase {
         XCTAssertEqual(left[.keypoints], 3)
     }
 
+    /// The stored subtraction image of a version 1 run is grey, and detection would reload it.
+    func testARecordFromTheGreySubtractionLosesItsSubtractionAndOutliers() async throws {
+        let harness = try await makeHarness()
+        await harness.updateConfig { $0.cleanMethod = .selective }
+        try await plantEveryArtifact(in: harness)
+        // a frame that has a subtraction image and no groups loses it too
+        try FileManager.default.removeItem(
+          atPath: "\(harness.config.outlierOutputDirname)/\(harness.frames[1].frameIndex)")
+
+        let current = ArtifactInputs.current(from: harness.config)
+        var stages = current.stages
+        stages[ArtifactStage.outliers.rawValue]?["outlierAlgorithmVersion"] = "1"
+        let old = ArtifactInputs(version: current.version, stages: stages)
+        try old.save(toTempOutputPath: harness.config.tempOutputPath)
+
+        let (range, byIndex) = wholeSequence(harness)
+        await frameGraphBuilder.invalidateStaleArtifacts(
+          frames: harness.frames, range: range, framesByIndex: byIndex,
+          config: await harness.configManager.config())
+
+        for frame in harness.frames {
+            XCTAssertFalse(harness.imageAccessor.imageExists(frameIndex: frame.frameIndex,
+                                                             ofType: .subtraction,
+                                                             atSize: .original))
+        }
+        let left = present(in: harness)
+        XCTAssertNil(left[.outliers])
+        XCTAssertNil(left[.output])
+        XCTAssertEqual(left[.alignment], 3)
+        XCTAssertEqual(left[.keypoints], 3)
+    }
+
     /// Read while the homographies are fitted.  Everything after it was built from them.
     func testAnAlignmentSettingRedoesTheAlignmentAndEverythingAfterIt() async throws {
         let harness = try await makeHarness()
