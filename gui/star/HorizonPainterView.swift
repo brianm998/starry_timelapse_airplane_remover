@@ -722,7 +722,6 @@ struct HorizonPainterToolbarView: View {
                 .font(.caption)
                 .lineLimit(1)
                 .help(err)
-                .accessibilityIdentifier("painter.error")
         }
     }
 

@@ -416,7 +416,7 @@ class SequenceViewModel(
      * keeps showing that frame when the user moves on); or, with [groupIds] null, every group of the frame being looked at that
      * is a thing of its own on screen.
      */
-    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?)
+    data class InfoRows(val frameIndex: Int, val groupIds: List<Int>?, val trashed: List<com.star.proto.OutlierGroup> = emptyList())
 
     private val _infoRows = MutableStateFlow<InfoRows?>(null)
     val infoRows: StateFlow<InfoRows?> = _infoRows.asStateFlow()
@@ -889,15 +889,24 @@ class SequenceViewModel(
      * Show [groupIds] of the current frame in the outlier window. [select] also selects them, and only them, on the frame (an Information
      * click: macOS "turns off other highlights"); a box leaves the selection to the rows the user picks.
      */
-    fun showInfoFor(groupIds: List<Int>, select: Boolean = false) {
-        val frame = _currentIndex.value
+    fun showInfoFor(groupIds: List<Int>, select: Boolean = false, frame: Int = _currentIndex.value, trashed: List<com.star.proto.OutlierGroup> = emptyList()) {
         if (select) {
             frameVMs.values.forEach { if (it.frameIndex != frame) it.selectGroups(emptySet()) }
             frameVMFor(frame).selectGroups(groupIds.toSet())
         }
-        _infoRows.value = InfoRows(frame, groupIds)
+        _infoRows.value = InfoRows(frame, groupIds, trashed)
         releaseOffScreen() // the frame listed before may be far behind
         openOutlierWindow()
+    }
+
+    /** An Information box: lists the groups wholly inside it, the trashed ones too while the trash is showing (as the gui does). */
+    fun showInfoInBox(frameVM: FrameViewModel, startX: Float, startY: Float, endX: Float, endY: Float, includingTrash: Boolean) {
+        val inBox = frameVM.groupsInBox(startX, startY, endX, endY).map { it.id }
+        if (!includingTrash) return showInfoFor(inBox, frame = frameVM.frameIndex)
+        scope.launch {
+            val trashed = frameVM.trashInBox(startX, startY, endX, endY)
+            showInfoFor((inBox + trashed.map { it.id }).distinct(), frame = frameVM.frameIndex, trashed = trashed)
+        }
     }
 
     /**

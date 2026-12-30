@@ -2,6 +2,7 @@ package com.star.desktop.ui.dialogs
 
 import com.star.desktop.data.HelpLogFile
 import com.star.desktop.data.HelpOutcome
+import com.star.desktop.data.HelpLogList
 import com.star.desktop.data.HelpRepository
 import com.star.desktop.data.HelpSystemEntry
 import com.star.desktop.domain.HelpRequestModel
@@ -27,10 +28,11 @@ class HelpDialogTest {
     private class Fake(
         var outcome: HelpOutcome = HelpOutcome(42, "https://github.com/x/y/issues/42", ""),
         val logs: List<HelpLogFile> = emptyList(),
+        private val folder: String = "",
     ) : HelpRepository {
         var attachLogs: Boolean? = null
         var listed = 0
-        override suspend fun listLogs(): List<HelpLogFile> { listed++; return logs }
+        override suspend fun listLogs(): HelpLogList { listed++; return HelpLogList(folder, logs) }
         val entries = listOf(HelpSystemEntry("star.version", "1.2"), HelpSystemEntry("jvm.version", "21"))
         var includeSystem: Boolean? = null
         var sentSummary: String? = null
@@ -139,12 +141,13 @@ class HelpDialogTest {
         assertTrue(message.contains("#7") && message.contains(missing), message)
     }
 
+    /** The folder is the one `Help.ListLogs` names, that of the files that will be sent. */
     @Test fun openFolderRevealsTheNewestLog() {
         val dir = kotlin.io.path.createTempDirectory("helplogs").toFile()
         try {
             val log = java.io.File(dir, files[0].name).also { it.writeText("x") }
             val shown = mutableListOf<java.io.File>()
-            val m = HelpRequestModel(TestScope(UnconfinedTestDispatcher()), Fake(logs = files), emptyMap(), logsFolder = { dir }, reveal = { shown += it; true })
+            val m = HelpRequestModel(TestScope(UnconfinedTestDispatcher()), Fake(logs = files, folder = dir.path), emptyMap(), reveal = { shown += it; true })
             m.appear(); m.showLogs()
             kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(200) }
             assertEquals(listOf(log), shown)

@@ -45,16 +45,9 @@ fun handleGlobalKey(event: KeyEvent, app: AppViewModel): Boolean {
         Key.Z -> { svm.fastPrevious(); return true }
         Key.X -> { svm.fastForward(); return true }
         Key.W -> { svm.playReverse(); return true }
-        // Editing accelerators. Tab toggles the side panels (macOS TabCatcher). h (horizon painter), r (render) and 1-8 (tools)
+        // Editing accelerators. Tab toggles the side panels (macOS TabCatcher). h (horizon painter), r (render), d (Decision Tree All) and 1-8 (tools)
         // live on the menu bar so they aren't double-handled.
         Key.Tab -> { svm.toggleSidePanels(); return true }
-        // Decision Tree All on the current frame (macOS ApplyAllDecisionTreeButton's `d`).
-        // In any mode, as the gui does (it was edit mode only here): the decisions are the frame's, whatever is on screen.
-        Key.D -> {
-            if (!svm.currentFrameUsesOutliers()) return false
-            svm.applyDecisionTreeToCurrentFrame()
-            return true
-        }
     }
 
     return false

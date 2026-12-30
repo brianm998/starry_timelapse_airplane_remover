@@ -1396,4 +1396,5 @@ message SubmitHelpResponse {
 // The log files a help request would attach, newest first (at most 4): the file name and its size on disk.
 message ListHelpLogsRequest  {}
 message HelpLogInfo          { string name = 1; int64 size = 2; }
-message ListHelpLogsResponse { repeated HelpLogInfo logs = 1; }
+// `folder` is the directory those files are in, for "Open folder".
+message ListHelpLogsResponse { repeated HelpLogInfo logs = 1; string folder = 2; }

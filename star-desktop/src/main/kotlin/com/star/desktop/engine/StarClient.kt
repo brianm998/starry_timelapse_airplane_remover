@@ -406,6 +406,10 @@ class StarClient(private val conn: StdioConnection) {
     suspend fun listOutliers(sessionId: String, frameIndex: Int): OutlierGroupList =
         call("Outlier.List", frameRef(sessionId, frameIndex), OutlierGroupList.parser())
 
+    /** The frame's trashed groups, which [listOutliers] leaves out. */
+    suspend fun listTrashOutliers(sessionId: String, frameIndex: Int): OutlierGroupList =
+        call("Outlier.ListTrash", frameRef(sessionId, frameIndex), OutlierGroupList.parser())
+
     suspend fun setOutlierDecisions(
         sessionId: String,
         frameIndex: Int,
