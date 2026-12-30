@@ -121,6 +121,9 @@ public struct StarWarning: Sendable, Codable, Equatable {
         /// decoding it: a damaged or incomplete file.  The frames that did come out are kept.
         case videoImportedShort
 
+        /// A video has a variable frame rate. Its frames are given one length each, at the average rate.
+        case videoTimingEvened
+
         /// A computed alignment could not be written to `homography.db`. The run uses it
         /// anyway, but a later run has to compute it again.
         case homographySaveFailed
@@ -197,6 +200,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
         case .decisionsSaveFailed,
              .settingsSaveFailed:    return localized("warning.title.decisions_save_failed")
         case .videoImportedShort:    return localized("warning.title.video_imported_short")
+        case .videoTimingEvened:     return localized("warning.title.video_timing_evened")
         case .nothingToAlign:        return localized("warning.title.nothing_to_align")
         case .homographySaveFailed:  return localized("warning.title.output_write_failed")
         }
@@ -223,6 +227,7 @@ public struct StarWarning: Sendable, Codable, Equatable {
              .outputWriteFailed, .lowDiskSpace, .artifactsInvalidated,
              .groundAlignmentFailed, .frameFinishFailed, .tooManyBlobs, .decisionsSaveFailed,
              .videoImportedShort,
+             .videoTimingEvened,
              .settingsSaveFailed,
              .nothingToAlign, .homographySaveFailed:
             return false
@@ -259,6 +264,14 @@ extension StarWarning {
         StarWarning(kind: .videoImportedShort,
                     severity: .warning,
                     message: localized("warning.video_imported_short.message", video, imported, expected))
+    }
+
+    /// A variable-rate video: see `Kind.videoTimingEvened`.
+    static func videoTimingEvened(video: String, frameRate: FrameRate) -> StarWarning {
+        StarWarning(kind: .videoTimingEvened,
+                    severity: .warning,
+                    message: localized("warning.video_timing_evened.message", video,
+                                       String(format: "%.4g", frameRate.rawValue)))
     }
 
     /// A frame with more blobs than outlier ids: see `Kind.tooManyBlobs`.

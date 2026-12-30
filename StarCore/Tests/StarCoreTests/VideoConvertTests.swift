@@ -482,6 +482,67 @@ final class VideoConvertTests: XCTestCase {
         XCTAssertEqual(mp4.inputArguments, ["-i", "\(directory)/audio.mka"])
     }
 
+    // MARK: - variable frame rate
+
+    /// 80 pictures over 3.8 s: two seconds at 30 fps, then every third picture of that.  ffprobe calls it 30 fps.
+    private func makeVariableRateVideo() throws -> String {
+        let path = scratch.appendingPathComponent("variable.mp4").path
+        try ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                    "-vf", "select='lt(n,60)+not(mod(n,3))'", "-fps_mode", "vfr", "-frames:v", "80",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", path])
+        return path
+    }
+
+    private func videoSeconds(_ path: String) throws -> Double {
+        let output = try shellOut(to: ToolPaths.ffprobe,
+                                  arguments: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration",
+                                              "-of", "default=noprint_wrappers=1:nokey=1", path])
+        return try XCTUnwrap(Double(output.trimmingCharacters(in: .whitespacesAndNewlines)), output)
+    }
+
+    func testAVariableRateVideoRendersAtItsOwnLength() async throws {
+        let video = try makeVariableRateVideo()
+        let (directory, info) = try await decodeVideo(named: video) { _, _, _ in }
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory)
+          .filter { $0.hasSuffix(".tiff") }.sorted().map { "\(directory)/\($0)" }
+        XCTAssertEqual(files.count, 80)
+        let list = scratch.appendingPathComponent("frames.txt").path
+        try VideoExport.concatList(files: files, frameRate: info.frameRate)
+          .write(toFile: list, atomically: true, encoding: .utf8)
+        let rendered = scratch.appendingPathComponent("rendered.mp4").path
+        try ffmpeg(VideoExport.arguments(listPath: list, audio: .none("not under test"), videoInfo: info, outputVideoPath: rendered))
+
+        XCTAssertEqual(try videoSeconds(rendered), try videoSeconds(video), accuracy: 1 / info.frameRate.rawValue)
+    }
+
+    private func warningsFromImporting(_ video: String) async throws -> [StarWarning] {
+        let delivered = WarningCollector()
+        await StarWarnings.shared.reset()
+        // no dedup, so a second post would be seen
+        await StarWarnings.shared.setMinimumInterval(0)
+        await StarWarnings.shared.set { delivered.add($0) }
+        var failure: Error?
+        do { _ = try await readVideoInfo(named: video, outputFolder: scratch.path) } catch { failure = error }
+        await StarWarnings.shared.set(handler: nil)
+        await StarWarnings.shared.setMinimumInterval(30)
+        await StarWarnings.shared.reset()
+        if let failure { throw failure }
+        return delivered.values.filter { $0.kind == .videoTimingEvened }
+    }
+
+    func testImportingAVariableRateVideoWarnsOnce() async throws {
+        let warnings = try await warningsFromImporting(try makeVariableRateVideo())
+        XCTAssertEqual(warnings.count, 1)
+        XCTAssertTrue(warnings.first?.message.contains("variable.mp4") == true, "\(warnings)")
+    }
+
+    func testImportingAConstantRateVideoDoesNotWarn() async throws {
+        let warnings = try await warningsFromImporting(try makeSourceVideo())
+        XCTAssertEqual(warnings, [])
+    }
+
     /// Every codec star offers first, and the encoders behind them, has to be in this build:
     /// the Render Video dialog lists them, so one that is missing is a button that fails.
     func testTheEncodersTheDialogLeadsWithAreBuiltIn() throws {
@@ -489,6 +550,21 @@ final class VideoConvertTests: XCTestCase {
         for encoder in ["libx264", "libx265", "prores_ks", "dnxhd"] {
             XCTAssertTrue(listing.contains(" \(encoder) "), "\(encoder) is not in this ffmpeg")
         }
+    }
+}
+
+private final class WarningCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [StarWarning] = []
+
+    func add(_ warning: StarWarning) {
+        lock.lock(); defer { lock.unlock() }
+        storage.append(warning)
+    }
+
+    var values: [StarWarning] {
+        lock.lock(); defer { lock.unlock() }
+        return storage
     }
 }
 
@@ -595,5 +671,40 @@ final class FrameRateParsingTests: XCTestCase {
     func testAnUnknownRateFallsBackToTheAverageForTheFrameCount() {
         let probe = VideoProbe.parse(ffprobeOutput: "width=640\nheight=360\nr_frame_rate=0/0\navg_frame_rate=30000/1001\nduration=10.0\n")
         XCTAssertEqual(probe?.frameCount, 300)
+    }
+}
+
+/// Which of ffprobe's two rates a video is imported at.  Needs no ffmpeg.
+final class VariableFrameRateVideoConvertTests: XCTestCase {
+
+    func testAVariableRateIsImportedAtItsAverage() {
+        let imported = FrameRate.imported(rFrameRate: "30/1", avgFrameRate: "59/2")
+        XCTAssertEqual(imported.rate, .custom(29.5))
+        XCTAssertTrue(imported.evenedOut)
+    }
+
+    func testAnNTSCRateInBothIsKept() {
+        let imported = FrameRate.imported(rFrameRate: "30000/1001", avgFrameRate: "30000/1001")
+        XCTAssertEqual(imported.rate, .fps_29_97)
+        XCTAssertFalse(imported.evenedOut)
+    }
+
+    func testRatesCloserThanHalfAPercentKeepTheRealRate() {
+        for average in ["2999/100", "30000/1001", "3014/100", "2986/100"] {
+            let imported = FrameRate.imported(rFrameRate: "30/1", avgFrameRate: average)
+            XCTAssertEqual(imported.rate, .fps_30, average)
+            XCTAssertFalse(imported.evenedOut, average)
+        }
+        XCTAssertTrue(FrameRate.imported(rFrameRate: "30/1", avgFrameRate: "2984/100").evenedOut)
+    }
+
+    func testAMissingRateLeavesTheOtherAndNeitherGives24() {
+        let noAverage = FrameRate.imported(rFrameRate: "25/1", avgFrameRate: "0/0")
+        XCTAssertEqual(noAverage.rate, .fps_25)
+        XCTAssertFalse(noAverage.evenedOut)
+        let noReal = FrameRate.imported(rFrameRate: "0/0", avgFrameRate: "25/1")
+        XCTAssertEqual(noReal.rate, .fps_25)
+        XCTAssertFalse(noReal.evenedOut)
+        XCTAssertEqual(FrameRate.imported(rFrameRate: "N/A", avgFrameRate: "").rate, .fps_24)
     }
 }
