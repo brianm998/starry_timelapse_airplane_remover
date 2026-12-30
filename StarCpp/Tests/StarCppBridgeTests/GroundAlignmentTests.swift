@@ -455,4 +455,144 @@ final class GroundAlignmentTests: XCTestCase {
         XCTAssertGreaterThan(similarityWorst, 3,
                              "precondition: a pan whose curvature a similarity cannot follow")
     }
+
+    // MARK: - one focal length for the sequence
+
+    private let panWidth = 960
+    private let panHeight = 640
+    private let panHorizon = 400
+    private var panFocalLength: Double { 0.55 * Double(panWidth) }
+
+    /// One frame of a panning sequence and its neighbour, both through a camera that turned
+    /// `pan` pixels at the middle.  With `textureHalfWidth`, only a strip that far either side
+    /// of the middle has anything in it, as a foreground lit in one place does: its
+    /// correspondences are too close together to show the curvature.
+    private func panFit(pan pixels: Double, textureHalfWidth: Double? = nil,
+                        groundFocalLength: Double? = nil)
+      throws -> (calibrated: Double?, edgeError: Double)
+    {
+        let width = panWidth, height = panHeight, horizon = panHorizon
+        let f = panFocalLength
+        let cx = Double(width - 1) / 2, cy = Double(height - 1) / 2
+        let truth = cameraRotation(pan: atan(pixels / f), tilt: 0.002, f: f, cx: cx, cy: cy)
+        let untruth = inverse(truth)
+        let scene = GroundScene(seed: 20261229)
+        let value = { (x: Double, y: Double) -> UInt16 in
+            if let textureHalfWidth, y >= Double(horizon), abs(x - cx) > textureHalfWidth {
+                return 100
+            }
+            return scene.value(x, y, horizon: horizon)
+        }
+        let base = mat16(width: width, height: height) { x, y in value(Double(x), Double(y)) }
+        let neighbor = mat16(width: width, height: height) { x, y in
+            let p = self.apply(untruth, Double(x), Double(y))
+            return value(p.x, p.y)
+        }
+        let baseMask = mat8(width: width, height: height) { _, y in y < horizon ? 255 : 0 }
+        let neighborMask = mat8(width: width, height: height) { x, y in
+            self.apply(untruth, Double(x), Double(y)).y < Double(horizon) ? 255 : 0
+        }
+
+        let baseFeatures = try XCTUnwrap(earthFeatures(of: base, mask: baseMask))
+        let neighborFeatures = try XCTUnwrap(earthFeatures(of: neighbor, mask: neighborMask))
+        let result = try XCTUnwrap(
+          ImageAligner.computeHomography(
+            baseKeypoints: baseFeatures,
+            frameIndex: 0,
+            neighbors: [AlignmentNeighborInfo(filename: "neighbor",
+                                              maskFilename: nil,
+                                              keypoints: neighborFeatures,
+                                              frameIndex: 1)],
+            matchMethod: .knnLowes,
+            alignmentType: .earth,
+            maxKeypoints: 2000,
+            writeDebugImages: false,
+            imageWidth: Int32(width),
+            imageHeight: Int32(height),
+            groundFocalLength: groundFocalLength,
+            handler: { _, _, _, _ in })
+        )
+        let h = try XCTUnwrap(result.warpInfo.first?.homography?.homographyValues)
+
+        var worst = 0.0
+        for y in stride(from: 420.0, through: 620, by: 40) {
+            for x in stride(from: 40.0, through: 920, by: 40) {
+                let q = apply(truth, x, y), back = apply(h, q.x, q.y)
+                worst = max(worst, hypot(back.x - x, back.y - y))
+            }
+        }
+        return (result.calibratedGroundFocalLength, worst)
+    }
+
+    /// Frames whose ground cannot show the lens's focal length are refitted with the one the
+    /// rest of the sequence measured, which puts the frame's edges back where they belong.
+    func testDarkFramesAreRefittedAtTheSequencesFocalLength() throws {
+        let pans: [Int: (pixels: Double, strip: Double?)] = [
+            0: (12, nil), 1: (11, nil), 2: (10, 60), 3: (10, nil),
+            4: (14, nil), 5: (12, 60), 6: (12, nil)
+        ]
+        var frames: [GroundFocalConsensus.Frame] = []
+        var before: [Int: Double] = [:]
+        for (index, pan) in pans {
+            let fit = try panFit(pan: pan.pixels, textureHalfWidth: pan.strip)
+            frames.append(.init(frameIndex: index, calibrated: fit.calibrated))
+            if pan.strip != nil {
+                XCTAssertNil(fit.calibrated, "precondition: frame \(index) cannot calibrate")
+                XCTAssertGreaterThan(fit.edgeError, 1, "precondition: and is out at the edges")
+                before[index] = fit.edgeError
+            } else {
+                XCTAssertNotNil(fit.calibrated, "precondition: frame \(index) calibrates")
+            }
+        }
+
+        let refits = GroundFocalConsensus.refits(for: frames)
+        XCTAssertEqual(Set(refits.keys), [2, 5])
+        for (index, focalLength) in refits {
+            XCTAssertEqual(focalLength, panFocalLength, accuracy: 0.05 * panFocalLength)
+            let pan = try XCTUnwrap(pans[index])
+            let fit = try panFit(pan: pan.pixels, textureHalfWidth: pan.strip,
+                                 groundFocalLength: focalLength)
+            XCTAssertNil(fit.calibrated, "a forced fit measures nothing")
+            XCTAssertLessThan(fit.edgeError, 1,
+                              "frame \(index) was \(before[index] ?? 0)px out before the refit")
+        }
+    }
+
+    private func focalFrames(_ calibrated: [Double?]) -> [GroundFocalConsensus.Frame] {
+        calibrated.enumerated().map { .init(frameIndex: $0.offset, calibrated: $0.element) }
+    }
+
+    /// A zoom lens moved during the shoot is not forced to one value.
+    func testDisagreeingFocalLengthsRefitNothing() {
+        let frames = focalFrames([500, 500, 500, nil, 800, 800, 800])
+        XCTAssertNil(GroundFocalConsensus.focalLength(of: frames))
+        XCTAssertEqual(GroundFocalConsensus.refits(for: frames), [:])
+    }
+
+    func testTooFewCalibratedFramesRefitNothing() {
+        XCTAssertEqual(GroundFocalConsensus.refits(for: focalFrames([500, 500, 500, 500, nil])), [:])
+        XCTAssertEqual(GroundFocalConsensus.refits(for: focalFrames([500, 500, 500, 500, 500, nil])),
+                       [5: 500])
+    }
+
+    /// Most of the sequence agrees, but a fallback frame inside a stretch that was zoomed
+    /// keeps its own fit, and one away from it does not.
+    func testAFallbackBesideAZoomedStretchKeepsItsOwnFit() {
+        let frames = focalFrames([500, nil, 500, 500, 500, 500, 500, 500, 500, 500,
+                                  700, nil, 700, nil, 500])
+        XCTAssertEqual(GroundFocalConsensus.refits(for: frames), [1: 500])
+    }
+
+    func testASequenceWhereEveryFrameCalibratesIsUnchanged() {
+        XCTAssertEqual(GroundFocalConsensus.refits(for: focalFrames([500, 501, 499, 500, 502, 498])),
+                       [:])
+    }
+
+    /// A resumed run does not fit again what it has already refitted.
+    func testAFrameAlreadyRefittedIsLeftAlone() {
+        var frames = focalFrames([500, 500, 500, 500, 500])
+        frames.append(.init(frameIndex: 5, calibrated: nil, refit: 501))
+        frames.append(.init(frameIndex: 6, calibrated: nil, refit: 560))
+        XCTAssertEqual(GroundFocalConsensus.refits(for: frames), [6: 500])
+    }
 }

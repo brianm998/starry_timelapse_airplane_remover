@@ -2,6 +2,19 @@ import Foundation
 import logging
 import StarCppBridge
 
+/// What a ground fit knows about the lens's focal length, in pixels.  Sky sets have none.
+public struct GroundFocal: Codable, Sendable, Equatable {
+    /// Calibrated from this frame's own correspondences; nil when its ground could not show it.
+    public let calibrated: Double?
+    /// The sequence's focal length this frame was refitted with, nil when it was not.
+    public let refit: Double?
+
+    public init(calibrated: Double? = nil, refit: Double? = nil) {
+        self.calibrated = calibrated
+        self.refit = refit
+    }
+}
+
 public struct HomographyResultsCodable: Codable, Sendable {
     public let frameIndex: Int
     public let neighborHomography: [AlignmentWarpInfoCodable]
@@ -12,25 +25,32 @@ public struct HomographyResultsCodable: Codable, Sendable {
     /// row an older version wrote.  Empty when the frame had no stored set to measure.
     public let measuredNeighborHomography: [AlignmentWarpInfoCodable]?
 
+    /// The ground fit's focal length, nil for the sky and in rows an older version wrote.
+    public let groundFocal: GroundFocal?
+
     /// The set the aligner measured, nil when it measured none.
     public var measured: HomographyResultsCodable? {
         guard let measuredNeighborHomography else { return self }
         if measuredNeighborHomography.isEmpty { return nil }
-        return HomographyResultsCodable(for: frameIndex, with: measuredNeighborHomography)
+        return HomographyResultsCodable(for: frameIndex, with: measuredNeighborHomography,
+                                        groundFocal: groundFocal)
     }
 
     public var total: Int { neighborHomography.count }
 
     public init(for frameIndex: Int,
                 with neighborHomography: [AlignmentWarpInfoCodable],
-                measured: [AlignmentWarpInfoCodable]? = nil)
+                measured: [AlignmentWarpInfoCodable]? = nil,
+                groundFocal: GroundFocal? = nil)
     {
         self.frameIndex = frameIndex
+        self.groundFocal = groundFocal
         self.measuredNeighborHomography = measured?.sorted { $0.frameIndex < $1.frameIndex }
         self.neighborHomography = neighborHomography.sorted { $0.frameIndex < $1.frameIndex }
     }
     
-    public init(from result: HomographyResult) {
+    public init(from result: HomographyResult, groundFocal: GroundFocal? = nil) {
+        self.groundFocal = groundFocal
         self.frameIndex = Int(result.frameIndex)
         self.measuredNeighborHomography = nil
         self.neighborHomography = result.warpInfo

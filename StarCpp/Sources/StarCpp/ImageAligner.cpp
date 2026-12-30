@@ -1772,6 +1772,10 @@ static cv::Mat estimateAlignment(AlignmentType alignmentType, const GroundCamera
 // pan gets going — and below kGroundFocalMinGain a frame takes the longest.  That one
 // has no curvature to speak of, so its rotations pan like translations: what a ground that
 // shows no curvature looks like, and harmless where nothing moved.
+//
+// The focal length belongs to the lens, though, so a frame that could not see it need not
+// go without: this returns 0 for "not observable", and the sequence's own calibrated
+// frames can hand the caller one to force (see GroundFocalConsensus).
 static constexpr double kGroundFocalMinWidths     = 0.25;
 static constexpr double kGroundFocalMaxWidths     = 20.0;
 static constexpr double kGroundFocalNominalWidths = 0.6;
@@ -1815,7 +1819,7 @@ static double calibrateGroundFocalLength(const std::vector<GroundPair> &pairs,
         started[k] = fitGroundRotation(from[k], to[k], nominal, starts[k], nullptr, nullptr);
         if (started[k]) correspondences += from[k].size();
     }
-    if (correspondences == 0) return longest;
+    if (correspondences == 0) return 0;
 
     auto cost = [&](double f) {
         const GroundCamera camera = groundCamera(width, height, f);
@@ -1860,7 +1864,7 @@ static double calibrateGroundFocalLength(const std::vector<GroundPair> &pairs,
     if (gain < kGroundFocalMinGain) {
         Log_d("frame %d: ground focal length not observable (%.1f%% better than none at "
               "%.0fpx), fitting at %.0fpx", frameIndex, gain * 100, f, longest);
-        return longest;
+        return 0;
     }
     Log_d("frame %d: ground focal length %.0fpx (%.3f widths) over %zu neighbours, %.1f%% "
           "better than none", frameIndex, f, f / width, pairs.size(), gain * 100);
@@ -2295,7 +2299,10 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
                           int imageWidth, int imageHeight,
                           AlignmentUpdateFunc updateHandler, void *updateContext,
                           AlignmentWarpInfoData *outWarpInfos,
+                          double forcedGroundFocalLength,
+                          double *outGroundFocalLength,
                           const char **errorMsg) {
+    if (outGroundFocalLength) *outGroundFocalLength = 0;
     if (!baseKeypoints || !outWarpInfos) {
         if (errorMsg) *errorMsg = "not given keypoints on base frame";
         return 0;
@@ -2461,19 +2468,28 @@ int ia_compute_homography(OCVFeatureSetRef baseKeypoints,
 
         GroundCamera camera;
         if (alignmentType == AlignmentTypeEarth) {
-            std::vector<GroundPair> pairs;
-            for (int ii = 0; ii < neighborCount; ++ii) {
-                // a pair the consensus check would refuse anyway has nothing to add
-                if (!matched[ii] || (int)matchedNeighbor[ii].size() < kMinGroundInliers) continue;
-                pairs.push_back({&matchedNeighbor[ii], &matchedBase[ii],
-                                 pairSeed(frameIndex, neighbors[ii].frameIndex)});
-            }
             double f = kGroundFocalMaxWidths * imageWidth;
-            try {
-                f = calibrateGroundFocalLength(pairs, imageWidth, imageHeight, frameIndex);
-            } catch (const std::exception &e) {
-                Log_e("frame %d ground focal length calibration failed, fitting at %.0fpx: %s",
-                      frameIndex, f, e.what());
+            if (forcedGroundFocalLength > 0) {
+                f = forcedGroundFocalLength;
+            } else {
+                std::vector<GroundPair> pairs;
+                for (int ii = 0; ii < neighborCount; ++ii) {
+                    // a pair the consensus check would refuse anyway has nothing to add
+                    if (!matched[ii] || (int)matchedNeighbor[ii].size() < kMinGroundInliers) continue;
+                    pairs.push_back({&matchedNeighbor[ii], &matchedBase[ii],
+                                     pairSeed(frameIndex, neighbors[ii].frameIndex)});
+                }
+                try {
+                    const double calibrated =
+                      calibrateGroundFocalLength(pairs, imageWidth, imageHeight, frameIndex);
+                    if (calibrated > 0) {
+                        f = calibrated;
+                        if (outGroundFocalLength) *outGroundFocalLength = calibrated;
+                    }
+                } catch (const std::exception &e) {
+                    Log_e("frame %d ground focal length calibration failed, fitting at %.0fpx: %s",
+                          frameIndex, f, e.what());
+                }
             }
             camera = groundCamera(imageWidth, imageHeight, f);
         }

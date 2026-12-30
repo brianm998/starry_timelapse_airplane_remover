@@ -769,7 +769,8 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
                         HomographyResultsCodable(
                           for: entry.frame.frameIndex,
                           with: substitute,
-                          measured: entry.homography?.neighborHomography ?? []))
+                          measured: entry.homography?.neighborHomography ?? [],
+                          groundFocal: entry.homography?.groundFocal))
             }
             guard current[index]?.measuredNeighborHomography != nil,
                   let measured = entry.homography
@@ -779,6 +780,53 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
     }
 
     // MARK: - Earth
+
+    /// How many frames are refitted at once: each one matches its keypoints again.
+    private static let groundRefitWidth = 4
+
+    /// Refit the frames whose ground could not show the lens's focal length with the one the
+    /// rest of the sequence measured (see `GroundFocalConsensus`).
+    private func refitGroundFocalFallbacks(_ entries: inout [GapFillEntry],
+                                           current: inout [HomographyResultsCodable?]) async
+    {
+        let measurements = entries.compactMap { entry -> GroundFocalConsensus.Frame? in
+            guard let focal = entry.homography?.groundFocal else { return nil }
+            return GroundFocalConsensus.Frame(frameIndex: entry.frame.frameIndex,
+                                              calibrated: focal.calibrated,
+                                              refit: focal.refit)
+        }
+        let calibrated = measurements.filter { $0.calibrated != nil }.count
+        let fallbacks = measurements.count - calibrated
+        guard fallbacks > 0 else { return }
+        guard let focalLength = GroundFocalConsensus.focalLength(of: measurements) else {
+            Log.i("ground focal length: \(calibrated) frames calibrated, \(fallbacks) could not; " +
+                  "too few of them agree to speak for the sequence, so those keep their own fits")
+            return
+        }
+        let refits = GroundFocalConsensus.refits(for: measurements)
+        Log.i("ground focal length: \(calibrated) frames calibrated, \(fallbacks) could not; " +
+              "refitting \(refits.count) of them at the median \(Int(focalLength.rounded()))px")
+
+        let pending = entries.indices.filter { refits[entries[$0].frame.frameIndex] != nil }
+        await withTaskGroup(of: Void.self) { group in
+            var running = 0
+            for index in pending {
+                if wasCancelled { break }
+                if running >= Self.groundRefitWidth {
+                    await group.next()
+                    running -= 1
+                }
+                let frame = entries[index].frame
+                group.addTask { await frame.refitEarthHomography(groundFocalLength: focalLength) }
+                running += 1
+            }
+        }
+        for index in pending {
+            let homography = await entries[index].frame.getNeighborEarthHomography()
+            current[index] = homography
+            entries[index].homography = homography?.measured
+        }
+    }
 
     /// Replace the ground homographies that jumped.
     ///
@@ -823,6 +871,13 @@ final class AlignmentValidationOp: AsyncOperation, @unchecked Sendable {
             reportFrameDone()
         }
         guard let firstFrame = frames.first else { return }
+
+        // Before coverage and the continuity filter, which should both see the better fits.
+        await refitGroundFocalFallbacks(&entries, current: &current)
+        if wasCancelled {
+            Log.i("alignment validation cancelled")
+            return
+        }
 
         let coverage = GroundTrackingCoverage(frames: entries.map {
             GroundTrackingCoverage.Frame(neighborFrameIndices: $0.neighborFrameIndices,

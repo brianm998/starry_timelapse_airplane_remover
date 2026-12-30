@@ -215,7 +215,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
     /// - 2: a camera rotation, K R K^-1, about the frame's centre, with each frame's focal
     ///      length calibrated from its own correspondences (ImageAligner.cpp,
     ///      calibrateGroundFocalLength).
-    public static let earthAlignmentAlgorithmVersion = 2
+    /// - 3: a frame whose ground cannot show the focal length is refitted with the median of
+    ///      the sequence's calibrated frames, when enough of them agree
+    ///      (AlignmentValidationOp.validateMovingEarthAlignment, GroundFocalConsensus).
+    public static let earthAlignmentAlgorithmVersion = 3
 
     /// Which version of the outlier detection *code* (blob finding, connecting, trimming and the
     /// features computed for each group) produced the stored outlier groups: the lever for a
