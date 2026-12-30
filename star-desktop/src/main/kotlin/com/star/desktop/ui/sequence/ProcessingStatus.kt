@@ -16,6 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.star.desktop.domain.FrameState
@@ -44,14 +48,25 @@ fun ProcessingStatus(vm: SequenceViewModel, mode: InteractionMode) {
     val states by vm.frameStates.collectAsState()
     val report by vm.stepProgress.collectAsState()
     val paused by vm.isPaused.collectAsState()
-    val text = if (mode == InteractionMode.EDIT) {
-        localized("ui.n_frames_processing", operationsRunning(report))
-    } else {
-        localized("ui.processing_n_more_frames", (vm.frameCount - states.values.count(FrameState::isComplete)).coerceAtLeast(0))
-    }
+    val editing = mode == InteractionMode.EDIT
+    val number = if (editing) operationsRunning(report) else (vm.frameCount - states.values.count(FrameState::isComplete)).coerceAtLeast(0)
+    val words = localized(if (editing) "ui.n_frames_processing" else "ui.processing_n_more_frames", number)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StarSpinner(Modifier.size(16.dp), color = StarColors.white, strokeWidth = 2.dp)
-        Text(text, color = StarColors.white, fontSize = 12.sp)
+        // Past `FULL` only the number, with the words as its tooltip; Stop is never dropped.
+        if (LocalBottomBarLevel.current == BottomBarLevel.FULL) {
+            Text(words, color = StarColors.white, fontSize = 12.sp, modifier = Modifier.testTag("bottom.running"))
+        } else {
+            HoverTip(words) {
+                Text(
+                    "$number", color = StarColors.white, fontSize = 12.sp,
+                    modifier = Modifier.clearAndSetSemantics {
+                        this.text = AnnotatedString(words)
+                        this.testTag = "bottom.running"
+                    },
+                )
+            }
+        }
         HoverTip(localized(if (paused) "ui.resume_processing_help" else "ui.cancel_all_pending_processing_operations")) {
             Text(
                 localized(if (paused) "ui.resume" else "ui.stop"),
