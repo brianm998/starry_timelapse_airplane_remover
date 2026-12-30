@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "klien tidak dikenal",
   "ui.sequence_in_use_title": "Sekuens sudah terbuka",
   "ui.sequence_in_use_advice": "Membukanya juga di sini dapat menimpa pengaturan atau file kerjanya. Tetap buka hanya jika salinan yang lain sudah tidak memakainya.",
-  "ui.open_anyway": "Tetap buka",
-  "cli.working_files_kept_partial_run": "Berkas kerja tetap disimpan, karena --last-frame menghentikan proses sebelum akhir urutan."
+  "cli.working_files_kept_partial_run": "Berkas kerja tetap disimpan, karena --last-frame menghentikan proses sebelum akhir urutan.",
+  "ui.open_anyway": "Tetap buka"
 }

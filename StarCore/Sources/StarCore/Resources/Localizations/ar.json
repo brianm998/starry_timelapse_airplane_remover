@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "عميل غير معروف",
   "ui.sequence_in_use_title": "التسلسل مفتوح بالفعل",
   "ui.sequence_in_use_advice": "قد يؤدي فتحه هنا أيضًا إلى الكتابة فوق إعداداته أو ملفات عمله. لا تفتحه على أي حال إلا إذا لم تعد النسخة الأخرى تستخدمه.",
-  "ui.open_anyway": "افتح على أي حال",
-  "cli.working_files_kept_partial_run": "احتُفظ بملفات العمل، لأن --last-frame أوقف التشغيل قبل نهاية التسلسل."
+  "cli.working_files_kept_partial_run": "احتُفظ بملفات العمل، لأن --last-frame أوقف التشغيل قبل نهاية التسلسل.",
+  "ui.open_anyway": "افتح على أي حال"
 }

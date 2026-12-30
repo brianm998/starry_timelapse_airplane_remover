@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "अज्ञात क्लाइंट",
   "ui.sequence_in_use_title": "सीक्वेंस पहले से खुला है",
   "ui.sequence_in_use_advice": "इसे यहाँ भी खोलने से इसकी सेटिंग या कार्य फ़ाइलें ओवरराइट हो सकती हैं। इसे फिर भी तभी खोलें जब दूसरी कॉपी अब इसका उपयोग न कर रही हो।",
-  "ui.open_anyway": "फिर भी खोलें",
-  "cli.working_files_kept_partial_run": "कार्य फ़ाइलें रखी गई हैं, क्योंकि --last-frame ने अनुक्रम के अंत से पहले ही रन रोक दिया।"
+  "cli.working_files_kept_partial_run": "कार्य फ़ाइलें रखी गई हैं, क्योंकि --last-frame ने अनुक्रम के अंत से पहले ही रन रोक दिया।",
+  "ui.open_anyway": "फिर भी खोलें"
 }

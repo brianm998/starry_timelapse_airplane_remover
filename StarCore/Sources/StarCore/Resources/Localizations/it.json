@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "client sconosciuto",
   "ui.sequence_in_use_title": "Sequenza già aperta",
   "ui.sequence_in_use_advice": "Aprirla anche qui può sovrascrivere le sue impostazioni o i file di lavoro. Aprila comunque solo se l’altra copia non la sta più usando.",
-  "ui.open_anyway": "Apri comunque",
-  "cli.working_files_kept_partial_run": "I file di lavoro sono stati mantenuti perché --last-frame ha fermato l'esecuzione prima della fine della sequenza."
+  "cli.working_files_kept_partial_run": "I file di lavoro sono stati mantenuti perché --last-frame ha fermato l'esecuzione prima della fine della sequenza.",
+  "ui.open_anyway": "Apri comunque"
 }

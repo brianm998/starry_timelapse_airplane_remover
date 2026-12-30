@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "不明なクライアント",
   "ui.sequence_in_use_title": "シーケンスはすでに開かれています",
   "ui.sequence_in_use_advice": "ここでも開くと、設定や作業ファイルが上書きされる可能性があります。もう一方がこのシーケンスを使っていない場合にのみ、それでも開いてください。",
-  "ui.open_anyway": "それでも開く",
-  "cli.working_files_kept_partial_run": "--last-frame によりシーケンスの最後より前で実行が終了したため、作業ファイルを保持しました。"
+  "cli.working_files_kept_partial_run": "--last-frame によりシーケンスの最後より前で実行が終了したため、作業ファイルを保持しました。",
+  "ui.open_anyway": "それでも開く"
 }

@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "bilinmeyen istemci",
   "ui.sequence_in_use_title": "Dizi zaten açık",
   "ui.sequence_in_use_advice": "Burada da açmak dizinin ayarlarının veya çalışma dosyalarının üzerine yazabilir. Yalnızca diğer kopya artık onu kullanmıyorsa yine de açın.",
-  "ui.open_anyway": "Yine de aç",
-  "cli.working_files_kept_partial_run": "--last-frame çalışmayı dizinin sonundan önce durdurduğu için çalışma dosyaları korundu."
+  "cli.working_files_kept_partial_run": "--last-frame çalışmayı dizinin sonundan önce durdurduğu için çalışma dosyaları korundu.",
+  "ui.open_anyway": "Yine de aç"
 }

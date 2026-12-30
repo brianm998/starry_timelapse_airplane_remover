@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "ứng dụng không xác định",
   "ui.sequence_in_use_title": "Chuỗi đang được mở",
   "ui.sequence_in_use_advice": "Mở chuỗi ở cả đây có thể ghi đè cài đặt hoặc tệp làm việc của nó. Chỉ vẫn mở khi bản kia không còn dùng chuỗi này.",
-  "ui.open_anyway": "Vẫn mở",
-  "cli.working_files_kept_partial_run": "Các tệp làm việc đã được giữ lại, vì --last-frame đã dừng lần chạy trước khi hết chuỗi khung hình."
+  "cli.working_files_kept_partial_run": "Các tệp làm việc đã được giữ lại, vì --last-frame đã dừng lần chạy trước khi hết chuỗi khung hình.",
+  "ui.open_anyway": "Vẫn mở"
 }

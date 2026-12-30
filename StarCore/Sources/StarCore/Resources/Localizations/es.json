@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "cliente desconocido",
   "ui.sequence_in_use_title": "La secuencia ya está abierta",
   "ui.sequence_in_use_advice": "Abrirla también aquí puede sobrescribir sus ajustes o archivos de trabajo. Ábrela de todos modos solo si la otra copia ya no la está usando.",
-  "ui.open_anyway": "Abrir de todos modos",
-  "cli.working_files_kept_partial_run": "Se han conservado los archivos de trabajo porque --last-frame detuvo la ejecución antes del final de la secuencia."
+  "cli.working_files_kept_partial_run": "Se han conservado los archivos de trabajo porque --last-frame detuvo la ejecución antes del final de la secuencia.",
+  "ui.open_anyway": "Abrir de todos modos"
 }

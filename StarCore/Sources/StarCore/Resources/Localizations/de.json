@@ -1381,6 +1381,6 @@
   "sequence_client.unknown": "unbekannter Client",
   "ui.sequence_in_use_title": "Sequenz bereits geöffnet",
   "ui.sequence_in_use_advice": "Wenn Sie sie auch hier öffnen, können ihre Einstellungen oder Arbeitsdateien überschrieben werden. Öffnen Sie sie nur dann trotzdem, wenn die andere Kopie sie nicht mehr verwendet.",
-  "ui.open_anyway": "Trotzdem öffnen",
-  "cli.working_files_kept_partial_run": "Die Arbeitsdateien wurden behalten, weil --last-frame den Lauf vor dem Ende der Sequenz beendet hat."
+  "cli.working_files_kept_partial_run": "Die Arbeitsdateien wurden behalten, weil --last-frame den Lauf vor dem Ende der Sequenz beendet hat.",
+  "ui.open_anyway": "Trotzdem öffnen"
 }
