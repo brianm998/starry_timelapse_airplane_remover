@@ -1382,5 +1382,9 @@
   "ui.sequence_in_use_title": "序列已打开",
   "ui.sequence_in_use_advice": "在这里同时打开可能会覆盖它的设置或工作文件。仅当另一方已不再使用它时才选择仍要打开。",
   "cli.working_files_kept_partial_run": "由于 --last-frame 使运行在序列结束前停止，工作文件已保留。",
-  "ui.open_anyway": "仍要打开"
+  "ui.open_anyway": "仍要打开",
+  "cli.errors.output_path_with_config_file": "--output-path 不能与已保存的配置文件一起使用，配置文件中已指定了输出位置。",
+  "ui.horizon_submission.scope.all": "所有帧",
+  "ui.horizon_submission.scope.frame": "仅此帧",
+  "ui.horizon_submission.use_set": "使用整组的设置"
 }

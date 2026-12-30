@@ -1382,5 +1382,9 @@
   "ui.sequence_in_use_title": "التسلسل مفتوح بالفعل",
   "ui.sequence_in_use_advice": "قد يؤدي فتحه هنا أيضًا إلى الكتابة فوق إعداداته أو ملفات عمله. لا تفتحه على أي حال إلا إذا لم تعد النسخة الأخرى تستخدمه.",
   "cli.working_files_kept_partial_run": "احتُفظ بملفات العمل، لأن --last-frame أوقف التشغيل قبل نهاية التسلسل.",
-  "ui.open_anyway": "افتح على أي حال"
+  "ui.open_anyway": "افتح على أي حال",
+  "cli.errors.output_path_with_config_file": "لا يمكن استخدام --output-path مع ملف إعدادات محفوظ، فهو يحدد بالفعل مكان مخرجاته.",
+  "ui.horizon_submission.scope.all": "كل الإطارات",
+  "ui.horizon_submission.scope.frame": "هذا الإطار فقط",
+  "ui.horizon_submission.use_set": "استخدام تفاصيل المجموعة"
 }

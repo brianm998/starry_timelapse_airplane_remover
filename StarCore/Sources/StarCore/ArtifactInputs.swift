@@ -736,6 +736,21 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
         "pixelThreshold", "numberStaticNeighborFrames", "staticNeighborFrameOverrides",
     ]
 
+    /// The indices of the input frames that are still under the same name as in `other` but whose size or modification
+    /// time differ, in frame order.  Stops at the first name that differs: past it the indices no longer line up.
+    public func changedInputFrames(comparedTo other: ArtifactInputs) -> [Int] {
+        guard let new = inputFrames, let old = other.inputFrames else { return [] }
+        var ret: [Int] = []
+        for i in 0..<min(old.count, new.count) {
+            guard old[i].name == new[i].name else { break }
+            guard let s0 = old[i].size, let m0 = old[i].mtime,
+                  let s1 = new[i].size, let m1 = new[i].mtime,
+                  s0 != s1 || m0 != m1 else { continue }
+            ret.append(i)
+        }
+        return ret
+    }
+
     /// Which recorded settings differ from `other`, per stage, as
     /// `"name 2000 -> 3000"` strings ready for a log line.
     ///
@@ -799,18 +814,10 @@ public struct ArtifactInputs: Codable, Sendable, Equatable {
                   "input frames: frame \(common) was \(old[common].name), now " +
                   "\(new[common].name) (\(old.count) -> \(new.count) frames)")
             }
-            var changed = 0
-            var first: String? = nil
-            for i in 0..<common {
-                guard let s0 = old[i].size, let m0 = old[i].mtime,
-                      let s1 = new[i].size, let m1 = new[i].mtime,
-                      s0 != s1 || m0 != m1 else { continue }
-                changed += 1
-                if first == nil { first = new[i].name }
-            }
-            if changed > 0, let first {
+            let changed = changedInputFrames(comparedTo: other)
+            if let first = changed.first {
                 ret[.horizon, default: []].append(
-                  "input frame contents changed for \(changed) frame(s), first \(first)")
+                  "input frame contents changed for \(changed.count) frame(s), first \(new[first].name)")
             }
         }
         return ret

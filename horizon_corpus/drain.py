@@ -339,6 +339,18 @@ def real_dir(path):
     return os.path.isdir(path) and not os.path.islink(path)
 
 
+def decision_path(root, sid):
+    """Where review.py leaves a submission's per-frame decision for `ingest accept --mask-details`."""
+    return os.path.join(root, "reports", "decisions", f"{sid}.json")
+
+
+def remove_decision(root, sid):
+    try:
+        os.remove(decision_path(root, sid))
+    except FileNotFoundError:
+        pass
+
+
 # ---------------------------------------------------------------------------------------------- tools
 
 
@@ -643,6 +655,7 @@ class Drain:
         had = os.path.lexists(self.incoming(sid))
         if had:
             self.ingest("reject", sid, "--reason", f"rejected label on issue #{number}")
+        remove_decision(self.root, sid)
         for release in drafts:
             self.github.delete_release(release["id"])
         self.say(number, "rejected", f"Rejected `{sid}`: " + (
@@ -652,6 +665,7 @@ class Drain:
 
     def accept(self, sid, number, labels):
         if self.in_corpus(sid):
+            remove_decision(self.root, sid)
             self.say(number, "accepted", f"`{sid}` is in the corpus.")
             self.github.close(number)
             return
@@ -668,7 +682,12 @@ class Drain:
         tags = sorted(label[4:].strip() for label in labels if label.startswith("tag:") and label[4:].strip())
         if tags:
             arguments += ["--tags", ",".join(tags)]
+        # per-frame values, which labels cannot carry; none when accepted by labels on GitHub
+        details = decision_path(self.root, sid)
+        if os.path.isfile(details):
+            arguments += ["--mask-details", details]
         output = self.ingest(*arguments, "--manifest", self.manifest)
+        remove_decision(self.root, sid)
         self.say(number, "accepted",
                  f"Accepted `{sid}` into the corpus.\n\n{fenced(output.strip())}\n\n"
                  f"Commit the manifest: `{self.manifest}`")

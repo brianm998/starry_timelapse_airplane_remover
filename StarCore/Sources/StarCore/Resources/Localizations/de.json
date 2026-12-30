@@ -1382,5 +1382,9 @@
   "ui.sequence_in_use_title": "Sequenz bereits geöffnet",
   "ui.sequence_in_use_advice": "Wenn Sie sie auch hier öffnen, können ihre Einstellungen oder Arbeitsdateien überschrieben werden. Öffnen Sie sie nur dann trotzdem, wenn die andere Kopie sie nicht mehr verwendet.",
   "cli.working_files_kept_partial_run": "Die Arbeitsdateien wurden behalten, weil --last-frame den Lauf vor dem Ende der Sequenz beendet hat.",
-  "ui.open_anyway": "Trotzdem öffnen"
+  "ui.open_anyway": "Trotzdem öffnen",
+  "cli.errors.output_path_with_config_file": "--output-path kann nicht zusammen mit einer gespeicherten Konfigurationsdatei verwendet werden, denn diese legt bereits fest, wohin die Ausgabe geht.",
+  "ui.horizon_submission.scope.all": "Alle Bilder",
+  "ui.horizon_submission.scope.frame": "Nur dieses Bild",
+  "ui.horizon_submission.use_set": "Angaben des Satzes verwenden"
 }

@@ -50,6 +50,9 @@ TAG = re.compile(r"^[a-z0-9_]{1,40}$")
 TAGS = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
         "lit_foreground", "dark_foreground", "water", "city_lights"]
 DECISIONS = ("accept", "reject")
+MAX_FRAME_TAGS = 30  # Submission.maxMaskTags
+#: A per-frame decision for hundreds of frames is far longer than a sample-level one.
+MAX_REQUEST_BYTES = 4_000_000
 HEALTH = "horizon-review"
 IDLE_EXIT_WHEN_OPENED = 1800
 
@@ -170,6 +173,7 @@ class Reviewer:
             tags = [t for t in (sub.get("tags") or []) if isinstance(t, str) and TAG.match(t)]
             out.append({
                 "findings": read_findings(review),
+                "masks": mask_entries(sub, str(sequence.get("kind") or ""), pictures, tags),
                 "id": name,
                 "created": str(sub.get("created") or ""),
                 "kind": str(sequence.get("kind") or ""),
@@ -188,7 +192,9 @@ class Reviewer:
         out.sort(key=lambda s: (s["created"], s["id"]))
         return out
 
-    def decide(self, sid, decision, precision=None, tags=()):
+    def decide(self, sid, decision, precision=None, tags=(), frames=None):
+        """Carries out one decision. `frames` ([{applies_to, precision, tags}], moving submissions) gives per-frame
+        values on accept; a mask it does not name keeps its own, and `precision` and `tags` are then not used."""
         if not isinstance(sid, str) or not SID.match(sid):
             raise ReviewError("not a submission id")
         if decision not in DECISIONS:
@@ -202,15 +208,30 @@ class Reviewer:
         if not self.busy.acquire(blocking=False):
             raise ReviewError("another decision is being carried out; wait for it to finish")
         try:
-            return self._decide(sid, decision, precision, tags, number)
+            return self._decide(item, decision, precision, tags, frames)
         finally:
             self.busy.release()
 
-    def _decide(self, sid, decision, precision, tags, number):
+    def _decide(self, item, decision, precision, tags, frames):
+        sid, number = item["id"], item["issue"]
+        details = None
+        if decision == "accept" and frames is not None:
+            details = frame_details(item, frames, precision)
+            precision = "approximate" if any(f["precision"] == "approximate" for f in details) else "exact"
+            tags = [t for f in details for t in f["tags"]]
         if decision == "accept" and precision not in drain.PRECISIONS:
             raise ReviewError("choose exact or approximate before accepting")
         staged = self.landing.stage() if decision == "accept" and self.landing else None
+        path = drain.decision_path(self.root, sid)
+        earlier = None
         try:
+            # the latest decision is the one that counts, so an earlier one's file never outlives it
+            earlier = read_bytes(path)
+            if details is None:
+                drain.remove_decision(self.root, sid)
+            else:
+                # before any label: a drain pass may act as soon as `accepted` is there
+                write_atomically(path, (json.dumps({"frames": details}, indent=2) + "\n").encode())
             if decision == "accept":
                 chosen = sorted({t for t in tags if isinstance(t, str) and TAG.match(t)})
                 # the other labels first, so that a pass cannot run between them and `accepted`
@@ -219,6 +240,11 @@ class Reviewer:
             else:
                 self.github.add_labels(number, ["rejected"])
         except BaseException:
+            # back to what was there: an earlier decision's labels may still be on the issue
+            if earlier is None:
+                drain.remove_decision(self.root, sid)
+            else:
+                write_atomically(path, earlier)
             if staged:
                 self.landing.collect(*staged)  # nothing was accepted: removes the scratch file
             raise
@@ -240,6 +266,100 @@ class Reviewer:
                 "message": (("Accepted" if decision == "accept" else "Rejected") + f" {sid}." + note) if ok else
                            "The labels are on the issue, but the drain pass did not finish the job; "
                            "see its output. The next hourly pass will try again." + note}
+
+
+def clean_tags(value):
+    return [t for t in value if isinstance(t, str) and TAG.match(t)] if isinstance(value, list) else []
+
+
+def mask_entries(sub, kind, pictures, sample_tags):
+    """One entry per mask of a moving submission, in the submission's order: the frame it applies to, the picture
+    `ingest review` drew of it ("" when there is none) and the precision and tags it would be accepted with."""
+    masks = sub.get("masks")
+    if kind != "moving" or not isinstance(masks, list):
+        return []
+    files = {}
+    for frame in sub.get("frames") if isinstance(sub.get("frames"), list) else []:
+        if isinstance(frame, dict) and isinstance(frame.get("file"), str):
+            name = frame.get("name") if isinstance(frame.get("name"), str) else os.path.basename(frame["file"])
+            files.setdefault(name, frame["file"])
+    fallback = sub.get("precision") if sub.get("precision") in drain.PRECISIONS else ""
+    out, used = [], set()
+    for index, mask in enumerate(masks):
+        if not isinstance(mask, dict) or not isinstance(mask.get("applies_to"), str):
+            continue
+        applies_to = mask["applies_to"]
+        file = files.get(applies_to) or (next(iter(files.values()), None) if applies_to == "all" else None)
+        picture = ""
+        if file:
+            # as IngestReview names them: the frame's stem, with the mask's position when that is taken
+            stem = os.path.splitext(os.path.basename(file))[0]
+            if stem in used:
+                stem += f"-mask{index}"
+            used.add(stem)
+            picture = stem + ".png" if stem + ".png" in pictures else ""
+        out.append({
+            "applies_to": applies_to,
+            "picture": picture,
+            "precision": mask["precision"] if mask.get("precision") in drain.PRECISIONS else fallback,
+            "tags": clean_tags(mask["tags"]) if isinstance(mask.get("tags"), list) else list(sample_tags),
+        })
+    return out
+
+
+def frame_details(item, frames, fallback_precision):
+    """The decision file's entries, one per mask of `item`: what `frames` says, else the mask's effective values
+    (and `fallback_precision` where it has none). Raises for anything `frames` should not hold."""
+    if not item["masks"]:
+        raise ReviewError("only a moving submission takes per-frame values")
+    if not isinstance(frames, list) or not frames:
+        raise ReviewError("frames is not a non-empty list")
+    known = {m["applies_to"] for m in item["masks"]}
+    given = {}
+    for entry in frames:
+        applies_to = entry.get("applies_to") if isinstance(entry, dict) else None
+        if not isinstance(applies_to, str) or applies_to not in known:
+            raise ReviewError(f"no mask applies to {str(applies_to)[:200]!r}")
+        if applies_to in given:
+            raise ReviewError(f"{applies_to[:200]!r} is given twice")
+        if entry.get("precision") not in drain.PRECISIONS:
+            raise ReviewError(f"{applies_to[:200]!r}: choose exact or approximate")
+        tags = entry.get("tags")
+        if not isinstance(tags, list) or len(tags) > MAX_FRAME_TAGS or clean_tags(tags) != tags:
+            raise ReviewError(f"{applies_to[:200]!r}: tags are not at most {MAX_FRAME_TAGS} of a-z, 0-9 and _")
+        given[applies_to] = (entry["precision"], tags)
+    out, seen = [], set()
+    for mask in item["masks"]:
+        applies_to = mask["applies_to"]
+        if applies_to in seen:
+            continue
+        seen.add(applies_to)
+        precision, tags = given.get(applies_to, (mask["precision"] or fallback_precision, mask["tags"]))
+        if precision not in drain.PRECISIONS:
+            raise ReviewError(f"{applies_to[:200]!r}: choose exact or approximate")
+        out.append({"applies_to": applies_to, "precision": precision, "tags": sorted(set(tags))})
+    return out
+
+
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def write_atomically(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    handle, scratch = tempfile.mkstemp(prefix=".decision.", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(handle, "wb") as f:
+            os.fchmod(f.fileno(), 0o644)
+            f.write(data)
+        os.replace(scratch, path)
+    finally:
+        if os.path.exists(scratch):
+            os.remove(scratch)
 
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>horizon submissions</title>
@@ -422,14 +542,15 @@ def make_handler(reviewer, repo, token, hosts):
                 return self.reply(403, json.dumps({"error": "bad token: reload the page"}), "application/json")
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(min(length, 100_000)))
+                body = json.loads(self.rfile.read(min(length, MAX_REQUEST_BYTES)))
                 if not isinstance(body, dict):
                     raise ValueError
             except ValueError:
                 return self.reply(400, json.dumps({"error": "bad request"}), "application/json")
             try:
                 result = reviewer.decide(body.get("id"), body.get("decision"), body.get("precision"),
-                                         body.get("tags") if isinstance(body.get("tags"), list) else [])
+                                         body.get("tags") if isinstance(body.get("tags"), list) else [],
+                                         body.get("frames"))
                 return self.reply(200, json.dumps(result), "application/json")
             except ReviewError as e:
                 return self.reply(400, json.dumps({"error": str(e)}), "application/json")

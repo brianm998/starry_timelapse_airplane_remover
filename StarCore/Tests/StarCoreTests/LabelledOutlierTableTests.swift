@@ -14,7 +14,7 @@ final class LabelledOutlierTableTests: XCTestCase {
         XCTAssertEqual(Array(cols.prefix(5)), ["sequence", "frame", "group", "label", "source"])
         XCTAssertEqual(Array(cols.dropFirst(5)),
                        OutlierGroup.decisionTreeValueTypes.map { $0.rawValue })
-        XCTAssertEqual(cols.count, 40)
+        XCTAssertEqual(cols.count, 55)
         XCTAssertEqual(cols[5 + 25], "linePixelScore")
     }
 
@@ -32,7 +32,7 @@ final class LabelledOutlierTableTests: XCTestCase {
         XCTAssertEqual(r.rows[0].values, Array(rows[0].dropFirst()))
         XCTAssertEqual(r.rows[1].group, 9)
         XCTAssertEqual(r.rows[1].values, Array(rows[1].dropFirst()))
-        XCTAssertEqual(LabelledOutlierTable.line(for: r.rows[0]).components(separatedBy: ",").count, 40)
+        XCTAssertEqual(LabelledOutlierTable.line(for: r.rows[0]).components(separatedBy: ",").count, 55)
     }
 
     func testSourceAndLabelFollowTheDecision() {
