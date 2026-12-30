@@ -70,6 +70,22 @@ final class CorpusTests: XCTestCase {
         }
     }
 
+    func testCommittedManifestReencodesToTheSameBytes() throws {
+        let original = try XCTUnwrap(
+            FileManager.default.contents(atPath: CorpusLoader.defaultManifestPath))
+        let copy = tmp + "/rewritten.json"
+        try Ingest.writeManifest(
+            try Ingest.loadManifest(CorpusLoader.defaultManifestPath), to: copy)
+        let rewritten = try XCTUnwrap(FileManager.default.contents(atPath: copy))
+        // One empty `tags` array in the committed file is indented by hand, so the blank space
+        // inside empty arrays is not compared. Every other byte is.
+        func collapsingEmptyArrays(_ data: Data) -> String {
+            String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: #"\[\s*\]"#, with: "[]", options: .regularExpression)
+        }
+        XCTAssertEqual(collapsingEmptyArrays(rewritten), collapsingEmptyArrays(original))
+    }
+
     func testFixtureCounts() throws {
         let m = try manifest([
             sample("a", group: "g1", split: "dev", tags: ["trees", "moon"]),
