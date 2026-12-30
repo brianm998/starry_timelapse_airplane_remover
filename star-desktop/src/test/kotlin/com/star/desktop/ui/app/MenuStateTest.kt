@@ -50,6 +50,19 @@ class MenuStateTest {
         assertEquals(2, calls.size)
     }
 
+    @Test fun aDialogTurnsOffTheSingleKeyCommandsAndThePaintersItemAndNothingElse() {
+        val idle = MenuState(hasSession = true)
+        val dialog = MenuState(hasSession = true, dialogUp = true)
+        assertEquals(listOf(true, true), listOf(idle.hotkeys, idle.horizonPainterItem))
+        assertEquals(listOf(false, false), listOf(dialog.hotkeys, dialog.horizonPainterItem))
+        assertEquals(listOf(idle.notUnderModal, idle.canCancel, idle.canReprocessFrame, idle.canRenderVideo, idle.canOpenWorkingFileWindows),
+                     listOf(dialog.notUnderModal, dialog.canCancel, dialog.canReprocessFrame, dialog.canRenderVideo, dialog.canOpenWorkingFileWindows))
+    }
+
+    @Test fun thePaintersItemStaysOnWhilePaintingSinceItClosesThePainter() {
+        assertEquals(true, MenuState(hasSession = true, paintingHorizon = true).horizonPainterItem)
+    }
+
     @Test fun aRunGoingMakesCancelAvailableAndNothingElseDifferent() {
         assertEquals(listOf(true, true, true, true), rules(MenuState(hasSession = true, processing = true)))
     }

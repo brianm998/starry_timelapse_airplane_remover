@@ -5,6 +5,7 @@ import StarCore
 // an HStack of buttons to advance backwards and fowards through the sequence
 struct VideoPlaybackButtons : View {
     @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
+    @Environment(\.hotkeysEnabled) private var hotkeysEnabled
 
     var body: some View {
         // XXX these should really use modifiers but those don't work :(
@@ -70,7 +71,7 @@ struct VideoPlaybackButtons : View {
                     }
                       .opacity(0)
                       .keyboardShortcut(backwards_shortcut_key, modifiers: [])
-                      .disabled(viewModel.isShowingHorizonPainter)
+                      .disabled(!hotkeysEnabled || viewModel.isShowingHorizonPainter)
                 } 
             
                 // play/pause button

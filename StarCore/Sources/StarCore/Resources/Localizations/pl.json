@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "Wszystkie klatki",
   "ui.horizon_submission.scope.frame": "Tylko ta klatka",
   "ui.horizon_submission.use_set": "Użyj ustawień zestawu",
-  "error.invalid_frame_rate": "Nieprawidłowa liczba klatek na sekundę: {0}"
+  "error.invalid_frame_rate": "Nieprawidłowa liczba klatek na sekundę: {0}",
+  "ui.blob_reference_size_note": "Rozmiary i odległości są podane dla klatek o dłuższym boku 6000 pikseli i są skalowane do klatek tej sekwencji."
 }

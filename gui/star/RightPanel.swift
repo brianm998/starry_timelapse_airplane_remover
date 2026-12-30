@@ -371,6 +371,8 @@ struct RightPanel: View {
           .sheet(isPresented: $showingChangeMode) {
               ChangeProcessingModeView()
           }
+          .onChange(of: showingChangeMode) { viewModel.changeModeShowing = showingChangeMode }
+          .onDisappear { if showingChangeMode { viewModel.changeModeShowing = false } }
     }
 }
 
@@ -696,6 +698,10 @@ struct ResourceProfileView: View {
             ResourceCustomLimitsView()
               .environment(viewModel)
         }
+        // This control is drawn twice (right panel, processing screen), so only the one with
+        // its popover open clears the flag as it goes.
+        .onChange(of: showCustom) { viewModel.customLimitsShowing = showCustom }
+        .onDisappear { if showCustom { viewModel.customLimitsShowing = false } }
         .task {
             // The governor samples every few seconds; ask at the same pace.
             while !Task.isCancelled {

@@ -1625,7 +1625,7 @@ extension Session {
                 config.numberOfFramesToProcessConcurrently = Int(protoConfig.numberOfFramesToProcessConcurrently)
             }
             Session.applyIgnoreLowerPixels(protoConfig, to: &config)
-            config.set(videoInfo: vi)
+            config.set(reopenedVideoInfo: vi)
         }
         let claim = try SequenceOwnership.claim(folder: config.tempOutputPath, client: .desktop, openAnyway: openAnyway)
         let configManager = await ConfigManager(configFilename: configFilename, config: config)

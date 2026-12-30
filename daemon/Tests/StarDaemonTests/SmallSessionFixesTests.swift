@@ -156,4 +156,45 @@ final class SmallSessionFixesTests: XCTestCase {
                                                report: { _ in })
         }
     }
+
+    // MARK: - render settings
+
+    func testReopeningAVideoKeepsTheChosenRenderSettings() async throws {
+        let dir = scratch.appendingPathComponent("seq").path
+        let sessionDir = scratch.appendingPathComponent("session").path
+        let clip = scratch.appendingPathComponent("clip.mov").path
+        try Data([1]).write(to: URL(fileURLWithPath: clip))
+        let proto = request(ignoring: -1)
+        func open(hasAudio: Bool) async throws -> Session {
+            let video = VideoInfo(frameRate: .fps_24, codec: .prores, encoder: .prores,
+                                  pixelFormat: .yuv444p10le, muxer: .mov, hasAudio: hasAudio, sourcePath: clip)
+            return try await Session.openDecodedVideo(sessionID: "s", scratchSessionDir: sessionDir, sequenceDir: dir,
+                                                      videoInfo: video, frameSource: nil, protoConfig: proto,
+                                                      openAnyway: false, report: { _ in })
+        }
+
+        let first = try await open(hasAudio: false)
+        let path = first.configJsonPath
+        await first.close()
+
+        var chosen = try Config.read(fromJsonFilename: path)
+        chosen.frameRate = .fps_30
+        chosen.codec = .hevc
+        chosen.encoder = .libx265
+        chosen.pixelFormat = .yuv420p
+        chosen.muxer = .mp4
+        try JSONEncoder().encode(chosen).write(to: URL(fileURLWithPath: path))
+
+        let second = try await open(hasAudio: true)
+        let live = await second.config()
+        await second.close()
+        for config in [live, try Config.read(fromJsonFilename: path)] {
+            XCTAssertEqual(config.frameRate, .fps_30)
+            XCTAssertEqual(config.codec, .hevc)
+            XCTAssertEqual(config.encoder, .libx265)
+            XCTAssertEqual(config.pixelFormat, .yuv420p)
+            XCTAssertEqual(config.muxer, .mp4)
+            XCTAssertTrue(config.hasAudio)
+        }
+    }
 }

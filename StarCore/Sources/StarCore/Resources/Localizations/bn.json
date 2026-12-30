@@ -1387,5 +1387,6 @@
   "ui.horizon_submission.scope.all": "সব ফ্রেম",
   "ui.horizon_submission.scope.frame": "শুধু এই ফ্রেম",
   "ui.horizon_submission.use_set": "পুরো সেটের বিবরণ ব্যবহার করুন",
-  "error.invalid_frame_rate": "অবৈধ ফ্রেম রেট: {0}"
+  "error.invalid_frame_rate": "অবৈধ ফ্রেম রেট: {0}",
+  "ui.blob_reference_size_note": "আকার ও দূরত্বগুলি লম্বা দিকে 6000 পিক্সেলের ফ্রেমের জন্য দেওয়া, এবং এই সিকোয়েন্সের ফ্রেম অনুযায়ী মাপ বদলে নেওয়া হয়।"
 }

@@ -24,6 +24,7 @@ struct ChangeToolButton: View {
 
 /// The circled "i" next to the tool list; opens the detailed explanation of every tool.
 struct ToolHelpButton: View {
+    @Environment(ImageSequenceViewModel.self) var viewModel: ImageSequenceViewModel
     @State private var showing = false
 
     var body: some View {
@@ -38,6 +39,8 @@ struct ToolHelpButton: View {
           .sheet(isPresented: $showing) {
               ToolHelpView(isPresented: $showing)
           }
+          .onChange(of: showing) { viewModel.toolHelpShowing = showing }
+          .onDisappear { if showing { viewModel.toolHelpShowing = false } }
     }
 }
 
