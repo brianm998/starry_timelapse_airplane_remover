@@ -8,8 +8,8 @@ Task #4553. Measurements: docs/stages/s4677.md.
    the 16 bit scale and it is clearly coloured: above 3 times the grey difference (in BGR order a nearly pure red is 3.3
    times, blue 8.8), or green above 3 times both red and blue (green never reaches 3 times grey). On a noisy frame the
    6000 rises to 6 times the median largest-channel difference, so noise is not taken for colour.
-2. A blob processor's `minPixelIntensity` is a floor. The level is the larger of it and 6 times the median nonzero sky
-   value of the subtraction.
+2. A blob processor's `minPixelIntensity` is a floor. The level is the larger of it and 6 times the upper quartile of the
+   subtraction's sky values (all of them, so a frame without noise reads 0).
 3. `outlierAlgorithmVersion` goes to 3: a sequence processed before rebuilds its subtraction images and outliers, which
    discards stored outliers including the user's choices on them. It should land before the models are refitted.
 

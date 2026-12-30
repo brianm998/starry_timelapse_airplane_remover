@@ -24,10 +24,12 @@ public enum SubtractionNoise {
     /// this is about 4 of them.
     public static let thresholdNoiseMultiple = 6.0
 
-    /// The median of the nonzero values of the sky, or nil if there are none.
+    /// The upper quartile of the sky's values, or nil if there is no sky.
     ///
-    /// The subtraction is clipped at zero, so about half of a channel's noise is exactly 0;
-    /// those and the pixels an alignment left empty say nothing about the spread.
+    /// The subtraction is clipped at zero, so about half of the noise is exactly 0 and the
+    /// upper quartile of all of it is the median of the other half.  It is taken over every
+    /// value, not the nonzero ones, so that on a frame with no noise, where only the lights
+    /// are nonzero, it reads 0 and not the strength of the lights.
     ///
     /// `skyMask` is one byte per pixel, above 127 in the sky.  Without one, or with one of
     /// another size, every pixel counts.  The bottom `ignoreLowerPixels` rows never do.
@@ -54,14 +56,13 @@ public enum SubtractionNoise {
             }
         }
 
-        var samples = 0
-        for value in 1..<histogram.count { samples += histogram[value] }
+        let samples = histogram.reduce(0, +)
         guard samples > 0 else { return nil }
 
         var seen = 0
-        for value in 1..<histogram.count {
+        for value in 0..<histogram.count {
             seen += histogram[value]
-            if seen * 2 >= samples { return Double(value) }
+            if seen * 4 >= samples * 3 { return Double(value) }
         }
         return nil
     }

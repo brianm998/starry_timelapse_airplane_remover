@@ -165,20 +165,21 @@ final class ColourAndNoiseDetectionTests: XCTestCase {
 
     // MARK: - the estimate
 
-    func testTheNoiseIsReadFromTheNonzeroSkyOnly() {
+    func testTheNoiseIsReadFromTheSkyOnly() {
         // two rows of sky, one of ground full of large values, one of sky below the cut
         let values: [UInt16] = [0, 100, 200, 300,   0, 0, 0, 0,
                                 9000, 9000, 9000, 9000,   50000, 50000, 50000, 50000]
         var sky = [UInt8](repeating: 255, count: 16)
         for i in 8..<12 { sky[i] = 0 }
         XCTAssertEqual(SubtractionNoise.noise(in: values, width: 4, height: 4,
-                                              skyMask: sky, ignoreLowerPixels: 1), 200)
+                                              skyMask: sky, ignoreLowerPixels: 1), 100)
         // without a mask, or with one of another size, every row above the cut counts
         XCTAssertEqual(SubtractionNoise.noise(in: values, width: 4, height: 4,
                                               ignoreLowerPixels: 1), 9000)
         XCTAssertEqual(SubtractionNoise.noise(in: values, width: 4, height: 4,
                                               skyMask: [255], ignoreLowerPixels: 1), 9000)
-        XCTAssertNil(SubtractionNoise.noise(in: [0, 0], width: 2, height: 1))
+        // lights on a sky with no noise are not noise
+        XCTAssertEqual(SubtractionNoise.noise(in: [0, 0, 0, 30000], width: 4, height: 1), 0)
         XCTAssertNil(SubtractionNoise.noise(in: values, width: 4, height: 4,
                                             skyMask: [UInt8](repeating: 0, count: 16)))
     }
