@@ -206,7 +206,7 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                                         com.star.desktop.domain.ToolType.REMOVE -> fvm.setDecisionsInBox(true, s.x, s.y, e.x, e.y, includingTrash = showTrash)
                                         com.star.desktop.domain.ToolType.KEEP -> fvm.setDecisionsInBox(false, s.x, s.y, e.x, e.y, includingTrash = showTrash)
                                         com.star.desktop.domain.ToolType.INFORMATION ->
-                                            vm.showInfoFor(fvm.groupsInBox(s.x, s.y, e.x, e.y).map { it.id })
+                                            vm.showInfoInBox(fvm, s.x, s.y, e.x, e.y, includingTrash = showTrash)
                                         else -> fvm.applyAreaTool(tool, s.x, s.y, e.x, e.y, includingTrash = showTrash)
                                     }
                                 }
@@ -311,8 +311,8 @@ fun FrameEditView(vm: SequenceViewModel, modifier: Modifier = Modifier) {
                     dstSize = IntSize((vm.info.imageWidth * s).roundToInt(), (vm.info.imageHeight * s).roundToInt()),
                 )
                 // The frame opacity slider dims the image with black (macOS draws a black rectangle at 1 - opacity over it, under the
-                // outliers); it belongs to the outlier tools, so a frame that has none is not dimmed.
-                if (usesOutliers && frameOpacity < 1f) {
+                // outliers), on every frame.
+                if (frameOpacity < 1f) {
                     drawRect(
                         color = Color.Black.copy(alpha = 1f - frameOpacity),
                         topLeft = Offset(o.x, o.y),

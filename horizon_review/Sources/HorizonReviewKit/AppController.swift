@@ -11,6 +11,14 @@ public final class AppController {
 
   public let model: AppModel
   public let settings: AppSettings
+  public let submissions: SubmissionStore
+  public let decisions: DecisionQueue
+  /// The frames and masks every screen shows.
+  public let images = FrameImageLoader()
+  /// The Corpus section; nothing is read until it is first shown.
+  public private(set) lazy var corpus = CorpusBrowser(
+    store: CorpusStore(runner: runner, folders: { [settings] in (settings.corpusFolder, settings.checkoutFolder) }),
+    images: images)
 
   private let monitor: IncomingMonitor
   private let notifier: any Notifying
@@ -19,7 +27,8 @@ public final class AppController {
   private var started = false
 
   public init(model: AppModel, settings: AppSettings, monitor: IncomingMonitor, notifier: any Notifying,
-              runner: any ScriptRunning, now: @escaping @Sendable () -> Date = { Date() })
+              runner: any ScriptRunning, decisionDefaults: UserDefaults = .standard,
+              now: @escaping @Sendable () -> Date = { Date() })
   {
     self.model = model
     self.settings = settings
@@ -27,6 +36,17 @@ public final class AppController {
     self.notifier = notifier
     self.runner = runner
     self.now = now
+    submissions = SubmissionStore(model: model, settings: settings, runner: runner)
+    decisions = DecisionQueue(settings: settings, runner: runner, defaults: decisionDefaults)
+    submissions.keeps = { [decisions] in decisions.entry($0) != nil }
+    decisions.succeeded = { [weak self] id in
+      guard let self else { return }
+      submissions.remove(id)
+      Task {
+        await self.scan()
+        await self.submissions.refresh()
+      }
+    }
   }
 
   public static func system() -> AppController {

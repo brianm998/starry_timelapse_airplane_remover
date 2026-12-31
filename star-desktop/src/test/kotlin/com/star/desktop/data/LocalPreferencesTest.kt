@@ -146,13 +146,13 @@ class LocalPreferencesTest {
         return parsed["recentlyOpenedSequencelist"] as Map<*, *>
     }
 
-    /** The file holds everything the other app recorded: this client lists 20 but must not delete the rest. */
+    /** Every entry is listed, as the macOS app lists them (the start screen scrolls), and none is deleted from the shared file. */
     @Test fun theRecentListIsNotTrimmedOnWrite() {
         val real = (1..25).map { File(home, "session$it.json").also { f -> f.writeText("{}") }.path }
         val prefs = LocalPreferences()
         real.forEach { prefs.addRecentFile(it) }
         assertEquals(25, recentInFile().size, "older entries were deleted from the shared file")
-        assertEquals(20, prefs.recentFiles.size, "this client's own list is still capped")
+        assertEquals(25, prefs.recentFiles.size, "this client lists them all")
     }
 
     /** What the macOS app does on load: an entry whose file is gone can only fail to open. */

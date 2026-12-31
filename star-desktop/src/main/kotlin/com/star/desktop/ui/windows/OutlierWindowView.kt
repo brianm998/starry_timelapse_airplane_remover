@@ -95,9 +95,9 @@ fun OutlierWindowView(vm: SequenceViewModel) {
         features = vm.outlierFeatures(windowFrame, wantedIds)
     }
 
-    val rows = remember(features, groups, wantedIds) {
+    val rows = remember(features, groups, wantedIds, info) {
         val loaded = features ?: return@remember null
-        val bySize = groups.associateBy { it.id }
+        val bySize = (info?.trashed.orEmpty() + groups).associateBy { it.id }
         wantedIds.mapNotNull { id ->
             val g = bySize[id] ?: return@mapNotNull null
             val f = loaded[id]
@@ -160,7 +160,8 @@ fun OutlierWindowView(vm: SequenceViewModel) {
                                             .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        DecisionCell(reason, widths.decision) { fvm.toggle(row.groupId) }
+                                        // A trashed group has no decision to change: the daemon decides members only.
+                                        DecisionCell(reason, widths.decision) { if (groups.any { it.id == row.groupId }) fvm.toggle(row.groupId) }
                                         Cell("${row.size}", widths.size)
                                         for (c in visible) {
                                             val v = OutlierTable.value(row, c)

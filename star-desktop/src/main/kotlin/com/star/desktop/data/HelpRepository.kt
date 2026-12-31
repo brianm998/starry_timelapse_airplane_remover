@@ -19,10 +19,13 @@ data class HelpOutcome(
 /** One log file a help request would attach: its name and its size on disk, before trimming. */
 data class HelpLogFile(val name: String, val size: Long)
 
+/** The files a help request would attach and the folder they are in (empty when the engine does not say). */
+data class HelpLogList(val folder: String, val files: List<HelpLogFile>)
+
 /** The engine's help RPCs, as the help dialog uses them; tests stand in for it. */
 interface HelpRepository {
     suspend fun systemReport(extra: Map<String, String>): List<HelpSystemEntry>
-    suspend fun listLogs(): List<HelpLogFile>
+    suspend fun listLogs(): HelpLogList
     suspend fun submit(summary: String, description: String, includeSystem: Boolean, extra: Map<String, String>, attachLogs: Boolean = false): HelpOutcome
 }
 
@@ -32,7 +35,8 @@ class EngineHelpRepository(private val clientProvider: () -> StarClient?) : Help
     override suspend fun systemReport(extra: Map<String, String>): List<HelpSystemEntry> =
         c().getSystemReport("desktop", extra).entriesList.map { HelpSystemEntry(it.key, it.value) }
 
-    override suspend fun listLogs(): List<HelpLogFile> = c().listHelpLogs().logsList.map { HelpLogFile(it.name, it.size) }
+    override suspend fun listLogs(): HelpLogList =
+        c().listHelpLogs().let { r -> HelpLogList(r.folder, r.logsList.map { HelpLogFile(it.name, it.size) }) }
 
     override suspend fun submit(summary: String, description: String, includeSystem: Boolean, extra: Map<String, String>, attachLogs: Boolean): HelpOutcome {
         val answer = c().submitHelp(summary, description, includeSystem, "desktop", extra, attachLogs)

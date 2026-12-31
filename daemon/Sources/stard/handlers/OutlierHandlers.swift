@@ -380,6 +380,32 @@ enum OutlierHandlers {
         }
     }
 
+    /// The frame's trashed groups, which `Outlier.List` leaves out: what an Information box lists as well while Show Trash is on.
+    static func listTrash(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
+        do {
+            let req = try Star_V1_FrameRef(serializedBytes: payload)
+            guard let session = await sessions.get(id: req.sessionID) else {
+                await transport.sendError(id: id, message: "session not found", code: 404); return
+            }
+            guard let frame = await session.frame(at: Int(req.frameIndex)) else {
+                await transport.sendError(id: id, message: "frame index out of range", code: 404); return
+            }
+            try await session.usingOutliers(at: Int(req.frameIndex)) {
+                try await ensureOutliersLoaded(frame)
+                guard let groups = await frame.getOutlierGroups() else {
+                    await transport.sendError(id: id, message: "outlier groups not yet loaded", code: StdioTransport.notReadyCode); return
+                }
+                var list = Star_V1_OutlierGroupList()
+                for group in await groups.getTrash().values {
+                    list.groups.append(await protoGroup(group))
+                }
+                try await transport.respond(id: id, payload: list.serializedData())
+            }
+        } catch {
+            await transport.sendError(id: id, message: "\(error)")
+        }
+    }
+
     // What the outlier window tabulates: every decision-tree feature of each requested group of a frame, and the classifier's score.
     static func getFeatures(id: UInt64, payload: Data, transport: StdioTransport, sessions: SessionManager) async {
         do {
@@ -401,7 +427,9 @@ enum OutlierHandlers {
                 if req.groupIds.isEmpty {
                     wanted = Array(members.values)
                 } else {
-                    wanted = req.groupIds.compactMap { UInt16(exactly: $0).flatMap { members[$0] } }
+                    // a named group may be in the trash (`Outlier.ListTrash`)
+                    let trash = await groups.getTrash()
+                    wanted = req.groupIds.compactMap { UInt16(exactly: $0).flatMap { members[$0] ?? trash[$0] } }
                 }
                 var resp = Star_V1_OutlierFeaturesResponse()
                 resp.rows = await featureRows(for: wanted, classifier: await currentClassifier.get(for: .all))

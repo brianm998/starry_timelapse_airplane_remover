@@ -15,6 +15,8 @@ class SettingsEdit(
     val cleanMethod: CleanMethod,
     /** This machine has no GPU star can use (known only when the daemon says so). */
     val gpuUnavailable: Boolean = false,
+    /** The "use of this Mac" choice (`Config.resourceProfile`). */
+    val profile: String = "full",
     private val on: (String) -> Boolean = { false },
 ) {
     val skyOnly: Boolean get() = !horizonDetection

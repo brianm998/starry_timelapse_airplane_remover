@@ -62,8 +62,6 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
     val playing by vm.isPlaying.collectAsState()
     val showFilmstrip by vm.showFilmstrip.collectAsState()
     val mode by vm.mode.collectAsState()
-    val skip by vm.fastSkipAmount.collectAsState()
-    val selected by vm.selected.collectAsState()
     val content = bottomBarContent(vm)
     val widths = BottomBarLevel.entries.associateWith { bottomBarWidth(content, it) }
     val scroll = rememberScrollState()
@@ -78,25 +76,7 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
                     Box(Modifier.testTag("bottom.left")) { if (!playing) ModeAndViewPickers(vm, mode) }
                 },
                 transport = {
-                    // transport — 8 buttons when stopped; collapses to just play/pause while playing (macOS)
-                    Row(Modifier.testTag("bottom.transport"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (playing) {
-                            GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
-                        } else {
-                            // With several frames selected the arrows go round them, so there is no start or end to be at.
-                            val atStart = idx <= 0 && selected.size <= 1
-                            val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
-                            val multi = vm.frameCount > 1
-                            GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
-                            GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
-                            GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
-                            GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
-                            GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
-                            GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
-                            GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
-                            GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
-                        }
-                    }
+                    TransportButtons(vm)
                 },
                 right = {
                     Row(Modifier.testTag("bottom.right"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -123,6 +103,39 @@ fun BottomControls(app: com.star.desktop.ui.app.AppViewModel, vm: SequenceViewMo
                     }
                 },
             )
+        }
+    }
+}
+
+/**
+ * The playback buttons: up to 8 when stopped; collapses to just play/pause while playing (macOS). A tight bar leaves out first / last, then
+ * the fast-skip pair; their keys are KeyHandling's, so they still answer.
+ */
+@Composable
+internal fun TransportButtons(vm: SequenceViewModel) {
+    val idx by vm.currentIndex.collectAsState()
+    val playing by vm.isPlaying.collectAsState()
+    val skip by vm.fastSkipAmount.collectAsState()
+    val selected by vm.selected.collectAsState()
+    val level = LocalBottomBarLevel.current
+    Row(Modifier.testTag("bottom.transport"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (playing) {
+            GlyphButton("⏸", localized("ui.transport_pause"), vm::togglePlayback, size = 40, fontSize = 24, tint = StarColors.blue)
+        } else {
+            // With several frames selected the arrows go round them, so there is no start or end to be at.
+            val atStart = idx <= 0 && selected.size <= 1
+            val atEnd = idx >= vm.frameCount - 1 && selected.size <= 1
+            val multi = vm.frameCount > 1
+            val ends = level < BottomBarLevel.NO_ENDS
+            val skips = level < BottomBarLevel.NO_SKIPS
+            if (ends) GlyphButton("⏮", localized("ui.transport_first_frame"), vm::goToFirst, enabled = !atStart)
+            if (skips) GlyphButton("⏪", localized("ui.transport_back_frames", skip), vm::fastPrevious, enabled = !atStart)
+            GlyphButton("◂", localized("ui.transport_previous_frame"), vm::previous, enabled = !atStart, fontSize = 13)
+            GlyphButton("◀", localized("ui.transport_play_reverse"), vm::playReverse, enabled = multi, size = 40, fontSize = 20)
+            GlyphButton("▶", localized("ui.transport_play"), vm::playForward, enabled = multi, size = 40, fontSize = 20)
+            GlyphButton("▸", localized("ui.transport_next_frame"), vm::next, enabled = !atEnd, fontSize = 13)
+            if (skips) GlyphButton("⏩", localized("ui.transport_forward_frames", skip), vm::fastForward, enabled = !atEnd)
+            if (ends) GlyphButton("⏭", localized("ui.transport_last_frame"), vm::goToLast, enabled = !atEnd)
         }
     }
 }

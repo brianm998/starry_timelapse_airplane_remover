@@ -187,10 +187,10 @@ class LocalPreferences {
 
     fun setMovingHorizonCountMultiplier(value: Double) = edit { it["movingHorizonCountMultiplier"] = value }
 
-    /** The most recent sequence paths, most-recent first: at most [MAX_RECENT_SHOWN] of them. */
+    /** The recent sequence paths, most-recent first: all of them, as the macOS app lists them (the start screen scrolls). */
     val recentFiles: List<String>
         get() = synchronized(lock) {
-            recent.entries.sortedByDescending { it.value }.take(MAX_RECENT_SHOWN).map { it.key }
+            recent.entries.sortedByDescending { it.value }.map { it.key }
         }
 
     /**
@@ -287,8 +287,5 @@ class LocalPreferences {
 
     private companion object {
         const val RECENT_KEY = "recentlyOpenedSequencelist"
-
-        /** How many recent entries this client lists. The file itself keeps all of them. */
-        const val MAX_RECENT_SHOWN = 20
     }
 }

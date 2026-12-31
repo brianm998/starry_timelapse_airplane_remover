@@ -70,8 +70,15 @@ data class BottomBarContent(val mode: InteractionMode, val isRunning: Boolean, v
 /** Stands in for any count the bar shows. */
 private const val WORST_NUMBER = 9999
 
-/** The transport as it is drawn when nothing is playing: six 30 and two 40 wide glyph buttons, 2 apart. */
-private val TRANSPORT_WIDTH = 274.dp
+/**
+ * The transport as it is drawn when nothing is playing, so that pressing play does not change the level: two 40 wide glyph buttons and, by
+ * level, six, four or two 30 wide ones, 2 apart.
+ */
+fun bottomBarTransportWidth(level: BottomBarLevel): Dp = when {
+    level < BottomBarLevel.NO_ENDS -> 274.dp
+    level < BottomBarLevel.NO_SKIPS -> 210.dp
+    else -> 146.dp
+}
 private val SPACING = 8.dp
 
 /** An icon button when tight: the icon, and as much room beside it as the button's least width (58) leaves. */
@@ -83,7 +90,7 @@ private fun sum(widths: List<Dp>): Dp = widths.fold(0.dp) { a, b -> a + b } + SP
 
 /** The width the whole row needs at [level]. */
 @Composable
-fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + TRANSPORT_WIDTH + rightWidth(content, level) + BOTTOM_BAR_GAP * 2
+fun bottomBarWidth(content: BottomBarContent, level: BottomBarLevel): Dp = leftWidth() + bottomBarTransportWidth(level) + rightWidth(content, level) + BOTTOM_BAR_GAP * 2
 
 /** The saving and loading indicator's reserved room: its icon and a number. */
 @Composable

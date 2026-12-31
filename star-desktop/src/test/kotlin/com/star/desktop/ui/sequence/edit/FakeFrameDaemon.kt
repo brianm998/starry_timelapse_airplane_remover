@@ -68,6 +68,9 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
     /** (frame index, group id) → what has been decided for it. */
     private val decided = ConcurrentHashMap<Pair<Int, Int>, RemoveReason>()
 
+    /** The trashed groups of every frame, which `Outlier.ListTrash` answers with. */
+    @Volatile var trash: List<OutlierGroup> = emptyList()
+
     /** How many group lists have been asked for. */
     val listRequests = AtomicInteger()
 
@@ -164,6 +167,7 @@ class FakeFrameDaemon(private val groupCount: Int = 1) : AutoCloseable {
                 listRequests.incrementAndGet()
                 replyWhen(gate, request, list.build())
             }
+            "Outlier.ListTrash" -> reply(request, OutlierGroupList.newBuilder().addAllGroups(trash).build())
             "Outlier.SetDecisions" -> {
                 val set = SetOutlierDecisionsRequest.parseFrom(request.payload)
                 set.decisionsList.forEach { decide(set.frameIndex, it.groupId, it.decision) }
