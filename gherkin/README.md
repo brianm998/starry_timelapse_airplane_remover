@@ -178,6 +178,56 @@ gh workflow run gherkin.yml --ref develop -f features=autoHorizonJpeg,selectiveH
 The run name says which: `Gherkin: full` or `Gherkin: <features>`. A green subset run is **not** a green full run: the nightly's
 "last green full run" only counts `Gherkin: full` runs (and older push runs, which were always full).
 
+## Proving the macOS features on our own Mac
+
+A release needs a green `Gherkin: full` run, and GitHub's macOS runners can be missing for hours ("The job was not acquired by
+Runner of type hosted"). `gherkin/mac_local.py`, run on the coordinator, then runs every macOS feature of all three clients on
+one of our own Macs (marmot) at the run's commit, and the run turns green with its macOS jobs skipped. Why a commit status and
+not a self-hosted runner: [decision 4640](../docs/decisions/4640-mac-proof-commit-status.md).
+
+**What it does.** It acts on the newest full run on `develop` that is at most 48 hours old, not green, has a macOS job (in any
+attempt) that never got a runner, no job that really failed, and no `gherkin-mac-local` status on its commit. It runs
+`gherkin/run-mac-local.sh` on the Mac over ssh, in the clone `~/star-mac-local` there (made on first use). The script copies the
+artifacts from `/Volumes/rp/git/star-artifacts` (`STAR_ARTIFACTS`), builds, and runs the three clients as `cli-macos`, `mac-gui`
+and `desktop-macos` do, with the same proof scripts and quarantine set, always with the CPU median merge. All three proved: it
+posts the status `success` and reruns the run's `mac-proof` job (`.github/scripts/rerun_unacquired.py`; a run still going is
+rerun by its completion). A red client: it posts `failure`, and nothing turns green. Anything else posts nothing and the next
+hour tries again.
+
+**The Mac.** Never an `iMacPro1,1` (it overheats) and never the coordinator. It needs Xcode, a JDK 21, Homebrew's Eigen, UI
+automation without a password (`automationmodetool`), and the logged-in user's unlocked console session with nobody at it for
+30 minutes: the Mac app features drive the real mouse and keyboard. Otherwise the run ends "try later". The display is kept
+awake (`caffeinate -d`) once the run has started, never woken.
+
+**Registering the schedule** (the owner adds this to star's MASON registration on the coordinator):
+
+```toml
+[schedule.gherkin-mac-local]
+kind = "command"
+runs_here = true
+command = "python3 gherkin/mac_local.py --repo brianm998/starry_timelapse_airplane_remover --host marmot"
+every = "1h"
+timeout = "5h"
+```
+
+`gh` on the coordinator must be logged in as the repository's owner: only the owner's status counts.
+
+**By hand**, the same command as above, from a `develop` checkout on the coordinator. To run only the features, without posting
+anything, on the Mac itself after the scheduled command has made the clone:
+`cd ~/star-mac-local && git fetch origin <sha> && git checkout --detach <sha> && gherkin/run-mac-local.sh <sha>`.
+
+**What proved a run.** In the run, `macOS features proved on our Mac` logs `proved=true` and the macOS jobs show as skipped. The
+counts and the Mac are in the status:
+
+```bash
+gh api repos/brianm998/starry_timelapse_airplane_remover/commits/<sha>/statuses \
+  --jq '.[] | select(.context == "gherkin-mac-local") | {state, description, creator: .creator.login, created_at}'
+```
+
+A commit that has the status, red or green, is not run again by the schedule. To have one run again (a red that was the Mac's
+fault), dispatch a new full run after `develop` moved, or run it by hand as above and post the status yourself. The logs of a
+run are in `~/star-mac-local/.test-data/mac-local` on the Mac until the next one.
+
 ## Running locally
 
 Each runner fails (never skips) on missing setup, and refuses a feature with no steps.
