@@ -74,6 +74,21 @@ final class LogQueueTests: XCTestCase {
         XCTAssertEqual(total, 4000)
     }
 
+    func testHandlerChangesTakeEffectInCallOrder() async {
+        let gremlin = LogGremlin(selfDraining: false)
+        let handler = Recording(at: .error)
+        gremlin.enqueueAdd(handler: handler, for: .console)
+        gremlin.enqueue("before", at: .error, logTime: 0, "F.swift", "f()", 1)
+        gremlin.enqueueRemove(for: .console)
+        gremlin.enqueue("after", at: .error, logTime: 0, "F.swift", "f()", 2)
+
+        await gremlin.logBatch()
+
+        XCTAssertEqual(handler.messages, ["before"])
+        let installed = await gremlin.getHandlers()
+        XCTAssertTrue(installed.isEmpty)
+    }
+
     /// A draining gremlin hands a line to its handler soon after it is queued, without anything
     /// polling for it, and `finishLogging` flushes whatever is left.
     func testTheDrainIsWokenByAnAppendAndFinishFlushes() async throws {
