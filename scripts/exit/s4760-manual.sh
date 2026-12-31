@@ -25,7 +25,7 @@ trainer="$repo/decision_tree_generator/trainer"
 mason="${MASON_BIN:-$HOME/.config/mason/bin/mason}"
 star="${STAR_BIN:-$repo/cli/.build/release/star}"
 die() { echo "s4760: $*" >&2; exit 1; }
-heavy() { "$mason" run --exclusive -- "$@"; }
+heavy() { "$mason" run --needs test-suite --exclusive -- "$@"; }
 
 [ -x "$mason" ] || die "no $mason"
 command -v uv >/dev/null || die "uv is not on PATH"
@@ -143,13 +143,31 @@ trap 'rm -f "$res/outlier_all.json" "$res/outlier_isolated.json"' EXIT
 cp "$model/outlier_all.json" "$model/outlier_isolated.json" "$res/"
 (cd cli && "$mason" run --needs compile -- swift build -c release)
 (cd trail_tools && "$mason" run --needs compile -- swift build -c release)
-test_data/fetch.sh a7sii_10 a7sii_10_16bit
+PATH="/usr/bin:$PATH" test_data/fetch.sh a7sii_10 a7sii_10_16bit   # an older curl lacks --retry-all-errors
 heavy gherkin/measure-classifier.sh "$gate/classifier" | tee "$gate/classifier.txt" || die "measure-classifier.sh failed"
 for arm in legacy table; do
   classifier=""; [ "$arm" = legacy ] && classifier=legacy
   heavy env STAR_CLASSIFIER="$classifier" MEASURE_TEMP=1 gherkin/measure-removal.sh macos "$gate/removal-$arm" \
     || die "measure-removal.sh failed ($arm)"
   rm -rf "$gate/removal-$arm"/*/temp
+done
+
+# star logs its classifier choice while the async log handler may not be installed yet, so the line is sometimes
+# lost. Such a run is made again; the first one is kept and its pins still count.
+for try in 1 2 3; do
+  lost="$(grep -L 'outlier classifiers:' "$gate"/removal-table/*/star.log || true)"
+  [ -n "$lost" ] || break
+  for log in $(cd "$gate/removal-table" && grep -L 'outlier classifiers:' */star.log); do
+    name="${log%/star.log}"
+    echo "=== $name: no classifier line in star.log, running it again"
+    mkdir -p "$gate/removal-table-lost"
+    mv "$gate/removal-table/$name" "$gate/removal-table-lost/$name-$try"
+    rm -rf "${gate:?}/rerun"   # the filter is a substring: only the run asked for is taken from here
+    heavy env STAR_CLASSIFIER= MEASURE_TEMP=1 MEASURE_FILTER="$name" gherkin/measure-removal.sh macos "$gate/rerun" \
+      || die "measure-removal.sh failed ($name again)"
+    rm -rf "$gate/rerun"/*/temp
+    mv "$gate/rerun/$name" "$gate/removal-table/$name"
+  done
 done
 
 # --- verdict ---------------------------------------------------------------------------------------------------
@@ -190,6 +208,13 @@ for arm in ("legacy", "table"):
             log = open(d + "star.log", errors="replace").read()
             if "outlier classifiers: table models" not in log: reasons.append(f"{name}: the refit models were not loaded")
     if arm == "table" and not checked: reasons.append("measure-removal.sh checked no pins")
+for d in sorted(glob.glob(f"{gate}/removal-table-lost/*/")):
+    name = os.path.basename(d.rstrip("/"))
+    try:
+        failed = json.load(open(d + "report.json")).get("summary", {}).get("pinsFailed", 0)
+    except Exception:
+        failed = "unknown"
+    if failed: reasons.append(f"{name} (run again for its log line): {failed} pins failed")
 print()
 for r in reasons: print("FAIL: " + r)
 print("VERDICT: " + ("FAIL" if reasons else "PASS"))
