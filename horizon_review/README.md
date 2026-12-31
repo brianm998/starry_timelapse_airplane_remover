@@ -70,7 +70,7 @@ and a selection; it knows nothing about submissions or samples.
 - Each id is announced once (remembered in `UserDefaults` until it leaves `incoming/`); more than three at once give
   one summary; the first run announces nothing. A notification says only the kind and frame count.
 - The drain is warned about when `reports/drain-status.json` says `ok: false` or is over three hours old.
-- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py` with its own notification off.
+- "Check GitHub now" runs the main checkout's `horizon_corpus/drain.py`.
 
 ## The mask editor
 

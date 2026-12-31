@@ -10,7 +10,7 @@ Tooling around star's horizon corpus (`/mammoth/star_horizon_test_data`, or `STA
 | `run_eval.sh <out> [split]` | builds `horizon_test_bench` (in a persistent tree under `${STAR_BUILD_CACHE:-$HOME/.cache/star-build}/horizon-corpus/<KEY>`, so unchanged local packages are not recompiled; falls back to the worktree on any cache problem; a stale precompiled module, "has been modified since the module file", triggers one clean rebuild) and runs `corpus-eval` (default split `all`) |
 | `nightly.py eval\|file` | the nightly run below (docs/stages/s1458.md, docs/stages/s2167.md) |
 | `drain.py` | moves user submissions from GitHub to the corpus, below (docs/stages/s1455.md) |
-| `review.py` | a local page to accept or reject the drained submissions, below |
+| `review.py` | the JSON commands that list and decide on the drained submissions, below |
 | `catalog.py` | each submission's and sample's camera and the owner's notes, below |
 | `tests/` | `python3 -m unittest discover horizon_corpus/tests`, MASON suite `t0-horizon-corpus-tools` |
 
@@ -129,16 +129,15 @@ own value is kept, and one approximate mask makes the sample's value `approximat
 masks' tags.
 
 **Deciding per frame.** For a moving submission the reviewer may set each frame's precision and tags (labels cannot
-carry them). `Reviewer.decide` (and `POST /api/decide`) takes `frames: [{applies_to, precision, tags}]` for that; a
+carry them). `Reviewer.decide` (and `review.py decide --json`) takes `frames: [{applies_to, precision, tags}]` for that; a
 mask it does not name keeps its own values, else the sample's. An unknown frame, a bad precision or a bad tag refuses
-the whole decision. Before any label the server writes every mask's values to `<corpus>/reports/decisions/<id>.json`
+the whole decision. Before any label it writes every mask's values to `<corpus>/reports/decisions/<id>.json`
 (`{"frames": [...]}`), then labels `precision:approximate` if any frame is, else `precision:exact`, and the union of
 the tags. The drain passes that file as `ingest accept --mask-details <file>` and deletes it once the sample is
 accepted or rejected. The file is the final word: it replaces the submitted per-mask values, `--precision` and
 `--tags`, and the sample's tags become the union of the frames'. It must name every mask's frame, under the submitted
 names (they are matched before a user upload's are replaced), or nothing is moved. Accepting by labels on GitHub
-writes no file and works as above; a newer decision without `frames` removes an older one's file. The page itself
-chooses only for the whole sample.
+writes no file and works as above; a newer decision without `frames` removes an older one's file.
 
 corpus-eval scores each frame by its mask's precision, else its sample's. A sample with both gives one row per
 precision on the `per-frame`, `band-guided` and `first-fit` paths: the sample's precision keeps the path, the other
@@ -224,33 +223,22 @@ of two samples in 18. Each corpus
 sample keeps its hashes in `hashes.json` as `{"version": N, "hashes": {...}}`; a file in the old flat format or of
 another version is ignored and the frames are decoded instead (nothing is written under `corpus/`).
 
-A match is the soft `nearDuplicate` finding, and the review page lists every finding of a submission (from
+A match is the soft `nearDuplicate` finding, and Horizon Review lists every finding of a submission (from
 `incoming/<id>/review/findings.json`, which also carries `duplicate_of`: sample id to matching frame count).
 `accept` then files the submission under the **scene group and split of the sample with the most matching frames**
 (a tie goes to the lowest id) instead of a new group, so one scene is never counted twice or split between dev
 and holdout; it logs `same footage as <id>: scene group <g> (<split>)`. `ingest accept --separate-group` keeps the
 submission's own group.
 
-### Reviewing in a browser
+### Reviewing
 
 The draft release holds the only copy of the thumbnail, and the drain deletes the release, so the issue shows no
-pictures once a submission is drained. Review it locally instead:
+pictures once a submission is drained. Review it in the Horizon Review app (`horizon_review/README.md`), which runs the
+commands below. Accept and Reject do what the labels do: for an upload they add `precision:*`, `tag:*` and then
+`accepted` (or `rejected`) to the issue with the drain's Keychain token, then run one drain pass, which ingests or
+rejects the sample, comments and closes the issue. Labelling on GitHub still works and does the same.
 
-```
-python3 horizon_corpus/review.py [--port 8765]
-```
-
-and open the printed `http://127.0.0.1:8765/`. Every drained `incoming/<id>/` appears with its overlay pictures
-(click one for full size), metadata, precision and tags (the submitter's choices are preselected), and a link to its
-issue. **Accept** needs a precision. Accept and **Reject** do what the labels do: they add `precision:*`, `tag:*` and
-then `accepted` (or `rejected`) to the issue with the drain's Keychain token, then run one drain pass, which ingests
-or rejects the sample, comments and closes the issue. Labelling on GitHub still works and does the same.
-
-It listens on 127.0.0.1 only, refuses other `Host` names, needs the page's token for a decision, and never opens a
-browser by itself when you run it. `review.py --open` starts it if needed (it stops after 30 idle minutes) and opens the
-browser: that is what the notification runs.
-
-**Accepting leaves the main checkout alone.** The page's Accept runs `ingest accept` against a scratch copy of
+**Accepting leaves the main checkout alone.** Accepting runs `ingest accept` against a scratch copy of
 origin/develop's manifest. The new entry is kept in `<corpus>/reports/landing/<id>.entry.json`, and one queued MASON
 task, "Land horizon corpus additions: <ids>", adds it to the manifest, runs `update_baseline.sh` and commits both (the
 gate wants the baseline made from exactly that manifest, so they land together). It is filed with `nightly.py`'s code
@@ -259,7 +247,7 @@ nightly run files the task later.
 
 ### Reviewing from another program
 
-The same list and decisions as JSON, for GitHub uploads and for the owner's drafts (the Horizon Review app). Only the
+The list and the decisions as JSON, for GitHub uploads and for the owner's drafts. Only the
 answer goes to standard output; everything else goes to standard error.
 
 ```
@@ -292,7 +280,7 @@ folder, is listed with `why_not` and empty `frames`, `masks` and `interaction`.
 
 `decide` reads `{"id", "decision": "accept"|"reject", "precision", "tags", "frames"}` (`frames` as in "Deciding per
 frame") and prints `{"ok", "message", "output"}`; it exits 1 when not `ok`. A submission that `list` gives
-`can_decide: false` is refused and nothing changes. An upload is decided as the page decides it. A local draft never
+`can_decide: false` is refused and nothing changes. An upload is decided by its labels and a drain pass, as above. A local draft never
 touches GitHub: accept runs `ingest accept` against a scratch manifest and files the landing task as above, reject
 runs `ingest reject <id> --reason "rejected in review"`. Both hold the drain's lock, waiting up to 30 minutes for a
 pass that has it; so does the pass after an upload's decision (`drain.py --wait 1800`).
@@ -354,34 +342,6 @@ echo '{"id": "0123456789abcdef", "camera": "Sony a9", "notes": "tripod moved"}' 
 All three keys are required. `camera` is null or at most 100 characters, `notes` at most 4000, with no control
 characters except line breaks in `notes`. The id must be a folder in `incoming/` or `corpus/`. A camera that differs
 from the record's becomes the owner's. It prints `{"ok", "message", "output"}` and exits 1 when refused.
-
-### The desktop notification
-
-When a pass downloads submissions, the drain runs `terminal-notifier` ("N new submissions downloaded. Click to
-review."); clicking it runs `review.py --open` from the main checkout. It needs `/usr/local/bin/terminal-notifier` and
-`horizon_corpus/review.py` in the main checkout (merge develop there), and it never fails the pass. To see it without a
-submission:
-
-```
-/usr/local/bin/terminal-notifier -title "Horizon submissions to review" -message test \
-  -execute "/usr/bin/python3 $PWD/horizon_corpus/review.py --open"
-```
-
-#### In MASON
-
-The `horizon-corpus` extension would also provide `notice:horizon-review` (MASON's notification bar showing "N horizon
-submission(s) to review", with a **Review** button that runs `review.py --open`), but that notice is off until MASON
-supports `notice:` extensions (MASON task #1763). The code (`notice_check`, `notice_act`) is still in `parser.py`.
-To turn it on, add `notice:horizon-review` back to both `provides` lists (`manifest.toml` and `PROVIDES` in
-`parser.py`) and bump the version. The count is the `incoming/<id>/` folders with a `submission.json` that are not yet
-in the corpus. A missing corpus root (NAS unmounted) hides the row. After any change, run
-`mason extension approve horizon-corpus --project star`.
-
-| environment variable | effect |
-|---|---|
-| `STAR_HORIZON_NOTIFY=0` | no notification |
-| `STAR_HORIZON_NOTIFIER` | another notifier program |
-| `STAR_HORIZON_REVIEW_SCRIPT` | the script a click runs (default: `review.py` in the main checkout) |
 
 ### Failures
 

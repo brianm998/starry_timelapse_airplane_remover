@@ -94,7 +94,7 @@ public final class AppController {
     model.notificationsRefused = await notifier.isRefused()
   }
 
-  /// One drain pass, then a scan. The drain's own notification is off: the scan announces what it downloaded.
+  /// One drain pass, then a scan, which announces what it downloaded.
   public func checkGitHubNow() async {
     guard !model.isCheckingGitHub else { return }
     model.isCheckingGitHub = true
@@ -102,8 +102,7 @@ public final class AppController {
     do {
       let result = try await runner.run(Self.python,
                                         arguments: [settings.checkoutFolder + "/" + AppSettings.drainScript],
-                                        environment: ["STAR_HORIZON_CORPUS": settings.corpusFolder,
-                                                      "STAR_HORIZON_NOTIFY": "0"])
+                                        environment: ["STAR_HORIZON_CORPUS": settings.corpusFolder])
       model.checkMessage = Self.message(for: result)
     } catch {
       model.checkMessage = "Could not run the drain: \(error.localizedDescription)"

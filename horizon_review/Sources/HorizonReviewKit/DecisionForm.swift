@@ -17,7 +17,7 @@ public struct FrameDecision: Codable, Equatable, Sendable {
 /// The owner's choices for one submission.
 struct DecisionForm: Equatable {
   static let precisions = ["exact", "approximate"]
-  /// `TAGS` of horizon_corpus/review.py.
+  /// The scene tags offered (HorizonSubmissionPrompt.tags); a submission's own tags are offered too.
   static let standardTags = ["trees_near", "trees_far", "mountains", "snow", "moon", "clouds",
                              "lit_foreground", "dark_foreground", "water", "city_lights"]
 
