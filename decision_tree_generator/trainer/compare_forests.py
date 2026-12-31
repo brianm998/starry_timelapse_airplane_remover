@@ -2,12 +2,16 @@
 
     compare_forests.py prepare --run SEQ=DIR ... --size SEQ=WxH ... [--labels BASE] --out labelled.csv
     compare_forests.py compare --table labelled.csv --run SEQ=DIR ... --model-dir OUT --out compare.md
+                               [--leave-one-out]
 
 DIR holds outliers/<frame>/ (outliers.bin, dust.bin, outlier_data.csv, OutlierGroupPaintData.json) from a run made
 with STAR_CLASSIFIER=legacy. `prepare` writes the labelled table (overlap_table.py, trashed blobs included) without
 the blobs star discards by size before any classifier sees them. `compare` needs train.py's OUT (report.json,
 oof.npz) from that table; it exits 1 unless the refit beats the forests on both precision and recall, pooled and
 as the mean over sequences.
+
+--leave-one-out changes only the refit's decision threshold (docs/decisions/4513-classifier-threshold.md): each
+sequence is scored with the threshold train.choose_thresholds picks from the other sequences' saved scores.
 """
 from __future__ import annotations
 
@@ -106,11 +110,20 @@ def compare(df, old, new):
     return "\n".join(lines) + "\n", beats
 
 
-def refit_removals(model_dir):
+def leave_one_out_thresholds(label, seq, prob):
+    """{sequence: decision threshold chosen from every other sequence's rows}."""
+    from train import choose_thresholds  # lightgbm, only needed here
+
+    return {s: choose_thresholds(label[seq != s], prob[seq != s])[0] for s in sorted(set(seq))}
+
+
+def refit_removals(model_dir, decision=None):
+    """Which rows the refit removes; `decision` (per row) replaces the report's decision threshold."""
     report = json.loads((Path(model_dir) / "report.json").read_text())["treeTypes"]
     prob = np.load(Path(model_dir) / "oof.npz")
-    return ((prob["isolated"] > report["isolated"]["trashThreshold"])
-            & (prob["all"] > report["all"]["decisionThreshold"]))
+    if decision is None:
+        decision = report["all"]["decisionThreshold"]
+    return (prob["isolated"] > report["isolated"]["trashThreshold"]) & (prob["all"] > decision)
 
 
 def pairs(items):
@@ -126,6 +139,7 @@ def main(argv=None) -> int:
     ap.add_argument("--table")
     ap.add_argument("--model-dir")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--leave-one-out", action="store_true")
     a = ap.parse_args(argv)
     runs = pairs(a.run)
     if a.command == "prepare":
@@ -134,10 +148,17 @@ def main(argv=None) -> int:
         return 0
     df = read(a.table)
     old, undecided = old_removals(df, runs)
-    new = refit_removals(a.model_dir)
-    if len(new) != len(df):
-        raise SystemExit(f"oof.npz has {len(new)} rows, the table {len(df)}: train on this table first")
-    md, beats = compare(df, old, new)
+    prob = np.load(Path(a.model_dir) / "oof.npz")["all"]
+    if len(prob) != len(df):
+        raise SystemExit(f"oof.npz has {len(prob)} rows, the table {len(df)}: train on this table first")
+    decision, note = None, ""
+    if a.leave_one_out:
+        seq = df["sequence"].to_numpy()
+        chosen = leave_one_out_thresholds(df["label"].to_numpy(), seq, prob)
+        decision = np.array([chosen[s] for s in seq])
+        note = "".join(f"Decision threshold for {s}, from the other sequences: {t:.6f}\n" for s, t in chosen.items())
+    md, beats = compare(df, old, refit_removals(a.model_dir, decision))
+    md += note
     md += f"Rows with no forest decision (the pre-filter's trash, counted as not removed): {undecided}\n"
     Path(a.out).write_text(md)
     print(md)

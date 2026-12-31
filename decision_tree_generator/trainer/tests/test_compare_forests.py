@@ -69,3 +69,11 @@ def test_floor_scales_with_the_frame():
     assert compare_forests.size_floor(0, 6000, 4000) == 30
     assert compare_forests.size_floor(2000, 6000, 4000) == 15
     assert compare_forests.size_floor(0, 3000, 2000) == 7
+
+
+def test_leave_one_out_threshold_ignores_the_scored_sequence():
+    seq = np.array(["a"] * 4 + ["b"] * 4, dtype=object)
+    label = np.array([1, 1, 0, 0] * 2)
+    prob = np.array([0.9, 0.8, 0.2, 0.1, 0.6, 0.5, 0.4, 0.3])
+    chosen = compare_forests.leave_one_out_thresholds(label, seq, prob)
+    assert chosen == {"a": 0.5, "b": 0.8}
