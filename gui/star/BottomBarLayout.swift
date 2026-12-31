@@ -56,11 +56,12 @@ struct BottomBarContent: Equatable {
     /// Stands in for any count the bar shows.
     static let worstNumber = 9999
     /// The transport as it is drawn when nothing is playing, so that pressing play does not change the level (measured;
-    /// its buttons are symbols, the same in every language).
+    /// its buttons are symbols, the same in every language).  The widest of the display scales: a 1x display rounds the
+    /// symbols up to whole points, a 2x one draws the row 2 pt narrower.
     static func transportWidth(_ level: BottomBarLevel) -> CGFloat {
-        if level < .noEnds { return 312 }
-        if level < .noSkips { return 236 }
-        return 160
+        if level < .noEnds { return 313 }
+        if level < .noSkips { return 237 }
+        return 161
     }
     /// Between the items of the right side.
     static let spacing: CGFloat = 8

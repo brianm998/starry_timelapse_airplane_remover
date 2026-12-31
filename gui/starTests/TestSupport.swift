@@ -35,6 +35,10 @@ final class OffDisplayWindow: NSWindow {
         animationBehavior = .none
     }
 
+    /// Lays the content out as on a display of this scale, whatever this Mac has.  Set it before the content view.
+    var pinnedScale: CGFloat?
+    override var backingScaleFactor: CGFloat { pinnedScale ?? super.backingScaleFactor }
+
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     override func center() {}
     override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(Self.farAway.origin) }
