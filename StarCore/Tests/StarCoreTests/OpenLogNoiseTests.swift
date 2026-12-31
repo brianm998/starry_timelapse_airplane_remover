@@ -27,12 +27,11 @@ private final class RecordingHandler: LogHandler, @unchecked Sendable {
     }
 
     /// Log delivery is asynchronous and in order: once a sentinel arrives, everything logged
-    /// before it has too.  The sentinel is logged again now and then: installing a handler is an
-    /// unstructured `Task`, so a line logged before it has run is dropped, not delivered late.
+    /// before it has too.
     func drain() async {
         let sentinel = "OpenLogNoiseTests-sentinel-\(UUID().uuidString)"
-        for attempt in 0..<3000 {
-            if attempt % 50 == 0 { Log.d(sentinel) }
+        Log.d(sentinel)
+        for _ in 0..<3000 {
             if lines.contains(where: { $0.message.contains(sentinel) }) { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
@@ -40,24 +39,12 @@ private final class RecordingHandler: LogHandler, @unchecked Sendable {
         let installed = await gremlin.getHandlers()[.gui] != nil
         XCTFail("the log handler never saw the sentinel (pending lines: \(pending), handler installed: \(installed))")
     }
-
-    /// `Log.add` installs the handler in an unstructured `Task`; wait until it has run, because
-    /// the queue drops every line logged before that.
-    static func waitForHandlerInstalled() async {
-        for _ in 0..<3000 {
-            let installed = await gremlin.getHandlers()[.gui] != nil
-            if installed { return }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-    }
 }
 
 final class OpenLogNoiseTests: XCTestCase {
     private var harness: FrameHarness?
 
-    /// One handler for the whole class, added once and removed once.  `Log.add` and
-    /// `Log.removeHandler` each start an unordered `Task`, so adding and removing per test let one
-    /// test's removal run after the next test's add and silently drop every line it logged.
+    /// One handler for the whole class, added once and removed once.
     private static let shared = RecordingHandler()
     private var handler: RecordingHandler { Self.shared }
 
@@ -73,8 +60,7 @@ final class OpenLogNoiseTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        // wait until the handler is installed, then start each test from an empty record
-        await RecordingHandler.waitForHandlerInstalled()
+        // start each test from an empty record
         await handler.drain()
         handler.reset()
     }
