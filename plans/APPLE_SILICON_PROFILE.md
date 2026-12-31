@@ -31,11 +31,11 @@ The moving sequence also gets `--moving-camera`.
 On the node, in a clone of this repository:
 
 ```sh
-scripts/profile/profile.sh --static /path/to/static --moving /path/to/moving \
-    --gpu-merge-allowed --work ~/star-profile-work --out ~/star-profile-out
+scripts/profile/profile.sh --gpu-merge-allowed --work ~/star-profile-work --out ~/star-profile-out
 ```
 
-`--work` and `--out` are a local scratch folder and a new results folder. The script builds the release
+The script asks for the two sequence folders after the build (`--static` and `--moving` give them
+without asking). `--work` and `--out` are a local scratch folder and a new results folder. The script builds the release
 cli in a scratch worktree (`.build/profile-worktree`) with `scripts/profile/instrumentation.patch`, runs
 the eight arms and writes `summary.md` into the results folder. `scripts/profile/analyze.py <results>`
 writes it again from the raw files. Remove `.build/profile-worktree` (`git worktree remove --force`)

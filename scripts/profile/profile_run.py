@@ -3,7 +3,7 @@
 
 Run by scripts/profile/profile.sh, which builds the instrumented cli first.
 """
-import argparse, datetime, json, os, shutil, subprocess, sys, threading, time
+import argparse, datetime, json, os, shlex, shutil, subprocess, sys, threading, time
 
 EXTENSIONS = (".tif", ".tiff", ".jpg", ".jpeg", ".png")
 ARMS = ["default", "cloud", "cpu-merge", "light"]
@@ -23,6 +23,37 @@ def frames_of(directory, count):
     if not names:
         sys.exit("no images in " + directory)
     return names[:count]
+
+
+def folder_from(text):
+    """A folder as typed, or as Terminal writes one dragged onto the window (spaces escaped)."""
+    text = text.strip()
+    if text and not os.path.isdir(os.path.expanduser(text)):
+        words = shlex.split(text)
+        text = words[0] if len(words) == 1 else text
+    return os.path.expanduser(text)
+
+
+def pixel_size(path):
+    words = output(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", path]).split()
+    return int(words[-3]), int(words[-1])
+
+
+def check_sequence(kind, given, count, smoke):
+    """The folder and frame names of one sequence, asked for if not given. Exits on a bad one."""
+    if given is None:
+        if not sys.stdin.isatty():
+            sys.exit("pass --" + kind)
+        given = input("Folder of the %s-camera sequence, 24 MP or larger (drag it here, then Return): "
+                      % ("fixed" if kind == "static" else "moving"))
+    source = folder_from(given)
+    if not os.path.isdir(source):
+        sys.exit("no such folder: " + repr(source))
+    names = frames_of(source, count)
+    width, height = pixel_size(os.path.join(source, names[0]))
+    if not smoke and width * height < 23_900_000:
+        sys.exit(source + " is smaller than 24 MP")
+    return source, names, width, height
 
 
 def clone(source, names, destination):
@@ -141,8 +172,8 @@ def run_arm(star, arm, sequence, source, names, work, out, smoke, moving):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--star", required=True)
-    parser.add_argument("--static", required=True, help="folder of a fixed-camera sequence, 24 MP or larger")
-    parser.add_argument("--moving", required=True, help="folder of a moving-camera sequence, 24 MP or larger")
+    parser.add_argument("--static", help="folder of a fixed-camera sequence, 24 MP or larger (asked for if left out)")
+    parser.add_argument("--moving", help="folder of a moving-camera sequence, 24 MP or larger (asked for if left out)")
     parser.add_argument("--out", required=True, help="new folder for the results")
     parser.add_argument("--work", required=True, help="scratch folder on a local APFS volume")
     parser.add_argument("--frames", type=int, default=200)
@@ -154,10 +185,9 @@ def main():
     args = parser.parse_args()
     if not args.smoke and not args.gpu_merge_allowed:
         sys.exit("pass --gpu-merge-allowed only on a machine that can run the GPU median merge")
-    if os.path.exists(args.out):
-        sys.exit(args.out + " already exists")
-    os.makedirs(args.out)
-    os.makedirs(args.work, exist_ok=True)
+    # Everything that can be wrong with the arguments is checked before anything is written.
+    if os.path.exists(args.out) and (not os.path.isdir(args.out) or os.listdir(args.out)):
+        sys.exit(args.out + " already exists and is not empty")
 
     machine = {
         "model": output(["/usr/sbin/sysctl", "-n", "hw.model"]),
@@ -172,19 +202,19 @@ def main():
     if not machine["arm64"]:
         sys.exit("this profile is for Apple silicon")
 
+    checked = [(sequence, check_sequence(sequence, given, args.frames, args.smoke))
+               for sequence, given in (("static", args.static), ("moving", args.moving))]
+    os.makedirs(args.out, exist_ok=True)
+    os.makedirs(args.work, exist_ok=True)
+
     sequences = []
-    for sequence, source in (("static", args.static), ("moving", args.moving)):
-        names = frames_of(source, args.frames)
+    for sequence, (source, names, width, height) in checked:
         # A local copy first, so that no arm reads over a network.
         local = os.path.join(args.work, "source-" + sequence)
         shutil.rmtree(local, ignore_errors=True)
         clone(source, names, local)
-        size = output(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight",
-                       os.path.join(local, names[0])]).split()
         machine[sequence] = {"source": source, "frames": len(names),
-                             "width": int(size[-3]), "height": int(size[-1])}
-        if not args.smoke and int(size[-3]) * int(size[-1]) < 23_900_000:
-            sys.exit(source + " is smaller than 24 MP")
+                             "width": width, "height": height}
         sequences.append((sequence, local, names))
     with open(os.path.join(args.out, "machine.json"), "w") as f:
         json.dump(machine, f, indent=2)
